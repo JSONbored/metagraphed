@@ -9,6 +9,7 @@ import { STAKE_ADDED_KIND, STAKE_REMOVED_KIND } from "./chain-stake-flow.ts";
 import { DEFAULT_CHAIN_NETWORK, chainTable } from "./chain-network.ts";
 import type { ChainNetworkId } from "./chain-network.ts";
 import { loadNativeTopHoldersFlow } from "./top-holders-native-flow.ts";
+import { loadChainCoreTopHolderFlows } from "./chain-core-top-holder-flows.ts";
 import { buildTopHoldersList } from "./top-holders.ts";
 import {
   TOP_HOLDERS_DELEGATED_SORT,
@@ -198,6 +199,24 @@ export function buildTopHoldersFlowRows(
   );
 }
 
+/** The chain core's flows for the holdings leg's accounts, in the native
+ * leg's shape. */
+async function coreFlows(
+  env: Env,
+  network: ChainNetworkId,
+  now: number,
+  accounts: string[],
+) {
+  const rows = await loadChainCoreTopHolderFlows(
+    env,
+    network,
+    now,
+    accounts,
+    TOP_HOLDERS_FLOW_WINDOW_DAYS,
+  );
+  return rows === null ? null : { generatedAt: now, rows };
+}
+
 /**
  * The artifact body, or null when neither leg could answer — which leaves the
  * previous ranking in place rather than replacing it with an empty one
@@ -214,12 +233,19 @@ export async function computeTopHoldersFlow(
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
 ): Promise<Record<string, unknown> | null> {
   const now = Date.now();
-  const native = await loadNativeTopHoldersFlow(env, network, now);
   // The HOLDINGS leg is optional and store-backed, so it is mainnet-only -- the
   // testnet projection has no balance ledger or pool ledger of its own, and
   // reading the mainnet ones for it would mislabel another chain's accounts.
   const holdings =
     network === DEFAULT_CHAIN_NETWORK ? await topHoldersHoldings(env) : null;
+  // The flows: the native producer's facts where it still writes them, else
+  // the chain core's rollups for the holdings leg's own accounts
+  // (src/chain-core-top-holder-flows.ts), which bounds the read by the set.
+  const native =
+    (await loadNativeTopHoldersFlow(env, network, now)) ??
+    (holdings == null
+      ? null
+      : await coreFlows(env, network, now, [...holdings.cells.keys()]));
   if (native == null && holdings == null) return null;
   const generatedAt = native?.generatedAt ?? now;
   const rows = native?.rows ?? [];

@@ -1027,7 +1027,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "Network-wide validator/operator leaderboard: validator-permit identities grouped across current subnet memberships, with footprint, trust and emission observations. Capital, APY, realized returns and dominance are unavailable because voting weight does not establish independent investment principal. Legacy capital sorts retain deterministic tie ordering. Computed at /api/v1/validators (no static file).",
+      "description": "Network-wide validator/operator leaderboard: validator-permit identities grouped across current subnet memberships, with footprint, trust and emission observations. Each validator's capital comes from its own pools in the stake state (TotalHotkeyAlpha per subnet at the newest daily pool price, root in TAO, stamped by stake_priced_at), with stake dominance and an APY from its pools' 7-day value-per-share growth; capital_source is null and they are null when that state is unavailable. Realized returns remain unavailable. Computed at /api/v1/validators (no static file).",
       "id": "global-validators",
       "path": "/metagraph/validators.json",
       "retirement": null,
@@ -1038,7 +1038,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "Website-sized validator operator directory: current validator hotkeys grouped only by a shared unambiguous observed owner account, with stable network-scoped IDs and explicit ownership evidence. Declared names do not establish ownership; unknown or conflicting owners remain hotkey-scoped. Capital, APY, dominance and multi-key unique nominator counts are unavailable. Operators and their primary hotkeys use neutral address ordering. Computed at /api/v1/validators/operators from the same neurons snapshot as /api/v1/validators.",
+      "description": "Website-sized validator operator directory: current validator hotkeys grouped only by a shared unambiguous observed owner account, with stable network-scoped IDs and explicit ownership evidence. Declared names do not establish ownership; unknown or conflicting owners remain hotkey-scoped. Capital, APY and dominance come from the members' own pools in the stake state; multi-key unique nominator counts are unavailable. Operators and their primary hotkeys use neutral address ordering. Computed at /api/v1/validators/operators from the same neurons snapshot as /api/v1/validators.",
       "id": "validator-operator-directory",
       "path": "/metagraph/validators/operators.json",
       "retirement": null,
@@ -1049,7 +1049,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "Currently registered hotkeys with membership counts and emission observations. Capital, dominance and nested stake_alpha are unavailable because voting weight does not establish holdings. Legacy capital sorts use neutral hotkey ordering; compact membership slices use netuid/uid order. Computed at /api/v1/accounts (no static file).",
+      "description": "Currently registered hotkeys with membership counts and emission observations. Capital is each address's own stake as a staking account from the stake state's pools (capital_source stake_pools, root included, TAO at each subnet's newest pool price), with its dominance and each membership's own stake_alpha; null when that read is unavailable. Capital sorts rank a null last; compact membership slices use netuid/uid order. Computed at /api/v1/accounts (no static file).",
       "id": "accounts-list",
       "path": "/metagraph/accounts.json",
       "retirement": null,
@@ -1060,7 +1060,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "Website account directory with bounded emission and subnet-reach rankings from one complete neuron snapshot. Capital and dominance are unavailable, the stake ranking is empty, and priced_registered_stake_tao is null: voting weight does not establish holdings or network-wide stake shares. Computed at /api/v1/accounts/directory (no static file).",
+      "description": "Website account directory with bounded stake, emission and subnet-reach rankings from one complete neuron snapshot. Stake is each address's own stake as a staking account from the stake state's pools (capital_source stake_pools); without that read the stake ranking is empty and capital is null. Computed at /api/v1/accounts/directory (no static file).",
       "id": "account-holder-directory",
       "path": "/metagraph/accounts/directory.json",
       "retirement": null,
@@ -1082,7 +1082,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "Cross-subnet detail for one validator identity: membership, trust, take and emission observations from its validator_permit=1 rows. Voting weight remains per subnet; capital, APY and realized returns are unavailable without independently measured principal. Computed at /api/v1/validators/{hotkey} (no static file). The single-entity drill-in of /api/v1/validators.",
+      "description": "Cross-subnet detail for one validator identity: membership, trust, take and emission observations from its validator_permit=1 rows. Capital comes from the validator's own pools in the stake state (TotalHotkeyAlpha per subnet at the newest daily pool price, root in TAO, stamped by stake_priced_at), with an APY from its pools' 7-day value-per-share growth; capital_source is null and they are null when that state is unavailable. Realized returns remain unavailable. Computed at /api/v1/validators/{hotkey} (no static file). The single-entity drill-in of /api/v1/validators.",
       "id": "validator-detail",
       "path": "/metagraph/validators/{hotkey}.json",
       "retirement": null,
@@ -1731,7 +1731,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "One hotkey's current registered memberships, with emission, rank, trust, incentive, dividends, role and footprint counts in netuid/uid order. Capital, yields and stake concentration are unavailable because voting weight does not establish holdings or investment principal. Computed at /api/v1/accounts/{ss58}/portfolio (no static file).",
+      "description": "One hotkey's current registered memberships, with emission, rank, trust, incentive, dividends, role and footprint counts in netuid/uid order. The address's own stake as a staking account (total_stake_tao, per-membership stake_alpha) and each pool's 7-day value-per-share yield come from the stake state; stake concentration is not computed. Computed at /api/v1/accounts/{ss58}/portfolio (no static file).",
       "id": "account-portfolio",
       "path": "/metagraph/accounts/{ss58}/portfolio.json",
       "retirement": null,
@@ -2721,7 +2721,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "Several validators placed side by side in requested order: take, nominator count, identity, emission, trust and optional single-subnet membership evidence. Capital and APY are unavailable (null), with an APY eligible count of zero; metagraph voting weight cannot establish investment principal. Computed live at /api/v1/compare/validators (no static file). Mirrors the compare_validators MCP tool.",
+      "description": "Several validators placed side by side in requested order: take, nominator count, identity, emission, trust and optional single-subnet membership evidence. Total stake and APY come from each validator's own pools in the stake state. Computed live at /api/v1/compare/validators (no static file). Mirrors the compare_validators MCP tool.",
       "id": "compare-validators",
       "path": "/metagraph/compare/validators.json",
       "retirement": null,

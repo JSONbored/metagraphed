@@ -130,7 +130,7 @@ const tops = (ranks: readonly number[]) =>
 
 /** One value computed once per observation key, shared by every caller
  * until the key moves; a failed computation is not kept. */
-function memo<T>(compute: () => Promise<T>) {
+export function memo<T>(compute: () => Promise<T>) {
   let held: { key: string; value: Promise<T> } | null = null;
   return (key: string): Promise<T> => {
     if (held?.key !== key) {

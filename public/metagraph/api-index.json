@@ -8848,7 +8848,7 @@
     {
       "artifact_path": "/metagraph/validators.json",
       "cache": "short",
-      "description": "Fetch the network-wide validator/operator leaderboard: validator-permit identities grouped across current subnet memberships, with trust metrics, emission totals, and membership rows. Neuron stake is voting weight, not independently measured investment principal. Legacy capital totals, stake dominance, and APY are unavailable (null); the APY eligible count is zero. Membership stake_alpha retains its legacy name for raw voting-weight evidence and must not be priced or summed across subnets. Sort by subnet_count (default), uid_count, avg_validator_trust, max_validator_trust, or total_emission; total_stake and stake_dominance remain accepted compatibility sorts with unavailable values and deterministic tie ordering. Limit defaults to 20, max 2000.",
+      "description": "Fetch the network-wide validator/operator leaderboard: validator-permit identities grouped across current subnet memberships, with trust metrics, emission totals, and membership rows. Each validator's capital comes from its own pools in the stake state (TotalHotkeyAlpha per subnet at the newest daily pool price, root in TAO, stamped by stake_priced_at), with stake dominance and an APY from its pools' 7-day value-per-share growth; capital_source is null and they are null when that state is unavailable. Membership stake_alpha retains its legacy name for raw voting-weight evidence and must not be priced or summed across subnets. Sort by subnet_count (default), uid_count, avg_validator_trust, max_validator_trust, or total_emission; total_stake and stake_dominance rank the pools' capital, a null value last. Limit defaults to 20, max 2000.",
       "id": "global-validators",
       "mainnet_only": true,
       "method": "GET",
@@ -8904,7 +8904,7 @@
     {
       "artifact_path": "/metagraph/validators/operators.json",
       "cache": "short",
-      "description": "Fetch the compact validator operator directory used by the website: hotkeys sharing one observed owner account form a group, while unknown or conflicting owners remain separate. Stable IDs are scoped to the response network; ownership agreement does not verify a declared brand or organization. Retains the primary key and multi-key expansion in deterministic key order. Capital totals, APY, and stake dominance are unavailable (null): neuron voting weight cannot establish investment principal. Unique nominator counts are available only for singletons because per-hotkey counts cannot deduplicate accounts across members. Computed from the same neuron snapshot as /api/v1/validators.",
+      "description": "Fetch the compact validator operator directory used by the website: hotkeys sharing one observed owner account form a group, while unknown or conflicting owners remain separate. Stable IDs are scoped to the response network; ownership agreement does not verify a declared brand or organization. Retains the primary key and multi-key expansion in deterministic key order. Capital totals, APY and stake dominance come from the members' own pools in the stake state (null when that state is unavailable). Unique nominator counts are available only for singletons because per-hotkey counts cannot deduplicate accounts across members. Computed from the same neuron snapshot as /api/v1/validators.",
       "id": "validator-operator-directory",
       "mainnet_only": true,
       "method": "GET",
@@ -8920,7 +8920,7 @@
     {
       "artifact_path": "/metagraph/accounts.json",
       "cache": "short",
-      "description": "Fetch currently registered hotkeys with membership counts and emission observations. Capital, dominance and nested stake_alpha are null because voting weight does not establish holdings. Sort by total_emission, subnet_count, uid_count, validator_count or last_active; legacy total_stake (default) and stake_dominance use neutral hotkey ordering. Membership slices use netuid/uid order. Limit defaults to 20, max 100.",
+      "description": "Fetch currently registered hotkeys with membership counts and emission observations. Capital is each address's own stake as a staking account from the stake state's pools (capital_source stake_pools), with its dominance and each membership's own stake_alpha; null when that read is unavailable. Sort by total_stake (default), stake_dominance, total_emission, subnet_count, uid_count, validator_count or last_active. Membership slices use netuid/uid order. Limit defaults to 20, max 100.",
       "id": "accounts-list",
       "mainnet_only": true,
       "method": "GET",
@@ -9047,7 +9047,7 @@
     {
       "artifact_path": "/metagraph/validators/{hotkey}.json",
       "cache": "short",
-      "description": "Fetch cross-subnet membership detail for one validator identity, including emission totals and trust metrics. Legacy total_stake_tao, root_stake_tao, alpha_stake_tao, and apy_estimate are unavailable (null), with apy_estimate_eligible_subnet_count zero: the neuron snapshot records voting weight, not independent principal. Per-membership stake_alpha keeps its legacy name for raw voting weight; it is not an alpha holding or TAO valuation. A cold/absent hotkey returns an empty subnets array and unknown capital, never a 404 or a fabricated zero holding.",
+      "description": "Fetch cross-subnet membership detail for one validator identity, including emission totals and trust metrics. total_stake_tao, root_stake_tao, alpha_stake_tao and apy_estimate come from the validator's own pools in the stake state (TotalHotkeyAlpha per subnet at the newest daily pool price, root in TAO; APY from the pools' 7-day value-per-share growth). Per-membership stake_alpha keeps its legacy name for raw voting weight; it is not an alpha holding or TAO valuation. A cold/absent hotkey returns an empty subnets array and unknown capital, never a 404 or a fabricated zero holding.",
       "id": "validator-detail",
       "mainnet_only": true,
       "method": "GET",
@@ -11114,7 +11114,7 @@
     {
       "artifact_path": "/metagraph/accounts/{ss58}/portfolio.json",
       "cache": "short",
-      "description": "Fetch one hotkey's current registered memberships in netuid/uid order, preserving emission, rank, trust, incentive, dividends, role and footprint counts. stake_alpha, total_stake_tao, yield, overall_yield and stake_concentration are null because voting weight does not establish holdings, allocation or investment principal. Unavailable fields stay null on empty cards.",
+      "description": "Fetch one hotkey's current registered memberships in netuid/uid order, preserving emission, rank, trust, incentive, dividends, role and footprint counts. total_stake_tao and per-membership stake_alpha are the address's own stake as a staking account from the stake state, yield each membership pool's 7-day value-per-share growth annualized, overall_yield their stake-weighted mean; stake_concentration is null. Unavailable fields stay null, never zero.",
       "id": "account-portfolio",
       "mainnet_only": true,
       "method": "GET",
@@ -13442,7 +13442,7 @@
     {
       "artifact_path": "/metagraph/chain/weights.json",
       "cache": "short",
-      "description": "Fetch network-wide validator weight-setting activity over a 7d or 30d window across the subnets with observed weight-setting activity (subnets with no WeightsSet events are absent): a per-subnet leaderboard (distinct weight-setting validators, WeightsSet event count, and average updates per validator) ranked by total events, a network rollup with the true distinct setter count (a validator setting weights on several subnets counts once) and total events, and a distribution summary (count, mean, min, p25, median, p75, p90, max) of the per-subnet update intensity. `limit` caps the leaderboard (default 20, max 100). Computed live from the account_events WeightsSet stream; schema-stable empty block when cold. Pass ?format=csv to download the per-subnet leaderboard as CSV (the network rollup + intensity distribution stay JSON-only). What the totals count: a WeightsSet event names its subnet by the chain's mechanism storage index (netuid + mechanism x 4096), and only mechanism 0 is attributed to a subnet today, so the per-subnet rows and `network.weight_sets` count mechanism-0 sets, while `network.distinct_setters` counts every setter, secondary mechanisms included. GET /api/v1/chain/weights/setters counts every set, so its `weight_sets` exceeds this route's `network.weight_sets` by the secondary-mechanism sets.",
+      "description": "Fetch network-wide validator weight-setting activity over a 7d or 30d window across the subnets with observed weight-setting activity (subnets with no WeightsSet events are absent): a per-subnet leaderboard (distinct weight-setting validators, WeightsSet event count, and average updates per validator) ranked by total events, a network rollup with the true distinct setter count (a validator setting weights on several subnets counts once) and total events, and a distribution summary (count, mean, min, p25, median, p75, p90, max) of the per-subnet update intensity. `limit` caps the leaderboard (default 20, max 100). Computed live from the account_events WeightsSet stream; schema-stable empty block when cold. Pass ?format=csv to download the per-subnet leaderboard as CSV (the network rollup + intensity distribution stay JSON-only). What the totals count: a WeightsSet event names its subnet by the chain's mechanism storage index (netuid + mechanism x 4096), and a set on any of a subnet's mechanisms counts toward that subnet; a set whose index names no subnet is in no row and no total, so `network.weight_sets` equals GET /api/v1/chain/weights/setters' `weight_sets`.",
       "id": "chain-weights",
       "mainnet_only": false,
       "method": "GET",
@@ -13495,7 +13495,7 @@
     {
       "artifact_path": "/metagraph/chain/weights/setters.json",
       "cache": "short",
-      "description": "Fetch the network-wide weight-setter leaderboard over a 7d or 30d window: the individual validators driving consensus across every subnet ranked by activity, each with its total WeightsSet count (summed across every subnet it operates on), its share of the network total, and its first/last set time. `limit` caps the returned page (default 20, max 100); `distinct_setters` always reports the true network-wide total regardless of `limit`. The network-wide companion to GET /api/v1/subnets/{netuid}/weights/setters. Computed live from the account_events WeightsSet stream; schema-stable empty leaderboard when cold. Pass ?format=csv to download the leaderboard as CSV. What the totals count: every WeightsSet event, including sets on a subnet's secondary mechanism (the event's storage index is netuid + mechanism x 4096). Those are not attributed to a subnet today, so their uid-only rows carry `netuid: null`, and `weight_sets` here exceeds GET /api/v1/chain/weights' mechanism-0 `network.weight_sets` by exactly those sets.",
+      "description": "Fetch the network-wide weight-setter leaderboard over a 7d or 30d window: the individual validators driving consensus across every subnet ranked by activity, each with its total WeightsSet count (summed across every subnet it operates on), its share of the network total, and its first/last set time. `limit` caps the returned page (default 20, max 100); `distinct_setters` always reports the true network-wide total regardless of `limit`. The network-wide companion to GET /api/v1/subnets/{netuid}/weights/setters. Computed live from the account_events WeightsSet stream; schema-stable empty leaderboard when cold. Pass ?format=csv to download the leaderboard as CSV. What the totals count: every WeightsSet event that names a subnet, on any of its mechanisms (the event's storage index is netuid + mechanism x 4096), counted toward that subnet's (netuid, uid) pair; a set whose index names no subnet is in no row and no total, so `weight_sets` here equals GET /api/v1/chain/weights' `network.weight_sets`.",
       "id": "chain-weight-setters",
       "mainnet_only": false,
       "method": "GET",
@@ -14328,7 +14328,7 @@
     {
       "artifact_path": "/metagraph/compare/validators.json",
       "cache": "standard",
-      "description": "Place several validators side by side by take rate, nominator count, on-chain identity, emission, and trust. Capital valuation and APY are unavailable (null), with APY eligible count zero, because neuron voting weight does not establish principal. `hotkeys` is a required comma-separated list of 1-16 distinct SS58 validator addresses. `netuid` optionally includes each validator's raw membership row in that subnet (or null with no permit there); its legacy stake_alpha field is voting weight, not an alpha holding. Composed live with the requested order preserved.",
+      "description": "Place several validators side by side by take rate, nominator count, on-chain identity, emission, and trust. Total stake and APY come from each validator's own pools in the stake state. `hotkeys` is a required comma-separated list of 1-16 distinct SS58 validator addresses. `netuid` optionally includes each validator's raw membership row in that subnet (or null with no permit there); its legacy stake_alpha field is voting weight, not an alpha holding. Composed live with the requested order preserved.",
       "id": "compare-validators",
       "mainnet_only": true,
       "method": "GET",

@@ -275,8 +275,14 @@ describe("membership examples describe available measurements", () => {
     for (const field of fields) assert.equal(row[field], null, field);
   }
 
+  /** Capital the stake pools fill (MET-7467): the example samples it. */
+  function assertSampled(row: ExampleRow, fields: string[]) {
+    for (const field of fields)
+      assert.equal(typeof row[field], "number", field);
+  }
+
   for (const routeId of ["global-validators", "validator-detail"]) {
-    test(`${routeId} preserves membership and emission, without invented capital or returns`, () => {
+    test(`${routeId} samples the pools' capital and invents no returns`, () => {
       const route = API_ROUTES.find((entry) => entry.id === routeId);
       assert.ok(route);
       const data = exampleData(route.path);
@@ -284,11 +290,13 @@ describe("membership examples describe available measurements", () => {
         routeId === "global-validators"
           ? (data.validators as ExampleRow[])[0]!
           : data;
-      assertUnavailable(validator, [
+      assertSampled(validator, [
         "total_stake_tao",
         "root_stake_tao",
         "alpha_stake_tao",
         "apy_estimate",
+      ]);
+      assertUnavailable(validator, [
         "realized_return_1d",
         "realized_return_1d_as_of",
         "realized_return_1w",
@@ -296,9 +304,8 @@ describe("membership examples describe available measurements", () => {
         "realized_return_1m",
         "realized_return_1m_as_of",
       ]);
-      assert.equal(validator.apy_estimate_eligible_subnet_count, 0);
       if (routeId === "global-validators") {
-        assert.equal(validator.stake_dominance, null);
+        assertSampled(validator, ["stake_dominance"]);
       }
       assert.equal(validator.total_emission_tao, 0.5);
       assert.equal(validator.avg_validator_trust, 0.5);
@@ -312,8 +319,7 @@ describe("membership examples describe available measurements", () => {
   test("comparison and operator examples retain their strict shapes and nested measurements", () => {
     const comparison = exampleData("/api/v1/compare/validators");
     const validator = (comparison.validators as ExampleRow[])[0]!;
-    assertUnavailable(validator, ["total_stake_tao", "apy_estimate"]);
-    assert.equal(validator.apy_estimate_eligible_subnet_count, 0);
+    assertSampled(validator, ["total_stake_tao", "apy_estimate"]);
     for (const absent of [
       "root_stake_tao",
       "alpha_stake_tao",
@@ -326,14 +332,14 @@ describe("membership examples describe available measurements", () => {
 
     const directory = exampleData("/api/v1/validators/operators");
     const operator = (directory.operators as ExampleRow[])[0]!;
-    assertUnavailable(operator, [
+    assertSampled(operator, [
       "total_stake_tao",
       "apy_estimate",
       "stake_dominance",
     ]);
     assert.equal(operator.total_emission_tao, 0.5);
     const key = (operator.hotkeys as ExampleRow[])[0]!;
-    assert.equal(key.total_stake_tao, null);
+    assertSampled(key, ["total_stake_tao"]);
     assert.equal(key.take, 0.5);
   });
 
@@ -406,32 +412,27 @@ describe("membership examples describe available measurements", () => {
     const account = (
       exampleData("/api/v1/accounts").accounts as ExampleRow[]
     )[0]!;
-    assert.equal(account.total_stake_tao, null);
-    assert.equal(account.stake_dominance, null);
+    assertSampled(account, ["total_stake_tao", "stake_dominance"]);
     assert.equal(account.total_emission_tao, 0.5);
-    assert.equal((account.subnets as ExampleRow[])[0]!.stake_alpha, null);
+    assertSampled((account.subnets as ExampleRow[])[0]!, ["stake_alpha"]);
     assert.equal((account.subnets as ExampleRow[])[0]!.emission_alpha, 0.5);
   });
 
-  test("account examples clear principal-derived values and omit the unavailable stake ranking", () => {
+  test("account examples sample the pools' capital and the stake ranking, and clear concentration", () => {
     const data = exampleData("/api/v1/accounts/{ss58}/portfolio");
-    assertUnavailable(data, [
-      "total_stake_tao",
-      "overall_yield",
-      "stake_concentration",
-    ]);
+    assertSampled(data, ["total_stake_tao", "overall_yield"]);
+    assertUnavailable(data, ["stake_concentration"]);
     assert.equal(data.total_emission_tao, 0.5);
     const position = (data.positions as ExampleRow[])[0]!;
-    assertUnavailable(position, ["stake_alpha", "yield"]);
+    assertSampled(position, ["stake_alpha", "yield"]);
     assert.equal(position.emission_alpha, 0.5);
     assert.equal(position.trust, 0.5);
 
     const directory = exampleData("/api/v1/accounts/directory");
-    assert.equal(directory.priced_registered_stake_tao, null);
+    assertSampled(directory, ["priced_registered_stake_tao"]);
     const rankings = directory.rankings as Record<string, ExampleRow[]>;
-    assert.deepEqual(rankings.stake, []);
-    for (const metric of ["emission", "reach"]) {
-      assertUnavailable(rankings[metric]![0]!, [
+    for (const metric of ["stake", "emission", "reach"]) {
+      assertSampled(rankings[metric]![0]!, [
         "total_stake_tao",
         "stake_dominance",
       ]);

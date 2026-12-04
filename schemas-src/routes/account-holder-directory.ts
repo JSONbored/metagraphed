@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { STAKE_CAPITAL_PROVENANCE } from "../stake-capital.ts";
 import { ACCOUNT_HOLDER_DIRECTORY_LIMIT } from "../../src/account-holder-directory.ts";
 
 export const AccountHolderDirectoryEntrySchema = z
@@ -12,9 +13,8 @@ export const AccountHolderDirectoryEntrySchema = z
       .min(0)
       .nullable()
       .describe(
-        "Deprecated compatibility field; always null. Metagraph voting weight does not establish independently measured holdings value.",
-      )
-      .meta({ deprecated: true }),
+        "The address's own stake as a staking account, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight.",
+      ),
     total_emission_tao: z.number().min(0),
     stake_dominance: z
       .number()
@@ -22,9 +22,8 @@ export const AccountHolderDirectoryEntrySchema = z
       .max(1)
       .nullable()
       .describe(
-        "Deprecated compatibility field; always null because independently measured principal is unavailable.",
-      )
-      .meta({ deprecated: true }),
+        "total_stake_tao over every staking account's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null.",
+      ),
   })
   .strict();
 
@@ -44,14 +43,16 @@ export const AccountHolderDirectoryArtifactSchema = z
       .min(0)
       .nullable()
       .describe(
-        "Deprecated compatibility field; always null, including for an empty snapshot. Voting weight and subnet prices cannot establish registered holdings value.",
-      )
-      .meta({ deprecated: true }),
+        "The listed addresses' own stake as staking accounts, in TAO, summed (each as total_stake_tao). Null when capital_source is null.",
+      ),
+    capital_source: STAKE_CAPITAL_PROVENANCE.capital_source.optional(),
+    stake_captured_at: STAKE_CAPITAL_PROVENANCE.stake_captured_at.optional(),
+    stake_priced_at: STAKE_CAPITAL_PROVENANCE.stake_priced_at.optional(),
     rankings: z
       .object({
         stake: RankingSchema.describe(
-          "Deprecated compatibility ranking; always empty while independently measured holdings value is unavailable. A formerly financial selection cannot be repaired by nulling its rows.",
-        ).meta({ deprecated: true }),
+          "The addresses holding the most stake as staking accounts (total_stake_tao, ties by hotkey). Empty when capital_source is null.",
+        ),
         emission: RankingSchema,
         reach: RankingSchema,
       })

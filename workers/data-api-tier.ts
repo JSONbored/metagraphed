@@ -11,6 +11,7 @@ import { unavailableValidatorHistoryCapital } from "../src/validator-history.ts"
 import { hasLegacyAccountsListCapital } from "../src/accounts-list.ts";
 import { hasLegacyAccountHolderCapital } from "../src/account-holder-directory.ts";
 import { unavailableAccountPortfolioCapital } from "../src/account-portfolio.ts";
+import { STAKE_POOLS_CAPITAL_SOURCE } from "../src/stake-capital-store.ts";
 
 // Store-backed requests forward through the existing DATA_API service binding.
 // D1_STATE_TABLES selects the native D1 owner inside that Worker. The legacy
@@ -161,6 +162,16 @@ const VALIDATOR_CAPITAL_FIELDS = [
   "apy_estimate",
   "stake_dominance",
 ] as const;
+/** The policies whose live bodies the stake capital seam fills. */
+const STAKE_POOLS_POLICIES = new Set([
+  "account-directory",
+  "account-list",
+  "operator-directory",
+  "portfolio",
+  "validator-list",
+  "validator-detail",
+  "validator-comparison",
+]);
 const NEURON_CAPITAL_POLICIES = new Map<string, string>([
   ["/api/v1/accounts", "account-list"],
   ["/api/v1/accounts/directory", "account-directory"],
@@ -209,6 +220,14 @@ export function normalizeNeuronCapitalForRoute(
   const wrapped = asJsonObject(body.data);
   if (Object.hasOwn(body, "data") && wrapped === null) return null;
   const payload = wrapped ?? body;
+  // A body the stake capital seam built (MET-7467) carries its capital from
+  // the account's and the validators' own pools, never voting weight: its
+  // provenance is what the guards below exist to demand.
+  if (
+    STAKE_POOLS_POLICIES.has(policy) &&
+    payload.capital_source === STAKE_POOLS_CAPITAL_SOURCE
+  )
+    return body;
   if (policy === "account-list") {
     // Both the page and its nested membership slices may already be capped by
     // voting weight. Clearing fields cannot recover the omitted identities.

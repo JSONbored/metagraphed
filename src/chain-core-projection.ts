@@ -30,6 +30,7 @@ import {
   projectionComputeEnv,
   type ProjectionFloors,
 } from "./projection-compute-context.ts";
+import { weightSetNetuidSql } from "./weight-set-netuid.ts";
 
 /** The lakehouse's four decoded tables, which the core stands in for. */
 export const CHAIN_CORE_LAKE_TABLES = CHAIN_FIREHOSE_TOPICS;
@@ -90,14 +91,12 @@ function position(index: number): string {
   return `(CASE WHEN ${value} BETWEEN 0 AND 65535 THEN ${value}::int END)`;
 }
 
-/** The decoder's bound on a WeightsSet netuid: the chain's reveal hook has
- * emitted garbage values above 4,000 in that one field, so anything at or
- * past 1024 is no subnet and reads as unknown, never a guess. */
 /** The one event the account table reads from the events table. */
 const WEIGHTS_SET = "WeightsSet";
 
-const WEIGHTS_NETUID =
-  `(CASE WHEN ${position(0)} < 1024 ` + `THEN ${position(0)} END)`;
+/** A WeightsSet's subnet: its first argument is the chain's storage index
+ * (netuid + mechanism * 4096), read as chain.weight_set_netuid reads it. */
+const WEIGHTS_NETUID = weightSetNetuidSql(position(0));
 
 /** The event kinds a statement reads from the account index: their names,
  * and the ids chain.event_kinds holds under them. */

@@ -12,9 +12,8 @@ _openapi:
     headings: []
     contents:
       - content: Place several validators side by side by take rate, nominator count,
-          on-chain identity, emission, and trust. Capital valuation and APY are
-          unavailable (null), with APY eligible count zero, because neuron
-          voting weight does not establish principal. `hotkeys` is a required
+          on-chain identity, emission, and trust. Total stake and APY come from
+          each validator's own pools in the stake state. `hotkeys` is a required
           comma-separated list of 1-16 distinct SS58 validator addresses.
           `netuid` optionally includes each validator's raw membership row in
           that subnet (or null with no permit there); its legacy stake_alpha

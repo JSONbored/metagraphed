@@ -21,6 +21,7 @@ import {
 import { HistorySelectionSchema } from "../schemas-src/artifacts/history-selection.ts";
 import { CHAIN_FIREHOSE_TOPICS } from "./chain-firehose-topics.ts";
 import type { HistoryObject } from "../schemas-src/artifacts/history-generation.ts";
+import { weightSetNetuid } from "./weight-set-netuid.ts";
 
 export const ARCHIVE_PARTITION_BLOCKS = 50_400;
 /** The four chain-core tables, owned by the firehose's topic list. */
@@ -224,7 +225,7 @@ export function archiveBlockRows(parsed: {
         event_kind: "WeightsSet",
         hotkey: null,
         coldkey: null,
-        netuid: netuid !== null && netuid < 1024 ? netuid : null,
+        netuid: weightSetNetuid(netuid),
         uid: u16Position(args, 1),
         amount_tao: null,
         alpha_amount: null,
