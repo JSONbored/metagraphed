@@ -7792,7 +7792,16 @@ async function dispatchRequest(
       resolved.url.pathname,
     );
     if (insiderSignalsMatch) {
-      // A subnet's insider signals: bounded reads in the stores.
+      // A subnet's insider signals: bounded reads of the state schema and
+      // the chain core, so the request spends the caller's data budget
+      // before any store is touched.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-insider-signals",
+      );
+      if (limited) return limited;
       return handleSubnetInsiderSignals(
         request,
         env,

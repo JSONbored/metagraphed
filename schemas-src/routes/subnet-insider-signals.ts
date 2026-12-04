@@ -96,7 +96,7 @@ export const SubnetInsiderSignalsArtifactSchema = z
       .min(1)
       .nullable()
       .describe(
-        "The owner coldkey and every account the owner-links read lists; null on the decline.",
+        "The owner account and every account the owner-links read lists; null on the decline.",
       ),
     subnet_age_days: z
       .int()

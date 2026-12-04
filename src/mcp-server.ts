@@ -10706,7 +10706,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "Fetch measured shares of a subnet's validator stake (C1), " +
       "weight (C2), dividends (C3), miner incentive (D1) and new " +
       "registrants (D2) held by its owner-linked set (the owner's keys and " +
-      "the accounts one on-chain step from the owner coldkey), the " +
+      "the accounts one on-chain step from the owner account), the " +
       "self-weighting lift (D3) and the largest first-funder cluster's " +
       "incentive share (D4). Each signal states its basis, window and " +
       "evidence; a null signal states why. An account outside the set is " +

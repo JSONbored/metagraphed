@@ -5,9 +5,9 @@
 //
 // WHAT A SIGNAL SAYS. Each signal is a measured share of something the chain
 // pays or records -- validator stake, weight, dividends, miner incentive,
-// registrations -- held by the owner-linked set: the owner coldkey, the owner
+// registrations -- held by the owner-linked set: the owner account, the owner
 // hotkeys, and every account the owner-links read lists one on-chain step
-// from the owner coldkey, with their hotkeys. Nothing here is a verdict about
+// from the owner account, with their hotkeys. Nothing here is a verdict about
 // intent. An account outside the set is unresolved, not cleared, so a share
 // is a floor on what the owner's own keys and their one-step links hold.
 //
@@ -170,9 +170,9 @@ const BASIS = {
   C2: "The current weights: stake of owner-linked permitted validators that set weights over stake of every permitted validator that sets them.",
   C3: "Each day's last epoch: dividends of owner-linked UIDs over dividends of every UID, summed over the days.",
   D1: "Each day's last epoch: incentive of owner-linked UIDs over incentive of every UID, burn UIDs excluded from both, summed over the days.",
-  D2: "Distinct coldkeys registering a UID in the window that are owner-linked, or whose first TAO came from an owner-linked coldkey, over every distinct registering coldkey.",
+  D2: "Distinct coldkeys registering a UID in the window that are owner-linked, or whose first TAO came from an owner-linked account, over every distinct registering account.",
   D3: `The current weights, burn UIDs excluded: the stake-weighted share of owner-linked validators' weight on owner-linked UIDs, over the same share for every other permitted validator. 0 when no owner-linked validator weights an owner-linked UID; ${INSIDER_LIFT_CAP} at most.`,
-  D4: `The newest epoch: incentive of the largest group of miner coldkeys sharing a first funder (one paying fewer than ${FUNDING_HUB_RECIPIENTS} accounts in 30 days; otherwise each coldkey alone) over every miner's incentive, burn UIDs excluded.`,
+  D4: `The newest epoch: incentive of the largest group of miner coldkeys sharing a first funder (one paying fewer than ${FUNDING_HUB_RECIPIENTS} accounts in 30 days; otherwise each account alone) over every miner's incentive, burn UIDs excluded.`,
 } as const;
 
 const NO_WEIGHTS = "The weights family is not observed yet.";
@@ -330,7 +330,8 @@ function selfDealingSignals(
       unit: "share",
       window_days: REGISTRANT_DAYS,
       basis: BASIS.D2,
-      missing: value === null ? "No coldkey registered in the window." : null,
+      missing:
+        value === null ? "No account registered a UID in the window." : null,
       evidence: linked.slice(0, EVIDENCE_CAP).map((row) => ({
         coldkey: row.coldkey,
         hotkey: row.hotkey,
@@ -500,8 +501,8 @@ export function subnetAgeDays(read: InsiderSignalsRead): number | null {
 /** What the reads behind this route do not reach. Stated in every response,
  * the decline included, so a low share is never read as a clearance. */
 export const INSIDER_SIGNALS_CANNOT_SEE: readonly string[] = [
-  "The owner-linked set is the owner's keys and the accounts one on-chain step from the owner coldkey; an account linked only off chain, or two steps away, counts outside it, so every share is a floor.",
-  "A first funder is the oldest transfer the chain core's spans hold for a coldkey: a coldkey funded before coverage.funders_from, or only through a hub, has no funder here.",
+  "The owner-linked set is the owner's keys and the accounts one on-chain step from the owner account; an account linked only off chain, or two steps away, counts outside it, so every share is a floor.",
+  "A first funder is the oldest transfer the chain core's spans hold for an account: an account funded before coverage.funders_from, or only through a hub, has no funder here.",
   "Weights and stake are read at the newest epoch; a change between epochs is not seen.",
   "Mechanisms other than mechanism 0 are not read.",
 ];
