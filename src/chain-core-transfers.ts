@@ -128,7 +128,7 @@ const TRANSFER_PAIRS_SQL =
 
 /** A non-negative integer the driver returned (a number, a bigint, or a
  * bigint's digits), or null: an absent value is never read as zero. */
-const wholeNumber = (value: unknown): number | null => {
+export const wholeNumber = (value: unknown): number | null => {
   if (
     typeof value !== "number" &&
     typeof value !== "bigint" &&
