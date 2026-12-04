@@ -143,20 +143,27 @@ const FIRST_TRANSFERS_SQL =
 /** (key hexes as JSON, network, network, lowest span): for many accounts
  * at once, each one's first funder -- its oldest inbound span's sender, the
  * account first_funders lists first -- and that funder's distinct recipients
- * over its newest window spans, the count `hub` is judged on. */
+ * over its newest window spans, the count `hub` is judged on. The first
+ * funders are resolved once (`f`) and the hub count read once per DISTINCT
+ * funder (`h`), so keys sharing one funder never repeat its recipient scan. */
 const FIRST_FUNDER_OF_SQL =
-  "SELECT encode(k.pk, 'hex') AS key, encode(fa.public_key, 'hex') AS funder, " +
-  "f.first_block::text AS first_block, h.recipients::text AS recipients " +
-  "FROM (SELECT decode(value, 'hex') AS pk FROM jsonb_array_elements_text(?::jsonb)) k " +
+  "WITH k AS (SELECT decode(value, 'hex') AS pk " +
+  "FROM jsonb_array_elements_text(?::jsonb)), " +
+  "f AS MATERIALIZED (SELECT k.pk, s.sender, s.first_block FROM k " +
   "LEFT JOIN chain.accounts a ON a.public_key = k.pk " +
   "LEFT JOIN LATERAL (SELECT s.sender, s.first_block FROM chain.transfer_pair_spans s " +
   "WHERE s.network_id = ? AND s.recipient = a.account AND s.sender IS NOT NULL " +
-  "AND s.sender <> a.account ORDER BY s.span, s.first_block LIMIT 1) f ON a.account IS NOT NULL " +
-  "LEFT JOIN chain.accounts fa ON fa.account = f.sender " +
-  "LEFT JOIN LATERAL (SELECT count(DISTINCT x.recipient) AS recipients FROM (" +
+  "AND s.sender <> a.account ORDER BY s.span, s.first_block LIMIT 1) s ON a.account IS NOT NULL), " +
+  "h AS (SELECT d.sender, c.recipients FROM (SELECT DISTINCT f.sender FROM f " +
+  "WHERE f.sender IS NOT NULL) d " +
+  "CROSS JOIN LATERAL (SELECT count(DISTINCT x.recipient) AS recipients FROM (" +
   "SELECT y.recipient FROM chain.transfer_pair_spans y WHERE y.network_id = ? " +
-  "AND y.sender = f.sender AND y.recipient IS NOT NULL AND y.recipient <> y.sender AND y.span >= ? " +
-  `ORDER BY y.span DESC LIMIT ${FUNDING_RECIPIENT_SPAN_CAP}) x) h ON f.sender IS NOT NULL`;
+  "AND y.sender = d.sender AND y.recipient IS NOT NULL AND y.recipient <> y.sender AND y.span >= ? " +
+  `ORDER BY y.span DESC LIMIT ${FUNDING_RECIPIENT_SPAN_CAP}) x) c) ` +
+  "SELECT encode(f.pk, 'hex') AS key, encode(fa.public_key, 'hex') AS funder, " +
+  "f.first_block::text AS first_block, h.recipients::text AS recipients FROM f " +
+  "LEFT JOIN chain.accounts fa ON fa.account = f.sender " +
+  "LEFT JOIN h ON h.sender = f.sender";
 
 type WindowRow = {
   floor: string;
