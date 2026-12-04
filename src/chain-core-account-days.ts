@@ -136,3 +136,31 @@ export async function loadChainCoreAccountDays(
       whole || groups.length >= query.need ? null : dayStart(firstWhole),
   };
 }
+
+/**
+ * The core's own time for one block -- the time the feed stamps a row in it
+ * with (its observed_at), as an ISO instant -- or null when no core is bound,
+ * the core holds no such block, or the read fails. The history route's
+ * freshness (a mainnet route): its newest group's last block, dated as the
+ * event feed dates its newest row.
+ */
+export async function loadChainCoreBlockTime(
+  env: unknown,
+  block: number,
+): Promise<string | null> {
+  const store = chainViewsStore(env);
+  if (!store) return null;
+  try {
+    const [row] = await store.query<{ at?: unknown }>(
+      "SELECT chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) AS at " +
+        "FROM chain.blocks b WHERE b.network_id = ? AND b.block_number = ?",
+      [chainCoreNetwork("mainnet"), block],
+    );
+    // No row reads as NaN and a null time as 0: neither is a time.
+    const ms = Number(row?.at);
+    return ms > 0 ? new Date(ms).toISOString() : null;
+  } catch {
+    // A stamp the core cannot read this time is no stamp, never a failed page.
+    return null;
+  }
+}

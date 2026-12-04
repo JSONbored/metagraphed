@@ -12,8 +12,14 @@ import type { ChainCoreRows } from "../src/chain-core-pg.ts";
 import { loadIndexedAccountFeedPage } from "../src/indexed-account-feeds.ts";
 import { loadChainCoreAccountFeed } from "../src/chain-core-account-feed.ts";
 import { RetainedHistoryUnavailableError } from "../src/retained-history-store.ts";
-import { loadChainCoreAccountDays } from "../src/chain-core-account-days.ts";
-import { loadAccountHistoryColdTier } from "../src/account-history-cold-tier.ts";
+import {
+  loadChainCoreAccountDays,
+  loadChainCoreBlockTime,
+} from "../src/chain-core-account-days.ts";
+import {
+  accountHistoryGeneratedAt,
+  loadAccountHistoryColdTier,
+} from "../src/account-history-cold-tier.ts";
 import { currentChainCoreWindowAnswerGeneration } from "../src/chain-core-window.ts";
 import {
   CHAIN_CORE_ACCOUNT_AGGREGATE_SPANS,
@@ -495,6 +501,62 @@ describe("the readers over the keys", () => {
     // Its first stake (block 75) is on 2026-10-04, before the request.
     assert.equal(inside!.days.length, 7);
     assert.equal(currentChainCoreWindowAnswerGeneration(), before + 1);
+  });
+
+  test("a history page is stamped with its newest group's block time, as the event feed stamps its newest row", async () => {
+    // The busy hotkey stakes in every block, so its newest group ends in the
+    // head's block, which is the newest row its event feed holds.
+    const busy = (await loadAccountHistoryColdTier(env as never, BUSY_HOT, {
+      limit: 5,
+    }))!;
+    const stamp = await accountHistoryGeneratedAt(env as never, busy);
+    assert.equal(stamp, new Date(T0 + (BLOCKS - 1) * HOUR).toISOString());
+    const feed = await loadIndexedAccountFeedPage(
+      env,
+      [{ side: "hotkey", account: BUSY_HOT }],
+      1,
+    );
+    assert.equal(stamp, new Date(feed![0]!.observed_at!).toISOString());
+    // A later page is stamped with its own newest group: the day before the
+    // head's, whose last block is 23:30 that day.
+    const later = (await loadAccountHistoryColdTier(env as never, BUSY_HOT, {
+      limit: 3,
+      offset: 3,
+    }))!;
+    assert.equal(later.days[0]!.day, "2026-11-18");
+    assert.equal(
+      await accountHistoryGeneratedAt(env as never, later),
+      "2026-11-18T23:30:00.000Z",
+    );
+    // A page with no group carries no stamp, as every sibling's empty does.
+    const quiet = (await loadAccountHistoryColdTier(env as never, QUIET, {
+      limit: 5,
+    }))!;
+    assert.deepEqual(quiet.days, []);
+    assert.equal(await accountHistoryGeneratedAt(env as never, quiet), null);
+  });
+
+  test("no core, a block it does not hold, a time it cannot read, or a failed read leaves the page unstamped", async () => {
+    const page = (await loadAccountHistoryColdTier(env as never, BUSY_HOT, {
+      limit: 1,
+    }))!;
+    assert.equal(
+      await loadChainCoreBlockTime(env, BASE + 7),
+      new Date(T0 + 7 * HOUR).toISOString(),
+    );
+    const answering = (query: () => Promise<unknown[]>) => ({
+      NATIVE_CHAIN_READ_STORE: { store: { query } },
+    });
+    for (const bound of [
+      {},
+      answering(async () => []),
+      answering(async () => [{ at: null }]),
+      answering(async () => [{ at: "x" }]),
+      answering(async () => {
+        throw new Error("canceling statement due to statement timeout");
+      }),
+    ])
+      assert.equal(await accountHistoryGeneratedAt(bound as never, page), null);
   });
 
   test("while the fill is pending the rollup does not answer, so no day is short", async () => {
