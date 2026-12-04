@@ -14828,6 +14828,7 @@
               "relations_derived": false,
               "relations_from": 1,
               "relations_through": 1,
+              "stake_transfers_derived": false,
               "transfers_folded": false,
               "transfers_from": 1,
               "transfers_through": 1
@@ -14853,6 +14854,7 @@
               }
             ],
             "schema_version": 1,
+            "stake_transfers_capped": false,
             "transfers_capped": false
           },
           "meta": {
@@ -22463,7 +22465,8 @@
               "gamma",
               "hashed_account",
               "safe_mode",
-              "contract"
+              "contract",
+              "stake"
             ],
             "type": "string"
           },
@@ -22701,7 +22704,8 @@
                   "gamma",
                   "hashed_account",
                   "safe_mode",
-                  "contract"
+                  "contract",
+                  "stake"
                 ],
                 "type": "string"
               },
@@ -48852,10 +48856,10 @@
                 "type": "null"
               }
             ],
-            "description": "The funding path's TAO over every transfer read, in rao as decimal text; null for a key swap or when a transfer read carried no amount."
+            "description": "The funding path's TAO over every transfer read, in rao as decimal text; null for a key swap, for a stake path (whose transfers may be on different subnets), or when a transfer read carried no amount."
           },
           "block_number": {
-            "description": "The event's block; for a funding path, its first transfer read.",
+            "description": "The event's block; for a funding or stake path, its first transfer read.",
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
@@ -48884,18 +48888,19 @@
                 "type": "null"
               }
             ],
-            "description": "A funding path's newest transfer read; null for a key swap."
+            "description": "A funding or stake path's newest transfer read; null for a key swap."
           },
           "method": {
-            "description": "The chain event: ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey or Transfer.",
+            "description": "The chain event: ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey, Transfer or StakeTransferred.",
             "type": "string"
           },
           "relation": {
-            "description": "`successor`: the owner account swapped to this account. `predecessor`: this account swapped to the owner account. `funded-by-owner`: the owner account sent this account TAO.",
+            "description": "`successor`: the owner account swapped to this account. `predecessor`: this account swapped to the owner account. `funded-by-owner`: the owner account sent this account TAO. `stake-from-owner`: the owner account transferred stake to this account, on any subnet.",
             "enum": [
               "successor",
               "predecessor",
-              "funded-by-owner"
+              "funded-by-owner",
+              "stake-from-owner"
             ],
             "type": "string"
           },
@@ -48910,7 +48915,7 @@
                 "type": "null"
               }
             ],
-            "description": "How many transfers the funding path holds; null for a key swap."
+            "description": "How many transfers the funding or stake path holds; null for a key swap."
           }
         },
         "required": [
@@ -48979,6 +48984,10 @@
               }
             ]
           },
+          "stake_transfers_derived": {
+            "description": "False while relations_derived is, or while stake transfers older than the stake relations (migration 0120) are still being derived, so a stake path may be missing.",
+            "type": "boolean"
+          },
           "transfers_folded": {
             "description": "False while older blocks' transfers are still being folded.",
             "type": "boolean"
@@ -49013,6 +49022,7 @@
           "relations_from",
           "relations_through",
           "relations_derived",
+          "stake_transfers_derived",
           "transfers_from",
           "transfers_through",
           "transfers_folded"
@@ -66461,6 +66471,13 @@
             "minimum": -9007199254740991,
             "type": "integer"
           },
+          "stake_transfers_capped": {
+            "description": "True when the owner account's newest 5,000 stake transfers were all read, so older stake paths were not.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "transfers_capped": {
             "description": "True when the owner account's newest 5,000 transfer spans were all read, so older funding paths were not.",
             "type": [
@@ -66482,6 +66499,7 @@
           "owner_child_keys",
           "coverage",
           "transfers_capped",
+          "stake_transfers_capped",
           "cannot_see"
         ],
         "type": "object"
@@ -86019,7 +86037,8 @@
                 "gamma",
                 "hashed_account",
                 "safe_mode",
-                "contract"
+                "contract",
+                "stake"
               ],
               "type": "string"
             }
@@ -119147,7 +119166,7 @@
     },
     "/api/v1/subnets/{netuid}/owner-links": {
       "get": {
-        "description": "Fetch a subnet owner's keys and the accounts one on-chain step from the owner account: SubtensorModule.SubnetOwner and SubnetOwnerHotkey, every hotkey registered on the subnet under the owner account, the owner hotkeys' current child keys, and each account that swapped from or to the owner account (ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey) or received TAO from it and holds a UID or stake on the subnet. Each such account is `affiliated` with one evidence entry per link (`key-rotation` or `funding-path`), cited to the event's explorer page; links never chain, so nothing two steps away is listed. At most 500 accounts, the newest link first, with account_count counting every one. `coverage` states the block ranges the relation and transfer reads are complete over, `transfers_capped` whether the owner account's newest 5,000 transfer spans bounded the read, and `cannot_see` what the reads do not reach; an account not listed is unresolved, which is not a finding. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets, metagraph and stake families account_count is null, never 0.",
+        "description": "Fetch a subnet owner's keys and the accounts one on-chain step from the owner account: SubtensorModule.SubnetOwner and SubnetOwnerHotkey, every hotkey registered on the subnet under the owner account, the owner hotkeys' current child keys, and each account that swapped from or to the owner account (ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey) or received TAO or stake (StakeTransferred) from it and holds a UID or stake on the subnet. Each such account is `affiliated` with one evidence entry per link (`key-rotation` or `funding-path`), cited to the event's explorer page; links never chain, so nothing two steps away is listed. At most 500 accounts, the newest link first, with account_count counting every one. `coverage` states the block ranges the relation and transfer reads are complete over, `transfers_capped` whether the owner account's newest 5,000 transfer spans bounded the read, `stake_transfers_capped` whether its newest 5,000 stake transfers did, and `cannot_see` what the reads do not reach; an account not listed is unresolved, which is not a finding. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets, metagraph and stake families account_count is null, never 0.",
         "operationId": "subnetOwnerLinks",
         "parameters": [
           {

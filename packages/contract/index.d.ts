@@ -5837,7 +5837,7 @@ export interface paths {
         };
         /**
          * Fetch a subnet owner's keys and its on-chain linked accounts
-         * @description Fetch a subnet owner's keys and the accounts one on-chain step from the owner account: SubtensorModule.SubnetOwner and SubnetOwnerHotkey, every hotkey registered on the subnet under the owner account, the owner hotkeys' current child keys, and each account that swapped from or to the owner account (ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey) or received TAO from it and holds a UID or stake on the subnet. Each such account is `affiliated` with one evidence entry per link (`key-rotation` or `funding-path`), cited to the event's explorer page; links never chain, so nothing two steps away is listed. At most 500 accounts, the newest link first, with account_count counting every one. `coverage` states the block ranges the relation and transfer reads are complete over, `transfers_capped` whether the owner account's newest 5,000 transfer spans bounded the read, and `cannot_see` what the reads do not reach; an account not listed is unresolved, which is not a finding. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets, metagraph and stake families account_count is null, never 0.
+         * @description Fetch a subnet owner's keys and the accounts one on-chain step from the owner account: SubtensorModule.SubnetOwner and SubnetOwnerHotkey, every hotkey registered on the subnet under the owner account, the owner hotkeys' current child keys, and each account that swapped from or to the owner account (ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey) or received TAO or stake (StakeTransferred) from it and holds a UID or stake on the subnet. Each such account is `affiliated` with one evidence entry per link (`key-rotation` or `funding-path`), cited to the event's explorer page; links never chain, so nothing two steps away is listed. At most 500 accounts, the newest link first, with account_count counting every one. `coverage` states the block ranges the relation and transfer reads are complete over, `transfers_capped` whether the owner account's newest 5,000 transfer spans bounded the read, `stake_transfers_capped` whether its newest 5,000 stake transfers did, and `cannot_see` what the reads do not reach; an account not listed is unresolved, which is not a finding. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets, metagraph and stake families account_count is null, never 0.
          */
         get: operations["subnetOwnerLinks"];
         put?: never;
@@ -7551,7 +7551,7 @@ export interface components {
             event_index: number;
             extrinsic_index: number | null;
             /** @enum {string} */
-            family: "identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma" | "hashed_account" | "safe_mode" | "contract";
+            family: "identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma" | "hashed_account" | "safe_mode" | "contract" | "stake";
             /** @description For an identity event, the identity the extrinsic set: each field as UTF-8 text, null where the chain's bytes are not UTF-8. Null when the extrinsic does not show which identity it set. */
             identity: {
                 additional: string | null;
@@ -7594,7 +7594,7 @@ export interface components {
             event_count: number | null;
             /** @description Newest first. */
             events: components["schemas"]["AccountRelationEvent"][];
-            family: ("identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma" | "hashed_account" | "safe_mode" | "contract") | null;
+            family: ("identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma" | "hashed_account" | "safe_mode" | "contract" | "stake") | null;
             limit: number;
             /** @description Pass as `cursor` for the next, older page (`<block>.<index>`). Null on the last page. */
             next_cursor: string | null;
@@ -12805,22 +12805,22 @@ export interface components {
         };
         /** @description One on-chain event linking an account to the owner account. */
         OwnerLink: {
-            /** @description The funding path's TAO over every transfer read, in rao as decimal text; null for a key swap or when a transfer read carried no amount. */
+            /** @description The funding path's TAO over every transfer read, in rao as decimal text; null for a key swap, for a stake path (whose transfers may be on different subnets), or when a transfer read carried no amount. */
             amount_rao: string | null;
-            /** @description The event's block; for a funding path, its first transfer read. */
+            /** @description The event's block; for a funding or stake path, its first transfer read. */
             block_number: number;
             /** @description The event's index in its block; null when a funding path's first transfer could not be found in its block. */
             event_index: number | null;
-            /** @description A funding path's newest transfer read; null for a key swap. */
+            /** @description A funding or stake path's newest transfer read; null for a key swap. */
             last_block: number | null;
-            /** @description The chain event: ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey or Transfer. */
+            /** @description The chain event: ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey, Transfer or StakeTransferred. */
             method: string;
             /**
-             * @description `successor`: the owner account swapped to this account. `predecessor`: this account swapped to the owner account. `funded-by-owner`: the owner account sent this account TAO.
+             * @description `successor`: the owner account swapped to this account. `predecessor`: this account swapped to the owner account. `funded-by-owner`: the owner account sent this account TAO. `stake-from-owner`: the owner account transferred stake to this account, on any subnet.
              * @enum {string}
              */
-            relation: "successor" | "predecessor" | "funded-by-owner";
-            /** @description How many transfers the funding path holds; null for a key swap. */
+            relation: "successor" | "predecessor" | "funded-by-owner" | "stake-from-owner";
+            /** @description How many transfers the funding or stake path holds; null for a key swap. */
             transfers: number | null;
         };
         /** @description One hotkey on the subnet and the UIDs it holds there now. */
@@ -12835,6 +12835,8 @@ export interface components {
             relations_derived: boolean;
             relations_from: number | null;
             relations_through: number | null;
+            /** @description False while relations_derived is, or while stake transfers older than the stake relations (migration 0120) are still being derived, so a stake path may be missing. */
+            stake_transfers_derived: boolean;
             /** @description False while older blocks' transfers are still being folded. */
             transfers_folded: boolean;
             /** @description The lowest block whose transfers were read: the account-event floor, or above it while older blocks are still being folded. */
@@ -16387,6 +16389,8 @@ export interface components {
             /** @description SubnetOwnerHotkey and every hotkey registered on the subnet under the owner account. */
             owner_hotkeys: components["schemas"]["OwnerLinkHotkey"][];
             schema_version: number;
+            /** @description True when the owner account's newest 5,000 stake transfers were all read, so older stake paths were not. */
+            stake_transfers_capped: boolean | null;
             /** @description True when the owner account's newest 5,000 transfer spans were all read, so older funding paths were not. */
             transfers_capped: boolean | null;
         };
@@ -28014,7 +28018,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Restrict the relations to one family. Omit for every family. */
-                family?: "identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma" | "hashed_account" | "safe_mode" | "contract";
+                family?: "identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma" | "hashed_account" | "safe_mode" | "contract" | "stake";
                 /** @description Pagination cursor as `<block>.<index>` -- pass back the `next_cursor` from the previous response verbatim for the next, older page. Stable across inserts, unlike a row offset. */
                 cursor?: string;
                 /** @description Maximum number of rows to return in one page (at most 200). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 50. */
@@ -58694,6 +58698,7 @@ export interface operations {
                      *           "relations_derived": false,
                      *           "relations_from": 1,
                      *           "relations_through": 1,
+                     *           "stake_transfers_derived": false,
                      *           "transfers_folded": false,
                      *           "transfers_from": 1,
                      *           "transfers_through": 1
@@ -58719,6 +58724,7 @@ export interface operations {
                      *           }
                      *         ],
                      *         "schema_version": 1,
+                     *         "stake_transfers_capped": false,
                      *         "transfers_capped": false
                      *       },
                      *       "meta": {
