@@ -37,7 +37,9 @@ function Funding({ ss58, enabled }: { ss58: string; enabled: boolean }) {
       <p className="text-ink-muted">
         Sent TAO to {formatNumber(funding.recipient_count)}
         {funding.recipients_capped ? " or more" : null} accounts in the last 30 days
-        {funding.hub ? " · past the 25-account fan-out the attribution method does not follow" : null}
+        {funding.hub
+          ? " · past the 25-account fan-out the attribution method does not follow"
+          : null}
       </p>
     </div>
   );
