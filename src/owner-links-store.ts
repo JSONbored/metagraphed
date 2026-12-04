@@ -31,7 +31,7 @@ export const OWNER_LINK_RELATIONS = [
   // subnet), and the account holds a UID or stake on this one.
   "stake-from-owner",
 ] as const;
-export type OwnerLinkRelation = (typeof OWNER_LINK_RELATIONS)[number];
+type OwnerLinkRelation = (typeof OWNER_LINK_RELATIONS)[number];
 
 /** The key-swap events that link two coldkeys: each names the old key as
  * its account and the new one as its counterparty, and each is a swap the
