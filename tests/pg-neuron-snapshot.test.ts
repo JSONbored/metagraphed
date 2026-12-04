@@ -185,7 +185,7 @@ test("a forwarded mechanism scope reads that mechanism's rows (#13162)", async (
       weight_targets: [0, 5],
       weights: [65535, 7],
       bond_targets: [],
-      bonds: null,
+      bonds: [70000],
     },
   ];
   const store = {
@@ -214,6 +214,7 @@ test("a forwarded mechanism scope reads that mechanism's rows (#13162)", async (
     weight_targets: [0, 5],
     weights: [65535, 7],
     bond_targets: [],
+    // Not a list of u16s: served as unknown rather than as wrong numbers.
     bonds: null,
   });
   // One UID is read alone, by UID.
@@ -226,6 +227,12 @@ test("a forwarded mechanism scope reads that mechanism's rows (#13162)", async (
     [7, 1, true],
     [7, 1, false, 3],
   ]);
+
+  // A UID the mechanism has no row for is the detail's absent neuron.
+  answer = [];
+  const absent = await get("/api/v1/subnets/7/neurons/9?mechid=1");
+  expect(absent.status).toBe(200);
+  expect(((await absent.json()) as { neuron: unknown }).neuron).toBeNull();
 
   // A mechid the api Worker could not have forwarded is refused.
   for (const path of [

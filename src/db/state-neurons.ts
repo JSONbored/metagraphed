@@ -621,8 +621,8 @@ export async function mechanismVectors(
       [index, uid ?? null, uid ?? null],
     ))
       weights.set(Number(row.uid), {
-        targets: (row.targets ?? []).map(Number),
-        values: (row.weights ?? []).map(Number),
+        targets: row.targets.map(Number),
+        values: row.weights.map(Number),
       });
   }
   let bonds: Map<number, MechanismVector> | null = null;

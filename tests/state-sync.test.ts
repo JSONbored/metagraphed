@@ -968,6 +968,19 @@ describe("the writer lands passes in the state schema", () => {
         false,
         JSON.stringify(mechanisms),
       );
+    // A subnet at 4096 or above has no mechanism storage index at all.
+    const high = (mechanisms?: unknown[]) =>
+      StateSyncSchema.safeParse({
+        family: "metagraph",
+        ...read(100),
+        range: whole,
+        subnets: [{ ...subnet(4096, 1), mechanisms }],
+      }).success;
+    assert.equal(
+      high([{ mechid: 1, incentive: [1], last_update: [1] }]),
+      false,
+    );
+    assert.equal(high(), true);
   });
 
   test("stake shares are ranges over a coldkey range, exact to the share", async () => {

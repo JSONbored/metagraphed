@@ -141,6 +141,16 @@ describe("subnetMechanismCount / mechanismScopeError", () => {
     assert.equal(await subnetMechanismCount(env, 12), 2);
   });
 
+  test("a registry row no runtime can hold counts for nothing", async () => {
+    const { env } = registry([
+      { mechid: 0 },
+      { mechid: 16 },
+      { mechid: "x" },
+      { mechid: 1.5 },
+    ]);
+    assert.equal(await subnetMechanismCount(env, 12), 1);
+  });
+
   test("an empty, unbound or failing registry admits mechanism 0 alone", async () => {
     assert.equal(await subnetMechanismCount({}, 12), 1);
     assert.equal(await subnetMechanismCount(registry([]).env, 12), 1);

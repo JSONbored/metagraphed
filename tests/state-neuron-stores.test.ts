@@ -1519,6 +1519,18 @@ describe("a mechanism's own neurons (#13162)", () => {
       })),
       [{ uid: 3, weights: [], bond_targets: [1], bonds: [30] }],
     );
+    // The whole mechanism reads every UID's triplets in UID order.
+    const all = await s.snapshot.mechanismRows!(1, 1, false);
+    assert.deepEqual(
+      all?.map(({ uid, bonds }) => [uid, bonds]),
+      [
+        [0, []],
+        [1, [10, 20]],
+        [3, [30]],
+      ],
+    );
+    // A netuid the state cannot hold has no neurons.
+    assert.deepEqual(await s.snapshot.mechanismRows!(70000, 1, false), []);
     // A UID the bonds pass holds nothing for reads an empty vector.
     const zeroRow = (await s.snapshot.mechanismRows!(1, 1, false, 0))?.[0];
     assert.deepEqual([zeroRow?.bond_targets, zeroRow?.bonds], [[], []]);
