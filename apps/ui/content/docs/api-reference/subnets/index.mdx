@@ -3,7 +3,7 @@ title: Subnets
 description: Every Subnets endpoint in the metagraphed API, with its method and path.
 ---
 
-91 endpoints.
+93 endpoints.
 
 - [Alpha Pool History](/docs/api-reference/subnets/alpha-pool-history) — `GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history`\
   Fetch one hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240, about twelve days): the pool's alpha, its shares and alpha per share, which rises only as an epoch's emission enters the pool; an epoch that held no pool for the hotkey carries null amounts.
@@ -87,6 +87,10 @@ description: Every Subnets endpoint in the metagraphed API, with its method and 
   Fetch the append-only on-chain identity timeline for one subnet (#1647): each entry is a SubnetIdentitiesV3 snapshot recorded when any tracked field changed.
 - [Subnet Idle Stake](/docs/api-reference/subnets/subnet-idle-stake) — `GET /api/v1/subnets/{netuid}/idle-stake`\
   Fetch stake delegated to a hotkey currently earning zero dividends for one subnet — dividends are the only stream delegated stake ever receives in dTAO, so this covers both no-permit and zero-weight-output hotkeys alike (computed live from the neurons store).
+- [Subnet Insider Score](/docs/api-reference/subnets/subnet-insider-score) — `GET /api/v1/subnets/{netuid}/insider-score`\
+  Fetch a subnet's insider score under method insider-v1: the measured insider signals weighted into one number from 0 to 100 -- control 30 (C1 12, C2 10, C3 8), self-dealing 30 (D1 12, D2 8, D3 7, D4 3), exit 25 (E1 18, E2 7), levers 10 (G1 5, G2 3, G3 2) and ownership 5 (O1) -- each signal scoring 0 to 1 linearly between two published anchors.
+- [Subnet Insider Score History](/docs/api-reference/subnets/subnet-insider-score-history) — `GET /api/v1/subnets/{netuid}/insider-score/history`\
+  Fetch a subnet's insider score by day.
 - [Subnet Insider Signals](/docs/api-reference/subnets/subnet-insider-signals) — `GET /api/v1/subnets/{netuid}/insider-signals`\
   Fetch a subnet's insider signals: measured shares of its validation, pay and registrations held by its owner-linked set -- the owner account, the owner hotkeys, and every account the owner-links route lists one on-chain step from the owner account, with their hotkeys.
 - [Subnet Lease](/docs/api-reference/subnets/subnet-lease) — `GET /api/v1/subnets/{netuid}/lease`\
@@ -120,7 +124,7 @@ description: Every Subnets endpoint in the metagraphed API, with its method and 
 - [Subnet Owner Cut](/docs/api-reference/subnets/subnet-owner-cut) — `GET /api/v1/subnets/{netuid}/owner-cut`\
   Fetch one subnet's owner-cut accrual and its disposition.
 - [Subnet Owner Links](/docs/api-reference/subnets/subnet-owner-links) — `GET /api/v1/subnets/{netuid}/owner-links`\
-  Fetch a subnet owner's keys and the accounts one on-chain step from the owner account: SubtensorModule.SubnetOwner and SubnetOwnerHotkey, every hotkey registered on the subnet under the owner account, the owner hotkeys' current child keys, and each account that swapped from or to the owner account (ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey) or received TAO from it and holds a UID or stake on the subnet.
+  Fetch a subnet owner's keys and the accounts one on-chain step from the owner account: SubtensorModule.SubnetOwner and SubnetOwnerHotkey, every hotkey registered on the subnet under the owner account, the owner hotkeys' current child keys, and each account that swapped from or to the owner account (ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey) or received TAO or stake (StakeTransferred) from it and holds a UID or stake on the subnet.
 - [Subnet Ownership History](/docs/api-reference/subnets/subnet-ownership-history) — `GET /api/v1/subnets/{netuid}/ownership-history`\
   Fetch every ownership transfer one subnet has undergone (#6637, part of the conviction/ownership-contest tracker epic #4302) — see docs/conviction-lock-mechanism.md for the on-chain mechanism: a permissionless, conviction-weighted contest that runs continuously for every subnet, where ownership transfers automatically once a challenger's rolled conviction overtakes the incumbent owner's (no vote, no owner cooperation required).
 - [Subnet Performance](/docs/api-reference/subnets/subnet-performance) — `GET /api/v1/subnets/{netuid}/performance`\

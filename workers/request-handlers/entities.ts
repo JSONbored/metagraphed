@@ -122,6 +122,17 @@ import {
   loadAccountFunding,
 } from "../../src/chain-core-account-funding.ts";
 import {
+  buildSubnetInsiderScore,
+  loadSubnetInsiderScore,
+} from "../../src/insider-score.ts";
+import {
+  buildChainInsiderScores,
+  buildInsiderScoreHistory,
+  declineInsiderScoreHistory,
+  loadInsiderScoreHistory,
+  loadInsiderScoresLatest,
+} from "../../src/insider-daily.ts";
+import {
   buildSubnetInsiderSignals,
   loadSubnetInsiderSignals,
 } from "../../src/insider-signals.ts";
@@ -705,6 +716,7 @@ import {
   REVENUE_OBSERVATION_TABLES,
   SUBNET_DEREGISTRATION_DAILY_TABLES,
   SUBNET_SNAPSHOT_TABLES,
+  SUBNET_INSIDER_DAILY_TABLES,
   SURFACE_HISTORY_TABLES,
   TAO_USD_TABLES,
   VALIDATOR_ECONOMICS_HISTORY_TABLES,
@@ -4260,6 +4272,83 @@ export async function handleSubnetOwnerLinks(
     "short",
   );
   return read === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/subnets/{netuid}/insider-score: method insider-v1's weighting of
+// the subnet's insider signals into one score, with every factor. No store
+// bound, a failed read, or unobserved families is the same schema-stable
+// decline -- score null with its reason -- marked as a tier fallback.
+export async function handleSubnetInsiderScore(
+  request: Request,
+  env: Env,
+  netuid: number,
+) {
+  const read = await loadSubnetInsiderScore(env, netuid);
+  const data = buildSubnetInsiderScore(read, netuid);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/insider-score.json`,
+        data.captured_at as string | null,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/subnets/{netuid}/insider-score/history: the subnet's insider
+// score by day, replayed under the current method from the daily lane's
+// stored signal values. An empty series is a measurement; only a read that
+// could not be made declines.
+export async function handleSubnetInsiderScoreHistory(
+  request: Request,
+  env: Env,
+  netuid: number,
+  url: URL,
+) {
+  const validationError = validateResponseFormat(url);
+  if (validationError) return analyticsQueryError(validationError);
+  const window = routeValue<string>(url, "window");
+  const rows = await loadInsiderScoreHistory(
+    readStore(env, SUBNET_INSIDER_DAILY_TABLES),
+    netuid,
+    { window },
+  );
+  const data =
+    rows === null
+      ? declineInsiderScoreHistory(netuid, { window })
+      : buildInsiderScoreHistory(rows, netuid, { window });
+  return envelopeResponse(
+    request,
+    { data, meta: { contract_version: contractVersion(env) } },
+    "short",
+  );
+}
+
+// GET /api/v1/chain/insider-scores: every subnet's insider score on the
+// newest day the daily lane wrote, the highest first.
+export async function handleChainInsiderScores(
+  request: Request,
+  env: Env,
+  url: URL,
+) {
+  const validationError = validateResponseFormat(url);
+  if (validationError) return analyticsQueryError(validationError);
+  const rows = await loadInsiderScoresLatest(
+    readStore(env, SUBNET_INSIDER_DAILY_TABLES),
+  );
+  return envelopeResponse(
+    request,
+    {
+      data: buildChainInsiderScores(rows),
+      meta: { contract_version: contractVersion(env) },
+    },
+    "short",
+  );
 }
 
 // GET /api/v1/subnets/{netuid}/insider-signals: measured shares of the subnet

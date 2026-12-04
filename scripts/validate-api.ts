@@ -1950,6 +1950,61 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/subnets/64/insider-score",
+    (body) => {
+      // No insider-signals store is bound in this harness, so the one honest
+      // body is the decline -- a NULL score with its reason, never 0.
+      assert.equal(body.data.netuid, 64);
+      assert.equal(body.data.method, "insider-v1");
+      assert.equal(body.data.score, null);
+      assert.ok(body.data.withheld_reason);
+      assert.deepEqual(body.data.factors, []);
+    },
+  ],
+  [
+    "/api/v1/subnets/64/insider-score/history",
+    (body) => {
+      // The daily table is read through readStore; a harness with no store
+      // answers the decline, and a series counts its own points.
+      assert.equal(body.data.netuid, 64);
+      assert.equal(body.data.method, "insider-v1");
+      if (body.data.degraded) {
+        assert.equal(body.data.point_count, null);
+        assert.deepEqual(body.data.points, []);
+        return;
+      }
+      assert.equal(body.data.point_count, body.data.points.length);
+      assert.ok(body.data.distinct_observations <= body.data.point_count);
+      const days = body.data.points.map((p: { day: string }) => p.day);
+      assert.deepEqual(days, [...days].sort());
+    },
+  ],
+  [
+    "/api/v1/chain/insider-scores",
+    (body) => {
+      // Highest first, the withheld last with rank null.
+      assert.equal(body.data.method, "insider-v1");
+      if (body.data.degraded) {
+        assert.equal(body.data.subnet_count, null);
+        assert.deepEqual(body.data.subnets, []);
+        return;
+      }
+      const scores = body.data.subnets.map(
+        (s: { score: number | null }) => s.score ?? -1,
+      );
+      assert.deepEqual(
+        scores,
+        [...scores].sort((a, b) => b - a),
+      );
+      assert.equal(
+        body.data.scored_count,
+        body.data.subnets.filter(
+          (s: { rank: number | null }) => s.rank !== null,
+        ).length,
+      );
+    },
+  ],
+  [
     "/api/v1/subnets/64/insider-signals",
     (body) => {
       // No insider-signals store is bound in this harness, so the one honest

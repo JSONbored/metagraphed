@@ -1603,6 +1603,18 @@ import {
   GetAccountFundingOutputSchema,
 } from "../schemas-src/mcp-tools/get-account-funding.ts";
 import {
+  GetSubnetInsiderScoreInputSchema,
+  GetSubnetInsiderScoreOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-insider-score.ts";
+import {
+  GetSubnetInsiderScoreHistoryInputSchema,
+  GetSubnetInsiderScoreHistoryOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-insider-score-history.ts";
+import {
+  GetChainInsiderScoresInputSchema,
+  GetChainInsiderScoresOutputSchema,
+} from "../schemas-src/mcp-tools/get-chain-insider-scores.ts";
+import {
   GetSubnetInsiderSignalsInputSchema,
   GetSubnetInsiderSignalsOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-insider-signals.ts";
@@ -1703,6 +1715,17 @@ import {
   buildAccountFunding,
   loadAccountFunding,
 } from "./chain-core-account-funding.ts";
+import {
+  buildSubnetInsiderScore,
+  loadSubnetInsiderScore,
+} from "./insider-score.ts";
+import {
+  buildChainInsiderScores,
+  buildInsiderScoreHistory,
+  declineInsiderScoreHistory,
+  loadInsiderScoreHistory,
+  loadInsiderScoresLatest,
+} from "./insider-daily.ts";
 import {
   buildSubnetInsiderSignals,
   loadSubnetInsiderSignals,
@@ -2004,6 +2027,10 @@ import {
   SUBNET_REVENUE_WINDOWS,
 } from "./route-limits.ts";
 import {
+  DEFAULT_INSIDER_SCORE_HISTORY_WINDOW,
+  INSIDER_SCORE_HISTORY_WINDOWS,
+} from "./route-limits.ts";
+import {
   EMISSION_PIPELINE_LIMIT_MAX,
   EMISSION_PIPELINE_MCP_LIMIT_DEFAULT,
 } from "./route-limits.ts";
@@ -2170,6 +2197,7 @@ import {
   LEADERBOARD_TABLES,
   SUBNET_BURN_HISTORY_TABLES,
   SUBNET_DEREGISTRATION_DAILY_TABLES,
+  SUBNET_INSIDER_DAILY_TABLES,
   SUBNET_SNAPSHOT_TABLES,
   SURFACE_HISTORY_TABLES,
   REVENUE_OBSERVATION_TABLES,
@@ -10710,13 +10738,14 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "Fetch a subnet owner's keys (SubnetOwner, SubnetOwnerHotkey, every " +
       "hotkey registered under the owner account, their child keys) and the " +
       "accounts one on-chain step from the owner account: a coldkey swap " +
-      "from or to it, or a transfer from it to an account holding a UID or " +
-      "stake on the subnet. Each listed account is `affiliated` with one " +
-      "evidence entry per link, cited to the event's explorer page; links " +
-      "never chain. `coverage` and `cannot_see` state what the reads do not " +
-      "reach, and an account not listed is unresolved, which is not a " +
-      "finding. Until the producer has observed the families the read rests " +
-      "on account_count is NULL, never 0. Mirrors GET " +
+      "from or to it, or a transfer of TAO or stake from it to an account " +
+      "holding a UID or stake on the subnet. Each listed account is " +
+      "`affiliated` with one evidence entry per link, cited to the event's " +
+      "explorer page; links never chain. `coverage` and `cannot_see` state " +
+      "what the reads do not reach, and an account not listed is " +
+      "unresolved, which is not a finding. Until the producer has observed " +
+      "the families the read rests on account_count is NULL, never 0. " +
+      "Mirrors GET " +
       "/api/v1/subnets/{netuid}/owner-links.",
     inputSchema: inputJsonSchema(GetSubnetOwnerLinksInputSchema),
     async handler(
@@ -10751,6 +10780,86 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     ) {
       const ss58 = requireSs58(args);
       return buildAccountFunding(await loadAccountFunding(ctx.env, ss58), ss58);
+    },
+  },
+  {
+    name: "get_subnet_insider_score",
+    title: "Get a subnet's insider score",
+    description:
+      "Fetch a subnet's insider score under method insider-v1: " +
+      "the measured insider signals (get_subnet_insider_signals) weighted " +
+      "into 0 to 100 -- control 30, self-dealing 30, exit 25, levers 10, " +
+      "ownership 5 -- each signal scoring 0 to 1 between two published " +
+      "anchors, with a band (low, moderate, elevated, high). An unmeasured " +
+      "signal scores nothing and the weights rescale; below 70% of the " +
+      "weight measured the score is NULL with its reason. Every factor's " +
+      "value, weight, anchors and points are listed. The weights are a " +
+      "judgement and the score measures holdings, not intent. Mirrors GET " +
+      "/api/v1/subnets/{netuid}/insider-score.",
+    inputSchema: inputJsonSchema(GetSubnetInsiderScoreInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetInsiderScoreInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      return buildSubnetInsiderScore(
+        await loadSubnetInsiderScore(ctx.env, netuid),
+        netuid,
+      );
+    },
+  },
+  {
+    name: "get_subnet_insider_score_history",
+    title: "Get a subnet's insider score by day",
+    description:
+      "Fetch a subnet's insider score by UTC day under method insider-v1. " +
+      "A daily lane stores each subnet's measured insider signal values, " +
+      "never a score; each day is scored on read under the current method, " +
+      "so a reweighting reaches the whole series. Each point carries the " +
+      "score, band, measured weight, and every signal's value by id. " +
+      "distinct_observations counts the distinct observed blocks: read it, " +
+      "not point_count, before claiming the score moved. window is 30d, " +
+      "90d (default), 180d or 365d. An empty series is a measurement. " +
+      "Mainnet only. Mirrors GET /api/v1/subnets/{netuid}/insider-score/history.",
+    inputSchema: inputJsonSchema(GetSubnetInsiderScoreHistoryInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetInsiderScoreHistoryInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      const window =
+        optionalEnum(args, "window", [...INSIDER_SCORE_HISTORY_WINDOWS]) ??
+        DEFAULT_INSIDER_SCORE_HISTORY_WINDOW;
+      const rows = await loadInsiderScoreHistory(
+        readStore(ctx.env, SUBNET_INSIDER_DAILY_TABLES),
+        netuid,
+        { window },
+      );
+      return rows === null
+        ? declineInsiderScoreHistory(netuid, { window })
+        : buildInsiderScoreHistory(rows, netuid, { window });
+    },
+  },
+  {
+    name: "get_chain_insider_scores",
+    title: "List every subnet's insider score",
+    description:
+      "List every subnet's insider score under method insider-v1 on the " +
+      "newest UTC day the insider daily lane wrote, the highest first. rank " +
+      "counts the scored subnets; a withheld score (under 70% of the " +
+      "method's weight measured) has rank null and sorts last. The score " +
+      "measures what the owner-linked set holds, not intent. Mainnet only. " +
+      "Mirrors GET /api/v1/chain/insider-scores.",
+    inputSchema: inputJsonSchema(GetChainInsiderScoresInputSchema),
+    async handler(
+      _args: z.infer<typeof GetChainInsiderScoresInputSchema>,
+      ctx: McpCtx,
+    ) {
+      return buildChainInsiderScores(
+        await loadInsiderScoresLatest(
+          readStore(ctx.env, SUBNET_INSIDER_DAILY_TABLES),
+        ),
+      );
     },
   },
   {
@@ -17353,6 +17462,12 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetAlphaPoolHistoryOutputSchema),
   get_subnet_owner_links: () =>
     outputJsonSchema(GetSubnetOwnerLinksOutputSchema),
+  get_subnet_insider_score: () =>
+    outputJsonSchema(GetSubnetInsiderScoreOutputSchema),
+  get_subnet_insider_score_history: () =>
+    outputJsonSchema(GetSubnetInsiderScoreHistoryOutputSchema),
+  get_chain_insider_scores: () =>
+    outputJsonSchema(GetChainInsiderScoresOutputSchema),
   get_subnet_insider_signals: () =>
     outputJsonSchema(GetSubnetInsiderSignalsOutputSchema),
   get_subnet_swap: () => outputJsonSchema(GetSubnetSwapOutputSchema),

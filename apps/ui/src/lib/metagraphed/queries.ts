@@ -364,6 +364,9 @@ import type {
   SubnetOwnerLinks,
   InsiderSignalRow,
   SubnetInsiderSignals,
+  SubnetInsiderScore,
+  SubnetInsiderScoreHistory,
+  InsiderScoreStanding,
   SubnetCommitmentRow,
   SubnetCommitments,
   SubnetMechanism,
@@ -10247,6 +10250,95 @@ export const subnetInsiderSignalsQuery = (netuid: number) =>
         meta: res.meta,
         url: res.url,
       } as ApiResult<SubnetInsiderSignals>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** A subnet's insider score: the insider signals weighted by a published
+ * method, or withheld with its reason. */
+export const subnetInsiderScoreQuery = (netuid: number) =>
+  queryOptions({
+    queryKey: k("subnet-insider-score", netuid),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/subnets/${netuid}/insider-score`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      return {
+        data: {
+          method: coerceString(d.method) ?? "",
+          score: firstFiniteNumber(d.score) ?? null,
+          band: coerceString(d.band) ?? null,
+          coverage: firstFiniteNumber(d.coverage) ?? null,
+          withheld_reason: coerceString(d.withheld_reason) ?? null,
+          young: booleanValue(d.young) ?? false,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetInsiderScore>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** A subnet's insider score by day, each day replayed from its stored
+ * signal values under the current method. */
+export const subnetInsiderScoreHistoryQuery = (netuid: number) =>
+  queryOptions({
+    queryKey: k("subnet-insider-score-history", netuid),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/subnets/${netuid}/insider-score/history`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      const points = (Array.isArray(d.points) ? d.points : []).flatMap((raw) => {
+        const p = isRecord(raw) ? raw : {};
+        const day = coerceString(p.day);
+        return day
+          ? [
+              {
+                day,
+                score: firstFiniteNumber(p.score) ?? null,
+                band: coerceString(p.band) ?? null,
+              },
+            ]
+          : [];
+      });
+      return {
+        data: {
+          points,
+          distinct_observations: firstFiniteNumber(d.distinct_observations) ?? null,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetInsiderScoreHistory>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** This subnet's rank among every subnet's insider score on the newest day
+ * the daily lane wrote. */
+export const insiderScoreStandingQuery = (netuid: number) =>
+  queryOptions({
+    queryKey: k("insider-score-standing", netuid),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>("/api/v1/chain/insider-scores", {
+        signal,
+      });
+      const d = isRecord(res.data) ? res.data : {};
+      const entry = (Array.isArray(d.subnets) ? d.subnets : [])
+        .map((raw) => (isRecord(raw) ? raw : {}))
+        .find((raw) => firstFiniteNumber(raw.netuid) === netuid);
+      return {
+        data: {
+          rank: entry ? (firstFiniteNumber(entry.rank) ?? null) : null,
+          scored_count: firstFiniteNumber(d.scored_count) ?? null,
+          day: coerceString(d.day) ?? null,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<InsiderScoreStanding>;
     },
     staleTime: STALE_MED,
   });

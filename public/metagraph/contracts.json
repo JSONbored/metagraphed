@@ -1236,11 +1236,44 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "A subnet owner's keys and the accounts one on-chain step from the owner account: SubtensorModule.SubnetOwner and SubnetOwnerHotkey, every hotkey registered on the subnet under the owner account, the owner hotkeys' current child keys, and each account that swapped from or to the owner account (ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey) or received TAO from it and holds a UID or stake on the subnet. Each such account is `affiliated` with one evidence entry per link (`key-rotation` or `funding-path`), cited to the event's explorer page; links never chain, so nothing two steps away is listed. At most 500 accounts, the newest link first, with account_count counting every one. `coverage` states the block ranges the relation and transfer reads are complete over, `transfers_capped` whether the owner account's newest 5,000 transfer spans bounded the read, and `cannot_see` what the reads do not reach; an account not listed is unresolved, which is not a finding. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets, metagraph and stake families account_count is null, never 0.",
+      "description": "A subnet owner's keys and the accounts one on-chain step from the owner account: SubtensorModule.SubnetOwner and SubnetOwnerHotkey, every hotkey registered on the subnet under the owner account, the owner hotkeys' current child keys, and each account that swapped from or to the owner account (ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey) or received TAO or stake (StakeTransferred) from it and holds a UID or stake on the subnet. Each such account is `affiliated` with one evidence entry per link (`key-rotation` or `funding-path`), cited to the event's explorer page; links never chain, so nothing two steps away is listed. At most 500 accounts, the newest link first, with account_count counting every one. `coverage` states the block ranges the relation and transfer reads are complete over, `transfers_capped` whether the owner account's newest 5,000 transfer spans bounded the read, `stake_transfers_capped` whether its newest 5,000 stake transfers did, and `cannot_see` what the reads do not reach; an account not listed is unresolved, which is not a finding. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets, metagraph and stake families account_count is null, never 0.",
       "id": "subnet-owner-links",
       "path": "/metagraph/subnets/{netuid}/owner-links.json",
       "retirement": null,
       "schema_ref": "#/components/schemas/SubnetOwnerLinksArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
+      "description": "A subnet's insider score under method insider-v1: the measured insider signals weighted into one number from 0 to 100 -- control 30 (C1 12, C2 10, C3 8), self-dealing 30 (D1 12, D2 8, D3 7, D4 3), exit 25 (E1 18, E2 7), levers 10 (G1 5, G2 3, G3 2) and ownership 5 (O1) -- each signal scoring 0 to 1 linearly between two published anchors. A signal that is unmeasured scores nothing and the remaining weights rescale; below 70% of the weight measured the score is withheld with its reason. On a subnet under 60 days old the control signals weigh half. Bands: low under 25, moderate to 50, elevated to 75, high from 75. Every factor's value, weight, anchors and points are listed so the score can be recomputed or reweighted; the weights are a judgement, and the score measures what the owner-linked set holds, not intent. Served live from the insider-signals reads (no static file). Until the signals are observed the score is null with an empty factor list.",
+      "id": "subnet-insider-score",
+      "path": "/metagraph/subnets/{netuid}/insider-score.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetInsiderScoreArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
+      "description": "A subnet's insider score by UTC day under method insider-v1. A daily lane stores each subnet's measured insider signal values -- the same reads /subnets/{netuid}/insider-signals serves -- never a score; each day is scored on read under the current method, so a change to the weights or anchors reaches the whole series. Each point carries the day's score, band, the share of the method's weight measured, whether the subnet was under 60 days old, and every signal's value by id, so the score can be recomputed or reweighted. observed_block is the newest epoch the day's signals were read at; repeats_previous_observation marks a day carrying the previous day's block, and distinct_observations counts the distinct blocks, the denominator for any claim that the score moved. ?window= is 30d, 90d (default), 180d or 365d; oldest_day and newest_day are the depth found, not the window asked for. An empty series is a measurement, not an error; a read that cannot be made returns degraded. Mainnet only: the daily table carries no network dimension.",
+      "id": "subnet-insider-score-history",
+      "path": "/metagraph/subnets/{netuid}/insider-score/history.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetInsiderScoreHistoryArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
+      "description": "Every subnet's insider score on the newest UTC day the insider daily lane wrote, under method insider-v1, the highest score first. Each day's stored signal values are scored on read under the current method, so the ranking follows the published weights. rank counts the scored subnets only: a subnet whose score is withheld (under 70% of the method's weight measured) has rank null and sorts last. subnet_count is how many subnets the day holds and scored_count how many have a score; the lane writes a day only when it read at least 100 subnets. The score measures how much of a subnet's control, pay and exits its owner-linked set holds, never intent. Mainnet only.",
+      "id": "chain-insider-scores",
+      "path": "/metagraph/chain/insider-scores.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/ChainInsiderScoresArtifact",
       "status": "live",
       "storage_tier": "r2"
     },
@@ -1951,7 +1984,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "One account's relations over time — every identity it set, proxy added or removed, multisig operation, key swap, EVM key, liquidity position, limit order, subnet lease, crowdloan and gamma deposit naming it as the account or the counterparty, each the chain event that made it with its decoded arguments — newest first and keyset-paged, served live from the state store at /api/v1/accounts/{ss58}/relations (no static file). coverage names the block range the answer is complete over. With no store bound, coverage and event_count are null and there are no rows: an empty list is never served as an account with no relations.",
+      "description": "One account's relations over time — every identity it set, proxy added or removed, multisig operation, key swap, EVM key, liquidity position, limit order, subnet lease, crowdloan, gamma deposit and stake transfer or swap naming it as the account or the counterparty, each the chain event that made it with its decoded arguments — newest first and keyset-paged, served live from the state store at /api/v1/accounts/{ss58}/relations (no static file). coverage names the block range the answer is complete over. With no store bound, coverage and event_count are null and there are no rows: an empty list is never served as an account with no relations.",
       "id": "account-relations",
       "path": "/metagraph/accounts/{ss58}/relations.json",
       "retirement": null,
@@ -3585,7 +3618,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 230,
+    "mainnet_only_route_count": 233,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },

@@ -106,6 +106,7 @@ import {
   ATTRIBUTION_CANDIDATES_LIMIT_MAX,
   DEREGISTRATION_HISTORY_WINDOWS,
   PIPELINE_HISTORY_WINDOWS,
+  INSIDER_SCORE_HISTORY_WINDOWS,
   SEMANTIC_LIMIT_DEFAULT,
   SEMANTIC_LIMIT_MAX,
   SEMANTIC_QUERY_MAX_LENGTH,
@@ -395,6 +396,12 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // store (OWNER_LINK_RELATION_CAP, OWNER_LINK_TRANSFER_SPAN_CAP,
   // OWNER_LINK_ACCOUNT_CAP), not by a query parameter a caller could widen.
   "/api/v1/subnets/{netuid}/owner-links",
+  // A subnet's insider score: the method is fixed (insider-v1), not chosen
+  // by a query parameter.
+  "/api/v1/subnets/{netuid}/insider-score",
+  // Every subnet's insider score on the newest day written: one day, one
+  // method, nothing for a query parameter to choose.
+  "/api/v1/chain/insider-scores",
   // A subnet's insider signals: every read is bounded in the store
   // (INSIDER_DAYS, INSIDER_REGISTRANT_CAP, INSIDER_FUNDER_CAP), not by a
   // query parameter.
@@ -1548,6 +1555,13 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
       window: windowSchema(
         DEREGISTRATION_HISTORY_WINDOWS as [string, ...string[]],
         "30d",
+      ).optional(),
+    }),
+  "/api/v1/subnets/{netuid}/insider-score/history": () =>
+    z.object({
+      window: windowSchema(
+        INSIDER_SCORE_HISTORY_WINDOWS as [string, ...string[]],
+        "90d",
       ).optional(),
     }),
   "/api/v1/blocks": () =>

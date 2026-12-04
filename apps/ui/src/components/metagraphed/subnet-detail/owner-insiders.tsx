@@ -1,7 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { SectionHead } from "@jsonbored/ui-kit";
-import { subnetInsiderSignalsQuery, subnetOwnerLinksQuery } from "@/lib/metagraphed/queries";
+import {
+  insiderScoreStandingQuery,
+  subnetInsiderScoreHistoryQuery,
+  subnetInsiderScoreQuery,
+  subnetInsiderSignalsQuery,
+  subnetOwnerLinksQuery,
+} from "@/lib/metagraphed/queries";
 import { formatDecimal, formatNumber, formatPct, formatTao } from "@/lib/metagraphed/format";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
@@ -16,6 +22,7 @@ const RELATION_LABEL: Record<string, string> = {
   successor: "owner swapped to it",
   predecessor: "swapped to the owner",
   "funded-by-owner": "received TAO from the owner",
+  "stake-from-owner": "received stake from the owner",
 };
 
 function holds(row: OwnerLinkedAccountRow): string {
@@ -30,6 +37,83 @@ function signalValue(row: InsiderSignalRow): string {
   if (row.unit === "count") return `${formatNumber(row.value)} events`;
   if (row.unit === "tao") return formatTao(row.value);
   return formatPct(row.value);
+}
+
+/**
+ * The subnet's insider score: the signals below weighted by the named
+ * method, with how much of its weight is measured, or the reason it is
+ * withheld.
+ */
+function InsiderScoreLine({ netuid, enabled }: { netuid: number; enabled: boolean }) {
+  useRegisterApiSource(enabled ? [`/api/v1/subnets/${netuid}/insider-score`] : []);
+  const { data, isError } = useQuery({
+    ...subnetInsiderScoreQuery(netuid),
+    enabled,
+    retry: 0,
+  });
+  const score = data?.data;
+  if (isError || !score || !score.method) return null;
+  return (
+    <p>
+      {score.score === null
+        ? `Insider score withheld · ${score.withheld_reason ?? "not measured"}`
+        : `Insider score ${formatDecimal(score.score, 1)} · ${score.band ?? ""} · ${
+            score.method
+          } · ${formatPct(score.coverage, 0)} of its weight measured${
+            score.young ? " · control weighs half on a young subnet" : ""
+          }`}
+    </p>
+  );
+}
+
+/**
+ * The score's trend and standing from the daily lane: the first and newest
+ * scored day in the last 90 days, how many distinct readings lie between
+ * them, and this subnet's rank among every scored subnet on the newest day.
+ * Each day is replayed under the current method, so the trend follows the
+ * published weights.
+ */
+function InsiderScoreTrend({ netuid, enabled }: { netuid: number; enabled: boolean }) {
+  useRegisterApiSource(
+    enabled
+      ? [`/api/v1/subnets/${netuid}/insider-score/history`, "/api/v1/chain/insider-scores"]
+      : [],
+  );
+  const history = useQuery({
+    ...subnetInsiderScoreHistoryQuery(netuid),
+    enabled,
+    retry: 0,
+  });
+  const standing = useQuery({
+    ...insiderScoreStandingQuery(netuid),
+    enabled,
+    retry: 0,
+  });
+  const scored = (history.data?.data.points ?? []).filter((point) => point.score !== null);
+  const first = scored[0];
+  const last = scored.at(-1);
+  const rank = standing.data?.data;
+  return (
+    <>
+      {first && last && first.day !== last.day ? (
+        <p>
+          {`Score ${formatDecimal(first.score, 1)} on ${first.day} → ${formatDecimal(
+            last.score,
+            1,
+          )} on ${last.day} · ${formatNumber(
+            history.data?.data.distinct_observations ?? scored.length,
+          )} distinct readings`}
+        </p>
+      ) : null}
+      {rank && rank.rank !== null && rank.scored_count !== null ? (
+        <p>
+          {`Ranked ${formatNumber(rank.rank)} of ${formatNumber(
+            rank.scored_count,
+          )} scored subnets on ${rank.day ?? "the newest day"}, highest first`}
+        </p>
+      ) : null}
+    </>
+  );
 }
 
 /**
@@ -69,9 +153,10 @@ function InsiderSignalsList({ netuid, enabled }: { netuid: number; enabled: bool
 /**
  * Who the owner is here, and which accounts the chain links to the owner:
  * the owner's own hotkeys with their UIDs, then each account one on-chain
- * step from the owner coldkey (a coldkey swap, or TAO from it to an account
- * that participates), every link cited to the event that made it. Measured
- * facts only: an account not listed is unresolved, which is not a finding.
+ * step from the owner coldkey (a coldkey swap, or TAO or stake from it to an
+ * account that participates), every link cited to the event that made it.
+ * Measured facts only: an account not listed is unresolved, which is not a
+ * finding.
  *
  * Evidence under the subnet's value flow, beside the owner cut it explains.
  */
@@ -149,6 +234,8 @@ export function OwnerInsidersEvidence({ netuid }: { netuid: number }) {
             ) : (
               <p className="mg-section-empty">No account is linked to the owner on chain.</p>
             )}
+            <InsiderScoreLine netuid={netuid} enabled={nearViewport} />
+            <InsiderScoreTrend netuid={netuid} enabled={nearViewport} />
             <InsiderSignalsList netuid={netuid} enabled={nearViewport} />
           </div>
         ) : (

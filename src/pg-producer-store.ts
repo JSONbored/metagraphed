@@ -28,6 +28,9 @@ const laneTables: Readonly<Record<string, readonly string[]>> = Object.freeze({
   // not import a lane; tests/subnet-deregistration-daily.test.ts holds the two
   // spellings equal.
   "subnet-deregistration-daily": ["subnet_deregistration_daily"],
+  // The daily insider signals (src/insider-daily.ts), by the same literals;
+  // tests/insider-daily.test.ts holds the spellings equal.
+  "subnet-insider-daily": ["subnet_insider_daily"],
 });
 
 /** Complete supported write inventory for the native application composer. */

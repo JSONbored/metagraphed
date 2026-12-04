@@ -11,6 +11,7 @@ import {
 } from "../src/owner-links.ts";
 import {
   OWNER_LINK_ACCOUNT_CAP,
+  OWNER_LINK_STAKE_TRANSFER_CAP,
   OWNER_LINK_SWAP_METHODS,
   OWNER_LINK_TRANSFER_SPAN_CAP,
   selectedOwnerLinksStore,
@@ -108,11 +109,13 @@ const READ: OwnerLinksRead = {
     relations_from: 0,
     relations_through: 6000,
     relations_derived: true,
+    stake_transfers_derived: false,
     transfers_from: 401,
     transfers_through: 6000,
     transfers_folded: false,
   },
   transfers_capped: true,
+  stake_transfers_capped: false,
 };
 
 function store(overrides: Partial<OwnerLinksStore> = {}): OwnerLinksStore {
@@ -133,6 +136,7 @@ describe("buildSubnetOwnerLinks", () => {
     assert.equal(data.owner_child_keys, null);
     assert.equal(data.coverage, null);
     assert.equal(data.transfers_capped, null);
+    assert.equal(data.stake_transfers_capped, null);
     assert.deepEqual(data.cannot_see, [...OWNER_LINKS_CANNOT_SEE]);
     SubnetOwnerLinksArtifactSchema.parse(data);
   });
@@ -172,6 +176,51 @@ describe("buildSubnetOwnerLinks", () => {
     assert.deepEqual(data.owner_child_keys, READ.child_keys);
     assert.deepEqual(data.coverage, READ.coverage);
     assert.equal(data.transfers_capped, true);
+    assert.equal(data.stake_transfers_capped, false);
+    SubnetOwnerLinksArtifactSchema.parse(data);
+  });
+
+  test("stake the owner coldkey transferred is a funding path, with no summed amount", () => {
+    const staked: OwnerLinkedAccount = {
+      coldkey: ss58(FUNDED_STAKE),
+      hotkeys: [],
+      holds_uid: false,
+      holds_stake: true,
+      links: [
+        {
+          relation: "stake-from-owner",
+          method: "StakeTransferred",
+          block_number: 1200,
+          event_index: 4,
+          produced_ms: EVENT_MS,
+          last_block: 1300,
+          amount_rao: null,
+          transfers: 2,
+        },
+      ],
+    };
+    const data = buildSubnetOwnerLinks(
+      { ...READ, accounts: [staked], stake_transfers_capped: true },
+      7,
+    );
+    const [account] = data.accounts as Row[];
+    assert.deepEqual(account!.evidence, [
+      {
+        kind: "funding-path",
+        source_url: "https://metagraph.sh/events/1200/4",
+        observed_at: EVENT_ISO,
+      },
+    ]);
+    assert.deepEqual((account!.links as Row[])[0], {
+      relation: "stake-from-owner",
+      method: "StakeTransferred",
+      block_number: 1200,
+      event_index: 4,
+      last_block: 1300,
+      transfers: 2,
+      amount_rao: null,
+    });
+    assert.equal(data.stake_transfers_capped, true);
     SubnetOwnerLinksArtifactSchema.parse(data);
   });
 
@@ -351,6 +400,31 @@ describe("createStateOwnerLinksStore", () => {
     ]);
     const views = source([
       [
+        /family = 'stake'/,
+        () => [
+          // To an account holding stake here: listed beside its TAO path.
+          {
+            other: FUNDED_STAKE,
+            transfers: "2",
+            first_block: "1500",
+            last_block: "1600",
+            event_index: 4,
+            produced: String(EVENT_MS),
+            total: "3",
+          },
+          // To an account holding nothing here: not listed.
+          {
+            other: hex("2e"),
+            transfers: "1",
+            first_block: "1700",
+            last_block: "1700",
+            event_index: 0,
+            produced: null,
+            total: "3",
+          },
+        ],
+      ],
+      [
         /FROM relation_event_rows/,
         () => [
           {
@@ -373,7 +447,14 @@ describe("createStateOwnerLinksStore", () => {
       ],
       [
         /FROM relation_coverage/,
-        () => [{ complete_from: "0", complete_through: "6000", derived: true }],
+        () => [
+          {
+            complete_from: "0",
+            complete_through: "6000",
+            derived: true,
+            refilling: ["stake"],
+          },
+        ],
       ],
     ]);
     const window = { floor: "100", head: "6000", pending: "400" };
@@ -468,6 +549,18 @@ describe("createStateOwnerLinksStore", () => {
     assert.equal(staked!.holds_stake, true);
     assert.equal(staked!.links[0]!.event_index, null);
     assert.equal(staked!.links[0]!.amount_rao, null);
+    // Its stake path, older than its TAO path, cited to its first transfer
+    // and carrying no summed amount.
+    assert.deepEqual(staked!.links[1], {
+      relation: "stake-from-owner",
+      method: "StakeTransferred",
+      block_number: 1500,
+      event_index: 4,
+      produced_ms: EVENT_MS,
+      last_block: 1600,
+      amount_rao: null,
+      transfers: 2,
+    });
     assert.equal(successor!.holds_uid, true);
     assert.equal(successor!.holds_stake, true);
     assert.deepEqual(
@@ -490,22 +583,24 @@ describe("createStateOwnerLinksStore", () => {
     assert.equal(predecessor!.holds_stake, false);
     assert.equal(predecessor!.links[0]!.produced_ms, null);
 
+    // The stake family still refilling holds its paths' claim, not the
+    // swaps'.
     assert.deepEqual(read!.coverage, {
       relations_from: 0,
       relations_through: 6000,
       relations_derived: true,
+      stake_transfers_derived: false,
       transfers_from: 401,
       transfers_through: 6000,
       transfers_folded: false,
     });
     assert.equal(read!.transfers_capped, true);
+    assert.equal(read!.stake_transfers_capped, false);
 
     // The swap read names only carried-out swaps, both sides, the owner key
     // bound; the stake probe names every candidate once; the citation read
     // names only the kept recipients, at their first blocks, from the owner.
-    const swapCall = views.calls.find((c) =>
-      /relation_event_rows/.test(c.text),
-    );
+    const swapCall = views.calls.find((c) => /'key_swap'/.test(c.text));
     assert.deepEqual(swapCall!.values, [
       "finney",
       [...OWNER_LINK_SWAP_METHODS],
@@ -514,10 +609,23 @@ describe("createStateOwnerLinksStore", () => {
       [...OWNER_LINK_SWAP_METHODS],
       OWNER,
     ]);
+    const stakeTransfers = views.calls.find((c) => /'stake'/.test(c.text));
+    assert.deepEqual(stakeTransfers!.values, ["finney", OWNER]);
+    assert.match(
+      stakeTransfers!.text,
+      /method = 'StakeTransferred' AND account = decode\(\?, 'hex'\)/,
+    );
     const stakeCall = state.calls.find((c) => /FROM stake_shares/.test(c.text));
     assert.deepEqual(
       new Set(JSON.parse(stakeCall!.values![1] as string)),
-      new Set([SUCCESSOR, PREDECESSOR, FUNDED_UID, FUNDED_STAKE, PAID]),
+      new Set([
+        SUCCESSOR,
+        PREDECESSOR,
+        FUNDED_UID,
+        FUNDED_STAKE,
+        PAID,
+        hex("2e"),
+      ]),
     );
     const citeCall = chain.calls.find((c) => /unnest\(/.test(c.text));
     assert.deepEqual(citeCall!.values, [
@@ -552,15 +660,64 @@ describe("createStateOwnerLinksStore", () => {
       relations_from: null,
       relations_through: null,
       relations_derived: false,
+      stake_transfers_derived: false,
       transfers_from: null,
       transfers_through: null,
       transfers_folded: false,
     });
     assert.equal(read!.transfers_capped, false);
+    assert.equal(read!.stake_transfers_capped, false);
     assert.ok(
       state.calls.every((c) => !/child_keys|stake_shares/.test(c.text)),
     );
     assert.ok(chain.calls.every((c) => !/unnest\(/.test(c.text)));
+  });
+
+  test("stake transfers read to the cap are capped, and derived once no refill is pending", async () => {
+    const state = source([
+      families(ALL),
+      [/FROM subnets s/, () => [OWNER_ROW]],
+      [
+        /FROM neuron_registrations/,
+        () => [{ uid: 0, hotkey: OWNER_HOTKEY, coldkey: OWNER }],
+      ],
+    ]);
+    const views = source([
+      [
+        /family = 'stake'/,
+        () => [
+          {
+            other: PAID,
+            transfers: String(OWNER_LINK_STAKE_TRANSFER_CAP),
+            first_block: "10",
+            last_block: "20",
+            event_index: 0,
+            produced: null,
+            total: String(OWNER_LINK_STAKE_TRANSFER_CAP),
+          },
+        ],
+      ],
+      [
+        /FROM relation_coverage/,
+        () => [
+          {
+            complete_from: "0",
+            complete_through: "6000",
+            derived: true,
+            refilling: [],
+          },
+        ],
+      ],
+    ]);
+    const read = await createStateOwnerLinksStore(
+      state,
+      views,
+      source([]),
+    ).links(7);
+    assert.equal(read!.stake_transfers_capped, true);
+    assert.equal(read!.coverage.stake_transfers_derived, true);
+    // PAID holds nothing here, so its stake path is not listed.
+    assert.deepEqual(read!.accounts, []);
   });
 
   test("an owner coldkey that never sent a transfer is a folded, empty window", async () => {

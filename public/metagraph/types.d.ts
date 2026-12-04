@@ -2324,6 +2324,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chain/insider-scores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List every subnet's insider score
+         * @description List every subnet's insider score, the highest first. Every subnet's insider score on the newest UTC day the insider daily lane wrote, under method insider-v1, the highest score first. Each day's stored signal values are scored on read under the current method, so the ranking follows the published weights. rank counts the scored subnets only: a subnet whose score is withheld (under 70% of the method's weight measured) has rank null and sorts last. subnet_count is how many subnets the day holds and scored_count how many have a score; the lane writes a day only when it read at least 100 subnets. The score measures how much of a subnet's control, pay and exits its owner-linked set holds, never intent. Mainnet only.
+         */
+        get: operations["chainInsiderScores"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chain/performance": {
         parameters: {
             query?: never;
@@ -5528,6 +5548,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subnets/{netuid}/insider-score": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch a subnet's insider score and the factors behind it
+         * @description Fetch a subnet's insider score under method insider-v1: the measured insider signals weighted into one number from 0 to 100 -- control 30 (C1 12, C2 10, C3 8), self-dealing 30 (D1 12, D2 8, D3 7, D4 3), exit 25 (E1 18, E2 7), levers 10 (G1 5, G2 3, G3 2) and ownership 5 (O1) -- each signal scoring 0 to 1 linearly between two published anchors. A signal that is unmeasured scores nothing and the remaining weights rescale; below 70% of the weight measured the score is withheld with its reason. On a subnet under 60 days old the control signals weigh half. Bands: low under 25, moderate to 50, elevated to 75, high from 75. Every factor's value, weight, anchors and points are listed so the score can be recomputed or reweighted; the weights are a judgement, and the score measures what the owner-linked set holds, not intent. Served live from the insider-signals reads (no static file). Until the signals are observed the score is null with an empty factor list.
+         */
+        get: operations["subnetInsiderScore"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subnets/{netuid}/insider-score/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch a subnet's insider score by day
+         * @description Fetch a subnet's insider score by day. A subnet's insider score by UTC day under method insider-v1. A daily lane stores each subnet's measured insider signal values -- the same reads /subnets/{netuid}/insider-signals serves -- never a score; each day is scored on read under the current method, so a change to the weights or anchors reaches the whole series. Each point carries the day's score, band, the share of the method's weight measured, whether the subnet was under 60 days old, and every signal's value by id, so the score can be recomputed or reweighted. observed_block is the newest epoch the day's signals were read at; repeats_previous_observation marks a day carrying the previous day's block, and distinct_observations counts the distinct blocks, the denominator for any claim that the score moved. ?window= is 30d, 90d (default), 180d or 365d; oldest_day and newest_day are the depth found, not the window asked for. An empty series is a measurement, not an error; a read that cannot be made returns degraded. Mainnet only: the daily table carries no network dimension.
+         */
+        get: operations["subnetInsiderScoreHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subnets/{netuid}/insider-signals": {
         parameters: {
             query?: never;
@@ -5817,7 +5877,7 @@ export interface paths {
         };
         /**
          * Fetch a subnet owner's keys and its on-chain linked accounts
-         * @description Fetch a subnet owner's keys and the accounts one on-chain step from the owner account: SubtensorModule.SubnetOwner and SubnetOwnerHotkey, every hotkey registered on the subnet under the owner account, the owner hotkeys' current child keys, and each account that swapped from or to the owner account (ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey) or received TAO from it and holds a UID or stake on the subnet. Each such account is `affiliated` with one evidence entry per link (`key-rotation` or `funding-path`), cited to the event's explorer page; links never chain, so nothing two steps away is listed. At most 500 accounts, the newest link first, with account_count counting every one. `coverage` states the block ranges the relation and transfer reads are complete over, `transfers_capped` whether the owner account's newest 5,000 transfer spans bounded the read, and `cannot_see` what the reads do not reach; an account not listed is unresolved, which is not a finding. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets, metagraph and stake families account_count is null, never 0.
+         * @description Fetch a subnet owner's keys and the accounts one on-chain step from the owner account: SubtensorModule.SubnetOwner and SubnetOwnerHotkey, every hotkey registered on the subnet under the owner account, the owner hotkeys' current child keys, and each account that swapped from or to the owner account (ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey) or received TAO or stake (StakeTransferred) from it and holds a UID or stake on the subnet. Each such account is `affiliated` with one evidence entry per link (`key-rotation` or `funding-path`), cited to the event's explorer page; links never chain, so nothing two steps away is listed. At most 500 accounts, the newest link first, with account_count counting every one. `coverage` states the block ranges the relation and transfer reads are complete over, `transfers_capped` whether the owner account's newest 5,000 transfer spans bounded the read, `stake_transfers_capped` whether its newest 5,000 stake transfers did, and `cannot_see` what the reads do not reach; an account not listed is unresolved, which is not a finding. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets, metagraph and stake families account_count is null, never 0.
          */
         get: operations["subnetOwnerLinks"];
         put?: never;
@@ -7531,7 +7591,7 @@ export interface components {
             event_index: number;
             extrinsic_index: number | null;
             /** @enum {string} */
-            family: "identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma" | "hashed_account" | "safe_mode" | "contract";
+            family: "identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma" | "hashed_account" | "safe_mode" | "contract" | "stake";
             /** @description For an identity event, the identity the extrinsic set: each field as UTF-8 text, null where the chain's bytes are not UTF-8. Null when the extrinsic does not show which identity it set. */
             identity: {
                 additional: string | null;
@@ -7574,7 +7634,7 @@ export interface components {
             event_count: number | null;
             /** @description Newest first. */
             events: components["schemas"]["AccountRelationEvent"][];
-            family: ("identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma" | "hashed_account" | "safe_mode" | "contract") | null;
+            family: ("identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma" | "hashed_account" | "safe_mode" | "contract" | "stake") | null;
             limit: number;
             /** @description Pass as `cursor` for the next, older page (`<block>.<index>`). Null on the last page. */
             next_cursor: string | null;
@@ -9587,6 +9647,34 @@ export interface components {
                 neuron_count: number;
             }[];
             total_idle_stake_alpha: number;
+        };
+        ChainInsiderScoreEntry: {
+            /** @description Under 25, 25 to 50, 50 to 75, 75 and over. */
+            band: ("low" | "moderate" | "elevated" | "high") | null;
+            /** @description The share of the method's weight measured. */
+            coverage: number;
+            netuid: number;
+            observed_block: number;
+            /** @description Position among the scored subnets, 1 the highest; null when the score is withheld. */
+            rank: number | null;
+            score: number | null;
+            subnet_age_days: number | null;
+            young: boolean;
+        };
+        /** @description Every subnet's insider score on the newest day written, replayed under the current method. */
+        ChainInsiderScoresArtifact: {
+            captured_at: string | null;
+            /** @description The newest UTC day written; null before the first. */
+            day: string | null;
+            degraded?: components["schemas"]["UnavailableDegraded"];
+            /** @constant */
+            method: "insider-v1";
+            schema_version: number;
+            /** @description Subnets whose score is not withheld; null on a decline. */
+            scored_count: number | null;
+            /** @description Subnets written that day; null on a decline. */
+            subnet_count: number | null;
+            subnets: components["schemas"]["ChainInsiderScoreEntry"][];
         };
         /** @description Network-wide reward-distribution & score-spread card (#5688) -- the network analog of SubnetPerformance, spanning every subnet's neurons in one snapshot. Metric blocks are null on a cold/empty store. Mirrors GET /api/v1/chain/performance. */
         ChainPerformanceArtifact: {
@@ -12257,6 +12345,43 @@ export interface components {
             oldest_block: number | null;
             oldest_observed_at: string | null;
         };
+        /** @description One scored signal of the method. */
+        InsiderScoreFactor: {
+            group: ("control" | "self-dealing" | "exit" | "levers" | "ownership") | null;
+            /** @description The anchor at or above which the factor scores 1. */
+            high: number;
+            id: string;
+            label: string;
+            /** @description The anchor at or below which the factor scores 0. */
+            low: number;
+            /** @description The value interpolated between the anchors; null when unmeasured. */
+            points: number | null;
+            /** @description The signal's value; null when unmeasured, which scores nothing. */
+            value: number | null;
+            /** @description The factor's weight out of 100; control factors weigh half on a young subnet. */
+            weight: number;
+        };
+        InsiderScoreHistoryPoint: {
+            /** @description Under 25, 25 to 50, 50 to 75, 75 and over. */
+            band: ("low" | "moderate" | "elevated" | "high") | null;
+            captured_at: string | null;
+            /** @description The share of the method's weight measured that day. */
+            coverage: number;
+            day: string;
+            /** @description The newest epoch the day's signals were read at. */
+            observed_block: number;
+            /** @description True when the day carries the previous day's block: not an independent reading, so an unchanged score may simply not have been re-measured. */
+            repeats_previous_observation: boolean;
+            /** @description The day's signals scored under the current method; null when under 70% of its weight was measured. */
+            score: number | null;
+            subnet_age_days: number | null;
+            /** @description Each signal's measured value that day by id, null when unmeasured. */
+            values: {
+                [key: string]: number | null;
+            };
+            /** @description True under 60 days, when the control factors weigh half. */
+            young: boolean;
+        };
         /** @description One measured insider signal. */
         InsiderSignal: {
             /** @description What the value divides by what. */
@@ -12769,22 +12894,22 @@ export interface components {
         };
         /** @description One on-chain event linking an account to the owner account. */
         OwnerLink: {
-            /** @description The funding path's TAO over every transfer read, in rao as decimal text; null for a key swap or when a transfer read carried no amount. */
+            /** @description The funding path's TAO over every transfer read, in rao as decimal text; null for a key swap, for a stake path (whose transfers may be on different subnets), or when a transfer read carried no amount. */
             amount_rao: string | null;
-            /** @description The event's block; for a funding path, its first transfer read. */
+            /** @description The event's block; for a funding or stake path, its first transfer read. */
             block_number: number;
             /** @description The event's index in its block; null when a funding path's first transfer could not be found in its block. */
             event_index: number | null;
-            /** @description A funding path's newest transfer read; null for a key swap. */
+            /** @description A funding or stake path's newest transfer read; null for a key swap. */
             last_block: number | null;
-            /** @description The chain event: ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey or Transfer. */
+            /** @description The chain event: ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey, Transfer or StakeTransferred. */
             method: string;
             /**
-             * @description `successor`: the owner account swapped to this account. `predecessor`: this account swapped to the owner account. `funded-by-owner`: the owner account sent this account TAO.
+             * @description `successor`: the owner account swapped to this account. `predecessor`: this account swapped to the owner account. `funded-by-owner`: the owner account sent this account TAO. `stake-from-owner`: the owner account transferred stake to this account, on any subnet.
              * @enum {string}
              */
-            relation: "successor" | "predecessor" | "funded-by-owner";
-            /** @description How many transfers the funding path holds; null for a key swap. */
+            relation: "successor" | "predecessor" | "funded-by-owner" | "stake-from-owner";
+            /** @description How many transfers the funding or stake path holds; null for a key swap. */
             transfers: number | null;
         };
         /** @description One hotkey on the subnet and the UIDs it holds there now. */
@@ -12799,6 +12924,8 @@ export interface components {
             relations_derived: boolean;
             relations_from: number | null;
             relations_through: number | null;
+            /** @description False while relations_derived is, or while stake transfers older than the stake relations (migration 0120) are still being derived, so a stake path may be missing. */
+            stake_transfers_derived: boolean;
             /** @description False while older blocks' transfers are still being folded. */
             transfers_folded: boolean;
             /** @description The lowest block whose transfers were read: the account-event floor, or above it while older blocks are still being folded. */
@@ -15663,6 +15790,43 @@ export interface components {
             updated_at?: string | null;
             website_url?: string | null;
         };
+        /** @description A subnet's insider score under method insider-v1, with every factor behind it. */
+        SubnetInsiderScoreArtifact: {
+            /** @description Under 25, 25 to 50, 50 to 75, 75 and over. */
+            band: ("low" | "moderate" | "elevated" | "high") | null;
+            cannot_see: string[];
+            captured_at: string | null;
+            /** @description The share of the method's weight that is measured. */
+            coverage: number | null;
+            factors: components["schemas"]["InsiderScoreFactor"][];
+            /** @constant */
+            method: "insider-v1";
+            netuid: number;
+            observed_block: number | null;
+            schema_version: number;
+            /** @description The weight-averaged points of the measured factors times 100; null when withheld. */
+            score: number | null;
+            subnet_age_days: number | null;
+            withheld_reason: string | null;
+            /** @description True under 60 days, when the control factors weigh half. */
+            young: boolean | null;
+        };
+        /** @description A subnet's insider score by day, replayed from each day's measured signals under the current method. */
+        SubnetInsiderScoreHistoryArtifact: {
+            degraded?: components["schemas"]["UnavailableDegraded"];
+            /** @description Distinct observed blocks among the points: the denominator for any claim that the score moved. */
+            distinct_observations: number | null;
+            /** @constant */
+            method: "insider-v1";
+            netuid: number;
+            newest_day: string | null;
+            oldest_day: string | null;
+            /** @description Days returned, one per UTC day the lane wrote. */
+            point_count: number | null;
+            points: components["schemas"]["InsiderScoreHistoryPoint"][];
+            schema_version: number;
+            window: string | null;
+        };
         /** @description Measured shares of a subnet's validation, pay and registrations held by its owner-linked set. */
         SubnetInsiderSignalsArtifact: {
             /** @description What the reads behind this route do not reach. */
@@ -16330,6 +16494,8 @@ export interface components {
             /** @description SubnetOwnerHotkey and every hotkey registered on the subnet under the owner account. */
             owner_hotkeys: components["schemas"]["OwnerLinkHotkey"][];
             schema_version: number;
+            /** @description True when the owner account's newest 5,000 stake transfers were all read, so older stake paths were not. */
+            stake_transfers_capped: boolean | null;
             /** @description True when the owner account's newest 5,000 transfer spans were all read, so older funding paths were not. */
             transfers_capped: boolean | null;
         };
@@ -27957,7 +28123,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Restrict the relations to one family. Omit for every family. */
-                family?: "identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma" | "hashed_account" | "safe_mode" | "contract";
+                family?: "identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma" | "hashed_account" | "safe_mode" | "contract" | "stake";
                 /** @description Pagination cursor as `<block>.<index>` -- pass back the `next_cursor` from the previous response verbatim for the next, older page. Stable across inserts, unlike a row offset. */
                 cursor?: string;
                 /** @description Maximum number of rows to return in one page (at most 200). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 50. */
@@ -35705,6 +35871,130 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["IndexerLagArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    chainInsiderScores: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "day": "2026-06-01",
+                     *         "degraded": {
+                     *           "reason": "unavailable"
+                     *         },
+                     *         "method": "insider-v1",
+                     *         "schema_version": 1,
+                     *         "scored_count": 1,
+                     *         "subnet_count": 1,
+                     *         "subnets": [
+                     *           {
+                     *             "band": "low",
+                     *             "coverage": 0.5,
+                     *             "netuid": 7,
+                     *             "observed_block": 5000000,
+                     *             "rank": 1,
+                     *             "score": 100,
+                     *             "subnet_age_days": 1,
+                     *             "young": false
+                     *           }
+                     *         ]
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["ChainInsiderScoresArtifact"];
                     };
                 };
             };
@@ -56147,6 +56437,278 @@ export interface operations {
             };
         };
     };
+    subnetInsiderScore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "band": "low",
+                     *         "cannot_see": [
+                     *           "example"
+                     *         ],
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "coverage": 0.5,
+                     *         "factors": [
+                     *           {
+                     *             "group": "control",
+                     *             "high": 0.5,
+                     *             "id": "C1",
+                     *             "label": "example",
+                     *             "low": 0.5,
+                     *             "points": 0.5,
+                     *             "value": 0.5,
+                     *             "weight": 0.5
+                     *           }
+                     *         ],
+                     *         "method": "insider-v1",
+                     *         "netuid": 7,
+                     *         "observed_block": 5000000,
+                     *         "schema_version": 1,
+                     *         "score": 100,
+                     *         "subnet_age_days": 1,
+                     *         "withheld_reason": "example",
+                     *         "young": false
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SubnetInsiderScoreArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    subnetInsiderScoreHistory: {
+        parameters: {
+            query?: {
+                /** @description Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `30d`, `90d`, `180d`, `365d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed. */
+                window?: "30d" | "90d" | "180d" | "365d";
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "degraded": {
+                     *           "reason": "unavailable"
+                     *         },
+                     *         "distinct_observations": 1,
+                     *         "method": "insider-v1",
+                     *         "netuid": 7,
+                     *         "newest_day": "example",
+                     *         "oldest_day": "example",
+                     *         "point_count": 1,
+                     *         "points": [
+                     *           {
+                     *             "band": "low",
+                     *             "captured_at": "2026-06-01T00:00:00.000Z",
+                     *             "coverage": 0.5,
+                     *             "day": "2026-06-01",
+                     *             "observed_block": 5000000,
+                     *             "repeats_previous_observation": false,
+                     *             "score": 100,
+                     *             "subnet_age_days": 1,
+                     *             "values": {},
+                     *             "young": false
+                     *           }
+                     *         ],
+                     *         "schema_version": 1,
+                     *         "window": "30d"
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SubnetInsiderScoreHistoryArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     subnetInsiderSignals: {
         parameters: {
             query?: never;
@@ -58502,6 +59064,7 @@ export interface operations {
                      *           "relations_derived": false,
                      *           "relations_from": 1,
                      *           "relations_through": 1,
+                     *           "stake_transfers_derived": false,
                      *           "transfers_folded": false,
                      *           "transfers_from": 1,
                      *           "transfers_through": 1
@@ -58527,6 +59090,7 @@ export interface operations {
                      *           }
                      *         ],
                      *         "schema_version": 1,
+                     *         "stake_transfers_capped": false,
                      *         "transfers_capped": false
                      *       },
                      *       "meta": {

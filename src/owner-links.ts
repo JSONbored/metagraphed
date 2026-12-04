@@ -7,7 +7,8 @@
 // `affiliated` verdict (apps/ui/content/docs/attribution-method.mdx) only
 // because an on-chain event links it to the owner account, and every link is
 // cited to that event's explorer page: a key swap as `key-rotation`, a
-// transfer from the owner account as `funding-path`. An account the route
+// transfer of TAO or of stake from the owner account as `funding-path`. An
+// account the route
 // does not list is not cleared by it -- `cannot_see` names what the reads do
 // not reach, and every unlisted account stays `unresolved`.
 //
@@ -17,6 +18,7 @@
 import { SITE_ORIGIN } from "./contracts.ts";
 import {
   OWNER_LINK_ACCOUNT_CAP,
+  OWNER_LINK_STAKE_TRANSFER_CAP,
   OWNER_LINK_TRANSFER_SPAN_CAP,
   selectedOwnerLinksStore,
   type OwnerLinkEvent,
@@ -44,7 +46,9 @@ export const OWNER_LINKS_CANNOT_SEE: readonly string[] = [
   "Links beyond one step: an account funded by a linked account, and not by the owner account itself, is not read.",
   "Proxy and multisig relations between keys are not read by this route.",
   `Transfers before coverage.transfers_from, and, when transfers_capped is true, those older than the owner account's newest ${OWNER_LINK_TRANSFER_SPAN_CAP} transfer spans.`,
-  "A transfer to an account holding neither a UID nor stake on this subnet: a payment alone says nothing about the subnet.",
+  `Stake transfers while coverage.stake_transfers_derived is false, and, when stake_transfers_capped is true, those older than the owner account's newest ${OWNER_LINK_STAKE_TRANSFER_CAP}.`,
+  "A transfer of TAO or stake to an account holding neither a UID nor stake on this subnet: a payment alone says nothing about the subnet.",
+  "Stake the owner account moved other than by a stake transfer: an unstake followed by a payment is a transfer of TAO, read only as one.",
   "Relationships made off chain (a shared operator, a custodian, an exchange withdrawal) leave no event here. An account this route does not list is unresolved, which is not a finding.",
   "A child key receives stake the owner delegated to it; that says nothing about who operates the child.",
 ];
@@ -70,7 +74,8 @@ export function buildSubnetOwnerLinks(
         verdict: "affiliated",
         evidence: account.links.map((event) => ({
           kind:
-            event.relation === "funded-by-owner"
+            event.relation === "funded-by-owner" ||
+            event.relation === "stake-from-owner"
               ? "funding-path"
               : "key-rotation",
           source_url: ownerLinkSourceUrl(event),
@@ -94,6 +99,7 @@ export function buildSubnetOwnerLinks(
     owner_child_keys: read ? read.child_keys : null,
     coverage: read?.coverage ?? null,
     transfers_capped: read?.transfers_capped ?? null,
+    stake_transfers_capped: read?.stake_transfers_capped ?? null,
     cannot_see: [...OWNER_LINKS_CANNOT_SEE],
   };
 }

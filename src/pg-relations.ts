@@ -10,6 +10,7 @@ import {
   type AdminActionRow,
   type RelationCoverage,
   type RelationEventRow,
+  type RelationFamily,
   type RelationsStore,
 } from "./relations-store.ts";
 // The most rows one page reads: the routes' own published bound.
@@ -58,13 +59,34 @@ function before(cursor: { block: number; index: number } | null) {
   return cursor;
 }
 
-async function coverage(read: Query): Promise<RelationCoverage | null> {
-  const [row] = await read.query<RelationCoverage>(
-    "SELECT complete_from::text AS complete_from, complete_through::text AS complete_through, derived " +
-      "FROM relation_coverage WHERE network_id = ?",
+/**
+ * The coverage a read can claim. `derived` is the claim for the families
+ * migration 0095 derived; a family whose kinds a later file added is whole
+ * only once its own refill is done (`refilling`, migration 0120). So a read
+ * of one family waits on that family's refill, a read of every family on
+ * every refill, and the admin actions, which no refill derives, on none.
+ */
+async function coverage(
+  read: Query,
+  reach: RelationFamily | "every" | "admin",
+): Promise<RelationCoverage | null> {
+  const [row] = await read.query<
+    RelationCoverage & { refilling: string[] | null }
+  >(
+    "SELECT complete_from::text AS complete_from, complete_through::text AS complete_through, derived, " +
+      "refilling FROM relation_coverage WHERE network_id = ?",
     [NETWORK],
   );
-  return row ?? null;
+  if (!row) return null;
+  const { refilling, ...claim } = row;
+  const pending = refilling ?? [];
+  const waiting =
+    reach === "admin"
+      ? false
+      : reach === "every"
+        ? pending.length > 0
+        : pending.includes(reach);
+  return { ...claim, derived: claim.derived === true && !waiting };
 }
 
 export function createPgRelationsStore(
@@ -72,7 +94,7 @@ export function createPgRelationsStore(
 ): RelationsStore {
   const { read } = database;
   const store: RelationsStore = {
-    coverage: () => coverage(read),
+    coverage: () => coverage(read, "every"),
     async account(publicKey, options) {
       if (!/^[0-9a-f]{64}$/.test(publicKey))
         throw new TypeError("Invalid native relations account");
@@ -104,7 +126,7 @@ export function createPgRelationsStore(
         [...values(), ...values(), limit],
       );
       return {
-        coverage: await coverage(read),
+        coverage: await coverage(read, family ?? "every"),
         rows: rows.map(({ b: _b, i: _i, ...row }) => row),
       };
     },
@@ -131,7 +153,7 @@ export function createPgRelationsStore(
           limit,
         ],
       );
-      return { coverage: await coverage(read), rows };
+      return { coverage: await coverage(read, "admin"), rows };
     },
   };
   return Object.freeze(store);

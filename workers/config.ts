@@ -798,6 +798,13 @@ export const ALPHA_POOL_HISTORY_PATH_PATTERN =
 // coldkey, from the state schema and the chain core, no static file.
 export const SUBNET_OWNER_LINKS_PATH_PATTERN =
   /^\/api\/v1\/subnets\/(\d+)\/owner-links$/;
+// A subnet's insider score, from the insider-signals reads, no static file.
+export const SUBNET_INSIDER_SCORE_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/insider-score$/;
+// A subnet's insider score by day, replayed from the insider daily lane's
+// rows, no static file.
+export const SUBNET_INSIDER_SCORE_HISTORY_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/insider-score\/history$/;
 // A subnet's insider signals, from the state schema and the chain core, no
 // static file.
 export const SUBNET_INSIDER_SIGNALS_PATH_PATTERN =

@@ -142,6 +142,10 @@ export const SUBNET_DEREGISTRATION_DAILY_TABLES = [
   "subnet_deregistration_daily",
 ] as const;
 
+/** loadInsiderScoreHistory, loadInsiderScoresLatest -- the insider daily
+ * lane's own table; the score is replayed from its rows, not joined. */
+export const SUBNET_INSIDER_DAILY_TABLES = ["subnet_insider_daily"] as const;
+
 /** loadSubnetHealthTrends, loadSubnetPercentiles, loadSubnetIncidents,
  *  loadGlobalIncidents -- all four read the per-probe check log. */
 export const HEALTH_CHECK_TABLES = ["surface_checks"] as const;
