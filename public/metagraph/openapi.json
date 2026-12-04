@@ -117844,7 +117844,7 @@
             "description": "Unexpected backend error."
           }
         },
-        "summary": "Fetch a subnet owner's keys and the accounts linked to them on chain",
+        "summary": "Fetch a subnet owner's keys and its on-chain linked accounts",
         "tags": [
           "subnets",
           "analytics"
