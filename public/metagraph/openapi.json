@@ -15184,6 +15184,8 @@
       "SubnetRecycledArtifactResponse": {
         "value": {
           "data": {
+            "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+            "block_number": 5000000,
             "field_sources": {
               "example": {
                 "kind": "measured",
@@ -64998,8 +65000,33 @@
       },
       "SubnetRecycledArtifact": {
         "additionalProperties": false,
-        "description": "Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC. recycled_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/recycled.",
+        "description": "Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC at the finalized head, whose number and hash it publishes. recycled_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/recycled.",
         "properties": {
+          "block_hash": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-fA-F]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The hash of `block_number`, the block `SubtensorModule.RAORecycledForRegistration` was read at. Null when the read failed."
+          },
+          "block_number": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The finalized block `recycled_tao` was read at. The counter moves with every registration, so the value is exact only at this block. Null when the read failed."
+          },
           "field_sources": {
             "additionalProperties": {
               "additionalProperties": false,

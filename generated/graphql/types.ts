@@ -9129,9 +9129,13 @@ export type SubnetPrometheus = {
   window?: Maybe<Scalars['String']['output']>;
 };
 
-/** Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC. recycled_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/recycled. */
+/** Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC at the finalized head, whose number and hash it publishes. recycled_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/recycled. */
 export type SubnetRecycled = {
   __typename?: 'SubnetRecycled';
+  /** The hash of `block_number`, the block `SubtensorModule.RAORecycledForRegistration` was read at. Null when the read failed. */
+  block_hash?: Maybe<Scalars['String']['output']>;
+  /** The finalized block `recycled_tao` was read at. The counter moves with every registration, so the value is exact only at this block. Null when the read failed. */
+  block_number?: Maybe<Scalars['Int']['output']>;
   /** Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
   field_sources: Scalars['JSON']['output'];
   netuid: Scalars['Int']['output'];
@@ -17025,6 +17029,8 @@ export type SubnetPrometheusResolvers<ContextType = GqlContext, ParentType exten
 }>;
 
 export type SubnetRecycledResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetRecycled'] = ResolversParentTypes['SubnetRecycled']> = ResolversObject<{
+  block_hash?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   field_sources?: Resolver<ResolversTypes['JSON'], ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   queried_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
