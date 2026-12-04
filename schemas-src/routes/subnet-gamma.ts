@@ -92,7 +92,7 @@ export const SubnetGammaBalanceDaySchema = z
       .describe("The block of the day's last movement."),
   })
   .strict()
-  .describe("One UTC day on which the subnet's coldkey gamma balances moved.");
+  .describe("One UTC day on which the subnet's GammaBalances moved.");
 
 export const SubnetGammaBalanceHistorySchema = z
   .object({
@@ -110,7 +110,7 @@ export const SubnetGammaBalanceHistorySchema = z
   })
   .strict()
   .describe(
-    "The subnet's coldkey gamma balances per day, summed from the three events that move them (GammaDeposited, GammaWithdrawn, GammaTransferred).",
+    "The subnet's GammaBalances per day, summed from the three events that move them (GammaDeposited, GammaWithdrawn, GammaTransferred).",
   );
 
 export const SubnetGammaDepositDaySchema = z
@@ -186,7 +186,7 @@ export const SubnetGammaHistoryArtifactSchema = z
       "The subnet's gamma deposits per day. NULL until the deposit seed has landed and the chain's events are derived whole after it, and when a subnet's movements exceed 65,536 or do not sum onto the seed: a partial sum is never served as a total.",
     ),
     balances: SubnetGammaBalanceHistorySchema.nullable().describe(
-      "The subnet's coldkey gamma balances per day. NULL until the chain's events are derived whole since block 9,638,795, and when a subnet's movements exceed 65,536: a partial sum is never served as a balance.",
+      "The subnet's GammaBalances per day. NULL until the chain's events are derived whole since block 9,638,795, and when a subnet's movements exceed 65,536: a partial sum is never served as a balance.",
     ),
   })
   .strict()
