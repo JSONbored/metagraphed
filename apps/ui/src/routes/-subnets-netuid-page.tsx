@@ -36,6 +36,7 @@ import { GammaEvidence } from "@/components/metagraphed/subnet-detail/gamma";
 import { PoolEvidence } from "@/components/metagraphed/subnet-detail/pool";
 import { ServicesEvidence } from "@/components/metagraphed/subnet-detail/services";
 import { BasketsEvidence } from "@/components/metagraphed/subnet-detail/baskets";
+import { AlphaPoolsEvidence } from "@/components/metagraphed/subnet-detail/alpha-pools";
 import { ActivitySection } from "@/components/metagraphed/subnet-detail/activity";
 import { ParticipationSection } from "@/components/metagraphed/subnet-detail/participation";
 import { PeersSection } from "@/components/metagraphed/subnet-detail/peers";
@@ -332,6 +333,7 @@ export function SubnetDetailPage() {
         >
           <PoolEvidence netuid={netuid} />
           <BasketsEvidence netuid={netuid} />
+          <AlphaPoolsEvidence netuid={netuid} />
         </MomentumSection>
         <EmissionSplitSection netuid={netuid} window={window}>
           <MechanismsEvidence netuid={netuid} />

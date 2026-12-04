@@ -1575,6 +1575,14 @@ import {
   GetSubnetHotkeyCommitmentOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-commitments.ts";
 import {
+  GetAlphaPoolHistoryInputSchema,
+  GetAlphaPoolHistoryOutputSchema,
+  GetAlphaPoolHoldersInputSchema,
+  GetAlphaPoolHoldersOutputSchema,
+  GetSubnetAlphaPoolsInputSchema,
+  GetSubnetAlphaPoolsOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-alpha-pools.ts";
+import {
   buildHotkeyCommitment,
   buildSubnetCommitments,
   loadHotkeyCommitmentBySs58,
@@ -1658,6 +1666,14 @@ import {
   buildAccountAutostake,
   loadAccountAutostake,
 } from "./account-autostake.ts";
+import {
+  buildAlphaPoolHistory,
+  buildAlphaPoolHolders,
+  buildSubnetAlphaPools,
+  loadAlphaPoolHistory,
+  loadAlphaPoolHolders,
+  loadSubnetAlphaPools,
+} from "./alpha-pools.ts";
 import {
   buildPendingColdkeySwaps,
   loadPendingColdkeySwaps,
@@ -10577,6 +10593,78 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_subnet_alpha_pools",
+    title: "Get a subnet's hotkey alpha pools",
+    description:
+      "Fetch a subnet's hotkey alpha pools at its newest epoch: each " +
+      "pool's alpha (TotalHotkeyAlpha, u64 atomic units as decimal text), " +
+      "its shares (TotalHotkeySharesV2, an exact decimal), alpha per share, " +
+      "its share of the subnet's alpha and how many accounts hold it, the " +
+      "most alpha first (at most 1,024). Until the producer has observed " +
+      "the stake families pool_count is NULL, never 0. Mirrors GET " +
+      "/api/v1/subnets/{netuid}/alpha-pools.",
+    inputSchema: inputJsonSchema(GetSubnetAlphaPoolsInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetAlphaPoolsInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      return buildSubnetAlphaPools(
+        await loadSubnetAlphaPools(ctx.env, netuid),
+        netuid,
+      );
+    },
+  },
+  {
+    name: "get_alpha_pool_holders",
+    title: "Get each account's share of a hotkey's alpha pool",
+    description:
+      "Fetch each account's share of one hotkey's alpha pool on a subnet: " +
+      "its AlphaV2 shares, the alpha they are worth at the newest epoch " +
+      "(shares x pool alpha / pool shares) and their fraction of the pool, " +
+      "the most shares first (at most 1,000), beside the pool's own alpha, " +
+      "shares and alpha per share. Until the producer has observed the " +
+      "stake families holder_count is NULL, never 0. Mirrors GET " +
+      "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}.",
+    inputSchema: inputJsonSchema(GetAlphaPoolHoldersInputSchema),
+    async handler(
+      args: z.infer<typeof GetAlphaPoolHoldersInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      const hotkey = requireHotkey(args);
+      return buildAlphaPoolHolders(
+        await loadAlphaPoolHolders(ctx.env, netuid, hotkey),
+        netuid,
+        hotkey,
+      );
+    },
+  },
+  {
+    name: "get_alpha_pool_history",
+    title: "Get a hotkey's alpha pool over recent epochs",
+    description:
+      "Fetch one hotkey's alpha pool on a subnet at each of the subnet's " +
+      "newest epochs, newest first (at most 240, about twelve days): its " +
+      "alpha, its shares and alpha per share, which rises only as an " +
+      "epoch's emission enters the pool. Until the producer has observed " +
+      "the hotkey-alpha family epoch_count is NULL, never 0. Mirrors GET " +
+      "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.",
+    inputSchema: inputJsonSchema(GetAlphaPoolHistoryInputSchema),
+    async handler(
+      args: z.infer<typeof GetAlphaPoolHistoryInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      const hotkey = requireHotkey(args);
+      return buildAlphaPoolHistory(
+        await loadAlphaPoolHistory(ctx.env, netuid, hotkey),
+        netuid,
+        hotkey,
+      );
+    },
+  },
+  {
     name: "get_subnet_swap",
     title: "Get a subnet's balancer Swap state",
     description:
@@ -17048,6 +17136,12 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetSubnetCommitmentsOutputSchema),
   get_subnet_hotkey_commitment: () =>
     outputJsonSchema(GetSubnetHotkeyCommitmentOutputSchema),
+  get_subnet_alpha_pools: () =>
+    outputJsonSchema(GetSubnetAlphaPoolsOutputSchema),
+  get_alpha_pool_holders: () =>
+    outputJsonSchema(GetAlphaPoolHoldersOutputSchema),
+  get_alpha_pool_history: () =>
+    outputJsonSchema(GetAlphaPoolHistoryOutputSchema),
   get_subnet_swap: () => outputJsonSchema(GetSubnetSwapOutputSchema),
   get_subnet_alpha_assets: () =>
     outputJsonSchema(GetSubnetAlphaAssetsOutputSchema),

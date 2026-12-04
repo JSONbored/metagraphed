@@ -459,6 +459,9 @@ import {
   handleSubnetWeightDelegates,
   handleSubnetCommitments,
   handleSubnetHotkeyCommitment,
+  handleSubnetAlphaPools,
+  handleAlphaPoolHolders,
+  handleAlphaPoolHistory,
   handleSubnetSwap,
   handleSubnetAlphaAssets,
   handleSubnetLimitOrders,
@@ -936,6 +939,9 @@ import {
   SUBNET_WEIGHT_DELEGATES_PATH_PATTERN,
   SUBNET_COMMITMENTS_PATH_PATTERN,
   SUBNET_HOTKEY_COMMITMENT_PATH_PATTERN,
+  SUBNET_ALPHA_POOLS_PATH_PATTERN,
+  ALPHA_POOL_HOLDERS_PATH_PATTERN,
+  ALPHA_POOL_HISTORY_PATH_PATTERN,
   SUBNET_SWAP_PATH_PATTERN,
   SUBNET_ALPHA_ASSETS_PATH_PATTERN,
   SUBNET_LIMIT_ORDERS_PATH_PATTERN,
@@ -7741,6 +7747,36 @@ async function dispatchRequest(
         hotkeyCommitmentMatch[2],
       );
     }
+    const alphaPoolsMatch = SUBNET_ALPHA_POOLS_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (alphaPoolsMatch) {
+      // A subnet's hotkey alpha pools: one bounded read of its newest epoch
+      // row, dispatched directly like the sibling commitments card.
+      return handleSubnetAlphaPools(request, env, Number(alphaPoolsMatch[1]));
+    }
+    const alphaPoolMatch =
+      ALPHA_POOL_HOLDERS_PATH_PATTERN.exec(resolved.url.pathname) ??
+      ALPHA_POOL_HISTORY_PATH_PATTERN.exec(resolved.url.pathname);
+    if (alphaPoolMatch) {
+      // A shaped address with a bad checksum is a malformed parameter, not a
+      // hotkey that holds no pool (#10036).
+      if (!isFinneySs58Address(alphaPoolMatch[2]))
+        return errorResponse(
+          "invalid_ss58",
+          "hotkey must be a valid finney SS58 account address.",
+          400,
+        );
+      const handler = resolved.url.pathname.endsWith("/history")
+        ? handleAlphaPoolHistory
+        : handleAlphaPoolHolders;
+      return handler(
+        request,
+        env,
+        Number(alphaPoolMatch[1]),
+        alphaPoolMatch[2],
+      );
+    }
     const servicesMatch = SUBNET_SERVICES_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
@@ -8873,6 +8909,11 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // MET-7365: state.commitments carries no network dimension either.
     SUBNET_COMMITMENTS_PATH_PATTERN.test(pathname) ||
     SUBNET_HOTKEY_COMMITMENT_PATH_PATTERN.test(pathname) ||
+    // state.hotkey_alpha_epochs / state.stake_shares carry no network
+    // dimension.
+    SUBNET_ALPHA_POOLS_PATH_PATTERN.test(pathname) ||
+    ALPHA_POOL_HOLDERS_PATH_PATTERN.test(pathname) ||
+    ALPHA_POOL_HISTORY_PATH_PATTERN.test(pathname) ||
     // #13165: app.swap_balancer / app.alpha_assets carry no network
     // dimension.
     SUBNET_SWAP_PATH_PATTERN.test(pathname) ||

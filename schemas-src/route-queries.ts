@@ -378,6 +378,13 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // MET-7365: one hotkey's commitment on one subnet -- its current state and
   // its validity ranges, bounded in the store (COMMITMENT_HISTORY_LIMIT).
   "/api/v1/subnets/{netuid}/commitments/{hotkey}",
+  // A subnet's hotkey alpha pools, one pool's holders and one pool's share
+  // history: each bounded in the store (ALPHA_POOL_ROW_CAP,
+  // ALPHA_POOL_HOLDER_CAP, ALPHA_POOL_HISTORY_CAP), not by a query parameter
+  // a caller could widen.
+  "/api/v1/subnets/{netuid}/alpha-pools",
+  "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}",
+  "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history",
   // #13165: per-netuid balancer Swap card -- one current state, not a series.
   "/api/v1/subnets/{netuid}/swap",
   // #13165: per-netuid AlphaAssets card -- one current state, not a series.

@@ -1878,6 +1878,34 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/subnets/64/alpha-pools",
+    (body) => {
+      // No alpha-pools store is bound in this harness, so the one honest body
+      // is the decline -- a NULL pool_count, never 0.
+      assert.equal(body.data.netuid, 64);
+      assert.equal(body.data.pool_count, null);
+      assert.equal(body.data.subnet_alpha, null);
+      assert.deepEqual(body.data.pools, []);
+    },
+  ],
+  [
+    "/api/v1/subnets/64/alpha-pools/5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+    (body) => {
+      assert.equal(body.data.netuid, 64);
+      assert.equal(body.data.pool, null);
+      assert.equal(body.data.holder_count, null);
+      assert.deepEqual(body.data.holders, []);
+    },
+  ],
+  [
+    "/api/v1/subnets/64/alpha-pools/5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY/history",
+    (body) => {
+      assert.equal(body.data.netuid, 64);
+      assert.equal(body.data.epoch_count, null);
+      assert.deepEqual(body.data.history, []);
+    },
+  ],
+  [
     "/api/v1/subnets/64/commitments/5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
     (body) => {
       // MET-7365: one hotkey's decline: no observation, no state.

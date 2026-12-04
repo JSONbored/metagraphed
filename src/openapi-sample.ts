@@ -56,6 +56,14 @@ function valueForPattern(pattern: string, name = ""): string {
       // u64 parts of u64::MAX in canonical decimal (an emission split's slots
       // and gamma shares, MET-7365): 10%, SN3's real share to SN51's gamma.
       return "1844674407370955161";
+    case "^(0|[1-9][0-9]*)$":
+      // A u64 of alpha atomic units in canonical decimal (an alpha pool's
+      // TotalHotkeyAlpha): 1,250 alpha.
+      return "1250000000000";
+    case "^(0|[1-9][0-9]*)(\\.[0-9]+)?$":
+      // An exact decimal as the chain stores a SafeFloat (an alpha pool's
+      // TotalHotkeySharesV2 or a holder's AlphaV2 shares).
+      return "1187500000000.5";
     case "^0x(?:[0-9a-f]{2})*$":
       // Whole bytes as 0x-prefixed lowercase hex (a commitment's Data field
       // or reveal, MET-7365): "hi", the shortest printable raw field.

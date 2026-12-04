@@ -98,6 +98,14 @@ import {
   loadSubnetAlphaDividends,
 } from "../../src/subnet-alpha-dividends.ts";
 import {
+  buildAlphaPoolHistory,
+  buildAlphaPoolHolders,
+  buildSubnetAlphaPools,
+  loadAlphaPoolHistory,
+  loadAlphaPoolHolders,
+  loadSubnetAlphaPools,
+} from "../../src/alpha-pools.ts";
+import {
   buildSubnetWeightSimilarity,
   loadSubnetWeightVectors,
 } from "../../src/subnet-weight-similarity.ts";
@@ -4125,6 +4133,83 @@ export async function handleSubnetHotkeyCommitment(
   return history === null
     ? markDataApiTierFallbackResponse(response)
     : response;
+}
+
+// GET /api/v1/subnets/{netuid}/alpha-pools: a subnet's hotkey alpha pools at
+// its newest epoch, the most alpha first, read through the native alpha-pools
+// store seam. No store bound, a failed read, or unobserved stake families is
+// the same schema-stable decline -- pool_count null, never 0 -- marked as a
+// tier fallback.
+export async function handleSubnetAlphaPools(
+  request: Request,
+  env: Env,
+  netuid: number,
+) {
+  const read = await loadSubnetAlphaPools(env, netuid);
+  const data = buildSubnetAlphaPools(read, netuid);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/alpha-pools.json`,
+        data.captured_at as string | null,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}: each account's share of
+// one hotkey's alpha pool. Same decline as the pool list: holder_count null.
+export async function handleAlphaPoolHolders(
+  request: Request,
+  env: Env,
+  netuid: number,
+  hotkey: string,
+) {
+  const read = await loadAlphaPoolHolders(env, netuid, hotkey);
+  const data = buildAlphaPoolHolders(read, netuid, hotkey);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/alpha-pools/${hotkey}.json`,
+        data.captured_at as string | null,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history: one pool at each
+// of its subnet's newest epochs. Same decline: epoch_count null.
+export async function handleAlphaPoolHistory(
+  request: Request,
+  env: Env,
+  netuid: number,
+  hotkey: string,
+) {
+  const read = await loadAlphaPoolHistory(env, netuid, hotkey);
+  const data = buildAlphaPoolHistory(read, netuid, hotkey);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/alpha-pools/${hotkey}/history.json`,
+        data.captured_at as string | null,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
 }
 
 // GET /api/v1/subnets/{netuid}/swap (#13165): one subnet's current

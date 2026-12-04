@@ -595,6 +595,12 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/db/state-sync.ts", symbol: "createPgStateSyncStore" },
       { file: "src/state-sync-route.ts", symbol: "handleStateSync" },
       { file: "schemas-src/state-sync.ts", symbol: "StateSyncSchema" },
+      // /subnets/{netuid}/alpha-pools and its holders and history read
+      // state.hotkey_alpha_epochs and state.stake_shares.
+      {
+        file: "src/db/state-alpha-pools.ts",
+        symbol: "createStateAlphaPoolsStore",
+      },
     ],
   },
   // Two app tables no reader or writer named, dropped while empty (ADR 0029

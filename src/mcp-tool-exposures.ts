@@ -336,6 +336,15 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_subnet_hotkey_commitment: {
     operation: "subnet-hotkey-commitment",
   },
+  get_subnet_alpha_pools: {
+    operation: "subnet-alpha-pools",
+  },
+  get_alpha_pool_holders: {
+    operation: "alpha-pool-holders",
+  },
+  get_alpha_pool_history: {
+    operation: "alpha-pool-history",
+  },
   get_subnet_swap: {
     operation: "subnet-swap",
   },

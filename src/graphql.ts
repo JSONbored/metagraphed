@@ -125,6 +125,14 @@ import {
 } from "./route-limits.ts";
 import { buildSubnetSwap, loadSubnetSwap } from "./subnet-swap.ts";
 import {
+  buildAlphaPoolHistory,
+  buildAlphaPoolHolders,
+  buildSubnetAlphaPools,
+  loadAlphaPoolHistory,
+  loadAlphaPoolHolders,
+  loadSubnetAlphaPools,
+} from "./alpha-pools.ts";
+import {
   buildSubnetAlphaAssets,
   loadSubnetAlphaAssets,
 } from "./subnet-alpha-assets.ts";
@@ -3995,6 +4003,53 @@ const rootValue = {
     }
     return buildHotkeyCommitment(
       await loadHotkeyCommitmentBySs58(context.env, netuid, hotkey),
+      netuid,
+      hotkey,
+    );
+  },
+
+  async subnet_alpha_pools(
+    { netuid }: { netuid: number },
+    context: GqlContext,
+  ) {
+    assertNetuidArgument(netuid);
+    // Same loadSubnetAlphaPools -> buildSubnetAlphaPools decline contract the
+    // REST handler and the MCP tool share.
+    return buildSubnetAlphaPools(
+      await loadSubnetAlphaPools(context.env, netuid),
+      netuid,
+    );
+  },
+
+  async alpha_pool_holders(
+    { netuid, hotkey }: { netuid: number; hotkey: string },
+    context: GqlContext,
+  ) {
+    assertNetuidArgument(netuid);
+    if (!isFinneySs58Address(hotkey)) {
+      throw new GraphQLError("hotkey must be a valid SS58 address.", {
+        extensions: { code: "BAD_USER_INPUT" },
+      });
+    }
+    return buildAlphaPoolHolders(
+      await loadAlphaPoolHolders(context.env, netuid, hotkey),
+      netuid,
+      hotkey,
+    );
+  },
+
+  async alpha_pool_history(
+    { netuid, hotkey }: { netuid: number; hotkey: string },
+    context: GqlContext,
+  ) {
+    assertNetuidArgument(netuid);
+    if (!isFinneySs58Address(hotkey)) {
+      throw new GraphQLError("hotkey must be a valid SS58 address.", {
+        extensions: { code: "BAD_USER_INPUT" },
+      });
+    }
+    return buildAlphaPoolHistory(
+      await loadAlphaPoolHistory(context.env, netuid, hotkey),
       netuid,
       hotkey,
     );

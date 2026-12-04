@@ -402,6 +402,15 @@ import {
   SubnetCommitmentsArtifactSchema,
 } from "./routes/subnet-commitments.ts";
 import {
+  AlphaPoolHistoryArtifactSchema,
+  AlphaPoolHistoryPointSchema,
+  AlphaPoolHolderSchema,
+  AlphaPoolHoldersArtifactSchema,
+  AlphaPoolSummarySchema,
+  SubnetAlphaPoolSchema,
+  SubnetAlphaPoolsArtifactSchema,
+} from "./routes/subnet-alpha-pools.ts";
+import {
   AccountRelationEventSchema,
   AccountRelationsArtifactSchema,
   AdminActionSchema,
@@ -1099,6 +1108,13 @@ register(CommitmentStateSchema, "CommitmentState");
 register(SubnetCommitmentEntrySchema, "SubnetCommitmentEntry");
 register(SubnetCommitmentsArtifactSchema, "SubnetCommitmentsArtifact");
 register(HotkeyCommitmentArtifactSchema, "HotkeyCommitmentArtifact");
+register(SubnetAlphaPoolSchema, "SubnetAlphaPool");
+register(SubnetAlphaPoolsArtifactSchema, "SubnetAlphaPoolsArtifact");
+register(AlphaPoolSummarySchema, "AlphaPoolSummary");
+register(AlphaPoolHolderSchema, "AlphaPoolHolder");
+register(AlphaPoolHoldersArtifactSchema, "AlphaPoolHoldersArtifact");
+register(AlphaPoolHistoryPointSchema, "AlphaPoolHistoryPoint");
+register(AlphaPoolHistoryArtifactSchema, "AlphaPoolHistoryArtifact");
 register(AccountRelationEventSchema, "AccountRelationEvent");
 register(AccountRelationsArtifactSchema, "AccountRelationsArtifact");
 register(AdminActionSchema, "AdminAction");

@@ -1,0 +1,117 @@
+// The alpha-pools store contract -- the native seam the per-subnet hotkey
+// pool leaderboard (/subnets/{netuid}/alpha-pools), one pool's holders
+// (/subnets/{netuid}/alpha-pools/{hotkey}) and one pool's share history
+// (/subnets/{netuid}/alpha-pools/{hotkey}/history) read through. Same shape
+// discipline as selectedSubnetWeightVectorsStore: a key ABSENT from the env
+// means "no store", which the builders render as the schema-stable decline; a
+// key present with the wrong shape is a configuration error worth throwing on.
+//
+// A hotkey's alpha pool on a subnet is SubtensorModule.TotalHotkeyAlpha (the
+// pool's alpha, u64 atomic units) over TotalHotkeySharesV2 (the pool's
+// shares, a SafeFloat kept exactly as a decimal); each holder owns AlphaV2
+// shares of it. Amounts are decimal strings so a u64 or an exact share count
+// is never rounded through a float.
+
+/** One hotkey's pool on a subnet at the newest epoch row. */
+export interface AlphaPoolRow {
+  /** The pool's hotkey as SS58. */
+  hotkey: string;
+  /** TotalHotkeyAlpha, u64 alpha atomic units as decimal text. */
+  alpha: string;
+  /** TotalHotkeySharesV2, exact decimal text. */
+  shares: string;
+  /** Current AlphaV2 rows of the pool, from the newest stake-shares pass. */
+  holder_count: number;
+}
+
+export interface AlphaPoolsRead {
+  /** The epoch row the pools come from: its block and epoch block. */
+  block_number: number;
+  epoch_block: number;
+  /** The epoch row's block time, epoch ms. */
+  captured_ms: number;
+  /** Every pool the epoch row holds, and their alpha summed, u64 text. */
+  pool_count: number;
+  subnet_alpha: string;
+  /** At most ALPHA_POOL_ROW_CAP pools, the most alpha first. */
+  rows: AlphaPoolRow[];
+}
+
+/** One holder's AlphaV2 shares of a pool. */
+export interface AlphaPoolHolderRow {
+  coldkey: string;
+  /** Exact decimal text. */
+  shares: string;
+  /** The holder's alpha, shares x pool alpha / pool shares, floored to u64
+   * atomic units, as decimal text. */
+  alpha: string;
+  /** shares / pool shares. */
+  share_of_pool: number;
+  /** The block the current share count was first observed at. */
+  since_block: number;
+}
+
+export interface AlphaPoolHoldersRead {
+  block_number: number;
+  captured_ms: number;
+  /** The pool at the newest epoch row, or null when that row holds no pool
+   * for the hotkey. */
+  pool: { alpha: string; shares: string } | null;
+  /** Every current holder of the pool. */
+  holder_count: number;
+  /** At most ALPHA_POOL_HOLDER_CAP holders, the most shares first. */
+  rows: AlphaPoolHolderRow[];
+}
+
+/** One epoch row's reading of one pool, newest first. A row whose epoch held
+ * no pool for the hotkey carries null amounts. */
+export interface AlphaPoolHistoryPoint {
+  block_number: number;
+  epoch_block: number;
+  captured_ms: number;
+  alpha: string | null;
+  shares: string | null;
+}
+
+/** The most pools one leaderboard returns. The busiest subnet holds a few
+ * hundred pools; `pool_count` still counts every one. */
+export const ALPHA_POOL_ROW_CAP = 1024;
+/** The most holders one pool's page returns; `holder_count` counts every
+ * one. */
+export const ALPHA_POOL_HOLDER_CAP = 1000;
+/** The most epoch rows one history returns: about twelve days at a 360-block
+ * tempo. Each row's arrays are read whole, so the bound is on the bytes the
+ * read moves, not only on the response. */
+export const ALPHA_POOL_HISTORY_CAP = 240;
+
+export interface AlphaPoolsStore {
+  /** A subnet's pools at its newest epoch row, or null before the producer
+   * has observed both stake families or when the subnet has no epoch row. */
+  pools(netuid: number): Promise<AlphaPoolsRead | null>;
+  /** One pool's current holders, or null as `pools` is. */
+  holders(netuid: number, hotkey: string): Promise<AlphaPoolHoldersRead | null>;
+  /** One pool's epoch rows, newest first, or null before the producer has
+   * observed the hotkey-alpha family. */
+  history(
+    netuid: number,
+    hotkey: string,
+  ): Promise<AlphaPoolHistoryPoint[] | null>;
+}
+
+const METHODS = ["pools", "holders", "history"] as const;
+
+export function selectedAlphaPoolsStore(env: unknown): AlphaPoolsStore | null {
+  if (!env || typeof env !== "object" || !("ALPHA_POOLS_STORE" in env))
+    return null;
+  const store = (env as Record<string, unknown>).ALPHA_POOLS_STORE;
+  if (
+    !store ||
+    typeof store !== "object" ||
+    !METHODS.every(
+      (method) =>
+        typeof (store as Record<string, unknown>)[method] === "function",
+    )
+  )
+    throw new TypeError("Invalid native alpha pools store");
+  return store as AlphaPoolsStore;
+}
