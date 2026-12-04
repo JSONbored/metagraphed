@@ -1222,6 +1222,23 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // StakeTransferred and StakeSwapped as relation kinds, and the refill of
+  // their events held before the file: relation_refill is read through
+  // relation_coverage's `refilling`, by the relations feed for the families
+  // it asks for and by the owner links for their stake paths.
+  "0120_stake_transfer_relations.sql": {
+    tables: ["state.relation_refill"],
+    anchors: [
+      {
+        file: "src/pg-relations.ts",
+        symbol: "refilling FROM relation_coverage",
+      },
+      {
+        file: "src/db/state-owner-links.ts",
+        symbol: "family = 'stake' AND method = 'StakeTransferred'",
+      },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

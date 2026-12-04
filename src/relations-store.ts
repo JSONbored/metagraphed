@@ -23,8 +23,9 @@ export const IDENTITY_FIELDS = [
   "additional",
 ] as const;
 
-/** The chain core's event coverage, and whether the relations are derived
- * over all of it (the fill done, no derivation waiting on a retry). */
+/** The chain core's event coverage, and whether the relations a read asked
+ * for are derived over all of it (the fill done, the asked families'
+ * refills done, no derivation waiting on a retry). */
 export interface RelationCoverage {
   complete_from: string;
   complete_through: string;

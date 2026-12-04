@@ -10718,13 +10718,14 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "Fetch a subnet owner's keys (SubnetOwner, SubnetOwnerHotkey, every " +
       "hotkey registered under the owner account, their child keys) and the " +
       "accounts one on-chain step from the owner account: a coldkey swap " +
-      "from or to it, or a transfer from it to an account holding a UID or " +
-      "stake on the subnet. Each listed account is `affiliated` with one " +
-      "evidence entry per link, cited to the event's explorer page; links " +
-      "never chain. `coverage` and `cannot_see` state what the reads do not " +
-      "reach, and an account not listed is unresolved, which is not a " +
-      "finding. Until the producer has observed the families the read rests " +
-      "on account_count is NULL, never 0. Mirrors GET " +
+      "from or to it, or a transfer of TAO or stake from it to an account " +
+      "holding a UID or stake on the subnet. Each listed account is " +
+      "`affiliated` with one evidence entry per link, cited to the event's " +
+      "explorer page; links never chain. `coverage` and `cannot_see` state " +
+      "what the reads do not reach, and an account not listed is " +
+      "unresolved, which is not a finding. Until the producer has observed " +
+      "the families the read rests on account_count is NULL, never 0. " +
+      "Mirrors GET " +
       "/api/v1/subnets/{netuid}/owner-links.",
     inputSchema: inputJsonSchema(GetSubnetOwnerLinksInputSchema),
     async handler(

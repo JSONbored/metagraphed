@@ -204,11 +204,13 @@ const LINKS: OwnerLinksRead = {
     relations_from: null,
     relations_through: null,
     relations_derived: false,
+    stake_transfers_derived: false,
     transfers_from: null,
     transfers_through: null,
     transfers_folded: false,
   },
   transfers_capped: false,
+  stake_transfers_capped: false,
 };
 const READ: InsiderSignalsRead = {
   block_number: 9_000_000,

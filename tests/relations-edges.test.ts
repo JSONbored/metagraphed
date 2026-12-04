@@ -338,6 +338,43 @@ describe("createPgRelationsStore", () => {
     const { store: s } = store([]);
     assert.equal(await s.coverage(), null);
   });
+
+  test("a family still refilling is not derived for a read that asks for it", async () => {
+    const coverage = {
+      complete_from: "1",
+      complete_through: "9",
+      derived: true,
+      refilling: ["stake"],
+    };
+    const s = createPgRelationsStore({
+      read: {
+        async query<T>(text: string) {
+          return (/FROM relation_coverage/.test(text) ? [coverage] : []) as T[];
+        },
+      },
+    });
+    const claim = (derived: boolean) => ({
+      complete_from: "1",
+      complete_through: "9",
+      derived,
+    });
+    const page = (family: "stake" | "proxy" | null) =>
+      s.account(hex(ALICE), { family, before: null, limit: 10 });
+    // The refilling family, and every family, wait on the refill; another
+    // family and the admin actions, which no refill derives, do not.
+    assert.deepEqual((await page("stake")).coverage, claim(false));
+    assert.deepEqual((await page(null)).coverage, claim(false));
+    assert.deepEqual(await s.coverage(), claim(false));
+    assert.deepEqual((await page("proxy")).coverage, claim(true));
+    assert.deepEqual(
+      (await s.adminActions({ netuid: null, before: null, limit: 10 }))
+        .coverage,
+      claim(true),
+    );
+    // A retry pending is no claim for anyone.
+    coverage.derived = false;
+    assert.deepEqual((await page("proxy")).coverage, claim(false));
+  });
 });
 
 describe("the snapshot stores pass on the families they do not keep", () => {

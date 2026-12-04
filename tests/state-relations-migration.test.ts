@@ -50,6 +50,8 @@ const KINDS = [
   ["SubtensorModule", "GammaSpent"],
   ["SubtensorModule", "GammaMoved"],
   ["SubtensorModule", "GammaDepositClosed"],
+  ["SubtensorModule", "StakeTransferred"],
+  ["SubtensorModule", "StakeSwapped"],
   ["Swap", "LiquidityModified"],
   ["SubtensorModule", "ColdkeySwapped"],
   ["Balances", "Transfer"],
@@ -617,6 +619,163 @@ describe("migration 0095: relations derived from the chain core", () => {
       "SELECT count(*)::int AS n FROM state.relation_events WHERE network_id = 'testnet'",
     );
     assert.deepEqual(testnet.rows, [{ n: 1 }]);
+  });
+
+  test("migration 0120: a refill derives the stake transfers and swaps held before it, the trigger every later one", async () => {
+    await db.exec(migration("0095_state_relations.sql"));
+    await db.exec(`
+      INSERT INTO chain.coverage (network_id, family, complete_from, complete_through)
+      VALUES ('finney', 'events', 102, 103)`);
+    // Unnamed tuples, as the chain core holds both events.
+    await block(
+      102,
+      [],
+      [
+        {
+          // origin, destination, hotkey, origin and destination subnet,
+          // amount.
+          index: 0,
+          kind: "StakeTransferred",
+          args: [account(20), account(21), account(22), [3], [4], 900],
+        },
+        {
+          // coldkey, hotkey, origin and destination subnet, amount.
+          index: 1,
+          kind: "StakeSwapped",
+          args: [account(20), account(22), 3, 5, [400]],
+        },
+      ],
+    );
+    assert.equal((await relations()).length, 0, "0095 does not know the kinds");
+
+    await db.exec(migration("0120_stake_transfer_relations.sql"));
+    const refill = async () =>
+      (
+        await db.query(
+          `SELECT network_id, family, first_block::int AS first, last_block::int AS last,
+             pending_through::int AS pending FROM state.relation_refill`,
+        )
+      ).rows;
+    const coverage = async () =>
+      (
+        await db.query(
+          "SELECT derived, refilling FROM state.relation_coverage WHERE network_id = 'finney'",
+        )
+      ).rows;
+    assert.deepEqual(await refill(), [
+      {
+        network_id: "finney",
+        family: "stake",
+        first: 102,
+        last: 102,
+        pending: 102,
+      },
+    ]);
+    // The families 0095 knew stay derived; the stake family is refilling.
+    assert.deepEqual(await coverage(), [
+      { derived: true, refilling: ["stake"] },
+    ]);
+    assert.equal(
+      (await relations()).length,
+      0,
+      "the file derives nothing itself",
+    );
+
+    // The next insert derives its own events and the refill's slice.
+    await block(
+      103,
+      [],
+      [
+        {
+          index: 0,
+          kind: "StakeTransferred",
+          args: [account(21), account(23), account(22), [4], [4], [50]],
+        },
+      ],
+    );
+    assert.deepEqual(
+      (await relations()).map((r) => [
+        r.block,
+        r.idx,
+        r.family,
+        r.account,
+        r.counterparty,
+        r.netuid,
+        r.amount,
+      ]),
+      [
+        [102, 0, "stake", hex(20), hex(21), 3, "900"],
+        [102, 1, "stake", hex(20), hex(22), 3, "400"],
+        [103, 0, "stake", hex(21), hex(23), 4, "50"],
+      ],
+    );
+    assert.deepEqual(await refill(), [
+      {
+        network_id: "finney",
+        family: "stake",
+        first: 102,
+        last: 102,
+        pending: 101,
+      },
+    ]);
+    assert.deepEqual(await coverage(), [{ derived: true, refilling: [] }]);
+
+    // The family CHECK still refuses a family nothing derives.
+    await assert.rejects(
+      db.query(
+        "INSERT INTO state.relation_event_kinds (pallet, name, family) VALUES ('X', 'Y', 'nope')",
+      ),
+      /relation_event_kinds_family_check/,
+    );
+  });
+
+  test("migration 0120: a refill slice that fails is a miss, and the refill moves on", async () => {
+    await db.exec(migration("0095_state_relations.sql"));
+    await block(
+      102,
+      [],
+      [
+        {
+          index: 0,
+          kind: "StakeTransferred",
+          args: [account(20), account(21), account(22), [3], [4], 900],
+        },
+      ],
+    );
+    await db.exec(migration("0120_stake_transfer_relations.sql"));
+    // A slice that cannot write: the derived table refuses the stake rows.
+    await db.exec(
+      "ALTER TABLE state.relation_events ADD CONSTRAINT no_stake CHECK (family <> 'stake') NOT VALID",
+    );
+    await db.exec("SELECT state.fill_relation_refill()");
+    assert.deepEqual(
+      (
+        await db.query(
+          "SELECT first_block::int AS first, last_block::int AS last FROM state.relation_misses",
+        )
+      ).rows,
+      [{ first: 102, last: 102 }],
+    );
+    assert.deepEqual(
+      (
+        await db.query(
+          "SELECT pending_through::int AS pending FROM state.relation_refill",
+        )
+      ).rows,
+      [{ pending: 101 }],
+    );
+    // The miss is every family's: retried, it derives the stake row.
+    await db.exec("ALTER TABLE state.relation_events DROP CONSTRAINT no_stake");
+    await db.exec(
+      "UPDATE state.relation_misses SET retry_at = now() - interval '1 second'",
+    );
+    await db.exec("SELECT state.fill_relations()");
+    assert.equal((await relations()).length, 1);
+    assert.deepEqual(
+      (await db.query("SELECT count(*)::int AS n FROM state.relation_misses"))
+        .rows,
+      [{ n: 0 }],
+    );
   });
 
   test("migration 0115: derives spec 498's Gamma balance events held before it, and every later one", async () => {
