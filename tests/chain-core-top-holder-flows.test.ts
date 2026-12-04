@@ -94,7 +94,10 @@ describe("loadChainCoreTopHolderFlows", () => {
   });
 
   test("a window name that is not a plain column is refused before any read", async () => {
-    for (const windows of [{}, { "net flow": 7 }, { "x; DROP": 1 }]) {
+    for (const windows of [{}, { "net flow": 7 }, { "x; DROP": 1 }] as Record<
+      string,
+      number
+    >[]) {
       const { calls, env } = coreStore(ROLLED);
       await assert.rejects(
         loadChainCoreTopHolderFlows(env, "mainnet", NOW, ["5A"], windows),
