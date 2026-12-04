@@ -793,6 +793,10 @@ export const ALPHA_POOL_HISTORY_PATH_PATTERN =
 // coldkey, from the state schema and the chain core, no static file.
 export const SUBNET_OWNER_LINKS_PATH_PATTERN =
   /^\/api\/v1\/subnets\/(\d+)\/owner-links$/;
+// A subnet's insider signals, from the state schema and the chain core, no
+// static file.
+export const SUBNET_INSIDER_SIGNALS_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/insider-signals$/;
 export const SUBNET_HOTKEY_COMMITMENT_PATH_PATTERN =
   /^\/api\/v1\/subnets\/(\d+)\/commitments\/([1-9A-HJ-NP-Za-km-z]{47,48})$/;
 // One subnet's current balancer-based Swap state (#13165), live from the

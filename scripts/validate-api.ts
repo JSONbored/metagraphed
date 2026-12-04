@@ -1934,6 +1934,17 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/subnets/64/insider-signals",
+    (body) => {
+      // No insider-signals store is bound in this harness, so the one honest
+      // body is the decline -- a NULL signal_count, never 0.
+      assert.equal(body.data.netuid, 64);
+      assert.equal(body.data.signal_count, null);
+      assert.deepEqual(body.data.signals, []);
+      assert.ok(body.data.cannot_see.length > 0);
+    },
+  ],
+  [
     "/api/v1/subnets/64/commitments/5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
     (body) => {
       // MET-7365: one hotkey's decline: no observation, no state.

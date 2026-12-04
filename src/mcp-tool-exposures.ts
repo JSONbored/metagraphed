@@ -345,6 +345,9 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_subnet_owner_links: {
     operation: "subnet-owner-links",
   },
+  get_subnet_insider_signals: {
+    operation: "subnet-insider-signals",
+  },
   get_subnet_swap: {
     operation: "subnet-swap",
   },

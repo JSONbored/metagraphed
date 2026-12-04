@@ -359,6 +359,8 @@ import type {
   SubnetAlphaPools,
   OwnerLinkedAccountRow,
   SubnetOwnerLinks,
+  InsiderSignalRow,
+  SubnetInsiderSignals,
   SubnetCommitmentRow,
   SubnetCommitments,
   SubnetMechanism,
@@ -10085,6 +10087,48 @@ export const subnetOwnerLinksQuery = (netuid: number) =>
         meta: res.meta,
         url: res.url,
       } as ApiResult<SubnetOwnerLinks>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** A subnet's insider signals: measured shares of its validation, pay and
+ * registrations held by its owner-linked set, in the method's order. */
+export const subnetInsiderSignalsQuery = (netuid: number) =>
+  queryOptions({
+    queryKey: k("subnet-insider-signals", netuid),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/subnets/${netuid}/insider-signals`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      const signals = (Array.isArray(d.signals) ? d.signals : []).flatMap(
+        (raw): InsiderSignalRow[] => {
+          if (!isRecord(raw)) return [];
+          const id = coerceString(raw.id);
+          if (!id) return [];
+          return [
+            {
+              id,
+              label: coerceString(raw.label) ?? id,
+              value: firstFiniteNumber(raw.value) ?? null,
+              unit: coerceString(raw.unit) ?? "share",
+              window_days: firstFiniteNumber(raw.window_days) ?? null,
+              basis: coerceString(raw.basis) ?? "",
+              missing: coerceString(raw.missing) ?? null,
+            },
+          ];
+        },
+      );
+      return {
+        data: {
+          signal_count: firstFiniteNumber(d.signal_count) ?? null,
+          subnet_age_days: firstFiniteNumber(d.subnet_age_days) ?? null,
+          signals,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetInsiderSignals>;
     },
     staleTime: STALE_MED,
   });

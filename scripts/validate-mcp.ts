@@ -2640,6 +2640,8 @@ const COLLECTIONS_UNEXERCISED_REASONS = new Map<string, string>([
   ["get_alpha_pool_history", HARNESS_SERVES_NO_ROWS],
   // The owner links live in the same unstood state store.
   ["get_subnet_owner_links", HARNESS_SERVES_NO_ROWS],
+  // The insider signals live in the same unstood state store.
+  ["get_subnet_insider_signals", HARNESS_SERVES_NO_ROWS],
   // ADR 0029 phase 5: the relations live in the same unstood state store.
   ["get_account_relations", HARNESS_SERVES_NO_ROWS],
   ["get_admin_actions", HARNESS_SERVES_NO_ROWS],

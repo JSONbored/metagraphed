@@ -462,6 +462,7 @@ import {
   handleAlphaPoolHolders,
   handleAlphaPoolHistory,
   handleSubnetOwnerLinks,
+  handleSubnetInsiderSignals,
   handleSubnetSwap,
   handleSubnetAlphaAssets,
   handleSubnetLimitOrders,
@@ -944,6 +945,7 @@ import {
   ALPHA_POOL_HOLDERS_PATH_PATTERN,
   ALPHA_POOL_HISTORY_PATH_PATTERN,
   SUBNET_OWNER_LINKS_PATH_PATTERN,
+  SUBNET_INSIDER_SIGNALS_PATH_PATTERN,
   SUBNET_SWAP_PATH_PATTERN,
   SUBNET_ALPHA_ASSETS_PATH_PATTERN,
   SUBNET_LIMIT_ORDERS_PATH_PATTERN,
@@ -7778,6 +7780,17 @@ async function dispatchRequest(
       // store, dispatched directly like the sibling alpha-pools card.
       return handleSubnetOwnerLinks(request, env, Number(ownerLinksMatch[1]));
     }
+    const insiderSignalsMatch = SUBNET_INSIDER_SIGNALS_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (insiderSignalsMatch) {
+      // A subnet's insider signals: bounded reads in the stores.
+      return handleSubnetInsiderSignals(
+        request,
+        env,
+        Number(insiderSignalsMatch[1]),
+      );
+    }
     const servicesMatch = SUBNET_SERVICES_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
@@ -8921,6 +8934,9 @@ export function isMainnetOnlyApiPath(pathname: string) {
     ALPHA_POOL_HISTORY_PATH_PATTERN.test(pathname) ||
     // state.subnets / state.relation_events carry no network dimension.
     SUBNET_OWNER_LINKS_PATH_PATTERN.test(pathname) ||
+    // state.metagraph_epochs and state.weights carry no network dimension,
+    // and the funder read is finney's.
+    SUBNET_INSIDER_SIGNALS_PATH_PATTERN.test(pathname) ||
     // #13165: app.swap_balancer / app.alpha_assets carry no network
     // dimension.
     SUBNET_SWAP_PATH_PATTERN.test(pathname) ||
