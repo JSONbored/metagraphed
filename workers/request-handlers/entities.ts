@@ -172,8 +172,12 @@ import {
 } from "../../src/market-economics.ts";
 import {
   buildAccountGamma,
+  buildGammaBalanceHistory,
+  buildGammaDepositHistory,
   buildGammaSpends,
   loadAccountGamma,
+  loadGammaBalanceHistory,
+  loadGammaDepositHistory,
   loadGammaSpends,
 } from "../../src/gamma-ledger.ts";
 import {
@@ -3736,8 +3740,17 @@ export async function handleSubnetGammaHistory(
   env: Env,
   netuid: number,
 ) {
-  const rows = await loadSubnetGammaHistory(env, netuid);
-  const data = buildSubnetGammaHistory(rows, netuid);
+  const [rows, balances, deposits] = await Promise.all([
+    loadSubnetGammaHistory(env, netuid),
+    loadGammaBalanceHistory(env, netuid),
+    loadGammaDepositHistory(env, netuid),
+  ]);
+  const data = buildSubnetGammaHistory(
+    rows,
+    netuid,
+    buildGammaBalanceHistory(balances),
+    buildGammaDepositHistory(deposits),
+  );
   const response = await envelopeResponse(
     request,
     {

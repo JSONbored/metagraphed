@@ -11136,7 +11136,7 @@ type StakeLock {
   amount: String!
 
   """
-  The block at which this lock matures. Null for a lock without a maturity (perpetual, or a variant that does not carry one) -- never fabricated as 0, which would claim maturity at genesis.
+  The block at which this lock matures. Null for a lock without a maturity (perpetual, or a variant that does not carry one) -- never fabricated as 0, which would claim maturity at genesis. Spec 498 carries none: the Lock value holds the locked mass, conviction and last update, and no lock event states a maturity.
   """
   maturity_block: Int
   captured_at: String
@@ -11222,7 +11222,7 @@ type ColdkeySwapAnnouncement {
   policy_snapshot: Boolean
 
   """
-  The lifecycle state as the engine spells it -- text, not pinned to an enum the runtime still extends. Null when not carried.
+  The announcement's state at the block the swaps were read at: \`disputed\` while SubtensorModule.ColdkeySwapDisputes records a dispute, \`executable\` once that block reaches execute_at, \`pending\` before. Derived from those fields, since the chain stores no status. Text, not pinned to an enum the runtime may extend. Null when neither execute_at nor a dispute is carried.
   """
   status: String
   captured_at: String
@@ -11339,7 +11339,7 @@ type AccountProxy {
 }
 
 """
-One account's gamma: the deposits it owns or is the hotkey of and the spend totals it made or received. Mirrors GET /api/v1/accounts/{ss58}/gamma.
+One account's gamma: the deposits it owns or is the hotkey of, the spend totals it made or received, and its balances held at no hotkey. Mirrors GET /api/v1/accounts/{ss58}/gamma.
 """
 type AccountGamma {
   schema_version: Int!
@@ -11354,6 +11354,11 @@ type AccountGamma {
   The block GammaSpent was last read whole at. Null before its first capture.
   """
   spends_observed_block: Int
+
+  """
+  The block the census last read a subnet's accounts at, GammaBalances among them. Null before its first pass.
+  """
+  balances_observed_block: Int
   captured_at: String
 
   """
@@ -11371,11 +11376,21 @@ type AccountGamma {
   """
   received: String
 
+  """
+  The gamma this account holds at no hotkey on every current subnet, exact, as a decimal string. Null before the gamma capture has observed the map.
+  """
+  balance: String
+
   """Largest balance first, at most 1,024."""
   deposits: [AccountGammaDeposit!]!
 
   """Largest total first, at most 1,024."""
   spends: [AccountGammaSpend!]!
+
+  """
+  Each current subnet it holds a nonzero balance on, largest first, at most 1,024.
+  """
+  balances: [AccountGammaBalance!]!
 }
 
 """One gamma deposit this account owns or is the hotkey of."""
@@ -11433,6 +11448,19 @@ type AccountGammaSpend {
 
   """This account is the service."""
   is_service: Boolean!
+}
+
+"""This account's gamma balance on one subnet."""
+type AccountGammaBalance {
+  netuid: Int!
+
+  """
+  The account's gamma on the subnet held at no hotkey (SubtensorModule.GammaBalances) -- u64 atomic units as a decimal string.
+  """
+  balance: String!
+
+  """The census block the subnet's balances were read at."""
+  observed_block: Int!
 }
 
 """

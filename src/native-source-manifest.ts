@@ -218,6 +218,7 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "delegate_takes",
     "epoch_weight_commits",
     "evm_associations",
+    "gamma_deposit_seed",
     "gamma_deposits",
     "gamma_network",
     "gamma_spent",

@@ -310,9 +310,15 @@ export type AccountExtrinsics = {
   ss58: Scalars['String']['output'];
 };
 
-/** One account's gamma: the deposits it owns or is the hotkey of and the spend totals it made or received. Mirrors GET /api/v1/accounts/{ss58}/gamma. */
+/** One account's gamma: the deposits it owns or is the hotkey of, the spend totals it made or received, and its balances held at no hotkey. Mirrors GET /api/v1/accounts/{ss58}/gamma. */
 export type AccountGamma = {
   __typename?: 'AccountGamma';
+  /** The gamma this account holds at no hotkey on every current subnet, exact, as a decimal string. Null before the gamma capture has observed the map. */
+  balance?: Maybe<Scalars['String']['output']>;
+  /** Each current subnet it holds a nonzero balance on, largest first, at most 1,024. */
+  balances: Array<AccountGammaBalance>;
+  /** The block the census last read a subnet's accounts at, GammaBalances among them. Null before its first pass. */
+  balances_observed_block?: Maybe<Scalars['Int']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   /** The balance of every deposit this account owns, exact, as a decimal string. Null before the gamma capture has observed the map. */
   deposited?: Maybe<Scalars['String']['output']>;
@@ -330,6 +336,16 @@ export type AccountGamma = {
   /** Every total this account spent as a hotkey, exact, as a decimal string. Null before the gamma capture has observed the map. */
   spent?: Maybe<Scalars['String']['output']>;
   ss58: Scalars['String']['output'];
+};
+
+/** This account's gamma balance on one subnet. */
+export type AccountGammaBalance = {
+  __typename?: 'AccountGammaBalance';
+  /** The account's gamma on the subnet held at no hotkey (SubtensorModule.GammaBalances) -- u64 atomic units as a decimal string. */
+  balance: Scalars['String']['output'];
+  netuid: Scalars['Int']['output'];
+  /** The census block the subnet's balances were read at. */
+  observed_block: Scalars['Int']['output'];
 };
 
 /** One gamma deposit this account owns or is the hotkey of. */
@@ -2630,7 +2646,7 @@ export type ColdkeySwapAnnouncement = {
   new_coldkey?: Maybe<Scalars['String']['output']>;
   /** The announcement-time decision from SubtensorModule.ColdkeySwapV2PolicySnapshots on importing the source auto-stake policy. Null when the capture carried no snapshot. */
   policy_snapshot?: Maybe<Scalars['Boolean']['output']>;
-  /** The lifecycle state as the engine spells it -- text, not pinned to an enum the runtime still extends. Null when not carried. */
+  /** The announcement's state at the block the swaps were read at: `disputed` while SubtensorModule.ColdkeySwapDisputes records a dispute, `executable` once that block reaches execute_at, `pending` before. Derived from those fields, since the chain stores no status. Text, not pinned to an enum the runtime may extend. Null when neither execute_at nor a dispute is carried. */
   status?: Maybe<Scalars['String']['output']>;
 };
 
@@ -7436,7 +7452,7 @@ export type StakeLock = {
   hotkey: Scalars['String']['output'];
   /** The lock variant, spelled as the chain's storage item spells it (Lock / HotkeyLock / DecayingLock / OwnerLock and their decaying variants) -- not pinned to an enum the runtime still extends. */
   kind: Scalars['String']['output'];
-  /** The block at which this lock matures. Null for a lock without a maturity (perpetual, or a variant that does not carry one) -- never fabricated as 0, which would claim maturity at genesis. */
+  /** The block at which this lock matures. Null for a lock without a maturity (perpetual, or a variant that does not carry one) -- never fabricated as 0, which would claim maturity at genesis. Spec 498 carries none: the Lock value holds the locked mass, conviction and last update, and no lock event states a maturity. */
   maturity_block?: Maybe<Scalars['Int']['output']>;
   netuid: Scalars['Int']['output'];
 };
@@ -10409,6 +10425,7 @@ export type ResolversTypes = ResolversObject<{
   AccountEvents: ResolverTypeWrapper<AccountEvents>;
   AccountExtrinsics: ResolverTypeWrapper<AccountExtrinsics>;
   AccountGamma: ResolverTypeWrapper<AccountGamma>;
+  AccountGammaBalance: ResolverTypeWrapper<AccountGammaBalance>;
   AccountGammaDeposit: ResolverTypeWrapper<AccountGammaDeposit>;
   AccountGammaSpend: ResolverTypeWrapper<AccountGammaSpend>;
   AccountHistory: ResolverTypeWrapper<AccountHistory>;
@@ -10981,6 +10998,7 @@ export type ResolversParentTypes = ResolversObject<{
   AccountEvents: AccountEvents;
   AccountExtrinsics: AccountExtrinsics;
   AccountGamma: AccountGamma;
+  AccountGammaBalance: AccountGammaBalance;
   AccountGammaDeposit: AccountGammaDeposit;
   AccountGammaSpend: AccountGammaSpend;
   AccountHistory: AccountHistory;
@@ -11760,6 +11778,9 @@ export type AccountExtrinsicsResolvers<ContextType = GqlContext, ParentType exte
 }>;
 
 export type AccountGammaResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountGamma'] = ResolversParentTypes['AccountGamma']> = ResolversObject<{
+  balance?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  balances?: Resolver<Array<ResolversTypes['AccountGammaBalance']>, ParentType, ContextType>;
+  balances_observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   deposited?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   deposits?: Resolver<Array<ResolversTypes['AccountGammaDeposit']>, ParentType, ContextType>;
@@ -11770,6 +11791,12 @@ export type AccountGammaResolvers<ContextType = GqlContext, ParentType extends R
   spends_observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   spent?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   ss58?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type AccountGammaBalanceResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountGammaBalance'] = ResolversParentTypes['AccountGammaBalance']> = ResolversObject<{
+  balance?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  observed_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type AccountGammaDepositResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountGammaDeposit'] = ResolversParentTypes['AccountGammaDeposit']> = ResolversObject<{
@@ -17875,6 +17902,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AccountEvents?: AccountEventsResolvers<ContextType>;
   AccountExtrinsics?: AccountExtrinsicsResolvers<ContextType>;
   AccountGamma?: AccountGammaResolvers<ContextType>;
+  AccountGammaBalance?: AccountGammaBalanceResolvers<ContextType>;
   AccountGammaDeposit?: AccountGammaDepositResolvers<ContextType>;
   AccountGammaSpend?: AccountGammaSpendResolvers<ContextType>;
   AccountHistory?: AccountHistoryResolvers<ContextType>;

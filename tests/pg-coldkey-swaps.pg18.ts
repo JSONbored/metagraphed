@@ -4,7 +4,8 @@
 // and the routes' reads of the state schema (ADR 0029 phase 5, migration
 // 0095) -- the current rows of state.coldkey_swap_announcements,
 // coldkey_swap_policy, coldkey_successors and hotkey_successors under the
-// `coldkey_swaps` observation, and the ColdkeySwapAnnounced relation events
+// `coldkey_swaps` observation, and the ColdkeySwapAnnounced and
+// ColdkeySwapScheduled relation events
 // -- through createPgColdkeySwapsStore on a disposable database holding the
 // shared relation state fixture.
 import assert from "node:assert/strict";

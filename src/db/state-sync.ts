@@ -67,6 +67,7 @@ import {
 import {
   finishStorageValues,
   writeAccountInfo,
+  writeGammaDepositSeed,
   writeStorageValues,
 } from "./state-sync-storage.ts";
 import {
@@ -107,6 +108,7 @@ const FAMILIES: Readonly<
   "hotkey-owners": { name: "hotkey_owners", lock: 74_660_711 },
   "storage-values": { name: "storage_values", lock: 74_660_712 },
   "account-info": { name: "account_info", lock: 74_660_713 },
+  "gamma-deposit-seed": { name: "gamma_deposit_seed", lock: 74_660_714 },
 });
 
 async function writeSubnets(
@@ -703,6 +705,8 @@ function apply(
       return writeStorageValues(tx, body);
     case "account-info":
       return writeAccountInfo(tx, body);
+    case "gamma-deposit-seed":
+      return writeGammaDepositSeed(tx, body);
   }
 }
 

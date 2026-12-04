@@ -1100,6 +1100,37 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // The orders a limit order event's extrinsic carried, kept in the event's
+  // detail by 0095's relation_row: no table, read for a subnet's order book's
+  // limit prices.
+  "0114_limit_order_detail.sql": {
+    tables: [],
+    anchors: [
+      {
+        file: "src/pg-subnet-limit-orders.ts",
+        symbol: "detail -> 'limit_order' AS candidates",
+      },
+    ],
+  },
+  // Spec 498's Gamma balance events as relation kinds, and their events held
+  // before the file derived once: no table, read by the account relations
+  // feed with every other kind.
+  "0115_gamma_balance_relations.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/pg-relations.ts", symbol: "FROM relation_event_rows" },
+    ],
+  },
+  // GammaDeposits at spec 498's first block, written once by the
+  // gamma-deposit-seed state-sync family and read as the start of each
+  // subnet's deposit history on /subnets/{netuid}/gamma/history.
+  "0116_gamma_deposit_seed.sql": {
+    tables: ["state.gamma_deposit_seed"],
+    anchors: [
+      { file: "src/db/state-sync-storage.ts", symbol: "writeGammaDepositSeed" },
+      { file: "src/pg-gamma-ledger.ts", symbol: "FROM gamma_deposit_seed" },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

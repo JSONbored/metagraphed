@@ -36,6 +36,10 @@
 //   it did not read close. Keyed by (item, storage key).
 // - `account-info`: System.Account's nonce, reference counts and flags
 //   (state.account_info). Keyed by account.
+// - `gamma-deposit-seed`: GammaDeposits at GAMMA_DEPOSIT_SEED_BLOCK, spec
+//   498's first block, once (state.gamma_deposit_seed, migration 0116): the
+//   starting state each subnet's deposit history sums its events onto.
+//   Keyed by (netuid, hotkey); no other block is a seed.
 //
 // Keys are the chain's 32-byte public keys as 0x-prefixed lowercase hex.
 // Amounts that can pass 2^53 travel as decimal text.
@@ -65,6 +69,7 @@ export const STATE_SYNC_FAMILIES = [
   "hotkey-owners",
   "storage-values",
   "account-info",
+  "gamma-deposit-seed",
 ] as const;
 export type StateSyncFamily = (typeof STATE_SYNC_FAMILIES)[number];
 
@@ -651,6 +656,28 @@ export const AccountInfoSyncSchema = z.strictObject({
   ),
 });
 
+/** Spec 498's first block: GammaDeposits there is the deposit history's
+ * starting state, and every later change is a Gamma event. */
+export const GAMMA_DEPOSIT_SEED_BLOCK = 9_638_795;
+
+export const GammaDepositSeedSyncSchema = z
+  .strictObject({
+    family: z.literal("gamma-deposit-seed"),
+    ...Read,
+    rows: list(
+      z.strictObject({
+        netuid,
+        hotkey: key,
+        coldkey: key,
+        balance: decimal(18_446_744_073_709_551_615n),
+      }),
+    ),
+  })
+  .refine(
+    (body) => body.block_number === GAMMA_DEPOSIT_SEED_BLOCK,
+    "the seed is read at spec 498's first block",
+  );
+
 export const StateSyncSchema = z.discriminatedUnion("family", [
   SubnetsSyncSchema,
   SubnetIdentitiesSyncSchema,
@@ -675,5 +702,6 @@ export const StateSyncSchema = z.discriminatedUnion("family", [
   HotkeyOwnersSyncSchema,
   StorageValuesSyncSchema,
   AccountInfoSyncSchema,
+  GammaDepositSeedSyncSchema,
 ]);
 export type StateSync = z.infer<typeof StateSyncSchema>;
