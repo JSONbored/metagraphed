@@ -14685,7 +14685,7 @@ export interface components {
             netuid: number;
             schema_version: number;
         };
-        /** @description One UTC day on which the subnet's coldkey gamma balances moved. */
+        /** @description One UTC day on which the subnet's GammaBalances moved. */
         SubnetGammaBalanceDay: {
             /** @description The UTC day (YYYY-MM-DD). */
             day: string;
@@ -14696,7 +14696,7 @@ export interface components {
             /** @description The subnet's gamma held at no hotkey (SubtensorModule.GammaBalances) after the day's last movement -- u64 atomic units as an exact decimal string. */
             total: string;
         };
-        /** @description The subnet's coldkey gamma balances per day, summed from the three events that move them (GammaDeposited, GammaWithdrawn, GammaTransferred). */
+        /** @description The subnet's GammaBalances per day, summed from the three events that move them (GammaDeposited, GammaWithdrawn, GammaTransferred). */
         SubnetGammaBalanceHistory: {
             /** @description Each day a balance moved, oldest first; a day absent held the previous day's values. Empty when none has moved since spec 498 (block 9,638,795), when the map began. */
             days: components["schemas"]["SubnetGammaBalanceDay"][];
@@ -14725,7 +14725,7 @@ export interface components {
         };
         /** @description One subnet's Gamma capture series (#13164). Empty with a null point_count until a Gamma capture is observed. Mirrors GET /api/v1/subnets/{netuid}/gamma/history. */
         SubnetGammaHistoryArtifact: {
-            /** @description The subnet's coldkey gamma balances per day. NULL until the chain's events are derived whole since block 9,638,795, and when a subnet's movements exceed 65,536: a partial sum is never served as a balance. */
+            /** @description The subnet's GammaBalances per day. NULL until the chain's events are derived whole since block 9,638,795, and when a subnet's movements exceed 65,536: a partial sum is never served as a balance. */
             balances: components["schemas"]["SubnetGammaBalanceHistory"] | null;
             captured_at: string | null;
             /** @description The subnet's gamma deposits per day. NULL until the deposit seed has landed and the chain's events are derived whole after it, and when a subnet's movements exceed 65,536 or do not sum onto the seed: a partial sum is never served as a total. */

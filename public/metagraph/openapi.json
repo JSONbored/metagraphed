@@ -58125,7 +58125,7 @@
       },
       "SubnetGammaBalanceDay": {
         "additionalProperties": false,
-        "description": "One UTC day on which the subnet's coldkey gamma balances moved.",
+        "description": "One UTC day on which the subnet's GammaBalances moved.",
         "properties": {
           "day": {
             "description": "The UTC day (YYYY-MM-DD).",
@@ -58158,7 +58158,7 @@
       },
       "SubnetGammaBalanceHistory": {
         "additionalProperties": false,
-        "description": "The subnet's coldkey gamma balances per day, summed from the three events that move them (GammaDeposited, GammaWithdrawn, GammaTransferred).",
+        "description": "The subnet's GammaBalances per day, summed from the three events that move them (GammaDeposited, GammaWithdrawn, GammaTransferred).",
         "properties": {
           "days": {
             "description": "Each day a balance moved, oldest first; a day absent held the previous day's values. Empty when none has moved since spec 498 (block 9,638,795), when the map began.",
@@ -58257,7 +58257,7 @@
                 "type": "null"
               }
             ],
-            "description": "The subnet's coldkey gamma balances per day. NULL until the chain's events are derived whole since block 9,638,795, and when a subnet's movements exceed 65,536: a partial sum is never served as a balance."
+            "description": "The subnet's GammaBalances per day. NULL until the chain's events are derived whole since block 9,638,795, and when a subnet's movements exceed 65,536: a partial sum is never served as a balance."
           },
           "captured_at": {
             "type": [
