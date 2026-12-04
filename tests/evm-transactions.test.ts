@@ -493,6 +493,27 @@ describe("the REST, GraphQL and MCP surfaces", () => {
     assert.equal(missing.status, 404);
   });
 
+  test("both routes spend the caller's data budget, and a spent one reads nothing", async () => {
+    const core = chainCore({ key: FOUND, events: eventRows(), feed: [] });
+    let limited = 0;
+    const env = {
+      ...core.env,
+      DATA_RATE_LIMITER: {
+        limit() {
+          limited += 1;
+          return Promise.resolve({ success: false });
+        },
+      },
+    };
+    assert.equal((await get("/api/v1/evm/transactions", env)).status, 429);
+    assert.equal(
+      (await get(`/api/v1/evm/transactions/${HASH}`, env)).status,
+      429,
+    );
+    assert.equal(limited, 2);
+    assert.deepEqual(core.seen, []);
+  });
+
   test("evm_transaction and evm_transactions resolve the same answers", async () => {
     const env = {
       ...createLocalArtifactEnv(),
