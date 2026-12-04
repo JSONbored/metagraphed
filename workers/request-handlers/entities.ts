@@ -120,7 +120,7 @@ import {
 import {
   buildAccountFunding,
   loadAccountFunding,
-} from "../../src/account-funding.ts";
+} from "../../src/chain-core-account-funding.ts";
 import {
   buildSubnetWeightSimilarity,
   loadSubnetWeightVectors,

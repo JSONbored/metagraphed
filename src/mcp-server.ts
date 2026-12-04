@@ -1695,7 +1695,7 @@ import {
   loadSubnetAlphaPools,
 } from "./alpha-pools.ts";
 import { buildSubnetOwnerLinks, loadSubnetOwnerLinks } from "./owner-links.ts";
-import { buildAccountFunding, loadAccountFunding } from "./account-funding.ts";
+import { buildAccountFunding, loadAccountFunding } from "./chain-core-account-funding.ts";
 import {
   buildPendingColdkeySwaps,
   loadPendingColdkeySwaps,

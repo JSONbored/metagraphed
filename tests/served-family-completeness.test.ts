@@ -1103,11 +1103,11 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
       // An account's first funders and recent recipients read both keys too.
       {
-        file: "src/account-funding.ts",
+        file: "src/chain-core-account-funding.ts",
         symbol: "t.network_id = ? AND t.recipient = ?::bigint",
       },
       {
-        file: "src/account-funding.ts",
+        file: "src/chain-core-account-funding.ts",
         symbol: "s.network_id = ? AND s.sender = ?::bigint",
       },
     ],

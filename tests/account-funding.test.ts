@@ -13,7 +13,7 @@ import {
   loadAccountFunding,
   readAccountFunding,
   type AccountFundingRead,
-} from "../src/account-funding.ts";
+} from "../src/chain-core-account-funding.ts";
 import { AccountFundingArtifactSchema } from "../schemas-src/routes/account-funding.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
