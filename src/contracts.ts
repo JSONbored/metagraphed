@@ -7310,7 +7310,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "alpha-pool-holders": "Fetch each account's share of a hotkey's alpha pool",
   "alpha-pool-history": "Fetch a hotkey's alpha pool over recent epochs",
   "subnet-owner-links":
-    "Fetch a subnet owner's keys and the accounts linked to them on chain",
+    "Fetch a subnet owner's keys and its on-chain linked accounts",
   "chain-gamma": "Fetch the chain-wide Gamma state",
   "subnet-pool": "Fetch one subnet's sampled pool and emission storage",
   "chain-economics": "Fetch the chain's sampled economics",
