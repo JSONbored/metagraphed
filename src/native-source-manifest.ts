@@ -169,6 +169,7 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "events",
     "extrinsic_call_spans",
     "extrinsic_day_fill",
+    "extrinsic_day_parts",
     "extrinsic_days",
     "extrinsic_hashes",
     "extrinsic_signer_days",

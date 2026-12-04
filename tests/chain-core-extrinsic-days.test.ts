@@ -244,13 +244,11 @@ describe("migration 0119's day rollups", () => {
     ];
     assert.ok(raw.rows.length >= 4);
     assert.deepEqual(lines(rolled.rows, columns), lines(raw.rows, columns));
-    // Each signer day's count is that signer's extrinsics that day.
-    const { rows } = await db.query<{ off: number }>(
-      "SELECT count(*) AS off FROM chain.extrinsic_signer_days s WHERE s.extrinsics <> " +
-        "(SELECT count(*) FROM chain.extrinsics x JOIN chain.blocks b USING (network_id, block_number) " +
-        "WHERE x.signer = s.signer AND chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) / 86400000 = s.day)",
+    // Every commit folded its parts: none is left for a reader to miss.
+    const { rows } = await db.query<{ n: number }>(
+      "SELECT count(*) AS n FROM chain.extrinsic_day_parts",
     );
-    assert.equal(Number(rows[0]!.off), 0);
+    assert.equal(Number(rows[0]!.n), 0);
     // A slice past the end is nothing.
     await db.query("SELECT chain.fill_extrinsic_days()");
     assert.equal(await pending(db), FIRST + EARLY - 1);
@@ -320,6 +318,22 @@ describe("loadChainCoreExtrinsicDays", () => {
     assert.equal(await loadChainCoreExtrinsicDays({}, "mainnet", MIDDAY), null);
     assert.equal(await loadChainCoreExtrinsicDays(env, "mainnet", -1), null);
     assert.equal(await loadChainCoreExtrinsicDays(env, "mainnet", 1.5), null);
+    // A block with no time of its own, read inside the mid-day window: the
+    // rows answer that window, while a window starting after it was read
+    // still comes from the rollups.
+    const untimed = (at: string) =>
+      db.exec(
+        `UPDATE chain.blocks SET produced_at = ${at}, observed_at = to_timestamp(${(MIDDAY + 3_600_000) / 1000}) ` +
+          `WHERE block_number = ${FIRST + 100}`,
+      );
+    await untimed("NULL");
+    assert.equal(
+      await loadChainCoreExtrinsicDays(env, "mainnet", MIDDAY),
+      null,
+    );
+    assert.ok(await loadChainCoreExtrinsicDays(env, "mainnet", MIDNIGHT));
+    await untimed(`to_timestamp(${AT(100) / 1000})`);
+    assert.ok(await loadChainCoreExtrinsicDays(env, "mainnet", MIDDAY));
     // A window below the extrinsics' floor.
     await db.exec(
       `UPDATE chain.coverage SET complete_from = ${FIRST + COUNT - 10} WHERE family = 'extrinsics'`,
@@ -349,7 +363,12 @@ describe("loadChainCoreExtrinsicDays", () => {
     });
     const answer = (window: Row | Error) =>
       loadChainCoreExtrinsicDays(fake(window), "mainnet", MIDDAY);
-    const held = { floor: 1, window_first: 2, whole_first: 3 };
+    const held = {
+      floor: 1,
+      window_first: 2,
+      whole_first: 3,
+      untimed: false,
+    };
     assert.deepEqual(await answer(held), [{ day_index: 1 }]);
     assert.deepEqual(await answer({ ...held, pending: 2 }), [{ day_index: 1 }]);
     assert.equal(await answer({ ...held, pending: 3 }), null);
@@ -357,6 +376,8 @@ describe("loadChainCoreExtrinsicDays", () => {
     assert.equal(await answer({ ...held, whole_first: 1 }), null);
     assert.equal(await answer({ ...held, floor: 3 }), null);
     assert.equal(await answer({ ...held, floor: null }), null);
+    assert.equal(await answer({ ...held, untimed: true }), null);
+    assert.equal(await answer({ ...held, untimed: undefined }), null);
     assert.equal(await answer(new Error("down")), null);
   });
 });

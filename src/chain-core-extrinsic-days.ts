@@ -22,9 +22,10 @@
 // both against one fixture.
 //
 // It answers only where the chain core holds the window's extrinsics
-// (chain.coverage) and the writer's fill has folded every block of its whole
-// days (the fill walks newest first). Otherwise it returns null and the lanes
-// read the rows as before.
+// (chain.coverage), the writer's fill has folded every block of its whole
+// days (the fill walks newest first), and no block observed in the window
+// lacks a time of its own. Otherwise it returns null and the lanes read the
+// rows as before.
 import { chainCoreNetwork, chainViewsStore } from "./chain-core-read.ts";
 import type { ChainNetworkId } from "./chain-network.ts";
 import { wholeNumber } from "./chain-core-transfers.ts";
@@ -41,14 +42,18 @@ const FIRST_AT =
   "(SELECT COALESCE(max(block_number) + 1, 0) FROM chain.blocks WHERE network_id = ?))";
 
 /** (network, network, cutoff ms, network, network, first whole day's ms,
- * network, network): the extrinsics' floor, the block the fill has still to
- * fold down from (NULL once done), the window's first block, and the first
- * block of its first whole day. */
+ * network, network, cutoff ms): the extrinsics' floor, the block the fill has
+ * still to fold down from (NULL once done), the window's first block, the
+ * first block of its first whole day, and whether a block with no time of
+ * its own was observed in the window (`blocks_produced_at` holds the NULLs
+ * together, so this reads only those). */
 const WINDOW_SQL =
   "SELECT (SELECT complete_from FROM chain.coverage WHERE network_id = ? AND family = 'extrinsics') AS floor, " +
   "(SELECT pending_through FROM chain.extrinsic_day_fill f WHERE f.network_id = ? " +
   "AND f.pending_through >= f.first_block) AS pending, " +
-  `${FIRST_AT} AS window_first, ${FIRST_AT} AS whole_first`;
+  `${FIRST_AT} AS window_first, ${FIRST_AT} AS whole_first, ` +
+  "EXISTS (SELECT FROM chain.blocks WHERE network_id = ? AND produced_at IS NULL " +
+  "AND observed_at >= to_timestamp(?::float8 / 1000)) AS untimed";
 
 /** (network, first whole day, first block, first whole day's first block,
  * network, same two blocks, network, cutoff ms, first whole day's ms): the
@@ -96,7 +101,23 @@ export async function loadChainCoreExtrinsicDays(
       pending?: unknown;
       window_first?: unknown;
       whole_first?: unknown;
-    }>(WINDOW_SQL, [core, core, core, cutoff, core, core, wholeMs, core]);
+      untimed?: unknown;
+    }>(WINDOW_SQL, [
+      core,
+      core,
+      core,
+      cutoff,
+      core,
+      core,
+      wholeMs,
+      core,
+      core,
+      cutoff,
+    ]);
+    // A block with no Timestamp.set of its own is dated by when it was read,
+    // which places it by neither its number nor the block times this read
+    // bounds the window by: the rows answer that window as they always have.
+    if (window?.untimed !== false) return null;
     const floor = wholeNumber(window?.floor);
     const first = wholeNumber(window?.window_first);
     const whole = wholeNumber(window?.whole_first);
