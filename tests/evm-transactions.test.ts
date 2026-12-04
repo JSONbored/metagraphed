@@ -21,7 +21,10 @@ import {
 } from "../schemas-src/routes/evm-transactions.ts";
 import { handleRequest } from "../workers/api.ts";
 import { handleGraphQLRequest } from "../src/graphql.ts";
-import { EVM_TRANSACTIONS_LIMIT_MAX } from "../src/route-limits.ts";
+import {
+  EVM_TRANSACTIONS_LIMIT_DEFAULT,
+  EVM_TRANSACTIONS_LIMIT_MAX,
+} from "../src/route-limits.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import type { Row } from "./row-type.ts";
@@ -151,7 +154,7 @@ function extrinsicRow(): Row {
 
 interface Fake {
   key?: Row | "fail";
-  events?: Row[];
+  events?: Row[] | "fail";
   feed?: Row[];
   coverage?: Row;
 }
@@ -170,6 +173,7 @@ function chainCore(fake: Fake) {
         return fake.coverage ? [fake.coverage] : [];
       if (text.includes("FROM chain.chain_event_rows")) {
         if (text.includes("ORDER BY block_number DESC")) return fake.feed ?? [];
+        if (fake.events === "fail") throw new Error("statement timeout");
         return fake.events ?? [];
       }
       if (text.includes("FROM chain.extrinsic_rows")) return [extrinsicRow()];
@@ -646,6 +650,7 @@ describe("decoding edges and refusals on every surface", () => {
       [
         reason({ name: "Error", values: [{ name: "OutOfGas", values: [] }] }),
         reason({ name: "Revert", values: [{ Reverted: null }] }),
+        reason({ name: "Revert", values: [{}] }),
         reason({ name: "Fatal", values: [[1]] }),
         reason({ name: "Unknown", values: [] }),
         reason("Succeed"),
@@ -653,6 +658,7 @@ describe("decoding edges and refusals on every surface", () => {
       [
         ["error", "OutOfGas"],
         ["reverted", "Reverted"],
+        ["reverted", null],
         ["fatal", null],
         [null, null],
         [null, null],
@@ -800,6 +806,44 @@ describe("decoding edges and refusals on every surface", () => {
       HASH,
     );
     assert.deepEqual(miss, { kind: "miss", floor: null, head: null });
+    const unread = await loadEvmTransaction(
+      chainCore({ key: FOUND, events: "fail" }).env,
+      HASH,
+    );
+    assert.deepEqual(unread, { kind: "unavailable" });
+    const outside = chainCore({
+      key: FOUND,
+      events: eventRows().map((row) =>
+        row.event_index === FOUND.event_index
+          ? { ...row, extrinsic_index: null }
+          : row,
+      ),
+    });
+    const bare = await loadEvmTransaction(outside.env, HASH);
+    assert.equal(bare.kind, "answer");
+    assert.ok(!outside.seen.some((s) => s.text.includes("extrinsic_rows")));
+  });
+
+  test("GraphQL: a null limit reads the route's default page", async () => {
+    const core = chainCore({ feed: [] });
+    const res = await handleGraphQLRequest(
+      new Request("https://api.metagraph.sh/api/v1/graphql", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          query: "{ evm_transactions(limit: null) { count } }",
+        }),
+      }),
+      { ...createLocalArtifactEnv(), ...core.env } as unknown as Env,
+    );
+    const body = (await res.json()) as Row;
+    assert.equal(body.errors, undefined);
+    const reads = core.seen.filter((s) => s.text.includes("chain_event_rows"));
+    assert.equal(reads.length, 1);
+    assert.equal(
+      Number(reads[0]!.values.at(-1)),
+      EVM_TRANSACTIONS_LIMIT_DEFAULT,
+    );
   });
 
   test("the key read refuses a bad hash and a row it cannot place", async () => {
