@@ -4021,6 +4021,17 @@ export const API_ROUTES = [
     [{ name: "netuid", schema: { type: "integer", minimum: 0 } }],
   ),
   route(
+    "subnet-insider-score",
+    "GET",
+    "/api/v1/subnets/{netuid}/insider-score",
+    "/metagraph/subnets/{netuid}/insider-score.json",
+    "Fetch a subnet's insider score under method insider-v1: the measured insider signals weighted into one number from 0 to 100 -- control 30 (C1 12, C2 10, C3 8), self-dealing 30 (D1 12, D2 8, D3 7, D4 3), exit 25 (E1 18, E2 7), levers 10 (G1 5, G2 3, G3 2) and ownership 5 (O1) -- each signal scoring 0 to 1 linearly between two published anchors. A signal that is unmeasured scores nothing and the remaining weights rescale; below 70% of the weight measured the score is withheld with its reason. On a subnet under 60 days old the control signals weigh half. Bands: low under 25, moderate to 50, elevated to 75, high from 75. Every factor's value, weight, anchors and points are listed so the score can be recomputed or reweighted; the weights are a judgement, and the score measures what the owner-linked set holds, not intent. Served live from the insider-signals reads (no static file). Until the signals are observed the score is null with an empty factor list.",
+    "short",
+    ["subnets", "analytics"],
+    [],
+    [{ name: "netuid", schema: { type: "integer", minimum: 0 } }],
+  ),
+  route(
     "subnet-insider-signals",
     "GET",
     "/api/v1/subnets/{netuid}/insider-signals",
