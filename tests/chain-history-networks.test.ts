@@ -594,6 +594,9 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // The transfer lanes' transfer spans (migration 0105) and their window's
   // edge, each filtered by network_id.
   "src/chain-core-transfers.ts",
+  // The stake-flow lane's per-block fold of the account index and its
+  // window's edge, each filtered by network_id.
+  "src/chain-core-stake-flow.ts",
   // A validator's nominators from the stake spans (migration 0110) and their
   // window's edges, each filtered by network_id.
   "src/chain-core-validator-nominators.ts",
@@ -606,6 +609,9 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // The ownership lane's SubnetOwnerChanged stream, read by its event kind
   // over the same schema and filtered by network_id.
   "src/chain-core-ownership.ts",
+  // The top holders' flows from the account day rollups (migration 0093)
+  // over the same schema, each filtered by network_id.
+  "src/chain-core-top-holder-flows.ts",
   // The market build's reads of the same schema (ADR 0029 phase 4, migration
   // 0070): the trades its candles and the events its oracle feeds are built
   // from, and the block times the typed stores render, each filtered by

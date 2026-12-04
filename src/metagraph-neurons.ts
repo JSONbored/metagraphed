@@ -12,6 +12,15 @@ import {
   loadIdentityByColdkeyMap,
 } from "./account-identity.ts";
 import { NeuronSchema } from "../schemas-src/routes/subnet-metagraph.ts";
+import {
+  oldestPriceStamp,
+  STAKE_POOLS_CAPITAL_SOURCE,
+  totalTao,
+  weightedYield,
+  YIELD_WINDOW_DAYS,
+  type CapitalRow,
+  type StakeCapitalRead,
+} from "./stake-capital-store.ts";
 import { isRoutableAxon } from "./axon-routable.ts";
 import { clampRowLimit } from "../workers/request-params.ts";
 import {
@@ -41,6 +50,8 @@ import {
 export { GLOBAL_VALIDATOR_LIMIT_DEFAULT, GLOBAL_VALIDATOR_LIMIT_MAX };
 
 type Row = Record<string, unknown>;
+/** The stake capital seam's pools for a set of validators (MET-7467). */
+export type ValidatorPools = StakeCapitalRead & { networkTao: number };
 type SqlRunner = (sql: string, params: unknown[]) => Promise<Row[]>;
 
 // --- `fields=` projection (#9082) ------------------------------------------
@@ -707,6 +718,79 @@ export function unavailableValidatorCapital(): Row {
   };
 }
 
+/** The pools' rows grouped by hotkey. */
+function poolsByHotkey(pools: ValidatorPools | null | undefined) {
+  const by = new Map<string, CapitalRow[]>();
+  for (const row of pools?.rows ?? []) {
+    const rows = by.get(row.hotkey);
+    if (rows) rows.push(row);
+    else by.set(row.hotkey, [row]);
+  }
+  return by;
+}
+
+/**
+ * A validator's capital from its own pools (MET-7467), never its metagraph
+ * voting weight: TotalHotkeyAlpha on each subnet valued at that subnet's
+ * newest price, root's in TAO. A total holding an unpriced subnet is null
+ * rather than the priced part. Dominance is the total over every pool's on
+ * the same basis; apy_estimate the TAO-weighted mean of its pools' own
+ * value-per-share growth over the yield window, annualized.
+ */
+export function validatorCapital(
+  rows: readonly CapitalRow[],
+  networkTao: number,
+): Row {
+  const total = totalTao(rows);
+  const alpha = totalTao(rows.filter((row) => row.netuid !== 0));
+  const root = rows
+    .filter((row) => row.netuid === 0)
+    .reduce((sum, row) => sum + row.alpha, 0);
+  return {
+    total_stake_tao: total === null ? null : round9NonNegative(total),
+    root_stake_tao: round9NonNegative(root),
+    alpha_stake_tao: alpha === null ? null : round9NonNegative(alpha),
+    apy_estimate: weightedYield(rows),
+    apy_estimate_eligible_subnet_count: rows.filter(
+      (row) => row.yield !== null && row.tao !== null && row.tao > 0,
+    ).length,
+    stake_dominance:
+      total === null || !(networkTao > 0) ? null : round(total / networkTao, 9),
+  };
+}
+
+/** validatorCapital for the detail, whose shape carries no dominance. */
+function detailCapital(rows: readonly CapitalRow[], networkTao: number): Row {
+  const { stake_dominance: _dominance, ...capital } = validatorCapital(
+    rows,
+    networkTao,
+  );
+  return capital;
+}
+
+/** The provenance fields of a body whose capital the seam produced. */
+export function validatorCapitalProvenance(
+  pools: ValidatorPools | null | undefined,
+  rows: readonly CapitalRow[] = pools?.rows ?? [],
+): Row {
+  return pools
+    ? {
+        capital_source: STAKE_POOLS_CAPITAL_SOURCE,
+        stake_captured_at:
+          pools.capturedAt > 0
+            ? new Date(pools.capturedAt).toISOString()
+            : null,
+        stake_priced_at: oldestPriceStamp(rows),
+        yield_window_days: YIELD_WINDOW_DAYS,
+      }
+    : {
+        capital_source: null,
+        stake_captured_at: null,
+        stake_priced_at: null,
+        yield_window_days: YIELD_WINDOW_DAYS,
+      };
+}
+
 // Retained response keys for existing REST/MCP/SDK consumers (#12015).
 // A change in total delegated stake mixes deposits, withdrawals, rewards and
 // price moves. Two balance snapshots cannot isolate investment performance,
@@ -743,6 +827,7 @@ function buildGlobalValidatorEntry(
   entry: ValidatorAccumEntry,
   identityByColdkey: Map<string, Row>,
   nominatorCounts: Map<string, number> = new Map(),
+  capital: Row | null = null,
 ): Row {
   const avgTrust =
     entry.validatorTrustCount > 0
@@ -767,6 +852,7 @@ function buildGlobalValidatorEntry(
     take: round(entry.take),
     ...unavailableValidatorCapital(),
     stake_dominance: null,
+    ...capital,
     total_emission_tao: round9NonNegative(raoBigToTao(entry.emissionTotalRao)),
     // #2549: the distinct coldkeys staked to this hotkey, from the state
     // tables' stake shares (src/db/state-stake-reads.ts), joined by hotkey.
@@ -800,6 +886,9 @@ export interface BuildGlobalValidatorsOptions {
   featuredHotkeys?: ReadonlySet<string>;
   identityByColdkey?: Map<string, Row>;
   nominatorCounts?: Map<string, number>;
+  /** The validators' own pools from the stake capital seam, or null: every
+   * capital field then stays null. */
+  pools?: ValidatorPools | null;
   /** @deprecated Ignored: tempo does not establish investment principal. */
   tempoByNetuid?: Map<number, number>;
   /** @deprecated Ignored: balance snapshots cannot measure returns (#12015). */
@@ -820,8 +909,10 @@ export function buildGlobalValidators(
     // (e.g. the D1-retired fallback below, which never has one) leaves
     // every entry's nominator_count null, never throws.
     nominatorCounts = new Map<string, number>(),
+    pools = null,
   }: BuildGlobalValidatorsOptions,
 ): Row {
+  const poolRows = poolsByHotkey(pools);
   const normalizedSort = GLOBAL_VALIDATOR_SORTS.includes(sort)
     ? sort
     : DEFAULT_GLOBAL_VALIDATOR_SORT;
@@ -936,7 +1027,14 @@ export function buildGlobalValidators(
   // parameter -- same landmine formatNeuron's own header comment documents.
   const validators = [...validatorsByHotkey.values()]
     .map((entry) =>
-      buildGlobalValidatorEntry(entry, identityByColdkey, nominatorCounts),
+      buildGlobalValidatorEntry(
+        entry,
+        identityByColdkey,
+        nominatorCounts,
+        pools
+          ? validatorCapital(poolRows.get(entry.hotkey) ?? [], pools.networkTao)
+          : null,
+      ),
     )
     .sort(
       (a, b) =>
@@ -952,6 +1050,10 @@ export function buildGlobalValidators(
     captured_at: toIso(latestCapturedAt),
     block_number: latestBlockNumber,
     validator_count: validators.length,
+    ...validatorCapitalProvenance(
+      pools,
+      validators.flatMap((row) => poolRows.get(row.hotkey as string) ?? []),
+    ),
     validators: includeAll ? validators : validators.slice(0, normalizedLimit),
   };
 }
@@ -1119,6 +1221,9 @@ export interface BuildValidatorDetailOptions {
   /** Required per-netuid emission pricing. Never used to value voting weight. */
   priceByNetuid: Map<number, number | null>;
   nominatorCount?: number | null;
+  /** The stake capital seam's pools (any hotkeys; this one's are used), or
+   * null: every capital field then stays null. */
+  pools?: ValidatorPools | null;
   /** @deprecated Ignored: tempo does not establish investment principal. */
   tempoByNetuid?: Map<number, number>;
   /** @deprecated Ignored: balance snapshots cannot measure returns (#12015). */
@@ -1143,6 +1248,7 @@ export function buildValidatorDetail(
     // caller, since this function has no DB access of its own). Null when the
     // read has no count for this hotkey -- never fabricated as 0.
     nominatorCount = null,
+    pools = null,
   }: BuildValidatorDetailOptions,
 ): Row {
   const coldkeys = new Map<string, number>();
@@ -1222,6 +1328,7 @@ export function buildValidatorDetail(
       (a.uid as number) - (b.uid as number),
   );
   const coldkey = primaryColdkey(coldkeys);
+  const own = (pools?.rows ?? []).filter((row) => row.hotkey === hotkey);
 
   return {
     schema_version: 1,
@@ -1232,6 +1339,8 @@ export function buildValidatorDetail(
     subnet_count: subnets.length,
     take: round(take),
     ...unavailableValidatorCapital(),
+    ...(pools ? detailCapital(own, pools.networkTao) : {}),
+    ...validatorCapitalProvenance(pools, own),
     total_emission_tao: round9NonNegative(raoBigToTao(emissionTotalRao)),
     nominator_count: nominatorCount,
     ...unavailableRealizedReturns(),
@@ -1303,10 +1412,13 @@ export function composeValidatorComparison(
     for (const field of VALIDATOR_COMPARISON_FIELDS) {
       projected[field] = detail?.[field] ?? null;
     }
-    // Cached detail payloads may still contain voting-weight-derived numbers.
-    projected.total_stake_tao = null;
-    projected.apy_estimate = null;
-    projected.apy_estimate_eligible_subnet_count = 0;
+    // A detail without the stake capital seam's provenance (a cached payload)
+    // may still carry voting-weight-derived numbers.
+    if (detail?.capital_source !== STAKE_POOLS_CAPITAL_SOURCE) {
+      projected.total_stake_tao = null;
+      projected.apy_estimate = null;
+      projected.apy_estimate_eligible_subnet_count = 0;
+    }
     projected.subnet_context =
       netuid == null
         ? null
@@ -1315,10 +1427,17 @@ export function composeValidatorComparison(
           ) ?? null);
     return projected;
   });
+  const sourced =
+    list.length > 0 &&
+    list.every(
+      (detail) => detail?.capital_source === STAKE_POOLS_CAPITAL_SOURCE,
+    );
   return {
     schema_version: 1,
     netuid,
     validator_count: validators.length,
+    capital_source: sourced ? STAKE_POOLS_CAPITAL_SOURCE : null,
+    yield_window_days: YIELD_WINDOW_DAYS,
     validators,
   };
 }

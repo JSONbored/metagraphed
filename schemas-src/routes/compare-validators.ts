@@ -6,6 +6,12 @@
 // it replaces. Reuses ColdkeyIdentitySchema from global-validators.ts and
 // ValidatorDetailSubnetSchema from validator-detail.ts (subnet_context).
 import { z } from "zod";
+import {
+  STAKE_CAPITAL_PROVENANCE,
+  VALIDATOR_APY_COUNT_DESCRIPTION,
+  VALIDATOR_APY_DESCRIPTION,
+  VALIDATOR_TOTAL_STAKE_DESCRIPTION,
+} from "../stake-capital.ts";
 import { ColdkeyIdentitySchema } from "./global-validators.ts";
 import { ValidatorDetailSubnetSchema } from "./validator-detail.ts";
 
@@ -17,27 +23,17 @@ export const CompareValidatorEntrySchema = z
       "The `coldkey`'s self-declared on-chain identity; opaque JSON, matching the REST/MCP shape.",
     ),
     take: z.number().nullable(),
-    apy_estimate: z
-      .number()
-      .min(0)
-      .nullable()
-      .describe(
-        "Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight is not an APY denominator; null is unknown, never zero yield.",
-      )
-      .meta({ deprecated: true }),
+    apy_estimate: z.number().nullable().describe(VALIDATOR_APY_DESCRIPTION),
     apy_estimate_eligible_subnet_count: z
       .int()
       .min(0)
-      .describe("Always 0 while investment principal is unavailable."),
+      .describe(VALIDATOR_APY_COUNT_DESCRIPTION),
     nominator_count: z.int().min(0).nullable(),
     total_stake_tao: z
       .number()
       .min(0)
       .nullable()
-      .describe(
-        "Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.",
-      )
-      .meta({ deprecated: true }),
+      .describe(VALIDATOR_TOTAL_STAKE_DESCRIPTION),
     total_emission_tao: z.number().min(0),
     avg_validator_trust: z.number().nullable(),
     max_validator_trust: z.number().nullable(),
@@ -57,6 +53,8 @@ export const CompareValidatorsArtifactSchema = z
       .nullable()
       .describe("The optional subnet context the comparison was scoped to."),
     validator_count: z.int().min(0),
+    capital_source: STAKE_CAPITAL_PROVENANCE.capital_source.optional(),
+    yield_window_days: STAKE_CAPITAL_PROVENANCE.yield_window_days.optional(),
     validators: z.array(CompareValidatorEntrySchema),
   })
   .strict()

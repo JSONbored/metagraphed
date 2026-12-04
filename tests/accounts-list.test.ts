@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
+  accountsListCapital,
   buildAccountsList as buildAccountsListRaw,
   hasLegacyAccountsListCapital,
   loadAccountsList,
@@ -712,5 +713,211 @@ describe("hasLegacyAccountsListCapital", () => {
     ]) {
       assert.equal(hasLegacyAccountsListCapital(value), true);
     }
+  });
+});
+
+// MET-7467: capital is each listed address's own stake as a coldkey.
+describe("buildAccountsList with the stake capital read", () => {
+  const position = (
+    hotkey: string,
+    netuid: number,
+    alpha: number,
+    tao: number | null,
+    priced_at: number | null = 1_750_000_000_000,
+  ) => ({ hotkey, netuid, alpha, tao, priced_at, yield: null });
+  const capital = {
+    byColdkey: new Map([
+      // hk-a holds 100 alpha on its own netuid-1 pool (50 TAO), 30 alpha in
+      // another hotkey's netuid-2 pool (15 TAO) and 10 TAO on root.
+      [
+        "hk-a",
+        [
+          position("hk-a", 1, 100, 50),
+          position("hk-other", 2, 30, 15, 1_749_000_000_000),
+          position("hk-a", 0, 10, 10, null),
+        ],
+      ],
+      ["hk-c", [position("hk-c", 3, 5, null)]],
+    ]),
+    networkTao: 1000,
+    capturedAt: 1_750_000_100_000,
+  };
+  const rows = [
+    { ...ROW, hotkey: "hk-a", netuid: 1, uid: 0 },
+    { ...ROW, hotkey: "hk-a", netuid: 2, uid: 4 },
+    { ...ROW, hotkey: "hk-b", netuid: 1, uid: 1 },
+    { ...ROW, hotkey: "hk-c", netuid: 3, uid: 2 },
+  ];
+
+  test("sums the address's own holdings, prices dominance, and ranks by them", () => {
+    const data = buildAccountsList(rows, { capital });
+    assert.equal(data.capital_source, "stake_pools");
+    assert.equal(
+      data.stake_captured_at,
+      new Date(1_750_000_100_000).toISOString(),
+    );
+    assert.equal(
+      data.stake_priced_at,
+      new Date(1_749_000_000_000).toISOString(),
+    );
+    assert.deepEqual(
+      data.accounts.map((a) => [
+        a.hotkey,
+        a.total_stake_tao,
+        a.stake_dominance,
+      ]),
+      [
+        ["hk-a", 75, 0.075],
+        ["hk-b", 0, 0],
+        // An unpriced holding leaves the total unknown, never a partial sum.
+        ["hk-c", null, null],
+      ],
+    );
+    const a = data.accounts[0]!;
+    // Own alpha on the membership's own pool; the other hotkey's pool is not
+    // this membership's.
+    assert.deepEqual(
+      a.subnets.map((s) => [s.netuid, s.stake_alpha]),
+      [
+        [1, 100],
+        [2, 0],
+      ],
+    );
+    assert.equal(hasLegacyAccountsListCapital(data), false);
+    AccountsListArtifactSchema.parse(data);
+  });
+
+  /** A seam that records what each read names, answering from `capital`. */
+  const recordingStore = () => {
+    const asked = { holdings: [] as string[][], totals: [] as string[][] };
+    return {
+      asked,
+      store: {
+        async accountsHoldings(coldkeys: readonly string[]) {
+          asked.holdings.push([...coldkeys]);
+          return {
+            byColdkey: new Map(
+              coldkeys
+                .filter((key) => capital.byColdkey.has(key))
+                .map((key) => [key, capital.byColdkey.get(key)!]),
+            ),
+            networkTao: capital.networkTao,
+            capturedAt: capital.capturedAt,
+          };
+        },
+        async accountsTotals(coldkeys: readonly string[]) {
+          asked.totals.push([...coldkeys]);
+          const totals = new Map<string, number | null>([
+            ["hk-a", 75],
+            ["hk-c", null],
+          ]);
+          return { totals, networkTao: capital.networkTao };
+        },
+      },
+    };
+  };
+  const page = async (sort: string, limit: number) => {
+    const { asked, store } = recordingStore();
+    const read = await accountsListCapital(store, rows, {
+      sort,
+      limit,
+      priceByNetuid: ACCUMULATION_PRICES,
+    });
+    return {
+      asked,
+      data: buildAccountsList(rows, { sort, limit, capital: read }),
+    };
+  };
+
+  test("reads positions for the limited page's accounts alone", async () => {
+    // Stake sorts rank every account on its total, then read the page's.
+    for (const sort of ["total_stake", "stake_dominance", "not-a-sort"]) {
+      const { asked, data } = await page(sort, 1);
+      assert.deepEqual(asked.totals, [["hk-a", "hk-b", "hk-c"]], sort);
+      assert.deepEqual(asked.holdings, [["hk-a"]], sort);
+      assert.deepEqual(
+        data.accounts.map((a) => [a.hotkey, a.total_stake_tao]),
+        [["hk-a", 75]],
+      );
+    }
+    // The page past the held accounts: nothing ranks above holding nothing
+    // except a holding, and an unknown total ranks last.
+    const { asked, data } = await page("total_stake", 3);
+    assert.deepEqual(asked.holdings, [["hk-a", "hk-b", "hk-c"]]);
+    assert.deepEqual(
+      data.accounts.map((a) => [a.hotkey, a.total_stake_tao]),
+      [
+        ["hk-a", 75],
+        ["hk-b", 0],
+        ["hk-c", null],
+      ],
+    );
+    // The same page a read of every position gives.
+    assert.deepEqual(data, buildAccountsList(rows, { capital, limit: 3 }));
+    // Any other sort ranks without capital and reads no totals.
+    const emission = await page("uid_count", 1);
+    assert.deepEqual(emission.asked.totals, []);
+    assert.deepEqual(emission.asked.holdings, [["hk-a"]]);
+    // A limit of 0 reads no position at all.
+    assert.deepEqual((await page("total_stake", 0)).asked.holdings, [[]]);
+  });
+
+  test("an unavailable read leaves the page's capital null", async () => {
+    const { store } = recordingStore();
+    const options = { priceByNetuid: ACCUMULATION_PRICES, limit: 1 };
+    assert.equal(
+      await accountsListCapital(
+        { ...store, accountsTotals: async () => null },
+        rows,
+        options,
+      ),
+      null,
+    );
+    assert.equal(
+      await accountsListCapital(
+        { ...store, accountsHoldings: async () => null },
+        rows,
+        { ...options, sort: "uid_count" },
+      ),
+      null,
+    );
+    // No ranking and a zero network total: dominance ranks nobody first.
+    const read = await accountsListCapital(
+      {
+        accountsHoldings: async () => ({
+          byColdkey: new Map(),
+          networkTao: 0,
+          capturedAt: 0,
+        }),
+        accountsTotals: async () => ({ totals: new Map(), networkTao: 0 }),
+      },
+      rows,
+      { ...options, sort: "stake_dominance" },
+    );
+    assert.deepEqual(read?.totals, new Map());
+    assert.deepEqual(
+      buildAccountsList(rows, {
+        sort: "stake_dominance",
+        limit: 1,
+        capital: read,
+      }).accounts.map((a) => [a.hotkey, a.stake_dominance]),
+      [["hk-a", null]],
+    );
+    // No rows: nothing to rank, and no position read names anyone.
+    const empty = recordingStore();
+    await accountsListCapital(empty.store, null, options);
+    assert.deepEqual(empty.asked, { holdings: [[]], totals: [[]] });
+  });
+
+  test("without the read every capital key stays null and unsourced", () => {
+    const data = buildAccountsList(rows);
+    assert.equal(data.capital_source, null);
+    for (const account of data.accounts) {
+      assert.equal(account.total_stake_tao, null);
+      assert.equal(account.stake_dominance, null);
+      for (const subnet of account.subnets)
+        assert.equal(subnet.stake_alpha, null);
+    }
+    AccountsListArtifactSchema.parse(data);
   });
 });

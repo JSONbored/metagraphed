@@ -5,10 +5,12 @@
 // /api/v1/validators — but is NOT validator-scoped: every registered hotkey
 // appears here, miners included, with a role breakdown per entry.
 //
-// This neuron-derived directory does not establish wallet balances or capital.
-// The metagraph's stake_tao is voting weight (alpha + tao_weight * root), not
-// independent principal. Neither a subnet price nor a root membership establishes
-// holdings value. Keep capital keys null, including for observed zero weight.
+// The neurons' stake_tao is voting weight (alpha + tao_weight * root), never
+// priced or summed here. Capital comes from the stake capital seam (MET-7467):
+// each listed address's own stake as a coldkey (its AlphaV2 shares valued
+// through each pool, root included), its share of every pool's TAO, and per
+// membership its own alpha in that hotkey's pool. Without the seam's read the
+// capital keys stay null, never zero.
 //
 // Also distinct from account_events: this leaderboard deliberately only
 // covers CURRENTLY-registered hotkeys (neurons is a live snapshot, overwritten
@@ -35,6 +37,24 @@ import {
   ACCOUNTS_LIST_LIMIT_MAX,
 } from "./route-limits.ts";
 import { recordOrNull } from "./read-store.ts";
+import {
+  oldestPriceStamp,
+  STAKE_POOLS_CAPITAL_SOURCE,
+  totalTao,
+  type CapitalRow,
+  type StakeCapitalStore,
+} from "./stake-capital-store.ts";
+
+/** Many addresses' own holdings from the stake capital seam. */
+export interface AccountsCapital {
+  byColdkey: Map<string, CapitalRow[]>;
+  networkTao: number;
+  capturedAt: number;
+  /** Every account's own total in TAO (absent: holds nothing; null: holds
+   * on an unpriced subnet). When present, a stake sort ranks by it, and
+   * `byColdkey` need only hold the page's accounts. */
+  totals?: ReadonlyMap<string, number | null>;
+}
 export { ACCOUNTS_LIST_LIMIT_DEFAULT, ACCOUNTS_LIST_LIMIT_MAX };
 export const ACCOUNTS_LIST_SORTS = [
   "total_stake",
@@ -83,7 +103,8 @@ function primaryColdkey(coldkeys: Map<string, number>): string | null {
 export interface AccountsListSubnetEntry {
   netuid: number;
   uid: number;
-  /** Unavailable: metagraph voting weight does not establish alpha principal. */
+  /** The address's own alpha in this membership's pool (TAO on root); null
+   * without the stake capital read. */
   stake_alpha: number | null;
   emission_alpha: number;
 }
@@ -120,6 +141,7 @@ export interface AccountsListEntry {
 export function hasLegacyAccountsListCapital(value: unknown): boolean {
   const data = recordOrNull(value);
   if (!data || !Array.isArray(data.accounts)) return true;
+  if (data.capital_source === STAKE_POOLS_CAPITAL_SOURCE) return false;
   return data.accounts.some((entry) => {
     const account = recordOrNull(entry);
     return (
@@ -144,10 +166,30 @@ function nullablePositivePrice(
     : null;
 }
 
-function buildAccountEntry(entry: AccountAccumulator): AccountsListEntry {
+function buildAccountEntry(
+  entry: AccountAccumulator,
+  capital: AccountsCapital | null,
+): AccountsListEntry {
+  const held = capital ? (capital.byColdkey.get(entry.hotkey) ?? []) : null;
   const subnets = entry.subnets
     .sort((a, b) => a.netuid - b.netuid || a.uid - b.uid)
-    .slice(0, ACCOUNTS_LIST_SUBNET_LIMIT);
+    .slice(0, ACCOUNTS_LIST_SUBNET_LIMIT)
+    .map((subnet) =>
+      held
+        ? {
+            ...subnet,
+            stake_alpha: round9NonNegative(
+              held
+                .filter(
+                  (row) =>
+                    row.hotkey === entry.hotkey && row.netuid === subnet.netuid,
+                )
+                .reduce((sum, row) => sum + row.alpha, 0),
+            ),
+          }
+        : subnet,
+    );
+  const total = held ? totalTao(held) : null;
   return {
     hotkey: entry.hotkey,
     coldkey: primaryColdkey(entry.coldkeys),
@@ -156,8 +198,11 @@ function buildAccountEntry(entry: AccountAccumulator): AccountsListEntry {
     uid_count: entry.uidCount,
     validator_count: entry.validatorCount,
     miner_count: entry.uidCount - entry.validatorCount,
-    total_stake_tao: null,
-    stake_dominance: null,
+    total_stake_tao: total === null ? null : round9NonNegative(total),
+    stake_dominance:
+      total === null || !capital || !(capital.networkTao > 0)
+        ? null
+        : Math.round((total / capital.networkTao) * 1e9) / 1e9,
     total_emission_tao: round9NonNegative(raoBigToTao(entry.emissionTotalRao)),
     latest_captured_at: toIso(entry.latestCapturedAt),
     latest_block_number: entry.latestBlockNumber,
@@ -171,7 +216,25 @@ const ACCOUNTS_LIST_SORT_FIELDS: Record<string, string> = {
   last_active: "latest_block_number",
 };
 
-function accountSortValue(row: AccountsListEntry, key: string): number {
+/** The sorts that rank by an account's capital. */
+const STAKE_SORTS = new Set(["total_stake", "stake_dominance"]);
+
+function accountSortValue(
+  row: AccountsListEntry,
+  key: string,
+  capital: AccountsCapital | null,
+): number {
+  if (capital?.totals && STAKE_SORTS.has(key)) {
+    // The same values buildAccountEntry would give from every position.
+    const total = capital.totals.has(row.hotkey)
+      ? (capital.totals.get(row.hotkey) as number | null)
+      : 0;
+    if (total === null) return Number.NEGATIVE_INFINITY;
+    if (key === "total_stake") return round9NonNegative(total);
+    return capital.networkTao > 0
+      ? Math.round((total / capital.networkTao) * 1e9) / 1e9
+      : Number.NEGATIVE_INFINITY;
+  }
   const field = ACCOUNTS_LIST_SORT_FIELDS[key] ?? key;
   const value = recordOrNull(row)?.[field];
   return typeof value === "number" && Number.isFinite(value)
@@ -179,7 +242,14 @@ function accountSortValue(row: AccountsListEntry, key: string): number {
     : Number.NEGATIVE_INFINITY;
 }
 
-export interface AccountsListResult {
+/** The provenance of a body whose capital the seam produced (MET-7467). */
+export interface AccountsCapitalProvenance {
+  capital_source: typeof STAKE_POOLS_CAPITAL_SOURCE | null;
+  stake_captured_at: string | null;
+  stake_priced_at: string | null;
+}
+
+export interface AccountsListResult extends AccountsCapitalProvenance {
   schema_version: 1;
   sort: string;
   limit: number;
@@ -189,10 +259,34 @@ export interface AccountsListResult {
   accounts: AccountsListEntry[];
 }
 
-export interface AccountsSnapshot {
+export interface AccountsSnapshot extends AccountsCapitalProvenance {
   captured_at: string | null;
   block_number: number | null;
   accounts: AccountsListEntry[];
+}
+
+function capitalProvenance(
+  capital: AccountsCapital | null,
+  accounts: readonly AccountsListEntry[],
+): AccountsCapitalProvenance {
+  if (!capital)
+    return {
+      capital_source: null,
+      stake_captured_at: null,
+      stake_priced_at: null,
+    };
+  return {
+    capital_source: STAKE_POOLS_CAPITAL_SOURCE,
+    stake_captured_at:
+      capital.capturedAt > 0
+        ? new Date(capital.capturedAt).toISOString()
+        : null,
+    stake_priced_at: oldestPriceStamp(
+      accounts.flatMap(
+        (account) => capital.byColdkey.get(account.hotkey) ?? [],
+      ),
+    ),
+  };
 }
 
 /**
@@ -205,7 +299,14 @@ export interface AccountsSnapshot {
  */
 export function buildAccountsSnapshot(
   rows: Array<Record<string, unknown>> | null | undefined,
-  { priceByNetuid }: { priceByNetuid: Map<number, number | null> },
+  {
+    priceByNetuid,
+    capital = null,
+  }: {
+    priceByNetuid: Map<number, number | null>;
+    /** The stake capital seam's read, or null: capital keys stay null. */
+    capital?: AccountsCapital | null;
+  },
 ): AccountsSnapshot {
   const accountsByHotkey = new Map<string, AccountAccumulator>();
   let latestCapturedAt: number | null = null;
@@ -286,10 +387,14 @@ export function buildAccountsSnapshot(
     });
   }
 
+  const accounts = [...accountsByHotkey.values()].map((entry) =>
+    buildAccountEntry(entry, capital),
+  );
   return {
     captured_at: toIso(latestCapturedAt),
     block_number: latestBlockNumber,
-    accounts: [...accountsByHotkey.values()].map(buildAccountEntry),
+    ...capitalProvenance(capital, accounts),
+    accounts,
   };
 }
 
@@ -304,11 +409,13 @@ export function buildAccountsList(
     sort = DEFAULT_ACCOUNTS_LIST_SORT,
     limit = ACCOUNTS_LIST_LIMIT_DEFAULT,
     priceByNetuid,
+    capital = null,
   }: {
     sort?: string;
     limit?: number | string;
     /** REQUIRED, never defaulted -- see BuildGlobalValidatorsOptions (#9051). */
     priceByNetuid: Map<number, number | null>;
+    capital?: AccountsCapital | null;
   },
 ): AccountsListResult {
   const normalizedSort = ACCOUNTS_LIST_SORTS.includes(sort)
@@ -321,12 +428,13 @@ export function buildAccountsList(
     ACCOUNTS_LIST_LIMIT_DEFAULT,
     ACCOUNTS_LIST_LIMIT_MAX,
   );
-  const snapshot = buildAccountsSnapshot(rows, { priceByNetuid });
-  // Legacy financial sort names stay accepted; unavailable values tie by hotkey.
+  const snapshot = buildAccountsSnapshot(rows, { priceByNetuid, capital });
+  // A null sort value ranks last; ties order by hotkey.
   const accounts = [...snapshot.accounts].sort(
     (a, b) =>
-      accountSortValue(b, normalizedSort) -
-        accountSortValue(a, normalizedSort) || a.hotkey.localeCompare(b.hotkey),
+      accountSortValue(b, normalizedSort, capital) -
+        accountSortValue(a, normalizedSort, capital) ||
+      a.hotkey.localeCompare(b.hotkey),
   );
 
   return {
@@ -336,8 +444,57 @@ export function buildAccountsList(
     captured_at: snapshot.captured_at,
     block_number: snapshot.block_number,
     account_count: accounts.length,
+    capital_source: snapshot.capital_source,
+    stake_captured_at: snapshot.stake_captured_at,
+    stake_priced_at: snapshot.stake_priced_at,
     accounts: accounts.slice(0, normalizedLimit),
   };
+}
+
+/**
+ * The stake capital one accounts-list page needs, read for that page alone.
+ * A stake sort first ranks every account by its own total (one aggregate
+ * row per holder, no positions); any other sort ranks without capital. Then
+ * only the page's accounts have their positions read, so a request's cost
+ * follows its `limit`, not the registered population. Null when either read
+ * is unavailable: capital keys then stay null.
+ */
+export async function accountsListCapital(
+  store: Pick<StakeCapitalStore, "accountsHoldings" | "accountsTotals">,
+  rows: Array<Record<string, unknown>> | null | undefined,
+  options: {
+    sort?: string;
+    limit?: number | string;
+    priceByNetuid: Map<number, number | null>;
+  },
+): Promise<AccountsCapital | null> {
+  const sort =
+    options.sort && ACCOUNTS_LIST_SORTS.includes(options.sort)
+      ? options.sort
+      : DEFAULT_ACCOUNTS_LIST_SORT;
+  let ranking: AccountsCapital | null = null;
+  if (STAKE_SORTS.has(sort)) {
+    const addresses = new Set<string>();
+    for (const row of Array.isArray(rows) ? rows : [])
+      if (typeof row?.hotkey === "string" && row.hotkey.length > 0)
+        addresses.add(row.hotkey);
+    const ranked = await store.accountsTotals([...addresses]);
+    if (!ranked) return null;
+    ranking = {
+      byColdkey: new Map(),
+      networkTao: ranked.networkTao,
+      capturedAt: 0,
+      totals: ranked.totals,
+    };
+  }
+  const page = buildAccountsList(rows, {
+    ...options,
+    sort,
+    capital: ranking,
+  }).accounts.map((account) => account.hotkey);
+  const holdings = await store.accountsHoldings(page);
+  if (!holdings) return null;
+  return ranking ? { ...holdings, totals: ranking.totals } : holdings;
 }
 
 // store read path shared by the REST handler and (future) MCP tool — same

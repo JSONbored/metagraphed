@@ -1,4 +1,4 @@
-// Migration 0092 on TimescaleDB itself: the weights projections' 7-day
+// Migrations 0092 and 0113 on TimescaleDB itself: the weights projections' 7-day
 // window from the WeightsSet spans, against the same window read from the
 // rows, in the engine the fleet runs.
 //
@@ -12,6 +12,8 @@
 //
 // - 0092's own cost on that table, and the writer's fill of it, a slice at a
 //   time; the spans must equal what the rows fold to;
+// - 0113's re-cut and its refill of what 0092 folded, a slice at a time,
+//   which the lanes wait for before they read the spans;
 // - chain-weights and chain-weight-setters computed by the lanes through the
 //   spans and through the rows (a pending fill forces the rows): the same
 //   cards, each way's time recorded, and the spans' held to a bound well
@@ -227,6 +229,42 @@ describe("the chain core's WeightsSet spans on TimescaleDB", () => {
       rows: rows[0]!.span_rows,
       weight_sets: rows[0]!.weight_sets,
       weight_sets_per_row: rows[0]!.weight_sets! / rows[0]!.span_rows!,
+    };
+  });
+
+  it("0113 re-cuts the spans and refills what 0092 folded, a slice at a time, to the same spans", async () => {
+    const recut = await time(
+      migration("0113_chain_core_weight_set_mechanisms.sql"),
+    );
+    let slices = 0;
+    let sliceMs = 0;
+    for (;;) {
+      const pending = await client.query<{ n: number }>(
+        "SELECT count(*)::int AS n FROM chain.weight_set_refill WHERE pending_through >= first_block",
+      );
+      if (pending.rows[0]!.n === 0) break;
+      sliceMs += await time("SELECT chain.fill_weight_set_refill()");
+      slices += 1;
+      assert.ok(slices < 400, "the refill does not finish");
+    }
+    // Every set here names a subnet below 1024, so 0092's decode and 0113's
+    // agree: the refill finds nothing to fold again, and the spans stay
+    // exactly what the rows fold to.
+    const { rows } = await client.query<Record<string, number>>(`
+      WITH fold AS (
+        SELECT network_id, (block_number / 1000)::integer AS span, chain.weight_set_netuid(args) AS netuid,
+          chain.weight_set_position(args, 1) AS uid, count(*)::integer AS events,
+          min(block_number) AS first_block, max(block_number) AS last_block
+        FROM chain.events WHERE kind = 2 GROUP BY 1, 2, 3, 4),
+      held AS (SELECT network_id, span, netuid, uid, events, first_block, last_block FROM chain.weight_set_spans)
+      SELECT (SELECT count(*)::int FROM (SELECT * FROM fold EXCEPT SELECT * FROM held) d) AS missing,
+        (SELECT count(*)::int FROM (SELECT * FROM held EXCEPT SELECT * FROM fold) d) AS extra`);
+    assert.equal(rows[0]!.missing, 0);
+    assert.equal(rows[0]!.extra, 0);
+    measured.refill = {
+      migration_ms: recut,
+      slices,
+      ms_per_slice: slices ? sliceMs / slices : 0,
     };
   });
 

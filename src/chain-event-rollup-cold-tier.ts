@@ -370,7 +370,14 @@ export async function loadChainEventRollup(
   const cutoff = now - windowDays * 24 * 60 * 60 * 1000;
   if (!Number.isSafeInteger(cutoff) || cutoff < 0) return { kind: "miss" };
 
-  const where = `WHERE event_kind = '${kind}' AND observed_at >= ${cutoff}`;
+  // A uid names a neuron only within its subnet, so a uid-keyed event with no
+  // subnet (a WeightsSet whose storage index decodes to none) is no
+  // participant anywhere: not on a subnet's row, and not in the network's
+  // counts either. A hotkey stands alone, so its events keep the network
+  // block whatever their subnet.
+  const where =
+    `WHERE event_kind = '${kind}' AND observed_at >= ${cutoff}` +
+    (distinctColumn === "uid" ? " AND netuid IS NOT NULL" : "");
   /**
    * The two PER-SUBNET queries additionally require a subnet.
    *
@@ -390,8 +397,10 @@ export async function loadChainEventRollup(
    *
    * Same predicate `src/account-history-cold-tier.ts` already runs against this
    * table in production, so the dialect support is proven rather than assumed.
+   * (For a uid identity `where` already carries it: see its note.)
    */
-  const perSubnetWhere = `${where} AND netuid IS NOT NULL`;
+  const perSubnetWhere =
+    distinctColumn === "uid" ? where : `${where} AND netuid IS NOT NULL`;
 
   // What identifies ONE participant on the network block below. A uid is unique
   // only WITHIN a subnet -- uid 5 on twenty subnets is twenty neurons -- so the
@@ -619,7 +628,11 @@ export async function loadChainEventIdentityRollup(
       : { kind: "empty" };
   }
 
-  const where = `WHERE event_kind = '${kind}' AND observed_at >= ${cutoff}${subnetFilter}`;
+  // A uid with no subnet is no participant (see the netuid rollup's `where`):
+  // in no row, and in neither total.
+  const where =
+    `WHERE event_kind = '${kind}' AND observed_at >= ${cutoff}${subnetFilter}` +
+    (identity === "uid" ? " AND netuid IS NOT NULL" : "");
 
   const [rows, totalsRows, distinctRows] = await Promise.all([
     query(

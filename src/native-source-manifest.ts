@@ -182,6 +182,7 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "transfer_pair_fill",
     "transfer_pair_spans",
     "weight_set_fill",
+    "weight_set_refill",
     "weight_set_spans",
   ]),
   // The chain core's rows in the shapes the API's formatters read

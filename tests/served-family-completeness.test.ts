@@ -1088,6 +1088,18 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // 0099's plan and lock settings on the chain core's later fills and insert
   // triggers: no table, and no read of its own.
   "0112_chain_core_fill_settings.sql": { tables: [], anchors: [] },
+  // The WeightsSet decode reads a mechanism's storage index as its subnet,
+  // and the record of the refill of the rows 0092's decode left without one:
+  // the weights projections wait for it, as for 0092's fill.
+  "0113_chain_core_weight_set_mechanisms.sql": {
+    tables: ["chain.weight_set_refill"],
+    anchors: [
+      {
+        file: "src/chain-core-weight-sets.ts",
+        symbol: "FROM chain.weight_set_refill",
+      },
+    ],
+  },
   // The orders a limit order event's extrinsic carried, kept in the event's
   // detail by 0095's relation_row: no table, read for a subnet's order book's
   // limit prices.
