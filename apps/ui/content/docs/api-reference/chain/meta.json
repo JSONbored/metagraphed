@@ -30,6 +30,7 @@
     "chain-holders",
     "chain-identity-history",
     "chain-idle-stake",
+    "chain-insider-scores",
     "chain-performance",
     "chain-prometheus",
     "chain-prometheus-by-network",

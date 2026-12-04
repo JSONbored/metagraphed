@@ -1457,6 +1457,8 @@ export const QUERY_ENUM_SUBNETS_BY_NETUID_HISTORY__WINDOW = ["7d","30d","90d","1
 export const QUERY_ENUM_SUBNETS_BY_NETUID_HYPERPARAMETERS_HISTORY__FORMAT = ["json","csv"] as const;
 /** /api/v1/subnets/{netuid}/identity-history `format`. */
 export const QUERY_ENUM_SUBNETS_BY_NETUID_IDENTITY_HISTORY__FORMAT = ["json","csv"] as const;
+/** /api/v1/subnets/{netuid}/insider-score/history `window`. */
+export const QUERY_ENUM_SUBNETS_BY_NETUID_INSIDER_SCORE_HISTORY__WINDOW = ["30d","90d","180d","365d"] as const;
 /** /api/v1/subnets/{netuid}/lifecycle `format`. */
 export const QUERY_ENUM_SUBNETS_BY_NETUID_LIFECYCLE__FORMAT = ["json","csv"] as const;
 /** /api/v1/subnets/{netuid}/metagraph `format`. */
@@ -2255,6 +2257,9 @@ export const QUERY_PARAMETER_ENUMS = {
   },
   "/api/v1/subnets/{netuid}/identity-history": {
     "format": QUERY_ENUM_SUBNETS_BY_NETUID_IDENTITY_HISTORY__FORMAT,
+  },
+  "/api/v1/subnets/{netuid}/insider-score/history": {
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_INSIDER_SCORE_HISTORY__WINDOW,
   },
   "/api/v1/subnets/{netuid}/lifecycle": {
     "format": QUERY_ENUM_SUBNETS_BY_NETUID_LIFECYCLE__FORMAT,

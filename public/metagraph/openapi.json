@@ -5012,6 +5012,62 @@
           "schema_version": 1
         }
       },
+      "ChainInsiderScoresArtifactResponse": {
+        "value": {
+          "data": {
+            "captured_at": "2026-06-01T00:00:00.000Z",
+            "day": "2026-06-01",
+            "degraded": {
+              "reason": "unavailable"
+            },
+            "method": "insider-v1",
+            "schema_version": 1,
+            "scored_count": 1,
+            "subnet_count": 1,
+            "subnets": [
+              {
+                "band": "low",
+                "coverage": 0.5,
+                "netuid": 7,
+                "observed_block": 5000000,
+                "rank": 1,
+                "score": 100,
+                "subnet_age_days": 1,
+                "young": false
+              }
+            ]
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "ChainPerformanceArtifactResponse": {
         "value": {
           "data": {
@@ -13678,6 +13734,66 @@
             "subnet_age_days": 1,
             "withheld_reason": "example",
             "young": false
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
+      "SubnetInsiderScoreHistoryArtifactResponse": {
+        "value": {
+          "data": {
+            "degraded": {
+              "reason": "unavailable"
+            },
+            "distinct_observations": 1,
+            "method": "insider-v1",
+            "netuid": 7,
+            "newest_day": "example",
+            "oldest_day": "example",
+            "point_count": 1,
+            "points": [
+              {
+                "band": "low",
+                "captured_at": "2026-06-01T00:00:00.000Z",
+                "coverage": 0.5,
+                "day": "2026-06-01",
+                "observed_block": 5000000,
+                "repeats_previous_observation": false,
+                "score": 100,
+                "subnet_age_days": 1,
+                "values": {},
+                "young": false
+              }
+            ],
+            "schema_version": 1,
+            "window": "30d"
           },
           "meta": {
             "artifact_path": "example",
@@ -33122,6 +33238,174 @@
         ],
         "type": "object"
       },
+      "ChainInsiderScoreEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "band": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "moderate",
+                  "elevated",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Under 25, 25 to 50, 50 to 75, 75 and over."
+          },
+          "coverage": {
+            "description": "The share of the method's weight measured.",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "observed_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Position among the scored subnets, 1 the highest; null when the score is withheld."
+          },
+          "score": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subnet_age_days": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "young": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "rank",
+          "netuid",
+          "observed_block",
+          "subnet_age_days",
+          "young",
+          "score",
+          "band",
+          "coverage"
+        ],
+        "type": "object"
+      },
+      "ChainInsiderScoresArtifact": {
+        "additionalProperties": false,
+        "description": "Every subnet's insider score on the newest day written, replayed under the current method.",
+        "properties": {
+          "captured_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "day": {
+            "description": "The newest UTC day written; null before the first.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "degraded": {
+            "$ref": "#/components/schemas/UnavailableDegraded"
+          },
+          "method": {
+            "const": "insider-v1",
+            "type": "string"
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "scored_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Subnets whose score is not withheld; null on a decline."
+          },
+          "subnet_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Subnets written that day; null on a decline."
+          },
+          "subnets": {
+            "items": {
+              "$ref": "#/components/schemas/ChainInsiderScoreEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "schema_version",
+          "method",
+          "day",
+          "captured_at",
+          "subnet_count",
+          "scored_count",
+          "subnets"
+        ],
+        "type": "object"
+      },
       "ChainPerformanceArtifact": {
         "additionalProperties": false,
         "description": "Network-wide reward-distribution & score-spread card (#5688) -- the network analog of SubnetPerformance, spanning every subnet's neurons in one snapshot. Metric blocks are null on a cold/empty store. Mirrors GET /api/v1/chain/performance.",
@@ -46689,6 +46973,114 @@
           "low",
           "high",
           "points"
+        ],
+        "type": "object"
+      },
+      "InsiderScoreHistoryPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "band": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "moderate",
+                  "elevated",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Under 25, 25 to 50, 50 to 75, 75 and over."
+          },
+          "captured_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverage": {
+            "description": "The share of the method's weight measured that day.",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "day": {
+            "type": "string"
+          },
+          "observed_block": {
+            "description": "The newest epoch the day's signals were read at.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "repeats_previous_observation": {
+            "description": "True when the day carries the previous day's block: not an independent reading, so an unchanged score may simply not have been re-measured.",
+            "type": "boolean"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day's signals scored under the current method; null when under 70% of its weight was measured."
+          },
+          "subnet_age_days": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "values": {
+            "additionalProperties": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "description": "Each signal's measured value that day by id, null when unmeasured.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "young": {
+            "description": "True under 60 days, when the control factors weigh half.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "day",
+          "observed_block",
+          "repeats_previous_observation",
+          "captured_at",
+          "subnet_age_days",
+          "young",
+          "score",
+          "band",
+          "coverage",
+          "values"
         ],
         "type": "object"
       },
@@ -63379,6 +63771,91 @@
           "withheld_reason",
           "factors",
           "cannot_see"
+        ],
+        "type": "object"
+      },
+      "SubnetInsiderScoreHistoryArtifact": {
+        "additionalProperties": false,
+        "description": "A subnet's insider score by day, replayed from each day's measured signals under the current method.",
+        "properties": {
+          "degraded": {
+            "$ref": "#/components/schemas/UnavailableDegraded"
+          },
+          "distinct_observations": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Distinct observed blocks among the points: the denominator for any claim that the score moved."
+          },
+          "method": {
+            "const": "insider-v1",
+            "type": "string"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "newest_day": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "oldest_day": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "point_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Days returned, one per UTC day the lane wrote."
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/InsiderScoreHistoryPoint"
+            },
+            "type": "array"
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "window": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "netuid",
+          "method",
+          "window",
+          "point_count",
+          "distinct_observations",
+          "oldest_day",
+          "newest_day",
+          "points"
         ],
         "type": "object"
       },
@@ -93504,6 +93981,105 @@
         ]
       }
     },
+    "/api/v1/chain/insider-scores": {
+      "get": {
+        "description": "List every subnet's insider score, the highest first. Every subnet's insider score on the newest UTC day the insider daily lane wrote, under method insider-v1, the highest score first. Each day's stored signal values are scored on read under the current method, so the ranking follows the published weights. rank counts the scored subnets only: a subnet whose score is withheld (under 70% of the method's weight measured) has rank null and sorts last. subnet_count is how many subnets the day holds and scored_count how many have a score; the lane writes a day only when it read at least 100 subnets. The score measures how much of a subnet's control, pay and exits its owner-linked set holds, never intent. Mainnet only.",
+        "operationId": "chainInsiderScores",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "ChainInsiderScoresArtifactResponse": {
+                    "$ref": "#/components/examples/ChainInsiderScoresArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ChainInsiderScoresArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "List every subnet's insider score",
+        "tags": [
+          "chain",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
     "/api/v1/chain/performance": {
       "get": {
         "description": "Fetch network-wide reward-distribution & score-spread metrics aggregated across all subnets' neurons: reward concentration (Gini, HHI, Nakamoto coefficient, top-percentile shares, entropy) for incentive across all neurons and dividends across validators, plus the p10–p90 spread of the 0–1 trust, consensus, and validator_trust scores, computed live from the neurons store; schema-stable nulls when cold.",
@@ -117227,6 +117803,133 @@
           }
         },
         "summary": "Fetch a subnet's insider score and the factors behind it",
+        "tags": [
+          "subnets",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/subnets/{netuid}/insider-score/history": {
+      "get": {
+        "description": "Fetch a subnet's insider score by day. A subnet's insider score by UTC day under method insider-v1. A daily lane stores each subnet's measured insider signal values -- the same reads /subnets/{netuid}/insider-signals serves -- never a score; each day is scored on read under the current method, so a change to the weights or anchors reaches the whole series. Each point carries the day's score, band, the share of the method's weight measured, whether the subnet was under 60 days old, and every signal's value by id, so the score can be recomputed or reweighted. observed_block is the newest epoch the day's signals were read at; repeats_previous_observation marks a day carrying the previous day's block, and distinct_observations counts the distinct blocks, the denominator for any claim that the score moved. ?window= is 30d, 90d (default), 180d or 365d; oldest_day and newest_day are the depth found, not the window asked for. An empty series is a measurement, not an error; a read that cannot be made returns degraded. Mainnet only: the daily table carries no network dimension.",
+        "operationId": "subnetInsiderScoreHistory",
+        "parameters": [
+          {
+            "description": "The subnet's numeric id on the Bittensor network, as used by the chain itself.",
+            "example": 1,
+            "in": "path",
+            "name": "netuid",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `30d`, `90d`, `180d`, `365d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed.",
+            "in": "query",
+            "name": "window",
+            "required": false,
+            "schema": {
+              "default": "90d",
+              "enum": [
+                "30d",
+                "90d",
+                "180d",
+                "365d"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "SubnetInsiderScoreHistoryArtifactResponse": {
+                    "$ref": "#/components/examples/SubnetInsiderScoreHistoryArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/SubnetInsiderScoreHistoryArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch a subnet's insider score by day",
         "tags": [
           "subnets",
           "analytics"
