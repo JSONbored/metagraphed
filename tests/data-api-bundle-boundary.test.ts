@@ -593,11 +593,18 @@ describe("data-api's bundle boundary", () => {
     // the route's secret: +3,659 source bytes, src/chain-detail-sync-limits.ts
     // (+2,101, one new module with no imports) and the limiter in
     // workers/data-api.ts (+1,558). The ceiling rises by the same 3,659.
+    // The metagraph and neuron reads serve each mechanism's own rows
+    // (#13162): +6,576 source bytes across workers/data-api.ts (+1,911),
+    // src/metagraph-neurons.ts (+1,283), src/neuron-snapshot-store.ts (+579)
+    // and the subnet-metagraph, state-sync, query-param and route-query
+    // schemas (+2,803). src/mechanism-scope.ts and the mechanism registry
+    // stay out: the forwarded scope's ceiling is read from
+    // src/metagraph-neurons.ts. The ceiling rises by the same 6,576.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_410_361,
+      firstParty < 5_416_937,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

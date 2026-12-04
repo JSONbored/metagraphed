@@ -327,8 +327,8 @@ describe("get_subnet_metagraph row selection (#9872)", () => {
 
 // The mechanism (mechid) scope on the three mirrored tools (#13162). MCP
 // dispatch does not validate against the published Zod input schema, so the
-// bound-to-0 posture (mechidSchema) is enforced in the handlers via
-// optionalMechanismScope, with the shared MECHANISM_SCOPE_MESSAGE sentence.
+// handlers enforce the bounds: the neuron tools below the subnet's mechanism
+// count (optionalSubnetMechanismScope), the weights card at 0.
 describe("mechanism scope (#13162)", () => {
   test("get_subnet_metagraph mechid: 0 stamps the snapshot and every row", async () => {
     const data = structured(
@@ -378,18 +378,76 @@ describe("mechanism scope (#13162)", () => {
     assert.equal(data.weight_sets, 0);
   });
 
-  test("a scope above 0 -- or a non-number -- is invalid_params on all three tools", async () => {
-    for (const [name, args] of [
-      ["get_subnet_metagraph", { netuid: 53, mechid: 1 }],
-      ["get_neuron", { netuid: 53, uid: 0, mechid: 1 }],
-      ["get_subnet_weights", { netuid: 5, mechid: 1 }],
-      ["get_subnet_metagraph", { netuid: 53, mechid: "0" }],
+  test("a mechanism the subnet does not run -- or a non-number -- is invalid_params", async () => {
+    for (const [name, args, sentence] of [
+      // No registry bound: mechanism 0 alone is confirmable.
+      [
+        "get_subnet_metagraph",
+        { netuid: 53, mechid: 1 },
+        /mechid must be an integer between 0 and 0/,
+      ],
+      [
+        "get_neuron",
+        { netuid: 53, uid: 0, mechid: 1 },
+        /mechid must be an integer between 0 and 0/,
+      ],
+      ["get_subnet_weights", { netuid: 5, mechid: 1 }, /mechid must be 0/],
+      [
+        "get_subnet_metagraph",
+        { netuid: 53, mechid: "0" },
+        /mechid must be an integer between 0 and 15/,
+      ],
+      [
+        "get_subnet_metagraph",
+        { netuid: 53, mechid: 16 },
+        /mechid must be an integer between 0 and 15/,
+      ],
     ] as const) {
       const body = await callTool(name, args as unknown as Row);
       const text = errorText(body);
       assert.match(text, /invalid_params/, name);
-      assert.match(text, /mechid must be 0/, name);
+      assert.match(text, sentence, name);
     }
+  });
+
+  test("a registered mechanism above 0 is forwarded to the tier and stamped", async () => {
+    const forwarded: string[] = [];
+    const base = neuronsTierEnv();
+    const env = {
+      ...base,
+      SUBNET_MECHANISMS_STORE: {
+        rows: async () => [{ mechid: 0 }, { mechid: 1 }],
+      },
+      DATA_API: {
+        async fetch(input: Request | string) {
+          forwarded.push(typeof input === "string" ? input : input.url);
+          return base.DATA_API.fetch(input);
+        },
+      },
+    };
+    const snapshot = structured(
+      await callTool(
+        "get_subnet_metagraph",
+        { netuid: 53, mechid: 1 },
+        env as unknown as ReturnType<typeof neuronsTierEnv>,
+      ),
+    );
+    assert.equal(snapshot.mechid, 1);
+    for (const row of snapshot.neurons as Row[]) assert.equal(row.mechid, 1);
+    const card = structured(
+      await callTool(
+        "get_neuron",
+        { netuid: 53, uid: 0, mechid: 1 },
+        env as unknown as ReturnType<typeof neuronsTierEnv>,
+      ),
+    );
+    assert.equal(card.mechid, 1);
+    assert.equal(
+      new URL(forwarded[0]).searchParams.get("mechid"),
+      "1",
+      forwarded[0],
+    );
+    assert.equal(new URL(forwarded[1]).searchParams.get("mechid"), "1");
   });
 });
 

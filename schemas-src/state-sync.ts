@@ -20,7 +20,8 @@
 //   (state.chain_params). One chunk.
 // - `metagraph`: SubnetInfoRuntimeApi::get_all_metagraphs and ValidatorTrust,
 //   one subnet per element with its per-UID arrays (state.neuron_registrations,
-//   state.axons, state.metagraph_epochs). Keyed by netuid.
+//   state.axons, state.metagraph_epochs), and each mechanism above 0's
+//   Incentive and LastUpdate (state.mechanism_epochs). Keyed by netuid.
 // - `stake-shares`: AlphaV2 (state.stake_shares). Keyed by coldkey.
 // - `hotkey-alpha`: TotalHotkeyAlpha and TotalHotkeySharesV2 grouped by
 //   subnet (state.hotkey_alpha_epochs). Keyed by netuid.
@@ -274,6 +275,14 @@ const Axon = z.strictObject({
   block,
 });
 
+/** A mechanism above 0 of a subnet: the per-UID state the chain keys by its
+ * storage index (netuid + mechid * 4096) rather than by the subnet. */
+export const MetagraphMechanismSchema = z.strictObject({
+  mechid: z.int().min(1).max(15),
+  incentive: list(u16),
+  last_update: list(block),
+});
+
 export const MetagraphSubnetSchema = z
   .strictObject({
     netuid,
@@ -298,6 +307,8 @@ export const MetagraphSubnetSchema = z
     total_stake: list(amount),
     last_update: list(block),
     axons: list(Axon),
+    /** Absent (or empty) for a subnet that runs mechanism 0 alone. */
+    mechanisms: list(MetagraphMechanismSchema).optional(),
   })
   .refine((subnet) => {
     const uids = subnet.hotkeys.length;
@@ -320,6 +331,14 @@ export const MetagraphSubnetSchema = z
   .refine(
     (subnet) => subnet.axons.every((axon) => axon.uid < subnet.hotkeys.length),
     "an axon names a UID the subnet holds",
+  )
+  .refine((subnet) => {
+    const mechids = (subnet.mechanisms ?? []).map((m) => m.mechid);
+    return new Set(mechids).size === mechids.length;
+  }, "a subnet carries each mechanism once")
+  .refine(
+    (subnet) => subnet.netuid < 4096 || !subnet.mechanisms?.length,
+    "only a subnet below 4096 has a mechanism storage index",
   );
 
 export const MetagraphSyncSchema = z.strictObject({

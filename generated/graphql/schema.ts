@@ -2411,7 +2411,7 @@ type NeuronState {
   uid: Int!
 
   """
-  The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via \`mechid=\`; every stored row today is mechanism 0 (#13162).
+  The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via \`mechid=\`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162).
   """
   mechid: Int
   hotkey: String
@@ -2428,6 +2428,26 @@ type NeuronState {
   consensus: Float
   incentive: Float
   dividends: Float
+
+  """
+  The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to \`weights\`. Present only under \`mechid=\`; empty when it set none; null when weights were not captured (#13162).
+  """
+  weight_targets: [Int!]
+
+  """
+  The chain's u16 weight on each of \`weight_targets\`, as stored (not normalized). Present only under \`mechid=\` (#13162).
+  """
+  weights: [Int!]
+
+  """
+  The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to \`bonds\`. Present only under \`mechid=\`; empty when it holds none; null when bonds were not captured (#13162).
+  """
+  bond_targets: [Int!]
+
+  """
+  The chain's u16 bond on each of \`bond_targets\`, as stored. Present only under \`mechid=\` (#13162).
+  """
+  bonds: [Int!]
 
   """
   This row's emission in the subnet named by the sibling \`netuid\`, alpha-denominated for the same reason as the sibling stake field and under the same deliberate on-chain naming (#2550/#8945). netuid 0 (root) is genuine TAO. The RATE PERIOD is one TEMPO -- the subnet's \`tempo\` hyperparameter, 360 blocks (~20 tempos/day) on effectively every subnet -- not one day: multiply by tempos/day before deriving a daily figure.
@@ -5829,7 +5849,7 @@ type NeuronHistoryPoint {
   uid: Int!
 
   """
-  The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via \`mechid=\`; every stored row today is mechanism 0 (#13162).
+  The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via \`mechid=\`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162).
   """
   mechid: Int
   hotkey: String
@@ -5846,6 +5866,26 @@ type NeuronHistoryPoint {
   consensus: Float
   incentive: Float
   dividends: Float
+
+  """
+  The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to \`weights\`. Present only under \`mechid=\`; empty when it set none; null when weights were not captured (#13162).
+  """
+  weight_targets: [Int!]
+
+  """
+  The chain's u16 weight on each of \`weight_targets\`, as stored (not normalized). Present only under \`mechid=\` (#13162).
+  """
+  weights: [Int!]
+
+  """
+  The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to \`bonds\`. Present only under \`mechid=\`; empty when it holds none; null when bonds were not captured (#13162).
+  """
+  bond_targets: [Int!]
+
+  """
+  The chain's u16 bond on each of \`bond_targets\`, as stored. Present only under \`mechid=\` (#13162).
+  """
+  bonds: [Int!]
 
   """
   This row's emission in the subnet named by the sibling \`netuid\`, alpha-denominated for the same reason as the sibling stake field and under the same deliberate on-chain naming (#2550/#8945). netuid 0 (root) is genuine TAO. The RATE PERIOD is one TEMPO -- the subnet's \`tempo\` hyperparameter, 360 blocks (~20 tempos/day) on effectively every subnet -- not one day: multiply by tempos/day before deriving a daily figure.

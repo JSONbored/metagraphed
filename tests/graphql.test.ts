@@ -25683,8 +25683,9 @@ describe("deleted resolver guards: the dispatch still refuses, with its own sent
 });
 
 // The mechanism (mechid) scope on the three mirrored fields (#13162): the
-// derived `mechid: Int` argument is validated with the same bound-to-0 posture
-// the REST contract publishes (mechidSchema), and an accepted scope stamps the
+// derived `mechid: Int` argument is validated against the route's published
+// bound (mechidSchema's 0..15; weightsMechidSchema's 0), the neuron fields
+// then against the subnet's mechanism count, and an accepted scope stamps the
 // payload exactly as the REST handler does.
 describe("graphql — mechanism scope (#13162)", () => {
   function neuronsTier(payload: Row) {
@@ -25732,9 +25733,10 @@ describe("graphql — mechanism scope (#13162)", () => {
     assert.equal(body.data.subnet_weights.mechid, 0);
   });
 
-  test("a scope above 0 is BAD_USER_INPUT on all three fields", async () => {
-    // Rejected by the dispatch-level argument parse, against the ROUTE'S OWN
-    // published bound (mechidSchema's 0..0) -- no resolver check to drift.
+  test("a mechanism the subnet does not run is BAD_USER_INPUT on all three fields", async () => {
+    // No registry bound, so mechanism 0 alone is confirmable: the neuron
+    // fields refuse 1 in the resolver, the weights card in the argument parse
+    // (weightsMechidSchema's 0..0), with the same sentence.
     for (const query of [
       "{ subnet_metagraph(netuid: 3, mechid: 1) }",
       "{ neuron(netuid: 3, uid: 2, mechid: 1) { netuid } }",
@@ -25752,6 +25754,61 @@ describe("graphql — mechanism scope (#13162)", () => {
         query,
       );
     }
+  });
+
+  test("a registered mechanism above 0 is forwarded and stamped; past the count is refused", async () => {
+    const forwarded: string[] = [];
+    const env = {
+      METAGRAPH_NEURONS_SOURCE: "data-api",
+      SUBNET_MECHANISMS_STORE: {
+        rows: async () => [{ mechid: 0 }, { mechid: 1 }],
+      },
+      DATA_API: {
+        fetch: async (input: Request) => {
+          forwarded.push(input.url);
+          return Response.json({
+            schema_version: 1,
+            netuid: 12,
+            neuron_count: 1,
+            neurons: [{ uid: 0 }],
+          });
+        },
+      },
+    } as unknown as Env;
+    const { body } = await gql(
+      "{ subnet_metagraph(netuid: 12, mechid: 1) }",
+      env,
+    );
+    assert.equal(body.errors, undefined);
+    assert.equal(body.data.subnet_metagraph.mechid, 1);
+    assert.deepEqual(body.data.subnet_metagraph.neurons, [
+      { uid: 0, mechid: 1 },
+    ]);
+    assert.equal(new URL(forwarded[0]).searchParams.get("mechid"), "1");
+
+    for (const [query, sentence] of [
+      [
+        "{ subnet_metagraph(netuid: 12, mechid: 2) }",
+        /mechid must be an integer between 0 and 1/,
+      ],
+      [
+        "{ neuron(netuid: 12, uid: 0, mechid: 2) { netuid } }",
+        /mechid must be an integer between 0 and 1/,
+      ],
+      [
+        "{ subnet_metagraph(netuid: 12, mechid: 16) }",
+        /mechid must be an integer between 0 and 15/,
+      ],
+    ] as const) {
+      const { body: refused } = await gql(query, env);
+      const errors = (refused.errors ?? []) as Array<{
+        message?: string;
+        extensions?: { code?: string };
+      }>;
+      assert.equal(errors[0]?.extensions?.code, "BAD_USER_INPUT", query);
+      assert.match(errors[0]?.message ?? "", sentence, query);
+    }
+    assert.equal(forwarded.length, 1);
   });
 });
 

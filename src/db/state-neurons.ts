@@ -31,9 +31,20 @@
 //
 // A day's row (`snapshot_date`) is the subnet's last epoch row of that UTC
 // day, as the daily documents were the last capture of each day.
+//
+// A mechanism above 0 (#13162) is its subnet's current metagraph with the
+// mechanism's own Incentive swapped in from `mechanism_current` (migration
+// 0117), and rank derived from it, as the runtime's get_mechagraph swaps it;
+// every other field is keyed by the subnet on chain and is the subnet's.
 
 import { decodeSs58, encodeAccountId32 } from "../ss58.ts";
 import { registerModuleStateReset } from "../module-state-registry.ts";
+
+/** The runtime's GLOBAL_MAX_SUBNET_COUNT: a mechanism's storage index is
+ * netuid + mechid * this (pallets/subtensor/src/subnets/mechanism.rs). */
+export const MECHANISM_STRIDE = 4096;
+/** The runtime's MAX_MECHANISM_COUNT_PER_SUBNET. */
+export const MECHANISM_LIMIT = 16;
 
 export interface StateQuery {
   query<T = Record<string, unknown>>(
@@ -119,6 +130,9 @@ function dayStart(day: string): string {
 /** Which current neurons a read selects. `hotkeys` are stored keys (hex),
  * matched against the current registrations. */
 export interface CurrentSelection {
+  /** A mechanism above 0 to read the subnet's neurons under; 0 or absent is
+   * the subnet's own arrays (mechanism 0). */
+  mechid?: number;
   netuid?: number;
   uid?: number;
   hotkeys?: readonly string[];
@@ -289,23 +303,42 @@ function wholeSubnets(
 ): Statement {
   const values: unknown[] = [];
   const current = range === null;
+  // A mechanism's own Incentive replaces the subnet's, element for element; a
+  // subnet without the mechanism has no row to join, so no neurons under it.
+  const mechanism = current && (selection.mechid ?? 0) > 0;
+  if (mechanism) values.push(selection.mechid);
   const netuids = selectedNetuids(
     selection,
     current ? "metagraph_current" : "metagraph_epochs",
     values,
   );
   const source = current
-    ? "WITH m AS (SELECT c.*, greatest(c.block_number, o.block_number) AS as_of, " +
+    ? "WITH m AS (SELECT c.*, " +
+      (mechanism ? "k.incentive AS mechanism_incentive, " : "") +
+      "greatest(c.block_number, o.block_number) AS as_of, " +
       "CASE WHEN o.block_number >= c.block_number THEN o.observed_at ELSE c.block_time END AS as_of_time " +
-      `FROM metagraph_current c CROSS JOIN observations o WHERE o.family = 'metagraph' AND c.netuid IN (${netuids}))`
+      "FROM metagraph_current c " +
+      (mechanism
+        ? "JOIN mechanism_current k ON k.netuid = c.netuid AND k.mechid = ? "
+        : "") +
+      `CROSS JOIN observations o WHERE o.family = 'metagraph' AND c.netuid IN (${netuids}))`
     : `WITH ${pickedDays(netuids, range, values)}, m AS (SELECT e.*, e.block_number AS as_of, ` +
       "e.block_time AS as_of_time FROM picked p JOIN metagraph_epochs e USING (netuid, block_number))";
   const rank =
     "CASE WHEN u.incentive > 0 THEN row_number() OVER (PARTITION BY m.netuid, m.as_of, " +
     "u.incentive > 0 ORDER BY u.incentive DESC, u.i) END";
+  // A mechanism's array keeps the chain's own length: a UID past its end
+  // reads the ValueQuery default, 0.
+  const element = (name: string) =>
+    mechanism && name === "incentive"
+      ? "coalesce(u.incentive, 0)"
+      : `u.${name}`;
+  const arrays = ARRAYS.map((name) =>
+    mechanism && name === "incentive" ? "m.mechanism_incentive" : `m.${name}`,
+  );
   let text =
-    `${source} SELECT * FROM (SELECT ${columns((name) => `u.${name}`, rank)} FROM m ` +
-    `CROSS JOIN LATERAL unnest(${ARRAYS.map((name) => `m.${name}`).join(", ")}) ` +
+    `${source} SELECT * FROM (SELECT ${columns(element, rank)} FROM m ` +
+    `CROSS JOIN LATERAL unnest(${arrays.join(", ")}) ` +
     `WITH ORDINALITY AS u(${ARRAYS.join(", ")}, i) ` +
     `JOIN neuron_registrations r ON r.netuid = m.netuid AND r.uid = u.i - 1 AND ${valid("r", current)} ` +
     `${extras(current)}) n WHERE TRUE`;
@@ -523,7 +556,8 @@ export async function currentNeurons(
   if (
     selection.netuid !== undefined ||
     selection.uid !== undefined ||
-    selection.hotkeys
+    selection.hotkeys ||
+    (selection.mechid ?? 0) > 0
   )
     return render(state, wholeSubnets(selection, null), "subnet", undefined);
   return (await networkNeurons(state)).filter(
@@ -531,6 +565,87 @@ export async function currentNeurons(
       !(selection.excludeRoot && neuron.netuid === 0) &&
       !(selection.validatorsOnly && neuron.validator_permit !== 1),
   );
+}
+
+/** One UID's row of a mechanism's Weights or Bonds: the target UIDs and the
+ * chain's u16 values, in the order the chain stores them. */
+export interface MechanismVector {
+  targets: number[];
+  values: number[];
+}
+
+/** A mechanism's current Weights and its newest epoch's Bonds, by UID. Both
+ * are keyed on chain by the mechanism's storage index, netuid + mechid *
+ * 4096 (state.weights and state.bond_epochs, migration 0073), mechanism 0's
+ * being the netuid. A family the producer has not observed is null, never
+ * "no UID set weights"; an observed family a UID is absent from is an empty
+ * vector, as the chain's ValueQuery default reads. */
+export async function mechanismVectors(
+  state: StateQuery,
+  netuid: number,
+  mechid: number,
+): Promise<{
+  weights: Map<number, MechanismVector> | null;
+  bonds: Map<number, MechanismVector> | null;
+}> {
+  if (
+    !Number.isInteger(netuid) ||
+    !Number.isInteger(mechid) ||
+    netuid < 0 ||
+    netuid >= MECHANISM_STRIDE ||
+    mechid < 0 ||
+    mechid >= MECHANISM_LIMIT
+  )
+    throw new TypeError("Invalid native mechanism identity");
+  const index = netuid + mechid * MECHANISM_STRIDE;
+  const observed = new Set(
+    (
+      await state.query<{ family: string }>(
+        "SELECT family FROM observations WHERE family = ANY(?::text[])",
+        [["weights", "bonds"]],
+      )
+    ).map((row) => row.family),
+  );
+  let weights: Map<number, MechanismVector> | null = null;
+  if (observed.has("weights")) {
+    weights = new Map();
+    for (const row of await state.query<{
+      uid: number;
+      targets: number[];
+      weights: number[];
+    }>(
+      "SELECT uid, targets, weights FROM weights " +
+        "WHERE netuid_index = ? AND valid_to IS NULL ORDER BY uid",
+      [index],
+    ))
+      weights.set(Number(row.uid), {
+        targets: (row.targets ?? []).map(Number),
+        values: (row.weights ?? []).map(Number),
+      });
+  }
+  let bonds: Map<number, MechanismVector> | null = null;
+  if (observed.has("bonds")) {
+    const byUid = new Map<number, MechanismVector>();
+    const [epoch] = await state.query<{
+      uids: number[];
+      targets: number[];
+      bonds: number[];
+    }>(
+      "SELECT uids, targets, bonds FROM bond_epochs WHERE netuid_index = ? " +
+        "ORDER BY block_number DESC LIMIT 1",
+      [index],
+    );
+    // Sparse (uid, target, bond) triplets in UID order.
+    epoch?.uids.forEach((uid, i) => {
+      let vector = byUid.get(Number(uid));
+      if (!vector)
+        byUid.set(Number(uid), (vector = { targets: [], values: [] }));
+      vector.targets.push(Number(epoch.targets[i]));
+      vector.values.push(Number(epoch.bonds[i]));
+    });
+    bonds = byUid;
+  }
+  return { weights, bonds };
 }
 
 /** Each selected day's neurons, newest or oldest day first, then by subnet

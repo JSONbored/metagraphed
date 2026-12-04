@@ -1088,6 +1088,17 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // 0099's plan and lock settings on the chain core's later fills and insert
   // triggers: no table, and no read of its own.
   "0112_chain_core_fill_settings.sql": { tables: [], anchors: [] },
+  // Each mechanism above 0's own Incentive and LastUpdate (#13162): the
+  // metagraph family writes them with its subnet, and a mechanism-scoped
+  // neuron read overlays them on the subnet's metagraph.
+  "0117_mechanism_neurons.sql": {
+    tables: ["state.mechanism_epochs", "state.mechanism_current"],
+    anchors: [
+      { file: "src/db/state-sync.ts", symbol: "writeMechanisms" },
+      { file: "src/db/state-neurons.ts", symbol: "JOIN mechanism_current k" },
+      { file: "schemas-src/state-sync.ts", symbol: "MetagraphMechanismSchema" },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

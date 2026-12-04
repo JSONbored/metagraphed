@@ -12037,6 +12037,10 @@ export interface components {
                 axon?: string | null;
                 /** @description Whether `axon` points somewhere on the public internet. FALSE means the neuron announced an address nobody can reach -- RFC 5737 documentation space, RFC 1918 private space, loopback, or 0.0.0.0/8 -- which is NOT the same as not announcing, and is why this is a separate field rather than a null axon. Measured 2026-08-16: 5.3% of announced axons are unroutable and 246 of those miners earn incentive; on SN33, 247 of 251 announcements are 192.0.2.1 and take 99.82% of the subnet's incentive while the four routable ones earn nothing (#11373). Null when `axon` itself is null, because 'not announcing' has no routability to report. */
                 axon_routable?: boolean | null;
+                /** @description The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162). */
+                bond_targets?: number[] | null;
+                /** @description The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162). */
+                bonds?: number[] | null;
                 coldkey: string | null;
                 consensus?: number | null;
                 dividends?: number | null;
@@ -12052,7 +12056,7 @@ export interface components {
                 /** @description True when this UID is a BURN UID (#11094, #13609): its hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` account -- the set subtensor's `get_owner_hotkeys` returns -- so the runtime recycles or burns its miner incentive instead of paying it (`SubtensorModule.MinerBurned` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner. */
                 is_burn_uid?: boolean;
                 is_immunity_period?: boolean;
-                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162). */
+                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162). */
                 mechid?: number;
                 /** @description 1-based position by incentive, descending. dTAO has no chain rank storage, so this is DERIVED by the producer and assigned only to neurons with non-zero incentive -- null for the whole incentive == 0 population, which is most validators. Verified on netuid 64: non-null on exactly the 16 UIDs with incentive > 0. Null means unranked, not rank-last (#9541). */
                 rank?: number | null;
@@ -12065,6 +12069,10 @@ export interface components {
                 uid: number;
                 validator_permit: boolean;
                 validator_trust?: number | null;
+                /** @description The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
+                weight_targets?: number[] | null;
+                /** @description The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
+                weights?: number[] | null;
             } | null;
             schema_version: number;
         };
@@ -12082,6 +12090,10 @@ export interface components {
                 /** @description Whether `axon` points somewhere on the public internet. FALSE means the neuron announced an address nobody can reach -- RFC 5737 documentation space, RFC 1918 private space, loopback, or 0.0.0.0/8 -- which is NOT the same as not announcing, and is why this is a separate field rather than a null axon. Measured 2026-08-16: 5.3% of announced axons are unroutable and 246 of those miners earn incentive; on SN33, 247 of 251 announcements are 192.0.2.1 and take 99.82% of the subnet's incentive while the four routable ones earn nothing (#11373). Null when `axon` itself is null, because 'not announcing' has no routability to report. */
                 axon_routable?: boolean | null;
                 block_number?: number | null;
+                /** @description The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162). */
+                bond_targets?: number[] | null;
+                /** @description The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162). */
+                bonds?: number[] | null;
                 captured_at?: string | null;
                 coldkey: string | null;
                 consensus?: number | null;
@@ -12098,7 +12110,7 @@ export interface components {
                 /** @description True when this UID is a BURN UID (#11094, #13609): its hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` account -- the set subtensor's `get_owner_hotkeys` returns -- so the runtime recycles or burns its miner incentive instead of paying it (`SubtensorModule.MinerBurned` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner. */
                 is_burn_uid?: boolean;
                 is_immunity_period?: boolean;
-                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162). */
+                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162). */
                 mechid?: number;
                 /** @description 1-based position by incentive, descending. dTAO has no chain rank storage, so this is DERIVED by the producer and assigned only to neurons with non-zero incentive -- null for the whole incentive == 0 population, which is most validators. Verified on netuid 64: non-null on exactly the 16 UIDs with incentive > 0. Null means unranked, not rank-last (#9541). */
                 rank?: number | null;
@@ -12112,6 +12124,10 @@ export interface components {
                 uid: number;
                 validator_permit: boolean;
                 validator_trust?: number | null;
+                /** @description The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
+                weight_targets?: number[] | null;
+                /** @description The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
+                weights?: number[] | null;
             }[];
             schema_version: number;
             uid: number;
@@ -15171,6 +15187,10 @@ export interface components {
                 axon?: string | null;
                 /** @description Whether `axon` points somewhere on the public internet. FALSE means the neuron announced an address nobody can reach -- RFC 5737 documentation space, RFC 1918 private space, loopback, or 0.0.0.0/8 -- which is NOT the same as not announcing, and is why this is a separate field rather than a null axon. Measured 2026-08-16: 5.3% of announced axons are unroutable and 246 of those miners earn incentive; on SN33, 247 of 251 announcements are 192.0.2.1 and take 99.82% of the subnet's incentive while the four routable ones earn nothing (#11373). Null when `axon` itself is null, because 'not announcing' has no routability to report. */
                 axon_routable?: boolean | null;
+                /** @description The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162). */
+                bond_targets?: number[] | null;
+                /** @description The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162). */
+                bonds?: number[] | null;
                 coldkey: string | null;
                 consensus?: number | null;
                 dividends?: number | null;
@@ -15186,7 +15206,7 @@ export interface components {
                 /** @description True when this UID is a BURN UID (#11094, #13609): its hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` account -- the set subtensor's `get_owner_hotkeys` returns -- so the runtime recycles or burns its miner incentive instead of paying it (`SubtensorModule.MinerBurned` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner. */
                 is_burn_uid?: boolean;
                 is_immunity_period?: boolean;
-                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162). */
+                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162). */
                 mechid?: number;
                 /** @description 1-based position by incentive, descending. dTAO has no chain rank storage, so this is DERIVED by the producer and assigned only to neurons with non-zero incentive -- null for the whole incentive == 0 population, which is most validators. Verified on netuid 64: non-null on exactly the 16 UIDs with incentive > 0. Null means unranked, not rank-last (#9541). */
                 rank?: number | null;
@@ -15199,6 +15219,10 @@ export interface components {
                 uid: number;
                 validator_permit: boolean;
                 validator_trust?: number | null;
+                /** @description The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
+                weight_targets?: number[] | null;
+                /** @description The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
+                weights?: number[] | null;
             }[];
             schema_version: number;
         };
@@ -16390,6 +16414,10 @@ export interface components {
                 axon?: string | null;
                 /** @description Whether `axon` points somewhere on the public internet. FALSE means the neuron announced an address nobody can reach -- RFC 5737 documentation space, RFC 1918 private space, loopback, or 0.0.0.0/8 -- which is NOT the same as not announcing, and is why this is a separate field rather than a null axon. Measured 2026-08-16: 5.3% of announced axons are unroutable and 246 of those miners earn incentive; on SN33, 247 of 251 announcements are 192.0.2.1 and take 99.82% of the subnet's incentive while the four routable ones earn nothing (#11373). Null when `axon` itself is null, because 'not announcing' has no routability to report. */
                 axon_routable?: boolean | null;
+                /** @description The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162). */
+                bond_targets?: number[] | null;
+                /** @description The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162). */
+                bonds?: number[] | null;
                 coldkey: string | null;
                 consensus?: number | null;
                 dividends?: number | null;
@@ -16405,7 +16433,7 @@ export interface components {
                 /** @description True when this UID is a BURN UID (#11094, #13609): its hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` account -- the set subtensor's `get_owner_hotkeys` returns -- so the runtime recycles or burns its miner incentive instead of paying it (`SubtensorModule.MinerBurned` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner. */
                 is_burn_uid?: boolean;
                 is_immunity_period?: boolean;
-                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162). */
+                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162). */
                 mechid?: number;
                 /** @description 1-based position by incentive, descending. dTAO has no chain rank storage, so this is DERIVED by the producer and assigned only to neurons with non-zero incentive -- null for the whole incentive == 0 population, which is most validators. Verified on netuid 64: non-null on exactly the 16 UIDs with incentive > 0. Null means unranked, not rank-last (#9541). */
                 rank?: number | null;
@@ -16418,6 +16446,10 @@ export interface components {
                 uid: number;
                 validator_permit: boolean;
                 validator_trust?: number | null;
+                /** @description The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
+                weight_targets?: number[] | null;
+                /** @description The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
+                weights?: number[] | null;
             }[];
         };
         SubnetVerificationArtifact: {
@@ -55129,7 +55161,7 @@ export interface operations {
         parameters: {
             query?: {
                 validator_permit?: "true";
-                /** @description Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. 0 -- today's only captured mechanism -- is the only accepted value until mechanism-aware capture lands (#13162); the ceiling widens then. */
+                /** @description Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. Must be below the subnet's mechanism count (GET /api/v1/subnets/{netuid}/mechanisms; 0 is always valid). Each mechanism has its own incentive (and the rank derived from it), weights and bonds; every other field, dividends included, is the subnet's (#13162). */
                 mechid?: number;
                 /** @description Comma-separated allow-list projecting the response's primary row collection down to just these fields. A response carrying several collections projects only the primary one -- the others keep their full shape. An unrecognised field is a 400 `invalid_query` naming both the field and the collection it was resolved against, rather than being ignored. */
                 fields?: string;
@@ -55436,7 +55468,7 @@ export interface operations {
     subnetNeuron: {
         parameters: {
             query?: {
-                /** @description Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. 0 -- today's only captured mechanism -- is the only accepted value until mechanism-aware capture lands (#13162); the ceiling widens then. */
+                /** @description Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. Must be below the subnet's mechanism count (GET /api/v1/subnets/{netuid}/mechanisms; 0 is always valid). Each mechanism has its own incentive (and the rank derived from it), weights and bonds; every other field, dividends included, is the subnet's (#13162). */
                 mechid?: number;
                 /** @description Comma-separated allow-list projecting the response's primary row collection down to just these fields. A response carrying several collections projects only the primary one -- the others keep their full shape. An unrecognised field is a 400 `invalid_query` naming both the field and the collection it was resolved against, rather than being ignored. */
                 fields?: string;
@@ -60884,7 +60916,7 @@ export interface operations {
             query?: {
                 /** @description Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `7d`, `30d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed. */
                 window?: "7d" | "30d";
-                /** @description Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. 0 -- today's only captured mechanism -- is the only accepted value until mechanism-aware capture lands (#13162); the ceiling widens then. */
+                /** @description Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same card unscoped. 0 is the only accepted value: the card does not split WeightsSet events by mechanism (#13162). */
                 mechid?: number;
             };
             header?: never;

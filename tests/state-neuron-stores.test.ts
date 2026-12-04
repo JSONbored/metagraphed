@@ -166,6 +166,7 @@ async function engine() {
     "0070_state_subnets_and_stake.sql",
     "0073_state_chain_census.sql",
     "0089_state_param_scopes.sql",
+    "0117_mechanism_neurons.sql",
   ])
     await db.exec(migration(name));
   // The two app tables the validator history and concentration stores read
@@ -1390,6 +1391,89 @@ describe("the network-wide current read is shared until a joined family writes (
     } finally {
       clock.mockRestore();
     }
+    await db.close();
+  });
+});
+
+describe("a mechanism's own neurons (#13162)", () => {
+  test("incentive and rank are the mechanism's, the rest the subnet's", async () => {
+    const { db, write, state } = await engine();
+    const s = stores(state);
+    assert.equal(await s.snapshot.mechanismRows!(1, 1, false), null);
+    await write(
+      metagraph(10, D1 + HOUR, [
+        {
+          ...subnetOne(5),
+          // UID 3's element is past the chain's array: a ValueQuery 0.
+          mechanisms: [
+            { mechid: 1, incentive: [0, 65535, 0], last_update: [5, 6, 7] },
+          ],
+        },
+      ]),
+    );
+    const pick = (rows: Record<string, unknown>[] | null) =>
+      rows?.map(({ uid, rank, incentive, dividends, weights, bonds }) => ({
+        uid,
+        rank,
+        incentive,
+        dividends,
+        weights,
+        bonds,
+      }));
+    // No weights or bonds pass yet: each vector is unknown, not empty.
+    assert.deepEqual(pick(await s.snapshot.mechanismRows!(1, 1, false)), [
+      {
+        uid: 0,
+        rank: null,
+        incentive: 0,
+        dividends: 1,
+        weights: null,
+        bonds: null,
+      },
+      {
+        uid: 1,
+        rank: 1,
+        incentive: 1,
+        dividends: 0,
+        weights: null,
+        bonds: null,
+      },
+      {
+        uid: 3,
+        rank: null,
+        incentive: 0,
+        dividends: 0,
+        weights: null,
+        bonds: null,
+      },
+    ]);
+    // Mechanism 0 is the subnet's own metagraph.
+    const zero = await s.snapshot.mechanismRows!(1, 0, false);
+    assert.equal(zero?.[0].incentive, 30000 / 65535);
+    // A mechanism the subnet does not run has no neurons.
+    assert.deepEqual(await s.snapshot.mechanismRows!(1, 2, false), []);
+
+    await write({
+      family: "weights",
+      ...read(11, D1 + 2 * HOUR),
+      rows: [
+        { netuid_index: 1 + 4096, uid: 1, targets: [0], weights: [65535] },
+        { netuid_index: 1, uid: 1, targets: [3], weights: [7] },
+      ],
+    });
+    const rows = await s.snapshot.mechanismRows!(1, 1, false);
+    const vectors = rows?.map(({ uid, weight_targets, weights, bonds }) => ({
+      uid,
+      weight_targets,
+      weights,
+      bonds,
+    }));
+    // Each UID reads its mechanism's index only; one with no row is empty.
+    assert.deepEqual(vectors, [
+      { uid: 0, weight_targets: [], weights: [], bonds: null },
+      { uid: 1, weight_targets: [0], weights: [65535], bonds: null },
+      { uid: 3, weight_targets: [], weights: [], bonds: null },
+    ]);
     await db.close();
   });
 });

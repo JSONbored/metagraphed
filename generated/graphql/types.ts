@@ -4133,6 +4133,10 @@ export type NeuronHistoryPoint = {
   /** Whether `axon` points somewhere on the public internet. FALSE means the neuron announced an address nobody can reach -- RFC 5737 documentation space, RFC 1918 private space, loopback, or 0.0.0.0/8 -- which is NOT the same as not announcing, and is why this is a separate field rather than a null axon. Measured 2026-08-16: 5.3% of announced axons are unroutable and 246 of those miners earn incentive; on SN33, 247 of 251 announcements are 192.0.2.1 and take 99.82% of the subnet's incentive while the four routable ones earn nothing (#11373). Null when `axon` itself is null, because 'not announcing' has no routability to report. */
   axon_routable?: Maybe<Scalars['Boolean']['output']>;
   block_number?: Maybe<Scalars['Int']['output']>;
+  /** The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162). */
+  bond_targets?: Maybe<Array<Scalars['Int']['output']>>;
+  /** The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162). */
+  bonds?: Maybe<Array<Scalars['Int']['output']>>;
   captured_at?: Maybe<Scalars['String']['output']>;
   coldkey?: Maybe<Scalars['String']['output']>;
   consensus?: Maybe<Scalars['Float']['output']>;
@@ -4149,7 +4153,7 @@ export type NeuronHistoryPoint = {
   /** True when this UID is a BURN UID (#11094, #13609): its hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` account -- the set subtensor's `get_owner_hotkeys` returns -- so the runtime recycles or burns its miner incentive instead of paying it (`SubtensorModule.MinerBurned` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner. */
   is_burn_uid?: Maybe<Scalars['Boolean']['output']>;
   is_immunity_period?: Maybe<Scalars['Boolean']['output']>;
-  /** The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162). */
+  /** The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162). */
   mechid?: Maybe<Scalars['Int']['output']>;
   /** 1-based position by incentive, descending. dTAO has no chain rank storage, so this is DERIVED by the producer and assigned only to neurons with non-zero incentive -- null for the whole incentive == 0 population, which is most validators. Verified on netuid 64: non-null on exactly the 16 UIDs with incentive > 0. Null means unranked, not rank-last (#9541). */
   rank?: Maybe<Scalars['Float']['output']>;
@@ -4163,6 +4167,10 @@ export type NeuronHistoryPoint = {
   uid: Scalars['Int']['output'];
   validator_permit: Scalars['Boolean']['output'];
   validator_trust?: Maybe<Scalars['Float']['output']>;
+  /** The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
+  weight_targets?: Maybe<Array<Scalars['Int']['output']>>;
+  /** The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
+  weights?: Maybe<Array<Scalars['Int']['output']>>;
 };
 
 /** One UID's live metagraph state within a subnet (hot/cold keys, scores, stake/emission, axon, take). */
@@ -4173,6 +4181,10 @@ export type NeuronState = {
   axon?: Maybe<Scalars['String']['output']>;
   /** Whether `axon` points somewhere on the public internet. FALSE means the neuron announced an address nobody can reach -- RFC 5737 documentation space, RFC 1918 private space, loopback, or 0.0.0.0/8 -- which is NOT the same as not announcing, and is why this is a separate field rather than a null axon. Measured 2026-08-16: 5.3% of announced axons are unroutable and 246 of those miners earn incentive; on SN33, 247 of 251 announcements are 192.0.2.1 and take 99.82% of the subnet's incentive while the four routable ones earn nothing (#11373). Null when `axon` itself is null, because 'not announcing' has no routability to report. */
   axon_routable?: Maybe<Scalars['Boolean']['output']>;
+  /** The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162). */
+  bond_targets?: Maybe<Array<Scalars['Int']['output']>>;
+  /** The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162). */
+  bonds?: Maybe<Array<Scalars['Int']['output']>>;
   coldkey?: Maybe<Scalars['String']['output']>;
   consensus?: Maybe<Scalars['Float']['output']>;
   dividends?: Maybe<Scalars['Float']['output']>;
@@ -4188,7 +4200,7 @@ export type NeuronState = {
   /** True when this UID is a BURN UID (#11094, #13609): its hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` account -- the set subtensor's `get_owner_hotkeys` returns -- so the runtime recycles or burns its miner incentive instead of paying it (`SubtensorModule.MinerBurned` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner. */
   is_burn_uid?: Maybe<Scalars['Boolean']['output']>;
   is_immunity_period?: Maybe<Scalars['Boolean']['output']>;
-  /** The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162). */
+  /** The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162). */
   mechid?: Maybe<Scalars['Int']['output']>;
   /** 1-based position by incentive, descending. dTAO has no chain rank storage, so this is DERIVED by the producer and assigned only to neurons with non-zero incentive -- null for the whole incentive == 0 population, which is most validators. Verified on netuid 64: non-null on exactly the 16 UIDs with incentive > 0. Null means unranked, not rank-last (#9541). */
   rank?: Maybe<Scalars['Float']['output']>;
@@ -4201,6 +4213,10 @@ export type NeuronState = {
   uid: Scalars['Int']['output'];
   validator_permit: Scalars['Boolean']['output'];
   validator_trust?: Maybe<Scalars['Float']['output']>;
+  /** The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
+  weight_targets?: Maybe<Array<Scalars['Int']['output']>>;
+  /** The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
+  weights?: Maybe<Array<Scalars['Int']['output']>>;
 };
 
 /** One nominating `coldkey`'s staking activity toward a validator within the window. */
@@ -14612,6 +14628,8 @@ export type NeuronHistoryPointResolvers<ContextType = GqlContext, ParentType ext
   axon?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   axon_routable?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  bond_targets?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
+  bonds?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   coldkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   consensus?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -14634,12 +14652,16 @@ export type NeuronHistoryPointResolvers<ContextType = GqlContext, ParentType ext
   uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   validator_permit?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   validator_trust?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  weight_targets?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
+  weights?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
 }>;
 
 export type NeuronStateResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['NeuronState'] = ResolversParentTypes['NeuronState']> = ResolversObject<{
   active?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   axon?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   axon_routable?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+  bond_targets?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
+  bonds?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
   coldkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   consensus?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   dividends?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -14660,6 +14682,8 @@ export type NeuronStateResolvers<ContextType = GqlContext, ParentType extends Re
   uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   validator_permit?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   validator_trust?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  weight_targets?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
+  weights?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
 }>;
 
 export type NominatorResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['Nominator'] = ResolversParentTypes['Nominator']> = ResolversObject<{

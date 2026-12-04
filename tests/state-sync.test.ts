@@ -214,6 +214,7 @@ describe("the writer lands passes in the state schema", () => {
     await db.exec(migration("0070_state_subnets_and_stake.sql"));
     await db.exec(migration("0073_state_chain_census.sql"));
     await db.exec(migration("0089_state_param_scopes.sql"));
+    await db.exec(migration("0117_mechanism_neurons.sql"));
     await db.exec("SET search_path TO state");
     chainRows = [];
     store = createPgStateSyncStore(
@@ -879,6 +880,94 @@ describe("the writer lands passes in the state schema", () => {
       await sql("SELECT netuid FROM metagraph_current ORDER BY netuid"),
       [{ netuid: 1 }],
     );
+  });
+
+  // #13162: a mechanism above 0's Incentive and LastUpdate ride its
+  // subnet's metagraph entry into state.mechanism_epochs and
+  // state.mechanism_current (migration 0117), in the metagraph's shapes.
+  test("each mechanism above 0 keeps one row an epoch and a current row", async () => {
+    const withMechanism = (incentive: number[], epoch = 9) => ({
+      ...subnet(12, 2, epoch),
+      mechanisms: [{ mechid: 1, incentive, last_update: [7, 8] }],
+    });
+    const first = await write({
+      family: "metagraph",
+      ...read(100),
+      range: whole,
+      subnets: [withMechanism([0, 65_535]), subnet(1, 1)],
+    });
+    // Two metagraph epoch rows and the mechanism's one.
+    assert.equal(first.written, 3);
+    // The same epoch again writes no epoch row; a changed value moves the
+    // current row.
+    const same = await write({
+      family: "metagraph",
+      ...read(150),
+      range: whole,
+      subnets: [withMechanism([65_535, 0]), subnet(1, 1)],
+    });
+    assert.equal(same.written, 0);
+    assert.deepEqual(
+      await sql(
+        "SELECT netuid, mechid, block_number::text AS b, epoch_block::text AS e, " +
+          "incentive, last_update::text[] AS last_update FROM mechanism_current",
+      ),
+      [
+        {
+          netuid: 12,
+          mechid: 1,
+          b: "150",
+          e: "9",
+          incentive: [65_535, 0],
+          last_update: ["7", "8"],
+        },
+      ],
+    );
+    assert.deepEqual(
+      await sql(
+        "SELECT mechid, block_number::text AS b, incentive FROM mechanism_epochs",
+      ),
+      [{ mechid: 1, b: "100", incentive: [0, 65_535] }],
+    );
+    // Mechanism 0 stays the subnet's own arrays.
+    assert.deepEqual(
+      await sql("SELECT incentive FROM metagraph_current WHERE netuid = 12"),
+      [{ incentive: [65_535, 65_534] }],
+    );
+    // A subnet whose mechanism count fell leaves the current table, and a
+    // subnet outside the chunk's range keeps its row.
+    await write({
+      family: "metagraph",
+      ...read(200),
+      range: { from: 12, to: 12 },
+      subnets: [subnet(12, 2)],
+    });
+    assert.deepEqual(await sql("SELECT netuid FROM mechanism_current"), []);
+    assert.deepEqual(
+      await sql("SELECT count(*)::integer AS n FROM mechanism_epochs"),
+      [{ n: 1 }],
+    );
+  });
+
+  test("a mechanism named twice, or past the runtime's 15, is refused", () => {
+    for (const mechanisms of [
+      [
+        { mechid: 1, incentive: [1], last_update: [1] },
+        { mechid: 1, incentive: [2], last_update: [2] },
+      ],
+      [{ mechid: 16, incentive: [1], last_update: [1] }],
+      [{ mechid: 0, incentive: [1], last_update: [1] }],
+    ])
+      assert.equal(
+        StateSyncSchema.safeParse({
+          family: "metagraph",
+          ...read(100),
+          range: whole,
+          subnets: [{ ...subnet(12, 1), mechanisms }],
+        }).success,
+        false,
+        JSON.stringify(mechanisms),
+      );
   });
 
   test("stake shares are ranges over a coldkey range, exact to the share", async () => {
