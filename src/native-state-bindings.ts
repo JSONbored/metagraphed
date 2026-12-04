@@ -255,7 +255,10 @@ export function createNativeStateBindings(
     SUBNET_ALPHA_ASSETS_STORE: economics.alphaAssets,
     RELATIONS_STORE: createPgRelationsStore(stateViews),
     ACCOUNT_IDENTITY_STATE_STORE: identityState,
-    SUBNET_LIMIT_ORDERS_STORE: createPgSubnetLimitOrdersStore(stateViews),
+    SUBNET_LIMIT_ORDERS_STORE: createPgSubnetLimitOrdersStore({
+      state,
+      views: stateViews,
+    }),
     EVM_ASSOCIATIONS_STORE: createPgEvmAssociationsStore(stateViews),
     TAO_USD_ORACLE_STORE: economics.oracle,
     NEURON_CAPTURE_STORE: capture,

@@ -16,6 +16,7 @@ import {
 import { selectedSubnetLimitOrdersStore } from "../src/subnet-limit-orders-store.ts";
 import {
   createPgSubnetLimitOrdersStore,
+  orderStatusKeySuffix,
   SUBNET_LIMIT_ORDER_EXECUTIONS_WINDOW,
   SUBNET_LIMIT_ORDERS_ROW_CAP,
 } from "../src/pg-subnet-limit-orders.ts";
@@ -262,56 +263,80 @@ describe("selectedSubnetLimitOrdersStore / loadSubnetLimitOrders", () => {
 describe("createPgSubnetLimitOrdersStore", () => {
   const OWNER = "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5";
   const OWNER_HEX = Buffer.from(decodeSs58(OWNER)!.publicKey).toString("hex");
-  function fixture() {
-    const calls: { sql: string; params?: unknown[] }[] = [];
-    const store = createPgSubnetLimitOrdersStore({
-      read: {
-        async query<T>(sql: string, params?: unknown[]) {
-          calls.push({ sql, params });
-          return [
-            {
-              order_id: ORDER_ID,
-              owner: OWNER_HEX,
-              kind: "LimitBuy",
-              amount: "65802619318",
-              status: "Cancelled",
-              captured_at: String(CAPTURED_MS),
-            },
-          ] as T[];
-        },
+  const OTHER_ID = `0x${"cd".repeat(32)}`;
+  type Call = { sql: string; params?: unknown[] };
+  const recorder = (calls: Call[], rows: () => unknown[]) => ({
+    read: {
+      async query<T>(sql: string, params?: unknown[]) {
+        calls.push({ sql, params });
+        return rows() as T[];
       },
+    },
+  });
+  function fixture(statusRows: unknown[] = []) {
+    const views: Call[] = [];
+    const state: Call[] = [];
+    const store = createPgSubnetLimitOrdersStore({
+      views: recorder(views, () => [
+        {
+          order_id: ORDER_ID,
+          owner: OWNER_HEX,
+          kind: "LimitBuy",
+          amount: "65802619318",
+          price: "109204029",
+          status: "Cancelled",
+          captured_at: String(CAPTURED_MS),
+        },
+        {
+          order_id: OTHER_ID,
+          owner: OWNER_HEX,
+          kind: "StopLoss",
+          amount: "5",
+          price: null,
+          status: null,
+          captured_at: String(CAPTURED_MS),
+        },
+      ]),
+      state: recorder(state, () => statusRows),
     });
-    return { calls, store };
+    return { views, state, store };
   }
 
   test("reads one subnet's executed orders newest-first, capped, the owner rendered", async () => {
-    const { calls, store } = fixture();
+    const { views, state, store } = fixture();
     assert.deepEqual(await store.rows(64), [
       {
         order_id: ORDER_ID,
         owner: OWNER,
         kind: "LimitBuy",
         amount: "65802619318",
-        // No event carries the limit price: never invented.
-        price: null,
+        price: "109204029",
+        // No Orders entry held: the cancellation the newest event states.
         status: "Cancelled",
         captured_at: String(CAPTURED_MS),
       },
+      {
+        order_id: OTHER_ID,
+        owner: OWNER,
+        kind: "StopLoss",
+        amount: "5",
+        price: null,
+        // Neither an entry nor an event says: never an invented open order.
+        status: null,
+        captured_at: String(CAPTURED_MS),
+      },
     ]);
-    assert.equal(calls.length, 1);
-    assert.match(calls[0]!.sql, /FROM relation_event_rows/);
-    assert.match(calls[0]!.sql, /method = 'OrderExecuted'/);
+    assert.equal(views.length, 1);
+    const sql = views[0]!.sql;
+    assert.match(sql, /FROM relation_event_rows/);
+    assert.match(sql, /method = 'OrderExecuted'/);
     assert.match(
-      calls[0]!.sql,
+      sql,
       /CASE WHEN n\.method = 'OrderCancelled' THEN 'Cancelled' END AS status/,
     );
-    assert.match(
-      calls[0]!.sql,
-      new RegExp(`LIMIT ${SUBNET_LIMIT_ORDERS_ROW_CAP}\\)`),
-    );
+    assert.match(sql, new RegExp(`LIMIT ${SUBNET_LIMIT_ORDERS_ROW_CAP}\\)`));
     // The executions are bounded before they are folded into orders: the
     // window is the first CTE's own LIMIT, ahead of the DISTINCT ON.
-    const sql = calls[0]!.sql;
     const window = sql.indexOf(
       `ORDER BY block_number DESC, event_index DESC LIMIT ${SUBNET_LIMIT_ORDER_EXECUTIONS_WINDOW}), executed AS (`,
     );
@@ -320,19 +345,75 @@ describe("createPgSubnetLimitOrdersStore", () => {
     assert.ok(
       SUBNET_LIMIT_ORDER_EXECUTIONS_WINDOW >= SUBNET_LIMIT_ORDERS_ROW_CAP,
     );
-    assert.match(calls[0]!.sql, /ORDER BY n\.block_number DESC, e\.item_hash$/);
-    assert.deepEqual(calls[0]!.params, ["finney", 64, "finney"]);
+    assert.match(sql, /ORDER BY n\.block_number DESC, e\.item_hash$/);
+    assert.deepEqual(views[0]!.params, ["finney", 64, "finney"]);
+    // The price is the execution's own order among its extrinsic's, and
+    // only one price: two that differ are no price.
+    assert.match(sql, /detail -> 'limit_order' AS candidates/);
+    assert.match(
+      sql,
+      /c ->> 'signer' = encode\(e\.account, 'hex'\) AND c ->> 'netuid' = e\.netuid::text /,
+    );
+    assert.match(sql, /c ->> 'order_type' = e\.order_type ->> 'name'/);
+    assert.match(
+      sql,
+      /CASE WHEN count\(DISTINCT c ->> 'limit_price'\) = 1 THEN min\(c ->> 'limit_price'\) END/,
+    );
+    // The statuses are one read of the page's Orders keys.
+    assert.equal(state.length, 1);
+    assert.match(state[0]!.sql, /FROM storage_entries /);
+    assert.match(
+      state[0]!.sql,
+      /pallet = 'LimitOrders' AND item = 'Orders' AND valid_to IS NULL/,
+    );
+    assert.deepEqual(state[0]!.params, [
+      JSON.stringify([ORDER_ID, OTHER_ID].map(orderStatusKeySuffix)),
+    ]);
+  });
+
+  test("the chain's Orders entry is the status, over an event's", async () => {
+    const { store } = fixture([
+      { key_suffix: orderStatusKeySuffix(ORDER_ID), status: "Fulfilled" },
+      { key_suffix: orderStatusKeySuffix(OTHER_ID), status: "PartiallyFilled" },
+    ]);
+    assert.deepEqual(
+      (await store.rows(64)).map((row) => [row.order_id, row.status]),
+      [
+        [ORDER_ID, "Fulfilled"],
+        [OTHER_ID, "PartiallyFilled"],
+      ],
+    );
+  });
+
+  test("an empty book reads no statuses", async () => {
+    const state: Call[] = [];
+    const store = createPgSubnetLimitOrdersStore({
+      views: recorder([], () => []),
+      state: recorder(state, () => []),
+    });
+    assert.deepEqual(await store.rows(64), []);
+    assert.equal(state.length, 0);
+  });
+
+  test("an order's Orders key is its Blake2_128Concat past the prefix", () => {
+    // An order executed on finney (block 9,642,979) and the key the chain
+    // holds its status (Fulfilled) under, past the 32-byte
+    // LimitOrders.Orders prefix, read back from the archive at spec 498.
+    const id =
+      "0x6c206f23351def83b17233cb46efc7ae0e71bb2f0b6a4bd15f3e06f6dca4cb5b";
+    assert.equal(
+      orderStatusKeySuffix(id),
+      "6ba165092caea398324be1fd7eeda231" + id.slice(2),
+    );
+    assert.equal(orderStatusKeySuffix("0x1234"), null);
+    assert.equal(orderStatusKeySuffix(id.toUpperCase()), null);
   });
 
   test("reads the derivation's stamp from the coverage, network-scoped", async () => {
-    const calls: { sql: string; params?: unknown[] }[] = [];
+    const calls: Call[] = [];
     const store = createPgSubnetLimitOrdersStore({
-      read: {
-        async query<T>(sql: string, params?: unknown[]) {
-          calls.push({ sql, params });
-          return [{ derived_at: String(CAPTURED_MS) }] as T[];
-        },
-      },
+      views: recorder(calls, () => [{ derived_at: String(CAPTURED_MS) }]),
+      state: recorder([], () => []),
     });
     assert.equal(await store.derivedAt?.(), String(CAPTURED_MS));
     assert.equal(calls.length, 1);
@@ -344,24 +425,21 @@ describe("createPgSubnetLimitOrdersStore", () => {
 
   test("a derivation not yet whole reads as no stamp", async () => {
     const store = createPgSubnetLimitOrdersStore({
-      read: {
-        async query<T>() {
-          return [] as T[];
-        },
-      },
+      views: recorder([], () => []),
+      state: recorder([], () => []),
     });
     assert.equal(await store.derivedAt?.(), null);
   });
 
   test("refuses an identity no subnet can have, before any query", async () => {
-    const { calls, store } = fixture();
+    const { views, state, store } = fixture();
     for (const netuid of [-1, 1.5, 65536, Number.NaN]) {
       await assert.rejects(
         store.rows(netuid),
         /Invalid native subnet limit orders identity/,
       );
     }
-    assert.equal(calls.length, 0);
+    assert.equal(views.length + state.length, 0);
   });
 });
 

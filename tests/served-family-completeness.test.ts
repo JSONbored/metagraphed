@@ -1088,6 +1088,18 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // 0099's plan and lock settings on the chain core's later fills and insert
   // triggers: no table, and no read of its own.
   "0112_chain_core_fill_settings.sql": { tables: [], anchors: [] },
+  // The orders a limit order event's extrinsic carried, kept in the event's
+  // detail by 0095's relation_row: no table, read for a subnet's order book's
+  // limit prices.
+  "0114_limit_order_detail.sql": {
+    tables: [],
+    anchors: [
+      {
+        file: "src/pg-subnet-limit-orders.ts",
+        symbol: "detail -> 'limit_order' AS candidates",
+      },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:
