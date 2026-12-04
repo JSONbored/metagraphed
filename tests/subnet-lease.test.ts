@@ -889,10 +889,13 @@ describe("GET /api/v1/subnets/{netuid}/lease via the Worker", () => {
   });
 
   test("accepts the maximum u16 netuid", async () => {
-    let rpcStorageKey: string | undefined;
+    // The lease read also fetches the chain-wide NextSubnetLeaseId, whose key
+    // carries no netuid, so the netuid-keyed read is found among them rather
+    // than assumed to be the last.
+    const rpcStorageKeys: string[] = [];
     await withFetchStub(
       async (_url, init) => {
-        rpcStorageKey = JSON.parse(init.body).params[0];
+        rpcStorageKeys.push(String(JSON.parse(init.body).params[0]));
         return { ok: true, json: async () => ({ result: null }) };
       },
       async () => {
@@ -907,7 +910,7 @@ describe("GET /api/v1/subnets/{netuid}/lease via the Worker", () => {
           successEnvelopeSchema(SubnetLeaseArtifactSchema),
         );
         assert.equal(body.data.netuid, 65535);
-        assert.ok(rpcStorageKey!.endsWith("ffff"));
+        assert.ok(rpcStorageKeys.some((key) => key.endsWith("ffff")));
       },
     );
   });

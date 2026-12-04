@@ -14,12 +14,11 @@
 // So one account reads both ways: the destinations it set as a coldkey, and
 // the coldkeys that autostake into it as a hotkey.
 
-/** One subnet's autostake destination for the account as a coldkey. */
-export interface AutostakeDestinationRow {
-  netuid: number;
-  /** The destination hotkey, SS58. */
-  hotkey: string;
-}
+import type { AutostakeDestination } from "../generated/graphql/types.ts";
+
+/** One subnet's autostake destination for the account as a coldkey: the
+ * published `AutostakeDestination`, so the row cannot drift from the schema. */
+export type AutostakeDestinationRow = AutostakeDestination;
 
 /** The coldkeys autostaking to the account, as a hotkey, on one subnet. */
 export interface AutostakeIncomingRow {

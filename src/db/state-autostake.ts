@@ -49,7 +49,7 @@ const READ_SQL =
   `WHERE i.pallet = 'SubtensorModule' AND i.item IN ('${DESTINATION}', '${COLDKEYS}') ` +
   `ORDER BY i.item, v.netuid LIMIT ${ROW_CAP}`;
 
-type Row = {
+type AutostakeStorageRow = {
   item: string;
   block: string;
   netuid: number | null;
@@ -74,7 +74,7 @@ export function createStateAutostakeStore(state: Query): AutostakeStore {
   return Object.freeze({
     async read(target: string) {
       const hex = accountHex(target);
-      const rows = await state.query<Row>(READ_SQL, [hex]);
+      const rows = await state.query<AutostakeStorageRow>(READ_SQL, [hex]);
       const blocks = new Map<string, number>();
       for (const row of rows) blocks.set(row.item, Number(row.block));
       if (!blocks.has(DESTINATION) || !blocks.has(COLDKEYS)) return null;
