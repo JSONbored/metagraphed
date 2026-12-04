@@ -348,6 +348,10 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_subnet_insider_score: {
     operation: "subnet-insider-score",
   },
+  get_subnet_insider_score_history: {
+    operation: "subnet-insider-score-history",
+  },
+  get_chain_insider_scores: { operation: "chain-insider-scores" },
   get_subnet_insider_signals: {
     operation: "subnet-insider-signals",
   },

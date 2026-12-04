@@ -244,6 +244,10 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   /^subnets\/(?:\d+|\{netuid\})\/owner-links\.json$/,
   // A subnet's insider score, computed live from the insider signals.
   /^subnets\/(?:\d+|\{netuid\})\/insider-score\.json$/,
+  // A subnet's insider score by day and every subnet's newest, replayed from
+  // the insider daily lane's rows.
+  /^subnets\/(?:\d+|\{netuid\})\/insider-score\/history\.json$/,
+  /^chain\/insider-scores\.json$/,
   // A subnet's insider signals, computed live from the state schema and the
   // chain core.
   /^subnets\/(?:\d+|\{netuid\})\/insider-signals\.json$/,

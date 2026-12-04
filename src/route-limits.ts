@@ -345,6 +345,23 @@ export const DEREGISTRATION_HISTORY_WINDOWS = Object.keys(
 export const DEFAULT_DEREGISTRATION_HISTORY_WINDOW = "30d";
 
 /**
+ * `/api/v1/subnets/{netuid}/insider-score/history` -- one subnet's insider
+ * score by day. The source is a daily lane, so the windows are whole days
+ * rather than a free count; each day is one row for the subject subnet, so
+ * a year is 365 rows on the `(netuid, snapshot_date)` key.
+ */
+export const INSIDER_SCORE_HISTORY_WINDOW_DAYS: Record<string, number> = {
+  "30d": 30,
+  "90d": 90,
+  "180d": 180,
+  "365d": 365,
+};
+export const INSIDER_SCORE_HISTORY_WINDOWS = Object.keys(
+  INSIDER_SCORE_HISTORY_WINDOW_DAYS,
+);
+export const DEFAULT_INSIDER_SCORE_HISTORY_WINDOW = "90d";
+
+/**
  * `list_candidates` (MCP) -- the network-wide candidate-surface catalog.
  *
  * The DEFAULT that used to live here is MCP_LIST_LIMIT_DEFAULT below now: the

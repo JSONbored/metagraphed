@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { SectionHead } from "@jsonbored/ui-kit";
 import {
+  insiderScoreStandingQuery,
+  subnetInsiderScoreHistoryQuery,
   subnetInsiderScoreQuery,
   subnetInsiderSignalsQuery,
   subnetOwnerLinksQuery,
@@ -61,6 +63,56 @@ function InsiderScoreLine({ netuid, enabled }: { netuid: number; enabled: boolea
             score.young ? " · control weighs half on a young subnet" : ""
           }`}
     </p>
+  );
+}
+
+/**
+ * The score's trend and standing from the daily lane: the first and newest
+ * scored day in the last 90 days, how many distinct readings lie between
+ * them, and this subnet's rank among every scored subnet on the newest day.
+ * Each day is replayed under the current method, so the trend follows the
+ * published weights.
+ */
+function InsiderScoreTrend({ netuid, enabled }: { netuid: number; enabled: boolean }) {
+  useRegisterApiSource(
+    enabled
+      ? [`/api/v1/subnets/${netuid}/insider-score/history`, "/api/v1/chain/insider-scores"]
+      : [],
+  );
+  const history = useQuery({
+    ...subnetInsiderScoreHistoryQuery(netuid),
+    enabled,
+    retry: 0,
+  });
+  const standing = useQuery({
+    ...insiderScoreStandingQuery(netuid),
+    enabled,
+    retry: 0,
+  });
+  const scored = (history.data?.data.points ?? []).filter((point) => point.score !== null);
+  const first = scored[0];
+  const last = scored.at(-1);
+  const rank = standing.data?.data;
+  return (
+    <>
+      {first && last && first.day !== last.day ? (
+        <p>
+          {`Score ${formatDecimal(first.score, 1)} on ${first.day} → ${formatDecimal(
+            last.score,
+            1,
+          )} on ${last.day} · ${formatNumber(
+            history.data?.data.distinct_observations ?? scored.length,
+          )} distinct readings`}
+        </p>
+      ) : null}
+      {rank && rank.rank !== null && rank.scored_count !== null ? (
+        <p>
+          {`Ranked ${formatNumber(rank.rank)} of ${formatNumber(
+            rank.scored_count,
+          )} scored subnets on ${rank.day ?? "the newest day"}, highest first`}
+        </p>
+      ) : null}
+    </>
   );
 }
 
@@ -183,6 +235,7 @@ export function OwnerInsidersEvidence({ netuid }: { netuid: number }) {
               <p className="mg-section-empty">No account is linked to the owner on chain.</p>
             )}
             <InsiderScoreLine netuid={netuid} enabled={nearViewport} />
+            <InsiderScoreTrend netuid={netuid} enabled={nearViewport} />
             <InsiderSignalsList netuid={netuid} enabled={nearViewport} />
           </div>
         ) : (

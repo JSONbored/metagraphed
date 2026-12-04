@@ -463,6 +463,8 @@ import {
   handleAlphaPoolHistory,
   handleSubnetOwnerLinks,
   handleSubnetInsiderScore,
+  handleSubnetInsiderScoreHistory,
+  handleChainInsiderScores,
   handleSubnetInsiderSignals,
   handleSubnetSwap,
   handleSubnetAlphaAssets,
@@ -729,6 +731,7 @@ import { runAxonAnnouncementWatchdog } from "../src/axon-announcement-watchdog.t
 import { runDegenerateOutputWatchdog } from "../src/degenerate-output-watchdog.ts";
 import { runSubnetLifecycleLane } from "../src/subnet-lifecycle.ts";
 import { runSubnetDeregistrationDailyLane } from "../src/subnet-deregistration-daily.ts";
+import { runSubnetInsiderDailyLane } from "../src/insider-daily.ts";
 import { resolveEmissionPipelineEconomics } from "../src/emission-pipeline-surface.ts";
 import { runTopHoldersStalenessWatchdog } from "../src/top-holders-staleness-watchdog.ts";
 import {
@@ -947,6 +950,7 @@ import {
   ALPHA_POOL_HISTORY_PATH_PATTERN,
   SUBNET_OWNER_LINKS_PATH_PATTERN,
   SUBNET_INSIDER_SCORE_PATH_PATTERN,
+  SUBNET_INSIDER_SCORE_HISTORY_PATH_PATTERN,
   SUBNET_INSIDER_SIGNALS_PATH_PATTERN,
   SUBNET_SWAP_PATH_PATTERN,
   SUBNET_ALPHA_ASSETS_PATH_PATTERN,
@@ -3765,33 +3769,42 @@ async function dispatchScheduled(
     // Reads the same economics blob the live route does, so there is no
     // producer change and no new chain read. Never throws: a capture lane that
     // could take down the cron it shares would be worse than a gap.
-    return runSubnetDeregistrationDailyLane(env, {
-      readEconomics: () =>
-        resolveEmissionPipelineEconomics({
-          env,
-          // Wrapped rather than passed by reference: readEconomicsCurrentKv's
-          // second parameter is `now`, not the `key` this seam declares, and
-          // handing it over directly would bind a cache key into a clock.
-          readHealthKv: (e: Env) => readEconomicsCurrentKv(e),
-          contractVersion: contractVersion(env),
-          // NO ARTIFACT FALLBACK, deliberately. The published
-          // /metagraph/economics.json cannot produce a ranking -- measured
-          // 2026-08-10, it carries `moving_price_pinned` and NOTHING ELSE
-          // this needs:
-          //
-          //   chain_state.network_immunity_period   absent
-          //   subnets[].registered_at_block         null
-          //   subnets[].subnet_mechanism            null
-          //
-          // Only the live KV blob (meta.source: live-cron-prober) has them,
-          // which is why /api/v1/chain/deregistration-ranking answers from
-          // it. Passing a fallback that provably cannot succeed would mean an
-          // `economics_unavailable` verdict has two possible causes and the
-          // operator has to rule one out; with KV as the only source it has
-          // exactly one.
-          readArtifact: async () => null,
-        }),
-    });
+    //
+    // The insider signals' daily row rides the same tick (src/insider-daily.ts):
+    // each subnet's signal values, read as the live route reads them, from
+    // which the score is replayed. It records its own lane verdict and never
+    // throws either, so sharing the minute merges neither lane's reporting.
+    const [deregistration] = await Promise.all([
+      runSubnetDeregistrationDailyLane(env, {
+        readEconomics: () =>
+          resolveEmissionPipelineEconomics({
+            env,
+            // Wrapped rather than passed by reference: readEconomicsCurrentKv's
+            // second parameter is `now`, not the `key` this seam declares, and
+            // handing it over directly would bind a cache key into a clock.
+            readHealthKv: (e: Env) => readEconomicsCurrentKv(e),
+            contractVersion: contractVersion(env),
+            // NO ARTIFACT FALLBACK, deliberately. The published
+            // /metagraph/economics.json cannot produce a ranking -- measured
+            // 2026-08-10, it carries `moving_price_pinned` and NOTHING ELSE
+            // this needs:
+            //
+            //   chain_state.network_immunity_period   absent
+            //   subnets[].registered_at_block         null
+            //   subnets[].subnet_mechanism            null
+            //
+            // Only the live KV blob (meta.source: live-cron-prober) has them,
+            // which is why /api/v1/chain/deregistration-ranking answers from
+            // it. Passing a fallback that provably cannot succeed would mean an
+            // `economics_unavailable` verdict has two possible causes and the
+            // operator has to rule one out; with KV as the only source it has
+            // exactly one.
+            readArtifact: async () => null,
+          }),
+      }),
+      runSubnetInsiderDailyLane(env),
+    ]);
+    return deregistration;
   }
   if (cron === TOP_HOLDERS_FLOW_CRON) {
     // #9469: recompute the top-holders net_flow_7d/30d/90d ranking from
@@ -7793,6 +7806,17 @@ async function dispatchRequest(
         Number(insiderScoreMatch[1]),
       );
     }
+    const insiderScoreHistoryMatch =
+      SUBNET_INSIDER_SCORE_HISTORY_PATH_PATTERN.exec(resolved.url.pathname);
+    if (insiderScoreHistoryMatch) {
+      // A subnet's insider score by day: the daily lane's rows, replayed.
+      return handleSubnetInsiderScoreHistory(
+        request,
+        env,
+        Number(insiderScoreHistoryMatch[1]),
+        resolved.url,
+      );
+    }
     const insiderSignalsMatch = SUBNET_INSIDER_SIGNALS_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
@@ -8949,6 +8973,10 @@ export function isMainnetOnlyApiPath(pathname: string) {
     SUBNET_OWNER_LINKS_PATH_PATTERN.test(pathname) ||
     // The insider score rests on the insider signals, mainnet only.
     SUBNET_INSIDER_SCORE_PATH_PATTERN.test(pathname) ||
+    // The insider daily lane reads mainnet's signals, and its table carries
+    // no network dimension.
+    SUBNET_INSIDER_SCORE_HISTORY_PATH_PATTERN.test(pathname) ||
+    pathname === "/api/v1/chain/insider-scores" ||
     // state.metagraph_epochs and state.weights carry no network dimension,
     // and the funder read is finney's.
     SUBNET_INSIDER_SIGNALS_PATH_PATTERN.test(pathname) ||
@@ -9230,6 +9258,10 @@ async function dispatchLiveChainRoute(
   // hot tier. Exact-path match for the same reason as the line above.
   if (pathname === "/api/v1/chain/indexer-lag") {
     return handleIndexerLag(request, env, new URL(request.url));
+  }
+  // Every subnet's insider score on the newest day the daily lane wrote.
+  if (pathname === "/api/v1/chain/insider-scores") {
+    return handleChainInsiderScores(request, env, new URL(request.url));
   }
   // #11550: bounded observed price shares, using the existing short cache.
   if (pathname === "/api/v1/chain/subnet-price-share-composition") {

@@ -8,6 +8,12 @@
 // less than 70% of the method's weight is measured.
 import { z } from "zod";
 
+/** The score's band, shared with the history and the chain ranking. */
+export const InsiderScoreBandSchema = z
+  .enum(["low", "moderate", "elevated", "high"])
+  .nullable()
+  .describe("Under 25, 25 to 50, 50 to 75, 75 and over.");
+
 export const InsiderScoreFactorSchema = z
   .object({
     id: z.string().regex(/^[A-Z][0-9]$/),
@@ -66,10 +72,7 @@ export const SubnetInsiderScoreArtifactSchema = z
       .describe(
         "The weight-averaged points of the measured factors times 100; null when withheld.",
       ),
-    band: z
-      .enum(["low", "moderate", "elevated", "high"])
-      .nullable()
-      .describe("Under 25, 25 to 50, 50 to 75, 75 and over."),
+    band: InsiderScoreBandSchema,
     coverage: z
       .number()
       .min(0)

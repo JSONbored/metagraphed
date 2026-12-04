@@ -1186,6 +1186,22 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // The insider signals' daily row: written by the lane on the deregistration
+  // lane's cron, read back by the score history and the chain ranking.
+  "0121_subnet_insider_daily.sql": {
+    tables: ["app.subnet_insider_daily"],
+    anchors: [
+      { file: "workers/api.ts", symbol: "runSubnetInsiderDailyLane(env)" },
+      {
+        file: "src/insider-daily.ts",
+        symbol: "ON CONFLICT (netuid, snapshot_date) DO UPDATE SET",
+      },
+      {
+        file: "src/insider-daily.ts",
+        symbol: " WHERE netuid = ? AND snapshot_date >= ?",
+      },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

@@ -78,9 +78,12 @@ export function insiderFactorPoints(value: number, factor: Factor): number {
   );
 }
 
-/** The score over a set of signals, or a withheld one with its reason. */
+/** The score over a set of signals, or a withheld one with its reason. A
+ * stored day's signals carry no label, and its factors fall back to the id. */
 export function scoreInsiderSignals(
-  signals: InsiderSignal[],
+  signals: readonly (Pick<InsiderSignal, "id" | "group" | "value"> & {
+    label?: string;
+  })[],
   ageDays: number | null,
 ) {
   const young = ageDays !== null && ageDays < INSIDER_YOUNG_DAYS;
