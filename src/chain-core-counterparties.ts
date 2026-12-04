@@ -38,10 +38,16 @@
 // and the spans cannot say how much of it is which.
 //
 // The spans answer only what the rows' read would answer from the core alone:
-// the cap reached inside the window, or a window that starts at genesis.
-// Otherwise -- an account whose transfers below the floor are the archive's,
-// or a fill that has not folded the blocks read -- this declines (undefined)
-// and the caller reads as before. A failed read is logged and declines too.
+// the cap reached inside the window, a window that starts at genesis, or a
+// window short of the cap with nothing below its floor in any other store.
+// That last one is the rows' own answer there (the feed's window answer,
+// labelled degraded through src/chain-core-window.ts as the feed labels it),
+// read without the feed's walk of every span the account has, which took 37 s
+// for an account of 39 transfers while the backfill was lowering the floor
+// (2026-12-04). Otherwise -- an account whose transfers below the floor are
+// the archive's selection's, or a fill that has not folded the blocks read --
+// this declines (undefined) and the caller reads as before. A failed read is
+// logged and declines too.
 import { chainCoreNetwork, chainViewsStore } from "./chain-core-read.ts";
 import type { ChainViewsStore } from "./chain-core-read.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
@@ -55,6 +61,9 @@ import {
   summarizeCounterparties,
 } from "./counterparties.ts";
 import { taoCellOrNull, toRaoBig } from "./lib/rao.ts";
+import { recordChainCoreWindowAnswer } from "./chain-core-window.ts";
+import { readSelectedHistorySegments } from "./indexed-history-store.ts";
+import { archiveAccountIndexLowest } from "./archive-account-feeds.ts";
 
 /** Blocks per row of chain.transfer_pair_spans (migration 0105). */
 const SPAN = 1000;
@@ -225,6 +234,7 @@ export async function readAccountCounterpartiesKeyed(
       chainCoreNetwork(network),
       ss58,
       limit,
+      () => heldBelow(env, network),
     );
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
@@ -239,12 +249,47 @@ export async function readAccountCounterpartiesKeyed(
   }
 }
 
+/** The lowest block another store holds account events from: the archive's
+ * selected segments (lowest first) and its account index's partitions, the
+ * two the rows' read opens below the core's floor. Null when neither holds
+ * any, which is nothing below any floor. One that cannot be read throws, and
+ * the read declines. */
+async function heldBelow(
+  env: unknown,
+  network: ChainNetworkId,
+): Promise<number | null> {
+  const [segments, indexed] = await Promise.all([
+    readSelectedHistorySegments(env, "account_events", network),
+    archiveAccountIndexLowest(env, network),
+  ]);
+  const lowest = [segments?.[0]?.firstBlock, indexed].filter(
+    (block): block is number => typeof block === "number",
+  );
+  return lowest.length ? Math.min(...lowest) : null;
+}
+
+/** The window's own answer: nothing below its floor is the card's, so it is
+ * labelled as the feed labels its window answer. */
+function windowAnswer(
+  answer: ChainCoreCounterparties,
+): ChainCoreCounterparties {
+  recordChainCoreWindowAnswer();
+  return answer;
+}
+
 async function readCounterparties(
   store: ChainViewsStore,
   core: string,
   ss58: string,
   limit: number | undefined,
+  lowestHeld: () => Promise<number | null>,
 ): Promise<ChainCoreCounterparties | undefined> {
+  // Whether rows below the floor are another store's: then only the rows'
+  // read can give the card short of the cap.
+  const below = async (floor: number) => {
+    const lowest = await lowestHeld();
+    return lowest !== null && lowest < floor;
+  };
   const cap = COUNTERPARTIES_SCAN_CAP;
   const spans = await store.query<SpanRow>(SPANS_SQL, [
     core,
@@ -264,12 +309,16 @@ async function readCounterparties(
   const pending = whole(window.pending);
   const firstWhole = Math.ceil(floor / SPAN) * SPAN;
   // An address the core has never seen, or a core that has never seen a
-  // transfer: no rows in the window, which is the whole answer only from
-  // genesis.
-  if (window.account == null || !window.kinds)
-    return floor === 0
-      ? { data: card([], new Fold(""), ss58, limit), generatedAt: null }
-      : undefined;
+  // transfer: no rows in the window, which is the whole answer from genesis,
+  // and the window's answer where nothing below the floor is held.
+  if (window.account == null || !window.kinds) {
+    const empty = {
+      data: card([], new Fold(""), ss58, limit),
+      generatedAt: null,
+    };
+    if (floor === 0) return empty;
+    return (await below(floor)) ? undefined : windowAnswer(empty);
+  }
   const account = window.account;
   const fold = new Fold(account);
 
@@ -347,11 +396,16 @@ async function readCounterparties(
       );
     }
   }
-  // Short of the cap with history below the floor: the archive's to read.
-  if (fold.scanned < cap && floor > 0) return undefined;
+  // Short of the cap above a floor: the archive's to read where it holds
+  // rows below the floor, and otherwise the window's answer.
+  const windowed = fold.scanned < cap && floor > 0;
+  if (windowed && (await below(floor))) return undefined;
+  const answer = windowed
+    ? windowAnswer
+    : (read: ChainCoreCounterparties) => read;
   // No transfer scanned: no counterparty, and no time to stamp.
   if (fold.newestBlock === null)
-    return { data: card([], fold, ss58, limit), generatedAt: null };
+    return answer({ data: card([], fold, ss58, limit), generatedAt: null });
 
   // Rank by the card's keys before its addresses: the counterparties down to
   // the last one the card shows, with every tie there, are all it can show.
@@ -388,7 +442,7 @@ async function readCounterparties(
       .map((row) => [String(row.account), String(row.ss58)]),
   );
   if (shown.some((flow) => !addresses.has(flow.address))) return undefined;
-  return {
+  return answer({
     data: card(
       shown.map((flow) => ({ ...flow, address: addresses.get(flow.address)! })),
       fold,
@@ -396,7 +450,7 @@ async function readCounterparties(
       limit,
     ),
     generatedAt: iso(named.find((row) => row.account == null)?.newest_ms),
-  };
+  });
 }
 
 /** The card of `fold`, naming `flows` (every counterparty it can show). */

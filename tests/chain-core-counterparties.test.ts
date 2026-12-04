@@ -25,6 +25,8 @@ import {
   COUNTERPARTIES_SCAN_CAP,
 } from "../src/counterparties.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
+import { currentChainCoreWindowAnswerGeneration } from "../src/chain-core-window.ts";
+import { accountIndexKey } from "../src/archive-account-index.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import { migrationBatches } from "./helpers/migration-sql.ts";
@@ -187,6 +189,63 @@ const env = {
   NATIVE_CHAIN_READ_STORE: { store },
 };
 
+/** An archive object holding `value`, as the bucket's get gives one. */
+const stored = (value: unknown) => {
+  const body = JSON.stringify(value);
+  return { size: body.length, etag: "e", json: async () => JSON.parse(body) };
+};
+
+/** The deployment with an archive whose account_events selection holds
+ * blocks `first` to `first + 99`, and nothing else. */
+function archived(first: number) {
+  const generation = "a".repeat(64);
+  const root = `metagraph/indexed-history/v1/mainnet/account_events/generations/${generation}`;
+  const selection = stored({
+    version: 1,
+    network: "mainnet",
+    table: "account_events",
+    generation,
+    firstBlock: first,
+    lastBlock: first + 99,
+    blockManifest: { key: `${root}/block-manifest.json`, etag: "e", bytes: 1 },
+  });
+  return {
+    ...env,
+    METAGRAPH_ARCHIVE: {
+      get: async (key: string) =>
+        key ===
+        "metagraph/indexed-history/v1/mainnet/account_events/current.json"
+          ? selection
+          : null,
+    },
+  };
+}
+
+/** The deployment with an archive whose account index holds one partition,
+ * blocks `first` to `first + 99`, and nothing else. */
+function indexed(first: number) {
+  const index = stored({
+    version: 1,
+    network: "mainnet",
+    partitions: [
+      {
+        partition: 0,
+        firstBlock: first,
+        lastBlock: first + 99,
+        manifest: { key: "m", etag: "e", bytes: 1 },
+      },
+    ],
+    groups: [],
+  });
+  return {
+    ...env,
+    METAGRAPH_ARCHIVE: {
+      get: async (key: string) =>
+        key === accountIndexKey("mainnet") ? index : null,
+    },
+  };
+}
+
 /** The card the account feed's rows give: what the route answered before. */
 async function fromRows(ss58: string, limit?: number) {
   const rows = await loadIndexedAccountFeedPage(
@@ -285,22 +344,89 @@ describe("an account's counterparties from its transfer spans", () => {
     assert.equal(rows?.at(-1)?.block_number, BASE + BLOCKS - 1667);
   });
 
-  test("short of the cap above a floor, the spans decline and the rows answer", async () => {
+  test("short of the cap above a floor nothing else holds below, the spans answer the rows' window", async () => {
     const peer = PEERS[3]!;
-    assert.equal(
-      await loadAccountCounterpartiesKeyed(env, peer, 20),
-      undefined,
-    );
+    // No archive, and an archive whose rows are all above the floor.
+    for (const bound of [env, archived(BASE + 100), indexed(BASE + 100)]) {
+      sent.length = 0;
+      const before = currentChainCoreWindowAnswerGeneration();
+      const keyed = await loadAccountCounterpartiesKeyed(bound, peer, 20);
+      assert.ok(keyed, "the window answers");
+      assert.ok(
+        currentChainCoreWindowAnswerGeneration() > before,
+        "labelled as the feed labels its window answer",
+      );
+      assert.ok(
+        sent.every((text) => !text.includes("account_event_rows")),
+        "the feed's view was read",
+      );
+      assert.ok(sent.length <= 3, `${sent.length} statements`);
+      assert.ok(
+        keyed.transfers_scanned > 0 &&
+          keyed.transfers_scanned < COUNTERPARTIES_SCAN_CAP,
+      );
+      assert.equal(keyed.scan_capped, false);
+      assert.deepEqual(keyed, await fromRows(peer, 20));
+      assert.deepEqual(
+        await loadAccountCounterpartiesColdTier(bound as never, peer, {
+          limit: 20,
+        }),
+        keyed,
+      );
+    }
+    // An account the core has never seen: the window holds none of its rows.
+    const unknown = await loadAccountCounterpartiesKeyed(env, UNKNOWN, 20);
+    assert.equal(unknown?.counterparty_count, 0);
+    assert.deepEqual(unknown, await fromRows(UNKNOWN, 20));
+  });
+
+  test("short of the cap with the archive holding rows below the floor, the spans decline and the rows answer", async () => {
+    const peer = PEERS[3]!;
+    for (const bound of [archived(100), indexed(100)]) {
+      const before = currentChainCoreWindowAnswerGeneration();
+      assert.equal(
+        await loadAccountCounterpartiesKeyed(bound, peer, 20),
+        undefined,
+      );
+      assert.equal(
+        await loadAccountCounterpartiesKeyed(bound, UNKNOWN, 20),
+        undefined,
+      );
+      assert.equal(currentChainCoreWindowAnswerGeneration(), before);
+      assert.deepEqual(
+        await loadAccountCounterpartiesColdTier(bound as never, peer, {
+          limit: 20,
+        }),
+        await fromRows(peer, 20),
+      );
+    }
+    // A capped card never asks: the archive's rows are below the cap.
     assert.deepEqual(
-      await loadAccountCounterpartiesColdTier(env as never, peer, {
-        limit: 20,
-      }),
-      await fromRows(peer, 20),
+      await loadAccountCounterpartiesKeyed(archived(100), A, 20),
+      await fromRows(A, 20),
     );
-    assert.equal(
-      await loadAccountCounterpartiesKeyed(env, UNKNOWN, 20),
-      undefined,
-    );
+    // An archive that cannot say what it holds declines, and says why.
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const broken = {
+        ...env,
+        METAGRAPH_ARCHIVE: {
+          get: async () => {
+            throw new Error("archive unreachable");
+          },
+        },
+      };
+      assert.equal(
+        await loadAccountCounterpartiesKeyed(broken, peer, 20),
+        undefined,
+      );
+      assert.equal(
+        JSON.parse(String(error.mock.calls[0]![0])).reason,
+        "archive unreachable",
+      );
+    } finally {
+      error.mockRestore();
+    }
   });
 
   test("from genesis, any account's card: ties at the edge, self-transfers only, never seen", async () => {
@@ -505,11 +631,12 @@ describe("the card's freshness", () => {
 
   test("where the spans decline, the rows stamp their newest row's time", async () => {
     const peer = PEERS[3]!;
+    const bound = archived(100);
     assert.equal(
-      await readAccountCounterpartiesKeyed(env, peer, 20),
+      await readAccountCounterpartiesKeyed(bound, peer, 20),
       undefined,
     );
-    const read = await loadAccountCounterpartiesRead(env as never, peer, {
+    const read = await loadAccountCounterpartiesRead(bound as never, peer, {
       limit: 20,
     });
     assert.ok(read?.generatedAt, "the rows' card is stamped");
