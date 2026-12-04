@@ -13,6 +13,7 @@ import type { createNativeChainFirehose } from "./native-chain-firehose.ts";
 import type { createPgRpcUsageStore } from "./pg-rpc-usage.ts";
 import { RPC_USAGE_WATCHDOG_INTERVAL_MS } from "./rpc-usage-store.ts";
 import type { createNativeAuthControls } from "./native-auth-controls.ts";
+import { runAsPgBackground } from "./pg-caller.ts";
 
 export interface NativeBackgroundCadence {
   cronPlan: number;
@@ -194,7 +195,11 @@ export function createNativeBackgroundLoops(options: NativeBackgroundOptions) {
     failed = 0;
   const active = new Set<Promise<unknown>>();
   const track = (name: string, run: () => Promise<unknown>) => {
-    const task = Promise.resolve().then(run);
+    // Each turn is background work named by its loop, so the pool keeps it
+    // to the background budget and a refusal names the loop that held it.
+    const task = Promise.resolve().then(() =>
+      runAsPgBackground(`loop ${name}`, run),
+    );
     active.add(task);
     void task
       .then(
