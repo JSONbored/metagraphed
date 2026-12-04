@@ -62,7 +62,7 @@ export const ColdkeySwapAnnouncementSchema = z
       .string()
       .nullable()
       .describe(
-        "The lifecycle state as the engine spells it -- text, not pinned to an enum the runtime still extends. Null when not carried.",
+        "The announcement's state at the block the swaps were read at: `disputed` while SubtensorModule.ColdkeySwapDisputes records a dispute, `executable` once that block reaches execute_at, `pending` before. Derived from those fields, since the chain stores no status. Text, not pinned to an enum the runtime may extend. Null when neither execute_at nor a dispute is carried.",
       ),
     captured_at: z.string().nullable(),
   })

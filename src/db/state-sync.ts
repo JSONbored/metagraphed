@@ -67,6 +67,7 @@ import {
 import {
   finishStorageValues,
   writeAccountInfo,
+  writeGammaDepositSeed,
   writeStorageValues,
 } from "./state-sync-storage.ts";
 import {
@@ -107,6 +108,7 @@ const FAMILIES: Readonly<
   "hotkey-owners": { name: "hotkey_owners", lock: 74_660_711 },
   "storage-values": { name: "storage_values", lock: 74_660_712 },
   "account-info": { name: "account_info", lock: 74_660_713 },
+  "gamma-deposit-seed": { name: "gamma_deposit_seed", lock: 74_660_714 },
 });
 
 async function writeSubnets(
@@ -419,7 +421,71 @@ async function writeMetagraph(
       "SELECT 1 FROM jsonb_array_elements(?::jsonb) AS e(v) WHERE (e.v->>'netuid')::integer = t.netuid)",
     [...scope.scopeValues, json],
   );
-  return add(applied, { written: countOf(epochs) });
+  const mechanisms = await writeMechanisms(tx, body, scope);
+  return add(applied, { written: countOf(epochs) + mechanisms });
+}
+
+const MECHANISM_ARRAYS = [
+  ["incentive", "integer"],
+  ["last_update", "bigint"],
+] as const;
+
+/** Each mechanism above 0's Incentive and LastUpdate (migration 0117), in
+ * the metagraph's own two shapes: one row per mechanism and epoch, and the
+ * current row, which moves with every pass that changed a value. A mechanism
+ * the range held and the chunk lacks has stopped running. Returns the epoch
+ * rows written. */
+async function writeMechanisms(
+  tx: StateSyncQuery,
+  body: z.infer<typeof MetagraphSyncSchema>,
+  scope: ReturnType<typeof netuidScope>,
+): Promise<number> {
+  const json = JSON.stringify(
+    body.subnets.flatMap((subnet) =>
+      (subnet.mechanisms ?? []).map((mechanism) => ({
+        netuid: subnet.netuid,
+        mechid: mechanism.mechid,
+        epoch_block: subnet.epoch_block,
+        incentive: mechanism.incentive,
+        last_update: mechanism.last_update,
+      })),
+    ),
+  );
+  const columns = `netuid, mechid, block_number, block_time, epoch_block, ${MECHANISM_ARRAYS.map(([column]) => column).join(", ")}`;
+  const select =
+    "SELECT r.netuid, r.mechid, ?, to_timestamp(?::double precision / 1000), r.epoch_block, " +
+    `${MECHANISM_ARRAYS.map(([column, type]) => typedArray(column, type)).join(", ")} ` +
+    "FROM jsonb_to_recordset(?::jsonb) AS r(netuid integer, mechid smallint, epoch_block bigint, " +
+    `${MECHANISM_ARRAYS.map(([column]) => `${column} jsonb`).join(", ")})`;
+  const epochs = await tx.query<Counted>(
+    `WITH written AS (INSERT INTO mechanism_epochs (${columns}) ${select} ` +
+      "ON CONFLICT DO NOTHING RETURNING 1) SELECT count(*)::integer AS n FROM written",
+    [body.block_number, body.block_time, json],
+  );
+  const changed = ["epoch_block"]
+    .concat(MECHANISM_ARRAYS.map(([column]) => column))
+    .map(
+      (column) =>
+        `mechanism_current.${column} IS DISTINCT FROM EXCLUDED.${column}`,
+    )
+    .join(" OR ");
+  await tx.query(
+    `INSERT INTO mechanism_current (${columns}) ${select} ON CONFLICT (netuid, mechid) DO UPDATE SET ` +
+      columns
+        .split(", ")
+        .filter((column) => column !== "netuid" && column !== "mechid")
+        .map((column) => `${column} = EXCLUDED.${column}`)
+        .join(", ") +
+      ` WHERE mechanism_current.block_number < EXCLUDED.block_number AND (${changed})`,
+    [body.block_number, body.block_time, json],
+  );
+  await tx.query(
+    `DELETE FROM mechanism_current t WHERE ${scope.scope} AND NOT EXISTS (` +
+      "SELECT 1 FROM jsonb_array_elements(?::jsonb) AS e(v) " +
+      "WHERE (e.v->>'netuid')::integer = t.netuid AND (e.v->>'mechid')::integer = t.mechid)",
+    [...scope.scopeValues, json],
+  );
+  return countOf(epochs);
 }
 
 async function writeStakeShares(
@@ -703,6 +769,8 @@ function apply(
       return writeStorageValues(tx, body);
     case "account-info":
       return writeAccountInfo(tx, body);
+    case "gamma-deposit-seed":
+      return writeGammaDepositSeed(tx, body);
   }
 }
 

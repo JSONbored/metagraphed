@@ -82,6 +82,7 @@ import {
   IDENTITY_FIRST,
   IDENTITY_SECOND,
   keyHex,
+  LIMIT_PRICE,
   MULTISIG,
   OBSERVED_MS,
   ORDER,
@@ -144,7 +145,7 @@ describe("the relation state stores", () => {
     coldkeySwaps: createPgColdkeySwapsStore({ state, views }),
     evm: createPgEvmAssociationsStore(views),
     multisigs: createPgAccountMultisigsStore(views),
-    limitOrders: createPgSubnetLimitOrdersStore(views),
+    limitOrders: createPgSubnetLimitOrdersStore({ state, views }),
     identity: createPgAccountIdentityStateStore({ state, views }),
   });
   const env = () => {
@@ -341,7 +342,7 @@ describe("the relation state stores", () => {
     );
   });
 
-  test("limit orders: a subnet's executed orders, and nothing invented", async () => {
+  test("limit orders: a subnet's executed orders, priced and with the chain's status, and nothing invented", async () => {
     const artifact = SubnetLimitOrdersArtifactSchema.parse(
       buildSubnetLimitOrders(await loadSubnetLimitOrders(env(), 64), 64),
     );
@@ -353,11 +354,45 @@ describe("the relation state stores", () => {
     assert.deepEqual(
       artifact.orders.map((o) => [o.kind, o.status, o.price]),
       [
-        ["LimitSell", null, null],
+        ["LimitSell", "PartiallyFilled", String(LIMIT_PRICE.skipped)],
+        // Two of BOB's TakeProfit orders at different prices: no price.
         ["TakeProfit", "Cancelled", null],
-        ["LimitBuy", null, null],
+        ["LimitBuy", "Fulfilled", String(LIMIT_PRICE.executed)],
       ],
     );
+    // An event derived before 0114 carries no detail; 0114's fill gives it
+    // the one its extrinsic holds, and leaves the other families' rows.
+    const detail = () =>
+      query<{ family: string; detail: unknown }>(
+        "SELECT family, detail FROM relation_events " +
+          "WHERE block_number = ? AND event_index = ?",
+        [BASE + 10, 6],
+      );
+    const [derived] = await detail();
+    await query(
+      "UPDATE relation_events SET detail = NULL WHERE family = 'limit_order'",
+    );
+    const fill = "UPDATE state.relation_events r";
+    await db.exec(
+      fill + migration("0114_limit_order_detail.sql").split(fill)[1],
+    );
+    assert.deepEqual(await detail(), [derived]);
+    assert.deepEqual(derived?.detail, {
+      limit_order: [
+        {
+          signer: keyHex(1),
+          netuid: 64,
+          order_type: "LimitBuy",
+          limit_price: String(LIMIT_PRICE.executed),
+        },
+        {
+          signer: keyHex(3),
+          netuid: 64,
+          order_type: "LimitSell",
+          limit_price: String(LIMIT_PRICE.skipped),
+        },
+      ],
+    });
     assert.equal(
       buildSubnetLimitOrders(await loadSubnetLimitOrders(env(), 66), 66)
         .order_count,

@@ -310,9 +310,15 @@ export type AccountExtrinsics = {
   ss58: Scalars['String']['output'];
 };
 
-/** One account's gamma: the deposits it owns or is the hotkey of and the spend totals it made or received. Mirrors GET /api/v1/accounts/{ss58}/gamma. */
+/** One account's gamma: the deposits it owns or is the hotkey of, the spend totals it made or received, and its balances held at no hotkey. Mirrors GET /api/v1/accounts/{ss58}/gamma. */
 export type AccountGamma = {
   __typename?: 'AccountGamma';
+  /** The gamma this account holds at no hotkey on every current subnet, exact, as a decimal string. Null before the gamma capture has observed the map. */
+  balance?: Maybe<Scalars['String']['output']>;
+  /** Each current subnet it holds a nonzero balance on, largest first, at most 1,024. */
+  balances: Array<AccountGammaBalance>;
+  /** The block the census last read a subnet's accounts at, GammaBalances among them. Null before its first pass. */
+  balances_observed_block?: Maybe<Scalars['Int']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   /** The balance of every deposit this account owns, exact, as a decimal string. Null before the gamma capture has observed the map. */
   deposited?: Maybe<Scalars['String']['output']>;
@@ -330,6 +336,16 @@ export type AccountGamma = {
   /** Every total this account spent as a hotkey, exact, as a decimal string. Null before the gamma capture has observed the map. */
   spent?: Maybe<Scalars['String']['output']>;
   ss58: Scalars['String']['output'];
+};
+
+/** This account's gamma balance on one subnet. */
+export type AccountGammaBalance = {
+  __typename?: 'AccountGammaBalance';
+  /** The account's gamma on the subnet held at no hotkey (SubtensorModule.GammaBalances) -- u64 atomic units as a decimal string. */
+  balance: Scalars['String']['output'];
+  netuid: Scalars['Int']['output'];
+  /** The census block the subnet's balances were read at. */
+  observed_block: Scalars['Int']['output'];
 };
 
 /** One gamma deposit this account owns or is the hotkey of. */
@@ -2630,7 +2646,7 @@ export type ColdkeySwapAnnouncement = {
   new_coldkey?: Maybe<Scalars['String']['output']>;
   /** The announcement-time decision from SubtensorModule.ColdkeySwapV2PolicySnapshots on importing the source auto-stake policy. Null when the capture carried no snapshot. */
   policy_snapshot?: Maybe<Scalars['Boolean']['output']>;
-  /** The lifecycle state as the engine spells it -- text, not pinned to an enum the runtime still extends. Null when not carried. */
+  /** The announcement's state at the block the swaps were read at: `disputed` while SubtensorModule.ColdkeySwapDisputes records a dispute, `executable` once that block reaches execute_at, `pending` before. Derived from those fields, since the chain stores no status. Text, not pinned to an enum the runtime may extend. Null when neither execute_at nor a dispute is carried. */
   status?: Maybe<Scalars['String']['output']>;
 };
 
@@ -4133,6 +4149,10 @@ export type NeuronHistoryPoint = {
   /** Whether `axon` points somewhere on the public internet. FALSE means the neuron announced an address nobody can reach -- RFC 5737 documentation space, RFC 1918 private space, loopback, or 0.0.0.0/8 -- which is NOT the same as not announcing, and is why this is a separate field rather than a null axon. Measured 2026-08-16: 5.3% of announced axons are unroutable and 246 of those miners earn incentive; on SN33, 247 of 251 announcements are 192.0.2.1 and take 99.82% of the subnet's incentive while the four routable ones earn nothing (#11373). Null when `axon` itself is null, because 'not announcing' has no routability to report. */
   axon_routable?: Maybe<Scalars['Boolean']['output']>;
   block_number?: Maybe<Scalars['Int']['output']>;
+  /** The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162). */
+  bond_targets?: Maybe<Array<Scalars['Int']['output']>>;
+  /** The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162). */
+  bonds?: Maybe<Array<Scalars['Int']['output']>>;
   captured_at?: Maybe<Scalars['String']['output']>;
   coldkey?: Maybe<Scalars['String']['output']>;
   consensus?: Maybe<Scalars['Float']['output']>;
@@ -4149,7 +4169,7 @@ export type NeuronHistoryPoint = {
   /** True when this UID is a BURN UID (#11094, #13609): its hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` account -- the set subtensor's `get_owner_hotkeys` returns -- so the runtime recycles or burns its miner incentive instead of paying it (`SubtensorModule.MinerBurned` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner. */
   is_burn_uid?: Maybe<Scalars['Boolean']['output']>;
   is_immunity_period?: Maybe<Scalars['Boolean']['output']>;
-  /** The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162). */
+  /** The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162). */
   mechid?: Maybe<Scalars['Int']['output']>;
   /** 1-based position by incentive, descending. dTAO has no chain rank storage, so this is DERIVED by the producer and assigned only to neurons with non-zero incentive -- null for the whole incentive == 0 population, which is most validators. Verified on netuid 64: non-null on exactly the 16 UIDs with incentive > 0. Null means unranked, not rank-last (#9541). */
   rank?: Maybe<Scalars['Float']['output']>;
@@ -4163,6 +4183,10 @@ export type NeuronHistoryPoint = {
   uid: Scalars['Int']['output'];
   validator_permit: Scalars['Boolean']['output'];
   validator_trust?: Maybe<Scalars['Float']['output']>;
+  /** The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
+  weight_targets?: Maybe<Array<Scalars['Int']['output']>>;
+  /** The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
+  weights?: Maybe<Array<Scalars['Int']['output']>>;
 };
 
 /** One UID's live metagraph state within a subnet (hot/cold keys, scores, stake/emission, axon, take). */
@@ -4173,6 +4197,10 @@ export type NeuronState = {
   axon?: Maybe<Scalars['String']['output']>;
   /** Whether `axon` points somewhere on the public internet. FALSE means the neuron announced an address nobody can reach -- RFC 5737 documentation space, RFC 1918 private space, loopback, or 0.0.0.0/8 -- which is NOT the same as not announcing, and is why this is a separate field rather than a null axon. Measured 2026-08-16: 5.3% of announced axons are unroutable and 246 of those miners earn incentive; on SN33, 247 of 251 announcements are 192.0.2.1 and take 99.82% of the subnet's incentive while the four routable ones earn nothing (#11373). Null when `axon` itself is null, because 'not announcing' has no routability to report. */
   axon_routable?: Maybe<Scalars['Boolean']['output']>;
+  /** The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162). */
+  bond_targets?: Maybe<Array<Scalars['Int']['output']>>;
+  /** The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162). */
+  bonds?: Maybe<Array<Scalars['Int']['output']>>;
   coldkey?: Maybe<Scalars['String']['output']>;
   consensus?: Maybe<Scalars['Float']['output']>;
   dividends?: Maybe<Scalars['Float']['output']>;
@@ -4188,7 +4216,7 @@ export type NeuronState = {
   /** True when this UID is a BURN UID (#11094, #13609): its hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` account -- the set subtensor's `get_owner_hotkeys` returns -- so the runtime recycles or burns its miner incentive instead of paying it (`SubtensorModule.MinerBurned` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner. */
   is_burn_uid?: Maybe<Scalars['Boolean']['output']>;
   is_immunity_period?: Maybe<Scalars['Boolean']['output']>;
-  /** The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162). */
+  /** The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162). */
   mechid?: Maybe<Scalars['Int']['output']>;
   /** 1-based position by incentive, descending. dTAO has no chain rank storage, so this is DERIVED by the producer and assigned only to neurons with non-zero incentive -- null for the whole incentive == 0 population, which is most validators. Verified on netuid 64: non-null on exactly the 16 UIDs with incentive > 0. Null means unranked, not rank-last (#9541). */
   rank?: Maybe<Scalars['Float']['output']>;
@@ -4201,6 +4229,10 @@ export type NeuronState = {
   uid: Scalars['Int']['output'];
   validator_permit: Scalars['Boolean']['output'];
   validator_trust?: Maybe<Scalars['Float']['output']>;
+  /** The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
+  weight_targets?: Maybe<Array<Scalars['Int']['output']>>;
+  /** The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
+  weights?: Maybe<Array<Scalars['Int']['output']>>;
 };
 
 /** One nominating `coldkey`'s staking activity toward a validator within the window. */
@@ -7436,7 +7468,7 @@ export type StakeLock = {
   hotkey: Scalars['String']['output'];
   /** The lock variant, spelled as the chain's storage item spells it (Lock / HotkeyLock / DecayingLock / OwnerLock and their decaying variants) -- not pinned to an enum the runtime still extends. */
   kind: Scalars['String']['output'];
-  /** The block at which this lock matures. Null for a lock without a maturity (perpetual, or a variant that does not carry one) -- never fabricated as 0, which would claim maturity at genesis. */
+  /** The block at which this lock matures. Null for a lock without a maturity (perpetual, or a variant that does not carry one) -- never fabricated as 0, which would claim maturity at genesis. Spec 498 carries none: the Lock value holds the locked mass, conviction and last update, and no lock event states a maturity. */
   maturity_block?: Maybe<Scalars['Int']['output']>;
   netuid: Scalars['Int']['output'];
 };
@@ -9266,15 +9298,17 @@ export type SubnetSwap = {
   swap?: Maybe<SubnetSwapState>;
 };
 
-/** One captured balancer state of a subnet's Swap pool: the TAO and alpha reservoirs and the raw fee rate with their capture stamp. */
+/** One captured balancer state of a subnet's Swap pool: the TAO and alpha reservoirs, the raw fee rate and the quote weight with their capture stamp. */
 export type SubnetSwapState = {
   __typename?: 'SubnetSwapState';
-  /** The subnet pool's alpha reservoir (Swap.BalancerAlphaReservoir) -- u64 alpha atomic units as a decimal string. Null when not captured, never fabricated as 0. */
+  /** The subnet pool's alpha reservoir (Swap.BalancerAlphaReservoir) -- u64 alpha atomic units as a decimal string. It holds only protocol alpha an emission could not inject without moving the balancer's quote weight out of its bounds, and the chain removes the key once that alpha is injected, so 0 is the chain's own value and the usual one. Null when not captured. */
   alpha_reservoir?: Maybe<Scalars['String']['output']>;
+  /** The balancer's quote weight (Swap.SwapBalancer) -- a Perquintill, in parts of 10^18 as a decimal string; 500000000000000000 is the even weight the chain defaults to. Null when the capture did not carry it. */
+  balancer_quote?: Maybe<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   /** The pool's swap fee rate (Swap.FeeRate) -- the chain's raw u16 as stored, served verbatim because the engine's decode owns the scaling. Null when the capture did not carry it -- never coalesced to 0, which would claim a measured fee-free pool. */
   fee_rate?: Maybe<Scalars['Int']['output']>;
-  /** The subnet pool's TAO reservoir (Swap.BalancerTaoReservoir) -- u64 atomic units (rao) as a decimal string. Null when not captured, never fabricated as 0. */
+  /** The subnet pool's TAO reservoir (Swap.BalancerTaoReservoir) -- u64 atomic units (rao) as a decimal string. It holds only protocol TAO an emission could not inject without moving the balancer's quote weight out of its bounds, and the chain removes the key once that TAO is injected, so 0 is the chain's own value and the usual one. Null when not captured. */
   tao_reservoir?: Maybe<Scalars['String']['output']>;
 };
 
@@ -10409,6 +10443,7 @@ export type ResolversTypes = ResolversObject<{
   AccountEvents: ResolverTypeWrapper<AccountEvents>;
   AccountExtrinsics: ResolverTypeWrapper<AccountExtrinsics>;
   AccountGamma: ResolverTypeWrapper<AccountGamma>;
+  AccountGammaBalance: ResolverTypeWrapper<AccountGammaBalance>;
   AccountGammaDeposit: ResolverTypeWrapper<AccountGammaDeposit>;
   AccountGammaSpend: ResolverTypeWrapper<AccountGammaSpend>;
   AccountHistory: ResolverTypeWrapper<AccountHistory>;
@@ -10981,6 +11016,7 @@ export type ResolversParentTypes = ResolversObject<{
   AccountEvents: AccountEvents;
   AccountExtrinsics: AccountExtrinsics;
   AccountGamma: AccountGamma;
+  AccountGammaBalance: AccountGammaBalance;
   AccountGammaDeposit: AccountGammaDeposit;
   AccountGammaSpend: AccountGammaSpend;
   AccountHistory: AccountHistory;
@@ -11760,6 +11796,9 @@ export type AccountExtrinsicsResolvers<ContextType = GqlContext, ParentType exte
 }>;
 
 export type AccountGammaResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountGamma'] = ResolversParentTypes['AccountGamma']> = ResolversObject<{
+  balance?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  balances?: Resolver<Array<ResolversTypes['AccountGammaBalance']>, ParentType, ContextType>;
+  balances_observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   deposited?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   deposits?: Resolver<Array<ResolversTypes['AccountGammaDeposit']>, ParentType, ContextType>;
@@ -11770,6 +11809,12 @@ export type AccountGammaResolvers<ContextType = GqlContext, ParentType extends R
   spends_observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   spent?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   ss58?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type AccountGammaBalanceResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountGammaBalance'] = ResolversParentTypes['AccountGammaBalance']> = ResolversObject<{
+  balance?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  observed_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type AccountGammaDepositResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountGammaDeposit'] = ResolversParentTypes['AccountGammaDeposit']> = ResolversObject<{
@@ -14610,6 +14655,8 @@ export type NeuronHistoryPointResolvers<ContextType = GqlContext, ParentType ext
   axon?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   axon_routable?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  bond_targets?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
+  bonds?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   coldkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   consensus?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -14632,12 +14679,16 @@ export type NeuronHistoryPointResolvers<ContextType = GqlContext, ParentType ext
   uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   validator_permit?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   validator_trust?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  weight_targets?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
+  weights?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
 }>;
 
 export type NeuronStateResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['NeuronState'] = ResolversParentTypes['NeuronState']> = ResolversObject<{
   active?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   axon?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   axon_routable?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+  bond_targets?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
+  bonds?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
   coldkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   consensus?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   dividends?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -14658,6 +14709,8 @@ export type NeuronStateResolvers<ContextType = GqlContext, ParentType extends Re
   uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   validator_permit?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   validator_trust?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  weight_targets?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
+  weights?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
 }>;
 
 export type NominatorResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['Nominator'] = ResolversParentTypes['Nominator']> = ResolversObject<{
@@ -17106,6 +17159,7 @@ export type SubnetSwapResolvers<ContextType = GqlContext, ParentType extends Res
 
 export type SubnetSwapStateResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetSwapState'] = ResolversParentTypes['SubnetSwapState']> = ResolversObject<{
   alpha_reservoir?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  balancer_quote?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   fee_rate?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   tao_reservoir?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -17875,6 +17929,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AccountEvents?: AccountEventsResolvers<ContextType>;
   AccountExtrinsics?: AccountExtrinsicsResolvers<ContextType>;
   AccountGamma?: AccountGammaResolvers<ContextType>;
+  AccountGammaBalance?: AccountGammaBalanceResolvers<ContextType>;
   AccountGammaDeposit?: AccountGammaDepositResolvers<ContextType>;
   AccountGammaSpend?: AccountGammaSpendResolvers<ContextType>;
   AccountHistory?: AccountHistoryResolvers<ContextType>;
