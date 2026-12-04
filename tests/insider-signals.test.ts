@@ -18,6 +18,7 @@ import {
 } from "../src/chain-core-account-funding.ts";
 import {
   INSIDER_BLOCKS_PER_DAY,
+  INSIDER_EMISSION_EPOCH_CAP,
   INSIDER_HUB_SPAN_CAP,
   INSIDER_LEVER_WINDOW_BLOCKS,
   INSIDER_LOCK_WINDOW_BLOCKS,
@@ -718,6 +719,8 @@ describe("selectedInsiderSignalsStore and the loader", () => {
       {
         owner_coldkey: ss58(OWNER),
         coldkeys: [ss58(OWNER), ss58(LINKED)],
+        // The owner-linked UIDs of the newest epoch: the emission read's.
+        uids: [0, 1, 3],
         block_number: HEAD,
         day: "2025-12-02",
       },
@@ -1132,6 +1135,10 @@ describe("createStateInsiderSignalsStore", () => {
     )!;
     assert.deepEqual(paid.values, [7, 7, [1]]);
     assert.doesNotMatch(paid.text, /unnest\(m\.emission\)/);
+    assert.match(
+      paid.text,
+      new RegExp(`LIMIT ${INSIDER_EMISSION_EPOCH_CAP}\\) m `),
+    );
     // The outflow read is bounded twice: by the lock window, and by a span
     // cap per listed recipient, so its hub count reads at most
     // (INSIDER_OUTFLOW_CAP + 1) x INSIDER_HUB_SPAN_CAP spans.

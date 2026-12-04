@@ -209,6 +209,10 @@ export const INSIDER_LEVER_WINDOW_BLOCKS =
 export const INSIDER_LOCK_DAYS = 30;
 export const INSIDER_LOCK_WINDOW_BLOCKS =
   INSIDER_LOCK_DAYS * INSIDER_BLOCKS_PER_DAY;
+/** The most epochs one emission read sums, newest first: five months of a
+ * standard 360-block tempo, so the 30-day window is the bound that binds for
+ * every subnet at that tempo and the cap only bounds a pathological one. */
+export const INSIDER_EMISSION_EPOCH_CAP = 3000;
 /** The most outside recipients one outflow read lists, largest first. */
 export const INSIDER_OUTFLOW_CAP = 200;
 /** The newest window spans each listed recipient's sender count reads:

@@ -37,6 +37,7 @@ import {
   INSIDER_FUNDER_CAP,
   INSIDER_LEVER_WINDOW_BLOCKS,
   INSIDER_LOCK_WINDOW_BLOCKS,
+  INSIDER_EMISSION_EPOCH_CAP,
   INSIDER_HUB_SPAN_CAP,
   INSIDER_OUTFLOW_CAP,
   INSIDER_REGISTRANT_CAP,
@@ -134,13 +135,14 @@ const HOLDINGS_SQL =
 
 /** (netuid, netuid, uids): each asked UID's emission over the newest 7 and 30
  * days of the subnet's epochs. Only the asked UIDs' elements are read, never
- * every UID of every epoch. */
+ * every UID of every epoch, and at most INSIDER_EMISSION_EPOCH_CAP epochs. */
 const EMISSION_SQL =
   "SELECT u.uid, " +
   "COALESCE(sum(m.emission[u.uid + 1]) FILTER (WHERE m.block_time > x.newest - interval '7 days'), 0)::text AS d7, " +
   "COALESCE(sum(m.emission[u.uid + 1]), 0)::text AS d30 FROM (SELECT max(block_time) AS newest " +
-  "FROM metagraph_epochs WHERE netuid = ?) x JOIN metagraph_epochs m ON m.netuid = ? " +
-  "AND m.block_time > x.newest - interval '30 days' " +
+  "FROM metagraph_epochs WHERE netuid = ?) x CROSS JOIN LATERAL (SELECT e.block_time, e.emission " +
+  "FROM metagraph_epochs e WHERE e.netuid = ? AND e.block_time > x.newest - interval '30 days' " +
+  `ORDER BY e.block_time DESC LIMIT ${INSIDER_EMISSION_EPOCH_CAP}) m ` +
   "CROSS JOIN unnest(?::int[]) AS u(uid) GROUP BY u.uid";
 
 /** (lock window start twice, netuid, coldkey hexes as JSON, lock window
