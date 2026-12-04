@@ -256,7 +256,11 @@ describe("migration 0119's day rollups", () => {
   });
 });
 
-describe("loadChainCoreExtrinsicDays", () => {
+// Each test builds a PGlite chain core of 9,000 blocks with 0119 applied
+// (about 20 s in CI's shared shard), and the first fills it twice (39 s),
+// past the suite's 30 s budget: this file says so itself, as
+// vitest.config.ts asks.
+describe("loadChainCoreExtrinsicDays", { timeout: 90_000 }, () => {
   test("answers a mid-day and a midnight window as the lanes' statements do, once the fill holds its whole days", async () => {
     const { db, env, lane } = await fixture();
     // The window's whole days start at the first block of the day after its
