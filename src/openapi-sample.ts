@@ -73,6 +73,10 @@ function valueForPattern(pattern: string, name = ""): string {
     case "^0x[0-9a-f]{40}$":
       // A lowercase 0x-prefixed H160 (an EVM sender, recipient or contract).
       return `0x${HEX64.slice(0, 40)}`;
+    case "^[A-Z][0-9]$":
+      // An insider signal's id in its published method: a group letter and
+      // its ordinal (C1 is the owner-linked share of validator stake).
+      return "C1";
     case "^0x(?:[0-9a-f]{2})*$":
       // Whole bytes as 0x-prefixed lowercase hex (a commitment's Data field
       // or reveal, MET-7365): "hi", the shortest printable raw field.

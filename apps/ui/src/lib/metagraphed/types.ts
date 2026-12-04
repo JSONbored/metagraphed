@@ -5654,3 +5654,22 @@ export interface SubnetOwnerLinks {
   child_key_count: number | null;
   transfers_capped: boolean;
 }
+
+/** One measured insider signal of a subnet: a share held by its owner-linked
+ * set, or a lift; null with the reason when its input is missing. */
+export interface InsiderSignalRow {
+  id: string;
+  label: string;
+  value: number | null;
+  unit: string;
+  window_days: number | null;
+  basis: string;
+  missing: string | null;
+}
+
+export interface SubnetInsiderSignals {
+  /** Null until the families the reads rest on are observed. */
+  signal_count: number | null;
+  subnet_age_days: number | null;
+  signals: InsiderSignalRow[];
+}

@@ -607,6 +607,12 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
         file: "src/db/state-owner-links.ts",
         symbol: "createStateOwnerLinksStore",
       },
+      // /subnets/{netuid}/insider-signals reads state.metagraph_epochs,
+      // state.neuron_registrations and state.subnets.
+      {
+        file: "src/db/state-insider-signals.ts",
+        symbol: "createStateInsiderSignalsStore",
+      },
     ],
   },
   // Two app tables no reader or writer named, dropped while empty (ADR 0029

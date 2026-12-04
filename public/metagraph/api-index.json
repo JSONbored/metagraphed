@@ -1022,6 +1022,15 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "subnet-insider-signals",
+      "path": "/metagraph/subnets/{netuid}/insider-signals.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetInsiderSignalsArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "subnet-pool",
       "path": "/metagraph/subnets/{netuid}/pool.json",
       "retirement": null,
@@ -3011,7 +3020,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 229,
+    "mainnet_only_route_count": 230,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },
@@ -9513,6 +9522,22 @@
         "mainnet"
       ],
       "path": "/api/v1/subnets/{netuid}/owner-links",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": []
+    },
+    {
+      "artifact_path": "/metagraph/subnets/{netuid}/insider-signals.json",
+      "cache": "short",
+      "description": "Fetch a subnet's insider signals: measured shares of its validation, pay and registrations held by its owner-linked set -- the owner account, the owner hotkeys, and every account the owner-links route lists one on-chain step from the owner account, with their hotkeys. C1 permitted validator stake (each day's last epoch over 30 days, averaged), C2 stake behind the current weights, C3 dividends (30 days), D1 miner incentive with burn UIDs excluded (30 days), D2 coldkeys registering in 90 days that are owner-linked or first funded by an owner-linked coldkey, D3 the self-weighting lift of owner-linked validators toward owner-linked UIDs (capped at 10), and D4 the largest group of miners sharing a first funder, by incentive. Each signal states its basis, its window, the owner-linked accounts behind it, and, when null, why; an account outside the set is unresolved, so every share is a floor. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets and metagraph families signal_count is null, never 0.",
+      "id": "subnet-insider-signals",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/subnets/{netuid}/insider-signals",
       "public": true,
       "query_collection": null,
       "query_filter_names": [],
