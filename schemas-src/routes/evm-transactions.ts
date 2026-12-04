@@ -82,10 +82,6 @@ export const EvmTransactionsArtifactSchema = z
     "The newest EVM transactions, from the chain core's Ethereum.Executed events.",
   );
 
-export type EvmTransactionsArtifact = z.infer<
-  typeof EvmTransactionsArtifactSchema
->;
-
 export const EvmTransactionArtifactSchema = EvmTransactionSummarySchema.extend({
   schema_version: z.literal(1),
   type: z
@@ -136,7 +132,3 @@ export const EvmTransactionArtifactSchema = EvmTransactionSummarySchema.extend({
 }).describe(
   "One EVM transaction by hash: its Ethereum.Executed event, the signed transaction from its Ethereum.transact extrinsic, its EVM.Log events and its receipt.",
 );
-
-export type EvmTransactionArtifact = z.infer<
-  typeof EvmTransactionArtifactSchema
->;

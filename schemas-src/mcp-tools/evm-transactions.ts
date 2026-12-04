@@ -17,9 +17,6 @@ export const ListEvmTransactionsInputSchema = z
     limit: RouteQuery_evm_transactions.shape.limit,
   })
   .strict();
-export type ListEvmTransactionsInput = z.infer<
-  typeof ListEvmTransactionsInputSchema
->;
 
 export const ListEvmTransactionsOutputSchema = EvmTransactionsArtifactSchema;
 
@@ -36,8 +33,5 @@ export const GetEvmTransactionInputSchema = z
       }),
   })
   .strict();
-export type GetEvmTransactionInput = z.infer<
-  typeof GetEvmTransactionInputSchema
->;
 
 export const GetEvmTransactionOutputSchema = EvmTransactionArtifactSchema;

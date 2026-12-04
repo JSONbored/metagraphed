@@ -268,6 +268,8 @@ import type {
   TopHolders,
   TopHolder,
   AccountAutostake,
+  EvmTransactionDetail,
+  EvmTransactionRow,
   AccountBasketClaims,
   ValidatorEconomics,
   ValidatorEconomicsRow,
@@ -6273,6 +6275,68 @@ export const accountBasketClaimsQuery = (ss58: string) =>
           }
         : null;
       return { data, meta: res.meta, url: res.url } as ApiResult<AccountBasketClaims | null>;
+    },
+    staleTime: STALE_MED,
+  });
+
+function evmTransactionRow(raw: unknown): EvmTransactionRow | null {
+  if (!isRecord(raw) || typeof raw.hash !== "string") return null;
+  const block = raw.block_number;
+  const index = raw.event_index;
+  if (!Number.isSafeInteger(block) || !Number.isSafeInteger(index)) return null;
+  const text = (value: unknown) => (typeof value === "string" ? value : null);
+  return {
+    hash: raw.hash,
+    block_number: block as number,
+    event_index: index as number,
+    observed_at: Number.isSafeInteger(raw.observed_at) ? (raw.observed_at as number) : null,
+    from: text(raw.from),
+    to: text(raw.to),
+    status: text(raw.status),
+  };
+}
+
+/** The newest EVM transactions (`/api/v1/evm/transactions`), first page. */
+export const evmTransactionsQuery = (limit = 10) =>
+  queryOptions({
+    queryKey: k("evm-transactions", limit),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(`/api/v1/evm/transactions`, {
+        signal,
+        params: { limit },
+      });
+      const d = isRecord(res.data) ? res.data : {};
+      const rows = (Array.isArray(d.transactions) ? d.transactions : [])
+        .map(evmTransactionRow)
+        .filter((row): row is EvmTransactionRow => row !== null);
+      return { data: rows, meta: res.meta, url: res.url } as ApiResult<EvmTransactionRow[]>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** One EVM transaction by hash (`/api/v1/evm/transactions/{hash}`). */
+export const evmTransactionQuery = (hash: string) =>
+  queryOptions({
+    queryKey: k("evm-transaction", hash),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/evm/transactions/${encodeURIComponent(hash)}`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      const row = evmTransactionRow(d);
+      const text = (value: unknown) => (typeof value === "string" ? value : null);
+      const data: EvmTransactionDetail | null = row
+        ? {
+            ...row,
+            value: text(d.value),
+            nonce: text(d.nonce),
+            contract_address: text(d.contract_address),
+            gas_used: Number.isSafeInteger(d.gas_used) ? (d.gas_used as number) : null,
+            log_count: Number.isSafeInteger(d.log_count) ? (d.log_count as number) : 0,
+          }
+        : null;
+      return { data, meta: res.meta, url: res.url } as ApiResult<EvmTransactionDetail | null>;
     },
     staleTime: STALE_MED,
   });
