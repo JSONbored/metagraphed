@@ -890,7 +890,7 @@ export const QUERY_ENUM_ACCOUNTS_BY_SS58_PROMETHEUS__WINDOW = ["7d","30d","90d"]
 /** /api/v1/accounts/{ss58}/registrations `window`. */
 export const QUERY_ENUM_ACCOUNTS_BY_SS58_REGISTRATIONS__WINDOW = ["7d","30d","90d"] as const;
 /** /api/v1/accounts/{ss58}/relations `family`. */
-export const QUERY_ENUM_ACCOUNTS_BY_SS58_RELATIONS__FAMILY = ["identity","proxy","multisig","key_swap","evm","liquidity","limit_order","lease","crowdloan","gamma","hashed_account","safe_mode","contract"] as const;
+export const QUERY_ENUM_ACCOUNTS_BY_SS58_RELATIONS__FAMILY = ["identity","proxy","multisig","key_swap","evm","liquidity","limit_order","lease","crowdloan","gamma","hashed_account","safe_mode","contract","stake"] as const;
 /** /api/v1/accounts/{ss58}/serving `window`. */
 export const QUERY_ENUM_ACCOUNTS_BY_SS58_SERVING__WINDOW = ["7d","30d","90d"] as const;
 /** /api/v1/accounts/{ss58}/stake-flow `direction`. */
