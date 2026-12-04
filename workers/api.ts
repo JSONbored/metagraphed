@@ -428,6 +428,7 @@ import {
   handleSubnetAlphaDividends,
   handleSubnetWeightSimilarity,
   handleAccountLocks,
+  handleAccountAutostake,
   handlePendingColdkeySwaps,
   handleAccountColdkeySwap,
   handleAccountProxies,
@@ -904,6 +905,7 @@ import {
   SUBNET_ALPHA_DIVIDENDS_PATH_PATTERN,
   SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN,
   ACCOUNT_LOCKS_PATH_PATTERN,
+  ACCOUNT_AUTOSTAKE_PATH_PATTERN,
   PENDING_COLDKEY_SWAPS_PATH,
   ACCOUNT_COLDKEY_SWAP_PATH_PATTERN,
   ACCOUNT_PROXIES_PATH_PATTERN,
@@ -7390,6 +7392,15 @@ async function dispatchRequest(
       // sibling subnet cards above (no edge-cache wrapper).
       return handleAccountLocks(request, env, accountLocksMatch[1]);
     }
+    const accountAutostakeMatch = ACCOUNT_AUTOSTAKE_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (accountAutostakeMatch) {
+      // One account's autostake card: its state.storage_values entries
+      // through the native store seam and at most 100 events, dispatched
+      // directly like the locks card above (no edge-cache wrapper).
+      return handleAccountAutostake(request, env, accountAutostakeMatch[1]);
+    }
     if (resolved.url.pathname === PENDING_COLDKEY_SWAPS_PATH) {
       // #13166: every in-flight v2 coldkey-swap announcement -- one bounded
       // read through the native coldkey-swaps store seam. An exact path,
@@ -8802,6 +8813,9 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // #9391: state.weights carries no network dimension.
     SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN.test(pathname) ||
     ACCOUNT_LOCKS_PATH_PATTERN.test(pathname) ||
+    // state.storage_values and the chain-detail event stream carry no network
+    // dimension.
+    ACCOUNT_AUTOSTAKE_PATH_PATTERN.test(pathname) ||
     // #13166: app.coldkey_swap_announcements / app.coldkey_swap_policy /
     // app.key_successors carry no network dimension.
     pathname === PENDING_COLDKEY_SWAPS_PATH ||

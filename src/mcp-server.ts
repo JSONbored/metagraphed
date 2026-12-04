@@ -1464,6 +1464,10 @@ import {
   GetAccountLocksOutputSchema,
 } from "../schemas-src/mcp-tools/get-account-locks.ts";
 import {
+  GetAccountAutostakeInputSchema,
+  GetAccountAutostakeOutputSchema,
+} from "../schemas-src/mcp-tools/get-account-autostake.ts";
+import {
   GetPendingColdkeySwapsInputSchema,
   GetPendingColdkeySwapsOutputSchema,
 } from "../schemas-src/mcp-tools/get-pending-coldkey-swaps.ts";
@@ -1647,6 +1651,10 @@ import {
   loadSubnetWeightVectors,
 } from "./subnet-weight-similarity.ts";
 import { buildAccountLocks, loadAccountLocks } from "./account-locks.ts";
+import {
+  buildAccountAutostake,
+  loadAccountAutostake,
+} from "./account-autostake.ts";
 import {
   buildPendingColdkeySwaps,
   loadPendingColdkeySwaps,
@@ -9815,6 +9823,31 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_account_autostake",
+    title: "Get an account's autostake destinations and payouts",
+    description:
+      "Fetch one account's autostake: the hotkey its mining incentive is " +
+      "staked to as it is paid on each subnet where it set one as a coldkey " +
+      "(SubtensorModule.AutoStakeDestination), the coldkeys that autostake " +
+      "into it as a hotkey on each subnet (AutoStakeDestinationColdkeys, at " +
+      "most 1,000 a subnet with coldkey_count counting every one), and its " +
+      "newest AutoStakeAdded events (at most 100, newest first) over the " +
+      "event store's coverage. Until the producer has read the autostake " +
+      "maps destination_count and incoming_count are NULL, never 0; history " +
+      "is null when the event store is unbound. Mirrors GET " +
+      "/api/v1/accounts/{ss58}/autostake.",
+    inputSchema: inputJsonSchema(GetAccountAutostakeInputSchema),
+    async handler(
+      args: z.infer<typeof GetAccountAutostakeInputSchema>,
+      ctx: McpCtx,
+    ) {
+      // requireSs58 already checksum-checks the address (#10036).
+      const ss58 = requireSs58(args);
+      const { read, history } = await loadAccountAutostake(ctx.env, ss58);
+      return buildAccountAutostake(read, history, ss58);
+    },
+  },
+  {
     name: "get_pending_coldkey_swaps",
     title: "List every in-flight coldkey-swap announcement",
     description:
@@ -16939,6 +16972,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
   get_subnet_weight_similarity: () =>
     outputJsonSchema(GetSubnetWeightSimilarityOutputSchema),
   get_account_locks: () => outputJsonSchema(GetAccountLocksOutputSchema),
+  get_account_autostake: () =>
+    outputJsonSchema(GetAccountAutostakeOutputSchema),
   get_pending_coldkey_swaps: () =>
     outputJsonSchema(GetPendingColdkeySwapsOutputSchema),
   get_account_proxies: () => outputJsonSchema(GetAccountProxiesOutputSchema),

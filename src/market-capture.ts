@@ -370,6 +370,13 @@ const GLOBALS: readonly (readonly [
   ["next_subnet_lease_id", "NextSubnetLeaseId", u32Text],
 ]);
 
+/** The StorageValues that are counters, with their ValueQuery default: a
+ * block that holds none has counted nothing, which is a measured 0, not an
+ * unknown. NextSubnetLeaseId is ConstU32<0>, the leases ever opened. */
+const COUNTER_DEFAULTS: ReadonlyMap<keyof ChainSample, string> = new Map([
+  ["next_subnet_lease_id", "0"],
+]);
+
 /** A runtime API call's SCALE answer at `at`, decoded; null (counted) when it
  * does not answer or decode. */
 async function runtimeCall<T>(
@@ -389,8 +396,9 @@ async function runtimeCall<T>(
 }
 
 /** The chain-wide sample: the economics StorageValues (NULL where the block
- * holds none, since their defaults are runtime configuration) and the beta
- * baskets' chain-wide marks. */
+ * holds none, since their defaults are runtime configuration, except the
+ * NextSubnetLeaseId counter, whose default 0 is a count: no lease ever
+ * opened) and the beta baskets' chain-wide marks. */
 export async function loadChainSample(
   rpc: Rpc,
   at: string,
@@ -408,7 +416,9 @@ export async function loadChainSample(
     const value = values.get(keys[index].toLowerCase());
     globals.set(
       column,
-      value === undefined ? null : decoded(value, read, miss),
+      value === undefined
+        ? (COUNTER_DEFAULTS.get(column) ?? null)
+        : decoded(value, read, miss),
     );
   });
   const text = (column: keyof ChainSample) => {

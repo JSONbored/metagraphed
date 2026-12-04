@@ -56,6 +56,10 @@ import {
 } from "./subnet-weight-similarity.ts";
 import { buildAccountLocks, loadAccountLocks } from "./account-locks.ts";
 import {
+  buildAccountAutostake,
+  loadAccountAutostake,
+} from "./account-autostake.ts";
+import {
   buildPendingColdkeySwaps,
   loadPendingColdkeySwaps,
   buildAccountColdkeySwap,
@@ -9862,6 +9866,18 @@ const rootValue = {
     // store is a schema-stable card with lock_count null, never a GraphQL
     // error.
     return buildAccountLocks(await loadAccountLocks(context.env, ss58), ss58);
+  },
+
+  async account_autostake({ ss58 }: { ss58: string }, context: GqlContext) {
+    if (!isFinneySs58Address(ss58)) {
+      throw new GraphQLError("ss58 must be a valid Finney ss58 address.", {
+        extensions: { code: "BAD_USER_INPUT" },
+      });
+    }
+    // Same loadAccountAutostake -> buildAccountAutostake decline contract the
+    // REST handler and the MCP tool share.
+    const { read, history } = await loadAccountAutostake(context.env, ss58);
+    return buildAccountAutostake(read, history, ss58);
   },
 
   async pending_coldkey_swaps(_args: unknown, context: GqlContext) {

@@ -2089,6 +2089,19 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/accounts/5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5/autostake",
+    (body) => {
+      // No autostake store is bound in this harness, so the one honest body
+      // is the decline: empty lists with NULL counts (never 0: an unread map
+      // is not a measured account without autostake).
+      assert.deepEqual(body.data.destinations, []);
+      assert.equal(body.data.destination_count, null);
+      assert.deepEqual(body.data.incoming, []);
+      assert.equal(body.data.incoming_count, null);
+      assert.equal(body.data.observed_block, null);
+    },
+  ],
+  [
     "/api/v1/accounts/pending-coldkey-swaps",
     (body) => {
       // #13166: no coldkey-swaps store is bound in this harness, so the one

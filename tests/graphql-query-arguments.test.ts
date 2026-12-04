@@ -121,7 +121,8 @@ describe("checkQueryArguments", () => {
     // four more, the same way. ADR 0029 phase 5 adds two more
     // (account_relations, admin_actions), the same way.
     // #9391 adds one more (subnet_weight_similarity), the same way.
-    assert.equal(report.exact, 237);
+    // The autostake card adds one more (account_autostake), the same way.
+    assert.equal(report.exact, 238);
     assert.equal(report.skipped, 0);
   });
 

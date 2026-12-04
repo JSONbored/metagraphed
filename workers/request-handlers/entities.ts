@@ -103,6 +103,10 @@ import {
   loadAccountLocks,
 } from "../../src/account-locks.ts";
 import {
+  buildAccountAutostake,
+  loadAccountAutostake,
+} from "../../src/account-autostake.ts";
+import {
   buildPendingColdkeySwaps,
   loadPendingColdkeySwaps,
   buildAccountColdkeySwap,
@@ -3306,6 +3310,39 @@ export async function handleAccountLocks(
     "short",
   );
   return rows === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/accounts/{ss58}/autostake: one account's autostake
+// destinations, the coldkeys autostaking into it and its AutoStakeAdded
+// events. The store and the history decline independently; the response is
+// marked a tier fallback when the store read declined.
+export async function handleAccountAutostake(
+  request: Request,
+  env: Env,
+  ss58: string,
+) {
+  if (!isFinneySs58Address(ss58)) {
+    return errorResponse(
+      "invalid_ss58",
+      "ss58 address must be a valid finney SS58 account address.",
+      400,
+    );
+  }
+  const { read, history } = await loadAccountAutostake(env, ss58);
+  const data = buildAccountAutostake(read, history, ss58);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/accounts/${ss58}/autostake.json`,
+        null,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
 }
 
 // GET /api/v1/accounts/pending-coldkey-swaps (#13166): every in-flight v2
