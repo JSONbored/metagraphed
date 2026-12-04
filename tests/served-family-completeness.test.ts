@@ -1170,6 +1170,37 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // The chain core's extrinsics by UTC day and by (day, signer) beside the
+  // columnstore, kept by 0119's trigger through each transaction's parts
+  // (folded at its commit, never read), and the record of the writer's fill
+  // of the rows held before it: the chain/activity and chain/fees lanes read
+  // their windows' whole days from them.
+  "0119_chain_core_extrinsic_days.sql": {
+    tables: [
+      "chain.extrinsic_days",
+      "chain.extrinsic_signer_days",
+      "chain.extrinsic_day_fill",
+      "chain.extrinsic_day_parts",
+    ],
+    anchors: [
+      {
+        file: "src/chain-core-extrinsic-days.ts",
+        symbol: "FROM chain.extrinsic_days d",
+      },
+      {
+        file: "src/chain-core-extrinsic-days.ts",
+        symbol: "FROM chain.extrinsic_signer_days s",
+      },
+      {
+        file: "src/chain-core-extrinsic-days.ts",
+        symbol: "FROM chain.extrinsic_day_fill f",
+      },
+      {
+        file: "src/projection-lanes.ts",
+        symbol: "loadChainCoreExtrinsicDays(",
+      },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:
