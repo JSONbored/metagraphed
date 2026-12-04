@@ -484,7 +484,9 @@ describe("the burn sink (#11094)", () => {
   ];
 
   test("the burn UID is excluded from every population and NAMED on the card", () => {
-    const out = buildSubnetMinerFairness(rows, 13, { burnHotkey: "5OwnerHot" });
+    const out = buildSubnetMinerFairness(rows, 13, {
+      burnOwner: { hotkey: "5OwnerHot", coldkey: null },
+    });
     assert.equal(out.burn_uid, 162);
     assert.equal(out.miner_uid_count, 2, "the sink is not a miner");
     const p = (out.points as Row[])[0];
@@ -498,7 +500,66 @@ describe("the burn sink (#11094)", () => {
   test("no burn hotkey means no exclusion and a null burn_uid", () => {
     const out = buildSubnetMinerFairness(rows, 13, {});
     assert.equal(out.burn_uid, null);
+    assert.deepEqual(out.burn_uids, []);
     assert.equal(out.miner_uid_count, 3);
+  });
+
+  test("every UID the owner coldkey holds is a burn UID, the owner hotkey's named first (#13609)", () => {
+    const owned = [
+      ...rows,
+      row({
+        uid: 7,
+        coldkey: "5OwnerCold",
+        hotkey: "5Owned7",
+        emission_tao: 3,
+      }),
+      row({
+        uid: 7,
+        coldkey: "5OwnerCold",
+        hotkey: "5Owned7",
+        emission_tao: 3,
+        snapshot_date: "2026-08-11",
+      }),
+      row({
+        uid: 200,
+        coldkey: "5OwnerCold",
+        hotkey: "5Owned200",
+        emission_tao: 3,
+      }),
+    ];
+    const out = buildSubnetMinerFairness(owned, 13, {
+      burnOwner: { hotkey: "5OwnerHot", coldkey: "5OwnerCold" },
+    });
+    assert.equal(out.burn_uid, 162);
+    assert.deepEqual(out.burn_uids, [7, 162, 200]);
+    assert.equal(out.miner_uid_count, 2);
+
+    // Only the coldkey's other hotkeys hold a UID: the lowest is named.
+    const coldOnly = buildSubnetMinerFairness(owned, 13, {
+      burnOwner: { hotkey: "5Gone", coldkey: "5OwnerCold" },
+    });
+    assert.equal(coldOnly.burn_uid, 7);
+    assert.deepEqual(coldOnly.burn_uids, [7, 162, 200]);
+  });
+
+  test("a day only burn UIDs sat on is still covered, with zero miners", () => {
+    const out = buildSubnetMinerFairness(
+      [
+        row({
+          uid: 3,
+          coldkey: "5OwnerCold",
+          hotkey: "5Owned3",
+          emission_tao: 2,
+        }),
+        row({ uid: 4, coldkey: "5X", hotkey: "5OwnerHot", emission_tao: 1 }),
+      ],
+      13,
+      { burnOwner: { hotkey: "5OwnerHot", coldkey: "5OwnerCold" } },
+    );
+    assert.equal(out.days_covered, 1);
+    assert.deepEqual(out.burn_uids, [3, 4]);
+    assert.equal(out.miner_uid_count, 0);
+    assert.equal((out.points as Row[])[0].miner_count, 0);
   });
 
   test("the live lens excludes the sink too", () => {
@@ -532,7 +593,7 @@ describe("the burn sink (#11094)", () => {
       },
     ];
     const out = buildSubnetMinerFairness(rows, 13, {
-      burnHotkey: "5OwnerHot",
+      burnOwner: { hotkey: "5OwnerHot", coldkey: null },
       liveRows: live,
     });
     const liveUid = (out.live as Row).uid as Row;

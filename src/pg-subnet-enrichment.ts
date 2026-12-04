@@ -45,7 +45,9 @@ export function createPgSubnetEnrichmentStore(
               "hotkey",
               "validator_permit",
               "emission_tao",
-              ...(kind === "owner" ? ["coldkey", "take"] : []),
+              // The burn rule matches the owner coldkey (src/burn-uids.ts).
+              "coldkey",
+              ...(kind === "owner" ? ["take"] : []),
             ],
             sameDayOrder: kind === "emission" ? "shard" : "uid",
             limit,

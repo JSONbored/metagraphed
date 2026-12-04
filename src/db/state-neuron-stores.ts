@@ -108,7 +108,7 @@ export function createStateNeuronSnapshotStore(
       );
     },
     // The subnet owner's hotkey is the subnet routes' read, not this one's.
-    burnHotkey: (netuid) => fallback.burnHotkey(netuid),
+    burnOwner: (netuid) => fallback.burnOwner(netuid),
   };
 }
 

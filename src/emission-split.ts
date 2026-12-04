@@ -42,6 +42,7 @@
 // tier owns the SQL for every neuron_daily-derived series); this module never
 // touches a store, so the same rows always produce the same payload.
 
+import { type BurnOwner, isBurnSink } from "./burn-uids.ts";
 import {
   nonNegativeCellOrNull,
   raoBigToTao,
@@ -409,7 +410,7 @@ function emissionSplitPoint(
   date: string,
   dayRows: Row[],
   split: DaySplit | null,
-  burnHotkey?: string | null,
+  burnOwner?: BurnOwner | null,
   usdPerTao?: number | null,
 ): Row {
   let validatorRao = 0n;
@@ -434,11 +435,12 @@ function emissionSplitPoint(
     // reads off this. Skipping it would shrink the denominator and overstate
     // how many UIDs earn.
     const rao = emission === null ? 0n : toRaoBig(emission);
-    // #11094: the burn sink is not a miner. The SubnetOwnerHotkey UID carries
-    // the MinerBurned fraction as incentive, so folding it into the miner leg
-    // overstated what miners receive by 1/(1-burn). Its own leg, beside the
-    // two real ones -- and it does not count toward either population.
-    if (burnHotkey != null && row?.hotkey === burnHotkey) {
+    // #11094, #13609: the burn sink is not a miner. The runtime withholds the
+    // incentive of every UID the owner's keys hold, so folding them into the
+    // miner leg overstated what miners receive. Their own leg, beside the two
+    // real ones -- and they count toward neither population. An owner
+    // validator's dividends are paid, so it stays a validator (isBurnSink).
+    if (isBurnSink(row, burnOwner)) {
       burnedRao += rao;
       continue;
     }
@@ -580,7 +582,7 @@ export function buildSubnetEmissionSplitHistory(
     capped,
     ownerCut = OWNER_CUT,
     splits,
-    burnHotkey,
+    burnOwner,
     usdPerTaoByDay,
   }: {
     window?: string;
@@ -590,7 +592,7 @@ export function buildSubnetEmissionSplitHistory(
     /** The subnet's split validity ranges and their observation, from the
      * state store; absent, every day since v497 is unobserved. */
     splits?: SubnetEmissionHistory | null;
-    burnHotkey?: string | null;
+    burnOwner?: BurnOwner | null;
     /** Day (YYYY-MM-DD) -> that day's last PRICED usd_per_tao observation. */
     usdPerTaoByDay?: ReadonlyMap<string, number>;
   } = {},
@@ -619,7 +621,7 @@ export function buildSubnetEmissionSplitHistory(
       date,
       dayRows,
       daySplits[index],
-      burnHotkey,
+      burnOwner,
       usdPerTaoByDay?.get(date) ?? null,
     ),
   );
@@ -633,7 +635,7 @@ export function buildSubnetEmissionSplitHistory(
   const seenUids = new Set<number>();
   for (const row of list) {
     if (isValidator(row?.validator_permit)) continue;
-    if (burnHotkey != null && row?.hotkey === burnHotkey) continue;
+    if (isBurnSink(row, burnOwner)) continue;
     const uid = nonNegativeCellOrNull(row?.uid);
     if (uid === null) continue;
     seenUids.add(uid);
