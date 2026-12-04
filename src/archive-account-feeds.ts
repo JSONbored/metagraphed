@@ -172,6 +172,26 @@ function accountIndex(
   return value;
 }
 
+/** The lowest block the archive's account index holds a partition from, or
+ * null when it holds none (no binding, no index, no partition): what a read
+ * that must know whether rows below the chain core's floor are the archive's
+ * asks (src/chain-core-counterparties.ts). An index that cannot be read
+ * throws. */
+export async function archiveAccountIndexLowest(
+  env: unknown,
+  network: ChainNetworkId,
+): Promise<number | null> {
+  const bucket = (env as { METAGRAPH_ARCHIVE?: Bucket } | null | undefined)
+    ?.METAGRAPH_ARCHIVE;
+  if (!bucket) return null;
+  const index = await accountIndex(bucket, network);
+  if (!index || index.partitions.length === 0) return null;
+  return index.partitions.reduce(
+    (lowest, partition) => Math.min(lowest, partition.firstBlock),
+    Number.MAX_SAFE_INTEGER,
+  );
+}
+
 function immutableJson(
   bucket: Bucket,
   object: HistoryObject,
