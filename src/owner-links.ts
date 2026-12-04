@@ -5,9 +5,9 @@
 //
 // WHAT A ROW SAYS. Each listed account carries the attribution method's
 // `affiliated` verdict (apps/ui/content/docs/attribution-method.mdx) only
-// because an on-chain event links it to the owner coldkey, and every link is
+// because an on-chain event links it to the owner account, and every link is
 // cited to that event's explorer page: a key swap as `key-rotation`, a
-// transfer of TAO or of stake from the owner coldkey as `funding-path`. An
+// transfer of TAO or of stake from the owner account as `funding-path`. An
 // account the route
 // does not list is not cleared by it -- `cannot_see` names what the reads do
 // not reach, and every unlisted account stays `unresolved`.
@@ -43,12 +43,12 @@ export function ownerLinkSourceUrl(event: OwnerLinkEvent): string {
 /** What the reads behind this route do not reach. Stated in every response,
  * the decline included, so an absent account is never read as cleared. */
 export const OWNER_LINKS_CANNOT_SEE: readonly string[] = [
-  "Links beyond one step: an account funded by a linked account, and not by the owner coldkey itself, is not read.",
+  "Links beyond one step: an account funded by a linked account, and not by the owner account itself, is not read.",
   "Proxy and multisig relations between keys are not read by this route.",
-  `Transfers before coverage.transfers_from, and, when transfers_capped is true, those older than the owner coldkey's newest ${OWNER_LINK_TRANSFER_SPAN_CAP} transfer spans.`,
-  `Stake transfers while coverage.stake_transfers_derived is false, and, when stake_transfers_capped is true, those older than the owner coldkey's newest ${OWNER_LINK_STAKE_TRANSFER_CAP}.`,
+  `Transfers before coverage.transfers_from, and, when transfers_capped is true, those older than the owner account's newest ${OWNER_LINK_TRANSFER_SPAN_CAP} transfer spans.`,
+  `Stake transfers while coverage.stake_transfers_derived is false, and, when stake_transfers_capped is true, those older than the owner account's newest ${OWNER_LINK_STAKE_TRANSFER_CAP}.`,
   "A transfer of TAO or stake to an account holding neither a UID nor stake on this subnet: a payment alone says nothing about the subnet.",
-  "Stake the owner coldkey moved other than by a stake transfer: an unstake followed by a payment is a transfer of TAO, read only as one.",
+  "Stake the owner account moved other than by a stake transfer: an unstake followed by a payment is a transfer of TAO, read only as one.",
   "Relationships made off chain (a shared operator, a custodian, an exchange withdrawal) leave no event here. An account this route does not list is unresolved, which is not a finding.",
   "A child key receives stake the owner delegated to it; that says nothing about who operates the child.",
 ];

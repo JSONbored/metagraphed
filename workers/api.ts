@@ -7791,15 +7791,31 @@ async function dispatchRequest(
       resolved.url.pathname,
     );
     if (ownerLinksMatch) {
-      // A subnet owner's keys and linked accounts: bounded reads in the
-      // store, dispatched directly like the sibling alpha-pools card.
+      // A subnet owner's keys and linked accounts: bounded reads of the
+      // state schema and the chain core, so the request spends the caller's
+      // data budget before any store is touched.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-owner-links",
+      );
+      if (limited) return limited;
       return handleSubnetOwnerLinks(request, env, Number(ownerLinksMatch[1]));
     }
     const insiderScoreMatch = SUBNET_INSIDER_SCORE_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
     if (insiderScoreMatch) {
-      // A subnet's insider score: the insider-signals reads, scored.
+      // A subnet's insider score: the insider-signals reads, scored, so the
+      // request spends the caller's data budget before any store is touched.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-insider-score",
+      );
+      if (limited) return limited;
       return handleSubnetInsiderScore(
         request,
         env,
@@ -7821,7 +7837,16 @@ async function dispatchRequest(
       resolved.url.pathname,
     );
     if (insiderSignalsMatch) {
-      // A subnet's insider signals: bounded reads in the stores.
+      // A subnet's insider signals: bounded reads of the state schema and
+      // the chain core, so the request spends the caller's data budget
+      // before any store is touched.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-insider-signals",
+      );
+      if (limited) return limited;
       return handleSubnetInsiderSignals(
         request,
         env,
@@ -8442,7 +8467,8 @@ async function dispatchRequest(
       resolved.url.pathname,
     );
     if (accountFundingMatch) {
-      // The checksum guard above has already refused a malformed address.
+      // The checksum guard and the account gate above have already refused a
+      // malformed address and spent the caller's data budget.
       return handleAccountFunding(request, env, accountFundingMatch[1]);
     }
     const accountStakeFlowMatch = ACCOUNT_STAKE_FLOW_PATH_PATTERN.exec(

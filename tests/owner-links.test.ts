@@ -798,6 +798,33 @@ describe("the REST handler and router", () => {
     assert.equal(data.owner_coldkey, ss58(OWNER));
   });
 
+  test("a spent data budget is a 429 before any read", async () => {
+    let limited = 0;
+    let reads = 0;
+    const env = {
+      OWNER_LINKS_STORE: store({
+        links: async () => {
+          reads += 1;
+          return READ;
+        },
+      }),
+      DATA_RATE_LIMITER: {
+        limit() {
+          limited += 1;
+          return Promise.resolve({ success: false });
+        },
+      },
+    } as unknown as Env;
+    const res = await handleRequest(
+      new Request("https://api.metagraph.sh/api/v1/subnets/7/owner-links"),
+      env,
+      ctx,
+    );
+    assert.equal(res.status, 429);
+    assert.equal(limited, 1);
+    assert.equal(reads, 0);
+  });
+
   test("testnet has no variant (the owner state has no network column)", async () => {
     const res = await handleRequest(
       new Request(
