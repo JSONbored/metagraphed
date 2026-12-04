@@ -2,7 +2,7 @@
 // store seam, the state-schema store's read, and the REST handler, router
 // and GraphQL/MCP mirrors.
 import assert from "node:assert/strict";
-import { describe, test } from "vitest";
+import { describe, test, vi } from "vitest";
 import {
   buildAccountAutostake,
   loadAccountAutostake,
@@ -14,6 +14,7 @@ import {
   type AutostakeStore,
 } from "../src/account-autostake-store.ts";
 import { createStateAutostakeStore } from "../src/db/state-autostake.ts";
+import { CHAIN_CORE_DETAIL } from "../src/chain-core-read.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import { AccountAutostakeArtifactSchema } from "../schemas-src/routes/account-autostake.ts";
 import { handleAccountAutostake } from "../workers/request-handlers/entities.ts";
@@ -105,6 +106,80 @@ describe("selectedAutostakeStore and the loader", () => {
   });
 });
 
+describe("the AutoStakeAdded history", () => {
+  const OBSERVED_MS = 1_763_000_000_000;
+  const eventRow = (overrides: Row = {}): Row => ({
+    block_number: 6_500_000,
+    event_index: 2,
+    extrinsic_index: 1,
+    event_kind: "AutoStakeAdded",
+    hotkey: HOTKEY,
+    coldkey: ACCOUNT,
+    netuid: 4,
+    uid: null,
+    amount_tao: 0.5,
+    alpha_amount: null,
+    observed_at: OBSERVED_MS,
+    ...overrides,
+  });
+  const eventsEnv = (events: Row[], floorMs: number | null) => ({
+    NATIVE_CHAIN_READ_STORE: {
+      store: {
+        async query(sql: string) {
+          if (sql === CHAIN_CORE_DETAIL.accountEventsFloor)
+            return [{ floor_ms: floorMs }];
+          return events;
+        },
+      },
+    },
+  });
+
+  test("a bound event store serves the payouts over its coverage floor", async () => {
+    const { history } = await loadAccountAutostake(
+      eventsEnv([eventRow()], OBSERVED_MS - 86_400_000),
+      ACCOUNT,
+    );
+    assert.ok(history);
+    assert.equal(history.event_count, 1);
+    assert.equal(history.events[0]!.event_kind, "AutoStakeAdded");
+    assert.equal(
+      history.covered_since,
+      new Date(OBSERVED_MS - 86_400_000).toISOString(),
+    );
+  });
+
+  test("an empty page is a measurement; an unread or zero floor is null", async () => {
+    for (const floor of [null, 0]) {
+      const { history } = await loadAccountAutostake(
+        eventsEnv([], floor),
+        ACCOUNT,
+      );
+      assert.deepEqual(history, {
+        events: [],
+        event_count: 0,
+        covered_since: null,
+      });
+    }
+  });
+
+  test("a history read that throws is the decline alone", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const env = {
+        AUTOSTAKE_STORE: store(),
+        get NATIVE_CHAIN_READ_STORE(): unknown {
+          throw new Error("binding exploded");
+        },
+      };
+      const loaded = await loadAccountAutostake(env, ACCOUNT);
+      assert.equal(loaded.history, null);
+      assert.deepEqual(loaded.read, READ);
+    } finally {
+      quiet.mockRestore();
+    }
+  });
+});
+
 describe("createStateAutostakeStore", () => {
   function fakeState(rows: Row[]) {
     const calls: Array<{ text: string; values?: unknown[] }> = [];
@@ -191,6 +266,38 @@ describe("createStateAutostakeStore", () => {
     const read = await createStateAutostakeStore(state).read(ACCOUNT);
     assert.equal(read!.incoming[0]!.coldkeys.length, AUTOSTAKE_COLDKEY_CAP);
     assert.equal(read!.incoming[0]!.coldkey_count, AUTOSTAKE_COLDKEY_CAP + 5);
+  });
+
+  test("a pass that read only one map is not yet a reading", async () => {
+    const state = fakeState([item("AutoStakeDestinationColdkeys")]);
+    assert.equal(await createStateAutostakeStore(state).read(ACCOUNT), null);
+  });
+
+  test("an incoming value that is not a list, or a destination that is not text, fails the read", async () => {
+    for (const row of [
+      {
+        item: "AutoStakeDestinationColdkeys",
+        block: "9646000",
+        netuid: 9,
+        value: JSON.stringify(`0x${COLDKEY_HEX}`),
+      },
+      {
+        item: "AutoStakeDestination",
+        block: "9646000",
+        netuid: 4,
+        value: "7",
+      },
+    ]) {
+      const state = fakeState([
+        item("AutoStakeDestination"),
+        item("AutoStakeDestinationColdkeys"),
+        row,
+      ]);
+      await assert.rejects(
+        createStateAutostakeStore(state).read(ACCOUNT),
+        /Invalid native autostake value/,
+      );
+    }
   });
 
   test("a value out of shape fails the read; a malformed account is refused before it", async () => {
@@ -305,6 +412,23 @@ describe("the GraphQL and MCP mirrors", () => {
       destinations: [{ netuid: 4, hotkey: HOTKEY }],
       incoming: [{ netuid: 9, coldkey_count: 1 }],
     });
+  });
+
+  test("account_autostake refuses a malformed address as bad input", async () => {
+    const res = await handleGraphQLRequest(
+      new Request("https://api.metagraph.sh/api/v1/graphql", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          query: `{ account_autostake(ss58: "not-an-address") { destination_count } }`,
+        }),
+      }),
+      boundEnv() as unknown as Env,
+    );
+    const body = (await res.json()) as Row;
+    const errors = body.errors as Row[];
+    assert.equal(errors.length, 1);
+    assert.equal((errors[0]!.extensions as Row).code, "BAD_USER_INPUT");
   });
 
   test("get_account_autostake answers the same reading", async () => {

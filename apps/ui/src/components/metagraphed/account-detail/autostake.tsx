@@ -8,7 +8,7 @@ import type { AccountAutostake } from "@/lib/metagraphed/types";
 
 /** One autostake tie: where this account's incentive goes on a subnet, or
  * which accounts send theirs here. */
-export interface AutostakeTie {
+interface AutostakeTie {
   key: string;
   netuid: number;
   direction: "Autostakes to" | "Autostaked into by";

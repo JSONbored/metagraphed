@@ -732,6 +732,147 @@ describe("loadSubnetLease contributor detail", () => {
     }) as unknown as typeof fetch;
   }
 
+  // One lease read whose two prefix enumerations answer as each case says;
+  // everything else (the lease, its dividends, the counter) as in `stub`.
+  interface PrefixCase {
+    sharesKeys?: unknown;
+    unpaidKeys?: unknown;
+    storageAt?: (keys: string[]) => unknown;
+    storageAtOk?: boolean;
+    keysThrow?: boolean;
+    next?: unknown;
+  }
+  function stubWith(k: Awaited<ReturnType<typeof keys>>, c: PrefixCase) {
+    const lease = encodeLease({
+      emissionsShare: 10,
+      endBlock: null,
+      netuid: 11,
+      costRao: 1_000_000_000,
+    });
+    return (async (_url: unknown, init: Row) => {
+      const { method, params } = JSON.parse(init.body);
+      const result = (value: unknown) => ({
+        ok: true,
+        json: async () => ({ result: value }),
+      });
+      if (method === "state_getStorage") {
+        const key = params[0];
+        if (key === k.lease) return result(lease);
+        if (key === k.dividends) return result(null);
+        if (key === k.next) return result("next" in c ? c.next : "0x05000000");
+        return result("0x04000000");
+      }
+      if (method === "state_getKeysPaged") {
+        if (c.keysThrow) throw new Error("socket closed");
+        if (params[0] === k.shares)
+          return result(
+            "sharesKeys" in c
+              ? c.sharesKeys
+              : [k.shares + hex(CONTRIBUTOR).slice(2)],
+          );
+        return result(
+          "unpaidKeys" in c
+            ? c.unpaidKeys
+            : [k.unpaid + hex(CONTRIBUTOR).slice(2)],
+        );
+      }
+      if (method === "state_queryStorageAt") {
+        if (c.storageAtOk === false) return { ok: false };
+        const keysAsked = params[0] as string[];
+        if (c.storageAt) return result(c.storageAt(keysAsked));
+        const changes = keysAsked.map((key) =>
+          key.startsWith(k.shares)
+            ? [key, hex(QUARTER)]
+            : [key, hex(u64le(250_000_000))],
+        );
+        return result([{ block: "0x00", changes }]);
+      }
+      throw new Error(`unexpected ${method}`);
+    }) as unknown as typeof fetch;
+  }
+  async function leaseWith(c: PrefixCase) {
+    const k = await keys();
+    let data: Row = {};
+    await withFetchStub(stubWith(k, c), async () => {
+      data = (await loadSubnetLease(mockEnv(), 11)) as Row;
+    });
+    return { k, data };
+  }
+
+  test("an enumeration out of shape fails its list, never one row of it", async () => {
+    const k = await keys();
+    for (const sharesKeys of [
+      { not: "a list" },
+      [k.shares + "00"],
+      [7],
+      ["0xdeadbeef" + hex(CONTRIBUTOR).slice(2)],
+    ]) {
+      const { data } = await leaseWith({ sharesKeys });
+      assert.equal(data.lease.contributors, null);
+      assert.equal(data.lease.unpaid_dividends.length, 1);
+    }
+  });
+
+  test("a lease with no entries is a measured empty list, read with no value fetch", async () => {
+    const { data } = await leaseWith({
+      sharesKeys: [],
+      unpaidKeys: [],
+      storageAt: () => {
+        throw new Error("no value read for an empty enumeration");
+      },
+    });
+    assert.deepEqual(data.lease.contributors, []);
+    assert.deepEqual(data.lease.unpaid_dividends, []);
+  });
+
+  test("a failed or misshapen value read fails both lists", async () => {
+    for (const c of [
+      { storageAtOk: false },
+      { storageAt: () => ({ not: "a list" }) },
+      { storageAt: () => [{ block: "0x00", changes: "nope" }] },
+      { storageAt: () => [{ block: "0x00", changes: ["nope"] }] },
+      { storageAt: () => [{ block: "0x00", changes: [[7, "0x00"]] }] },
+      { keysThrow: true },
+    ] satisfies PrefixCase[]) {
+      const { data } = await leaseWith(c);
+      assert.equal(data.lease.contributors, null);
+      assert.equal(data.lease.unpaid_dividends, null);
+    }
+  });
+
+  test("a key removed between the two reads is skipped", async () => {
+    const { data } = await leaseWith({
+      storageAt: (asked) => [
+        { block: "0x00", changes: asked.map((key) => [key, null]) },
+      ],
+    });
+    assert.deepEqual(data.lease.contributors, []);
+    assert.deepEqual(data.lease.unpaid_dividends, []);
+  });
+
+  test("a share or an unpaid slice of the wrong width fails its list", async () => {
+    const k = await keys();
+    const { data } = await leaseWith({
+      // Each map answers with the other's width.
+      storageAt: (asked) => [
+        {
+          block: "0x00",
+          changes: asked.map((key) => [
+            key,
+            key.startsWith(k.shares) ? hex(u64le(1)) : hex(QUARTER),
+          ]),
+        },
+      ],
+    });
+    assert.equal(data.lease.contributors, null);
+    assert.equal(data.lease.unpaid_dividends, null);
+  });
+
+  test("a counter of the wrong width is null, not a guess", async () => {
+    const { data } = await leaseWith({ next: "0x05" });
+    assert.equal(data.next_subnet_lease_id, null);
+  });
+
   test("a lease carries each contributor's share, the unpaid slices and the counter", async () => {
     const k = await keys();
     await withFetchStub(stub(k), async () => {
