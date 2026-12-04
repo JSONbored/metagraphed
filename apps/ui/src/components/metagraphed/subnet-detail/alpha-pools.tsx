@@ -3,7 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { DataTable, SectionHead, type DataTableColumn } from "@jsonbored/ui-kit";
 import { alphaPoolDetailQuery, subnetAlphaPoolsQuery } from "@/lib/metagraphed/queries";
-import { formatAtomicAmount, formatDecimal, formatNumber, formatPct } from "@/lib/metagraphed/format";
+import {
+  formatAtomicAmount,
+  formatDecimal,
+  formatNumber,
+  formatPct,
+} from "@/lib/metagraphed/format";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";

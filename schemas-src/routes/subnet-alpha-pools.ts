@@ -12,8 +12,7 @@ const u64Text = (what: string) =>
   z
     .string()
     .regex(/^(0|[1-9][0-9]*)$/)
-    .describe(`${what}, u64 alpha atomic units (rao) as decimal text.`)
-    .meta({ examples: ["1250000000000"] });
+    .describe(`${what}, u64 alpha atomic units (rao) as decimal text.`);
 
 const sharesText = (what: string) =>
   z
@@ -21,8 +20,7 @@ const sharesText = (what: string) =>
     .regex(/^(0|[1-9][0-9]*)(\.[0-9]+)?$/)
     .describe(
       `${what}: an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).`,
-    )
-    .meta({ examples: ["1187500000000.5"] });
+    );
 
 const alphaPerShare = z
   .number()

@@ -9969,7 +9969,10 @@ export const alphaPoolDetailQuery = (netuid: number, hotkey: string) =>
               const epoch = isRecord(raw) ? firstFiniteNumber(raw.epoch_block) : undefined;
               return epoch === undefined || !isRecord(raw)
                 ? null
-                : { epoch_block: epoch, alpha_per_share: firstFiniteNumber(raw.alpha_per_share) ?? null };
+                : {
+                    epoch_block: epoch,
+                    alpha_per_share: firstFiniteNumber(raw.alpha_per_share) ?? null,
+                  };
             })
             .filter((point): point is AlphaPoolDetail["history"][number] => point !== null),
         },
