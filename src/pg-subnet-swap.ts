@@ -13,6 +13,8 @@ type SubnetSwapRow = {
   tao_reservoir: string | null;
   alpha_reservoir: string | null;
   fee_rate: number | null;
+  /** app.swap_balancer has no quote column: always null from this store. */
+  balancer_quote: string | null;
   /** bigint epoch-ms, crossed as text -- see the module header. */
   captured_at: string;
 };
@@ -28,7 +30,7 @@ export function createPgSubnetSwapStore(
         throw new TypeError("Invalid native subnet swap identity");
       return await runtime.read.query<SubnetSwapRow>(
         "SELECT tao_reservoir, alpha_reservoir, fee_rate::int AS fee_rate, " +
-          "captured_at::text AS captured_at " +
+          "NULL::text AS balancer_quote, captured_at::text AS captured_at " +
           "FROM app.swap_balancer WHERE netuid=$1::bigint " +
           "ORDER BY captured_at DESC LIMIT 1",
         [netuid],

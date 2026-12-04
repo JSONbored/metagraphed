@@ -190,7 +190,8 @@ export function createTypedEconomicsStores(
       const rows = await latestSample(
         netuid,
         "balancer_tao::text AS tao_reservoir, balancer_alpha::text AS alpha_reservoir, " +
-          `fee_rate, ${MS("observed_at")} AS captured_at`,
+          "fee_rate, balancer_quote::text AS balancer_quote, " +
+          `${MS("observed_at")} AS captured_at`,
       );
       return rows.length > 0 ? rows : legacy.swap.latest(netuid);
     },

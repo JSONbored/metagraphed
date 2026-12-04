@@ -16157,14 +16157,16 @@ export interface components {
             /** @description The subnet's newest captured balancer state. NULL when the store holds no capture for this subnet (store unbound, or the balancer capture has not run): an absent state is never served as a zeroed one. */
             swap: components["schemas"]["SubnetSwapState"] | null;
         };
-        /** @description One captured balancer state of a subnet's Swap pool: the TAO and alpha reservoirs and the raw fee rate with their capture stamp. */
+        /** @description One captured balancer state of a subnet's Swap pool: the TAO and alpha reservoirs, the raw fee rate and the quote weight with their capture stamp. */
         SubnetSwapState: {
-            /** @description The subnet pool's alpha reservoir (Swap.BalancerAlphaReservoir) -- u64 alpha atomic units as a decimal string. Null when not captured, never fabricated as 0. */
+            /** @description The subnet pool's alpha reservoir (Swap.BalancerAlphaReservoir) -- u64 alpha atomic units as a decimal string. It holds only protocol alpha an emission could not inject without moving the balancer's quote weight out of its bounds, and the chain removes the key once that alpha is injected, so 0 is the chain's own value and the usual one. Null when not captured. */
             alpha_reservoir: string | null;
+            /** @description The balancer's quote weight (Swap.SwapBalancer) -- a Perquintill, in parts of 10^18 as a decimal string; 500000000000000000 is the even weight the chain defaults to. Null when the capture did not carry it. */
+            balancer_quote: string | null;
             captured_at: string | null;
             /** @description The pool's swap fee rate (Swap.FeeRate) -- the chain's raw u16 as stored, served verbatim because the engine's decode owns the scaling. Null when the capture did not carry it -- never coalesced to 0, which would claim a measured fee-free pool. */
             fee_rate: number | null;
-            /** @description The subnet pool's TAO reservoir (Swap.BalancerTaoReservoir) -- u64 atomic units (rao) as a decimal string. Null when not captured, never fabricated as 0. */
+            /** @description The subnet pool's TAO reservoir (Swap.BalancerTaoReservoir) -- u64 atomic units (rao) as a decimal string. It holds only protocol TAO an emission could not inject without moving the balancer's quote weight out of its bounds, and the chain removes the key once that TAO is injected, so 0 is the chain's own value and the usual one. Null when not captured. */
             tao_reservoir: string | null;
         };
         /** @description One fund whose target allocation names the subnet. */
@@ -59222,6 +59224,7 @@ export interface operations {
                      *         "schema_version": 1,
                      *         "swap": {
                      *           "alpha_reservoir": "example",
+                     *           "balancer_quote": "example",
                      *           "captured_at": "2026-06-01T00:00:00.000Z",
                      *           "fee_rate": 1,
                      *           "tao_reservoir": "example"

@@ -9266,15 +9266,17 @@ export type SubnetSwap = {
   swap?: Maybe<SubnetSwapState>;
 };
 
-/** One captured balancer state of a subnet's Swap pool: the TAO and alpha reservoirs and the raw fee rate with their capture stamp. */
+/** One captured balancer state of a subnet's Swap pool: the TAO and alpha reservoirs, the raw fee rate and the quote weight with their capture stamp. */
 export type SubnetSwapState = {
   __typename?: 'SubnetSwapState';
-  /** The subnet pool's alpha reservoir (Swap.BalancerAlphaReservoir) -- u64 alpha atomic units as a decimal string. Null when not captured, never fabricated as 0. */
+  /** The subnet pool's alpha reservoir (Swap.BalancerAlphaReservoir) -- u64 alpha atomic units as a decimal string. It holds only protocol alpha an emission could not inject without moving the balancer's quote weight out of its bounds, and the chain removes the key once that alpha is injected, so 0 is the chain's own value and the usual one. Null when not captured. */
   alpha_reservoir?: Maybe<Scalars['String']['output']>;
+  /** The balancer's quote weight (Swap.SwapBalancer) -- a Perquintill, in parts of 10^18 as a decimal string; 500000000000000000 is the even weight the chain defaults to. Null when the capture did not carry it. */
+  balancer_quote?: Maybe<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   /** The pool's swap fee rate (Swap.FeeRate) -- the chain's raw u16 as stored, served verbatim because the engine's decode owns the scaling. Null when the capture did not carry it -- never coalesced to 0, which would claim a measured fee-free pool. */
   fee_rate?: Maybe<Scalars['Int']['output']>;
-  /** The subnet pool's TAO reservoir (Swap.BalancerTaoReservoir) -- u64 atomic units (rao) as a decimal string. Null when not captured, never fabricated as 0. */
+  /** The subnet pool's TAO reservoir (Swap.BalancerTaoReservoir) -- u64 atomic units (rao) as a decimal string. It holds only protocol TAO an emission could not inject without moving the balancer's quote weight out of its bounds, and the chain removes the key once that TAO is injected, so 0 is the chain's own value and the usual one. Null when not captured. */
   tao_reservoir?: Maybe<Scalars['String']['output']>;
 };
 
@@ -17106,6 +17108,7 @@ export type SubnetSwapResolvers<ContextType = GqlContext, ParentType extends Res
 
 export type SubnetSwapStateResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetSwapState'] = ResolversParentTypes['SubnetSwapState']> = ResolversObject<{
   alpha_reservoir?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  balancer_quote?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   fee_rate?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   tao_reservoir?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;

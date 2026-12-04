@@ -26512,7 +26512,7 @@ describe("graphql — subnet_commitments / subnet_hotkey_commitment (MET-7365)",
 describe("graphql — subnet_swap (#13165)", () => {
   const SELECTION = `{ subnet_swap(netuid: 64) {
       schema_version netuid captured_at
-      swap { tao_reservoir alpha_reservoir fee_rate captured_at }
+      swap { tao_reservoir alpha_reservoir fee_rate balancer_quote captured_at }
     } }`;
 
   test("no bound store resolves to the schema-stable decline, never null", async () => {
@@ -26537,6 +26537,7 @@ describe("graphql — subnet_swap (#13165)", () => {
             tao_reservoir: "5000000000",
             alpha_reservoir: "12500",
             fee_rate: 300,
+            balancer_quote: "500000000000000000",
             captured_at: 1_763_000_000_000,
           },
         ],
@@ -26549,6 +26550,7 @@ describe("graphql — subnet_swap (#13165)", () => {
       tao_reservoir: "5000000000",
       alpha_reservoir: "12500",
       fee_rate: 300,
+      balancer_quote: "500000000000000000",
       captured_at: new Date(1_763_000_000_000).toISOString(),
     });
   });

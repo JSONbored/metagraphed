@@ -815,6 +815,7 @@ describe("get_subnet_swap (#13165)", () => {
             tao_reservoir: "5000000000",
             alpha_reservoir: "12500",
             fee_rate: 300,
+            balancer_quote: "500000000000000000",
             captured_at: 1_763_000_000_000,
           },
         ],
@@ -828,6 +829,7 @@ describe("get_subnet_swap (#13165)", () => {
       ),
     );
     assert.equal((data.swap as Row).tao_reservoir, "5000000000");
+    assert.equal((data.swap as Row).balancer_quote, "500000000000000000");
     assert.equal((data.swap as Row).fee_rate, 300);
   });
 
