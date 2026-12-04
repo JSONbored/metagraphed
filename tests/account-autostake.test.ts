@@ -346,6 +346,28 @@ describe("the REST handler and router", () => {
     );
   });
 
+  test("the handler refuses a malformed address itself, before any read", async () => {
+    let reads = 0;
+    const res = await handleAccountAutostake(
+      new Request("https://api.metagraph.sh/api/v1/accounts/x/autostake"),
+      {
+        AUTOSTAKE_STORE: store({
+          read: async () => {
+            reads += 1;
+            return READ;
+          },
+        }),
+      } as unknown as Env,
+      "not-an-address",
+    );
+    assert.equal(res.status, 400);
+    assert.equal(
+      (((await res.json()) as Row).error as Row).code,
+      "invalid_ss58",
+    );
+    assert.equal(reads, 0);
+  });
+
   test("the router serves a bound store's reading", async () => {
     const res = await handleRequest(
       new Request(
