@@ -1,6 +1,6 @@
 // GET /api/v1/accounts/{ss58}/funding: who first sent one account TAO, and
 // how many accounts it sent TAO to over the last 30 days, from the chain
-// core's transfer spans. Modeled from src/account-funding.ts's builder.
+// core's transfer spans. Modeled from src/chain-core-account-funding.ts's builder.
 //
 // Every count is NULLABLE for one reason: with no chain store bound, or
 // before the chain core holds account-event coverage, the route declines

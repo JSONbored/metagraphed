@@ -28,7 +28,7 @@ import {
 type Row = Record<string, unknown>;
 
 function toIso(ms: number | null): string | null {
-  if (!((ms ?? 0) > 0)) return null;
+  if (ms == null || !(ms > 0)) return null;
   return new Date(ms).toISOString();
 }
 

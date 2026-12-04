@@ -36,13 +36,14 @@ Every one produces the identical on-chain shape. The default verdict for an unla
 
 A coldkey moves above `unresolved` only on evidence you can check:
 
-| Evidence         | What it is                                                                                           |
-| ---------------- | ---------------------------------------------------------------------------------------------------- |
-| `funding-path`   | a transfer from the owner coldkey, cited to the extrinsic                                            |
-| `chain-identity` | an on-chain identity naming the team                                                                 |
-| `self-declared`  | the subnet's own docs, repo or site — pinned to a commit SHA, because a branch moves under the claim |
-| `key-rotation`   | a coldkey swap or hotkey rotation linking the two                                                    |
-| `known-entity`   | a labelled third party, which supports `third-party` rather than `affiliated`                        |
+| Evidence              | What it is                                                                                           |
+| --------------------- | ---------------------------------------------------------------------------------------------------- |
+| `funding-path`        | a transfer from the owner coldkey, cited to the extrinsic                                            |
+| `chain-identity`      | an on-chain identity naming the team                                                                 |
+| `self-declared`       | the subnet's own docs, repo or site — pinned to a commit SHA, because a branch moves under the claim |
+| `key-rotation`        | a coldkey swap or hotkey rotation linking the two                                                    |
+| `on-chain-delegation` | a proxy or a shared multisig recorded on chain between the two keys, cited to the event that made it |
+| `known-entity`        | a labelled third party, which supports `third-party` rather than `affiliated`                        |
 
 Timing correlation, similar stake sizes and "registered in the same block" are **reviewer hints, not publishable evidence**. They are exactly the reasoning that turns a coincidence into an allegation.
 
@@ -70,6 +71,44 @@ A team that declares gets a cleaner card. A team that stays silent gets `unresol
 | "Hidden 10% tax on miners"                 | "A 10% treasury allocation is present in the subnet's published source at &lt;permalink&gt;" |
 
 Each pair is the same underlying number. The right-hand column is defensible, sourceable, and more useful to someone deciding where to put capital.
+
+## 7. How far a link reaches
+
+A link is a fact about two keys, and it is published at one of three levels:
+
+| Level        | Who is in it                                                                                                                                 | What we say                                        |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `owner`      | `SubnetOwner`, `SubnetOwnerHotkey`, and every hotkey whose registration on the subnet names the owner coldkey                                | the chain read, nothing more                       |
+| `affiliated` | an account **one step** from the owner coldkey through an evidence entry above: a funding path, a key rotation, a proxy or a shared multisig | the link, with the event and extrinsic it rests on |
+| cluster      | accounts that share a first funder, a registration batch or an endpoint, with no evidence entry reaching the owner                           | the cluster and its size, never an owner figure    |
+
+A link never chains: an account linked to an `affiliated` account is not itself `affiliated`. A cluster is a measured fact about operators, never attributed to the owner.
+
+**A funding path counts only toward a subnet's participants.** A transfer from the owner coldkey links the recipient only when the recipient holds a UID or stake on that subnet. An owner paying an exchange deposit address, a vendor or a contributor who takes no part in the subnet is not a link.
+
+**A hub links nothing.** An account that funds many unrelated accounts — an exchange hot wallet, a faucet, a bridge — tells you nothing about any one of them, so a shared funder that pays 25 or more distinct accounts in 30 days, or carries a `known-entity` label, does not form a cluster. The threshold is published with every response that applies it.
+
+**A child key moves stake, not control.** When an owner hotkey delegates to a child hotkey, the stake behind the child is the owner's, and is counted as owner-linked stake. The child hotkey's operator is not thereby `affiliated`.
+
+## 8. The insider-concentration score
+
+A subnet's score is a weighted sum of measured factors and nothing else. It is published under these rules:
+
+- **Every factor is a measurement** with its own window, its own value and the accounts, blocks and amounts behind it. A factor that cannot show its evidence is not in the score.
+- **Each factor maps to 0–100 through published anchors**, a straight line between a value that scores 0 and a value that scores 100. Anchors are absolute, so one subnet's score never moves because a different subnet changed. A percentile across subnets may be shown beside a factor; it is not part of the score.
+- **The weights and anchors are versioned.** Every score names its method version, and a change to either is a new version, never a silent edit.
+- **Missing data is not a zero.** A factor the index cannot measure is null and the other weights are rescaled. Coverage is published with the score, and below 70% of the weight the score is withheld.
+- **Context is shown, never hidden.** A young subnet, a declared affiliation or treasury, a perpetual owner lock and a burn design the protocol encourages appear as context beside the score. Where context changes a weight, the response says which and by how much.
+- **Bands describe concentration, not conduct:** low, moderate, elevated and high. A high band says that measured control, flows or levers concentrate in owner-linked accounts. It does not say anyone did anything wrong.
+
+What commonly produces a high reading without misconduct:
+
+- an owner who is the only validator while a subnet is new;
+- incentive on the owner's own UIDs, which the runtime withholds rather than pays, and which is excluded from every self-mining factor for that reason;
+- an owner paying contributors or miners for work, which is still reported as a funding path because the transfer is what the chain shows;
+- an owner selling no more alpha than it received over the same window;
+- a change of ownership by sale, competition or reassignment;
+- a parameter or emission change made by root rather than by the owner, which the signer of the change distinguishes.
 
 ## Two things these surfaces cannot see
 

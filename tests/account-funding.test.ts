@@ -14,7 +14,7 @@ import {
   readAccountFunding,
   readFirstFunders,
   type AccountFundingRead,
-} from "../src/account-funding.ts";
+} from "../src/chain-core-account-funding.ts";
 import { AccountFundingArtifactSchema } from "../schemas-src/routes/account-funding.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
@@ -256,6 +256,24 @@ describe("readFirstFunders", () => {
       call!.text,
       new RegExp(`LIMIT ${FUNDING_RECIPIENT_SPAN_CAP}\\) x`),
     );
+  });
+
+  test("the hub scan runs once per distinct funder, never once per key", async () => {
+    const store = chain([]);
+    await readFirstFunders(store, [hex("1a"), hex("1b"), hex("1c")], 1_000_000);
+    const text = store.calls[0]!.text;
+    // The first funders are resolved once and materialized; the recipient
+    // scan reads the DISTINCT senders of that set, and each key joins its
+    // funder's one count back by sender.
+    assert.match(text, /f AS MATERIALIZED \(/);
+    assert.match(
+      text,
+      /FROM \(SELECT DISTINCT f\.sender FROM f WHERE f\.sender IS NOT NULL\) d/,
+    );
+    assert.match(text, /y\.sender = d\.sender/);
+    assert.match(text, /LEFT JOIN h ON h\.sender = f\.sender/);
+    // Break it: a per-key scan correlates on the key's own funder row.
+    assert.doesNotMatch(text, /y\.sender = f\.sender/);
   });
 
   test("a head inside the first window counts from genesis", async () => {

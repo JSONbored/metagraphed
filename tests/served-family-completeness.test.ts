@@ -765,6 +765,12 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/db/state-sync-storage.ts", symbol: "writeStorageValues" },
       { file: "src/db/state-sync-storage.ts", symbol: "writeAccountInfo" },
       { file: "schemas-src/state-sync.ts", symbol: "StorageValuesSyncSchema" },
+      // /accounts/{ss58}/autostake reads AutoStakeDestination and
+      // AutoStakeDestinationColdkeys from state.storage_values.
+      {
+        file: "src/db/state-autostake.ts",
+        symbol: "createStateAutostakeStore",
+      },
     ],
   },
   // The rest of each subnet's economics, chain-wide economics, v497's beta
@@ -1103,11 +1109,11 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
       // An account's first funders and recent recipients read both keys too.
       {
-        file: "src/account-funding.ts",
+        file: "src/chain-core-account-funding.ts",
         symbol: "t.network_id = ? AND t.recipient = ?::bigint",
       },
       {
-        file: "src/account-funding.ts",
+        file: "src/chain-core-account-funding.ts",
         symbol: "s.network_id = ? AND s.sender = ?::bigint",
       },
     ],
@@ -1167,6 +1173,53 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/db/state-sync.ts", symbol: "writeMechanisms" },
       { file: "src/db/state-neurons.ts", symbol: "JOIN mechanism_current k" },
       { file: "schemas-src/state-sync.ts", symbol: "MetagraphMechanismSchema" },
+    ],
+  },
+  // The chain core's EVM transactions by hash: /evm/transactions/{hash}
+  // finds a transaction's Executed event through them, and declines until the
+  // fill is done.
+  "0118_chain_core_evm_transactions.sql": {
+    tables: ["chain.evm_transactions", "chain.evm_transaction_fill"],
+    anchors: [
+      {
+        file: "src/chain-core-detail.ts",
+        symbol: "JOIN chain.evm_transactions",
+      },
+      {
+        file: "src/chain-core-detail.ts",
+        symbol: "FROM chain.evm_transaction_fill",
+      },
+    ],
+  },
+  // The chain core's extrinsics by UTC day and by (day, signer) beside the
+  // columnstore, kept by 0119's trigger through each transaction's parts
+  // (folded at its commit, never read), and the record of the writer's fill
+  // of the rows held before it: the chain/activity and chain/fees lanes read
+  // their windows' whole days from them.
+  "0119_chain_core_extrinsic_days.sql": {
+    tables: [
+      "chain.extrinsic_days",
+      "chain.extrinsic_signer_days",
+      "chain.extrinsic_day_fill",
+      "chain.extrinsic_day_parts",
+    ],
+    anchors: [
+      {
+        file: "src/chain-core-extrinsic-days.ts",
+        symbol: "FROM chain.extrinsic_days d",
+      },
+      {
+        file: "src/chain-core-extrinsic-days.ts",
+        symbol: "FROM chain.extrinsic_signer_days s",
+      },
+      {
+        file: "src/chain-core-extrinsic-days.ts",
+        symbol: "FROM chain.extrinsic_day_fill f",
+      },
+      {
+        file: "src/projection-lanes.ts",
+        symbol: "loadChainCoreExtrinsicDays(",
+      },
     ],
   },
   // StakeTransferred and StakeSwapped as relation kinds, and the refill of

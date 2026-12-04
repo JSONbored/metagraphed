@@ -428,6 +428,7 @@ import {
   handleSubnetAlphaDividends,
   handleSubnetWeightSimilarity,
   handleAccountLocks,
+  handleAccountAutostake,
   handlePendingColdkeySwaps,
   handleAccountColdkeySwap,
   handleAccountProxies,
@@ -546,6 +547,8 @@ import {
   handleSudo,
   handleSudoKey,
   handleEvmAddressMapping,
+  handleEvmTransaction,
+  handleEvmTransactions,
   handleNetworkParameters,
   handleRandomnessStatus,
   handleGovernanceConfigChanges,
@@ -915,6 +918,7 @@ import {
   SUBNET_ALPHA_DIVIDENDS_PATH_PATTERN,
   SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN,
   ACCOUNT_LOCKS_PATH_PATTERN,
+  ACCOUNT_AUTOSTAKE_PATH_PATTERN,
   PENDING_COLDKEY_SWAPS_PATH,
   ACCOUNT_COLDKEY_SWAP_PATH_PATTERN,
   ACCOUNT_PROXIES_PATH_PATTERN,
@@ -971,6 +975,8 @@ import {
   SUDO_CALLS_PATH_PATTERN,
   SUDO_KEY_PATH_PATTERN,
   EVM_ADDRESS_MAPPING_PATH_PATTERN,
+  EVM_TRANSACTIONS_PATH,
+  EVM_TRANSACTION_PATH_PATTERN,
   NETWORK_PARAMETERS_PATH_PATTERN,
   RANDOMNESS_PATH_PATTERN,
   TRENDS_PATH_PATTERN,
@@ -8356,6 +8362,16 @@ async function dispatchRequest(
       const limited = await dataRouteRateLimit(request, env, ctx, "account");
       if (limited) return limited;
     }
+    const accountAutostakeMatch = ACCOUNT_AUTOSTAKE_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (accountAutostakeMatch) {
+      // One account's autostake card: its state.storage_values entries
+      // through the native store seam and at most 100 events. Dispatched
+      // BELOW the checksum guard and the account gate above, so a malformed
+      // address is a free 400 and a spent budget is a 429 before any read.
+      return handleAccountAutostake(request, env, accountAutostakeMatch[1]);
+    }
     // Account entity routes (#1347): computed live from the account_events +
     // neurons store tiers. More-specific paths first (each pattern is anchored).
     const accountHistoryMatch = ACCOUNT_HISTORY_PATH_PATTERN.exec(
@@ -8952,6 +8968,12 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // #9391: state.weights carries no network dimension.
     SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN.test(pathname) ||
     ACCOUNT_LOCKS_PATH_PATTERN.test(pathname) ||
+    // state.storage_values and the chain-detail event stream carry no network
+    // dimension.
+    ACCOUNT_AUTOSTAKE_PATH_PATTERN.test(pathname) ||
+    // The chain core holds finney's chain alone.
+    pathname === EVM_TRANSACTIONS_PATH ||
+    EVM_TRANSACTION_PATH_PATTERN.test(pathname) ||
     // #13166: app.coldkey_swap_announcements / app.coldkey_swap_policy /
     // app.key_successors carry no network dimension.
     pathname === PENDING_COLDKEY_SWAPS_PATH ||
@@ -9398,6 +9420,29 @@ async function dispatchLiveChainRoute(
       evmAddressMappingMatch[1],
       chain,
     );
+  }
+  // The EVM transaction explorer reads the chain core, so it spends the
+  // caller's data budget before the read, as the mapping above does.
+  if (pathname === EVM_TRANSACTIONS_PATH) {
+    const limited = await dataRouteRateLimit(
+      request,
+      env,
+      ctx,
+      "evm-transactions",
+    );
+    if (limited) return limited;
+    return handleEvmTransactions(request, env);
+  }
+  const evmTransactionMatch = EVM_TRANSACTION_PATH_PATTERN.exec(pathname);
+  if (evmTransactionMatch) {
+    const limited = await dataRouteRateLimit(
+      request,
+      env,
+      ctx,
+      "evm-transaction",
+    );
+    if (limited) return limited;
+    return handleEvmTransaction(request, env, evmTransactionMatch[1]);
   }
   if (NETWORK_PARAMETERS_PATH_PATTERN.test(pathname)) {
     return handleNetworkParameters(request, env, chain);

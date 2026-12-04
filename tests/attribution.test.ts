@@ -5,6 +5,7 @@
 // in a docs page is a rule a surface can forget; these tests pin the refusals
 // so forgetting is a parse failure.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, test } from "vitest";
 import {
   ATTRIBUTION_EVIDENCE_KINDS,
@@ -134,7 +135,50 @@ describe("evidence a reader cannot follow is not evidence", () => {
         notEvidence,
       );
     }
-    assert.equal(ATTRIBUTION_EVIDENCE_KINDS.length, 5);
+    assert.equal(ATTRIBUTION_EVIDENCE_KINDS.length, 6);
+  });
+
+  test("the published method names every evidence kind, and no other", () => {
+    // The method statement's evidence table is what a subnet team reads to
+    // learn what can move a verdict. A kind the schema accepts and the page
+    // does not name is an unpublished rule; a kind the page names and the
+    // schema refuses is a promise no surface can keep. Both directions.
+    const page = readFileSync(
+      "apps/ui/content/docs/attribution-method.mdx",
+      "utf8",
+    );
+    const section = page.slice(
+      page.indexOf("| Evidence "),
+      page.indexOf("Timing correlation"),
+    );
+    const named = [...section.matchAll(/^\| `([a-z-]+)`/gm)].map(
+      (match) => match[1],
+    );
+    assert.deepEqual([...named].sort(), [...ATTRIBUTION_EVIDENCE_KINDS].sort());
+  });
+
+  test("a proxy or multisig link is evidence like any other: cited or refused", () => {
+    const delegation = {
+      kind: "on-chain-delegation",
+      source_url: "https://metagraph.sh/events/100/3",
+      observed_at,
+    };
+    assert.equal(AttributionEvidenceSchema.safeParse(delegation).success, true);
+    assert.equal(
+      AttributionEvidenceSchema.safeParse({
+        kind: "on-chain-delegation",
+        observed_at,
+      }).success,
+      false,
+    );
+    assert.equal(
+      AttributedColdkeySchema.safeParse({
+        coldkey: "5a",
+        verdict: "affiliated",
+        evidence: [delegation],
+      }).success,
+      true,
+    );
   });
 
   test("an unknown verdict is refused rather than passed through", () => {

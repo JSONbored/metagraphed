@@ -15,7 +15,7 @@ import {
 import {
   FUNDING_HUB_RECIPIENTS,
   FUNDING_WINDOW_BLOCKS,
-} from "../src/account-funding.ts";
+} from "../src/chain-core-account-funding.ts";
 import {
   INSIDER_BLOCKS_PER_DAY,
   INSIDER_LEVER_WINDOW_BLOCKS,
@@ -935,10 +935,10 @@ describe("createStateInsiderSignalsStore", () => {
     const funders = chain.calls.find((call) =>
       /jsonb_array_elements_text/.test(call.text),
     )!;
-    assert.deepEqual(JSON.parse(funders.values![0] as string).sort(), [
-      MINER_A,
-      OWNER,
-    ]);
+    assert.deepEqual(
+      JSON.parse(funders.values![0] as string).sort(),
+      [MINER_A, OWNER].sort(),
+    );
     assert.equal(
       funders.values![3],
       Math.floor((HEAD - FUNDING_WINDOW_BLOCKS) / 1000),
