@@ -2079,6 +2079,14 @@ const ARGUMENT_REJECTED = /^(invalid_params|invalid_graphql_query)\b/;
 // the end then report.
 const RESPONSE_UNVALIDATED_REASONS = new Map<string, string>([
   [
+    "list_evm_transactions",
+    "reads the chain core (NATIVE_CHAIN_READ_STORE), which the hermetic harness does not bind (evm_transactions_unavailable); tests/evm-transactions.test.ts validates its output against a fake chain core",
+  ],
+  [
+    "get_evm_transaction",
+    "reads the chain core (NATIVE_CHAIN_READ_STORE), which the hermetic harness does not bind (evm_transactions_unavailable); tests/evm-transactions.test.ts validates its output against a fake chain core",
+  ],
+  [
     "ask",
     "needs the AI layer, which is unbound in the hermetic harness (ai_unavailable)",
   ],

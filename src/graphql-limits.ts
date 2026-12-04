@@ -194,6 +194,10 @@ export const FIELD_COMPLEXITY = {
   subnet_limit_orders: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13163: one bounded read of a handful of state.stake_locks rows.
   account_locks: RELATIONSHIP_FIELD_COMPLEXITY,
+  // A page of at most 100 Executed events, or one transaction's block events
+  // and extrinsic.
+  evm_transactions: RELATIONSHIP_FIELD_COMPLEXITY,
+  evm_transaction: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13166: one bounded (store-capped) read of app.coldkey_swap_announcements
   // plus the single-row policy capture.
   pending_coldkey_swaps: RELATIONSHIP_FIELD_COMPLEXITY,

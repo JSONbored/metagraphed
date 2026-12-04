@@ -103,7 +103,11 @@ import { readFileSync } from "node:fs";
 // 186 -> 187 (ADR 0029 phase 5): account_relations hand-checks its ss58 PATH
 // parameter, same class as account_locks above. Its family, cursor and limit,
 // and admin_actions' netuid, cursor and limit, are parsed at dispatch.
-const CEILING = 187;
+// 187 -> 189: evm_transaction hand-checks its hash PATH parameter, the
+// class above, and evm_transactions its cursor, which the published opaque
+// keyset schema admits as any string while the feed reads only its own
+// block_number.event_index.
+const CEILING = 189;
 
 const SOURCE = "src/graphql.ts";
 

@@ -79,6 +79,8 @@ import {
   CHAIN_EVENTS_LIMIT_DEFAULT,
   CHAIN_EVENTS_LIMIT_MAX,
   CHAIN_EVENT_NAME_MAX_LENGTH,
+  EVM_TRANSACTIONS_LIMIT_DEFAULT,
+  EVM_TRANSACTIONS_LIMIT_MAX,
   EXPORT_CHAIN_EVENTS_LIMIT_DEFAULT,
   EXPORT_CHAIN_EVENTS_LIMIT_MAX,
   CHAIN_HOLDERS_LIMIT_DEFAULT,
@@ -326,6 +328,9 @@ const unboundedOffsetSchema = () =>
  * a new route must appear in one place or the other.
  */
 export const NO_QUERY_PARAMETERS: readonly string[] = [
+  // One EVM transaction by its hash: one Executed event, its block's logs
+  // and its extrinsic, nothing a caller could widen.
+  "/api/v1/evm/transactions/{hash}",
   // #10933: per-netuid card, no window and no paging -- a subnet has a handful
   // of source repos, not a series.
   "/api/v1/subnets/{netuid}/treasury",
@@ -1588,6 +1593,16 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         CHAIN_EVENTS_LIMIT_DEFAULT,
       ).optional(),
       format: formatSchema().optional(),
+    }),
+  // A page of the newest EVM transactions (src/evm-transactions.ts): the
+  // cursor is the last row's block_number.event_index, passed back opaque.
+  "/api/v1/evm/transactions": () =>
+    z.object({
+      cursor: keysetCursorSchema().optional(),
+      limit: limitSchema(
+        EVM_TRANSACTIONS_LIMIT_MAX,
+        EVM_TRANSACTIONS_LIMIT_DEFAULT,
+      ).optional(),
     }),
   "/api/v1/chain-events/stats": () =>
     z.object({

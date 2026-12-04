@@ -761,6 +761,68 @@ export async function loadBlockChainEventsHotTier(
   return { block_number: height, count: events.length, events };
 }
 
+/** (network, network, hash hex): one EVM transaction's Executed event
+ * position and receipt from chain.evm_transactions (migration 0118), and
+ * whether that table's fill is done. Always one row: a hash the table lacks
+ * still says whether the lack is a measurement. */
+const EVM_TRANSACTION_KEY =
+  "SELECT x.block_number, x.event_index, x.gas_used, encode(x.logs_bloom, 'hex') AS logs_bloom, " +
+  "NOT EXISTS (SELECT FROM chain.evm_transaction_fill f WHERE f.network_id = ? " +
+  "AND f.pending_through >= f.first_block) AS indexed " +
+  "FROM (SELECT 1) one LEFT JOIN chain.evm_transactions x " +
+  "ON x.network_id = ? AND x.tx_hash = decode(?, 'hex')";
+
+/** Where one EVM transaction's Executed event is, and its receipt. */
+export interface EvmTransactionKey {
+  /** Null when chain.evm_transactions holds no such hash. */
+  position: {
+    block_number: number;
+    event_index: number;
+    /** Null until the chain-core lane has posted the block's receipts. */
+    gas_used: number | null;
+    logs_bloom: string | null;
+  } | null;
+  /** Whether the fill has indexed every block held before 0118: only then
+   * is a missing hash a measured absence rather than one not reached yet. */
+  indexed: boolean;
+}
+
+/**
+ * One EVM transaction's position by its hash (64 hex characters, no 0x), or
+ * null when the chain core cannot answer: unbound, a failed read (0118 not
+ * applied among them), or a row it cannot parse.
+ */
+export async function loadEvmTransactionKeyHotTier(
+  env: unknown,
+  hashHex: string,
+): Promise<EvmTransactionKey | null> {
+  if (!/^[0-9a-f]{64}$/.test(hashHex)) return null;
+  const rows = await read(env, {
+    sql: EVM_TRANSACTION_KEY,
+    params: [CORE_NETWORK, CORE_NETWORK, hashHex],
+  });
+  const row = rows?.[0];
+  if (!row || typeof row.indexed !== "boolean") return null;
+  const indexed = row.indexed;
+  if (row.block_number == null) return { position: null, indexed };
+  const block = safeBlockNumber(row.block_number);
+  const event = safeBlockNumber(row.event_index);
+  if (block === null || event === null) return null;
+  const bloom =
+    typeof row.logs_bloom === "string" && /^[0-9a-f]{512}$/.test(row.logs_bloom)
+      ? `0x${row.logs_bloom}`
+      : null;
+  return {
+    position: {
+      block_number: block,
+      event_index: event,
+      gas_used: row.gas_used == null ? null : safeBlockNumber(row.gas_used),
+      logs_bloom: bloom,
+    },
+    indexed,
+  };
+}
+
 /**
  * One extrinsic by `<block>-<index>` or by hash, with the account_events it
  * emitted embedded exactly as the cold tier embeds them.

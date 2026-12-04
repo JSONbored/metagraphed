@@ -2091,6 +2091,20 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "evm-transactions",
+    "/metagraph/evm/transactions.json",
+    "The newest EVM transactions, newest first, from the chain core's Ethereum.Executed events: each one's hash, block, sender, recipient (the new contract's address on a create), status and exit reason. ?limit caps the page (<=100, default 25); ?cursor passes back next_cursor for the next, older page, and a short page reached the oldest block the chain core holds. Mainnet only. Served live, no static file.",
+    "EvmTransactionsArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
+    "evm-transaction",
+    "/metagraph/evm/transactions/{hash}.json",
+    "One EVM transaction by its hash: its Ethereum.Executed event (sender, recipient, status, exit reason), the signed transaction from its Ethereum.transact extrinsic (type, nonce, value, gas limit and price or EIP-1559 fee caps, call data), its logs (its extrinsic's EVM.Log events, in order) and its receipt's gas_used and logs_bloom, which are null until the chain-core lane has posted the block's Ethereum.CurrentReceipts, never 0. Found through the chain core's hash index (migration 0118). Mainnet only. Served live, no static file.",
+    "EvmTransactionArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "sudo-key",
     "/metagraph/sudo/key.json",
     "The current Sudo::Key holder (#4310/2.4, re-scoped from the original Senate/Council membership framing — subtensor has no such pallet), queried from the finney RPC at request time with 1h KV cache (the key changes extremely rarely). hotkey is null on RPC failure or an unset sudo key. `field_sources` marks hotkey measured and names the storage item behind it (Sudo.Key).",
@@ -4640,6 +4654,27 @@ export const API_ROUTES = [
     [{ name: "h160", schema: { type: "string" } }],
   ),
   route(
+    "evm-transactions",
+    "GET",
+    "/api/v1/evm/transactions",
+    "/metagraph/evm/transactions.json",
+    "Fetch the newest EVM transactions, newest first, from the chain core's Ethereum.Executed events: each one's hash, block, sender, recipient (the new contract's address on a create), status and exit reason. ?limit caps the page (<=100, default 25); ?cursor passes back next_cursor for the next, older page, and a short page reached the oldest block the chain core holds. Mainnet only. Served live, no static file. Returns 400 on an unusable cursor and 503 when the chain core cannot answer.",
+    "short",
+    ["chain"],
+    [],
+  ),
+  route(
+    "evm-transaction",
+    "GET",
+    "/api/v1/evm/transactions/{hash}",
+    "/metagraph/evm/transactions/{hash}.json",
+    "Fetch one EVM transaction by its hash: its Ethereum.Executed event (sender, recipient, status, exit reason), the signed transaction from its Ethereum.transact extrinsic (type, nonce, value, gas limit and price or EIP-1559 fee caps, call data), its logs (its extrinsic's EVM.Log events, in order) and its receipt's gas_used and logs_bloom, which are null until the chain-core lane has posted the block's Ethereum.CurrentReceipts, never 0. Found through the chain core's hash index (migration 0118). Mainnet only. Served live, no static file. Returns 400 on a malformed hash, 404 when the chain core's blocks hold no such transaction, and 503 while the hash index is still filling the blocks held before it or the chain core cannot answer.",
+    "short",
+    ["chain"],
+    [],
+    [{ name: "hash", schema: { type: "string" } }],
+  ),
+  route(
     "sudo-key",
     "GET",
     "/api/v1/sudo/key",
@@ -6154,6 +6189,9 @@ const DATA_NETWORK_ALIASES = ["finney", "mainnet", "test", "testnet"];
  * constraint rather than a hardcoded endpoint.
  */
 export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
+  // The chain core holds finney's chain alone.
+  "/api/v1/evm/transactions",
+  "/api/v1/evm/transactions/{hash}",
   // The AI-native layer (#9092). The embedded corpus and the retrieval index
   // are built from mainnet registry data, so a testnet-addressed question has
   // nothing to answer from. /api/v1/surfaces/{surface_id}/verify is NOT here:
@@ -7341,6 +7379,8 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "account-children": "Fetch one account's child-hotkey delegations",
   "account-parents": "Fetch one account's parent-hotkey delegations",
   "evm-address-mapping": "Fetch the SS58 address mapped to one EVM address",
+  "evm-transactions": "List the newest EVM transactions",
+  "evm-transaction": "Fetch one EVM transaction with its logs",
   "sudo-key": "Fetch the current Sudo key holder",
   "tao-usd": "Fetch the TAO/USD index",
   "network-parameters": "Fetch live global Subtensor parameters",

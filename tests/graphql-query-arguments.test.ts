@@ -121,7 +121,9 @@ describe("checkQueryArguments", () => {
     // four more, the same way. ADR 0029 phase 5 adds two more
     // (account_relations, admin_actions), the same way.
     // #9391 adds one more (subnet_weight_similarity), the same way.
-    assert.equal(report.exact, 237);
+    // The EVM transaction explorer adds two more (evm_transactions,
+    // evm_transaction), the same way.
+    assert.equal(report.exact, 239);
     assert.equal(report.skipped, 0);
   });
 

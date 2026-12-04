@@ -1373,6 +1373,27 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
       assert.equal("ss58" in body.data, true);
     },
   ],
+  // The EVM transaction explorer reads the chain core, which this harness
+  // does not bind, so the decline IS the correct behaviour; the routes are
+  // registered and routed, and tests/evm-transactions.test.ts serves both
+  // from a fake chain core.
+  [
+    "/api/v1/evm/transactions",
+    (body) =>
+      assert.equal((body.error as Row).code, "evm_transactions_unavailable"),
+    { expect_status: 503 },
+  ],
+  [
+    "/api/v1/evm/transactions/0x072e35a2d178b5ad4b090ae0505f3f70c3f794ccc2d42cca2d026963d49275c8",
+    (body) =>
+      assert.equal((body.error as Row).code, "evm_transactions_unavailable"),
+    { expect_status: 503 },
+  ],
+  [
+    "/api/v1/evm/transactions/0x1234",
+    (body) => assert.equal((body.error as Row).code, "invalid_hash"),
+    { expect_status: 400 },
+  ],
   [
     "/api/v1/network/randomness",
     (body) => {
