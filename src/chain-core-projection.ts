@@ -64,9 +64,16 @@ const NAMESPACE_NETWORK = new Map<string, ChainNetworkId>([
 ]);
 
 const TIME = "chain.epoch_ms(COALESCE(b.produced_at, b.observed_at))";
-const BLOCK = (alias: string) =>
+/** The block a row was produced in, for its time. `bound` is the window's
+ * first-block conjunct, restated on `b`: PostgreSQL carries the join's
+ * equality across to the other side but never an inequality, so bounded on
+ * the base table alone the window read every block of the network and kept
+ * only the window's by the time expression, a whole-table scan under every
+ * windowed lane (a third of the planned cost of a 30-day chain/activity statement,
+ * read from its logged plan, 2026-12-04). */
+const BLOCK = (alias: string, bound: string) =>
   `JOIN chain.blocks b ON b.network_id = ${alias}.network_id ` +
-  `AND b.block_number = ${alias}.block_number`;
+  `AND b.block_number = ${alias}.block_number${bound.replace("{}", "b")}`;
 const TAO = (rao: string) => `${rao}::float8 / 1e9`;
 
 /**
@@ -144,7 +151,7 @@ export function chainCoreLakeTable(
         "a.ss58 AS signer, c.pallet AS call_module, c.name AS call_function, " +
         `x.success, ${TAO("x.fee_rao")} AS fee_tao, ` +
         `${TAO("x.tip_rao")} AS tip_tao, x.args::text AS call_args, ` +
-        `${TIME} AS observed_at FROM chain.extrinsics x ${BLOCK("x")} ` +
+        `${TIME} AS observed_at FROM chain.extrinsics x ${BLOCK("x", bound)} ` +
         "LEFT JOIN chain.accounts a ON a.account = x.signer " +
         `LEFT JOIN chain.calls c ON c.call = x.call WHERE ${where("x")})`
       );
@@ -154,7 +161,7 @@ export function chainCoreLakeTable(
         "e.args::text AS args, CASE e.phase WHEN 0 THEN 'Initialization' " +
         "WHEN 1 THEN 'ApplyExtrinsic' ELSE 'Finalization' END AS phase, " +
         `e.extrinsic_index, ${TIME} AS observed_at FROM chain.events e ` +
-        `${BLOCK("e")} JOIN chain.event_kinds k ON k.kind = e.kind ` +
+        `${BLOCK("e", bound)} JOIN chain.event_kinds k ON k.kind = e.kind ` +
         `WHERE ${where("e")})`
       );
     case "account_events": {
@@ -171,7 +178,7 @@ export function chainCoreLakeTable(
         "k.name AS event_kind, h.ss58 AS hotkey, c.ss58 AS coldkey, " +
         `e.netuid, e.uid, ${TAO("e.amount_rao")} AS amount_tao, ` +
         `${TAO("e.alpha_rao")} AS alpha_amount, ${TIME} AS observed_at ` +
-        `FROM chain.account_events e ${BLOCK("e")} ` +
+        `FROM chain.account_events e ${BLOCK("e", bound)} ` +
         "JOIN chain.event_kinds k ON k.kind = e.kind " +
         "LEFT JOIN chain.accounts h ON h.account = e.hotkey " +
         "LEFT JOIN chain.accounts c ON c.account = e.coldkey " +
@@ -185,7 +192,7 @@ export function chainCoreLakeTable(
         'NULL::text COLLATE "C" AS coldkey, ' +
         `${WEIGHTS_NETUID} AS netuid, ${position(1)} AS uid, ` +
         "NULL::float8 AS amount_tao, NULL::float8 AS alpha_amount, " +
-        `${TIME} AS observed_at FROM chain.events e ${BLOCK("e")} ` +
+        `${TIME} AS observed_at FROM chain.events e ${BLOCK("e", bound)} ` +
         "JOIN chain.event_kinds k ON k.kind = e.kind " +
         `AND k.pallet = 'SubtensorModule' AND k.name = '${WEIGHTS_SET}' ` +
         `WHERE ${where("e")})`

@@ -770,3 +770,57 @@ describe("the account table read for its kinds", () => {
     await db.close();
   });
 });
+
+describe("a window's blocks", () => {
+  // The plan, not the answer: bounded on the base table alone, every windowed
+  // lane counted the right rows while the blocks side read the network's
+  // whole history, keeping the window's by the time expression (the 5-10 s
+  // chain/activity, calls, fees and signers statements of 2026-12-04).
+  test("every scan of chain.blocks a windowed statement plans is bounded by the window's first block", async () => {
+    const db = new PGlite();
+    for (const file of [
+      "0057_chain_core.sql",
+      "0058_chain_core_reads.sql",
+      "0059_chain_core_block_time.sql",
+    ])
+      await db.exec(
+        readFileSync(
+          new URL(`../migrations/postgres/${file}`, import.meta.url),
+          "utf8",
+        ),
+      );
+    await db.exec("SELECT chain.ensure_partitions('finney', 9550000, 9610000)");
+    const first = 9_600_000;
+    for (const table of ["extrinsics", "chain_events", "account_events"]) {
+      const sql = chainCoreLakeStatement(
+        `SELECT MAX(observed_at) AS newest_observed FROM chain.${table} ` +
+          `WHERE observed_at >= ${within(7)}`,
+        { mainnet: EIGHT_DAYS },
+        { mainnet: first },
+      )!;
+      const plan = (
+        await db.query<{ "QUERY PLAN": string }>(`EXPLAIN ${sql}`)
+      ).rows.map((row) => row["QUERY PLAN"]);
+      // A scan node's own lines run from its header to the next node.
+      const scans = plan.flatMap((line, at) => {
+        if (!/ on blocks b(?:_\d+)?\b/.test(line)) return [];
+        const next = plan.findIndex(
+          (later, i) => i > at && later.includes("->"),
+        );
+        return [plan.slice(at, next === -1 ? undefined : next).join("\n")];
+      });
+      // account_events reads blocks twice: the index and its WeightsSet arm.
+      assert.equal(scans.length, table === "account_events" ? 2 : 1, table);
+      for (const scan of scans)
+        assert.match(scan, new RegExp(`block_number >= '?${first}\\b`), table);
+    }
+    // Unbounded, as a history read is, the blocks side carries no bound.
+    const history = chainCoreLakeStatement(
+      `SELECT MAX(observed_at) AS newest_observed FROM chain.extrinsics ` +
+        `WHERE observed_at >= ${within(7)}`,
+      { mainnet: EIGHT_DAYS },
+    )!;
+    assert.doesNotMatch(history, /b\.block_number >=/);
+    await db.close();
+  });
+});
