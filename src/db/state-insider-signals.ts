@@ -51,7 +51,6 @@ import {
 } from "../insider-signals-store.ts";
 import {
   FUNDING_HUB_RECIPIENTS,
-  FUNDING_RECIPIENT_SPAN_CAP,
   readFirstFunders,
 } from "../chain-core-account-funding.ts";
 import { finneyKeyHex, ss58FromKeyHex } from "../state-account-keys.ts";
@@ -213,20 +212,24 @@ const STAKE_DAYS_SQL =
   `AND k.name IN ('${STAKE_ADDED_KIND}', '${STAKE_REMOVED_KIND}') ` +
   "WHERE a.ss58 = ANY(?::text[]) GROUP BY r.day, k.name ORDER BY r.day, k.name";
 
-/** (addresses, network, span floor, network): TAO the set sent each outside
- * account since the floor, the largest first, and each recipient's distinct
- * senders over its newest spans. */
+/** (addresses, network, span floor, network, span floor): TAO the set sent
+ * each outside account since the floor, the largest first, and each listed
+ * recipient's distinct senders over the same window. The sender count is one
+ * aggregate over every listed recipient at once, bounded by the window, never
+ * a scan per recipient. */
 const OUTFLOWS_SQL =
   "WITH l AS (SELECT a.account FROM chain.accounts a WHERE a.ss58 = ANY(?::text[])), " +
   "o AS (SELECT s.recipient, CASE WHEN bool_and(s.valued) THEN sum(s.amount_rao) END AS amount " +
   "FROM chain.transfer_pair_spans s WHERE s.network_id = ? AND s.sender IN (SELECT account FROM l) " +
   "AND s.span >= ? AND s.recipient IS NOT NULL AND s.recipient NOT IN (SELECT account FROM l) " +
-  `GROUP BY s.recipient ORDER BY amount DESC NULLS LAST LIMIT ${INSIDER_OUTFLOW_CAP + 1}) ` +
+  `GROUP BY s.recipient ORDER BY amount DESC NULLS LAST LIMIT ${INSIDER_OUTFLOW_CAP + 1}), ` +
+  "h AS (SELECT y.recipient, count(DISTINCT y.sender) AS senders " +
+  "FROM chain.transfer_pair_spans y WHERE y.network_id = ? " +
+  "AND y.recipient IN (SELECT recipient FROM o) AND y.sender IS NOT NULL " +
+  "AND y.sender <> y.recipient AND y.span >= ? GROUP BY y.recipient) " +
   "SELECT a.ss58 AS recipient, o.amount::text AS amount, h.senders::text AS senders FROM o " +
-  "JOIN chain.accounts a ON a.account = o.recipient LEFT JOIN LATERAL (" +
-  "SELECT count(DISTINCT x.sender) AS senders FROM (SELECT y.sender FROM chain.transfer_pair_spans y " +
-  "WHERE y.network_id = ? AND y.recipient = o.recipient AND y.sender IS NOT NULL " +
-  `ORDER BY y.span DESC LIMIT ${FUNDING_RECIPIENT_SPAN_CAP}) x) h ON true ORDER BY o.amount DESC NULLS LAST`;
+  "JOIN chain.accounts a ON a.account = o.recipient " +
+  "LEFT JOIN h ON h.recipient = o.recipient ORDER BY o.amount DESC NULLS LAST";
 
 type SplitRow = {
   current: boolean;
@@ -412,6 +415,12 @@ async function readLevers(
   let outflows: InsiderLeversRead["outflows"] = null;
   let outflows_capped = false;
   if (coverage && coverage.head !== null) {
+    const outflowFloor = Math.max(
+      0,
+      Math.floor(
+        (Number(coverage.head) - INSIDER_LOCK_WINDOW_BLOCKS) / SPAN_BLOCKS,
+      ),
+    );
     const [[window], dayRows, outflowRows] = await Promise.all([
       chain.query<{ rolled: boolean | null; whole_from: string | null }>(
         TOP_HOLDER_FLOW_WINDOW_SQL,
@@ -440,13 +449,9 @@ async function readLevers(
       }>(OUTFLOWS_SQL, [
         query.coldkeys,
         NETWORK,
-        Math.max(
-          0,
-          Math.floor(
-            (Number(coverage.head) - INSIDER_LOCK_WINDOW_BLOCKS) / SPAN_BLOCKS,
-          ),
-        ),
+        outflowFloor,
         NETWORK,
+        outflowFloor,
       ]),
     ]);
     if (window?.rolled === true) {
