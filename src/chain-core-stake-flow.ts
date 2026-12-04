@@ -1,20 +1,24 @@
-// The stake-flow projection's windows from the chain core, its events folded
-// per block before each block's time is joined.
+// The stake-flow projection's windows from the chain core, grouped straight
+// from the account index, each group's newest reading its last block's time.
 //
 // Read through the lanes' derived account_events table
 // (src/chain-core-projection.ts), every StakeAdded and StakeRemoved row of a
-// window met chain.blocks for its time before the rows were grouped. The
-// planner reads the columnstore's kind filter as keeping a few rows in a
-// hundred, so it probed blocks_pkey once per event, and the 90-day window ran
-// 5-6 s on every lane tick (2026-12-04). Here the events are first folded per
-// (block, netuid, kind), so the join meets each block's few groups and never
-// its events.
+// window met chain.blocks for its time before the rows were grouped: one
+// blocks_pkey probe per event, and the 90-day window ran 5-6 s on every lane
+// tick (2026-12-04). Folding the events per (block, netuid, kind) before that
+// join was worse (9.1 s, 05:11Z): a block holds about two stake events of
+// one (netuid, kind), so the fold sorted 2.1M estimated rows into 967k groups
+// and still joined every one of them. Here no event meets chain.blocks: the
+// window is its first block, the rows are grouped by (netuid, kind) as they
+// are read, and each group reads one block's time, its last block's.
 //
 // THE SAME ANSWER. Each column carries the name and SQL type the lane's
 // statement returns (netuid integer, event_kind text, total_tao float8,
 // event_count bigint, last_observed bigint), and the window is the same: the
 // first block produced at or after its cutoff, the bound the lanes' reader
-// already puts on their statements, and the block times at or after it. A
+// already puts on their statements. Block times only rise, so every block from
+// that one on is inside the window and a group's newest time is its last
+// block's, as src/chain-core-transfers.ts reads its spans' newest. A
 // volume is its rao summed exactly, then read as TAO once, where the rows sum
 // each row's TAO as a float: the two agree to the float's last place or
 // better. tests/chain-core-stake-flow.test.ts holds both against one fixture.
@@ -41,23 +45,20 @@ const WINDOW_SQL =
 /** (names x2): the ids chain.event_kinds holds under the stake kinds. */
 const KINDS_SQL = "SELECT kind FROM chain.event_kinds WHERE name IN (?, ?)";
 
-/** (network, first block, network, first block, cutoff ms): the lane's
- * GROUP BY netuid, event_kind over the window, from per-block groups. The
- * kind ids are checked safe integers, inlined as constants so the
- * columnstore's bloom(kind) skips every batch with none. */
+/** (network, network, first block): the lane's GROUP BY netuid, event_kind
+ * over the window, read from the account index alone, and each group's last
+ * block's time, one probe of blocks_pkey per group. The kind ids are checked
+ * safe integers, inlined as constants so the columnstore's bloom(kind) skips
+ * every batch with none. */
 const stakeFlowSql = (kinds: readonly number[]) =>
-  "SELECT p.netuid, k.name AS event_kind, " +
-  "COALESCE(sum(p.rao)::float8 / 1e9, 0) AS total_tao, " +
-  "sum(p.n)::bigint AS event_count, " +
-  "max(chain.epoch_ms(COALESCE(b.produced_at, b.observed_at))) AS last_observed " +
-  "FROM (SELECT e.block_number, e.netuid, e.kind, count(*) AS n, sum(e.amount_rao) AS rao " +
-  "FROM chain.account_events e WHERE e.network_id = ? AND e.block_number >= ? " +
-  `AND e.kind IN (${kinds.join(", ")}) GROUP BY e.block_number, e.netuid, e.kind) p ` +
-  "JOIN chain.blocks b ON b.network_id = ? AND b.block_number = p.block_number " +
-  "AND b.block_number >= ? " +
-  "JOIN chain.event_kinds k ON k.kind = p.kind " +
-  "WHERE chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) >= ? " +
-  "GROUP BY p.netuid, k.name";
+  "SELECT g.netuid, g.event_kind, COALESCE(g.rao::float8 / 1e9, 0) AS total_tao, " +
+  "g.n AS event_count, (SELECT chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) " +
+  "FROM chain.blocks b WHERE b.network_id = ? AND b.block_number = g.last_block) AS last_observed " +
+  "FROM (SELECT e.netuid, k.name AS event_kind, count(*) AS n, sum(e.amount_rao) AS rao, " +
+  "max(e.block_number) AS last_block FROM chain.account_events e " +
+  "JOIN chain.event_kinds k ON k.kind = e.kind " +
+  "WHERE e.network_id = ? AND e.block_number >= ? " +
+  `AND e.kind IN (${kinds.join(", ")}) GROUP BY e.netuid, k.name) g`;
 
 /** One stake-flow window's rows, as the lane's statement returns them, or
  * null where the chain core cannot answer it whole. */
@@ -89,10 +90,8 @@ export async function loadChainCoreStakeFlow(
     if (!kinds.length) return [];
     return await store.query<Row>(stakeFlowSql(kinds as number[]), [
       core,
-      first,
       core,
       first,
-      cutoff,
     ]);
   } catch {
     return null;

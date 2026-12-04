@@ -339,6 +339,10 @@ import {
 import {
   SubnetGammaStateSchema,
   SubnetGammaArtifactSchema,
+  SubnetGammaBalanceDaySchema,
+  SubnetGammaBalanceHistorySchema,
+  SubnetGammaDepositDaySchema,
+  SubnetGammaDepositHistorySchema,
   SubnetGammaHistoryArtifactSchema,
 } from "./routes/subnet-gamma.ts";
 import {
@@ -444,6 +448,7 @@ import {
 } from "./routes/gamma-spends.ts";
 import {
   AccountGammaArtifactSchema,
+  AccountGammaBalanceSchema,
   AccountGammaDepositSchema,
   AccountGammaSpendSchema,
 } from "./routes/account-gamma.ts";
@@ -1049,6 +1054,10 @@ register(
 );
 register(SubnetGammaStateSchema, "SubnetGammaState");
 register(SubnetGammaArtifactSchema, "SubnetGammaArtifact");
+register(SubnetGammaBalanceDaySchema, "SubnetGammaBalanceDay");
+register(SubnetGammaBalanceHistorySchema, "SubnetGammaBalanceHistory");
+register(SubnetGammaDepositDaySchema, "SubnetGammaDepositDay");
+register(SubnetGammaDepositHistorySchema, "SubnetGammaDepositHistory");
 register(SubnetGammaHistoryArtifactSchema, "SubnetGammaHistoryArtifact");
 register(ChainGammaSubnetSchema, "ChainGammaSubnet");
 register(ChainGammaArtifactSchema, "ChainGammaArtifact");
@@ -1117,6 +1126,7 @@ register(AccountProxySchema, "AccountProxy");
 register(AccountProxiesArtifactSchema, "AccountProxiesArtifact");
 register(GammaSpendSchema, "GammaSpend");
 register(GammaSpendsArtifactSchema, "GammaSpendsArtifact");
+register(AccountGammaBalanceSchema, "AccountGammaBalance");
 register(AccountGammaDepositSchema, "AccountGammaDeposit");
 register(AccountGammaSpendSchema, "AccountGammaSpend");
 register(AccountGammaArtifactSchema, "AccountGammaArtifact");

@@ -172,3 +172,85 @@ test("normal REST route reaches the native capability", async () => {
   expect(failed.status).toBe(502);
   expect(await failed.json()).toEqual({ error: "data query failed" });
 });
+
+test("a forwarded mechanism scope reads that mechanism's rows (#13162)", async () => {
+  const asked: unknown[][] = [];
+  let answer: Record<string, unknown>[] | null | undefined = [
+    {
+      uid: 3,
+      hotkey: "hot-3",
+      active: 1,
+      validator_permit: 1,
+      incentive: 1,
+      weight_targets: [0, 5],
+      weights: [65535, 7],
+      bond_targets: [],
+      bonds: [70000],
+    },
+  ];
+  const store = {
+    subnetRows: async () => [],
+    burnOwner: async () => null,
+    mechanismRows: async (...args: unknown[]) => {
+      asked.push(args);
+      if (answer === undefined) throw new Error("private connection failure");
+      return answer;
+    },
+  };
+  const env = { ...dataApiEnv(), NEURON_SNAPSHOT_STORE: store };
+  const ctx = { waitUntil() {} } as unknown as ExecutionContext;
+  const get = (path: string) =>
+    worker.fetch(new Request(`https://example.com${path}`), env, ctx);
+
+  const metagraph = await get(
+    "/api/v1/subnets/7/metagraph?mechid=1&validator_permit=true",
+  );
+  expect(metagraph.status).toBe(200);
+  const body = (await metagraph.json()) as {
+    neurons: Record<string, unknown>[];
+  };
+  expect(body.neurons[0]).toMatchObject({
+    uid: 3,
+    weight_targets: [0, 5],
+    weights: [65535, 7],
+    bond_targets: [],
+    // Not a list of u16s: served as unknown rather than as wrong numbers.
+    bonds: null,
+  });
+  // One UID is read alone, by UID.
+  const neuron = await get("/api/v1/subnets/7/neurons/3?mechid=1");
+  expect(neuron.status).toBe(200);
+  expect(
+    ((await neuron.json()) as { neuron: Record<string, unknown> }).neuron,
+  ).toMatchObject({ uid: 3, weights: [65535, 7] });
+  expect(asked).toEqual([
+    [7, 1, true],
+    [7, 1, false, 3],
+  ]);
+
+  // A UID the mechanism has no row for is the detail's absent neuron.
+  answer = [];
+  const absent = await get("/api/v1/subnets/7/neurons/9?mechid=1");
+  expect(absent.status).toBe(200);
+  expect(((await absent.json()) as { neuron: unknown }).neuron).toBeNull();
+
+  // A mechid the api Worker could not have forwarded is refused.
+  for (const path of [
+    "/api/v1/subnets/7/metagraph?mechid=16",
+    "/api/v1/subnets/7/neurons/3?mechid=x",
+  ])
+    expect((await get(path)).status).toBe(400);
+
+  // A store with nothing to answer declines rather than serve mechanism 0.
+  answer = null;
+  for (const path of [
+    "/api/v1/subnets/7/metagraph?mechid=1",
+    "/api/v1/subnets/7/neurons/3?mechid=1",
+  ])
+    expect((await get(path)).status).not.toBe(200);
+
+  // A failing read is the opaque 502.
+  answer = undefined;
+  const failed = await get("/api/v1/subnets/7/neurons/3?mechid=1");
+  expect(failed.status).toBe(502);
+});

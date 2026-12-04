@@ -5,6 +5,7 @@
 // of the state schema run on PostgreSQL in tests/relation-state-stores.test.ts
 // (PGlite) and tests/pg-coldkey-swaps.pg18.ts.
 import assert from "node:assert/strict";
+import { blake2b } from "@noble/hashes/blake2.js";
 import { describe, test } from "vitest";
 import {
   buildPendingColdkeySwaps,
@@ -14,7 +15,11 @@ import {
   formatColdkeySwapAnnouncement,
 } from "../src/coldkey-swaps.ts";
 import { selectedColdkeySwapsStore } from "../src/coldkey-swaps-store.ts";
-import { createPgColdkeySwapsStore } from "../src/pg-coldkey-swaps.ts";
+import {
+  committedDestination,
+  createPgColdkeySwapsStore,
+  swapStatus,
+} from "../src/pg-coldkey-swaps.ts";
 import { decodeSs58 } from "../src/ss58.ts";
 import {
   handlePendingColdkeySwaps,
@@ -344,6 +349,20 @@ describe("selectedColdkeySwapsStore / the loaders", () => {
   });
 });
 
+describe("swapStatus", () => {
+  test("a dispute decides; then the read block against the execute block", () => {
+    assert.equal(swapStatus("100", true, "50"), "disputed");
+    assert.equal(swapStatus(null, true, "50"), "disputed");
+    assert.equal(swapStatus("100", false, "99"), "pending");
+    assert.equal(swapStatus("100", null, "100"), "executable");
+    assert.equal(swapStatus("100", false, "101"), "executable");
+    // Nothing to read it from: no status, never a guessed one.
+    assert.equal(swapStatus(null, null, "100"), null);
+    assert.equal(swapStatus(null, false, "100"), null);
+    assert.equal(swapStatus("100", false, null), null);
+  });
+});
+
 describe("createPgColdkeySwapsStore", () => {
   // The state tables cross keys as hex; the store renders them as addresses
   // and joins in the announcement block from the views source.
@@ -358,6 +377,7 @@ describe("createPgColdkeySwapsStore", () => {
       disputed: false,
       disputed_at: null,
       policy_snapshot: true,
+      observed_block: "5000100",
       captured_at: String(CAPTURED_MS),
       ...overrides,
     };
@@ -394,7 +414,7 @@ describe("createPgColdkeySwapsStore", () => {
         disputed: false,
         disputed_at: null,
         policy_snapshot: true,
-        status: null,
+        status: "pending",
         captured_at: String(CAPTURED_MS),
       },
     ]);
@@ -407,11 +427,18 @@ describe("createPgColdkeySwapsStore", () => {
       /ORDER BY a\.execute_at NULLS LAST, a\.coldkey/,
     );
     assert.match(calls[0]!.sql, /LIMIT 1024/);
-    // The announcement block is the newest ColdkeySwapAnnounced, read once
-    // for the page from the views source.
+    // The announcement block is the newest ColdkeySwapAnnounced or
+    // ColdkeySwapScheduled, read once for the page from the views source.
     assert.equal(calls[1]!.source, "views");
     assert.match(calls[1]!.sql, /FROM relation_event_rows/);
-    assert.match(calls[1]!.sql, /'ColdkeySwapAnnounced'/);
+    assert.match(
+      calls[1]!.sql,
+      /method IN \('ColdkeySwapAnnounced', 'ColdkeySwapScheduled'\)/,
+    );
+    assert.match(
+      calls[1]!.sql,
+      /CASE WHEN method = 'ColdkeySwapScheduled' THEN encode\(counterparty, 'hex'\) END AS scheduled_to/,
+    );
     assert.deepEqual(calls[1]!.params, [
       "finney",
       JSON.stringify([hex(COLDKEY)]),
@@ -445,6 +472,51 @@ describe("createPgColdkeySwapsStore", () => {
     const { store } = fixture([stateRow()], []);
     const [row] = await store.pending();
     assert.equal(row!.announced_at, null);
+  });
+
+  test("a scheduled swap's destination is served only where the announcement's hash commits to it", async () => {
+    // The runtime carried a v1 scheduled swap into an announcement as the
+    // destination's Blake2-256; the producer reads no cleartext destination.
+    const committed = `0x${Buffer.from(
+      blake2b(decodeSs58(OTHER)!.publicKey, { dkLen: 32 }),
+    ).toString("hex")}`;
+    const scheduled = [
+      {
+        coldkey: hex(COLDKEY),
+        announced_at: "4000000",
+        scheduled_to: hex(OTHER),
+      },
+    ];
+    const served = async (row: Row) => {
+      const { store } = fixture([stateRow(row)], scheduled);
+      const [out] = await store.pending();
+      return [out!.new_coldkey, out!.announced_at];
+    };
+    assert.deepEqual(
+      await served({ new_coldkey: null, announcement_hash: committed }),
+      [OTHER, "4000000"],
+    );
+    // A hash the destination does not hash to, or none: never served.
+    assert.deepEqual(
+      await served({ new_coldkey: null, announcement_hash: HASH }),
+      [null, "4000000"],
+    );
+    assert.deepEqual(
+      await served({ new_coldkey: null, announcement_hash: null }),
+      [null, "4000000"],
+    );
+    // The destination the producer read (a v2 reservation) stands.
+    assert.deepEqual(
+      await served({ new_coldkey: hex(COLDKEY), announcement_hash: committed }),
+      [COLDKEY, "4000000"],
+    );
+    assert.equal(committedDestination(hex(OTHER), committed), hex(OTHER));
+    assert.equal(
+      committedDestination(hex(OTHER), committed.toUpperCase()),
+      null,
+    );
+    assert.equal(committedDestination("zz", committed), null);
+    assert.equal(committedDestination(null, committed), null);
   });
 
   test("an empty page asks the views nothing", async () => {

@@ -30,16 +30,14 @@ export const NeuronSchema = z
   .object({
     uid: z.int().min(0),
     // #13162: the mechanism (sub-subnet) dimension. Present only on a
-    // mechanism-scoped response (`?mechid=`): the scope is what makes the
-    // claim true -- ingestion dedupes to mechanism 0, so a row served under an
-    // explicit mechid 0 scope IS a mechanism-0 row. Absent on an unscoped
-    // response rather than fabricated, until mechanism-keyed capture lands.
+    // mechanism-scoped response (`?mechid=`); absent on an unscoped one,
+    // whose rows are mechanism 0's.
     mechid: z
       .int()
       .min(0)
       .optional()
       .describe(
-        "The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162).",
+        "The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162).",
       ),
     hotkey: z.string().nullable(),
     coldkey: z.string().nullable(),
@@ -61,6 +59,36 @@ export const NeuronSchema = z
     consensus: z.number().nullable().optional(),
     incentive: z.number().nullable().optional(),
     dividends: z.number().nullable().optional(),
+    // #13162: a mechanism-scoped row's Weights and Bonds, as the chain
+    // stores them at the mechanism's storage index (netuid + mechid * 4096).
+    weight_targets: z
+      .array(z.int().min(0).max(65535))
+      .nullable()
+      .optional()
+      .describe(
+        "The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162).",
+      ),
+    weights: z
+      .array(z.int().min(0).max(65535))
+      .nullable()
+      .optional()
+      .describe(
+        "The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162).",
+      ),
+    bond_targets: z
+      .array(z.int().min(0).max(65535))
+      .nullable()
+      .optional()
+      .describe(
+        "The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162).",
+      ),
+    bonds: z
+      .array(z.int().min(0).max(65535))
+      .nullable()
+      .optional()
+      .describe(
+        "The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162).",
+      ),
     emission_tao: z
       .number()
       .nullable()

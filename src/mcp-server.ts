@@ -1443,8 +1443,11 @@ import {
   GLOBAL_VALIDATOR_LIMIT_MAX,
 } from "./metagraph-neurons.ts";
 import {
-  MECHANISM_SCOPE_MESSAGE,
+  MECHANISM_CEILING,
+  WEIGHTS_MECHANISM_SCOPE_MESSAGE,
   invalidMechanismScope,
+  mechanismScopeError,
+  mechanismScopeMessage,
   stampMechanismScope,
 } from "./mechanism-scope.ts";
 import {
@@ -2521,7 +2524,7 @@ export function toolResultContent(
 // - change or remove a tool's I/O       → MAJOR
 // - behavioral-only fix (no I/O change) → PATCH
 // Reported in serverInfo.version (initialize) + the generated server-card.json.
-export const MCP_SERVER_VERSION = "1.78.37";
+export const MCP_SERVER_VERSION = "1.78.38";
 // Price-impact thresholds for get_stake_action_preview's plan-shaped
 // `warnings`/`ok` advisory (#6894). There is no prior precedent for these in
 // this codebase, so they follow common AMM/DEX slippage conventions: ~1% is the
@@ -4904,20 +4907,46 @@ function requireNetuid(args: Row) {
 }
 
 /**
- * The mechanism (mechid) scope argument (#13162).
+ * The weight-setting card's mechanism (mechid) scope argument (#13162).
  *
  * SAME REASON AS requireNetuid: dispatch does not validate against the Zod
- * input schema, so the published bound-to-0 (mechidSchema's
- * enforce-what-you-publish posture) is enforced here, with the sentence every
- * surface rejects an out-of-range scope with. Null means "unscoped", which
- * keeps the response byte-identical to before the argument existed.
+ * input schema, so the published bound-to-0 (weightsMechidSchema) is
+ * enforced here. Null means "unscoped", which keeps the response
+ * byte-identical to before the argument existed.
  */
-function optionalMechanismScope(args: Row) {
+function optionalWeightsMechanismScope(args: Row) {
   const raw = args?.mechid;
   if (raw === undefined || raw === null) return null;
   if (typeof raw !== "number" || invalidMechanismScope(raw)) {
-    throw toolError("invalid_params", MECHANISM_SCOPE_MESSAGE);
+    throw toolError("invalid_params", WEIGHTS_MECHANISM_SCOPE_MESSAGE);
   }
+  return raw;
+}
+
+/**
+ * A neuron tool's mechanism (mechid) scope argument (#13162): the published
+ * 0..15 (mechidSchema), then the subnet's own mechanism count, with the
+ * sentence REST and GraphQL reject the same scope with. Null means
+ * "unscoped".
+ */
+async function optionalSubnetMechanismScope(
+  args: Row,
+  netuid: number,
+  env: unknown,
+) {
+  const raw = args?.mechid;
+  if (raw === undefined || raw === null) return null;
+  if (
+    typeof raw !== "number" ||
+    invalidMechanismScope(raw, MECHANISM_CEILING + 1)
+  ) {
+    throw toolError(
+      "invalid_params",
+      mechanismScopeMessage(MECHANISM_CEILING + 1),
+    );
+  }
+  const error = await mechanismScopeError(env, netuid, raw);
+  if (error) throw toolError("invalid_params", error);
   return raw;
 }
 
@@ -9077,8 +9106,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         DEFAULT_SUBNET_WEIGHTS_WINDOW,
       );
       // #13162: the mechanism scope, bounded to 0 like the route it mirrors --
-      // see mechidSchema. Null means unscoped; the stamp below is a no-op then.
-      const mechid = optionalMechanismScope(args);
+      // see weightsMechidSchema. Null means unscoped; the stamp below is a
+      // no-op then.
+      const mechid = optionalWeightsMechanismScope(args);
       return stampMechanismScope(
         // NO TIER READ (#10190): METAGRAPH_ACCOUNT_EVENTS_SOURCE reads "retired" in
         // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
@@ -10655,9 +10685,10 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       // handleSubnetMetagraph (validator_permit=true is the only value that
       // changes the canonical cache path; omission and false are equivalent).
       const validatorPermit = optionalBoolean(args, "validator_permit");
-      // #13162: the mechanism scope, bounded to 0 like the route it mirrors --
-      // see mechidSchema. Null means unscoped; the stamp below is a no-op then.
-      const mechid = optionalMechanismScope(args);
+      // #13162: the mechanism scope, bounded below the subnet's mechanism
+      // count like the route it mirrors. Null means unscoped; the stamp below
+      // is a no-op then.
+      const mechid = await optionalSubnetMechanismScope(args, netuid, ctx.env);
       // #9082: rejected before the tier read, so an unsupported field costs a
       // tool error rather than a full 256-row fetch the caller never sees.
       const fields = optionalEnumArray(args, "fields", NEURON_FIELD_VALUES);
@@ -10684,6 +10715,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
               ctx.env,
               mcpNeuronsTierRequest(`/api/v1/subnets/${netuid}/metagraph`, {
                 validator_permit: validatorPermit ? "true" : undefined,
+                mechid: mechid === null ? undefined : String(mechid),
               }),
               "METAGRAPH_NEURONS_SOURCE",
             )) ?? buildSubnetMetagraph([], netuid),
@@ -11129,9 +11161,10 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       // handleNeuron.
       const uid = optionalNonNegativeInt(args, "uid");
       const hotkey = optionalHotkey(args, "hotkey");
-      // #13162: the mechanism scope, bounded to 0 like the route it mirrors --
-      // see mechidSchema. Null means unscoped; the stamps below are no-ops then.
-      const mechid = optionalMechanismScope(args);
+      // #13162: the mechanism scope, bounded below the subnet's mechanism
+      // count like the route it mirrors. Null means unscoped; the stamps below
+      // are no-ops then.
+      const mechid = await optionalSubnetMechanismScope(args, netuid, ctx.env);
       // #9872: exactly one identifier. Enforced here rather than in the
       // schema because this server validates arguments in the handler by
       // design (#8942) -- and because both failures need to say which pair
@@ -11158,7 +11191,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         const snapshot =
           (await tryDataApiTier(
             ctx.env,
-            mcpNeuronsTierRequest(`/api/v1/subnets/${netuid}/metagraph`),
+            mcpNeuronsTierRequest(`/api/v1/subnets/${netuid}/metagraph`, {
+              mechid: mechid === null ? undefined : String(mechid),
+            }),
             "METAGRAPH_NEURONS_SOURCE",
           )) ?? buildSubnetMetagraph([], netuid);
         const rows = Array.isArray(snapshot.neurons)
@@ -11184,7 +11219,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         stampMechanismScope(
           (await tryDataApiTier(
             ctx.env,
-            mcpNeuronsTierRequest(`/api/v1/subnets/${netuid}/neurons/${uid}`),
+            mcpNeuronsTierRequest(`/api/v1/subnets/${netuid}/neurons/${uid}`, {
+              mechid: mechid === null ? undefined : String(mechid),
+            }),
             "METAGRAPH_NEURONS_SOURCE",
           )) ?? buildNeuronDetail(null, netuid),
           mechid,

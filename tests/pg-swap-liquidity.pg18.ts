@@ -80,6 +80,7 @@ describe("pg swap-liquidity schema and stores", { concurrency: false }, () => {
         tao_reservoir: "5000000001",
         alpha_reservoir: null,
         fee_rate: null,
+        balancer_quote: null,
         captured_at: "1763000000001",
       },
     ]);
@@ -88,6 +89,7 @@ describe("pg swap-liquidity schema and stores", { concurrency: false }, () => {
         tao_reservoir: null,
         alpha_reservoir: null,
         fee_rate: null,
+        balancer_quote: null,
         captured_at: "1763000000000",
       },
     ]);

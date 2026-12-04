@@ -7604,6 +7604,17 @@ async function dispatchRequest(
       resolved.url.pathname,
     );
     if (gammaHistoryMatch) {
+      // Every request reads the capture series and up to two capped reads of
+      // the subnet's Gamma ledger events (65,537 rows each), so it spends the
+      // caller's data budget before any store is touched, as the basket
+      // history does.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-gamma-history",
+      );
+      if (limited) return limited;
       return handleSubnetGammaHistory(
         request,
         env,

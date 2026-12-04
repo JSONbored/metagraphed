@@ -19,9 +19,9 @@ const RouteQuery_subnets_netuid_metagraph =
 export const GetSubnetMetagraphInputSchema = z
   .object({
     netuid: netuidSchema(),
-    // #13162: THE ROUTE'S OWN PARAMETER, including its bound-to-0 posture --
-    // see mechidSchema in schemas-src/query-params.ts for why 0 is the only
-    // honest value until mechanism-aware capture lands.
+    // #13162: THE ROUTE'S OWN PARAMETER, published as the runtime's range
+    // (0..15); the handler bounds it below the subnet's mechanism count --
+    // see mechidSchema in schemas-src/query-params.ts.
     mechid: RouteQuery_subnets_netuid_metagraph.shape.mechid,
     validator_permit: z
       .boolean()

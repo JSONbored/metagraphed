@@ -800,6 +800,7 @@ describe("the store contracts answered from the typed tables", () => {
         tao_reservoir: "0",
         alpha_reservoir: "0",
         fee_rate: 33,
+        balancer_quote: null,
         captured_at: String(T + 2),
       },
     ]);

@@ -146,6 +146,8 @@ describe("buildSubnetGammaHistory", () => {
         point_count: null,
         captured_at: null,
         points: [],
+        deposits: null,
+        balances: null,
       });
     }
   });
@@ -464,6 +466,48 @@ describe("the REST handlers", () => {
     );
     const historyBody = (await history.json()) as Row;
     assert.equal((historyBody.data as Row).point_count, 1);
+    assert.equal((historyBody.data as Row).balances, null, "no ledger store");
+
+    // The ledger store's movements become the per-day balances beside it.
+    const ledger = await handleSubnetGammaHistory(
+      new Request("https://api.metagraph.sh/api/v1/subnets/64/gamma/history"),
+      {
+        ...env,
+        GAMMA_LEDGER_STORE: {
+          spends: async () => null,
+          account: async () => null,
+          balanceHistory: async (netuid: number) =>
+            netuid === 64
+              ? {
+                  through_block: 9_640_000,
+                  events: [
+                    {
+                      block: "9639000",
+                      day: "2026-12-02",
+                      method: "GammaWithdrawn",
+                      account: "aa",
+                      counterparty: "bb",
+                      amount: "12",
+                      from_balance: false,
+                      to_balance: true,
+                    },
+                  ],
+                }
+              : null,
+          depositHistory: async () => null,
+        },
+      } as unknown as Env,
+      64,
+    );
+    assert.deepEqual(((await ledger.json()) as Row).data, {
+      ...(historyBody.data as Row),
+      balances: {
+        through_block: 9_640_000,
+        days: [
+          { day: "2026-12-02", total: "12", holders: 1, last_block: 9_639_000 },
+        ],
+      },
+    });
 
     const chain = await handleChainGamma(
       new Request("https://api.metagraph.sh/api/v1/chain/gamma"),
@@ -491,6 +535,49 @@ describe("the gamma routes through the router", () => {
     const body = (await res.json()) as Row;
     assert.equal((body.data as Row).point_count, null);
     assert.deepEqual((body.data as Row).points, []);
+  });
+
+  test("an over-limit caller is refused the history before any store read", async () => {
+    let allow = false;
+    let reads = 0;
+    const keys: string[] = [];
+    const env = {
+      SUBNET_GAMMA_STORE: {
+        latest: async () => [],
+        history: async () => {
+          reads += 1;
+          return [];
+        },
+        chain: async () => [],
+        enabled: async () => [],
+      },
+      DATA_RATE_LIMITER: {
+        limit({ key }: { key: string }) {
+          keys.push(key);
+          return Promise.resolve({ success: allow });
+        },
+      },
+    } as unknown as Env;
+    const get = () =>
+      handleRequest(
+        new Request(
+          "https://api.metagraph.sh/api/v1/subnets/64/gamma/history",
+          { headers: { "cf-connecting-ip": "203.0.113.9" } },
+        ),
+        env,
+        ctx,
+      );
+    const limited = await get();
+    assert.equal(limited.status, 429);
+    assert.equal(
+      ((await limited.json()) as { error: Row }).error.code,
+      "data_rate_limited",
+    );
+    assert.equal(reads, 0);
+    allow = true;
+    assert.equal((await get()).status, 200);
+    assert.equal(reads, 1);
+    assert.deepEqual(keys, ["data:203.0.113.9", "data:203.0.113.9"]);
   });
 
   test("the card and the chain rollup dispatch to their handlers", async () => {

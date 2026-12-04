@@ -25,6 +25,7 @@ function swapRow(overrides: Row = {}): Row {
     tao_reservoir: "5000000000",
     alpha_reservoir: "12500",
     fee_rate: 300,
+    balancer_quote: "499999993812918891",
     captured_at: CAPTURED_MS,
     ...overrides,
   };
@@ -52,10 +53,25 @@ describe("buildSubnetSwap", () => {
         tao_reservoir: "5000000000",
         alpha_reservoir: "12500",
         fee_rate: 300,
+        balancer_quote: "499999993812918891",
         captured_at: CAPTURED_ISO,
       },
       captured_at: CAPTURED_ISO,
     });
+  });
+
+  // Mainnet holds no BalancerTaoReservoir / BalancerAlphaReservoir key at
+  // all (block 9,645,482, spec 498): the pallet removes a reservoir once its
+  // liquidity is injected, so the capture's 0 is the chain's value and must
+  // cross as "0", never as the null that means "not captured".
+  test("a captured zero reservoir is the chain's 0, not a decline", () => {
+    const card = buildSubnetSwap(
+      [swapRow({ tao_reservoir: "0", alpha_reservoir: "0", fee_rate: 33 })],
+      1,
+    );
+    assert.equal((card.swap as Row).tao_reservoir, "0");
+    assert.equal((card.swap as Row).alpha_reservoir, "0");
+    assert.equal((card.swap as Row).fee_rate, 33);
   });
 
   test("soft cells degrade to null, never to a fabricated zero", () => {
@@ -66,6 +82,7 @@ describe("buildSubnetSwap", () => {
           tao_reservoir: "01",
           alpha_reservoir: "18446744073709551616",
           fee_rate: null,
+          balancer_quote: "-1",
           captured_at: null,
         }),
       ],
@@ -75,6 +92,7 @@ describe("buildSubnetSwap", () => {
       tao_reservoir: null,
       alpha_reservoir: null,
       fee_rate: null,
+      balancer_quote: null,
       captured_at: null,
     });
     assert.equal(card.captured_at, null);
@@ -217,6 +235,7 @@ describe("handleSubnetSwap", () => {
     const data = body.data as Row;
     assert.equal((data.swap as Row).tao_reservoir, "5000000000");
     assert.equal((data.swap as Row).fee_rate, 300);
+    assert.equal((data.swap as Row).balancer_quote, "499999993812918891");
   });
 });
 
