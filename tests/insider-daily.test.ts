@@ -564,6 +564,41 @@ describe("the routes and MCP tools", () => {
     assert.equal(((data.subnets as Row[])[0] as Row).netuid, 7);
   });
 
+  test("a spent data budget is a 429 before either route reads", async () => {
+    let limited = 0;
+    let reads = 0;
+    const env = {
+      NATIVE_READ_STORE: {
+        tables: [...SUBNET_INSIDER_DAILY_TABLES],
+        store: {
+          query: async () => {
+            reads += 1;
+            return [];
+          },
+          first: async () => {
+            reads += 1;
+            return null;
+          },
+        },
+      },
+      DATA_RATE_LIMITER: {
+        limit() {
+          limited += 1;
+          return Promise.resolve({ success: false });
+        },
+      },
+    };
+    for (const path of [
+      "/api/v1/subnets/7/insider-score/history",
+      "/api/v1/chain/insider-scores",
+    ]) {
+      const res = await get(path, env);
+      assert.equal(res.status, 429, path);
+    }
+    assert.equal(limited, 2);
+    assert.equal(reads, 0);
+  });
+
   test("neither route has a testnet variant", async () => {
     for (const path of [
       "/api/v1/testnet/subnets/7/insider-score/history",

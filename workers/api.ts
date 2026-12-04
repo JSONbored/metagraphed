@@ -7825,7 +7825,15 @@ async function dispatchRequest(
     const insiderScoreHistoryMatch =
       SUBNET_INSIDER_SCORE_HISTORY_PATH_PATTERN.exec(resolved.url.pathname);
     if (insiderScoreHistoryMatch) {
-      // A subnet's insider score by day: the daily lane's rows, replayed.
+      // A subnet's insider score by day: the daily lane's rows, replayed. A
+      // read of the app schema, so it spends the caller's data budget first.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-insider-score-history",
+      );
+      if (limited) return limited;
       return handleSubnetInsiderScoreHistory(
         request,
         env,
@@ -9285,8 +9293,16 @@ async function dispatchLiveChainRoute(
   if (pathname === "/api/v1/chain/indexer-lag") {
     return handleIndexerLag(request, env, new URL(request.url));
   }
-  // Every subnet's insider score on the newest day the daily lane wrote.
+  // Every subnet's insider score on the newest day the daily lane wrote: a
+  // read of the app schema, so it spends the caller's data budget first.
   if (pathname === "/api/v1/chain/insider-scores") {
+    const limited = await dataRouteRateLimit(
+      request,
+      env,
+      ctx,
+      "chain-insider-scores",
+    );
+    if (limited) return limited;
     return handleChainInsiderScores(request, env, new URL(request.url));
   }
   // #11550: bounded observed price shares, using the existing short cache.
