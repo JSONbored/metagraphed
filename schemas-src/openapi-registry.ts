@@ -533,6 +533,12 @@ import {
 } from "./routes/account-events-feed.ts";
 import { AccountExtrinsicsArtifactSchema } from "./routes/account-extrinsics.ts";
 import { AccountCounterpartiesArtifactSchema } from "./routes/account-counterparties.ts";
+import {
+  AccountFirstFunderSchema,
+  AccountFundingArtifactSchema,
+  AccountFundingCoverageSchema,
+  AccountFundingRecipientSchema,
+} from "./routes/account-funding.ts";
 import { AccountEntitiesArtifactSchema } from "./routes/account-entities.ts";
 import {
   AccountChildrenArtifactSchema,
@@ -1189,6 +1195,10 @@ register(AccountHistoryArtifactSchema, "AccountHistoryArtifact");
 register(AccountTransfersArtifactSchema, "AccountTransfersArtifact");
 register(AccountExtrinsicsArtifactSchema, "AccountExtrinsicsArtifact");
 register(AccountCounterpartiesArtifactSchema, "AccountCounterpartiesArtifact");
+register(AccountFundingCoverageSchema, "AccountFundingCoverage");
+register(AccountFirstFunderSchema, "AccountFirstFunder");
+register(AccountFundingRecipientSchema, "AccountFundingRecipient");
+register(AccountFundingArtifactSchema, "AccountFundingArtifact");
 register(AccountEntitiesArtifactSchema, "AccountEntitiesArtifact");
 register(AccountChildrenArtifactSchema, "AccountChildrenArtifact");
 register(AccountParentsArtifactSchema, "AccountParentsArtifact");

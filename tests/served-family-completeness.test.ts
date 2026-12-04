@@ -1095,6 +1095,15 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
         file: "src/chain-core-counterparties.ts",
         symbol: "t.network_id = ? AND t.recipient = p.account",
       },
+      // An account's first funders and recent recipients read both keys too.
+      {
+        file: "src/account-funding.ts",
+        symbol: "t.network_id = ? AND t.recipient = ?::bigint",
+      },
+      {
+        file: "src/account-funding.ts",
+        symbol: "s.network_id = ? AND s.sender = ?::bigint",
+      },
     ],
   },
   // 0099's plan and lock settings on the chain core's later fills and insert

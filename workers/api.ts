@@ -516,6 +516,7 @@ import {
   handleAccountExtrinsics,
   handleAccountTransfers,
   handleAccountCounterparties,
+  handleAccountFunding,
   handleAccountStakeFlow,
   handleAccountStakeMoves,
   handleAccountWeightSetters,
@@ -795,6 +796,7 @@ import {
   ACCOUNT_EXTRINSICS_PATH_PATTERN,
   ACCOUNT_TRANSFERS_PATH_PATTERN,
   ACCOUNT_COUNTERPARTIES_PATH_PATTERN,
+  ACCOUNT_FUNDING_PATH_PATTERN,
   ACCOUNT_STAKE_FLOW_PATH_PATTERN,
   ACCOUNT_STAKE_MOVES_PATH_PATTERN,
   ACCOUNT_WEIGHT_SETTERS_PATH_PATTERN,
@@ -8386,6 +8388,13 @@ async function dispatchRequest(
         resolved.url,
       );
     }
+    const accountFundingMatch = ACCOUNT_FUNDING_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (accountFundingMatch) {
+      // The checksum guard above has already refused a malformed address.
+      return handleAccountFunding(request, env, accountFundingMatch[1]);
+    }
     const accountStakeFlowMatch = ACCOUNT_STAKE_FLOW_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
@@ -9040,6 +9049,7 @@ export function isMainnetOnlyApiPath(pathname: string) {
     ACCOUNT_EXTRINSICS_PATH_PATTERN.test(pathname) ||
     ACCOUNT_TRANSFERS_PATH_PATTERN.test(pathname) ||
     ACCOUNT_COUNTERPARTIES_PATH_PATTERN.test(pathname) ||
+    ACCOUNT_FUNDING_PATH_PATTERN.test(pathname) ||
     ACCOUNT_STAKE_FLOW_PATH_PATTERN.test(pathname) ||
     ACCOUNT_STAKE_MOVES_PATH_PATTERN.test(pathname) ||
     ACCOUNT_WEIGHT_SETTERS_PATH_PATTERN.test(pathname) ||

@@ -409,6 +409,9 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_account_counterparties: {
     operation: "account-counterparties",
   },
+  get_account_funding: {
+    operation: "account-funding",
+  },
   list_blocks: { operation: "blocks-feed" },
   get_block: { operation: "block-detail" },
   list_block_extrinsics: { operation: "block-extrinsics" },

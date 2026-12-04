@@ -168,6 +168,10 @@ export const PROSE_ONLY_ROUTES: readonly string[] = [
   // stale-entry check enforces.
   "/api/v1/accounts/{ss58}/relations",
   "/api/v1/admin-actions",
+  // One account's first funders and recent recipients; the account page's
+  // funding section is its own change. Remove the entry when a real
+  // consumer lands, which the stale-entry check enforces.
+  "/api/v1/accounts/{ss58}/funding",
   // Exposed when routePattern stopped matching a route inside a longer path:
   // each was only ever the prefix of another route the UI renders.
   "/api/v1/search",

@@ -400,6 +400,10 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // #13163: per-account lock card -- an account holds a handful of locks,
   // not a series.
   "/api/v1/accounts/{ss58}/locks",
+  // One account's first funders and recent recipients: every read is bounded
+  // in the reader (FUNDING_FIRST_SPAN_SCAN, FUNDING_RECIPIENT_SPAN_CAP), not
+  // by a query parameter a caller could widen.
+  "/api/v1/accounts/{ss58}/funding",
   // #13166: the chain-wide pending-swap list is one bounded store read (the
   // row bound lives in PENDING_COLDKEY_SWAPS_ROW_CAP, not in a query
   // parameter a caller could widen), and the per-account swap/lineage card
