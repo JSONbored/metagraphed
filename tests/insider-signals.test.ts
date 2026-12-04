@@ -18,8 +18,10 @@ import {
 } from "../src/chain-core-account-funding.ts";
 import {
   INSIDER_BLOCKS_PER_DAY,
+  INSIDER_HUB_SPAN_CAP,
   INSIDER_LEVER_WINDOW_BLOCKS,
   INSIDER_LOCK_WINDOW_BLOCKS,
+  INSIDER_OUTFLOW_CAP,
   INSIDER_REGISTRANT_WINDOW_BLOCKS,
   selectedInsiderSignalsStore,
   type InsiderLeversRead,
@@ -1123,8 +1125,9 @@ describe("createStateInsiderSignalsStore", () => {
 
     // The set crosses as its keys' hex to the state schema, as addresses to
     // the views and the chain core; the windows are the reads' own.
-    // The outflow read counts every listed recipient's senders in one
-    // aggregate over the lock window, never a scan per recipient.
+    // The outflow read is bounded twice: by the lock window, and by a span
+    // cap per listed recipient, so its hub count reads at most
+    // (INSIDER_OUTFLOW_CAP + 1) x INSIDER_HUB_SPAN_CAP spans.
     const out = chain.calls.find((call) => /WITH l AS/.test(call.text))!;
     const spanFloor = Math.floor((HEAD - INSIDER_LOCK_WINDOW_BLOCKS) / 1000);
     assert.deepEqual(out.values, [
@@ -1134,9 +1137,10 @@ describe("createStateInsiderSignalsStore", () => {
       "finney",
       Math.max(0, spanFloor),
     ]);
-    assert.doesNotMatch(out.text, /LATERAL/);
-    assert.match(out.text, /y\.span >= \? GROUP BY y\.recipient\)/);
-    assert.match(out.text, /LEFT JOIN h ON h\.recipient = o\.recipient/);
+    assert.match(out.text, /y\.span >= \? ORDER BY y\.span DESC LIMIT (\d+)\)/);
+    const cap = Number(/y\.span DESC LIMIT (\d+)\)/.exec(out.text)![1]);
+    assert.equal(cap, INSIDER_HUB_SPAN_CAP);
+    assert.ok((INSIDER_OUTFLOW_CAP + 1) * cap <= 25_000);
     const locks = state.calls.find((call) =>
       /FROM stake_locks/.test(call.text),
     )!;

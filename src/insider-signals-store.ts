@@ -207,6 +207,10 @@ export const INSIDER_LOCK_WINDOW_BLOCKS =
   INSIDER_LOCK_DAYS * INSIDER_BLOCKS_PER_DAY;
 /** The most outside recipients one outflow read lists, largest first. */
 export const INSIDER_OUTFLOW_CAP = 200;
+/** The newest window spans each listed recipient's sender count reads:
+ * four times the hub threshold, enough to show a hub's distinct senders, and
+ * with INSIDER_OUTFLOW_CAP it bounds one outflow read to about 20,000 spans. */
+export const INSIDER_HUB_SPAN_CAP = 100;
 /** The most admin calls one read takes, newest first. */
 export const INSIDER_ACTION_CAP = 500;
 

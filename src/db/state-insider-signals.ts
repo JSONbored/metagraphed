@@ -37,6 +37,7 @@ import {
   INSIDER_FUNDER_CAP,
   INSIDER_LEVER_WINDOW_BLOCKS,
   INSIDER_LOCK_WINDOW_BLOCKS,
+  INSIDER_HUB_SPAN_CAP,
   INSIDER_OUTFLOW_CAP,
   INSIDER_REGISTRANT_CAP,
   INSIDER_REGISTRANT_WINDOW_BLOCKS,
@@ -214,22 +215,22 @@ const STAKE_DAYS_SQL =
 
 /** (addresses, network, span floor, network, span floor): TAO the set sent
  * each outside account since the floor, the largest first, and each listed
- * recipient's distinct senders over the same window. The sender count is one
- * aggregate over every listed recipient at once, bounded by the window, never
- * a scan per recipient. */
+ * recipient's distinct senders over its newest INSIDER_HUB_SPAN_CAP spans of
+ * the same window: every read is bounded by the window and by both caps, so
+ * one request reads at most (INSIDER_OUTFLOW_CAP + 1) x INSIDER_HUB_SPAN_CAP
+ * spans for the hub count. */
 const OUTFLOWS_SQL =
   "WITH l AS (SELECT a.account FROM chain.accounts a WHERE a.ss58 = ANY(?::text[])), " +
   "o AS (SELECT s.recipient, CASE WHEN bool_and(s.valued) THEN sum(s.amount_rao) END AS amount " +
   "FROM chain.transfer_pair_spans s WHERE s.network_id = ? AND s.sender IN (SELECT account FROM l) " +
   "AND s.span >= ? AND s.recipient IS NOT NULL AND s.recipient NOT IN (SELECT account FROM l) " +
-  `GROUP BY s.recipient ORDER BY amount DESC NULLS LAST LIMIT ${INSIDER_OUTFLOW_CAP + 1}), ` +
-  "h AS (SELECT y.recipient, count(DISTINCT y.sender) AS senders " +
-  "FROM chain.transfer_pair_spans y WHERE y.network_id = ? " +
-  "AND y.recipient IN (SELECT recipient FROM o) AND y.sender IS NOT NULL " +
-  "AND y.sender <> y.recipient AND y.span >= ? GROUP BY y.recipient) " +
+  `GROUP BY s.recipient ORDER BY amount DESC NULLS LAST LIMIT ${INSIDER_OUTFLOW_CAP + 1}) ` +
   "SELECT a.ss58 AS recipient, o.amount::text AS amount, h.senders::text AS senders FROM o " +
-  "JOIN chain.accounts a ON a.account = o.recipient " +
-  "LEFT JOIN h ON h.recipient = o.recipient ORDER BY o.amount DESC NULLS LAST";
+  "JOIN chain.accounts a ON a.account = o.recipient LEFT JOIN LATERAL (" +
+  "SELECT count(DISTINCT x.sender) AS senders FROM (SELECT y.sender FROM chain.transfer_pair_spans y " +
+  "WHERE y.network_id = ? AND y.recipient = o.recipient AND y.sender IS NOT NULL " +
+  "AND y.sender <> y.recipient AND y.span >= ? " +
+  `ORDER BY y.span DESC LIMIT ${INSIDER_HUB_SPAN_CAP}) x) h ON true ORDER BY o.amount DESC NULLS LAST`;
 
 type SplitRow = {
   current: boolean;
