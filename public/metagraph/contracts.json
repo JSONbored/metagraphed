@@ -1852,6 +1852,17 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
+      "description": "One account's autostake: the hotkey its mining incentive is staked to as it is paid on each subnet where it set one as a coldkey (SubtensorModule.AutoStakeDestination), the coldkeys that autostake into it as a hotkey on each subnet (AutoStakeDestinationColdkeys, at most 1,000 a subnet with coldkey_count counting every one), and its newest AutoStakeAdded events (at most 100, newest first, over the event store's coverage). Served live from the state schema's storage values, which the producer reads whole every six hours, and the ingested event stream (no static file). Until the producer has read the autostake maps destination_count and incoming_count are null, never 0; history is null when the event store is unbound.",
+      "id": "account-autostake",
+      "path": "/metagraph/accounts/{ss58}/autostake.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/AccountAutostakeArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
       "description": "Every in-flight v2 coldkey-swap announcement (#13166) — each announcing account with its reserved destination, commitment hash, announce/execute/dispute blocks, policy snapshot and capture stamp, beside the chain-wide announcement/reannouncement delays — served live from the coldkey-swaps store at /api/v1/accounts/pending-coldkey-swaps (no static file). Empty with a null swap_count and a null policy until the engine's swap capture lands: an empty list is not a measured swap-free chain, so a zero count is never published.",
       "id": "pending-coldkey-swaps",
       "path": "/metagraph/accounts/pending-coldkey-swaps.json",
@@ -3519,7 +3530,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 224,
+    "mainnet_only_route_count": 225,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },

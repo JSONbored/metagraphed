@@ -433,6 +433,12 @@ import {
   AccountLocksArtifactSchema,
 } from "./routes/account-locks.ts";
 import {
+  AccountAutostakeArtifactSchema,
+  AutostakeDestinationSchema,
+  AutostakeHistorySchema,
+  AutostakeIncomingSchema,
+} from "./routes/account-autostake.ts";
+import {
   ColdkeySwapAnnouncementSchema,
   ColdkeySwapPolicySchema,
   PendingColdkeySwapsArtifactSchema,
@@ -1121,6 +1127,10 @@ register(SubnetLimitOrderSchema, "SubnetLimitOrder");
 register(SubnetLimitOrdersArtifactSchema, "SubnetLimitOrdersArtifact");
 register(StakeLockSchema, "StakeLock");
 register(AccountLocksArtifactSchema, "AccountLocksArtifact");
+register(AutostakeDestinationSchema, "AutostakeDestination");
+register(AutostakeIncomingSchema, "AutostakeIncoming");
+register(AutostakeHistorySchema, "AutostakeHistory");
+register(AccountAutostakeArtifactSchema, "AccountAutostakeArtifact");
 register(ColdkeySwapAnnouncementSchema, "ColdkeySwapAnnouncement");
 register(ColdkeySwapPolicySchema, "ColdkeySwapPolicy");
 register(PendingColdkeySwapsArtifactSchema, "PendingColdkeySwapsArtifact");

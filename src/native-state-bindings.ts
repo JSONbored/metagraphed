@@ -57,6 +57,7 @@ import {
   createStateValidatorEnrichmentStore,
   createStateValidatorHistoryStore,
 } from "./db/state-neuron-stores.ts";
+import { createStateAutostakeStore } from "./db/state-autostake.ts";
 import {
   createStateAccountLocksStore,
   createStateEmissionChangesStore,
@@ -227,6 +228,7 @@ export function createNativeStateBindings(
       createPgSubnetAlphaDividendsStore(app),
     ),
     ACCOUNT_LOCKS_STORE: createStateAccountLocksStore(state.read),
+    AUTOSTAKE_STORE: createStateAutostakeStore(state.read),
     SUBNET_WEIGHT_VECTORS_STORE: createStateWeightVectorsStore(state.read),
     ALPHA_POOLS_STORE: createStateAlphaPoolsStore(state.read),
     // Each weight setter's hotkey at its last set (src/db/state-uid-hotkeys.ts).

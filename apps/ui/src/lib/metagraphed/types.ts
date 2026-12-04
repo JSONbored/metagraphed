@@ -5149,6 +5149,22 @@ export interface AccountBasketClaims {
   covered_since: string | null;
 }
 
+/**
+ * One account's autostake (`/accounts/{ss58}/autostake`): the hotkey its
+ * mining incentive is staked to on each subnet where it set one, the accounts
+ * that autostake into it, and its newest AutoStakeAdded events. The counts are
+ * null until the producer has read the autostake maps, so 0 is measured;
+ * `history` is null when the event store is unbound.
+ */
+export interface AccountAutostake {
+  observed_block: number | null;
+  destination_count: number | null;
+  destinations: { netuid: number; hotkey: string }[];
+  incoming_count: number | null;
+  incoming: { netuid: number; sources: string[]; source_count: number }[];
+  history: { events: AccountEvent[]; covered_since: string | null } | null;
+}
+
 /** Validator entry economics ranked across subnets (#10300). */
 export interface ValidatorEconomics {
   total: number;

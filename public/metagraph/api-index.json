@@ -1517,6 +1517,15 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "account-autostake",
+      "path": "/metagraph/accounts/{ss58}/autostake.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/AccountAutostakeArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "pending-coldkey-swaps",
       "path": "/metagraph/accounts/pending-coldkey-swaps.json",
       "retirement": null,
@@ -2966,7 +2975,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 224,
+    "mainnet_only_route_count": 225,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },
@@ -11370,6 +11379,22 @@
         "mainnet"
       ],
       "path": "/api/v1/accounts/{ss58}/locks",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": []
+    },
+    {
+      "artifact_path": "/metagraph/accounts/{ss58}/autostake.json",
+      "cache": "short",
+      "description": "Fetch one account's autostake: the hotkey its mining incentive is staked to as it is paid on each subnet where it set one as a coldkey (SubtensorModule.AutoStakeDestination), the coldkeys that autostake into it as a hotkey on each subnet (AutoStakeDestinationColdkeys, at most 1,000 a subnet with coldkey_count counting every one), and its newest AutoStakeAdded events (at most 100, newest first, over the event store's coverage). Served live from the state schema's storage values, which the producer reads whole every six hours, and the ingested event stream (no static file). Until the producer has read the autostake maps destination_count and incoming_count are null, never 0; history is null when the event store is unbound. Returns 400 on invalid ss58.",
+      "id": "account-autostake",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/accounts/{ss58}/autostake",
       "public": true,
       "query_collection": null,
       "query_filter_names": [],

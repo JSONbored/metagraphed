@@ -753,6 +753,12 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/db/state-sync-storage.ts", symbol: "writeStorageValues" },
       { file: "src/db/state-sync-storage.ts", symbol: "writeAccountInfo" },
       { file: "schemas-src/state-sync.ts", symbol: "StorageValuesSyncSchema" },
+      // /accounts/{ss58}/autostake reads AutoStakeDestination and
+      // AutoStakeDestinationColdkeys from state.storage_values.
+      {
+        file: "src/db/state-autostake.ts",
+        symbol: "createStateAutostakeStore",
+      },
     ],
   },
   // The rest of each subnet's economics, chain-wide economics, v497's beta

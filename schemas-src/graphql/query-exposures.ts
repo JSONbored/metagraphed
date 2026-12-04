@@ -1689,6 +1689,13 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "One account's conviction-lock state (#13163): each lock's hotkey, subnet, variant (spelled as the chain's storage item spells it), locked amount (u64 atomic units as a decimal string) and maturity block with its capture stamp, ordered by (netuid, hotkey, kind). Until the engine's lock capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty locks array with lock_count NULL, never 0, because an empty list is not a measured lock-free account. Mirrors GET /api/v1/accounts/{ss58}/locks.",
   },
   {
+    field: "account_autostake",
+    operation: "account-autostake",
+    returns: "AccountAutostake!",
+    description:
+      "One account's autostake: the destination hotkey its mining incentive is staked to on each subnet where it set one as a coldkey (SubtensorModule.AutoStakeDestination), the coldkeys that autostake into it as a hotkey (AutoStakeDestinationColdkeys, at most 1,000 a subnet), and its newest AutoStakeAdded events (at most 100) over the event store's coverage. Until the producer has read the autostake maps destination_count and incoming_count are NULL, never 0; history is null when the event store is unbound. Mirrors GET /api/v1/accounts/{ss58}/autostake.",
+  },
+  {
     field: "pending_coldkey_swaps",
     operation: "pending-coldkey-swaps",
     returns: "PendingColdkeySwaps!",

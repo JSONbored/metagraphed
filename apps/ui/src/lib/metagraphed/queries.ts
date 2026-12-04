@@ -267,6 +267,7 @@ import type {
   FixtureLookup,
   TopHolders,
   TopHolder,
+  AccountAutostake,
   AccountBasketClaims,
   ValidatorEconomics,
   ValidatorEconomicsRow,
@@ -6272,6 +6273,58 @@ export const accountBasketClaimsQuery = (ss58: string) =>
           }
         : null;
       return { data, meta: res.meta, url: res.url } as ApiResult<AccountBasketClaims | null>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/**
+ * One account's autostake (`/accounts/{ss58}/autostake`). A declined read
+ * keeps its null counts, so the card can tell "not read yet" from "none set".
+ */
+export const accountAutostakeQuery = (ss58: string) =>
+  queryOptions({
+    queryKey: k("account-autostake", ss58),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/accounts/${ss58PathSegment(ss58)}/autostake`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      const count = (value: unknown) =>
+        typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
+      const destinations: AccountAutostake["destinations"] = [];
+      for (const raw of Array.isArray(d.destinations) ? d.destinations : []) {
+        if (!isRecord(raw) || typeof raw.hotkey !== "string") continue;
+        const netuid = count(raw.netuid);
+        if (netuid !== null) destinations.push({ netuid, hotkey: raw.hotkey });
+      }
+      const incoming: AccountAutostake["incoming"] = [];
+      for (const raw of Array.isArray(d.incoming) ? d.incoming : []) {
+        if (!isRecord(raw)) continue;
+        const netuid = count(raw.netuid);
+        const sources = stringArray(raw.coldkeys) ?? [];
+        if (netuid === null) continue;
+        incoming.push({
+          netuid,
+          sources,
+          source_count: count(raw.coldkey_count) ?? sources.length,
+        });
+      }
+      const history = isRecord(d.history)
+        ? {
+            events: normalizeAccountEvents(d.history.events),
+            covered_since: firstString(d.history.covered_since) ?? null,
+          }
+        : null;
+      const data: AccountAutostake = {
+        observed_block: count(d.observed_block),
+        destination_count: count(d.destination_count),
+        destinations,
+        incoming_count: count(d.incoming_count),
+        incoming,
+        history,
+      };
+      return { data, meta: res.meta, url: res.url } as ApiResult<AccountAutostake>;
     },
     staleTime: STALE_MED,
   });

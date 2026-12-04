@@ -2049,6 +2049,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "account-autostake",
+    "/metagraph/accounts/{ss58}/autostake.json",
+    "One account's autostake: the hotkey its mining incentive is staked to as it is paid on each subnet where it set one as a coldkey (SubtensorModule.AutoStakeDestination), the coldkeys that autostake into it as a hotkey on each subnet (AutoStakeDestinationColdkeys, at most 1,000 a subnet with coldkey_count counting every one), and its newest AutoStakeAdded events (at most 100, newest first, over the event store's coverage). Served live from the state schema's storage values, which the producer reads whole every six hours, and the ingested event stream (no static file). Until the producer has read the autostake maps destination_count and incoming_count are null, never 0; history is null when the event store is unbound.",
+    "AccountAutostakeArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "pending-coldkey-swaps",
     "/metagraph/accounts/pending-coldkey-swaps.json",
     "Every in-flight v2 coldkey-swap announcement (#13166) — each announcing account with its reserved destination, commitment hash, announce/execute/dispute blocks, policy snapshot and capture stamp, beside the chain-wide announcement/reannouncement delays — served live from the coldkey-swaps store at /api/v1/accounts/pending-coldkey-swaps (no static file). Empty with a null swap_count and a null policy until the engine's swap capture lands: an empty list is not a measured swap-free chain, so a zero count is never published.",
@@ -4601,6 +4608,17 @@ export const API_ROUTES = [
     [{ name: "ss58", schema: { type: "string" } }],
   ),
   route(
+    "account-autostake",
+    "GET",
+    "/api/v1/accounts/{ss58}/autostake",
+    "/metagraph/accounts/{ss58}/autostake.json",
+    "Fetch one account's autostake: the hotkey its mining incentive is staked to as it is paid on each subnet where it set one as a coldkey (SubtensorModule.AutoStakeDestination), the coldkeys that autostake into it as a hotkey on each subnet (AutoStakeDestinationColdkeys, at most 1,000 a subnet with coldkey_count counting every one), and its newest AutoStakeAdded events (at most 100, newest first, over the event store's coverage). Served live from the state schema's storage values, which the producer reads whole every six hours, and the ingested event stream (no static file). Until the producer has read the autostake maps destination_count and incoming_count are null, never 0; history is null when the event store is unbound. Returns 400 on invalid ss58.",
+    "short",
+    ["accounts"],
+    [],
+    [{ name: "ss58", schema: { type: "string" } }],
+  ),
+  route(
     "pending-coldkey-swaps",
     "GET",
     "/api/v1/accounts/pending-coldkey-swaps",
@@ -6244,6 +6262,9 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // and locks the day the captures fill.
   "/api/v1/subnets/{netuid}/alpha-dividends",
   "/api/v1/accounts/{ss58}/locks",
+  // state.storage_values and the chain-detail event stream are the finney
+  // lane's: no network column.
+  "/api/v1/accounts/{ss58}/autostake",
   // #13166: app.coldkey_swap_announcements, app.coldkey_swap_policy and
   // app.key_successors have no network column -- a testnet-addressed request
   // would be served MAINNET swap state the day the captures fill.
@@ -7241,6 +7262,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "gamma-spends": "Fetch the chain's gamma spend totals",
   "account-gamma": "Fetch one account's gamma deposits and spends",
   "account-locks": "Fetch one account's conviction-lock state",
+  "account-autostake": "Fetch one account's autostake destinations and payouts",
   "pending-coldkey-swaps": "List every in-flight v2 coldkey-swap announcement",
   "account-coldkey-swap": "Fetch one account's coldkey-swap state and lineage",
   "account-proxies": "Fetch one account's proxy delegations",

@@ -255,6 +255,9 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_account_locks: {
     operation: "account-locks",
   },
+  get_account_autostake: {
+    operation: "account-autostake",
+  },
   get_pending_coldkey_swaps: {
     operation: "pending-coldkey-swaps",
   },

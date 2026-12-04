@@ -122,8 +122,9 @@ describe("checkQueryArguments", () => {
     // (account_relations, admin_actions), the same way.
     // #9391 adds one more (subnet_weight_similarity), the same way.
     // The alpha pools add three more (subnet_alpha_pools,
-    // alpha_pool_holders, alpha_pool_history), the same way.
-    assert.equal(report.exact, 240);
+    // alpha_pool_holders, alpha_pool_history), the same way, and the
+    // autostake card one (account_autostake).
+    assert.equal(report.exact, 241);
     assert.equal(report.skipped, 0);
   });
 

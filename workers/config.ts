@@ -681,6 +681,11 @@ export const SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN =
 // sibling account routes above.
 export const ACCOUNT_LOCKS_PATH_PATTERN =
   /^\/api\/v1\/accounts\/([^/]+)\/locks$/;
+// One account's autostake destinations, incoming coldkeys and AutoStakeAdded
+// events, live from the state schema and the event stream, no static file.
+// The handler validates the ss58 itself, same as the sibling account routes.
+export const ACCOUNT_AUTOSTAKE_PATH_PATTERN =
+  /^\/api\/v1\/accounts\/([^/]+)\/autostake$/;
 // Every in-flight v2 coldkey-swap announcement (#13166), live from the
 // coldkey-swaps store, no static file. An exact path, dispatched BEFORE any
 // /accounts/([^/]+) pattern so the literal segment is never read as an ss58.

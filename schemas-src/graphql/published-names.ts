@@ -531,6 +531,10 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   SubnetLimitOrdersArtifact: "SubnetLimitOrders",
   SubnetLimitOrder: "SubnetLimitOrder",
   AccountLocksArtifact: "AccountLocks",
+  AccountAutostakeArtifact: "AccountAutostake",
+  AutostakeDestination: "AutostakeDestination",
+  AutostakeIncoming: "AutostakeIncoming",
+  AutostakeHistory: "AutostakeHistory",
   StakeLock: "StakeLock",
   PendingColdkeySwapsArtifact: "PendingColdkeySwaps",
   ColdkeySwapAnnouncement: "ColdkeySwapAnnouncement",
@@ -810,6 +814,9 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   SubnetEventSummaryArtifactCategories: "SubnetEventSummaryArtifactCategories",
   SubnetEventSummaryArtifactEventKinds: "SubnetEventSummaryArtifactEventKinds",
   SubnetLeaseArtifactLease: "SubnetLeaseArtifactLease",
+  SubnetLeaseArtifactLeaseContributors: "SubnetLeaseArtifactLeaseContributors",
+  SubnetLeaseArtifactLeaseUnpaidDividends:
+    "SubnetLeaseArtifactLeaseUnpaidDividends",
   SubnetLeaseHistoryArtifactLeaseEvents:
     "SubnetLeaseHistoryArtifactLeaseEvents",
   SubnetOwnershipHistoryArtifactOwnershipChanges:
