@@ -12,9 +12,12 @@
 --                         reader takes the event, the logs before it and the
 --                         Ethereum.transact extrinsic it ran in. gas_used and
 --                         logs_bloom are the transaction's receipt, which no
---                         event carries: the chain-core lane posts them from
---                         Ethereum.CurrentReceipts at the block, and they stay
---                         NULL (unread, never 0) until it has.
+--                         event carries: the chain-core lane reads them from
+--                         Ethereum.CurrentReceipts at the block and posts them
+--                         beside its events, the writer upserts them by hash
+--                         as it writes chain.events (src/chain-core-pg.ts
+--                         writeEvmReceipts), and they stay NULL (unread, never
+--                         0) until it has.
 --   evm_transaction_fill  the writer's fill of the rows held before this
 --                         file, as 0092's weight_set_fill.
 --
@@ -25,11 +28,12 @@
 -- One statement trigger on chain.events keeps the hashes from each insert's
 -- own rows. The fill, its coordination with the trigger, SECURITY DEFINER,
 -- and 0099's settings (each call planned with its own values, a slice's lock
--- waits bounded at 2 s) are 0092's and 0113's, unchanged: a writing role
--- needs no grant on these tables, a row the fill has not reached is the
--- fill's to index, and a slice that fails is a warning, never the insert's
--- failure. Readers answer "no such hash" only once the fill is done; until
--- then a hash not yet indexed is a pending answer, not a miss.
+-- waits bounded at 2 s) are 0092's and 0113's, unchanged: the trigger needs
+-- no grant on these tables, a row the fill has not reached is the fill's to
+-- index (or a receipt's upsert inserts it first, at the same position), and
+-- a slice that fails is a warning, never the insert's failure. Readers
+-- answer "no such hash" only once the fill is done; until then a hash not
+-- yet indexed is a pending answer, not a miss.
 --
 -- No foreign keys: every row is derived from an event that already references
 -- its network and kind. A hash is unique on a chain, so a re-posted block's
