@@ -120,7 +120,9 @@ export function OwnerInsidersEvidence({ netuid }: { netuid: number }) {
             : links?.account_count == null
               ? "No owner capture observed yet · chain state"
               : `${formatNumber(links.account_count)} linked accounts${
-                  links.child_key_count ? ` · ${formatNumber(links.child_key_count)} child keys` : ""
+                  links.child_key_count
+                    ? ` · ${formatNumber(links.child_key_count)} child keys`
+                    : ""
                 }${
                   links.transfers_capped ? " · older transfers not read" : ""
                 } · an account not listed is unresolved, not a finding · chain state`}

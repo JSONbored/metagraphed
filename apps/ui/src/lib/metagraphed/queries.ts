@@ -10012,7 +10012,13 @@ export const subnetOwnerLinksQuery = (netuid: number) =>
               const block = isRecord(link) ? firstFiniteNumber(link.block_number) : undefined;
               const url = isRecord(cite) ? coerceString(cite.source_url) : undefined;
               return isRecord(link) && block !== undefined && url
-                ? [{ relation: coerceString(link.relation) ?? "", block_number: block, source_url: url }]
+                ? [
+                    {
+                      relation: coerceString(link.relation) ?? "",
+                      block_number: block,
+                      source_url: url,
+                    },
+                  ]
                 : [];
             }),
           };
