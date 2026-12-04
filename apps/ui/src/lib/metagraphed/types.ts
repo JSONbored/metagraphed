@@ -5572,3 +5572,29 @@ export interface AlphaPoolDetail {
   /** The pool's alpha per share at each of its newest epochs, newest first. */
   history: { epoch_block: number; alpha_per_share: number | null }[];
 }
+
+/** One on-chain event linking an account to a subnet owner's coldkey, with
+ * the explorer page it is cited to. */
+export interface OwnerLinkEvidence {
+  relation: string;
+  block_number: number;
+  source_url: string;
+}
+
+/** One account one on-chain step from a subnet owner's coldkey. */
+export interface OwnerLinkedAccountRow {
+  coldkey: string;
+  holds_uid: boolean;
+  holds_stake: boolean;
+  links: OwnerLinkEvidence[];
+}
+
+export interface SubnetOwnerLinks {
+  owner_coldkey: string | null;
+  owner_hotkeys: { hotkey: string; uids: number[] }[];
+  /** Null until the families the read rests on are observed. */
+  account_count: number | null;
+  accounts: OwnerLinkedAccountRow[];
+  child_key_count: number | null;
+  transfers_capped: boolean;
+}

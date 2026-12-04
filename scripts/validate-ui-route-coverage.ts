@@ -168,10 +168,6 @@ export const PROSE_ONLY_ROUTES: readonly string[] = [
   // stale-entry check enforces.
   "/api/v1/accounts/{ss58}/relations",
   "/api/v1/admin-actions",
-  // A subnet owner's keys and the accounts linked to them on chain; the
-  // subnet page's owner section is its own change. Remove the entry when a
-  // real consumer lands, which the stale-entry check enforces.
-  "/api/v1/subnets/{netuid}/owner-links",
   // Exposed when routePattern stopped matching a route inside a longer path:
   // each was only ever the prefix of another route the UI renders.
   "/api/v1/search",

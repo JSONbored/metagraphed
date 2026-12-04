@@ -1,0 +1,130 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { SectionHead } from "@jsonbored/ui-kit";
+import { subnetOwnerLinksQuery } from "@/lib/metagraphed/queries";
+import { formatNumber } from "@/lib/metagraphed/format";
+import { useHydrated } from "@/hooks/use-hydrated";
+import { useNearViewport } from "@/hooks/use-near-viewport";
+import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
+import { ErrorState } from "@/components/metagraphed/states";
+import type { OwnerLinkedAccountRow } from "@/lib/metagraphed/types";
+
+/** The linked accounts an opened subnet lists; the count says how many. */
+const ACCOUNTS_SHOWN = 20;
+
+const RELATION_LABEL: Record<string, string> = {
+  successor: "owner swapped to it",
+  predecessor: "swapped to the owner",
+  "funded-by-owner": "received TAO from the owner",
+};
+
+function holds(row: OwnerLinkedAccountRow): string {
+  if (row.holds_uid && row.holds_stake) return "holds a UID and stake";
+  if (row.holds_uid) return "holds a UID";
+  return row.holds_stake ? "holds stake" : "holds nothing here now";
+}
+
+/**
+ * Who the owner is here, and which accounts the chain links to the owner:
+ * the owner's own hotkeys with their UIDs, then each account one on-chain
+ * step from the owner coldkey (a coldkey swap, or TAO from it to an account
+ * that participates), every link cited to the event that made it. Measured
+ * facts only: an account not listed is unresolved, which is not a finding.
+ *
+ * Evidence under the subnet's value flow, beside the owner cut it explains.
+ */
+export function OwnerInsidersEvidence({ netuid }: { netuid: number }) {
+  const { ref, nearViewport } = useNearViewport<HTMLDivElement>();
+  useRegisterApiSource(nearViewport ? [`/api/v1/subnets/${netuid}/owner-links`] : []);
+  const { data, isPending, isError, error, refetch } = useQuery({
+    ...subnetOwnerLinksQuery(netuid),
+    enabled: nearViewport,
+    retry: 0,
+  });
+  const hydrated = useHydrated();
+  const loading = nearViewport && (!hydrated || isPending);
+  const links = data?.data;
+
+  return (
+    <section
+      id="owner-insiders"
+      className="mg-section-evidence"
+      aria-labelledby="owner-insiders-heading"
+    >
+      <SectionHead
+        id="owner-insiders-heading"
+        name="Owner & insiders"
+        question="Which keys the owner holds here, and which accounts the chain links to them."
+      />
+      <div className="mg-section-visual" ref={ref}>
+        {!nearViewport || loading ? null : isError ? (
+          <ErrorState error={error} onRetry={() => void refetch()} context="owner links" />
+        ) : links && links.owner_coldkey ? (
+          <div className="flex flex-col gap-2 text-11">
+            <p>
+              Owner coldkey{" "}
+              <Link to="/accounts/$ss58" params={{ ss58: links.owner_coldkey }}>
+                {links.owner_coldkey}
+              </Link>
+            </p>
+            <ol className="flex flex-col gap-1">
+              {links.owner_hotkeys.map((key) => (
+                <li key={key.hotkey}>
+                  <Link to="/accounts/$ss58" params={{ ss58: key.hotkey }}>
+                    {key.hotkey}
+                  </Link>
+                  {key.uids.length > 0
+                    ? ` · UID ${key.uids.map((uid) => formatNumber(uid)).join(", ")}`
+                    : " · no UID"}
+                </li>
+              ))}
+            </ol>
+            {links.accounts.length > 0 ? (
+              <ol className="flex flex-col gap-1">
+                {links.accounts.slice(0, ACCOUNTS_SHOWN).map((row) => (
+                  <li key={row.coldkey}>
+                    <Link to="/accounts/$ss58" params={{ ss58: row.coldkey }}>
+                      {row.coldkey}
+                    </Link>
+                    {` · ${holds(row)}`}
+                    {row.links.map((link) => (
+                      <span key={`${link.relation}-${link.block_number}`}>
+                        {" · "}
+                        <a href={link.source_url}>
+                          {RELATION_LABEL[link.relation] ?? link.relation}, block{" "}
+                          {formatNumber(link.block_number)}
+                        </a>
+                      </span>
+                    ))}
+                  </li>
+                ))}
+                {links.accounts.length > ACCOUNTS_SHOWN ? (
+                  <li className="text-ink-muted">
+                    and {formatNumber(links.accounts.length - ACCOUNTS_SHOWN)} more accounts
+                  </li>
+                ) : null}
+              </ol>
+            ) : (
+              <p className="mg-section-empty">No account is linked to the owner on chain.</p>
+            )}
+          </div>
+        ) : (
+          <p className="mg-section-empty">No owner capture observed yet.</p>
+        )}
+      </div>
+      <p className="mg-section-note">
+        {!nearViewport || loading
+          ? "owner keys and on-chain links · chain state"
+          : isError
+            ? "chain state · retry the affected record above"
+            : links?.account_count == null
+              ? "No owner capture observed yet · chain state"
+              : `${formatNumber(links.account_count)} linked accounts${
+                  links.child_key_count ? ` · ${formatNumber(links.child_key_count)} child keys` : ""
+                }${
+                  links.transfers_capped ? " · older transfers not read" : ""
+                } · an account not listed is unresolved, not a finding · chain state`}
+      </p>
+    </section>
+  );
+}
