@@ -132,15 +132,16 @@ const HOLDINGS_SQL =
   "FROM stake_shares s JOIN p ON p.hotkey = s.hotkey WHERE s.netuid = ? AND s.valid_to IS NULL " +
   "AND s.coldkey IN (SELECT decode(value, 'hex') FROM jsonb_array_elements_text(?::jsonb))";
 
-/** (netuid, netuid): each UID's emission over the newest 7 and 30 days of
- * epochs, alpha in rao. */
+/** (netuid, netuid, uids): each asked UID's emission over the newest 7 and 30
+ * days of the subnet's epochs. Only the asked UIDs' elements are read, never
+ * every UID of every epoch. */
 const EMISSION_SQL =
-  "SELECT t.uid - 1 AS uid, " +
-  "COALESCE(sum(t.alpha) FILTER (WHERE m.block_time > x.newest - interval '7 days'), 0)::text AS d7, " +
-  "sum(t.alpha)::text AS d30 FROM (SELECT max(block_time) AS newest FROM metagraph_epochs " +
-  "WHERE netuid = ?) x JOIN metagraph_epochs m ON m.netuid = ? " +
+  "SELECT u.uid, " +
+  "COALESCE(sum(m.emission[u.uid + 1]) FILTER (WHERE m.block_time > x.newest - interval '7 days'), 0)::text AS d7, " +
+  "COALESCE(sum(m.emission[u.uid + 1]), 0)::text AS d30 FROM (SELECT max(block_time) AS newest " +
+  "FROM metagraph_epochs WHERE netuid = ?) x JOIN metagraph_epochs m ON m.netuid = ? " +
   "AND m.block_time > x.newest - interval '30 days' " +
-  "CROSS JOIN LATERAL unnest(m.emission) WITH ORDINALITY AS t(alpha, uid) GROUP BY t.uid";
+  "CROSS JOIN unnest(?::int[]) AS u(uid) GROUP BY u.uid";
 
 /** (lock window start twice, netuid, coldkey hexes as JSON, lock window
  * start): each owner-linked lock's mass now and at the window's start. */
@@ -323,10 +324,13 @@ async function readLevers(
     seen.has("stake_shares") && seen.has("hotkey_alpha")
       ? state.query<{ alpha: string }>(HOLDINGS_SQL, [netuid, netuid, keys])
       : Promise.resolve(null),
-    state.query<{ uid: number; d7: string; d30: string }>(EMISSION_SQL, [
-      netuid,
-      netuid,
-    ]),
+    query.uids.length === 0
+      ? Promise.resolve([])
+      : state.query<{ uid: number; d7: string; d30: string }>(EMISSION_SQL, [
+          netuid,
+          netuid,
+          query.uids,
+        ]),
     locksSeen
       ? state.query<{
           coldkey: string;

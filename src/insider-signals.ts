@@ -1010,13 +1010,18 @@ export async function loadSubnetInsiderSignals(
       store.inputs(netuid),
     ]);
     if (!links || !inputs) return null;
-    // The lever reads are asked about the set the owner-links read resolved.
+    // The lever reads are asked about the set the owner-links read resolved,
+    // and its UIDs at the newest epoch.
+    const set = linkedSet(links);
     const levers = await store.levers(netuid, {
       owner_coldkey: links.owner_coldkey,
       coldkeys: [
         links.owner_coldkey,
         ...links.accounts.map((account) => account.coldkey),
       ],
+      uids: (inputs.days[0]?.neurons ?? [])
+        .filter((neuron) => isLinked(set, neuron))
+        .map((neuron) => neuron.uid),
       block_number: inputs.block_number,
       day: inputs.days[0]!.day,
     });
