@@ -402,6 +402,15 @@ import {
   SubnetCommitmentsArtifactSchema,
 } from "./routes/subnet-commitments.ts";
 import {
+  AlphaPoolHistoryArtifactSchema,
+  AlphaPoolHistoryPointSchema,
+  AlphaPoolHolderSchema,
+  AlphaPoolHoldersArtifactSchema,
+  AlphaPoolSummarySchema,
+  SubnetAlphaPoolSchema,
+  SubnetAlphaPoolsArtifactSchema,
+} from "./routes/subnet-alpha-pools.ts";
+import {
   AccountRelationEventSchema,
   AccountRelationsArtifactSchema,
   AdminActionSchema,
@@ -423,6 +432,12 @@ import {
   StakeLockSchema,
   AccountLocksArtifactSchema,
 } from "./routes/account-locks.ts";
+import {
+  AccountAutostakeArtifactSchema,
+  AutostakeDestinationSchema,
+  AutostakeHistorySchema,
+  AutostakeIncomingSchema,
+} from "./routes/account-autostake.ts";
 import {
   ColdkeySwapAnnouncementSchema,
   ColdkeySwapPolicySchema,
@@ -535,6 +550,12 @@ import {
   RandomnessArtifactSchema,
   SudoKeyArtifactSchema,
 } from "./routes/network-singletons.ts";
+import {
+  EvmLogSchema,
+  EvmTransactionArtifactSchema,
+  EvmTransactionSummarySchema,
+  EvmTransactionsArtifactSchema,
+} from "./routes/evm-transactions.ts";
 import {
   BlocksFeedArtifactSchema,
   BlockDetailArtifactSchema,
@@ -1093,6 +1114,13 @@ register(CommitmentStateSchema, "CommitmentState");
 register(SubnetCommitmentEntrySchema, "SubnetCommitmentEntry");
 register(SubnetCommitmentsArtifactSchema, "SubnetCommitmentsArtifact");
 register(HotkeyCommitmentArtifactSchema, "HotkeyCommitmentArtifact");
+register(SubnetAlphaPoolSchema, "SubnetAlphaPool");
+register(SubnetAlphaPoolsArtifactSchema, "SubnetAlphaPoolsArtifact");
+register(AlphaPoolSummarySchema, "AlphaPoolSummary");
+register(AlphaPoolHolderSchema, "AlphaPoolHolder");
+register(AlphaPoolHoldersArtifactSchema, "AlphaPoolHoldersArtifact");
+register(AlphaPoolHistoryPointSchema, "AlphaPoolHistoryPoint");
+register(AlphaPoolHistoryArtifactSchema, "AlphaPoolHistoryArtifact");
 register(AccountRelationEventSchema, "AccountRelationEvent");
 register(AccountRelationsArtifactSchema, "AccountRelationsArtifact");
 register(AdminActionSchema, "AdminAction");
@@ -1105,6 +1133,10 @@ register(SubnetLimitOrderSchema, "SubnetLimitOrder");
 register(SubnetLimitOrdersArtifactSchema, "SubnetLimitOrdersArtifact");
 register(StakeLockSchema, "StakeLock");
 register(AccountLocksArtifactSchema, "AccountLocksArtifact");
+register(AutostakeDestinationSchema, "AutostakeDestination");
+register(AutostakeIncomingSchema, "AutostakeIncoming");
+register(AutostakeHistorySchema, "AutostakeHistory");
+register(AccountAutostakeArtifactSchema, "AccountAutostakeArtifact");
 register(ColdkeySwapAnnouncementSchema, "ColdkeySwapAnnouncement");
 register(ColdkeySwapPolicySchema, "ColdkeySwapPolicy");
 register(PendingColdkeySwapsArtifactSchema, "PendingColdkeySwapsArtifact");
@@ -1172,6 +1204,10 @@ register(ChildkeyThresholdSchema, "ChildkeyThreshold");
 register(ChildKeysHistoryEntrySchema, "ChildKeysHistoryEntry");
 register(EvmAssociationSchema, "EvmAssociation");
 register(EvmAddressMappingArtifactSchema, "EvmAddressMappingArtifact");
+register(EvmTransactionSummarySchema, "EvmTransactionSummary");
+register(EvmLogSchema, "EvmLog");
+register(EvmTransactionsArtifactSchema, "EvmTransactionsArtifact");
+register(EvmTransactionArtifactSchema, "EvmTransactionArtifact");
 register(NetworkParametersArtifactSchema, "NetworkParametersArtifact");
 register(RandomnessArtifactSchema, "RandomnessArtifact");
 register(SudoKeyArtifactSchema, "SudoKeyArtifact");

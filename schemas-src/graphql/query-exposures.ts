@@ -488,6 +488,27 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "One hotkey's on-chain commitment and reveals on one subnet (MET-7365, runtime spec 497), current and as validity ranges since the capture began, newest first. With no capture observed, observed_block and exists are null. Mirrors GET /api/v1/subnets/{netuid}/commitments/{hotkey}.",
   },
   {
+    field: "subnet_alpha_pools",
+    operation: "subnet-alpha-pools",
+    returns: "SubnetAlphaPools!",
+    description:
+      "A subnet's hotkey alpha pools at its newest epoch: each pool's alpha (TotalHotkeyAlpha, u64 atomic units as decimal text), its shares (TotalHotkeySharesV2, an exact decimal), alpha per share, its share of the subnet's alpha and its holder count, the most alpha first (at most 1,024). Until the producer has observed the stake families pool_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools.",
+  },
+  {
+    field: "alpha_pool_holders",
+    operation: "alpha-pool-holders",
+    returns: "AlphaPoolHolders!",
+    description:
+      "Each account's share of one hotkey's alpha pool on a subnet: its AlphaV2 shares, the alpha they are worth at the newest epoch and their fraction of the pool, the most shares first (at most 1,000), beside the pool itself. Until the producer has observed the stake families holder_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}.",
+  },
+  {
+    field: "alpha_pool_history",
+    operation: "alpha-pool-history",
+    returns: "AlphaPoolHistory!",
+    description:
+      "One hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240): its alpha, its shares and alpha per share. Until the producer has observed the hotkey-alpha family epoch_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.",
+  },
+  {
     field: "subnet_pool",
     operation: "subnet-pool",
     returns: "SubnetPool!",
@@ -1668,6 +1689,13 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "One account's conviction-lock state (#13163): each lock's hotkey, subnet, variant (spelled as the chain's storage item spells it), locked amount (u64 atomic units as a decimal string) and maturity block with its capture stamp, ordered by (netuid, hotkey, kind). Until the engine's lock capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty locks array with lock_count NULL, never 0, because an empty list is not a measured lock-free account. Mirrors GET /api/v1/accounts/{ss58}/locks.",
   },
   {
+    field: "account_autostake",
+    operation: "account-autostake",
+    returns: "AccountAutostake!",
+    description:
+      "One account's autostake: the destination hotkey its mining incentive is staked to on each subnet where it set one as a coldkey (SubtensorModule.AutoStakeDestination), the coldkeys that autostake into it as a hotkey (AutoStakeDestinationColdkeys, at most 1,000 a subnet), and its newest AutoStakeAdded events (at most 100) over the event store's coverage. Until the producer has read the autostake maps destination_count and incoming_count are NULL, never 0; history is null when the event store is unbound. Mirrors GET /api/v1/accounts/{ss58}/autostake.",
+  },
+  {
     field: "pending_coldkey_swaps",
     operation: "pending-coldkey-swaps",
     returns: "PendingColdkeySwaps!",
@@ -1771,6 +1799,20 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     returns: "EvmAddressMapping",
     description:
       "The get_evm_address_mapping-aligned name for evm_address, so the MCP tool name and this Query field line up. Structurally identical to evm_address -- same live RPC read, same validation, same schema-stable null on an unresolved mapping -- not a second lookup. Mirrors GET /api/v1/evm/address/{h160}.",
+  },
+  {
+    field: "evm_transactions",
+    operation: "evm-transactions",
+    returns: "EvmTransactionList!",
+    description:
+      "The newest EVM transactions, newest first, from the chain core's Ethereum.Executed events: hash, block, sender, recipient (the new contract's address on a create), status and exit reason. limit caps the page (<=100, default 25); cursor passes back next_cursor for the next, older page. Mainnet only. Mirrors GET /api/v1/evm/transactions.",
+  },
+  {
+    field: "evm_transaction",
+    operation: "evm-transaction",
+    returns: "EvmTransaction",
+    description:
+      "One EVM transaction by its 0x hash: its Ethereum.Executed event, the signed transaction from its Ethereum.transact extrinsic, its logs (EVM.Log events, in order) and its receipt's gas_used and logs_bloom (null until the chain-core lane has posted the block's receipts, never 0). Null when the chain core's blocks hold no such transaction; an error while the hash index is still filling or the chain core cannot answer. Mainnet only. Mirrors GET /api/v1/evm/transactions/{hash}.",
   },
   {
     field: "sudo",

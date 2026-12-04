@@ -32,9 +32,16 @@
 // netuid suffix is computed per request. Verified live against finney
 // (bittensor 10.4.0, substrate.create_storage_key("SubtensorModule",
 // "RAORecycledForRegistration", [netuid])) across netuid 0/1/4/101/65535.
+//
+// Pinned to the finalized head (#13609), as /burn is: the counter moves with
+// every registration, and an unpinned read answered at the endpoint's best
+// head, so a value could not be placed at a block and on 2026-12-04 SN61's
+// matched none of the 30 blocks behind the archive's head. The read now takes
+// the finalized head and publishes its number and hash beside the value; a pin
+// that cannot be established serves null rather than an unattributed value.
 
 import { readLiveRpcCache, writeLiveRpcCache } from "./live-rpc-cache.ts";
-import { chainRpcResult } from "./chain-rpc.ts";
+import { readAtFinalizedHead } from "./finalized-storage.ts";
 
 import type { FieldSources } from "./field-provenance.ts";
 import {
@@ -110,6 +117,9 @@ export const SUBNET_RECYCLED_FIELD_SOURCES = {
     kind: "measured",
     storage: "SubtensorModule.RAORecycledForRegistration",
   },
+  // The finalized block the read was pinned to (#13609), as /burn's.
+  block_number: { kind: "measured", storage: "System.Number" },
+  block_hash: { kind: "measured", storage: "System.BlockHash" },
 } as const satisfies FieldSources;
 
 async function loadSubnetRecycledSnapshot(
@@ -137,35 +147,31 @@ async function loadSubnetRecycledSnapshot(
 
   const queriedAt = new Date().toISOString();
   let recycledTao: number | null = null;
+  let blockNumber: number | null = null;
+  let blockHash: string | null = null;
   let rpcOk = false;
 
   try {
-    const storageKey =
-      RECYCLED_STORAGE_KEY_PREFIX + netuidStorageKeySuffix(netuid);
-    const rpcResp = await fetch(rpcUrlForNetwork(network), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(RECYCLED_RPC_TIMEOUT_MS),
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "state_getStorage",
-        params: [storageKey],
-      }),
-    });
-    if (rpcResp.ok) {
-      const raw = chainRpcResult(await rpcResp.json());
-      const rao = decodeLeU64(raw);
-      if (rao != null) {
-        recycledTao = raoBigToTao(rao);
-        rpcOk = true;
-      } else if (raw === null) {
-        // Genuinely unset storage (pre-ValueQuery-default chain state, or an
-        // RPC that returns null rather than the zeroed default) reads as a
-        // real zero, not a failure — mirrors loadSudoKey's unset-storage case.
-        recycledTao = 0;
-        rpcOk = true;
-      }
+    // The three reads share one deadline, so the route's budget is unchanged.
+    const pinned = await readAtFinalizedHead(
+      rpcUrlForNetwork(network),
+      RECYCLED_STORAGE_KEY_PREFIX + netuidStorageKeySuffix(netuid),
+      RECYCLED_RPC_TIMEOUT_MS,
+    );
+    const rao = decodeLeU64(pinned?.raw);
+    if (rao != null) {
+      recycledTao = raoBigToTao(rao);
+      rpcOk = true;
+    } else if (pinned?.raw === null) {
+      // Genuinely unset storage (pre-ValueQuery-default chain state, or an
+      // RPC that returns null rather than the zeroed default) reads as a
+      // real zero, not a failure — mirrors loadSudoKey's unset-storage case.
+      recycledTao = 0;
+      rpcOk = true;
+    }
+    if (pinned && rpcOk) {
+      blockNumber = pinned.blockNumber;
+      blockHash = pinned.blockHash;
     }
   } catch {
     // RPC fetch failed — recycled_tao stays null.
@@ -175,6 +181,8 @@ async function loadSubnetRecycledSnapshot(
     schema_version: 1,
     netuid,
     recycled_tao: recycledTao,
+    block_number: blockNumber,
+    block_hash: blockHash,
     queried_at: queriedAt,
   };
 

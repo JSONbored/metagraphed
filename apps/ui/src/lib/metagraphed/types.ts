@@ -5149,6 +5149,44 @@ export interface AccountBasketClaims {
   covered_since: string | null;
 }
 
+/** One EVM transaction from `/api/v1/evm/transactions`: its Ethereum.Executed
+ * event, newest first. `status` is null when the exit reason cannot be read. */
+export interface EvmTransactionRow {
+  hash: string;
+  block_number: number;
+  event_index: number;
+  observed_at: number | null;
+  from: string | null;
+  to: string | null;
+  status: string | null;
+}
+
+/** One EVM transaction from `/api/v1/evm/transactions/{hash}`. `gas_used` is
+ * null until the chain-core lane has posted the block's receipts, never 0. */
+export interface EvmTransactionDetail extends EvmTransactionRow {
+  value: string | null;
+  nonce: string | null;
+  contract_address: string | null;
+  gas_used: number | null;
+  log_count: number;
+}
+
+/**
+ * One account's autostake (`/accounts/{ss58}/autostake`): the hotkey its
+ * mining incentive is staked to on each subnet where it set one, the accounts
+ * that autostake into it, and its newest AutoStakeAdded events. The counts are
+ * null until the producer has read the autostake maps, so 0 is measured;
+ * `history` is null when the event store is unbound.
+ */
+export interface AccountAutostake {
+  observed_block: number | null;
+  destination_count: number | null;
+  destinations: { netuid: number; hotkey: string }[];
+  incoming_count: number | null;
+  incoming: { netuid: number; sources: string[]; source_count: number }[];
+  history: { events: AccountEvent[]; covered_since: string | null } | null;
+}
+
 /** Validator entry economics ranked across subnets (#10300). */
 export interface ValidatorEconomics {
   total: number;
@@ -5536,4 +5574,39 @@ export interface ValidatorBasketReturns {
 export interface ValidatorBasketTargets {
   accepted_at: string | null;
   targets: { netuid: number; weight: number }[];
+}
+
+/** One hotkey's alpha pool on a subnet, at the subnet's newest epoch. */
+export interface AlphaPoolRow {
+  hotkey: string;
+  /** Alpha atomic units (rao) as decimal text. */
+  alpha: string;
+  /** The pool's shares, an exact decimal. */
+  shares: string;
+  alpha_per_share: number | null;
+  share_of_subnet: number | null;
+  holder_count: number | null;
+}
+
+export interface SubnetAlphaPools {
+  netuid: number;
+  epoch_block: number | null;
+  /** Null until the stake families are observed: then there are no rows. */
+  pool_count: number | null;
+  subnet_alpha: string | null;
+  rows: AlphaPoolRow[];
+}
+
+/** One account's shares of one hotkey's alpha pool. */
+export interface AlphaPoolHolderRow {
+  account: string;
+  alpha: string;
+  share_of_pool: number | null;
+}
+
+export interface AlphaPoolDetail {
+  holder_count: number | null;
+  holders: AlphaPoolHolderRow[];
+  /** The pool's alpha per share at each of its newest epochs, newest first. */
+  history: { epoch_block: number; alpha_per_share: number | null }[];
 }

@@ -233,6 +233,11 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // from the state store -- a baked copy would freeze what miners re-commit.
   /^subnets\/(?:\d+|\{netuid\})\/commitments\.json$/,
   /^subnets\/(?:\d+|\{netuid\})\/commitments\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{hotkey\})\.json$/,
+  // A subnet's hotkey alpha pools, one pool's holders and its share history,
+  // computed live from the state schema's stake families -- a baked copy
+  // would freeze pools that move every epoch.
+  /^subnets\/(?:\d+|\{netuid\})\/alpha-pools\.json$/,
+  /^subnets\/(?:\d+|\{netuid\})\/alpha-pools\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{hotkey\})(?:\/history)?\.json$/,
   // #13165: one subnet's balancer Swap state and AlphaAssets accounting,
   // computed live from their stores -- a baked copy would freeze a state the
   // engine has yet to fill.
@@ -331,6 +336,10 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // #13163: one account's conviction-lock state, computed live from the locks
   // store -- a baked copy would freeze a state the engine has yet to fill.
   /^accounts\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{ss58\})\/locks\.json$/,
+  // One account's autostake, computed live from the state schema's storage
+  // values and the event stream -- a baked copy would freeze destinations an
+  // account can move any block.
+  /^accounts\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{ss58\})\/autostake\.json$/,
   // #13166: the chain-wide pending v2 coldkey-swap list and the per-account
   // swap/lineage card, computed live from the coldkey-swaps store -- a baked
   // copy would freeze a state the engine has yet to fill.
@@ -373,6 +382,10 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // Live H160 -> SS58 address mapping (#6725/#6728): computed from RPC at
   // request time, never a static file.
   /^evm\/address\/(?:0x[0-9a-fA-F]{40}|\{h160\})\.json$/,
+  // The EVM transaction explorer, read live from the chain core: the feed
+  // grows every block and a transaction's receipt fills in after it.
+  /^evm\/transactions\.json$/,
+  /^evm\/transactions\/(?:0x[0-9a-fA-F]{64}|\{hash\})\.json$/,
   // Live cumulative TAO recycled for registration on one subnet (#4339/8.4):
   // computed from RPC at request time, never a static file.
   /^subnets\/(?:\d+|\{netuid\})\/recycled\.json$/,

@@ -3,13 +3,12 @@
 // Pure + exported for tests; callers resolve the store (the native seam in
 // subnet-swap-store.ts) and hand the rows in.
 //
-// THE DECLINE IS NULL, NEVER ZERO. The balancer state's writers -- the
-// engine's Swap.BalancerTaoReservoir / Swap.BalancerAlphaReservoir /
-// Swap.FeeRate decode -- land separately (#13165 defers them), so an absent
-// capture is not "this subnet's pool is empty": it is "the balancer capture
-// has not run", and `swap: null` is how the artifact says so. Reservoirs are
-// u64 atomic units as decimal strings; fee_rate is the chain's raw u16 as
-// stored, because the engine's decode owns any scaling.
+// THE DECLINE IS NULL, NEVER ZERO. An absent capture is not "this subnet's
+// pool is empty": it is "the balancer capture has not run", and `swap: null`
+// is how the artifact says so. A captured reservoir of 0 is different: it is
+// the chain's own value (schemas-src/routes/subnet-swap.ts says why).
+// Reservoirs and the quote weight are u64 decimal strings; fee_rate is the
+// chain's raw u16 as stored, because the engine's decode owns any scaling.
 import { selectedSubnetSwapStore } from "./subnet-swap-store.ts";
 import { u64TextOrNull } from "./subnet-alpha-dividends.ts";
 
@@ -40,6 +39,7 @@ export function formatSwapState(row: Row): Row {
     tao_reservoir: u64TextOrNull(row?.tao_reservoir),
     alpha_reservoir: u64TextOrNull(row?.alpha_reservoir),
     fee_rate: feeRateOrNull(row?.fee_rate),
+    balancer_quote: u64TextOrNull(row?.balancer_quote),
     captured_at: toIso(row?.captured_at),
   };
 }

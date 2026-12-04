@@ -537,6 +537,49 @@ describe("the gamma routes through the router", () => {
     assert.deepEqual((body.data as Row).points, []);
   });
 
+  test("an over-limit caller is refused the history before any store read", async () => {
+    let allow = false;
+    let reads = 0;
+    const keys: string[] = [];
+    const env = {
+      SUBNET_GAMMA_STORE: {
+        latest: async () => [],
+        history: async () => {
+          reads += 1;
+          return [];
+        },
+        chain: async () => [],
+        enabled: async () => [],
+      },
+      DATA_RATE_LIMITER: {
+        limit({ key }: { key: string }) {
+          keys.push(key);
+          return Promise.resolve({ success: allow });
+        },
+      },
+    } as unknown as Env;
+    const get = () =>
+      handleRequest(
+        new Request(
+          "https://api.metagraph.sh/api/v1/subnets/64/gamma/history",
+          { headers: { "cf-connecting-ip": "203.0.113.9" } },
+        ),
+        env,
+        ctx,
+      );
+    const limited = await get();
+    assert.equal(limited.status, 429);
+    assert.equal(
+      ((await limited.json()) as { error: Row }).error.code,
+      "data_rate_limited",
+    );
+    assert.equal(reads, 0);
+    allow = true;
+    assert.equal((await get()).status, 200);
+    assert.equal(reads, 1);
+    assert.deepEqual(keys, ["data:203.0.113.9", "data:203.0.113.9"]);
+  });
+
   test("the card and the chain rollup dispatch to their handlers", async () => {
     for (const [url, field] of [
       ["https://api.metagraph.sh/api/v1/subnets/64/gamma", "gamma"],

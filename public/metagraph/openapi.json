@@ -1,6 +1,71 @@
 {
   "components": {
     "examples": {
+      "AccountAutostakeArtifactResponse": {
+        "value": {
+          "data": {
+            "destination_count": 1,
+            "destinations": [
+              {
+                "hotkey": "example",
+                "netuid": 7
+              }
+            ],
+            "history": {
+              "covered_since": "example",
+              "event_count": 1,
+              "events": [
+                {
+                  "block_number": 5000000,
+                  "event_kind": "example"
+                }
+              ]
+            },
+            "incoming": [
+              {
+                "coldkey_count": 1,
+                "coldkeys": [
+                  "example"
+                ],
+                "netuid": 7
+              }
+            ],
+            "incoming_count": 1,
+            "observed_block": 5000000,
+            "schema_version": 1,
+            "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5"
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "AccountAxonRemovalsArtifactResponse": {
         "value": {
           "data": {
@@ -2454,6 +2519,111 @@
             "netuid": 7,
             "table_filter": "example",
             "updated_at": "2026-06-01T00:00:00.000Z"
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
+      "AlphaPoolHistoryArtifactResponse": {
+        "value": {
+          "data": {
+            "captured_at": "2026-06-01T00:00:00.000Z",
+            "epoch_count": 1,
+            "history": [
+              {
+                "alpha": "1250000000000",
+                "alpha_per_share": 0.5,
+                "block_number": 5000000,
+                "captured_at": "2026-06-01T00:00:00.000Z",
+                "epoch_block": 5000000,
+                "shares": "1187500000000.5"
+              }
+            ],
+            "hotkey": "example",
+            "netuid": 7,
+            "schema_version": 1
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
+      "AlphaPoolHoldersArtifactResponse": {
+        "value": {
+          "data": {
+            "captured_at": "2026-06-01T00:00:00.000Z",
+            "holder_count": 1,
+            "holders": [
+              {
+                "alpha": "1250000000000",
+                "coldkey": "example",
+                "share_of_pool": 0.5,
+                "shares": "1187500000000.5",
+                "since_block": 5000000
+              }
+            ],
+            "hotkey": "example",
+            "netuid": 7,
+            "observed_block": 5000000,
+            "pool": {
+              "alpha": "1250000000000",
+              "alpha_per_share": 0.5,
+              "shares": "1187500000000.5"
+            },
+            "schema_version": 1
           },
           "meta": {
             "artifact_path": "example",
@@ -7453,6 +7623,127 @@
           "schema_version": 1
         }
       },
+      "EvmTransactionArtifactResponse": {
+        "value": {
+          "data": {
+            "action": "call",
+            "block_number": 5000000,
+            "chain_id": "1000",
+            "contract_address": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+            "event_index": 1,
+            "exit_reason": "example",
+            "extrinsic_index": 1,
+            "from": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+            "gas_limit": "1000",
+            "gas_price": "1000",
+            "gas_used": 1,
+            "hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+            "input": "0x6869",
+            "log_count": 1,
+            "logs": [
+              {
+                "address": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                "data": "0x6869",
+                "event_index": 1,
+                "index": 1,
+                "topics": [
+                  "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1"
+                ]
+              }
+            ],
+            "logs_bloom": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+            "max_fee_per_gas": "1000",
+            "max_priority_fee_per_gas": "1000",
+            "nonce": "1000",
+            "observed_at": 1,
+            "schema_version": 1,
+            "status": "success",
+            "to": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+            "type": "example",
+            "value": "1000"
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
+      "EvmTransactionsArtifactResponse": {
+        "value": {
+          "data": {
+            "count": 1,
+            "next_cursor": "example",
+            "schema_version": 1,
+            "transactions": [
+              {
+                "block_number": 5000000,
+                "event_index": 1,
+                "exit_reason": "example",
+                "extrinsic_index": 1,
+                "from": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                "hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                "observed_at": 1,
+                "status": "success",
+                "to": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1"
+              }
+            ]
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "ExtrinsicDetailArtifactResponse": {
         "value": {
           "data": {
@@ -8835,6 +9126,12 @@
               "active": false,
               "axon": "example",
               "axon_routable": false,
+              "bond_targets": [
+                1
+              ],
+              "bonds": [
+                1
+              ],
               "coldkey": "example",
               "consensus": 0.5,
               "dividends": 0.5,
@@ -8854,7 +9151,13 @@
               "trust": 0.5,
               "uid": 1,
               "validator_permit": false,
-              "validator_trust": 0.5
+              "validator_trust": 0.5,
+              "weight_targets": [
+                1
+              ],
+              "weights": [
+                1
+              ]
             },
             "schema_version": 1
           },
@@ -11001,6 +11304,58 @@
             "hotkey_count": 1,
             "netuid": 7,
             "schema_version": 1
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
+      "SubnetAlphaPoolsArtifactResponse": {
+        "value": {
+          "data": {
+            "captured_at": "2026-06-01T00:00:00.000Z",
+            "epoch_block": 5000000,
+            "netuid": 7,
+            "observed_block": 5000000,
+            "pool_count": 1,
+            "pools": [
+              {
+                "alpha": "1250000000000",
+                "alpha_per_share": 0.5,
+                "holder_count": 1,
+                "hotkey": "example",
+                "share_of_subnet": 0.5,
+                "shares": "1187500000000.5"
+              }
+            ],
+            "schema_version": 1,
+            "subnet_alpha": "1250000000000"
           },
           "meta": {
             "artifact_path": "example",
@@ -13233,15 +13588,28 @@
               "accumulated_dividends_alpha": 0.5,
               "beneficiary": "example",
               "coldkey": "example",
+              "contributors": [
+                {
+                  "account": "example",
+                  "share": 0.5
+                }
+              ],
               "cost_tao": 0.5,
               "emissions_share_percent": 1,
               "end_block": 5000000,
               "hotkey": "example",
               "lease_id": 1,
-              "netuid": 7
+              "netuid": 7,
+              "unpaid_dividends": [
+                {
+                  "account": "example",
+                  "alpha": 0.5
+                }
+              ]
             },
             "leased": false,
             "netuid": 7,
+            "next_subnet_lease_id": 1,
             "queried_at": "2026-06-01T00:00:00.000Z",
             "schema_version": 1
           },
@@ -15172,6 +15540,8 @@
       "SubnetRecycledArtifactResponse": {
         "value": {
           "data": {
+            "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+            "block_number": 5000000,
             "field_sources": {
               "example": {
                 "kind": "measured",
@@ -15802,6 +16172,7 @@
             "schema_version": 1,
             "swap": {
               "alpha_reservoir": "example",
+              "balancer_quote": "example",
               "captured_at": "2026-06-01T00:00:00.000Z",
               "fee_rate": 1,
               "tao_reservoir": "example"
@@ -17898,6 +18269,93 @@
       }
     },
     "schemas": {
+      "AccountAutostakeArtifact": {
+        "additionalProperties": false,
+        "description": "One account's autostake: the destination hotkey per subnet it set as a coldkey, the coldkeys that autostake into it as a hotkey, and its newest AutoStakeAdded events. Mirrors GET /api/v1/accounts/{ss58}/autostake.",
+        "properties": {
+          "destination_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The subnets the account set a destination on. Null until the producer has read the autostake maps."
+          },
+          "destinations": {
+            "items": {
+              "$ref": "#/components/schemas/AutostakeDestination"
+            },
+            "type": "array"
+          },
+          "history": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AutostakeHistory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the event store is unbound or its read failed; an empty list over covered_since is a measurement."
+          },
+          "incoming": {
+            "items": {
+              "$ref": "#/components/schemas/AutostakeIncoming"
+            },
+            "type": "array"
+          },
+          "incoming_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The subnets on which another account autostakes to this one as a hotkey. Null until the producer has read the autostake maps."
+          },
+          "observed_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The block the producer last read both autostake maps whole at. Null until it has."
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "ss58": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "ss58",
+          "observed_block",
+          "destination_count",
+          "destinations",
+          "incoming_count",
+          "incoming",
+          "history"
+        ],
+        "type": "object"
+      },
       "AccountAxonRemovalsArtifact": {
         "additionalProperties": false,
         "properties": {
@@ -24640,6 +25098,284 @@
         ],
         "type": "object"
       },
+      "AlphaPoolHistoryArtifact": {
+        "additionalProperties": false,
+        "description": "A hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first: its alpha, its shares and alpha per share.",
+        "properties": {
+          "captured_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "epoch_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The epochs returned (at most 240, about twelve days). Null until the producer has observed the hotkey-alpha family."
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/AlphaPoolHistoryPoint"
+            },
+            "type": "array"
+          },
+          "hotkey": {
+            "type": "string"
+          },
+          "netuid": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "netuid",
+          "hotkey",
+          "epoch_count",
+          "captured_at",
+          "history"
+        ],
+        "type": "object"
+      },
+      "AlphaPoolHistoryPoint": {
+        "additionalProperties": false,
+        "description": "One epoch's reading of a hotkey's alpha pool; null amounts when that epoch held no pool for the hotkey.",
+        "properties": {
+          "alpha": {
+            "anyOf": [
+              {
+                "description": "The pool's alpha at this epoch, u64 alpha atomic units (rao) as decimal text.",
+                "pattern": "^(0|[1-9][0-9]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alpha_per_share": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares."
+          },
+          "block_number": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "captured_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "epoch_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "shares": {
+            "anyOf": [
+              {
+                "description": "The pool's shares at this epoch: an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).",
+                "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "block_number",
+          "epoch_block",
+          "captured_at",
+          "alpha",
+          "shares",
+          "alpha_per_share"
+        ],
+        "type": "object"
+      },
+      "AlphaPoolHolder": {
+        "additionalProperties": false,
+        "description": "One account's shares of a hotkey's alpha pool.",
+        "properties": {
+          "alpha": {
+            "description": "The holder's alpha: shares x pool alpha / pool shares, floored, u64 alpha atomic units (rao) as decimal text.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "coldkey": {
+            "type": "string"
+          },
+          "share_of_pool": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The holder's shares over the pool's shares."
+          },
+          "shares": {
+            "description": "The holder's shares (SubtensorModule.AlphaV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).",
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+            "type": "string"
+          },
+          "since_block": {
+            "description": "The block the holder's current share count was first observed at.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "coldkey",
+          "shares",
+          "alpha",
+          "share_of_pool",
+          "since_block"
+        ],
+        "type": "object"
+      },
+      "AlphaPoolHoldersArtifact": {
+        "additionalProperties": false,
+        "description": "Each account's share of one hotkey's alpha pool on a subnet, the most shares first (at most 1,000).",
+        "properties": {
+          "captured_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "holder_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every current holder of the pool, past the returned cap of 1,000. Null until the producer has observed the stake families."
+          },
+          "holders": {
+            "items": {
+              "$ref": "#/components/schemas/AlphaPoolHolder"
+            },
+            "type": "array"
+          },
+          "hotkey": {
+            "type": "string"
+          },
+          "netuid": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "observed_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pool": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlphaPoolSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The pool at the newest epoch; null when that epoch holds no pool for the hotkey or before the producer has observed the stake families."
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "netuid",
+          "hotkey",
+          "observed_block",
+          "captured_at",
+          "pool",
+          "holder_count",
+          "holders"
+        ],
+        "type": "object"
+      },
+      "AlphaPoolSummary": {
+        "additionalProperties": false,
+        "description": "One hotkey's alpha pool on a subnet at the newest epoch.",
+        "properties": {
+          "alpha": {
+            "description": "The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "alpha_per_share": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares."
+          },
+          "shares": {
+            "description": "The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).",
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "alpha",
+          "shares",
+          "alpha_per_share"
+        ],
+        "type": "object"
+      },
       "ApiIndexArtifact": {
         "additionalProperties": false,
         "properties": {
@@ -25407,6 +26143,88 @@
           "registry-observed"
         ],
         "type": "string"
+      },
+      "AutostakeDestination": {
+        "additionalProperties": false,
+        "description": "One subnet's autostake destination, set by the account.",
+        "properties": {
+          "hotkey": {
+            "description": "The hotkey the account's mining incentive on this subnet is staked to as it is paid (SubtensorModule.AutoStakeDestination).",
+            "type": "string"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "netuid",
+          "hotkey"
+        ],
+        "type": "object"
+      },
+      "AutostakeHistory": {
+        "additionalProperties": false,
+        "description": "The autostake payouts this account was party to, from the ingested event stream.",
+        "properties": {
+          "covered_since": {
+            "description": "The event store's own coverage floor: events before this instant are not visible to this card. Null when the floor could not be read.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "event_count": {
+            "description": "`events.length` -- the returned page, capped at 100, not a lifetime total.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "events": {
+            "description": "This account's newest AutoStakeAdded events, newest first, at most 100 -- a card, not a second paged feed (/accounts/{ss58}/events remains the paged surface).",
+            "items": {
+              "$ref": "#/components/schemas/AccountEvent"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "events",
+          "event_count",
+          "covered_since"
+        ],
+        "type": "object"
+      },
+      "AutostakeIncoming": {
+        "additionalProperties": false,
+        "description": "The coldkeys autostaking into the account, as a hotkey, on one subnet.",
+        "properties": {
+          "coldkey_count": {
+            "description": "Every account the chain lists, past the returned cap.",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "coldkeys": {
+            "description": "The coldkeys autostaking to this account as a hotkey on this subnet, as the chain lists them (SubtensorModule.AutoStakeDestinationColdkeys), at most 1,000.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "netuid",
+          "coldkeys",
+          "coldkey_count"
+        ],
+        "type": "object"
       },
       "BasketBenchmark": {
         "additionalProperties": false,
@@ -40836,6 +41654,507 @@
         ],
         "type": "object"
       },
+      "EvmLog": {
+        "additionalProperties": false,
+        "description": "One log the transaction emitted (an EVM.Log event).",
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The contract that emitted the log."
+          },
+          "data": {
+            "anyOf": [
+              {
+                "pattern": "^0x(?:[0-9a-f]{2})*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The log's data, 0x hex."
+          },
+          "event_index": {
+            "description": "The index of its EVM.Log event in the block.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "index": {
+            "description": "The log's position among this transaction's logs, from 0.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "topics": {
+            "description": "The log's topics, in order.",
+            "items": {
+              "pattern": "^0x[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "index",
+          "event_index",
+          "address",
+          "topics",
+          "data"
+        ],
+        "type": "object"
+      },
+      "EvmTransactionArtifact": {
+        "additionalProperties": false,
+        "description": "One EVM transaction by hash: its Ethereum.Executed event, the signed transaction from its Ethereum.transact extrinsic, its EVM.Log events and its receipt.",
+        "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "call",
+                  "create"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the transaction called an address or created a contract."
+          },
+          "block_number": {
+            "description": "The block the transaction ran in.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "chain_id": {
+            "anyOf": [
+              {
+                "pattern": "^\\d+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The EIP-155 chain id the transaction signed for. Null on a legacy transaction."
+          },
+          "contract_address": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The created contract's address on a create, else null."
+          },
+          "event_index": {
+            "description": "The index of its Ethereum.Executed event in that block.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "exit_reason": {
+            "description": "The exit reason's detail, such as Stopped, Returned, Reverted or OutOfGas.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "extrinsic_index": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The index of the Ethereum.transact extrinsic that carried it. Null when the event names none."
+          },
+          "from": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sender's EVM address."
+          },
+          "gas_limit": {
+            "anyOf": [
+              {
+                "pattern": "^\\d+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The gas limit, exact decimal."
+          },
+          "gas_price": {
+            "anyOf": [
+              {
+                "pattern": "^\\d+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The gas price in wei on a legacy or EIP-2930 transaction, else null."
+          },
+          "gas_used": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The gas the transaction used, from its receipt (Ethereum.CurrentReceipts at the block). Null until the chain-core lane has posted the block's receipts, never 0."
+          },
+          "hash": {
+            "description": "The Ethereum transaction hash.",
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "pattern": "^0x(?:[0-9a-f]{2})*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The call data, 0x hex."
+          },
+          "log_count": {
+            "description": "How many logs it emitted.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "logs": {
+            "description": "Its logs, in order.",
+            "items": {
+              "$ref": "#/components/schemas/EvmLog"
+            },
+            "type": "array"
+          },
+          "logs_bloom": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-f]{512}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The receipt's 2048-bit logs bloom, null as gas_used is."
+          },
+          "max_fee_per_gas": {
+            "anyOf": [
+              {
+                "pattern": "^\\d+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The EIP-1559 fee cap in wei, else null."
+          },
+          "max_priority_fee_per_gas": {
+            "anyOf": [
+              {
+                "pattern": "^\\d+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The EIP-1559 priority fee cap in wei, else null."
+          },
+          "nonce": {
+            "anyOf": [
+              {
+                "pattern": "^\\d+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sender's nonce, exact decimal."
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The block's time, epoch milliseconds."
+          },
+          "schema_version": {
+            "const": 1,
+            "type": "number"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "success",
+                  "reverted",
+                  "error",
+                  "fatal"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the transaction ended: Ethereum.Executed's exit reason (Succeed, Revert, Error or Fatal). Null when the event's reason cannot be read."
+          },
+          "to": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The recipient's EVM address: the called contract or account, or the new contract's address on a create."
+          },
+          "type": {
+            "description": "The signed transaction's type, lowercased from its TransactionV3 variant: legacy, eip2930, eip1559 or a later one. Null when the transact extrinsic could not be read.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "anyOf": [
+              {
+                "pattern": "^\\d+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value sent, in wei, exact decimal."
+          }
+        },
+        "required": [
+          "hash",
+          "block_number",
+          "event_index",
+          "extrinsic_index",
+          "observed_at",
+          "from",
+          "to",
+          "status",
+          "exit_reason",
+          "schema_version",
+          "type",
+          "action",
+          "contract_address",
+          "chain_id",
+          "nonce",
+          "value",
+          "gas_limit",
+          "gas_price",
+          "max_fee_per_gas",
+          "max_priority_fee_per_gas",
+          "input",
+          "gas_used",
+          "logs_bloom",
+          "log_count",
+          "logs"
+        ],
+        "type": "object"
+      },
+      "EvmTransactionsArtifact": {
+        "additionalProperties": false,
+        "description": "The newest EVM transactions, from the chain core's Ethereum.Executed events.",
+        "properties": {
+          "count": {
+            "description": "Transactions on this page.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "next_cursor": {
+            "description": "Pass back as ?cursor= for the next, older page. Null when the page is short: it reached the oldest block the chain core holds.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "schema_version": {
+            "const": 1,
+            "type": "number"
+          },
+          "transactions": {
+            "description": "The newest EVM transactions first.",
+            "items": {
+              "$ref": "#/components/schemas/EvmTransactionSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "schema_version",
+          "count",
+          "next_cursor",
+          "transactions"
+        ],
+        "type": "object"
+      },
+      "EvmTransactionSummary": {
+        "additionalProperties": false,
+        "description": "One EVM transaction from its Ethereum.Executed event.",
+        "properties": {
+          "block_number": {
+            "description": "The block the transaction ran in.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "event_index": {
+            "description": "The index of its Ethereum.Executed event in that block.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "exit_reason": {
+            "description": "The exit reason's detail, such as Stopped, Returned, Reverted or OutOfGas.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "extrinsic_index": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The index of the Ethereum.transact extrinsic that carried it. Null when the event names none."
+          },
+          "from": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sender's EVM address."
+          },
+          "hash": {
+            "description": "The Ethereum transaction hash.",
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The block's time, epoch milliseconds."
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "success",
+                  "reverted",
+                  "error",
+                  "fatal"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the transaction ended: Ethereum.Executed's exit reason (Succeed, Revert, Error or Fatal). Null when the event's reason cannot be read."
+          },
+          "to": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The recipient's EVM address: the called contract or account, or the new contract's address on a create."
+          }
+        },
+        "required": [
+          "hash",
+          "block_number",
+          "event_index",
+          "extrinsic_index",
+          "observed_at",
+          "from",
+          "to",
+          "status",
+          "exit_reason"
+        ],
+        "type": "object"
+      },
       "ExtrinsicDetailArtifact": {
         "additionalProperties": false,
         "properties": {
@@ -45608,6 +46927,38 @@
                       "null"
                     ]
                   },
+                  "bond_targets": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "maximum": 65535,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162)."
+                  },
+                  "bonds": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "maximum": 65535,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162)."
+                  },
                   "coldkey": {
                     "type": [
                       "string",
@@ -45669,7 +47020,7 @@
                     "type": "boolean"
                   },
                   "mechid": {
-                    "description": "The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162).",
+                    "description": "The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162).",
                     "maximum": 9007199254740991,
                     "minimum": 0,
                     "type": "integer"
@@ -45726,6 +47077,38 @@
                       "number",
                       "null"
                     ]
+                  },
+                  "weight_targets": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "maximum": 65535,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162)."
+                  },
+                  "weights": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "maximum": 65535,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162)."
                   }
                 },
                 "required": [
@@ -45821,6 +47204,38 @@
                     }
                   ]
                 },
+                "bond_targets": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162)."
+                },
+                "bonds": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162)."
+                },
                 "captured_at": {
                   "type": [
                     "string",
@@ -45888,7 +47303,7 @@
                   "type": "boolean"
                 },
                 "mechid": {
-                  "description": "The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162).",
+                  "description": "The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162).",
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
@@ -45948,6 +47363,38 @@
                     "number",
                     "null"
                   ]
+                },
+                "weight_targets": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162)."
+                },
+                "weights": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162)."
                 }
               },
               "required": [
@@ -53479,6 +54926,155 @@
         ],
         "type": "object"
       },
+      "SubnetAlphaPool": {
+        "additionalProperties": false,
+        "description": "One hotkey's alpha pool on a subnet: its alpha, its shares and how many accounts hold them.",
+        "properties": {
+          "alpha": {
+            "description": "The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "alpha_per_share": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares."
+          },
+          "holder_count": {
+            "description": "Accounts holding shares of this pool (current AlphaV2 rows), from the newest stake-shares pass.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hotkey": {
+            "type": "string"
+          },
+          "share_of_subnet": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "This pool's alpha over every pool's alpha on the subnet. Null when the subnet's pools hold no alpha."
+          },
+          "shares": {
+            "description": "The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).",
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hotkey",
+          "alpha",
+          "shares",
+          "alpha_per_share",
+          "share_of_subnet",
+          "holder_count"
+        ],
+        "type": "object"
+      },
+      "SubnetAlphaPoolsArtifact": {
+        "additionalProperties": false,
+        "description": "A subnet's hotkey alpha pools at its newest epoch, the most alpha first (at most 1,024).",
+        "properties": {
+          "captured_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "epoch_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The subnet's epoch (LastMechansimStepBlock) at that row."
+          },
+          "netuid": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "observed_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The block of the epoch row the pools were read at."
+          },
+          "pool_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every pool on the subnet, past the returned cap of 1,024. Null until the producer has observed the stake families."
+          },
+          "pools": {
+            "items": {
+              "$ref": "#/components/schemas/SubnetAlphaPool"
+            },
+            "type": "array"
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "subnet_alpha": {
+            "anyOf": [
+              {
+                "description": "Every pool's alpha summed, u64 alpha atomic units (rao) as decimal text.",
+                "pattern": "^(0|[1-9][0-9]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "netuid",
+          "observed_block",
+          "epoch_block",
+          "captured_at",
+          "pool_count",
+          "subnet_alpha",
+          "pools"
+        ],
+        "type": "object"
+      },
       "SubnetAlphaVolumeArtifact": {
         "additionalProperties": false,
         "description": "One subnet's rolling 24h alpha trading volume (#6979). Mirrors GET /api/v1/subnets/{netuid}/volume' data envelope.",
@@ -60495,7 +62091,7 @@
       },
       "SubnetLeaseArtifact": {
         "additionalProperties": false,
-        "description": "Live subnet-lease state -- whether a subnet is currently under a lease and, if so, its terms (beneficiary, coldkey, hotkey, emissions_share_percent, end_block, cost_tao) and accumulated-but-undistributed alpha dividends. leased is null (not false) on RPC failure, distinct from a confirmed no-lease (leased:false). Mirrors GET /api/v1/subnets/{netuid}/lease.",
+        "description": "Live subnet-lease state -- whether a subnet is currently under a lease and, if so, its terms (beneficiary, coldkey, hotkey, emissions_share_percent, end_block, cost_tao), accumulated-but-undistributed alpha dividends, each contributor's share and any dividends still owed to one, beside the chain-wide count of leases ever opened. leased is null (not false) on RPC failure, distinct from a confirmed no-lease (leased:false). Mirrors GET /api/v1/subnets/{netuid}/lease.",
         "properties": {
           "field_sources": {
             "additionalProperties": {
@@ -60551,6 +62147,35 @@
                   "coldkey": {
                     "type": "string"
                   },
+                  "contributors": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "account": {
+                              "type": "string"
+                            },
+                            "share": {
+                              "description": "The contributor's fraction of the lease's dividends (SubtensorModule.SubnetLeaseShares, a U64F64).",
+                              "minimum": 0,
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "account",
+                            "share"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Every contributor holding a share of the lease, in key order (at most 1,000). Null when the read failed."
+                  },
                   "cost_tao": {
                     "type": "number"
                   },
@@ -60583,6 +62208,35 @@
                     "maximum": 65535,
                     "minimum": 0,
                     "type": "integer"
+                  },
+                  "unpaid_dividends": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "account": {
+                              "type": "string"
+                            },
+                            "alpha": {
+                              "description": "Alpha owed to the contributor that a distribution could not transfer yet; the chain retries it at the next distribution (SubtensorModule.SubnetLeaseUnpaidDividends).",
+                              "minimum": 0,
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "account",
+                            "alpha"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Each contributor's dividend slices still waiting to be paid. Empty when none are owed; null when the read failed."
                   }
                 },
                 "required": [
@@ -60609,6 +62263,19 @@
             "maximum": 65535,
             "minimum": 0,
             "type": "integer"
+          },
+          "next_subnet_lease_id": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Chain-wide: the id the next lease takes, so the number of leases ever opened (SubtensorModule.NextSubnetLeaseId; absent reads its default 0). Null when the read failed."
           },
           "queried_at": {
             "anyOf": [
@@ -61187,6 +62854,38 @@
                     "null"
                   ]
                 },
+                "bond_targets": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162)."
+                },
+                "bonds": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162)."
+                },
                 "coldkey": {
                   "type": [
                     "string",
@@ -61248,7 +62947,7 @@
                   "type": "boolean"
                 },
                 "mechid": {
-                  "description": "The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162).",
+                  "description": "The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162).",
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
@@ -61305,6 +63004,38 @@
                     "number",
                     "null"
                   ]
+                },
+                "weight_targets": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162)."
+                },
+                "weights": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162)."
                 }
               },
               "required": [
@@ -64793,8 +66524,33 @@
       },
       "SubnetRecycledArtifact": {
         "additionalProperties": false,
-        "description": "Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC. recycled_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/recycled.",
+        "description": "Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC at the finalized head, whose number and hash it publishes. recycled_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/recycled.",
         "properties": {
+          "block_hash": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-fA-F]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The hash of `block_number`, the block `SubtensorModule.RAORecycledForRegistration` was read at. Null when the read failed."
+          },
+          "block_number": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The finalized block `recycled_tao` was read at. The counter moves with every registration, so the value is exact only at this block. Null when the read failed."
+          },
           "field_sources": {
             "additionalProperties": {
               "additionalProperties": false,
@@ -66044,10 +67800,17 @@
       },
       "SubnetSwapState": {
         "additionalProperties": false,
-        "description": "One captured balancer state of a subnet's Swap pool: the TAO and alpha reservoirs and the raw fee rate with their capture stamp.",
+        "description": "One captured balancer state of a subnet's Swap pool: the TAO and alpha reservoirs, the raw fee rate and the quote weight with their capture stamp.",
         "properties": {
           "alpha_reservoir": {
-            "description": "The subnet pool's alpha reservoir (Swap.BalancerAlphaReservoir) -- u64 alpha atomic units as a decimal string. Null when not captured, never fabricated as 0.",
+            "description": "The subnet pool's alpha reservoir (Swap.BalancerAlphaReservoir) -- u64 alpha atomic units as a decimal string. It holds only protocol alpha an emission could not inject without moving the balancer's quote weight out of its bounds, and the chain removes the key once that alpha is injected, so 0 is the chain's own value and the usual one. Null when not captured.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "balancer_quote": {
+            "description": "The balancer's quote weight (Swap.SwapBalancer) -- a Perquintill, in parts of 10^18 as a decimal string; 500000000000000000 is the even weight the chain defaults to. Null when the capture did not carry it.",
             "type": [
               "string",
               "null"
@@ -66073,7 +67836,7 @@
             "description": "The pool's swap fee rate (Swap.FeeRate) -- the chain's raw u16 as stored, served verbatim because the engine's decode owns the scaling. Null when the capture did not carry it -- never coalesced to 0, which would claim a measured fee-free pool."
           },
           "tao_reservoir": {
-            "description": "The subnet pool's TAO reservoir (Swap.BalancerTaoReservoir) -- u64 atomic units (rao) as a decimal string. Null when not captured, never fabricated as 0.",
+            "description": "The subnet pool's TAO reservoir (Swap.BalancerTaoReservoir) -- u64 atomic units (rao) as a decimal string. It holds only protocol TAO an emission could not inject without moving the balancer's quote weight out of its bounds, and the chain removes the key once that TAO is injected, so 0 is the chain's own value and the usual one. Null when not captured.",
             "type": [
               "string",
               "null"
@@ -66084,6 +67847,7 @@
           "tao_reservoir",
           "alpha_reservoir",
           "fee_rate",
+          "balancer_quote",
           "captured_at"
         ],
         "type": "object"
@@ -67191,6 +68955,38 @@
                     "null"
                   ]
                 },
+                "bond_targets": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162)."
+                },
+                "bonds": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162)."
+                },
                 "coldkey": {
                   "type": [
                     "string",
@@ -67252,7 +69048,7 @@
                   "type": "boolean"
                 },
                 "mechid": {
-                  "description": "The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162).",
+                  "description": "The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162).",
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
@@ -67309,6 +69105,38 @@
                     "number",
                     "null"
                   ]
+                },
+                "weight_targets": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162)."
+                },
+                "weights": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162)."
                 }
               },
               "required": [
@@ -79267,6 +81095,115 @@
         "tags": [
           "accounts",
           "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/accounts/{ss58}/autostake": {
+      "get": {
+        "description": "Fetch one account's autostake: the hotkey its mining incentive is staked to as it is paid on each subnet where it set one as a coldkey (SubtensorModule.AutoStakeDestination), the coldkeys that autostake into it as a hotkey on each subnet (AutoStakeDestinationColdkeys, at most 1,000 a subnet with coldkey_count counting every one), and its newest AutoStakeAdded events (at most 100, newest first, over the event store's coverage). Served live from the state schema's storage values, which the producer reads whole every six hours, and the ingested event stream (no static file). Until the producer has read the autostake maps destination_count and incoming_count are null, never 0; history is null when the event store is unbound. Returns 400 on invalid ss58.",
+        "operationId": "accountAutostake",
+        "parameters": [
+          {
+            "description": "An SS58-encoded account address -- a hotkey or coldkey.",
+            "example": "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3",
+            "in": "path",
+            "name": "ss58",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "AccountAutostakeArtifactResponse": {
+                    "$ref": "#/components/examples/AccountAutostakeArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/AccountAutostakeArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch one account's autostake destinations and payouts",
+        "tags": [
+          "accounts"
         ],
         "x-metagraphed-mainnet-only": true,
         "x-metagraphed-networks": [
@@ -95524,6 +97461,237 @@
         ]
       }
     },
+    "/api/v1/evm/transactions": {
+      "get": {
+        "description": "Fetch the newest EVM transactions, newest first, from the chain core's Ethereum.Executed events: each one's hash, block, sender, recipient (the new contract's address on a create), status and exit reason. ?limit caps the page (<=100, default 25); ?cursor passes back next_cursor for the next, older page, and a short page reached the oldest block the chain core holds. Mainnet only. Served live, no static file. Returns 400 on an unusable cursor and 503 when the chain core cannot answer.",
+        "operationId": "evmTransactions",
+        "parameters": [
+          {
+            "description": "Pagination cursor as `block_number.event_index` -- pass back the `next_cursor` from the previous response verbatim. Both parts are non-negative safe integers.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 33,
+              "pattern": "^\\d+\\.\\d+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Maximum number of rows to return in one page (at most 100). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 25.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "x-serving-bound": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "EvmTransactionsArtifactResponse": {
+                    "$ref": "#/components/examples/EvmTransactionsArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/EvmTransactionsArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "List the newest EVM transactions",
+        "tags": [
+          "chain"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/evm/transactions/{hash}": {
+      "get": {
+        "description": "Fetch one EVM transaction by its hash: its Ethereum.Executed event (sender, recipient, status, exit reason), the signed transaction from its Ethereum.transact extrinsic (type, nonce, value, gas limit and price or EIP-1559 fee caps, call data), its logs (its extrinsic's EVM.Log events, in order) and its receipt's gas_used and logs_bloom, which are null until the chain-core lane has posted the block's Ethereum.CurrentReceipts, never 0. Found through the chain core's hash index (migration 0118). Mainnet only. Served live, no static file. Returns 400 on a malformed hash, 404 when the chain core's blocks hold no such transaction, and 503 while the hash index is still filling the blocks held before it or the chain core cannot answer.",
+        "operationId": "evmTransaction",
+        "parameters": [
+          {
+            "description": "An extrinsic reference: either a 0x-prefixed extrinsic hash or the composite `<block_number>-<extrinsic_index>` id, which is the identifier guaranteed to be present.",
+            "in": "path",
+            "name": "hash",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "EvmTransactionArtifactResponse": {
+                    "$ref": "#/components/examples/EvmTransactionArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/EvmTransactionArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch one EVM transaction with its logs",
+        "tags": [
+          "chain"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
     "/api/v1/export/chain-events": {
       "get": {
         "description": "Fetch up to 25,000 chain events in one call -- the same rows, filters and ordering as /api/v1/chain-events, without the 100-row page ceiling or the cursor bookkeeping that comes with it. ?pallet / ?method narrow by event id; ?before reads down from a block number, which is how a caller walks a large range in deliberate chunks; ?limit caps the call (<=25000, default 5000). REQUIRES PAYMENT: this route answers 402 with an x402 quote when no payment is presented, on Base or Solana -- see /.well-known/x402. It is the one family that does; every other route on this API serves an unpaid caller normally. Served live, no static file.",
@@ -107852,6 +110020,359 @@
         ]
       }
     },
+    "/api/v1/subnets/{netuid}/alpha-pools": {
+      "get": {
+        "description": "Fetch a subnet's hotkey alpha pools at its newest epoch: each hotkey's pool alpha (SubtensorModule.TotalHotkeyAlpha, u64 atomic units as decimal text), its shares (TotalHotkeySharesV2, an exact decimal), alpha per share, its share of the subnet's alpha and how many accounts hold it (current AlphaV2 rows), the most alpha first (at most 1,024, with pool_count counting every pool). Served live from the state schema's stake families (no static file); a share row the chain reads as absent (one stamped with an older AlphaShareEpoch than its pool's AlphaSharePoolEpoch) is not a holder. Until the producer has observed the stake families pool_count is null, never 0.",
+        "operationId": "subnetAlphaPools",
+        "parameters": [
+          {
+            "description": "The subnet's numeric id on the Bittensor network, as used by the chain itself.",
+            "example": 1,
+            "in": "path",
+            "name": "netuid",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "SubnetAlphaPoolsArtifactResponse": {
+                    "$ref": "#/components/examples/SubnetAlphaPoolsArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/SubnetAlphaPoolsArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch a subnet's hotkey alpha pools",
+        "tags": [
+          "subnets",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}": {
+      "get": {
+        "description": "Fetch each account's share of one hotkey's alpha pool on a subnet: its AlphaV2 shares (an exact decimal), the alpha they are worth at the newest epoch (shares x pool alpha / pool shares, floored to u64 atomic units) and their fraction of the pool, the most shares first (at most 1,000, with holder_count counting every holder), beside the pool's own alpha, shares and alpha per share. Served live from the state schema's stake families (no static file); a share row the chain reads as absent (one stamped with an older AlphaShareEpoch than its pool's AlphaSharePoolEpoch) is not a holder. The hotkey is an SS58 address; a malformed one is a 400. Until the producer has observed the stake families holder_count is null, never 0.",
+        "operationId": "alphaPoolHolders",
+        "parameters": [
+          {
+            "description": "The subnet's numeric id on the Bittensor network, as used by the chain itself.",
+            "example": 1,
+            "in": "path",
+            "name": "netuid",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "An SS58-encoded hotkey address identifying one validator identity.",
+            "example": "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3",
+            "in": "path",
+            "name": "hotkey",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "AlphaPoolHoldersArtifactResponse": {
+                    "$ref": "#/components/examples/AlphaPoolHoldersArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/AlphaPoolHoldersArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch each account's share of a hotkey's alpha pool",
+        "tags": [
+          "subnets",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history": {
+      "get": {
+        "description": "Fetch one hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240, about twelve days): the pool's alpha, its shares and alpha per share, which rises only as an epoch's emission enters the pool; an epoch that held no pool for the hotkey carries null amounts. Served live from state.hotkey_alpha_epochs (no static file). The hotkey is an SS58 address; a malformed one is a 400. Until the producer has observed the hotkey-alpha family epoch_count is null, never 0.",
+        "operationId": "alphaPoolHistory",
+        "parameters": [
+          {
+            "description": "The subnet's numeric id on the Bittensor network, as used by the chain itself.",
+            "example": 1,
+            "in": "path",
+            "name": "netuid",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "An SS58-encoded hotkey address identifying one validator identity.",
+            "example": "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3",
+            "in": "path",
+            "name": "hotkey",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "AlphaPoolHistoryArtifactResponse": {
+                    "$ref": "#/components/examples/AlphaPoolHistoryArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/AlphaPoolHistoryArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch a hotkey's alpha pool over recent epochs",
+        "tags": [
+          "subnets",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
     "/api/v1/subnets/{netuid}/axon-removals": {
       "get": {
         "description": "Fetch axon-removal activity for one subnet over a 7d or 30d window: the distinct removers (hotkeys), the AxonInfoRemoved event count, and the average removals per remover, read from the account_events AxonInfoRemoved stream, which the runtime has never populated — an empty card is marked `degraded` rather than published as a measured zero. Raw axon-teardown activity — the removal-side companion to the AxonServed announcements in GET /api/v1/subnets/{netuid}/serving (which counts axon announcements, not teardowns). The zeroed card carries a `degraded` block whenever it is empty.",
@@ -113618,12 +116139,12 @@
             }
           },
           {
-            "description": "Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. 0 -- today's only captured mechanism -- is the only accepted value until mechanism-aware capture lands (#13162); the ceiling widens then.",
+            "description": "Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. Must be below the subnet's mechanism count (GET /api/v1/subnets/{netuid}/mechanisms; 0 is always valid). Each mechanism has its own incentive (and the rank derived from it), weights and bonds; every other field, dividends included, is the subnet's (#13162).",
             "in": "query",
             "name": "mechid",
             "required": false,
             "schema": {
-              "maximum": 0,
+              "maximum": 15,
               "minimum": 0,
               "type": "integer"
             }
@@ -113911,12 +116432,12 @@
             }
           },
           {
-            "description": "Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. 0 -- today's only captured mechanism -- is the only accepted value until mechanism-aware capture lands (#13162); the ceiling widens then.",
+            "description": "Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. Must be below the subnet's mechanism count (GET /api/v1/subnets/{netuid}/mechanisms; 0 is always valid). Each mechanism has its own incentive (and the rank derived from it), weights and bonds; every other field, dividends included, is the subnet's (#13162).",
             "in": "query",
             "name": "mechid",
             "required": false,
             "schema": {
-              "maximum": 0,
+              "maximum": 15,
               "minimum": 0,
               "type": "integer"
             }
@@ -118607,7 +121128,7 @@
             }
           },
           {
-            "description": "Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. 0 -- today's only captured mechanism -- is the only accepted value until mechanism-aware capture lands (#13162); the ceiling widens then.",
+            "description": "Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same card unscoped. 0 is the only accepted value: the card does not split WeightsSet events by mechanism (#13162).",
             "in": "query",
             "name": "mechid",
             "required": false,

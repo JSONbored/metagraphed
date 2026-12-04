@@ -472,6 +472,11 @@ export const SEMANTIC_QUERY_MAX_LENGTH = 1000;
 export const CHAIN_EVENTS_LIMIT_DEFAULT = 50;
 export const CHAIN_EVENTS_LIMIT_MAX = 100;
 
+/** /evm/transactions: a page of the newest Ethereum.Executed events, read
+ * through chain.events' kind index (src/evm-transactions.ts). */
+export const EVM_TRANSACTIONS_LIMIT_DEFAULT = 25;
+export const EVM_TRANSACTIONS_LIMIT_MAX = 100;
+
 /**
  * The export tier's ceiling on the same feed (#11600).
  *

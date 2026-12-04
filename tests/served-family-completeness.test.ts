@@ -595,6 +595,12 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/db/state-sync.ts", symbol: "createPgStateSyncStore" },
       { file: "src/state-sync-route.ts", symbol: "handleStateSync" },
       { file: "schemas-src/state-sync.ts", symbol: "StateSyncSchema" },
+      // /subnets/{netuid}/alpha-pools and its holders and history read
+      // state.hotkey_alpha_epochs and state.stake_shares.
+      {
+        file: "src/db/state-alpha-pools.ts",
+        symbol: "createStateAlphaPoolsStore",
+      },
     ],
   },
   // Two app tables no reader or writer named, dropped while empty (ADR 0029
@@ -747,6 +753,12 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/db/state-sync-storage.ts", symbol: "writeStorageValues" },
       { file: "src/db/state-sync-storage.ts", symbol: "writeAccountInfo" },
       { file: "schemas-src/state-sync.ts", symbol: "StorageValuesSyncSchema" },
+      // /accounts/{ss58}/autostake reads AutoStakeDestination and
+      // AutoStakeDestinationColdkeys from state.storage_values.
+      {
+        file: "src/db/state-autostake.ts",
+        symbol: "createStateAutostakeStore",
+      },
     ],
   },
   // The rest of each subnet's economics, chain-wide economics, v497's beta
@@ -1129,6 +1141,33 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
     anchors: [
       { file: "src/db/state-sync-storage.ts", symbol: "writeGammaDepositSeed" },
       { file: "src/pg-gamma-ledger.ts", symbol: "FROM gamma_deposit_seed" },
+    ],
+  },
+  // Each mechanism above 0's own Incentive and LastUpdate (#13162): the
+  // metagraph family writes them with its subnet, and a mechanism-scoped
+  // neuron read overlays them on the subnet's metagraph.
+  "0117_mechanism_neurons.sql": {
+    tables: ["state.mechanism_epochs", "state.mechanism_current"],
+    anchors: [
+      { file: "src/db/state-sync.ts", symbol: "writeMechanisms" },
+      { file: "src/db/state-neurons.ts", symbol: "JOIN mechanism_current k" },
+      { file: "schemas-src/state-sync.ts", symbol: "MetagraphMechanismSchema" },
+    ],
+  },
+  // The chain core's EVM transactions by hash: /evm/transactions/{hash}
+  // finds a transaction's Executed event through them, and declines until the
+  // fill is done.
+  "0118_chain_core_evm_transactions.sql": {
+    tables: ["chain.evm_transactions", "chain.evm_transaction_fill"],
+    anchors: [
+      {
+        file: "src/chain-core-detail.ts",
+        symbol: "JOIN chain.evm_transactions",
+      },
+      {
+        file: "src/chain-core-detail.ts",
+        symbol: "FROM chain.evm_transaction_fill",
+      },
     ],
   },
   // The chain core's extrinsics by UTC day and by (day, signer) beside the

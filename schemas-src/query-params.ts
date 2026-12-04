@@ -47,25 +47,43 @@ export const netuidSchema = () =>
 /**
  * A mechanism (sub-subnet) id within a subnet (#13162).
  *
- * Bounded to 0 TODAY, and declared as what the server ENFORCES (the
- * `validator_permit` precedent, #10096): ingestion dedupes
- * `get_all_metagraphs_info(all_mechanisms=True)` to mechid 0, so 0 is the only
- * mechanism any store holds and the only value these routes can answer
- * honestly. A request for mechid 1 is a 400 -- never a fabricated empty
- * snapshot, which would read as "mechanism 1 has no neurons" on the subnets
- * where it genuinely does. The ceiling widens when mechanism-aware capture
- * lands with the engine.
+ * Published as the runtime's own range, 0..15 (MAX_MECHANISM_COUNT_PER_SUBNET
+ * is 16), and enforced per subnet below its mechanism count by
+ * src/mechanism-scope.ts's mechanismScopeError on every surface: a mechid
+ * the subnet does not run is a 400 -- never a fabricated empty snapshot,
+ * which would read as "that mechanism has no neurons".
  */
 export const mechidSchema = () =>
+  z
+    .int()
+    .min(0)
+    .max(15)
+    .describe(
+      "Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the " +
+        "response. Omit it for the same rows unscoped. Must be below the " +
+        "subnet's mechanism count (GET /api/v1/subnets/{netuid}/mechanisms; " +
+        "0 is always valid). Each mechanism has its own incentive (and the " +
+        "rank derived from it), weights and bonds; every other field, " +
+        "dividends included, is the subnet's (#13162).",
+    )
+    .meta({ examples: [0, 1] });
+
+/**
+ * The mechanism scope of the WeightsSet activity card (#13162), bounded to
+ * 0: the card counts the subnet's WeightsSet events without their storage
+ * index, so it can answer for mechanism 0 alone. A request for mechid 1 is a
+ * 400 -- never mechanism 0's card under another id.
+ */
+export const weightsMechidSchema = () =>
   z
     .int()
     .min(0)
     .max(0)
     .describe(
       "Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the " +
-        "response. Omit it for the same rows unscoped. 0 -- today's only " +
-        "captured mechanism -- is the only accepted value until " +
-        "mechanism-aware capture lands (#13162); the ceiling widens then.",
+        "response. Omit it for the same card unscoped. 0 is the only " +
+        "accepted value: the card does not split WeightsSet events by " +
+        "mechanism (#13162).",
     )
     .meta({ examples: [0] });
 
@@ -532,7 +550,7 @@ export const blockEventCursorSchema = () =>
     .regex(BLOCK_EVENT_CURSOR_PATTERN)
     .describe(
       "Pagination cursor as `block_number.event_index` -- pass back the " +
-        "`next_cursor` from the previous response. Both parts are " +
+        "`next_cursor` from the previous response verbatim. Both parts are " +
         "non-negative safe integers.",
     )
     .meta({ examples: ["8783000.4"] })

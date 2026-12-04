@@ -1,7 +1,7 @@
 import { Pool, type PoolConfig } from "pg";
 import { toPositionalPlaceholders } from "./pg-sql.ts";
 import { PgRuntimeAtCapacityError } from "./pg-admission.ts";
-import { pgCaller } from "./pg-caller.ts";
+import { pgCaller, pgCallerIsBackground } from "./pg-caller.ts";
 import type { ProducerStatement, ProducerStore } from "./producer-store.ts";
 
 type QueryResult = { rows?: unknown[]; rowCount?: number | null };
@@ -26,6 +26,15 @@ export interface PooledPgOptions {
   connectionTimeoutMillis: number;
   idleTimeoutMillis: number;
   statementTimeoutMillis: number;
+  /**
+   * The most slots one caller (src/pg-caller.ts) may hold at once; absent, the
+   * whole pool. A burst from one route, loop or job is refused at this bound
+   * and leaves the rest of the pool to every other caller.
+   */
+  maxPerCaller?: number;
+  /** The most slots background work (loops and background jobs) may hold at
+   * once; absent, the whole pool. */
+  backgroundMaxConnections?: number;
   /** The process owns reporting idle-connection errors without logging credentials. */
   onIdleError: (error: Error) => void;
 }
@@ -35,22 +44,30 @@ const REFUSAL_LOG_INTERVAL_MS = 1_000;
 /** Callers named on a refusal line, the most-holding first. */
 const REFUSAL_HOLDERS = 8;
 
+/** Which bound refused: the whole pool, the refused caller's own share, or
+ * the background budget. */
+type RefusalBound = "pool" | "caller" | "background";
+
 /**
  * The line an admission refusal writes: how many operations were active of how
- * many allowed, which caller was refused, and which callers held the slots --
- * the refused caller is the victim of a full pool, its holders the cause.
+ * many allowed, which caller was refused and by which bound, and which callers
+ * held the slots -- the refused caller is the victim of a full pool, its
+ * holders the cause.
  */
 function refusalLog(capacity: number) {
   let lastAt = -Infinity;
   let unlogged = 0;
-  return (active: ReadonlyMap<Promise<unknown>, string>) => {
+  return (
+    active: ReadonlyMap<Promise<unknown>, { name: string }>,
+    bound: RefusalBound,
+  ) => {
     unlogged += 1;
     const at = Date.now();
     if (at - lastAt < REFUSAL_LOG_INTERVAL_MS) return;
     // Each caller's count, most first; equal counts stay in name order, as
     // the sort is stable. At most `capacity` holders, so counting by filter
     // is cheap.
-    const holders = [...active.values()];
+    const holders = [...active.values()].map((holder) => holder.name);
     const held = [...new Set(holders)]
       .sort()
       .map((name) => [name, holders.filter((h) => h === name).length] as const)
@@ -61,6 +78,7 @@ function refusalLog(capacity: number) {
         active: active.size,
         max: capacity,
         route: pgCaller(),
+        bound,
         refused: unlogged,
         holders: Object.fromEntries(held.slice(0, REFUSAL_HOLDERS)),
       }),
@@ -109,6 +127,21 @@ export function createPooledPgRuntime(
       throw new Error(`${name} must be a positive safe integer`);
     }
   }
+  for (const [name, value] of Object.entries({
+    maxPerCaller: options.maxPerCaller,
+    backgroundMaxConnections: options.backgroundMaxConnections,
+  })) {
+    if (
+      value !== undefined &&
+      (!Number.isSafeInteger(value) ||
+        value <= 0 ||
+        value > options.maxConnections)
+    ) {
+      throw new Error(
+        `${name} must be a positive safe integer no larger than maxConnections`,
+      );
+    }
+  }
   const pool = poolFactory({
     connectionString: options.connectionString,
     max: options.maxConnections,
@@ -117,8 +150,16 @@ export function createPooledPgRuntime(
     statement_timeout: options.statementTimeoutMillis,
   });
   const capacity = options.maxConnections;
-  // Each admitted operation's caller, so a refusal can say who held the pool.
-  const active = new Map<Promise<unknown>, string>();
+  const perCaller = options.maxPerCaller ?? capacity;
+  const backgroundCapacity = options.backgroundMaxConnections ?? capacity;
+  // Each admitted operation's caller, so a refusal can say who held the pool;
+  // the counts beside it are what the two shares are judged on.
+  const active = new Map<
+    Promise<unknown>,
+    { name: string; background: boolean }
+  >();
+  const held = new Map<string, number>();
+  let backgroundActive = 0;
   const refusals = refusalLog(capacity);
   let closing: Promise<void> | undefined;
   // A connection that ends after shutdown begins is the shutdown itself, not a
@@ -132,16 +173,35 @@ export function createPooledPgRuntime(
   const admit = <T>(operation: () => Promise<T>): Promise<T> => {
     if (closing)
       return Promise.reject(new Error("PostgreSQL runtime is closed"));
-    if (active.size >= capacity) {
-      refusals(active);
+    const name = pgCaller();
+    const background = pgCallerIsBackground();
+    // The pool first, so a full pool always reads as one, then the refused
+    // caller's own bounds: no one caller, and no background work together,
+    // can take the slots every other caller needs.
+    const bound: RefusalBound | undefined =
+      active.size >= capacity
+        ? "pool"
+        : (held.get(name) ?? 0) >= perCaller
+          ? "caller"
+          : background && backgroundActive >= backgroundCapacity
+            ? "background"
+            : undefined;
+    if (bound) {
+      refusals(active, bound);
       return Promise.reject(new PgRuntimeAtCapacityError());
     }
     const pending = (async () => operation())();
-    active.set(pending, pgCaller());
-    void pending.then(
-      () => active.delete(pending),
-      () => active.delete(pending),
-    );
+    active.set(pending, { name, background });
+    held.set(name, (held.get(name) ?? 0) + 1);
+    if (background) backgroundActive += 1;
+    const settle = () => {
+      active.delete(pending);
+      const count = held.get(name)! - 1;
+      if (count) held.set(name, count);
+      else held.delete(name);
+      if (background) backgroundActive -= 1;
+    };
+    void pending.then(settle, settle);
     return pending;
   };
 

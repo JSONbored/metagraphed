@@ -2,6 +2,7 @@
   "title": "Accounts",
   "pages": [
     "index",
+    "account-autostake",
     "account-axon-removals",
     "account-balance",
     "account-balance-by-network",
