@@ -53,7 +53,14 @@ export const RETIRED_STORES: {
  * Each is past-tense narration a caller benefits from. Exact strings rather
  * than a pattern: see the header.
  */
-export const ALLOWED_PHRASES: string[] = ["a cold retired-D1 store"];
+export const ALLOWED_PHRASES: string[] = [
+  "a cold retired-D1 store",
+  // The insider-signals method's signal id D1 (miner incentive), which names
+  // no store: the published method numbers its signals C1-C3 and D1-D4.
+  "D1 miner incentive with burn UIDs excluded",
+  // The insider score's weight for that same signal id.
+  "self-dealing 30 (D1 12",
+];
 
 /** The artifacts whose every string is consumer-facing text. */
 const PUBLISHED = [

@@ -79,6 +79,8 @@ import {
   CHAIN_EVENTS_LIMIT_DEFAULT,
   CHAIN_EVENTS_LIMIT_MAX,
   CHAIN_EVENT_NAME_MAX_LENGTH,
+  EVM_TRANSACTIONS_LIMIT_DEFAULT,
+  EVM_TRANSACTIONS_LIMIT_MAX,
   EXPORT_CHAIN_EVENTS_LIMIT_DEFAULT,
   EXPORT_CHAIN_EVENTS_LIMIT_MAX,
   CHAIN_HOLDERS_LIMIT_DEFAULT,
@@ -221,6 +223,7 @@ import { NOMINATOR_LIMIT_DEFAULT } from "../src/validator-nominators.ts";
 import { VALIDATOR_ECONOMICS_SORTS } from "../src/validator-economics.ts";
 import {
   blockBoundSchema,
+  blockEventCursorSchema,
   observedAtBoundSchema,
   daySchema,
   directionSchema,
@@ -327,6 +330,9 @@ const unboundedOffsetSchema = () =>
  * a new route must appear in one place or the other.
  */
 export const NO_QUERY_PARAMETERS: readonly string[] = [
+  // One EVM transaction by its hash: one Executed event, its block's logs
+  // and its extrinsic, nothing a caller could widen.
+  "/api/v1/evm/transactions/{hash}",
   // #10933: per-netuid card, no window and no paging -- a subnet has a handful
   // of source repos, not a series.
   "/api/v1/subnets/{netuid}/treasury",
@@ -407,6 +413,10 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // #13163: per-account lock card -- an account holds a handful of locks,
   // not a series.
   "/api/v1/accounts/{ss58}/locks",
+  // One account's autostake card: one destination per subnet, bounded in the
+  // store (AUTOSTAKE_COLDKEY_CAP, AUTOSTAKE_HISTORY_LIMIT), not by a query
+  // parameter a caller could widen.
+  "/api/v1/accounts/{ss58}/autostake",
   // One account's first funders and recent recipients: every read is bounded
   // in the reader (FUNDING_FIRST_SPAN_SCAN, FUNDING_RECIPIENT_SPAN_CAP), not
   // by a query parameter a caller could widen.
@@ -1611,6 +1621,17 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         CHAIN_EVENTS_LIMIT_DEFAULT,
       ).optional(),
       format: formatSchema().optional(),
+    }),
+  // A page of the newest EVM transactions (src/evm-transactions.ts): the
+  // cursor is the last row's block_number.event_index, a shape the route
+  // publishes and enforces.
+  "/api/v1/evm/transactions": () =>
+    z.object({
+      cursor: blockEventCursorSchema().optional(),
+      limit: limitSchema(
+        EVM_TRANSACTIONS_LIMIT_MAX,
+        EVM_TRANSACTIONS_LIMIT_DEFAULT,
+      ).optional(),
     }),
   "/api/v1/chain-events/stats": () =>
     z.object({

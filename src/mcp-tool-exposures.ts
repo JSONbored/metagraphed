@@ -255,6 +255,9 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_account_locks: {
     operation: "account-locks",
   },
+  get_account_autostake: {
+    operation: "account-autostake",
+  },
   get_pending_coldkey_swaps: {
     operation: "pending-coldkey-swaps",
   },
@@ -580,6 +583,8 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
       "A pure function over calldata against the fixed EVM precompile registry; touches no route.",
   },
   get_evm_address_mapping: { operation: "evm-address-mapping" },
+  list_evm_transactions: { operation: "evm-transactions" },
+  get_evm_transaction: { operation: "evm-transaction" },
 };
 
 /** Initial checked catalog delivery; other offset tools retain legacy semantics. */

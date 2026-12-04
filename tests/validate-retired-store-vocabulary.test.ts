@@ -68,7 +68,10 @@ describe("the allowance list cannot outlive its text", () => {
 
   test("an allowance still present is not reported", () => {
     assert.deepEqual(
-      staleAllowances(["... a cold retired-D1 store ..."], ALLOWED_PHRASES),
+      staleAllowances(
+        ALLOWED_PHRASES.map((phrase) => `... ${phrase} ...`),
+        ALLOWED_PHRASES,
+      ),
       [],
     );
   });

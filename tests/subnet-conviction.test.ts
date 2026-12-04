@@ -210,6 +210,43 @@ describe("buildSubnetConviction — ranking and king", () => {
 // a correctness trap ("a zero decay-rate constant would be a serious
 // correctness bug"), so leaving it unexercised was the wrong place to have a
 // gap.
+describe("buildSubnetConviction — the owner hotkey", () => {
+  const OWNER = "5CsvRJXuR955WojnGMdok1hbhffZyB4N5ocrv82f3p5A2zVp";
+  const opts = { now: 8647076, unlockRate: 934866, maturityRate: 311622 };
+
+  test("each row says whether its hotkey is SubnetOwnerHotkey, apart from the map", () => {
+    const data = buildSubnetConviction(
+      [
+        lockRow({ hotkey: OWNER, is_owner: false }),
+        lockRow({ hotkey: "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY" }),
+      ],
+      1,
+      { ...opts, ownerHotkey: OWNER },
+    );
+    assert.equal(data.owner_hotkey, OWNER);
+    const rows = data.leaderboard as Row[];
+    const owner = rows.find((row) => row.hotkey === OWNER)!;
+    assert.equal(owner.is_owner, false);
+    assert.equal(owner.is_subnet_owner_hotkey, true);
+    const other = rows.find((row) => row.hotkey !== OWNER)!;
+    assert.equal(other.is_subnet_owner_hotkey, false);
+  });
+
+  test("without an owner hotkey the comparison is null, not false", () => {
+    for (const ownerHotkey of [undefined, null]) {
+      const data = buildSubnetConviction([lockRow()], 1, {
+        ...opts,
+        ownerHotkey,
+      });
+      assert.equal(data.owner_hotkey, null);
+      assert.equal(
+        (data.leaderboard as Row[])[0]!.is_subnet_owner_hotkey,
+        null,
+      );
+    }
+  });
+});
+
 describe("fetchConvictionRates — live rate + tip fetch", () => {
   function withFetchStub(stub: AnyFn, fn: AnyFn) {
     const orig = globalThis.fetch;

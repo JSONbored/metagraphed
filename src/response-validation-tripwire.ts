@@ -37,6 +37,7 @@
 import { successEnvelopeSchema } from "../schemas-src/envelope.ts";
 import { AccountHolderDirectoryArtifactSchema } from "../schemas-src/routes/account-holder-directory.ts";
 import { ValidatorOperatorDirectoryArtifactSchema } from "../schemas-src/routes/validator-operator-directory.ts";
+import { ValidatorNominatorPositionsSchema } from "../schemas-src/routes/validator-nominators.ts";
 import { isProjectedAway } from "./projection-signal.ts";
 import { registerModuleStateReset } from "./module-state-registry.ts";
 import type { z } from "zod";
@@ -58,6 +59,9 @@ export class ResponseSchemaDriftError extends Error {
  * `safeParse` narrows here rather than being re-declared at the call site. */
 const cache = new Map<string, z.ZodType>();
 
+/** The same, for a route's alternate shape (ALTERNATE_SHAPES). */
+const alternateCache = new Map<string, z.ZodType>();
+
 /** Artifact paths with no component -- reported once, never re-resolved. */
 const unresolved = new Set<string>();
 
@@ -66,6 +70,7 @@ const unresolved = new Set<string>();
 // suite that asserted the warning would pass or fail on which file ran first.
 registerModuleStateReset("src/response-validation-tripwire.ts", () => {
   cache.clear();
+  alternateCache.clear();
   unresolved.clear();
 });
 
@@ -113,6 +118,45 @@ async function schemaForArtifact(artifactPath: string) {
   }
   const schema = successEnvelopeSchema(component);
   cache.set(artifactPath, schema);
+  return schema;
+}
+
+/**
+ * A route that serves a second shape under a query switch, keyed by its
+ * artifact path. The answer names its own shape (`field: value`), so the check
+ * reads that instead of the artifact's one component: `?basis=positions` on the
+ * validator nominators route answers ValidatorNominatorPositionsSchema, and
+ * holding it to the flow component refused every positions answer with a 500.
+ */
+const ALTERNATE_SHAPES: ReadonlyMap<
+  string,
+  { field: string; value: string; component: z.ZodType }
+> = new Map([
+  [
+    "/metagraph/validators/{hotkey}/nominators.json",
+    {
+      field: "basis",
+      value: "positions",
+      component: ValidatorNominatorPositionsSchema,
+    },
+  ],
+]);
+
+/** The alternate envelope schema when the answer names that shape, else null. */
+function alternateSchemaFor(artifactPath: string, wire: unknown) {
+  const shape = ALTERNATE_SHAPES.get(artifactPath);
+  if (!shape) return null;
+  const data =
+    wire && typeof wire === "object"
+      ? (wire as { data?: unknown }).data
+      : undefined;
+  if (!data || typeof data !== "object") return null;
+  if ((data as Record<string, unknown>)[shape.field] !== shape.value)
+    return null;
+  const cached = alternateCache.get(artifactPath);
+  if (cached) return cached;
+  const schema = successEnvelopeSchema(shape.component);
+  alternateCache.set(artifactPath, schema);
   return schema;
 }
 
@@ -169,9 +213,11 @@ export async function validateResponseTripwire(
 ): Promise<void> {
   if (!artifactPath) return;
   try {
-    const schema = await schemaForArtifact(artifactPath);
-    if (!schema) return;
     const wire = asSentOverTheWire(envelope);
+    const schema =
+      alternateSchemaFor(artifactPath, wire) ??
+      (await schemaForArtifact(artifactPath));
+    if (!schema) return;
     const result = schema.safeParse(wire);
     if (!result.success) {
       const issues = projected

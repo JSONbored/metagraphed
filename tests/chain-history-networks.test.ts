@@ -585,6 +585,9 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // An account's claim events through its day rollup's claim days and its
   // spans (migrations 0093 and 0068), each filtered by network_id.
   "src/chain-core-basket-claims.ts",
+  // The EVM transaction index (migration 0118) and its fill, read by hash
+  // over the same schema and filtered by network_id.
+  "src/chain-core-detail.ts",
   // The projection lanes' derived tables over the same schema, each filtered
   // by network_id, standing in for the lakehouse tables chainTable() names.
   "src/chain-core-projection.ts",
@@ -597,12 +600,19 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // The stake-flow lane's per-block fold of the account index and its
   // window's edge, each filtered by network_id.
   "src/chain-core-stake-flow.ts",
+  // The day-bucketed extrinsic lanes' day rollups (migration 0119) and their
+  // window's partial first day, each filtered by network_id.
+  "src/chain-core-extrinsic-days.ts",
   // A validator's nominators from the stake spans (migration 0110) and their
   // window's edges, each filtered by network_id.
   "src/chain-core-validator-nominators.ts",
   // An account's counterparties from the same transfer spans (migrations
   // 0105 and 0111) and its rows, each filtered by network_id.
   "src/chain-core-counterparties.ts",
+  // An account's first funders and recent recipients from the same transfer
+  // spans (migration 0105), their fill's edge and its rows, each filtered by
+  // network_id.
+  "src/chain-core-account-funding.ts",
   // A subnet's event summary from the subnet spans and participants
   // (migration 0109) and their window's edges, each filtered by network_id.
   "src/chain-core-subnet-event-summary.ts",

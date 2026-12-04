@@ -199,6 +199,13 @@ export const FIELD_COMPLEXITY = {
   subnet_alpha_pools: RELATIONSHIP_FIELD_COMPLEXITY,
   alpha_pool_holders: RELATIONSHIP_FIELD_COMPLEXITY,
   alpha_pool_history: RELATIONSHIP_FIELD_COMPLEXITY,
+  // One account's state.storage_values entries (one per subnet and map) and
+  // at most 100 events.
+  account_autostake: RELATIONSHIP_FIELD_COMPLEXITY,
+  // A page of at most 100 Executed events, or one transaction's block events
+  // and extrinsic.
+  evm_transactions: RELATIONSHIP_FIELD_COMPLEXITY,
+  evm_transaction: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13166: one bounded (store-capped) read of app.coldkey_swap_announcements
   // plus the single-row policy capture.
   pending_coldkey_swaps: RELATIONSHIP_FIELD_COMPLEXITY,

@@ -64,6 +64,8 @@
     "crowdloans",
     "crowdloans-by-network",
     "emission-gate-changes",
+    "evm-transaction",
+    "evm-transactions",
     "export-chain-events",
     "gamma-deposits",
     "gamma-spends",

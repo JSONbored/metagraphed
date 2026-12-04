@@ -2,6 +2,7 @@
   "title": "Accounts",
   "pages": [
     "index",
+    "account-autostake",
     "account-axon-removals",
     "account-balance",
     "account-balance-by-network",
@@ -14,6 +15,7 @@
     "account-entities",
     "account-events",
     "account-extrinsics",
+    "account-funding",
     "account-gamma",
     "account-history",
     "account-holder-directory",

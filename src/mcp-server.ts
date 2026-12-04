@@ -588,6 +588,18 @@ import {
 } from "./changelog-mcp.ts";
 import { SAVED_QUERY_TEMPLATES, runSavedQuery } from "./saved-queries.ts";
 import { decodeEvmPrecompileCall } from "./evm-precompiles.ts";
+import {
+  EVM_TRANSACTION_HASH_PATTERN,
+  EVM_TRANSACTIONS_CURSOR_ARITY,
+  loadEvmTransaction,
+  loadEvmTransactionFeed,
+} from "./evm-transactions.ts";
+import {
+  GetEvmTransactionInputSchema,
+  GetEvmTransactionOutputSchema,
+  ListEvmTransactionsInputSchema,
+  ListEvmTransactionsOutputSchema,
+} from "../schemas-src/mcp-tools/evm-transactions.ts";
 import { H160_PATTERN, loadAddressMapping } from "./address-mapping.ts";
 import {
   FEED_KINDS,
@@ -1467,6 +1479,10 @@ import {
   GetAccountLocksOutputSchema,
 } from "../schemas-src/mcp-tools/get-account-locks.ts";
 import {
+  GetAccountAutostakeInputSchema,
+  GetAccountAutostakeOutputSchema,
+} from "../schemas-src/mcp-tools/get-account-autostake.ts";
+import {
   GetPendingColdkeySwapsInputSchema,
   GetPendingColdkeySwapsOutputSchema,
 } from "../schemas-src/mcp-tools/get-pending-coldkey-swaps.ts";
@@ -1675,6 +1691,10 @@ import {
 } from "./subnet-weight-similarity.ts";
 import { buildAccountLocks, loadAccountLocks } from "./account-locks.ts";
 import {
+  buildAccountAutostake,
+  loadAccountAutostake,
+} from "./account-autostake.ts";
+import {
   buildAlphaPoolHistory,
   buildAlphaPoolHolders,
   buildSubnetAlphaPools,
@@ -1683,7 +1703,10 @@ import {
   loadSubnetAlphaPools,
 } from "./alpha-pools.ts";
 import { buildSubnetOwnerLinks, loadSubnetOwnerLinks } from "./owner-links.ts";
-import { buildAccountFunding, loadAccountFunding } from "./account-funding.ts";
+import {
+  buildAccountFunding,
+  loadAccountFunding,
+} from "./chain-core-account-funding.ts";
 import {
   buildSubnetInsiderScore,
   loadSubnetInsiderScore,
@@ -1955,6 +1978,11 @@ import {
   CHAIN_CONCENTRATION_HISTORY_WINDOWS,
 } from "./chain-concentration-history.ts";
 import { DEFAULT_CHAIN_CONCENTRATION_HISTORY_WINDOW } from "./route-limits.ts";
+import {
+  EVM_TRANSACTIONS_LIMIT_DEFAULT,
+  EVM_TRANSACTIONS_LIMIT_MAX,
+} from "./route-limits.ts";
+import { decodeCursor } from "./cursor.ts";
 import {
   buildPipelineHistory,
   declinePipelineHistory,
@@ -3924,6 +3952,7 @@ function narrowConviction(data: Row | null, netuid: number) {
     unlock_rate: data?.unlock_rate ?? null,
     maturity_rate: data?.maturity_rate ?? null,
     king: data?.king ?? null,
+    owner_hotkey: data?.owner_hotkey ?? null,
     count: data?.count ?? 0,
     leaderboard: Array.isArray(data?.leaderboard) ? data.leaderboard : [],
     // #9794. This narrowing dropped it, so the MCP tool served LESS than REST
@@ -9884,6 +9913,31 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       // Same loadAccountLocks -> buildAccountLocks decline contract the REST
       // handler and the GraphQL resolver share.
       return buildAccountLocks(await loadAccountLocks(ctx.env, ss58), ss58);
+    },
+  },
+  {
+    name: "get_account_autostake",
+    title: "Get an account's autostake destinations and payouts",
+    description:
+      "Fetch one account's autostake: the hotkey its mining incentive is " +
+      "staked to as it is paid on each subnet where it set one as a coldkey " +
+      "(SubtensorModule.AutoStakeDestination), the coldkeys that autostake " +
+      "into it as a hotkey on each subnet (AutoStakeDestinationColdkeys, at " +
+      "most 1,000 a subnet with coldkey_count counting every one), and its " +
+      "newest AutoStakeAdded events (at most 100, newest first) over the " +
+      "event store's coverage. Until the producer has read the autostake " +
+      "maps destination_count and incoming_count are NULL, never 0; history " +
+      "is null when the event store is unbound. Mirrors GET " +
+      "/api/v1/accounts/{ss58}/autostake.",
+    inputSchema: inputJsonSchema(GetAccountAutostakeInputSchema),
+    async handler(
+      args: z.infer<typeof GetAccountAutostakeInputSchema>,
+      ctx: McpCtx,
+    ) {
+      // requireSs58 already checksum-checks the address (#10036).
+      const ss58 = requireSs58(args);
+      const { read, history } = await loadAccountAutostake(ctx.env, ss58);
+      return buildAccountAutostake(read, history, ss58);
     },
   },
   {
@@ -17018,6 +17072,93 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       );
     },
   },
+  {
+    name: "list_evm_transactions",
+    title: "List the newest EVM transactions",
+    description:
+      "List the newest EVM transactions, newest first, from the chain " +
+      "core's Ethereum.Executed events: each one's hash, block, sender, " +
+      "recipient (the new contract's address on a create), status and exit " +
+      "reason. `limit` caps the page (<=100, default 25); `cursor` passes " +
+      "back next_cursor for the next, older page, and a short page reached " +
+      "the oldest block the chain core holds. Mainnet only. Mirrors GET " +
+      "/api/v1/evm/transactions.",
+    inputSchema: inputJsonSchema(ListEvmTransactionsInputSchema),
+    async handler(
+      args: z.infer<typeof ListEvmTransactionsInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const cursor = typeof args?.cursor === "string" ? args.cursor : null;
+      if (
+        cursor !== null &&
+        !decodeCursor(cursor, EVM_TRANSACTIONS_CURSOR_ARITY)
+      ) {
+        throw toolError(
+          "invalid_params",
+          "Argument `cursor` must be a next_cursor this tool returned.",
+        );
+      }
+      const limit =
+        typeof args?.limit === "number"
+          ? Math.min(
+              Math.max(Math.trunc(args.limit), 1),
+              EVM_TRANSACTIONS_LIMIT_MAX,
+            )
+          : EVM_TRANSACTIONS_LIMIT_DEFAULT;
+      const data = await loadEvmTransactionFeed(ctx.env, { limit, cursor });
+      if (!data) {
+        throw toolError(
+          "evm_transactions_unavailable",
+          "The chain core cannot be read right now.",
+        );
+      }
+      return data;
+    },
+  },
+  {
+    name: "get_evm_transaction",
+    title: "Get one EVM transaction with its logs",
+    description:
+      "Fetch one EVM transaction by its 0x hash: its Ethereum.Executed " +
+      "event (sender, recipient, status, exit reason), the signed " +
+      "transaction from its Ethereum.transact extrinsic (type, nonce, value, " +
+      "gas limit and price or EIP-1559 fee caps, call data), its logs (its " +
+      "extrinsic's EVM.Log events, in order) and its receipt's gas_used and " +
+      "logs_bloom, null until the chain-core lane has posted the block's " +
+      "receipts, never 0. Mainnet only. Mirrors GET " +
+      "/api/v1/evm/transactions/{hash}.",
+    inputSchema: inputJsonSchema(GetEvmTransactionInputSchema),
+    async handler(
+      args: z.infer<typeof GetEvmTransactionInputSchema>,
+      ctx: McpCtx,
+    ) {
+      if (
+        typeof args?.hash !== "string" ||
+        !EVM_TRANSACTION_HASH_PATTERN.test(args.hash)
+      ) {
+        throw toolError(
+          "invalid_params",
+          "Argument `hash` must be a 32-byte 0x-prefixed hex transaction hash.",
+        );
+      }
+      const answer = await loadEvmTransaction(ctx.env, args.hash);
+      if (answer.kind === "answer") return answer.data;
+      if (answer.kind === "miss") {
+        throw toolError(
+          "not_found",
+          "No EVM transaction with this hash in the blocks the chain core holds.",
+        );
+      }
+      throw toolError(
+        answer.kind === "pending"
+          ? "evm_index_pending"
+          : "evm_transactions_unavailable",
+        answer.kind === "pending"
+          ? "The EVM transaction hash index is still filling the blocks held before it. Retry later."
+          : "The chain core cannot be read right now.",
+      );
+    },
+  },
 ];
 
 export const MCP_TOOLS: McpToolDefinition[] = MCP_TOOLS_BASE.map(
@@ -17197,6 +17338,11 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
   get_subnet_weight_similarity: () =>
     outputJsonSchema(GetSubnetWeightSimilarityOutputSchema),
   get_account_locks: () => outputJsonSchema(GetAccountLocksOutputSchema),
+  get_account_autostake: () =>
+    outputJsonSchema(GetAccountAutostakeOutputSchema),
+  list_evm_transactions: () =>
+    outputJsonSchema(ListEvmTransactionsOutputSchema),
+  get_evm_transaction: () => outputJsonSchema(GetEvmTransactionOutputSchema),
   get_pending_coldkey_swaps: () =>
     outputJsonSchema(GetPendingColdkeySwapsOutputSchema),
   get_account_proxies: () => outputJsonSchema(GetAccountProxiesOutputSchema),

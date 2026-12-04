@@ -176,6 +176,9 @@ export interface ChainDetailSyncRows {
   extrinsicRows: Row[];
   chainEventRows: Row[];
   accountEventRows: Row[];
+  /** Each EVM transaction's receipt the batch carries (migration 0118);
+   * the parser always sets it, a batch built elsewhere may leave it out. */
+  evmReceiptRows?: Row[];
   /** Highest block_number in the batch -- what the ack reports. */
   head: number;
 }
@@ -298,6 +301,82 @@ function parseAccountEvent(raw: unknown, blockNumber: number): Row | string {
   };
 }
 
+/** A 2048-bit logs bloom, 0x + 512 hex. */
+const LOGS_BLOOM = /^0x[0-9a-f]{512}$/i;
+
+/** 32 bytes as a JSON array of integers, as hex, or null. */
+function bytes32Hex(value: unknown): string | null {
+  if (
+    !Array.isArray(value) ||
+    value.length !== 32 ||
+    !value.every((b) => Number.isInteger(b) && b >= 0 && b <= 255)
+  )
+    return null;
+  return value.map((b: number) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * An Ethereum.Executed event's transaction hash, lowercased 0x hex, read as
+ * migration 0118's chain.evm_transaction_hash reads it: a 0x string, or 32
+ * bytes bare or as the one field of a newtype. Null for any other event or
+ * shape.
+ */
+function executedHash(row: Row): string | null {
+  if (row.pallet !== "Ethereum" || row.method !== "Executed") return null;
+  if (typeof row.args !== "string") return null;
+  let args: unknown;
+  try {
+    args = JSON.parse(row.args);
+  } catch {
+    return null;
+  }
+  const hash = isPlainObject(args) ? args.transaction_hash : undefined;
+  if (typeof hash === "string")
+    return BLOCK_HASH.test(hash) ? hash.toLowerCase() : null;
+  const hex =
+    Array.isArray(hash) && hash.length === 1 && Array.isArray(hash[0])
+      ? bytes32Hex(hash[0])
+      : bytes32Hex(hash);
+  return hex === null ? null : `0x${hex}`;
+}
+
+/**
+ * One EVM transaction's receipt (migration 0118): the gas it used and its
+ * logs bloom, read by the chain-core lane from Ethereum.CurrentReceipts at
+ * the block. It names its Ethereum.Executed event, which must be in the same
+ * block entry (so a part carries the receipts of its own events) with the
+ * same transaction hash: a receipt is only ever written against the
+ * transaction the posted events say ran there.
+ */
+function parseEvmReceipt(
+  raw: unknown,
+  blockNumber: number,
+  executed: ReadonlyMap<number, string>,
+): Row | string {
+  if (!isPlainObject(raw)) return "evm_receipts[] entries must be objects";
+  if (!isIndex(raw.event_index))
+    return "an evm receipt's event_index must be an index";
+  if (
+    typeof raw.transaction_hash !== "string" ||
+    !BLOCK_HASH.test(raw.transaction_hash)
+  )
+    return "an evm receipt's transaction_hash must be 0x + 64 hex";
+  if (!Number.isSafeInteger(raw.gas_used) || (raw.gas_used as number) < 0)
+    return "an evm receipt's gas_used must be a non-negative integer";
+  if (typeof raw.logs_bloom !== "string" || !LOGS_BLOOM.test(raw.logs_bloom))
+    return "an evm receipt's logs_bloom must be 0x + 512 hex";
+  const hash = raw.transaction_hash.toLowerCase();
+  if (executed.get(raw.event_index) !== hash)
+    return `an evm receipt must name its block's Ethereum.Executed event of the same transaction_hash (block ${blockNumber}, event ${raw.event_index})`;
+  return {
+    block_number: blockNumber,
+    event_index: raw.event_index,
+    transaction_hash: hash,
+    gas_used: raw.gas_used,
+    logs_bloom: raw.logs_bloom.toLowerCase(),
+  };
+}
+
 /**
  * One parsed, validated batch, already shaped into the column sets the chain
  * core's write reads (src/chain-core-pg.ts).
@@ -327,6 +406,7 @@ export function parseChainDetailSync(
   let extrinsicRows: Row[] = [];
   let chainEventRows: Row[] = [];
   let accountEventRows: Row[] = [];
+  let evmReceiptRows: Row[] = [];
   let head = -1;
 
   for (const block of blocks) {
@@ -391,11 +471,14 @@ export function parseChainDetailSync(
       blockExtrinsicRows.push(row);
       extrinsicRows.push(row);
     }
+    const executed = new Map<number, string>();
     for (const raw of chain_events) {
       const row = parseChainEvent(raw, blockNumber);
       if (typeof row === "string")
         return { ok: false, error: row, status: 400 };
       chainEventRows.push(row);
+      const hash = executedHash(row);
+      if (hash !== null) executed.set(row.event_index as number, hash);
     }
     for (const raw of account_events) {
       const row = parseAccountEvent(raw, blockNumber);
@@ -403,6 +486,24 @@ export function parseChainDetailSync(
         return { ok: false, error: row, status: 400 };
       blockAccountEventRows.push(row);
       accountEventRows.push(row);
+    }
+
+    // Optional: a producer that reads no receipts sends none, and the
+    // transactions' gas_used stays null.
+    const receipts = block.evm_receipts;
+    if (receipts !== undefined) {
+      if (!Array.isArray(receipts))
+        return {
+          ok: false,
+          error: "evm_receipts must be an array",
+          status: 400,
+        };
+      for (const raw of receipts) {
+        const row = parseEvmReceipt(raw, blockNumber, executed);
+        if (typeof row === "string")
+          return { ok: false, error: row, status: 400 };
+        evmReceiptRows.push(row);
+      }
     }
 
     const economics = summarizeBlockEconomics(
@@ -461,6 +562,9 @@ export function parseChainDetailSync(
   extrinsicRows = dedupe(extrinsicRows, ["block_number", "extrinsic_index"]);
   chainEventRows = dedupe(chainEventRows, ["block_number", "event_index"]);
   accountEventRows = dedupe(accountEventRows, ["block_number", "event_index"]);
+  // At most one per Executed event already counted above, so they take no
+  // share of the row bound.
+  evmReceiptRows = dedupe(evmReceiptRows, ["transaction_hash"]);
 
   return {
     ok: true,
@@ -469,6 +573,7 @@ export function parseChainDetailSync(
       extrinsicRows,
       chainEventRows,
       accountEventRows,
+      evmReceiptRows,
       head,
     },
   };

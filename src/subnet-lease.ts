@@ -24,10 +24,21 @@
 //   Option<u32> (1-byte tag + 4 bytes LE if Some), netuid: NetUid (2 bytes
 //   LE u16), cost: TaoBalance (8 bytes LE u64, rao).
 //
-// SubnetLeaseShares (per-contributor share breakdown) is a Twox64Concat +
-// Identity StorageDoubleMap requiring paginated key enumeration rather than
-// a single get -- deliberately NOT included here; a future extension, not
-// part of #6719's scope.
+// The per-contributor detail, read once a lease resolves:
+//   SubnetLeaseShares: StorageDoubleMap<_, Twox64Concat, LeaseId, Identity, AccountId, U64F64, ValueQuery>
+//   SubnetLeaseUnpaidDividends: StorageDoubleMap<_, Twox64Concat, LeaseId, Identity, AccountId, AlphaBalance(u64), ValueQuery>
+// Both are keyed lease first, so one lease's entries are every key under
+// `prefix ++ twox64Concat(lease_id)`, and the contributor is the key's
+// trailing 32 bytes (Identity keeps the account itself). They are enumerated
+// with state_getKeysPaged under that prefix, at most LEASE_ENTRY_CAP entries
+// each, and their values read in one state_queryStorageAt. A U64F64 share is
+// its u128 bits over 2^64: the contributor's fraction of the lease's
+// dividends.
+//
+// And whatever the subnet, the chain-wide counter:
+//   NextSubnetLeaseId: StorageValue<_, LeaseId(u32), ValueQuery, ConstU32<0>>
+// the id the next lease takes, so the number of leases ever opened. Absent
+// reads its default 0: a counter's default is a count, not configuration.
 //
 // twox64ConcatU16StorageKey/twox64ConcatU32StorageKey (src/twox-storage-
 // key.mjs) compute the per-request map-key suffix; unlike subnet-burn.ts's
@@ -41,6 +52,8 @@ import { encodeAccountId32 } from "./ss58.ts";
 import { isU16Netuid } from "./subnet-recycled.ts";
 import type { FieldSources } from "./field-provenance.ts";
 import {
+  bytesToHex,
+  storageMapPrefix,
   twox64ConcatU16StorageKey,
   twox64ConcatU32StorageKey,
 } from "./twox-storage-key.ts";
@@ -56,6 +69,10 @@ export const SUBNET_LEASE_KV_TTL = 120; // seconds -- same freshness profile as 
 // Logical retry seconds; physical KV expiration is at least 60 seconds.
 export const SUBNET_LEASE_NEGATIVE_KV_TTL = 10;
 export const SUBNET_LEASE_RPC_TIMEOUT_MS = 5000;
+/** The most contributors, and unpaid slices, one lease's read enumerates:
+ * one state_getKeysPaged page. A crowdloan's contributors are bounded by
+ * its own MaxContributors, well under this. */
+export const LEASE_ENTRY_CAP = 1000;
 
 interface StorageFetchResult {
   ok: boolean;
@@ -122,6 +139,88 @@ function readU64LEBigInt(bytes: Uint8Array, offset: number): bigint {
     value = (value << 8n) | BigInt(bytes[offset + i]);
   }
   return value;
+}
+
+async function rpcCall(
+  method: string,
+  params: unknown[],
+  timeoutMs: number,
+  network?: ChainNetworkId,
+): Promise<StorageFetchResult> {
+  try {
+    const rpcResp = await fetch(rpcUrlForNetwork(network), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(timeoutMs),
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    });
+    if (!rpcResp.ok) return { ok: false, raw: undefined };
+    return { ok: true, raw: chainRpcResult(await rpcResp.json()) };
+  } catch {
+    return { ok: false, raw: undefined };
+  }
+}
+
+/**
+ * Every entry under one storage prefix, as [contributor bytes, value bytes]
+ * pairs ordered by key -- or null when either read fails or answers out of
+ * shape. At most LEASE_ENTRY_CAP keys.
+ */
+async function prefixEntries(
+  prefix: string,
+  timeoutMs: number,
+  network?: ChainNetworkId,
+): Promise<Array<[Uint8Array, Uint8Array]> | null> {
+  const page = await rpcCall(
+    "state_getKeysPaged",
+    [prefix, LEASE_ENTRY_CAP, null],
+    timeoutMs,
+    network,
+  );
+  if (!page.ok || !Array.isArray(page.raw)) return null;
+  const keys = page.raw as unknown[];
+  if (
+    !keys.every(
+      (key) =>
+        typeof key === "string" &&
+        key.startsWith(prefix) &&
+        key.length === prefix.length + 64,
+    )
+  )
+    return null;
+  if (keys.length === 0) return [];
+  const read = await rpcCall(
+    "state_queryStorageAt",
+    [keys],
+    timeoutMs,
+    network,
+  );
+  if (!read.ok || !Array.isArray(read.raw)) return null;
+  const values = new Map<string, string>();
+  for (const set of read.raw as Row[]) {
+    if (!Array.isArray(set?.changes)) return null;
+    for (const change of set.changes as unknown[]) {
+      if (!Array.isArray(change) || typeof change[0] !== "string") return null;
+      if (typeof change[1] === "string")
+        values.set(change[0].toLowerCase(), change[1]);
+    }
+  }
+  const entries: Array<[Uint8Array, Uint8Array]> = [];
+  for (const key of (keys as string[]).toSorted()) {
+    const value = hexToBytes(values.get(key.toLowerCase()));
+    const account = hexToBytes(`0x${key.slice(-64)}`);
+    // A key that read back no value was removed between the two reads.
+    if (value && account) entries.push([account, value]);
+  }
+  return entries;
+}
+
+/** A U64F64's bits over 2^64, as a number: a contributor's share. */
+function u64f64ToNumber(bytes: Uint8Array): number | null {
+  if (bytes.length !== 16) return null;
+  let bits = 0n;
+  for (let i = 15; i >= 0; i -= 1) bits = (bits << 8n) | BigInt(bytes[i]);
+  return Number(bits >> 64n) + Number(bits & ((1n << 64n) - 1n)) / 2 ** 64;
 }
 
 // BigInt rao/alpha (both u64 @ 1e9 precision) -> Number display units, split
@@ -207,7 +306,56 @@ export function decodeSubnetLease(hex: unknown): Row | null {
 export const SUBNET_LEASE_FIELD_SOURCES = {
   leased: { kind: "reconstructed", storage: null },
   lease: { kind: "measured", storage: "SubtensorModule.SubnetLeases" },
+  next_subnet_lease_id: {
+    kind: "measured",
+    storage: "SubtensorModule.NextSubnetLeaseId",
+  },
 } as const satisfies FieldSources;
+
+/** The lease's contributors and their unpaid dividend slices, or null for
+ * each list whose read failed. */
+async function loadLeaseContributors(
+  leaseId: number,
+  timeoutMs: number,
+  network?: ChainNetworkId,
+): Promise<{ contributors: Row[] | null; unpaid: Row[] | null }> {
+  const [shares, unpaid] = await Promise.all([
+    prefixEntries(
+      twox64ConcatU32StorageKey(
+        "SubtensorModule",
+        "SubnetLeaseShares",
+        leaseId,
+      ),
+      timeoutMs,
+      network,
+    ),
+    prefixEntries(
+      twox64ConcatU32StorageKey(
+        "SubtensorModule",
+        "SubnetLeaseUnpaidDividends",
+        leaseId,
+      ),
+      timeoutMs,
+      network,
+    ),
+  ]);
+  const contributors = shares?.map(([account, value]) => ({
+    account: encodeAccountId32(account),
+    share: u64f64ToNumber(value),
+  }));
+  const slices = unpaid?.map(([account, value]) => ({
+    account: encodeAccountId32(account),
+    alpha: value.length === 8 ? rawToDisplay(readU64LEBigInt(value, 0)) : null,
+  }));
+  return {
+    // A value out of shape fails the list, never one row of it.
+    contributors:
+      contributors && contributors.every((row) => row.share !== null)
+        ? contributors
+        : null,
+    unpaid: slices && slices.every((row) => row.alpha !== null) ? slices : null,
+  };
+}
 
 async function loadSubnetLeaseSnapshot(
   env: Env,
@@ -243,7 +391,23 @@ async function loadSubnetLeaseSnapshot(
     "SubnetUidToLeaseId",
     netuid,
   );
-  const leaseIdResult = await fetchStorageRaw(leaseIdKey, timeout, network);
+  const [leaseIdResult, nextIdResult] = await Promise.all([
+    fetchStorageRaw(leaseIdKey, timeout, network),
+    fetchStorageRaw(
+      bytesToHex(storageMapPrefix("SubtensorModule", "NextSubnetLeaseId")),
+      timeout,
+      network,
+    ),
+  ]);
+  // ValueQuery with ConstU32<0>: absent is 0, no lease ever opened.
+  let nextSubnetLeaseId: number | null = null;
+  if (nextIdResult.ok) {
+    if (nextIdResult.raw === null) nextSubnetLeaseId = 0;
+    else {
+      const bytes = hexToBytes(nextIdResult.raw);
+      if (bytes && bytes.length === 4) nextSubnetLeaseId = readU32LE(bytes, 0);
+    }
+  }
 
   let leaseId: number | null = null;
   if (leaseIdResult.ok) {
@@ -270,9 +434,10 @@ async function loadSubnetLeaseSnapshot(
       "AccumulatedLeaseDividends",
       leaseId,
     );
-    const [leaseResult, dividendsResult] = await Promise.all([
+    const [leaseResult, dividendsResult, detail] = await Promise.all([
       fetchStorageRaw(leaseKey, timeout, network),
       fetchStorageRaw(dividendsKey, timeout, network),
+      loadLeaseContributors(leaseId, timeout, network),
     ]);
 
     const decoded =
@@ -304,8 +469,11 @@ async function loadSubnetLeaseSnapshot(
         lease_id: leaseId,
         ...decoded,
         accumulated_dividends_alpha: accumulatedDividendsAlpha,
+        contributors: detail.contributors,
+        unpaid_dividends: detail.unpaid,
       };
-      rpcOk = dividendsOk;
+      rpcOk =
+        dividendsOk && detail.contributors !== null && detail.unpaid !== null;
     }
   }
 
@@ -314,8 +482,11 @@ async function loadSubnetLeaseSnapshot(
     netuid,
     leased,
     lease,
+    next_subnet_lease_id: nextSubnetLeaseId,
     queried_at: queriedAt,
   };
+  // The counter is chain-wide: a failed read of it is as transient as any.
+  if (nextSubnetLeaseId === null) rpcOk = false;
 
   if (typeof kv?.put === "function") {
     try {

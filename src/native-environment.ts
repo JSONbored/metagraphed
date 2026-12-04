@@ -112,6 +112,34 @@ export interface NativeEnvironmentOptions extends Pick<
   loops: LoopPolicy;
 }
 
+/**
+ * A process that serves requests and hands its scheduled work off keeps its
+ * pool for requests: no one caller may hold more than half of it (never fewer
+ * than the five reads one validator detail runs at once), and its loops and
+ * background jobs together a quarter. Without them one burst took all 32 slots
+ * every 20 minutes and every other route answered "at capacity" (2026-12-04).
+ * A process that runs scheduled work is unchanged: there, that work is what
+ * the pool is for. An explicit value wins.
+ */
+export function poolShares(
+  postgres: Pick<
+    PooledPgOptions,
+    "maxConnections" | "maxPerCaller" | "backgroundMaxConnections"
+  >,
+  scheduledWork: boolean,
+): Pick<PooledPgOptions, "maxPerCaller" | "backgroundMaxConnections"> {
+  if (scheduledWork) return {};
+  const { maxConnections } = postgres;
+  return {
+    maxPerCaller:
+      postgres.maxPerCaller ??
+      Math.min(maxConnections, Math.max(5, Math.floor(maxConnections / 2))),
+    backgroundMaxConnections:
+      postgres.backgroundMaxConnections ??
+      Math.max(1, Math.floor(maxConnections / 4)),
+  };
+}
+
 /** The chain surface when (and only when) the composition owns the actor.
  * The producer profile's refusal lacks the owner surface by design; callers
  * that need the full actor narrow through this runtime guard instead of an
@@ -146,6 +174,7 @@ export async function createNativeEnvironment(
       `Native ${profile} process cannot hand off or take on scheduled work`,
     );
   const sources = nativeSourceDefinitions(requested.owners, profile);
+  const servingShares = poolShares(requested.postgres, scheduledWork);
   // A surface the profile does not own refuses by name. Typed as honest
   // wide-parameter functions so every caller shape type-checks against the
   // union with the real surface -- no assertion erases the relationship.
@@ -233,7 +262,7 @@ export async function createNativeEnvironment(
   };
   application = await createNativeApplication(
     {
-      postgres: { ...requested.postgres },
+      postgres: { ...requested.postgres, ...servingShares },
       maxRequests: requested.maxRequests,
       maxJobs: requested.maxJobs,
       drainTimeoutMillis: requested.drainTimeoutMillis,
