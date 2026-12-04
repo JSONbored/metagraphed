@@ -100,6 +100,3 @@ export const AccountAutostakeArtifactSchema = z
   .describe(
     "One account's autostake: the destination hotkey per subnet it set as a coldkey, the coldkeys that autostake into it as a hotkey, and its newest AutoStakeAdded events. Mirrors GET /api/v1/accounts/{ss58}/autostake.",
   );
-export type AccountAutostakeArtifact = z.infer<
-  typeof AccountAutostakeArtifactSchema
->;
