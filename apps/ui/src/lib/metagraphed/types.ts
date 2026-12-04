@@ -5665,6 +5665,8 @@ export interface InsiderSignalRow {
   window_days: number | null;
   basis: string;
   missing: string | null;
+  /** Shown, never scored. */
+  display_only: boolean;
 }
 
 export interface SubnetInsiderSignals {

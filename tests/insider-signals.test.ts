@@ -7,7 +7,7 @@ import {
   buildSubnetInsiderSignals,
   INSIDER_LIFT_CAP,
   INSIDER_SIGNALS_CANNOT_SEE,
-  insiderSignals,
+  insiderSignals as signalsWith,
   loadSubnetInsiderSignals,
   subnetAgeDays,
   type InsiderSignal,
@@ -18,8 +18,14 @@ import {
 } from "../src/chain-core-account-funding.ts";
 import {
   INSIDER_BLOCKS_PER_DAY,
+  INSIDER_EMISSION_EPOCH_CAP,
+  INSIDER_HUB_SPAN_CAP,
+  INSIDER_LEVER_WINDOW_BLOCKS,
+  INSIDER_LOCK_WINDOW_BLOCKS,
+  INSIDER_OUTFLOW_CAP,
   INSIDER_REGISTRANT_WINDOW_BLOCKS,
   selectedInsiderSignalsStore,
+  type InsiderLeversRead,
   type InsiderNeuron,
   type InsiderSignalsRead,
   type InsiderSignalsStore,
@@ -244,6 +250,112 @@ const READ: InsiderSignalsRead = {
   funders_from: 0,
 };
 
+const HUB = hex("7a");
+const PAYEE = hex("7b");
+const TAO = 1e9;
+
+// The owner-linked set's exits and levers: it unstaked 20 and staked 2 alpha
+// in the week, its UIDs earned 3, it holds 100; one lock shrank and one began
+// decaying; it sent 7 TAO to a hub and 3 elsewhere; two of its three admin
+// calls set entry parameters, one a day after its own registration.
+const LEVERS: InsiderLeversRead = {
+  holdings_alpha: 100 * TAO,
+  emission: [
+    { uid: 1, alpha_7d: 2 * TAO, alpha_30d: 8 * TAO },
+    { uid: 3, alpha_7d: 1 * TAO, alpha_30d: 4 * TAO },
+    // Not owner-linked.
+    { uid: 4, alpha_7d: 9 * TAO, alpha_30d: 9 * TAO },
+  ],
+  stake_days: [
+    {
+      day: "2025-11-10",
+      kind: "StakeRemoved",
+      alpha: 10 * TAO,
+      tao: 2 * TAO,
+      first_block: HEAD - 22 * INSIDER_BLOCKS_PER_DAY,
+      last_block: HEAD - 22 * INSIDER_BLOCKS_PER_DAY + 100,
+    },
+    {
+      day: "2025-11-30",
+      kind: "StakeRemoved",
+      alpha: 20 * TAO,
+      tao: 5 * TAO,
+      first_block: HEAD - 14400,
+      last_block: HEAD - 14000,
+    },
+    {
+      day: "2025-12-01",
+      kind: "StakeAdded",
+      alpha: 2 * TAO,
+      tao: 1 * TAO,
+      first_block: HEAD - 7000,
+      last_block: HEAD - 6000,
+    },
+  ],
+  stake_days_from: "2025-10-01",
+  locks: [
+    {
+      coldkey: ss58(LINKED),
+      hotkey: ss58(LINKED_VALIDATOR),
+      locked_now: 40 * TAO,
+      locked_before: 50 * TAO,
+    },
+  ],
+  decaying: [{ coldkey: ss58(OWNER), since_block: HEAD - 1000 }],
+  outflows: [
+    { recipient: ss58(HUB), tao: 7 * TAO, hub: true },
+    { recipient: ss58(PAYEE), tao: 3 * TAO, hub: false },
+  ],
+  outflows_capped: false,
+  actions: [
+    {
+      block_number: HEAD - 500,
+      extrinsic_index: 1,
+      signer: ss58(OWNER),
+      call: "sudo_set_immunity_period",
+    },
+    {
+      block_number: HEAD - 14200,
+      extrinsic_index: 2,
+      signer: ss58(OWNER),
+      call: "sudo_set_min_burn",
+    },
+    {
+      block_number: HEAD - 60 * INSIDER_BLOCKS_PER_DAY,
+      extrinsic_index: 3,
+      signer: ss58(OWNER),
+      call: "sudo_set_tempo",
+    },
+  ],
+  split: { owner: 18, validator: 41, miner: 41, burn: 0, recycle: 0 },
+  split_before: { owner: 10, validator: 45, miner: 45, burn: 0, recycle: 0 },
+  burned_fractions: [0.1, 0.9, 0.1, 0.2],
+  owner_events: [{ block_number: HEAD - 1000, event: "owner-hotkey-changed" }],
+};
+
+/** Levers with nothing observed. */
+const NO_LEVERS: InsiderLeversRead = {
+  holdings_alpha: null,
+  emission: [],
+  stake_days: null,
+  stake_days_from: null,
+  locks: null,
+  decaying: null,
+  outflows: null,
+  outflows_capped: false,
+  actions: null,
+  split: null,
+  split_before: null,
+  burned_fractions: [],
+  owner_events: null,
+};
+
+const insiderSignals = (
+  links: OwnerLinksRead,
+  read: InsiderSignalsRead,
+  levers: InsiderLeversRead = LEVERS,
+) => signalsWith(links, read, levers);
+
 const byId = (signals: InsiderSignal[]) =>
   new Map(signals.map((signal) => [signal.id, signal]));
 const close = (actual: number | null, expected: number) =>
@@ -258,16 +370,40 @@ function linksStore(read: OwnerLinksRead | null = LINKS): OwnerLinksStore {
 function store(
   overrides: Partial<InsiderSignalsStore> = {},
 ): InsiderSignalsStore {
-  return { inputs: async () => READ, ...overrides };
+  return {
+    inputs: async () => READ,
+    levers: async () => LEVERS,
+    ...overrides,
+  };
 }
 
 describe("insiderSignals", () => {
   const signals = byId(insiderSignals(LINKS, READ));
 
-  test("the signals are C1-C3 then D1-D4, in the method's order", () => {
+  test("the signals are C, D, E, G then O, in the method's order", () => {
     assert.deepEqual(
       [...signals.keys()],
-      ["C1", "C2", "C3", "D1", "D2", "D3", "D4"],
+      [
+        "C1",
+        "C2",
+        "C3",
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "E1",
+        "E2",
+        "E3",
+        "E4",
+        "G1",
+        "G2",
+        "G3",
+        "O1",
+      ],
+    );
+    assert.deepEqual(
+      [...signals.values()].filter((s) => s.display_only).map((s) => s.id),
+      ["E3", "E4"],
     );
   });
 
@@ -398,6 +534,110 @@ describe("insiderSignals", () => {
   });
 });
 
+describe("the exit, lever and ownership signals", () => {
+  const signals = byId(insiderSignals(LINKS, READ));
+
+  test("E1 is the week's net alpha out beyond what the set's UIDs earned, over its holdings at the start", () => {
+    const e1 = signals.get("E1")!;
+    // Net out 20 - 2 = 18, earned 3: (18 - 3) / (100 + 18 - 3).
+    close(e1.value, 15 / 115);
+    const figures = new Map(e1.figures.map((f) => [f.key, f.value]));
+    close(figures.get("net_alpha_out_7d")!, 18);
+    close(figures.get("net_alpha_out_30d")!, 28);
+    close(figures.get("alpha_received_30d")!, 12);
+    close(figures.get("tao_unstaked_7d")!, 5);
+    close(figures.get("share_30d")!, 16 / 116);
+  });
+
+  test("E1 is 0 when the set unstaked no more than it earned", () => {
+    const e1 = byId(
+      insiderSignals(LINKS, READ, {
+        ...LEVERS,
+        emission: [{ uid: 1, alpha_7d: 30 * TAO, alpha_30d: 30 * TAO }],
+      }),
+    ).get("E1")!;
+    assert.equal(e1.value, 0);
+  });
+
+  test("E1 waits for rollups holding the whole window", () => {
+    const e1 = byId(
+      insiderSignals(LINKS, READ, { ...LEVERS, stake_days_from: "2025-11-28" }),
+    ).get("E1")!;
+    assert.equal(e1.value, null);
+    assert.match(e1.missing!, /rollups/);
+  });
+
+  test("E2 counts a lock that began decaying and locked alpha shrinking by a tenth", () => {
+    const e2 = signals.get("E2")!;
+    assert.equal(e2.value, 2);
+    const figures = new Map(e2.figures.map((f) => [f.key, f.value]));
+    close(figures.get("locked_share")!, 0.4);
+    const steady = byId(
+      insiderSignals(LINKS, READ, {
+        ...LEVERS,
+        locks: [{ ...LEVERS.locks![0]!, locked_now: 46 * TAO }],
+        decaying: [{ coldkey: ss58(OWNER), since_block: HEAD - 40 * 7200 }],
+      }),
+    ).get("E2")!;
+    assert.equal(steady.value, 0);
+  });
+
+  test("E3 and E4 are shown, never scored", () => {
+    const e3 = signals.get("E3")!;
+    close(e3.value, 10);
+    assert.equal(e3.unit, "tao");
+    assert.deepEqual(
+      e3.figures.map((f) => [f.key, f.value]),
+      [
+        ["to_hubs_tao", 7],
+        ["to_others_tao", 3],
+        ["recipients", 2],
+      ],
+    );
+    // Only the min-burn call falls within a day's blocks of an unstake.
+    assert.equal(signals.get("E4")!.value, 1);
+  });
+
+  test("G1 counts entry calls within 7 days after an owner-linked registration", () => {
+    const g1 = signals.get("G1")!;
+    assert.equal(g1.value, 1);
+    assert.deepEqual(g1.figures, [
+      { key: "entry_changes", value: 2, unit: "count" },
+    ]);
+  });
+
+  test("G2 adds the set's take of the validator and miner parts to the owner's cut", () => {
+    const g2 = signals.get("G2")!;
+    close(g2.value, 0.18 + 0.41 * 0.4 + 0.41 * (20000 / 65000));
+    const figures = new Map(g2.figures.map((f) => [f.key, f.value]));
+    close(figures.get("owner_cut_share")!, 0.18);
+    close(figures.get("owner_cut_share_90d_ago")!, 0.1);
+  });
+
+  test("G3 is the dividends burn UIDs kept, the burn's toggles a figure", () => {
+    const g3 = signals.get("G3")!;
+    close(g3.value, 2000 / 21000);
+    close(g3.current, 0.1);
+    const figures = new Map(g3.figures.map((f) => [f.key, f.value]));
+    close(figures.get("burned_fraction_mean")!, 1.3 / 4);
+    assert.equal(figures.get("burn_toggles"), 2);
+  });
+
+  test("O1 counts ownership events", () => {
+    assert.equal(signals.get("O1")!.value, 1);
+  });
+
+  test("with nothing observed every exit, lever and ownership signal reads null with its reason", () => {
+    const signals = byId(insiderSignals(LINKS, READ, NO_LEVERS));
+    for (const id of ["E1", "E2", "E3", "E4", "G1", "G2", "O1"]) {
+      assert.equal(signals.get(id)!.value, null, id);
+      assert.ok(signals.get(id)!.missing, id);
+    }
+    // G3 rests on the epochs alone.
+    assert.notEqual(signals.get("G3")!.value, null);
+  });
+});
+
 describe("buildSubnetInsiderSignals", () => {
   test("no read is the decline: null count, empty list, the blind spots still stated", () => {
     const data = buildSubnetInsiderSignals(null, 7);
@@ -411,8 +651,11 @@ describe("buildSubnetInsiderSignals", () => {
   });
 
   test("a read serves every signal with its coverage", () => {
-    const data = buildSubnetInsiderSignals({ links: LINKS, inputs: READ }, 7);
-    assert.equal(data.signal_count, 7);
+    const data = buildSubnetInsiderSignals(
+      { links: LINKS, inputs: READ, levers: LEVERS },
+      7,
+    );
+    assert.equal(data.signal_count, 15);
     assert.equal(data.observed_block, HEAD);
     assert.equal(data.captured_at, new Date(CAPTURED_MS).toISOString());
     assert.equal(data.owner_coldkey, ss58(OWNER));
@@ -425,6 +668,8 @@ describe("buildSubnetInsiderSignals", () => {
       weights_observed: true,
       registrants_capped: false,
       funders_from: 0,
+      stake_days_from: "2025-10-01",
+      outflows_capped: false,
     });
     SubnetInsiderSignalsArtifactSchema.parse(data);
   });
@@ -453,14 +698,33 @@ describe("selectedInsiderSignalsStore and the loader", () => {
     );
   });
 
-  test("bound stores answer through the loader", async () => {
+  test("bound stores answer through the loader, the levers asked about the linked set", async () => {
+    const asked: unknown[] = [];
+    const levers = async (netuid: number, query: unknown) => {
+      asked.push(netuid, query);
+      return LEVERS;
+    };
     assert.deepEqual(
       await loadSubnetInsiderSignals(
-        { INSIDER_SIGNALS_STORE: store(), OWNER_LINKS_STORE: linksStore() },
+        {
+          INSIDER_SIGNALS_STORE: store({ levers }),
+          OWNER_LINKS_STORE: linksStore(),
+        },
         7,
       ),
-      { links: LINKS, inputs: READ },
+      { links: LINKS, inputs: READ, levers: LEVERS },
     );
+    assert.deepEqual(asked, [
+      7,
+      {
+        owner_coldkey: ss58(OWNER),
+        coldkeys: [ss58(OWNER), ss58(LINKED)],
+        // The owner-linked UIDs of the newest epoch: the emission read's.
+        uids: [0, 1, 3],
+        block_number: HEAD,
+        day: "2025-12-02",
+      },
+    ]);
   });
 
   test("a failed read is the decline, not a thrown request", async () => {
@@ -476,7 +740,7 @@ describe("selectedInsiderSignalsStore and the loader", () => {
   });
 
   test("a misshapen store is a configuration error", () => {
-    for (const bad of [null, {}, { inputs: 1 }])
+    for (const bad of [null, {}, { inputs: 1 }, { inputs() {} }])
       assert.throws(
         () => selectedInsiderSignalsStore({ INSIDER_SIGNALS_STORE: bad }),
         /Invalid native insider signals store/,
@@ -517,7 +781,11 @@ describe("createStateInsiderSignalsStore", () => {
 
   test("a netuid outside u16 is refused before any read", async () => {
     const state = source([]);
-    const signals = createStateInsiderSignalsStore(state, source([]));
+    const signals = createStateInsiderSignalsStore(
+      state,
+      source([]),
+      source([]),
+    );
     for (const bad of [-1, 65536, 1.5])
       await assert.rejects(signals.inputs(bad), /Invalid native insider/);
     assert.equal(state.calls.length, 0);
@@ -527,7 +795,7 @@ describe("createStateInsiderSignalsStore", () => {
     const state = source([families(["subnets", "weights"])]);
     const chain = source([]);
     assert.equal(
-      await createStateInsiderSignalsStore(state, chain).inputs(7),
+      await createStateInsiderSignalsStore(state, source([]), chain).inputs(7),
       null,
     );
     assert.equal(state.calls.length, 1);
@@ -537,7 +805,11 @@ describe("createStateInsiderSignalsStore", () => {
   test("a subnet with no epoch is null", async () => {
     const state = source([families(["subnets", "metagraph"])]);
     assert.equal(
-      await createStateInsiderSignalsStore(state, source([])).inputs(7),
+      await createStateInsiderSignalsStore(
+        state,
+        source([]),
+        source([]),
+      ).inputs(7),
       null,
     );
   });
@@ -591,7 +863,11 @@ describe("createStateInsiderSignalsStore", () => {
         ],
       ],
     ]);
-    const read = await createStateInsiderSignalsStore(state, chain).inputs(7);
+    const read = await createStateInsiderSignalsStore(
+      state,
+      source([]),
+      chain,
+    ).inputs(7);
     assert.equal(read!.block_number, HEAD);
     assert.equal(read!.captured_ms, CAPTURED_MS);
     assert.equal(read!.registered_at_block, 1000);
@@ -679,7 +955,11 @@ describe("createStateInsiderSignalsStore", () => {
       [/FROM metagraph_epochs WHERE/, () => [DAY]],
     ]);
     const chain = source([]);
-    const read = await createStateInsiderSignalsStore(state, chain).inputs(7);
+    const read = await createStateInsiderSignalsStore(
+      state,
+      source([]),
+      chain,
+    ).inputs(7);
     assert.equal(read!.weights, null);
     assert.equal(read!.funders, null);
     assert.equal(read!.funders_from, null);
@@ -688,6 +968,245 @@ describe("createStateInsiderSignalsStore", () => {
       !state.calls.some((call) => /FROM weights WHERE/.test(call.text)),
     );
     assert.equal(chain.calls.length, 1);
+  });
+  test("the levers read the set's stake, locks, splits, calls and outflows", async () => {
+    const state = source([
+      families(["stake_shares", "hotkey_alpha", "stake_locks"]),
+      [/hotkey_alpha_epochs/, () => [{ alpha: "100000000000" }]],
+      [/m\.emission\[u\.uid \+ 1\]/, () => [{ uid: 1, d7: "5", d30: "9" }]],
+      [
+        /FROM stake_locks/,
+        () => [
+          {
+            coldkey: LINKED,
+            hotkey: LINKED_VALIDATOR,
+            now: "40",
+            before: "50",
+          },
+        ],
+      ],
+      [
+        /FROM decaying_locks/,
+        () => [{ coldkey: OWNER, since: String(HEAD - 10) }],
+      ],
+      [
+        /FROM subnet_emission_splits/,
+        () => [
+          {
+            current: true,
+            owner: "18",
+            validator: "41",
+            miner: "41",
+            burn: "0",
+            recycle: "0",
+          },
+        ],
+      ],
+      [/FROM subnet_days/, () => [{ fraction: 0.5 }, { fraction: 0.25 }]],
+      [
+        /registered_at_block = \(SELECT/,
+        () => [
+          {
+            block: String(HEAD - INSIDER_LEVER_WINDOW_BLOCKS - 10),
+            coldkey: OWNER,
+            hotkey: OWNER_HOTKEY,
+          },
+          {
+            block: String(HEAD - 1000),
+            coldkey: OWNER,
+            hotkey: LINKED_VALIDATOR,
+          },
+        ],
+      ],
+    ]);
+    const views = source([
+      [/FROM relation_coverage/, () => [{ complete_from: "0" }]],
+      [
+        /FROM admin_action_rows/,
+        () => [
+          {
+            block: String(HEAD - 5),
+            extrinsic_index: 2,
+            signer: ss58(OWNER),
+            call: "sudo_set_min_burn",
+          },
+        ],
+      ],
+      [
+        /FROM relation_event_rows/,
+        () => [{ block: String(HEAD - 2000), method: "ColdkeySwapScheduled" }],
+      ],
+    ]);
+    const chain = source([
+      [
+        /account_event_rollup_fill/,
+        () => [{ rolled: true, whole_from: "2025-09-01" }],
+      ],
+      [/FROM chain.coverage WHERE/, () => [{ floor: "0", head: String(HEAD) }]],
+      [
+        /account_event_rollups r/,
+        () => [
+          {
+            day: "2025-12-01",
+            kind: "StakeRemoved",
+            alpha: "7",
+            tao: null,
+            first_block: "10",
+            last_block: "20",
+          },
+        ],
+      ],
+      [
+        /WITH l AS/,
+        () => [
+          {
+            recipient: ss58(HUB),
+            amount: "7",
+            senders: String(FUNDING_HUB_RECIPIENTS),
+          },
+          { recipient: ss58(PAYEE), amount: null, senders: "1" },
+        ],
+      ],
+    ]);
+    const query = {
+      owner_coldkey: ss58(OWNER),
+      coldkeys: [ss58(OWNER), ss58(LINKED)],
+      uids: [1],
+      block_number: HEAD,
+      day: "2025-12-02",
+    };
+    const read = await createStateInsiderSignalsStore(
+      state,
+      views,
+      chain,
+    ).levers(7, query);
+    assert.deepEqual(read, {
+      holdings_alpha: 100 * TAO,
+      emission: [{ uid: 1, alpha_7d: 5, alpha_30d: 9 }],
+      stake_days: [
+        {
+          day: "2025-12-01",
+          kind: "StakeRemoved",
+          alpha: 7,
+          tao: null,
+          first_block: 10,
+          last_block: 20,
+        },
+      ],
+      stake_days_from: "2025-09-01",
+      locks: [
+        {
+          coldkey: ss58(LINKED),
+          hotkey: ss58(LINKED_VALIDATOR),
+          locked_now: 40,
+          locked_before: 50,
+        },
+      ],
+      decaying: [{ coldkey: ss58(OWNER), since_block: HEAD - 10 }],
+      outflows: [
+        { recipient: ss58(HUB), tao: 7, hub: true },
+        { recipient: ss58(PAYEE), tao: null, hub: false },
+      ],
+      outflows_capped: false,
+      actions: [
+        {
+          block_number: HEAD - 5,
+          extrinsic_index: 2,
+          signer: ss58(OWNER),
+          call: "sudo_set_min_burn",
+        },
+      ],
+      split: { owner: 18, validator: 41, miner: 41, burn: 0, recycle: 0 },
+      split_before: null,
+      burned_fractions: [0.5, 0.25],
+      // The hotkey change inside the window, and the scheduled swap; the
+      // row before the window is only the baseline.
+      owner_events: [
+        { block_number: HEAD - 2000, event: "ColdkeySwapScheduled" },
+        { block_number: HEAD - 1000, event: "owner-hotkey-changed" },
+      ],
+    });
+
+    // The set crosses as its keys' hex to the state schema, as addresses to
+    // the views and the chain core; the windows are the reads' own.
+    // Emission is read for the set's UIDs alone, never every UID.
+    const paid = state.calls.find((call) =>
+      /m\.emission\[u\.uid \+ 1\]/.test(call.text),
+    )!;
+    assert.deepEqual(paid.values, [7, 7, [1]]);
+    assert.doesNotMatch(paid.text, /unnest\(m\.emission\)/);
+    assert.match(
+      paid.text,
+      new RegExp(`LIMIT ${INSIDER_EMISSION_EPOCH_CAP}\\) m `),
+    );
+    // The outflow read is bounded twice: by the lock window, and by a span
+    // cap per listed recipient, so its hub count reads at most
+    // (INSIDER_OUTFLOW_CAP + 1) x INSIDER_HUB_SPAN_CAP spans.
+    const out = chain.calls.find((call) => /WITH l AS/.test(call.text))!;
+    const spanFloor = Math.floor((HEAD - INSIDER_LOCK_WINDOW_BLOCKS) / 1000);
+    assert.deepEqual(out.values, [
+      [ss58(OWNER), ss58(LINKED)],
+      "finney",
+      Math.max(0, spanFloor),
+      "finney",
+      Math.max(0, spanFloor),
+    ]);
+    assert.match(out.text, /y\.span >= \? ORDER BY y\.span DESC LIMIT (\d+)\)/);
+    const cap = Number(/y\.span DESC LIMIT (\d+)\)/.exec(out.text)![1]);
+    assert.equal(cap, INSIDER_HUB_SPAN_CAP);
+    assert.ok((INSIDER_OUTFLOW_CAP + 1) * cap <= 25_000);
+    const locks = state.calls.find((call) =>
+      /FROM stake_locks/.test(call.text),
+    )!;
+    const lockFrom = HEAD - INSIDER_LOCK_WINDOW_BLOCKS;
+    assert.deepEqual(locks.values, [
+      lockFrom,
+      lockFrom,
+      7,
+      JSON.stringify([OWNER, LINKED]),
+      lockFrom,
+    ]);
+    const actions = views.calls.find((call) =>
+      /FROM admin_action_rows/.test(call.text),
+    )!;
+    assert.deepEqual(actions.values, [
+      "finney",
+      7,
+      HEAD - INSIDER_LEVER_WINDOW_BLOCKS,
+      [ss58(OWNER), ss58(LINKED)],
+    ]);
+    const days = chain.calls.find((call) =>
+      /account_event_rollups r/.test(call.text),
+    )!;
+    assert.deepEqual(days.values, [
+      "finney",
+      "2025-09-04",
+      7,
+      [ss58(OWNER), ss58(LINKED)],
+    ]);
+  });
+
+  test("unobserved families and an uncovered chain read null levers", async () => {
+    const read = await createStateInsiderSignalsStore(
+      source([families([])]),
+      source([]),
+      source([]),
+    ).levers(7, {
+      owner_coldkey: ss58(OWNER),
+      coldkeys: [ss58(OWNER)],
+      uids: [],
+      block_number: HEAD,
+      day: "2025-12-02",
+    });
+    assert.equal(read.holdings_alpha, null);
+    assert.deepEqual(read.emission, []);
+    assert.equal(read.locks, null);
+    assert.equal(read.decaying, null);
+    assert.equal(read.actions, null);
+    assert.equal(read.owner_events, null);
+    assert.equal(read.stake_days, null);
+    assert.equal(read.outflows, null);
+    assert.equal(read.split, null);
   });
 });
 
@@ -724,7 +1243,7 @@ describe("the REST handler and router", () => {
     );
     assert.equal(res.status, 200);
     const data = ((await res.json()) as Row).data as Row;
-    assert.equal(data.signal_count, 7);
+    assert.equal(data.signal_count, 15);
   });
 
   test("a spent data budget is a 429 before any read", async () => {
@@ -808,7 +1327,7 @@ describe("the MCP mirror", () => {
     );
     const body = (await res.json()) as Row;
     const data = (body.result as Row).structuredContent as Row;
-    assert.equal(data.signal_count, 7);
+    assert.equal(data.signal_count, 15);
     assert.equal(((data.signals as Row[])[0] as Row).id, "C1");
   });
 });

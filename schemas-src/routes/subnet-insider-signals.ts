@@ -26,22 +26,37 @@ export const InsiderSignalEvidenceSchema = z
   .strict()
   .describe("One owner-linked account behind a signal's value.");
 
+export const InsiderSignalFigureSchema = z
+  .object({
+    key: z.string(),
+    value: z
+      .number()
+      .nullable()
+      .describe("Signed where it is a net figure; null when unmeasured."),
+    unit: z.enum(["share", "alpha", "tao", "count"]),
+  })
+  .strict()
+  .describe("One supporting measurement beside a signal's value.");
+
 export const InsiderSignalSchema = z
   .object({
     id: z
       .string()
       .regex(/^[A-Z][0-9]$/)
       .describe("The signal's id in the published method: C1, D2, ..."),
-    group: z.enum(["control", "self-dealing"]),
+    group: z.enum(["control", "self-dealing", "exit", "levers", "ownership"]),
     label: z.string(),
     value: z
       .number()
       .min(0)
       .nullable()
       .describe(
-        "A share in [0, 1], or for a `lift` a capped ratio; null when the input is missing.",
+        "A share in [0, 1], a capped ratio for a `lift`, a count of events, or TAO; null when the input is missing.",
       ),
-    unit: z.enum(["share", "lift"]),
+    unit: z.enum(["share", "lift", "count", "tao"]),
+    display_only: z
+      .boolean()
+      .describe("True for a signal the method shows but never scores."),
     current: share
       .nullable()
       .describe(
@@ -62,6 +77,9 @@ export const InsiderSignalSchema = z
       .describe(
         "The owner-linked accounts behind the value at the newest epoch, the largest part first; at most 20.",
       ),
+    figures: z
+      .array(InsiderSignalFigureSchema)
+      .describe("Supporting measurements, each with its unit."),
   })
   .strict()
   .describe("One measured insider signal.");
@@ -80,6 +98,15 @@ export const InsiderSignalsCoverageSchema = z
       .describe(
         "The lowest block the first-funder read is complete from; null when the chain core's account events are not covered.",
       ),
+    stake_days_from: z
+      .string()
+      .nullable()
+      .describe(
+        "The first UTC day the account rollups hold whole; null while they cannot answer.",
+      ),
+    outflows_capped: z
+      .boolean()
+      .describe("True when the outflow read listed its cap of 200 recipients."),
   })
   .strict()
   .describe("What the signal reads covered.");

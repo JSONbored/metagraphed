@@ -20,9 +20,15 @@ import type { OwnerLinksRead } from "./owner-links-store.ts";
 import { FUNDING_HUB_RECIPIENTS } from "./chain-core-account-funding.ts";
 import {
   INSIDER_BLOCKS_PER_DAY,
+  INSIDER_EXIT_DAYS,
+  INSIDER_LEVER_DAYS,
+  INSIDER_LOCK_DAYS,
+  dayBefore,
   selectedInsiderSignalsStore,
+  type InsiderLeversRead,
   type InsiderNeuron,
   type InsiderSignalsRead,
+  type InsiderSplit,
 } from "./insider-signals-store.ts";
 import { burnOwner, isBurnUid, type BurnOwner } from "./burn-uids.ts";
 
@@ -37,15 +43,25 @@ export interface InsiderSignalEvidence {
   share: number;
 }
 
+/** One supporting measurement beside a signal's value. */
+export interface InsiderSignalFigure {
+  key: string;
+  value: number | null;
+  unit: "share" | "alpha" | "tao" | "count";
+}
+
 export interface InsiderSignal {
   /** The signal's id in the published method: C1, D2, ... */
   id: string;
-  group: "control" | "self-dealing";
+  group: "control" | "self-dealing" | "exit" | "levers" | "ownership";
   label: string;
-  /** A share in [0, 1], or a lift (a ratio, capped) for D3. Null when the
-   * input is missing, with the reason in `missing`. */
+  /** A share in [0, 1], a lift (a ratio, capped) for D3, a count of
+   * events, or TAO. Null when the input is missing, with the reason in
+   * `missing`. */
   value: number | null;
-  unit: "share" | "lift";
+  unit: "share" | "lift" | "count" | "tao";
+  /** True for a signal the method shows but never scores. */
+  display_only: boolean;
   /** The newest epoch's figure where the value is a window's; else null. */
   current: number | null;
   window_days: number | null;
@@ -54,6 +70,8 @@ export interface InsiderSignal {
   missing: string | null;
   /** The owner-linked accounts behind the value, the largest part first. */
   evidence: InsiderSignalEvidence[];
+  /** Supporting measurements, each with its unit. */
+  figures: InsiderSignalFigure[];
 }
 
 /** The most evidence rows one signal lists. */
@@ -157,11 +175,21 @@ function setters(read: InsiderSignalsRead) {
   });
 }
 
+type Defaulted =
+  "current" | "missing" | "evidence" | "figures" | "display_only";
+
 function signal(
-  fields: Omit<InsiderSignal, "current" | "missing" | "evidence"> &
-    Partial<Pick<InsiderSignal, "current" | "missing" | "evidence">>,
+  fields: Omit<InsiderSignal, Defaulted> &
+    Partial<Pick<InsiderSignal, Defaulted>>,
 ): InsiderSignal {
-  return { current: null, missing: null, evidence: [], ...fields };
+  return {
+    display_only: false,
+    current: null,
+    missing: null,
+    evidence: [],
+    figures: [],
+    ...fields,
+  };
 }
 
 /** What each signal's value divides by what. */
@@ -172,11 +200,41 @@ const BASIS = {
   D1: "Each day's last epoch: incentive of owner-linked UIDs over incentive of every UID, burn UIDs excluded from both, summed over the days.",
   D2: "Distinct coldkeys registering a UID in the window that are owner-linked, or whose first TAO came from an owner-linked account, over every distinct registering account.",
   D3: `The current weights, burn UIDs excluded: the stake-weighted share of owner-linked validators' weight on owner-linked UIDs, over the same share for every other permitted validator. 0 when no owner-linked validator weights an owner-linked UID; ${INSIDER_LIFT_CAP} at most.`,
+  E1: "The owner-linked coldkeys' alpha unstaked from the subnet over 7 days, less alpha they staked and less the emission their UIDs earned, over their alpha at the window's start (now plus that net); 0 when they unstaked no more than they were paid.",
+  E2: "Lock events over 30 days: an owner-linked lock that began decaying, and owner-linked locked alpha shrinking by a tenth or more; each counts one.",
+  E3: "TAO the owner-linked coldkeys sent accounts outside the set over 30 days; shown, never scored.",
+  E4: "Owner-linked admin calls on the subnet in 90 days that fall within a day's blocks of an owner-linked unstake; shown, never scored.",
+  G1: "Owner-linked admin calls in 90 days that set registration, burn, immunity, UID-limit or commit-reveal parameters within 7 days after an owner-linked account registered a UID.",
+  G2: "The owner's cut of the emission split, plus the validator part times the owner-linked dividend share and the miner part times the owner-linked share of miner incentive, at the newest epoch.",
+  G3: "Dividends kept by burn UIDs (owner-key UIDs holding a validator permit) over every UID's dividends, summed over the days; the burned fraction's mean, spread and toggles are figures.",
+  O1: "Changes of the subnet's owner keys (SubnetOwner or SubnetOwnerHotkey), and coldkey-swap events naming the owner account, in 90 days.",
   D4: `The newest epoch: incentive of the largest group of miner coldkeys sharing a first funder (one paying fewer than ${FUNDING_HUB_RECIPIENTS} accounts in 30 days; otherwise each account alone) over every miner's incentive, burn UIDs excluded.`,
 } as const;
 
 const NO_WEIGHTS = "The weights family is not observed yet.";
 const NO_FUNDERS = "The chain core's account events are not covered yet.";
+const NO_RELATIONS = "The relation derivation does not cover the chain yet.";
+
+/** Owner-callable admin calls that set who can enter the subnet and how
+ * long a UID is protected. */
+const ENTRY_CALLS = new Set([
+  "sudo_set_network_registration_allowed",
+  "sudo_set_network_pow_registration_allowed",
+  "sudo_set_min_burn",
+  "sudo_set_max_burn",
+  "sudo_set_immunity_period",
+  "sudo_set_max_allowed_uids",
+  "sudo_set_owner_immune_neuron_limit",
+  "sudo_set_commit_reveal_weights_enabled",
+]);
+/** A rao amount in whole alpha or TAO. */
+const inUnits = (rao: number) => rao / 1e9;
+/** The share of a split's parts one recipient holds. */
+const part = (split: InsiderSplit, key: keyof InsiderSplit) => {
+  const total =
+    split.owner + split.validator + split.miner + split.burn + split.recycle;
+  return total > 0 ? split[key] / total : null;
+};
 
 /** C1-C3: how much of the subnet's validation the owner-linked set holds. */
 function controlSignals(
@@ -476,13 +534,393 @@ function selfDealingSignals(
   return [d1, d2, d3, d4];
 }
 
-/** Every signal over the two reads, in the method's order. */
+/** E1-E4: how the owner-linked set leaves the subnet. */
+function exitSignals(
+  set: LinkedSet,
+  read: InsiderSignalsRead,
+  levers: InsiderLeversRead,
+): InsiderSignal[] {
+  const newest = read.days[0];
+  const linkedUids = new Set(
+    (newest?.neurons ?? []).filter((n) => isLinked(set, n)).map((n) => n.uid),
+  );
+  const received = (key: "alpha_7d" | "alpha_30d") =>
+    levers.emission
+      .filter((row) => linkedUids.has(row.uid))
+      .reduce((sum, row) => sum + row[key], 0);
+  // The set's net alpha out over a window: unstaked less staked, or null when
+  // the rollups do not hold the window whole or a day's amount was unstated.
+  const netOut = (days: number) => {
+    if (!newest) return null;
+    const from = dayBefore(newest.day, days - 1);
+    if (
+      levers.stake_days === null ||
+      levers.stake_days_from === null ||
+      levers.stake_days_from > from
+    )
+      return null;
+    let net = 0;
+    let tao = 0;
+    for (const row of levers.stake_days) {
+      if (row.day < from) continue;
+      if (row.alpha === null) return null;
+      net += row.kind === "StakeRemoved" ? row.alpha : -row.alpha;
+      if (row.kind === "StakeRemoved") tao += row.tao ?? 0;
+    }
+    return { net, tao };
+  };
+  const week = netOut(7);
+  const month = netOut(30);
+  const share = (out: { net: number } | null, paid: number) => {
+    if (out === null || levers.holdings_alpha === null) return null;
+    const start = levers.holdings_alpha + out.net - paid;
+    if (!(start > 0)) return null;
+    return Math.min(1, Math.max(0, out.net - paid) / start);
+  };
+  const value = share(week, received("alpha_7d"));
+  const e1 = signal({
+    id: "E1",
+    group: "exit",
+    label: "Owner-linked net alpha out",
+    value,
+    unit: "share",
+    window_days: INSIDER_EXIT_DAYS,
+    basis: BASIS.E1,
+    missing:
+      levers.holdings_alpha === null
+        ? "The stake and hotkey-alpha families are not observed yet."
+        : week === null
+          ? "The account rollups do not hold the window whole yet."
+          : value === null
+            ? "The owner-linked set held no alpha on the subnet."
+            : null,
+    figures: [
+      {
+        key: "net_alpha_out_7d",
+        value: week && inUnits(week.net),
+        unit: "alpha",
+      },
+      {
+        key: "net_alpha_out_30d",
+        value: month && inUnits(month.net),
+        unit: "alpha",
+      },
+      {
+        key: "alpha_received_7d",
+        value: inUnits(received("alpha_7d")),
+        unit: "alpha",
+      },
+      {
+        key: "alpha_received_30d",
+        value: inUnits(received("alpha_30d")),
+        unit: "alpha",
+      },
+      {
+        key: "holdings_alpha",
+        value:
+          levers.holdings_alpha === null
+            ? null
+            : inUnits(levers.holdings_alpha),
+        unit: "alpha",
+      },
+      { key: "tao_unstaked_7d", value: week && inUnits(week.tao), unit: "tao" },
+      {
+        key: "share_30d",
+        value: share(month, received("alpha_30d")),
+        unit: "share",
+      },
+    ],
+  });
+
+  // E2: lock events. No lock is no event: a set that never locked has
+  // nothing to unwind.
+  let e2: InsiderSignal;
+  if (levers.locks === null || levers.decaying === null)
+    e2 = signal({
+      id: "E2",
+      group: "exit",
+      label: "Owner-linked lock events",
+      value: null,
+      unit: "count",
+      window_days: INSIDER_LOCK_DAYS,
+      basis: BASIS.E2,
+      missing: "The stake-locks family is not observed yet.",
+    });
+  else {
+    const now = levers.locks.reduce((sum, row) => sum + row.locked_now, 0);
+    const before = levers.locks.reduce(
+      (sum, row) => sum + row.locked_before,
+      0,
+    );
+    const since = read.block_number - 30 * INSIDER_BLOCKS_PER_DAY;
+    const decaying = levers.decaying.filter((row) => row.since_block >= since);
+    const shrank = before > 0 && now < 0.9 * before;
+    e2 = signal({
+      id: "E2",
+      group: "exit",
+      label: "Owner-linked lock events",
+      value: (decaying.length > 0 ? 1 : 0) + (shrank ? 1 : 0),
+      unit: "count",
+      window_days: INSIDER_LOCK_DAYS,
+      basis: BASIS.E2,
+      figures: [
+        { key: "locked_alpha", value: inUnits(now), unit: "alpha" },
+        { key: "locked_alpha_30d_ago", value: inUnits(before), unit: "alpha" },
+        {
+          key: "locked_share",
+          value:
+            levers.holdings_alpha && levers.holdings_alpha > 0
+              ? Math.min(1, now / levers.holdings_alpha)
+              : null,
+          unit: "share",
+        },
+        {
+          key: "decaying_coldkeys",
+          value: levers.decaying.length,
+          unit: "count",
+        },
+      ],
+    });
+  }
+
+  // E3: TAO out of the set, shown only.
+  const outflows = levers.outflows;
+  const sum = (hub: boolean) =>
+    (outflows ?? [])
+      .filter((row) => row.hub === hub)
+      .reduce((total, row) => total + (row.tao ?? 0), 0);
+  const e3 = signal({
+    id: "E3",
+    group: "exit",
+    label: "Owner-linked TAO sent outside the set",
+    value: outflows === null ? null : inUnits(sum(true) + sum(false)),
+    unit: "tao",
+    display_only: true,
+    window_days: INSIDER_LOCK_DAYS,
+    basis: BASIS.E3,
+    missing: outflows === null ? NO_FUNDERS : null,
+    figures:
+      outflows === null
+        ? []
+        : [
+            { key: "to_hubs_tao", value: inUnits(sum(true)), unit: "tao" },
+            { key: "to_others_tao", value: inUnits(sum(false)), unit: "tao" },
+            {
+              key: "recipients",
+              value: outflows.length,
+              unit: "count",
+            },
+          ],
+  });
+
+  // E4: admin calls near an unstake, shown only.
+  let e4: InsiderSignal;
+  if (levers.actions === null || levers.stake_days === null)
+    e4 = signal({
+      id: "E4",
+      group: "exit",
+      label: "Owner-linked admin calls near an unstake",
+      value: null,
+      unit: "count",
+      display_only: true,
+      window_days: INSIDER_LEVER_DAYS,
+      basis: BASIS.E4,
+      missing:
+        levers.actions === null
+          ? NO_RELATIONS
+          : "The account rollups do not answer yet.",
+    });
+  else {
+    const unstakes = levers.stake_days.filter(
+      (row) => row.kind === "StakeRemoved",
+    );
+    const near = levers.actions.filter((action) =>
+      unstakes.some(
+        (row) =>
+          action.block_number >= row.first_block - INSIDER_BLOCKS_PER_DAY &&
+          action.block_number <= row.last_block + INSIDER_BLOCKS_PER_DAY,
+      ),
+    );
+    e4 = signal({
+      id: "E4",
+      group: "exit",
+      label: "Owner-linked admin calls near an unstake",
+      value: near.length,
+      unit: "count",
+      display_only: true,
+      window_days: INSIDER_LEVER_DAYS,
+      basis: BASIS.E4,
+      figures: [
+        { key: "admin_calls", value: levers.actions.length, unit: "count" },
+        { key: "unstake_days", value: unstakes.length, unit: "count" },
+      ],
+    });
+  }
+  return [e1, e2, e3, e4];
+}
+
+/** G1-G3 and O1: the levers the owner pulls, and who owns the subnet. */
+function leverSignals(
+  set: LinkedSet,
+  read: InsiderSignalsRead,
+  levers: InsiderLeversRead,
+): InsiderSignal[] {
+  // G1: entry changes soon after the set registered.
+  let g1: InsiderSignal;
+  if (levers.actions === null)
+    g1 = signal({
+      id: "G1",
+      group: "levers",
+      label: "Owner-linked entry changes after own registrations",
+      value: null,
+      unit: "count",
+      window_days: INSIDER_LEVER_DAYS,
+      basis: BASIS.G1,
+      missing: NO_RELATIONS,
+    });
+  else {
+    const entry = levers.actions.filter((action) =>
+      ENTRY_CALLS.has(action.call),
+    );
+    const own = read.registrants.filter((row) => set.coldkeys.has(row.coldkey));
+    const flagged = entry.filter((action) =>
+      own.some(
+        (row) =>
+          row.block_number <= action.block_number &&
+          row.block_number >= action.block_number - 7 * INSIDER_BLOCKS_PER_DAY,
+      ),
+    );
+    g1 = signal({
+      id: "G1",
+      group: "levers",
+      label: "Owner-linked entry changes after own registrations",
+      value: flagged.length,
+      unit: "count",
+      window_days: INSIDER_LEVER_DAYS,
+      basis: BASIS.G1,
+      figures: [{ key: "entry_changes", value: entry.length, unit: "count" }],
+    });
+  }
+
+  // G2: the owner's cut plus what the set takes of the rest.
+  const split = levers.split;
+  const newest = read.days[0]?.neurons ?? [];
+  const sumOf = (list: InsiderNeuron[], key: "dividends" | "incentive") =>
+    list.reduce((total, n) => total + n[key], 0);
+  const linkedNow = newest.filter((n) => isLinked(set, n));
+  const burn = (n: InsiderNeuron) => isBurnUid(n, set.owner);
+  const dividendShare = ratio(
+    sumOf(linkedNow, "dividends"),
+    sumOf(newest, "dividends"),
+  );
+  // A burn UID's incentive is withheld, so it reaches nobody.
+  const incentiveShare = ratio(
+    sumOf(
+      linkedNow.filter((n) => !burn(n)),
+      "incentive",
+    ),
+    sumOf(newest, "incentive"),
+  );
+  const owner = split ? part(split, "owner") : null;
+  const combined =
+    split === null || owner === null
+      ? null
+      : Math.min(
+          1,
+          owner +
+            (part(split, "validator") ?? 0) * (dividendShare ?? 0) +
+            (part(split, "miner") ?? 0) * (incentiveShare ?? 0),
+        );
+  const g2 = signal({
+    id: "G2",
+    group: "levers",
+    label: "Owner-linked share of the emission split",
+    value: combined,
+    unit: "share",
+    window_days: null,
+    basis: BASIS.G2,
+    missing:
+      combined === null ? "The emission split is not captured yet." : null,
+    figures: [
+      { key: "owner_cut_share", value: owner, unit: "share" },
+      {
+        key: "owner_cut_share_90d_ago",
+        value: levers.split_before ? part(levers.split_before, "owner") : null,
+        unit: "share",
+      },
+    ],
+  });
+
+  // G3: what burn UIDs keep, and how the burn moves.
+  let keptPart = 0;
+  let keptWhole = 0;
+  for (const day of read.days)
+    for (const n of day.neurons) {
+      keptWhole += n.dividends;
+      if (burn(n)) keptPart += n.dividends;
+    }
+  const fractions = levers.burned_fractions;
+  const mean =
+    fractions.length === 0
+      ? null
+      : fractions.reduce((total, f) => total + f, 0) / fractions.length;
+  const spread =
+    mean === null
+      ? null
+      : Math.sqrt(
+          fractions.reduce((total, f) => total + (f - mean) ** 2, 0) /
+            fractions.length,
+        );
+  const toggles = fractions.filter(
+    (f, i) => i > 0 && Math.abs(f - fractions[i - 1]!) >= 0.5,
+  ).length;
+  const g3value = ratio(keptPart, keptWhole);
+  const g3 = signal({
+    id: "G3",
+    group: "levers",
+    label: "Dividends kept by burn UIDs",
+    value: g3value,
+    unit: "share",
+    current: ratio(
+      sumOf(newest.filter(burn), "dividends"),
+      sumOf(newest, "dividends"),
+    ),
+    window_days: read.days.length,
+    basis: BASIS.G3,
+    missing: g3value === null ? "No dividends were paid." : null,
+    figures: [
+      { key: "burned_fraction_mean", value: mean, unit: "share" },
+      { key: "burned_fraction_spread", value: spread, unit: "share" },
+      { key: "burn_toggles", value: toggles, unit: "count" },
+    ],
+  });
+
+  const o1 = signal({
+    id: "O1",
+    group: "ownership",
+    label: "Ownership events",
+    value: levers.owner_events === null ? null : levers.owner_events.length,
+    unit: "count",
+    window_days: INSIDER_LEVER_DAYS,
+    basis: BASIS.O1,
+    missing: levers.owner_events === null ? NO_RELATIONS : null,
+  });
+  return [g1, g2, g3, o1];
+}
+
+/** Every signal over the three reads, in the method's order. */
 export function insiderSignals(
   links: OwnerLinksRead,
   read: InsiderSignalsRead,
+  levers: InsiderLeversRead,
 ): InsiderSignal[] {
   const set = linkedSet(links);
-  return [...controlSignals(set, read), ...selfDealingSignals(set, read)];
+  return [
+    ...controlSignals(set, read),
+    ...selfDealingSignals(set, read),
+    ...exitSignals(set, read, levers),
+    ...leverSignals(set, read, levers),
+  ];
 }
 
 /** The subnet's age in whole days at the newest epoch, or null. */
@@ -505,18 +943,24 @@ export const INSIDER_SIGNALS_CANNOT_SEE: readonly string[] = [
   "A first funder is the oldest transfer the chain core's spans hold for an account: an account funded before coverage.funders_from, or only through a hub, has no funder here.",
   "Weights and stake are read at the newest epoch; a change between epochs is not seen.",
   "Mechanisms other than mechanism 0 are not read.",
+  "Emission is credited to a UID's holder at the newest epoch, and alpha moved to another subnet or transferred to another account is not counted as unstaked.",
+  "Whether the owner turned off the owner cut's auto-lock, a lease, and a rival's lock conviction are not read.",
+  "An admin call's direction (raising or lowering a parameter) is not read; G1 counts the calls.",
 ];
 
 export interface InsiderSignalsReads {
   links: OwnerLinksRead;
   inputs: InsiderSignalsRead;
+  levers: InsiderLeversRead;
 }
 
 export function buildSubnetInsiderSignals(
   reads: InsiderSignalsReads | null,
   netuid: unknown,
 ): Row {
-  const signals = reads ? insiderSignals(reads.links, reads.inputs) : [];
+  const signals = reads
+    ? insiderSignals(reads.links, reads.inputs, reads.levers)
+    : [];
   const inputs = reads?.inputs ?? null;
   return {
     schema_version: 1,
@@ -539,6 +983,8 @@ export function buildSubnetInsiderSignals(
           weights_observed: inputs.weights !== null,
           registrants_capped: inputs.registrants_capped,
           funders_from: inputs.funders_from,
+          stake_days_from: reads?.levers.stake_days_from ?? null,
+          outflows_capped: reads?.levers.outflows_capped ?? false,
         }
       : null,
     cannot_see: [...INSIDER_SIGNALS_CANNOT_SEE],
@@ -546,7 +992,7 @@ export function buildSubnetInsiderSignals(
 }
 
 /**
- * The two store reads, or null.
+ * The store reads, or null.
  *
  * Null for "no store bound", a failed read, or either read declining -- the
  * signals need both, and every case renders as the same schema-stable
@@ -563,7 +1009,23 @@ export async function loadSubnetInsiderSignals(
       loadSubnetOwnerLinks(env, netuid),
       store.inputs(netuid),
     ]);
-    return links && inputs ? { links, inputs } : null;
+    if (!links || !inputs) return null;
+    // The lever reads are asked about the set the owner-links read resolved,
+    // and its UIDs at the newest epoch.
+    const set = linkedSet(links);
+    const levers = await store.levers(netuid, {
+      owner_coldkey: links.owner_coldkey,
+      coldkeys: [
+        links.owner_coldkey,
+        ...links.accounts.map((account) => account.coldkey),
+      ],
+      uids: (inputs.days[0]?.neurons ?? [])
+        .filter((neuron) => isLinked(set, neuron))
+        .map((neuron) => neuron.uid),
+      block_number: inputs.block_number,
+      day: inputs.days[0]!.day,
+    });
+    return { links, inputs, levers };
   } catch (error) {
     console.error("insider signals store read failed:", error);
     return null;
