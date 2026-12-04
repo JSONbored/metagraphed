@@ -385,6 +385,41 @@ describe("createPgSubnetLimitOrdersStore", () => {
     );
   });
 
+  test("an Orders entry names a page's order and a status, or is no status", async () => {
+    const state: Call[] = [];
+    const row = (order_id: string, status: string | null) => ({
+      order_id,
+      owner: OWNER_HEX,
+      kind: "LimitBuy",
+      amount: "1",
+      price: null,
+      status,
+      captured_at: String(CAPTURED_MS),
+    });
+    const store = createPgSubnetLimitOrdersStore({
+      // An id that is no H256 has no Orders key, so it keeps its event's.
+      views: recorder([], () => [
+        row("0x1234", "Cancelled"),
+        row(ORDER_ID, "Cancelled"),
+      ]),
+      state: recorder(state, () => [
+        // A key no order on the page has, and an entry with no status.
+        { key_suffix: orderStatusKeySuffix(OTHER_ID), status: "Fulfilled" },
+        { key_suffix: orderStatusKeySuffix(ORDER_ID), status: null },
+      ]),
+    });
+    assert.deepEqual(
+      (await store.rows(64)).map((r) => [r.order_id, r.status]),
+      [
+        ["0x1234", "Cancelled"],
+        [ORDER_ID, "Cancelled"],
+      ],
+    );
+    assert.deepEqual(state[0]!.params, [
+      JSON.stringify([orderStatusKeySuffix(ORDER_ID)]),
+    ]);
+  });
+
   test("an empty book reads no statuses", async () => {
     const state: Call[] = [];
     const store = createPgSubnetLimitOrdersStore({

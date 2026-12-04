@@ -10,6 +10,7 @@ import { beforeEach, describe, test, vi } from "vitest";
 import { createPgGammaStateStore } from "../src/pg-gamma-state.ts";
 import {
   createPgGammaLedgerStore,
+  GAMMA_BALANCE_EVENT_CAP,
   GAMMA_LEDGER_ROW_CAP,
 } from "../src/pg-gamma-ledger.ts";
 import {
@@ -429,6 +430,33 @@ describe("the gamma ledger builders", () => {
   });
 });
 
+describe("an account's gamma balances", () => {
+  test("each balance names its subnet, amount and block, or is dropped", () => {
+    const good = { netuid: 3, balance: "7", observed_block: "120" };
+    const built = buildAccountGamma(
+      {
+        deposits: null,
+        spends: null,
+        depositRows: [],
+        spendRows: [],
+        balances: { block: 120, observed_at_ms: 1_796_000_000_000 },
+        balanceRows: [
+          good,
+          { ...good, netuid: "x" },
+          { ...good, balance: "-1" },
+          { ...good, observed_block: "x" },
+        ],
+      },
+      HOT,
+    );
+    assert.equal(built.balances_observed_block, 120);
+    assert.equal(built.balance, "7");
+    assert.deepEqual(built.balances, [
+      { netuid: 3, balance: "7", observed_block: 120 },
+    ]);
+  });
+});
+
 describe("a subnet's gamma balance history", () => {
   const event = (
     block: number,
@@ -438,7 +466,7 @@ describe("a subnet's gamma balance history", () => {
     from_balance: boolean,
     to_balance: boolean,
     account = "aa",
-    counterparty = "bb",
+    counterparty: string | null = "bb",
   ) => ({
     block: String(block),
     day,
@@ -511,6 +539,25 @@ describe("a subnet's gamma balance history", () => {
       }),
       null,
     );
+    // A transfer into a balance that names no account.
+    assert.equal(
+      buildGammaBalanceHistory({
+        through_block: 2,
+        events: [
+          event(
+            1,
+            "2026-12-01",
+            "GammaTransferred",
+            "1",
+            false,
+            true,
+            "aa",
+            null,
+          ),
+        ],
+      }),
+      null,
+    );
   });
 });
 
@@ -563,6 +610,8 @@ describe("a subnet's gamma deposit history", () => {
         event(151, "GammaDeposited", "c2", "h2", "7"),
         event(152, "GammaWithdrawn", "c1", "h1", "50"),
         event(153, "GammaDepositClosed", "c1", "h1", null),
+        // A close of a deposit the seed never held moves nothing.
+        event(154, "GammaDepositClosed", "c9", "h9", null),
       ]),
     );
     assert.deepEqual(built?.days, [
@@ -571,7 +620,7 @@ describe("a subnet's gamma deposit history", () => {
         day: "2026-12-04",
         total: "18446744073709551622",
         depositors: 2,
-        last_block: 153,
+        last_block: 154,
       },
     ]);
   });
@@ -587,8 +636,25 @@ describe("a subnet's gamma deposit history", () => {
       // An amount that is not a u64, and a kind that moves no deposit.
       [event(150, "GammaMinted", "c1", "h1", "-1")],
       [event(150, "GammaSpendSkipped", "h1", "x", "1")],
+      // An event with no block, or no day.
+      [{ ...event(150, "GammaMinted", "c1", "h1", "1"), block: "x" }],
+      [{ ...event(150, "GammaMinted", "c1", "h1", "1"), day: null }],
+      // A move that names no origin deposit.
+      [event(150, "GammaMoved", "c1", "h2", "1")],
+      // Gamma into a deposit whose owner no event or seed row names.
+      [event(150, "GammaTransferred", "c1", null, "1", { destination: "h5" })],
     ])
       assert.equal(buildGammaDepositHistory(read(events)), null);
+    // A seed row with no balance, hotkey or owner is no seed.
+    for (const row of [
+      seed("h1", "c1", "x"),
+      { ...seed("h1", "c1", "1"), hotkey: null },
+      { ...seed("h1", "c1", "1"), coldkey: null },
+    ])
+      assert.equal(
+        buildGammaDepositHistory({ ...read([]), seed: [row] }),
+        null,
+      );
   });
 
   // Measured on the archive (MET-7365): GammaDeposits at 9,638,795 (215
@@ -678,6 +744,56 @@ describe("a subnet's gamma deposit history", () => {
       .reduce((total, row) => total + BigInt(row[3]), 0n);
     assert.equal(seed24, 1_394_170_326n);
     assert.equal(head.get(24)!.total - seed24, 59_576_741_804n);
+  });
+});
+
+describe("the gamma ledger store's history reads", () => {
+  /** A source answering each statement by a fragment of its text. */
+  const source = (answers: [string, () => unknown[]][]) => ({
+    read: {
+      async query<T>(sql: string): Promise<T[]> {
+        const answer = answers.find(([fragment]) => sql.includes(fragment));
+        return (answer ? answer[1]() : []) as T[];
+      },
+    },
+  });
+  const over = () =>
+    Array.from({ length: GAMMA_BALANCE_EVENT_CAP + 1 }, () => ({}));
+  const covered: [string, () => unknown[]] = [
+    "FROM relation_coverage",
+    () => [{ through: "200" }],
+  ];
+  const seeded: [string, () => unknown[]] = [
+    "family = 'gamma_deposit_seed'",
+    () => [{ block: "100", day: "2026-12-03" }],
+  ];
+
+  test("a subnet outside the u16 range is refused before any read", async () => {
+    const store = createPgGammaLedgerStore(source([]), source([]));
+    for (const netuid of [-1, 1.5, 65536]) {
+      await assert.rejects(store.balanceHistory(netuid), TypeError);
+      await assert.rejects(store.depositHistory(netuid), TypeError);
+    }
+  });
+
+  test("no coverage, no seed, or more events than one answer carries is null", async () => {
+    const bare = createPgGammaLedgerStore(source([]), source([]));
+    assert.equal(await bare.balanceHistory(3), null);
+    assert.equal(await bare.depositHistory(3), null);
+    // A seed with no coverage after it.
+    assert.equal(
+      await createPgGammaLedgerStore(
+        source([seeded]),
+        source([]),
+      ).depositHistory(3),
+      null,
+    );
+    const flooded = createPgGammaLedgerStore(
+      source([seeded]),
+      source([covered, ["FROM relation_event_rows", over]]),
+    );
+    assert.equal(await flooded.balanceHistory(3), null);
+    assert.equal(await flooded.depositHistory(3), null);
   });
 });
 

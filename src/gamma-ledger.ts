@@ -337,9 +337,18 @@ export function buildGammaDepositHistory(
       last_block: at,
     };
   };
-  const first = point(read.seed_day, read.seed_block);
-  if (!first) return null;
-  const days: Row[] = [first];
+  const days: Row[] = [];
+  /** The day's point after its last movement; false when a held deposit
+   * names no owner. */
+  const record = (day: string, at: number): boolean => {
+    const next = point(day, at);
+    if (!next) return false;
+    if (days.at(-1)?.day === day) days[days.length - 1] = next;
+    else days.push(next);
+    return true;
+  };
+  // Every seed row names its owner, so the seed's own point always records.
+  record(read.seed_day, read.seed_block);
   for (const event of read.events) {
     const at = block(event.block);
     if (at === null || typeof event.day !== "string") return null;
@@ -364,10 +373,7 @@ export function buildGammaDepositHistory(
         });
       }
     }
-    const next = point(event.day, at);
-    if (!next) return null;
-    if (days.at(-1)!.day === event.day) days[days.length - 1] = next;
-    else days.push(next);
+    if (!record(event.day, at)) return null;
   }
   return {
     seed_block: read.seed_block,
