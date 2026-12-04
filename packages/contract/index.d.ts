@@ -15963,8 +15963,12 @@ export interface components {
             schema_version: number;
             window: ("7d" | "30d") | null;
         };
-        /** @description Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC. recycled_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/recycled. */
+        /** @description Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC at the finalized head, whose number and hash it publishes. recycled_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/recycled. */
         SubnetRecycledArtifact: {
+            /** @description The hash of `block_number`, the block `SubtensorModule.RAORecycledForRegistration` was read at. Null when the read failed. */
+            block_hash?: string | null;
+            /** @description The finalized block `recycled_tao` was read at. The counter moves with every registration, so the value is exact only at this block. Null when the read failed. */
+            block_number?: number | null;
             /** @description Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
             field_sources: {
                 [key: string]: {
@@ -23321,6 +23325,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "block_number": 5000000,
                      *         "field_sources": {
                      *           "example": {
                      *             "kind": "measured",
@@ -57872,6 +57878,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "block_number": 5000000,
                      *         "field_sources": {
                      *           "example": {
                      *             "kind": "measured",

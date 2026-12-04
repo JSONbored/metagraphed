@@ -35,7 +35,7 @@
 // than an unattributed value.
 
 import { readLiveRpcCache, writeLiveRpcCache } from "./live-rpc-cache.ts";
-import { chainRpcResult } from "./chain-rpc.ts";
+import { readAtFinalizedHead } from "./finalized-storage.ts";
 
 import { isU16Netuid } from "./subnet-recycled.ts";
 import {
@@ -64,20 +64,6 @@ function netuidStorageKeySuffix(netuid: number): string {
     .toString(16)
     .padStart(2, "0");
   return lo + hi;
-}
-
-const BLOCK_HASH = /^0x[0-9a-fA-F]{64}$/;
-
-/** A header's block number: a "0x"-prefixed hex string, as Substrate's
- * `chain_getHeader` returns it, or null for anything else. */
-function headerNumber(header: unknown): number | null {
-  const number =
-    header && typeof header === "object"
-      ? (header as { number?: unknown }).number
-      : null;
-  if (typeof number !== "string" || !/^0x[0-9a-fA-F]{1,13}$/.test(number))
-    return null;
-  return Number.parseInt(number.slice(2), 16);
 }
 
 // Decode a "0x"-prefixed, 16-hex-char (8-byte) little-endian u64 into a
@@ -151,42 +137,25 @@ async function loadSubnetBurnSnapshot(
   let rpcOk = false;
 
   try {
-    // One deadline for the three reads, so the route's budget is unchanged.
-    const signal = AbortSignal.timeout(BURN_RPC_TIMEOUT_MS);
-    const url = rpcUrlForNetwork(network);
-    // `undefined` for a failed or non-ok call; the decoded result otherwise.
-    const call = async (method: string, params: unknown[]) => {
-      const rpcResp = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal,
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-      });
-      return rpcResp.ok ? chainRpcResult(await rpcResp.json()) : undefined;
-    };
-    const hash = await call("chain_getFinalizedHead", []);
-    const number =
-      typeof hash === "string" && BLOCK_HASH.test(hash)
-        ? headerNumber(await call("chain_getHeader", [hash]))
-        : null;
-    if (number !== null) {
-      const storageKey =
-        BURN_STORAGE_KEY_PREFIX + netuidStorageKeySuffix(netuid);
-      const raw = await call("state_getStorage", [storageKey, hash]);
-      const rao = decodeLeU64(raw);
-      if (rao != null) {
-        burnTao = raoBigToTao(rao);
-        rpcOk = true;
-      } else if (raw === null) {
-        // Genuinely unset storage reads as a real zero, not a failure —
-        // mirrors loadSubnetRecycled's / loadSudoKey's unset-storage case.
-        burnTao = 0;
-        rpcOk = true;
-      }
-      if (rpcOk) {
-        blockNumber = number;
-        blockHash = hash as string;
-      }
+    // The three reads share one deadline, so the route's budget is unchanged.
+    const pinned = await readAtFinalizedHead(
+      rpcUrlForNetwork(network),
+      BURN_STORAGE_KEY_PREFIX + netuidStorageKeySuffix(netuid),
+      BURN_RPC_TIMEOUT_MS,
+    );
+    const rao = decodeLeU64(pinned?.raw);
+    if (rao != null) {
+      burnTao = raoBigToTao(rao);
+      rpcOk = true;
+    } else if (pinned?.raw === null) {
+      // Genuinely unset storage reads as a real zero, not a failure —
+      // mirrors loadSubnetRecycled's / loadSudoKey's unset-storage case.
+      burnTao = 0;
+      rpcOk = true;
+    }
+    if (pinned && rpcOk) {
+      blockNumber = pinned.blockNumber;
+      blockHash = pinned.blockHash;
     }
   } catch {
     // RPC fetch failed — burn_tao stays null.

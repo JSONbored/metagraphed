@@ -10736,12 +10736,22 @@ type ChainTransferParty {
 }
 
 """
-Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC. recycled_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/recycled.
+Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC at the finalized head, whose number and hash it publishes. recycled_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/recycled.
 """
 type SubnetRecycled {
   schema_version: Int!
   netuid: Int!
   recycled_tao: Float
+
+  """
+  The finalized block \`recycled_tao\` was read at. The counter moves with every registration, so the value is exact only at this block. Null when the read failed.
+  """
+  block_number: Int
+
+  """
+  The hash of \`block_number\`, the block \`SubtensorModule.RAORecycledForRegistration\` was read at. Null when the read failed.
+  """
+  block_hash: String
   queried_at: String
 
   """
