@@ -301,6 +301,21 @@ type Query {
   subnet_hotkey_commitment(netuid: Int!, hotkey: String!): HotkeyCommitment!
 
   """
+  A subnet's hotkey alpha pools at its newest epoch: each pool's alpha (TotalHotkeyAlpha, u64 atomic units as decimal text), its shares (TotalHotkeySharesV2, an exact decimal), alpha per share, its share of the subnet's alpha and its holder count, the most alpha first (at most 1,024). Until the producer has observed the stake families pool_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools.
+  """
+  subnet_alpha_pools(netuid: Int!): SubnetAlphaPools!
+
+  """
+  Each account's share of one hotkey's alpha pool on a subnet: its AlphaV2 shares, the alpha they are worth at the newest epoch and their fraction of the pool, the most shares first (at most 1,000), beside the pool itself. Until the producer has observed the stake families holder_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}.
+  """
+  alpha_pool_holders(netuid: Int!, hotkey: String!): AlphaPoolHolders!
+
+  """
+  One hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240): its alpha, its shares and alpha per share. Until the producer has observed the hotkey-alpha family epoch_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.
+  """
+  alpha_pool_history(netuid: Int!, hotkey: String!): AlphaPoolHistory!
+
+  """
   One subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty. Mirrors GET /api/v1/subnets/{netuid}/pool.
   """
   subnet_pool(netuid: Int!): SubnetPool!
@@ -3259,6 +3274,153 @@ type CommitmentState {
   The hotkey's revealed timelock commitments on this subnet, in the chain's order. Empty when it has none.
   """
   reveals: [CommitmentReveal!]!
+}
+
+"""
+A subnet's hotkey alpha pools at its newest epoch, the most alpha first (at most 1,024).
+"""
+type SubnetAlphaPools {
+  schema_version: Int!
+  netuid: Int!
+
+  """The block of the epoch row the pools were read at."""
+  observed_block: Int
+
+  """The subnet's epoch (LastMechansimStepBlock) at that row."""
+  epoch_block: Int
+  captured_at: String
+
+  """
+  Every pool on the subnet, past the returned cap of 1,024. Null until the producer has observed the stake families.
+  """
+  pool_count: Int
+  subnet_alpha: String
+  pools: [SubnetAlphaPool!]!
+}
+
+"""
+One hotkey's alpha pool on a subnet: its alpha, its shares and how many accounts hold them.
+"""
+type SubnetAlphaPool {
+  hotkey: String!
+
+  """
+  The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text.
+  """
+  alpha: String!
+
+  """
+  The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).
+  """
+  shares: String!
+
+  """
+  The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares.
+  """
+  alpha_per_share: Float
+
+  """
+  This pool's alpha over every pool's alpha on the subnet. Null when the subnet's pools hold no alpha.
+  """
+  share_of_subnet: Float
+
+  """
+  Accounts holding shares of this pool (current AlphaV2 rows), from the newest stake-shares pass.
+  """
+  holder_count: Int!
+}
+
+"""
+Each account's share of one hotkey's alpha pool on a subnet, the most shares first (at most 1,000).
+"""
+type AlphaPoolHolders {
+  schema_version: Int!
+  netuid: Int!
+  hotkey: String!
+  observed_block: Int
+  captured_at: String
+
+  """
+  The pool at the newest epoch; null when that epoch holds no pool for the hotkey or before the producer has observed the stake families.
+  """
+  pool: AlphaPoolSummary
+
+  """
+  Every current holder of the pool, past the returned cap of 1,000. Null until the producer has observed the stake families.
+  """
+  holder_count: Int
+  holders: [AlphaPoolHolder!]!
+}
+
+"""One hotkey's alpha pool on a subnet at the newest epoch."""
+type AlphaPoolSummary {
+  """
+  The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text.
+  """
+  alpha: String!
+
+  """
+  The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).
+  """
+  shares: String!
+
+  """
+  The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares.
+  """
+  alpha_per_share: Float
+}
+
+"""One account's shares of a hotkey's alpha pool."""
+type AlphaPoolHolder {
+  coldkey: String!
+
+  """
+  The holder's shares (SubtensorModule.AlphaV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).
+  """
+  shares: String!
+
+  """
+  The holder's alpha: shares x pool alpha / pool shares, floored, u64 alpha atomic units (rao) as decimal text.
+  """
+  alpha: String!
+
+  """The holder's shares over the pool's shares."""
+  share_of_pool: Float
+
+  """The block the holder's current share count was first observed at."""
+  since_block: Int!
+}
+
+"""
+A hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first: its alpha, its shares and alpha per share.
+"""
+type AlphaPoolHistory {
+  schema_version: Int!
+  netuid: Int!
+  hotkey: String!
+
+  """
+  The epochs returned (at most 240, about twelve days). Null until the producer has observed the hotkey-alpha family.
+  """
+  epoch_count: Int
+  captured_at: String
+  history: [AlphaPoolHistoryPoint!]!
+}
+
+"""
+One epoch's reading of a hotkey's alpha pool; null amounts when that epoch held no pool for the hotkey.
+"""
+type AlphaPoolHistoryPoint {
+  block_number: Int!
+  epoch_block: Int!
+  captured_at: String
+  alpha: String
+  shares: String
+
+  """
+  The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares.
+  """
+  alpha_per_share: Float
 }
 
 """

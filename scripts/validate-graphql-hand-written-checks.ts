@@ -108,7 +108,9 @@ import { readFileSync } from "node:fs";
 // mechid QUERY parameter through the subnet's mechanism count, a fact about
 // the data the published 0..15 bound cannot state; REST and MCP refuse it
 // with the same sentence (src/mechanism-scope.ts).
-const CEILING = 188;
+// 188 -> 190: alpha_pool_holders and alpha_pool_history hand-check the SS58
+// address in their PATH, same class as subnet_hotkey_commitment above.
+const CEILING = 190;
 
 const SOURCE = "src/graphql.ts";
 
