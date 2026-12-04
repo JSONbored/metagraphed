@@ -14,6 +14,15 @@ import { z } from "zod";
 const block = z.int().min(0);
 const share = z.number().min(0);
 
+/** The five groups an insider signal belongs to. */
+export const INSIDER_SIGNAL_GROUPS = [
+  "control",
+  "self-dealing",
+  "exit",
+  "levers",
+  "ownership",
+] as const;
+
 export const InsiderSignalEvidenceSchema = z
   .object({
     coldkey: z.string(),
@@ -44,7 +53,7 @@ export const InsiderSignalSchema = z
       .string()
       .regex(/^[A-Z][0-9]$/)
       .describe("The signal's id in the published method: C1, D2, ..."),
-    group: z.enum(["control", "self-dealing", "exit", "levers", "ownership"]),
+    group: z.enum(INSIDER_SIGNAL_GROUPS),
     label: z.string(),
     value: z
       .number()

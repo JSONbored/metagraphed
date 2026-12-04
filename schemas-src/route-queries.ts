@@ -395,6 +395,9 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // store (OWNER_LINK_RELATION_CAP, OWNER_LINK_TRANSFER_SPAN_CAP,
   // OWNER_LINK_ACCOUNT_CAP), not by a query parameter a caller could widen.
   "/api/v1/subnets/{netuid}/owner-links",
+  // A subnet's insider score: the method is fixed (insider-v1), not chosen
+  // by a query parameter.
+  "/api/v1/subnets/{netuid}/insider-score",
   // A subnet's insider signals: every read is bounded in the store
   // (INSIDER_DAYS, INSIDER_REGISTRANT_CAP, INSIDER_FUNDER_CAP), not by a
   // query parameter.

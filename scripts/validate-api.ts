@@ -1950,6 +1950,18 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/subnets/64/insider-score",
+    (body) => {
+      // No insider-signals store is bound in this harness, so the one honest
+      // body is the decline -- a NULL score with its reason, never 0.
+      assert.equal(body.data.netuid, 64);
+      assert.equal(body.data.method, "insider-v1");
+      assert.equal(body.data.score, null);
+      assert.ok(body.data.withheld_reason);
+      assert.deepEqual(body.data.factors, []);
+    },
+  ],
+  [
     "/api/v1/subnets/64/insider-signals",
     (body) => {
       // No insider-signals store is bound in this harness, so the one honest

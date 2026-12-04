@@ -1,7 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { SectionHead } from "@jsonbored/ui-kit";
-import { subnetInsiderSignalsQuery, subnetOwnerLinksQuery } from "@/lib/metagraphed/queries";
+import {
+  subnetInsiderScoreQuery,
+  subnetInsiderSignalsQuery,
+  subnetOwnerLinksQuery,
+} from "@/lib/metagraphed/queries";
 import { formatDecimal, formatNumber, formatPct, formatTao } from "@/lib/metagraphed/format";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
@@ -30,6 +34,33 @@ function signalValue(row: InsiderSignalRow): string {
   if (row.unit === "count") return `${formatNumber(row.value)} events`;
   if (row.unit === "tao") return formatTao(row.value);
   return formatPct(row.value);
+}
+
+/**
+ * The subnet's insider score: the signals below weighted by the named
+ * method, with how much of its weight is measured, or the reason it is
+ * withheld.
+ */
+function InsiderScoreLine({ netuid, enabled }: { netuid: number; enabled: boolean }) {
+  useRegisterApiSource(enabled ? [`/api/v1/subnets/${netuid}/insider-score`] : []);
+  const { data, isError } = useQuery({
+    ...subnetInsiderScoreQuery(netuid),
+    enabled,
+    retry: 0,
+  });
+  const score = data?.data;
+  if (isError || !score || !score.method) return null;
+  return (
+    <p>
+      {score.score === null
+        ? `Insider score withheld · ${score.withheld_reason ?? "not measured"}`
+        : `Insider score ${formatDecimal(score.score, 1)} · ${score.band ?? ""} · ${
+            score.method
+          } · ${formatPct(score.coverage, 0)} of its weight measured${
+            score.young ? " · control weighs half on a young subnet" : ""
+          }`}
+    </p>
+  );
 }
 
 /**
@@ -149,6 +180,7 @@ export function OwnerInsidersEvidence({ netuid }: { netuid: number }) {
             ) : (
               <p className="mg-section-empty">No account is linked to the owner on chain.</p>
             )}
+            <InsiderScoreLine netuid={netuid} enabled={nearViewport} />
             <InsiderSignalsList netuid={netuid} enabled={nearViewport} />
           </div>
         ) : (

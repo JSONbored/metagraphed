@@ -463,6 +463,7 @@ import {
   handleAlphaPoolHolders,
   handleAlphaPoolHistory,
   handleSubnetOwnerLinks,
+  handleSubnetInsiderScore,
   handleSubnetInsiderSignals,
   handleSubnetSwap,
   handleSubnetAlphaAssets,
@@ -949,6 +950,7 @@ import {
   ALPHA_POOL_HOLDERS_PATH_PATTERN,
   ALPHA_POOL_HISTORY_PATH_PATTERN,
   SUBNET_OWNER_LINKS_PATH_PATTERN,
+  SUBNET_INSIDER_SCORE_PATH_PATTERN,
   SUBNET_INSIDER_SIGNALS_PATH_PATTERN,
   SUBNET_SWAP_PATH_PATTERN,
   SUBNET_ALPHA_ASSETS_PATH_PATTERN,
@@ -7794,6 +7796,25 @@ async function dispatchRequest(
       if (limited) return limited;
       return handleSubnetOwnerLinks(request, env, Number(ownerLinksMatch[1]));
     }
+    const insiderScoreMatch = SUBNET_INSIDER_SCORE_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (insiderScoreMatch) {
+      // A subnet's insider score: the insider-signals reads, scored, so the
+      // request spends the caller's data budget before any store is touched.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-insider-score",
+      );
+      if (limited) return limited;
+      return handleSubnetInsiderScore(
+        request,
+        env,
+        Number(insiderScoreMatch[1]),
+      );
+    }
     const insiderSignalsMatch = SUBNET_INSIDER_SIGNALS_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
@@ -8974,6 +8995,8 @@ export function isMainnetOnlyApiPath(pathname: string) {
     ALPHA_POOL_HISTORY_PATH_PATTERN.test(pathname) ||
     // state.subnets / state.relation_events carry no network dimension.
     SUBNET_OWNER_LINKS_PATH_PATTERN.test(pathname) ||
+    // The insider score rests on the insider signals, mainnet only.
+    SUBNET_INSIDER_SCORE_PATH_PATTERN.test(pathname) ||
     // state.metagraph_epochs and state.weights carry no network dimension,
     // and the funder read is finney's.
     SUBNET_INSIDER_SIGNALS_PATH_PATTERN.test(pathname) ||
