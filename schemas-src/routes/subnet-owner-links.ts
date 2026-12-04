@@ -175,7 +175,7 @@ export const SubnetOwnerLinksArtifactSchema = z
       .boolean()
       .nullable()
       .describe(
-        "True when the owner coldkey's newest 5,000 stake transfers were all read, so older stake paths were not.",
+        "True when the owner account's newest 5,000 stake transfers were all read, so older stake paths were not.",
       ),
     cannot_see: z
       .array(z.string())
