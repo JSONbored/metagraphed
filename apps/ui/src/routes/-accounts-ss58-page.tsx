@@ -19,6 +19,7 @@ import { CounterpartiesSection } from "@/components/metagraphed/account-detail/c
 import { ActivitySection } from "@/components/metagraphed/account-detail/activity";
 import { KeysSection } from "@/components/metagraphed/account-detail/keys";
 import { GammaSection } from "@/components/metagraphed/account-detail/gamma";
+import { AutostakeSection } from "@/components/metagraphed/account-detail/autostake";
 import { BasketsSection } from "@/components/metagraphed/account-detail/baskets";
 import {
   EVENT_SCAN_CAP,
@@ -256,6 +257,7 @@ export function AccountDetailPage() {
         <KeysSection ss58={ss58} />
         <GammaSection ss58={ss58} nameOf={nameOf} />
         <BasketsSection ss58={ss58} />
+        <AutostakeSection ss58={ss58} />
         <Raw rows={rawRows} title="Account identifiers, identity and API" />
       </AnalyticsPage>
     </AppShell>

@@ -134,9 +134,6 @@ export const PROSE_ONLY_ROUTES: readonly string[] = [
   // check enforces.
   "/api/v1/subnets/{netuid}/alpha-dividends",
   "/api/v1/accounts/{ss58}/locks",
-  // The autostake card is new; no UI consumes it yet. Remove the entry when a
-  // real consumer lands, which the stale-entry check enforces.
-  "/api/v1/accounts/{ss58}/autostake",
   // #13163 serves the stored Root basket captures; no UI consumes the
   // chain-wide list yet (the validator page reads one fund's targets). Remove
   // the entry when a real consumer lands, which the stale-entry check
