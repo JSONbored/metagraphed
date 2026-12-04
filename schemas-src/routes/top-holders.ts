@@ -85,7 +85,7 @@ const TopHoldersEntrySchema = z
       .number()
       .nullable()
       .describe(
-        "Cross-subnet stake flow as the coldkey over the trailing 7 UTC days, today included: StakeAdded minus StakeRemoved in TAO, recomputed daily (#9469) from the chain core's per-day account rollups for the accounts the holdings sorts rank. SIGNED -- a real net outflow is negative, not missing; 0 is no stake event in the window. Null where the chain did not state an event's amount in the window, or the row carries no flow figures; rows with a null sort key rank last. A net_flow_* sort ranks the accounts the holdings sorts name, not every account.",
+        "Cross-subnet stake flow as the staking account over the trailing 7 UTC days, today included: StakeAdded minus StakeRemoved in TAO, recomputed daily (#9469) from the chain core's per-day account rollups for the accounts the holdings sorts rank. SIGNED -- a real net outflow is negative, not missing; 0 is no stake event in the window. Null where the chain did not state an event's amount in the window, or the row carries no flow figures; rows with a null sort key rank last. A net_flow_* sort ranks the accounts the holdings sorts name, not every account.",
       ),
     net_flow_30d: z
       .number()

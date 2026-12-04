@@ -8,7 +8,7 @@ export const STAKE_CAPITAL_PROVENANCE = {
     .enum(["stake_pools"])
     .nullable()
     .describe(
-      "stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero.",
+      "stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero.",
     ),
   stake_captured_at: z
     .string()

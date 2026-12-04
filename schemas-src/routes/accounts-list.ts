@@ -9,7 +9,7 @@
 // ACCOUNTS_LIST_SORTS exactly.
 //
 // Capital comes from the stake capital seam (MET-7467): each address's own
-// stake as a coldkey, never metagraph voting weight, and null without it.
+// stake as a staking account, never metagraph voting weight, and null without it.
 //
 // Real finding (bucket a): `subnets[]` was initially modeled without a
 // length bound; buildAccountEntry() always slices to
@@ -61,7 +61,7 @@ const AccountsListEntrySchema = z
       .min(0)
       .nullable()
       .describe(
-        "The address's own stake as a coldkey, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight.",
+        "The address's own stake as a staking account, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight.",
       ),
     total_emission_tao: z
       .number()
@@ -75,7 +75,7 @@ const AccountsListEntrySchema = z
       .max(1)
       .nullable()
       .describe(
-        "total_stake_tao over every coldkey's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null.",
+        "total_stake_tao over every staking account's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null.",
       ),
     latest_captured_at: z.string().nullable(),
     latest_block_number: z.int().nullable(),

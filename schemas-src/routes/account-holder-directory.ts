@@ -13,7 +13,7 @@ export const AccountHolderDirectoryEntrySchema = z
       .min(0)
       .nullable()
       .describe(
-        "The address's own stake as a coldkey, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight.",
+        "The address's own stake as a staking account, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight.",
       ),
     total_emission_tao: z.number().min(0),
     stake_dominance: z
@@ -22,7 +22,7 @@ export const AccountHolderDirectoryEntrySchema = z
       .max(1)
       .nullable()
       .describe(
-        "total_stake_tao over every coldkey's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null.",
+        "total_stake_tao over every staking account's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null.",
       ),
   })
   .strict();
@@ -43,7 +43,7 @@ export const AccountHolderDirectoryArtifactSchema = z
       .min(0)
       .nullable()
       .describe(
-        "The listed addresses' own stake as coldkeys, in TAO, summed (each as total_stake_tao). Null when capital_source is null.",
+        "The listed addresses' own stake as staking accounts, in TAO, summed (each as total_stake_tao). Null when capital_source is null.",
       ),
     capital_source: STAKE_CAPITAL_PROVENANCE.capital_source.optional(),
     stake_captured_at: STAKE_CAPITAL_PROVENANCE.stake_captured_at.optional(),
@@ -51,7 +51,7 @@ export const AccountHolderDirectoryArtifactSchema = z
     rankings: z
       .object({
         stake: RankingSchema.describe(
-          "The addresses holding the most stake as coldkeys (total_stake_tao, ties by hotkey). Empty when capital_source is null.",
+          "The addresses holding the most stake as staking accounts (total_stake_tao, ties by hotkey). Empty when capital_source is null.",
         ),
         emission: RankingSchema,
         reach: RankingSchema,

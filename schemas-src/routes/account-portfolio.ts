@@ -34,7 +34,7 @@ const PortfolioPositionSchema = z
       .number()
       .nullable()
       .describe(
-        "This address's own alpha in this membership's pool (TAO on root) as a coldkey: its AlphaV2 shares on (this hotkey, netuid) times the pool's TotalHotkeyAlpha over its TotalHotkeySharesV2. Never the pool's total, which is every nominator's; 0 when the address holds no shares there. Null when capital_source is null.",
+        "This address's own alpha in this membership's pool (TAO on root) as a staking account: its AlphaV2 shares on (this hotkey, netuid) times the pool's TotalHotkeyAlpha over its TotalHotkeySharesV2. Never the pool's total, which is every nominator's; 0 when the address holds no shares there. Null when capital_source is null.",
       ),
     emission_alpha: z
       .number()
@@ -68,7 +68,7 @@ export const AccountPortfolioArtifactSchema = z
       .number()
       .nullable()
       .describe(
-        "This address's own stake as a coldkey across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Not the metagraph's voting weight and not the memberships' pools. Null when any held subnet has no price, or when capital_source is null; 0 is a confirmed empty stake.",
+        "This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Not the metagraph's voting weight and not the memberships' pools. Null when any held subnet has no price, or when capital_source is null; 0 is a confirmed empty stake.",
       ),
     total_emission_tao: z
       .number()

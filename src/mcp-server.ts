@@ -12984,7 +12984,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     description:
       "One SS58 hotkey's current registered subnet memberships: emission, rank, " +
       "trust, incentive, dividends, role and footprint counts, in netuid/uid order. " +
-      "The address's own stake as a coldkey comes from the stake state: " +
+      "The address's own stake as a staking account comes from the stake state: " +
       "total_stake_tao (every pool it holds shares in, root included, at the " +
       "newest pool prices), stake_alpha per membership pool, each pool's yield " +
       "(7-day value-per-share growth, annualized) and the stake-weighted " +
