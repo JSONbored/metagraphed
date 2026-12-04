@@ -106,6 +106,10 @@ import {
   loadSubnetAlphaPools,
 } from "../../src/alpha-pools.ts";
 import {
+  buildSubnetOwnerLinks,
+  loadSubnetOwnerLinks,
+} from "../../src/owner-links.ts";
+import {
   buildSubnetWeightSimilarity,
   loadSubnetWeightVectors,
 } from "../../src/subnet-weight-similarity.ts";
@@ -4167,6 +4171,33 @@ export async function handleAlphaPoolHistory(
       meta: await metagraphMeta(
         env,
         `/metagraph/subnets/${netuid}/alpha-pools/${hotkey}/history.json`,
+        data.captured_at as string | null,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/subnets/{netuid}/owner-links: a subnet owner's keys and the
+// accounts one on-chain step from the owner coldkey, read through the native
+// owner-links store seam. No store bound, a failed read, or unobserved
+// families is the same schema-stable decline -- account_count null, never 0
+// -- marked as a tier fallback.
+export async function handleSubnetOwnerLinks(
+  request: Request,
+  env: Env,
+  netuid: number,
+) {
+  const read = await loadSubnetOwnerLinks(env, netuid);
+  const data = buildSubnetOwnerLinks(read, netuid);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/owner-links.json`,
         data.captured_at as string | null,
       ),
     },

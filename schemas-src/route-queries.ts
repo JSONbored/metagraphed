@@ -385,6 +385,10 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   "/api/v1/subnets/{netuid}/alpha-pools",
   "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}",
   "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history",
+  // A subnet owner's keys and linked accounts: every read is bounded in the
+  // store (OWNER_LINK_RELATION_CAP, OWNER_LINK_TRANSFER_SPAN_CAP,
+  // OWNER_LINK_ACCOUNT_CAP), not by a query parameter a caller could widen.
+  "/api/v1/subnets/{netuid}/owner-links",
   // #13165: per-netuid balancer Swap card -- one current state, not a series.
   "/api/v1/subnets/{netuid}/swap",
   // #13165: per-netuid AlphaAssets card -- one current state, not a series.
