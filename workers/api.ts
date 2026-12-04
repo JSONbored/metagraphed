@@ -7794,7 +7794,15 @@ async function dispatchRequest(
       resolved.url.pathname,
     );
     if (insiderScoreMatch) {
-      // A subnet's insider score: the insider-signals reads, scored.
+      // A subnet's insider score: the insider-signals reads, scored, so the
+      // request spends the caller's data budget before any store is touched.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-insider-score",
+      );
+      if (limited) return limited;
       return handleSubnetInsiderScore(
         request,
         env,
