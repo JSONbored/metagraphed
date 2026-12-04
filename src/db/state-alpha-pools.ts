@@ -1,0 +1,221 @@
+// Hotkey alpha pools from the state schema (ADR 0029 phase 3, migration
+// 0070): the leaderboard, holders and share history behind
+// src/alpha-pools-store.ts.
+//
+// state.hotkey_alpha_epochs holds each subnet's pools (TotalHotkeyAlpha and
+// TotalHotkeySharesV2, aligned arrays keyed by hotkey) once an epoch, and
+// state.stake_shares each holder's AlphaV2 shares as validity ranges. A pool
+// is read from its subnet's newest epoch row, found by the primary key
+// (netuid, block_number); its holders through stake_shares_current_hotkey.
+// The producer drops a share row the chain reads as absent -- one stamped
+// with an older AlphaShareEpoch than its pool's AlphaSharePoolEpoch, left by
+// a pool that emptied -- so every current row here is a live position.
+//
+// Null until the producer has observed the families a read rests on, so an
+// unfilled table is the decline and never "no pools".
+
+import { accountIdFromSs58, isFinneySs58Address } from "../finney-ss58.ts";
+import { encodeAccountId32 } from "../ss58.ts";
+import {
+  ALPHA_POOL_HISTORY_CAP,
+  ALPHA_POOL_HOLDER_CAP,
+  ALPHA_POOL_ROW_CAP,
+  type AlphaPoolsStore,
+} from "../alpha-pools-store.ts";
+
+interface Query {
+  query<T = Record<string, unknown>>(
+    text: string,
+    values?: unknown[],
+  ): Promise<T[]>;
+}
+
+const ss58 = (hex: string) =>
+  encodeAccountId32(Uint8Array.from(Buffer.from(hex, "hex"))) as string;
+
+const ms = (column: string) =>
+  `(extract(epoch FROM ${column}) * 1000)::bigint::text`;
+
+function checkNetuid(netuid: number) {
+  // A netuid is a u16; a store must not widen it into a scan nothing can
+  // have asked for.
+  if (!Number.isInteger(netuid) || netuid < 0 || netuid > 65535)
+    throw new TypeError("Invalid native alpha pool subnet");
+}
+
+function hotkeyHex(hotkey: string): string {
+  if (!isFinneySs58Address(hotkey))
+    throw new TypeError("Invalid native alpha pool hotkey");
+  return Buffer.from(accountIdFromSs58(hotkey)!).toString("hex");
+}
+
+/** Whether every family named has a whole observation. */
+async function observed(state: Query, families: readonly string[]) {
+  const rows = await state.query<{ family: string }>(
+    "SELECT family FROM observations WHERE family = ANY(?::text[])",
+    [[...families]],
+  );
+  return families.every((family) => rows.some((row) => row.family === family));
+}
+
+const BOTH = ["stake_shares", "hotkey_alpha"] as const;
+
+/** (netuid, netuid): a subnet's newest epoch row as one row per pool, the
+ * most alpha first, each with its current holder count, and the row's own
+ * totals over every pool. */
+const POOLS_SQL =
+  "WITH e AS (SELECT block_number, epoch_block, block_time, hotkeys, total_alpha, total_shares " +
+  "FROM hotkey_alpha_epochs WHERE netuid = ? ORDER BY block_number DESC LIMIT 1), " +
+  "pool AS (SELECT p.hotkey, p.alpha, p.shares FROM e " +
+  "CROSS JOIN LATERAL unnest(e.hotkeys, e.total_alpha, e.total_shares) AS p(hotkey, alpha, shares) " +
+  "WHERE p.alpha > 0 OR p.shares > 0), " +
+  "ranked AS (SELECT hotkey, alpha, shares, count(*) OVER () AS pool_count, " +
+  "sum(alpha) OVER () AS subnet_alpha FROM pool ORDER BY alpha DESC, hotkey " +
+  `LIMIT ${ALPHA_POOL_ROW_CAP}) ` +
+  "SELECT e.block_number::text AS block, e.epoch_block::text AS epoch, " +
+  `${ms("e.block_time")} AS captured, r.pool_count::text AS pool_count, ` +
+  "r.subnet_alpha::text AS subnet_alpha, encode(r.hotkey, 'hex') AS hotkey, " +
+  "r.alpha::text AS alpha, r.shares::text AS shares, " +
+  "(SELECT count(*) FROM stake_shares s WHERE s.hotkey = r.hotkey AND s.netuid = ? " +
+  "AND s.valid_to IS NULL)::text AS holders " +
+  "FROM e LEFT JOIN ranked r ON true ORDER BY r.alpha DESC NULLS LAST, r.hotkey";
+
+/** (hotkey hex, netuid): one pool at its subnet's newest epoch row. */
+const POOL_SQL =
+  "SELECT x.block_number::text AS block, " +
+  `${ms("x.block_time")} AS captured, ` +
+  "x.total_alpha[x.i]::text AS alpha, x.total_shares[x.i]::text AS shares FROM (" +
+  "SELECT block_number, block_time, total_alpha, total_shares, " +
+  "array_position(hotkeys, decode(?, 'hex')) AS i FROM hotkey_alpha_epochs " +
+  "WHERE netuid = ? ORDER BY block_number DESC LIMIT 1) x";
+
+/** (pool alpha, pool shares, pool shares, hotkey hex, netuid): the pool's
+ * current holders, the most shares first, each priced against the pool. */
+const HOLDERS_SQL =
+  "SELECT encode(s.coldkey, 'hex') AS coldkey, s.shares::text AS shares, " +
+  "floor(s.shares * ?::numeric / ?::numeric)::text AS alpha, " +
+  "(s.shares / ?::numeric)::float8 AS share_of_pool, s.valid_from::text AS since, " +
+  "count(*) OVER ()::text AS holder_count FROM stake_shares s " +
+  "WHERE s.hotkey = decode(?, 'hex') AND s.netuid = ? AND s.valid_to IS NULL " +
+  `ORDER BY s.shares DESC, s.coldkey LIMIT ${ALPHA_POOL_HOLDER_CAP}`;
+
+/** (hotkey hex, netuid): the pool's reading at each of its subnet's newest
+ * epoch rows. */
+const HISTORY_SQL =
+  "SELECT x.block_number::text AS block, x.epoch_block::text AS epoch, " +
+  `${ms("x.block_time")} AS captured, ` +
+  "x.total_alpha[x.i]::text AS alpha, x.total_shares[x.i]::text AS shares FROM (" +
+  "SELECT block_number, epoch_block, block_time, total_alpha, total_shares, " +
+  "array_position(hotkeys, decode(?, 'hex')) AS i FROM hotkey_alpha_epochs " +
+  `WHERE netuid = ? ORDER BY block_number DESC LIMIT ${ALPHA_POOL_HISTORY_CAP}) x ` +
+  "ORDER BY x.block_number DESC";
+
+type PoolRow = {
+  block: string;
+  epoch: string;
+  captured: string;
+  pool_count: string | null;
+  subnet_alpha: string | null;
+  hotkey: string | null;
+  alpha: string | null;
+  shares: string | null;
+  holders: string | null;
+};
+
+type HolderRow = {
+  coldkey: string;
+  shares: string;
+  alpha: string;
+  share_of_pool: number;
+  since: string;
+  holder_count: string;
+};
+
+type HistoryRow = {
+  block: string;
+  epoch: string;
+  captured: string;
+  alpha: string | null;
+  shares: string | null;
+};
+
+export function createStateAlphaPoolsStore(state: Query): AlphaPoolsStore {
+  return Object.freeze({
+    async pools(netuid: number) {
+      checkNetuid(netuid);
+      if (!(await observed(state, BOTH))) return null;
+      const rows = await state.query<PoolRow>(POOLS_SQL, [netuid, netuid]);
+      // No epoch row: the subnet has not run an epoch the producer saw.
+      const [first] = rows;
+      if (!first) return null;
+      const pools = rows.filter((row) => row.hotkey !== null);
+      return {
+        block_number: Number(first.block),
+        epoch_block: Number(first.epoch),
+        captured_ms: Number(first.captured),
+        pool_count: pools.length > 0 ? Number(first.pool_count) : 0,
+        subnet_alpha: pools.length > 0 ? String(first.subnet_alpha) : "0",
+        rows: pools.map((row) => ({
+          hotkey: ss58(row.hotkey!),
+          alpha: String(row.alpha),
+          shares: String(row.shares),
+          holder_count: Number(row.holders),
+        })),
+      };
+    },
+
+    async holders(netuid: number, hotkey: string) {
+      checkNetuid(netuid);
+      const hex = hotkeyHex(hotkey);
+      if (!(await observed(state, BOTH))) return null;
+      const [pool] = await state.query<{
+        block: string;
+        captured: string;
+        alpha: string | null;
+        shares: string | null;
+      }>(POOL_SQL, [hex, netuid]);
+      if (!pool) return null;
+      const live =
+        pool.alpha !== null && pool.shares !== null && Number(pool.shares) > 0;
+      const rows = live
+        ? await state.query<HolderRow>(HOLDERS_SQL, [
+            pool.alpha,
+            pool.shares,
+            pool.shares,
+            hex,
+            netuid,
+          ])
+        : [];
+      return {
+        block_number: Number(pool.block),
+        captured_ms: Number(pool.captured),
+        pool:
+          pool.alpha !== null && pool.shares !== null
+            ? { alpha: pool.alpha, shares: pool.shares }
+            : null,
+        holder_count: rows.length > 0 ? Number(rows[0]!.holder_count) : 0,
+        rows: rows.map((row) => ({
+          coldkey: ss58(row.coldkey),
+          shares: row.shares,
+          alpha: row.alpha,
+          share_of_pool: Number(row.share_of_pool),
+          since_block: Number(row.since),
+        })),
+      };
+    },
+
+    async history(netuid: number, hotkey: string) {
+      checkNetuid(netuid);
+      const hex = hotkeyHex(hotkey);
+      if (!(await observed(state, ["hotkey_alpha"]))) return null;
+      const rows = await state.query<HistoryRow>(HISTORY_SQL, [hex, netuid]);
+      return rows.map((row) => ({
+        block_number: Number(row.block),
+        epoch_block: Number(row.epoch),
+        captured_ms: Number(row.captured),
+        alpha: row.alpha,
+        shares: row.shares,
+      }));
+    },
+  });
+}

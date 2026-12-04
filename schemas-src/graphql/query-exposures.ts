@@ -488,6 +488,27 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "One hotkey's on-chain commitment and reveals on one subnet (MET-7365, runtime spec 497), current and as validity ranges since the capture began, newest first. With no capture observed, observed_block and exists are null. Mirrors GET /api/v1/subnets/{netuid}/commitments/{hotkey}.",
   },
   {
+    field: "subnet_alpha_pools",
+    operation: "subnet-alpha-pools",
+    returns: "SubnetAlphaPools!",
+    description:
+      "A subnet's hotkey alpha pools at its newest epoch: each pool's alpha (TotalHotkeyAlpha, u64 atomic units as decimal text), its shares (TotalHotkeySharesV2, an exact decimal), alpha per share, its share of the subnet's alpha and its holder count, the most alpha first (at most 1,024). Until the producer has observed the stake families pool_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools.",
+  },
+  {
+    field: "alpha_pool_holders",
+    operation: "alpha-pool-holders",
+    returns: "AlphaPoolHolders!",
+    description:
+      "Each account's share of one hotkey's alpha pool on a subnet: its AlphaV2 shares, the alpha they are worth at the newest epoch and their fraction of the pool, the most shares first (at most 1,000), beside the pool itself. Until the producer has observed the stake families holder_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}.",
+  },
+  {
+    field: "alpha_pool_history",
+    operation: "alpha-pool-history",
+    returns: "AlphaPoolHistory!",
+    description:
+      "One hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240): its alpha, its shares and alpha per share. Until the producer has observed the hotkey-alpha family epoch_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.",
+  },
+  {
     field: "subnet_pool",
     operation: "subnet-pool",
     returns: "SubnetPool!",

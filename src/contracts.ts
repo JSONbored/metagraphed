@@ -1636,6 +1636,27 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "subnet-alpha-pools",
+    "/metagraph/subnets/{netuid}/alpha-pools.json",
+    "A subnet's hotkey alpha pools at its newest epoch: each hotkey's pool alpha (SubtensorModule.TotalHotkeyAlpha, u64 atomic units as decimal text), its shares (TotalHotkeySharesV2, an exact decimal), alpha per share, its share of the subnet's alpha and how many accounts hold it (current AlphaV2 rows), the most alpha first (at most 1,024, with pool_count counting every pool). Served live from the state schema's stake families (no static file); a share row the chain reads as absent (one stamped with an older AlphaShareEpoch than its pool's AlphaSharePoolEpoch) is not a holder. Until the producer has observed the stake families pool_count is null, never 0.",
+    "SubnetAlphaPoolsArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
+    "alpha-pool-holders",
+    "/metagraph/subnets/{netuid}/alpha-pools/{hotkey}.json",
+    "Each account's share of one hotkey's alpha pool on a subnet: its AlphaV2 shares (an exact decimal), the alpha they are worth at the newest epoch (shares x pool alpha / pool shares, floored to u64 atomic units) and their fraction of the pool, the most shares first (at most 1,000, with holder_count counting every holder), beside the pool's own alpha, shares and alpha per share. Served live from the state schema's stake families (no static file); a share row the chain reads as absent (one stamped with an older AlphaShareEpoch than its pool's AlphaSharePoolEpoch) is not a holder. Until the producer has observed the stake families holder_count is null, never 0.",
+    "AlphaPoolHoldersArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
+    "alpha-pool-history",
+    "/metagraph/subnets/{netuid}/alpha-pools/{hotkey}/history.json",
+    "One hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240, about twelve days): the pool's alpha, its shares and alpha per share, which rises only as an epoch's emission enters the pool; an epoch that held no pool for the hotkey carries null amounts. Served live from state.hotkey_alpha_epochs (no static file). Until the producer has observed the hotkey-alpha family epoch_count is null, never 0.",
+    "AlphaPoolHistoryArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "subnet-pool",
     "/metagraph/subnets/{netuid}/pool.json",
     "One subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The newest sample, and one an hour, the newest of each, for the week behind it. Served live from the market store at /api/v1/subnets/{netuid}/pool (no static file).",
@@ -3881,6 +3902,45 @@ export const API_ROUTES = [
     "/api/v1/subnets/{netuid}/commitments/{hotkey}",
     "/metagraph/subnets/{netuid}/commitments/{hotkey}.json",
     "Fetch one hotkey's on-chain commitment and reveals on one subnet (MET-7365, runtime spec 497), current and as the validity ranges it has held since the capture began, newest first (at most 100). The hotkey is an SS58 address; a malformed one is a 400. With no capture observed, observed_block and exists are null and there is no state.",
+    "short",
+    ["subnets", "analytics"],
+    [],
+    [
+      { name: "netuid", schema: { type: "integer", minimum: 0 } },
+      { name: "hotkey", schema: { type: "string" } },
+    ],
+  ),
+  route(
+    "subnet-alpha-pools",
+    "GET",
+    "/api/v1/subnets/{netuid}/alpha-pools",
+    "/metagraph/subnets/{netuid}/alpha-pools.json",
+    "Fetch a subnet's hotkey alpha pools at its newest epoch: each hotkey's pool alpha (SubtensorModule.TotalHotkeyAlpha, u64 atomic units as decimal text), its shares (TotalHotkeySharesV2, an exact decimal), alpha per share, its share of the subnet's alpha and how many accounts hold it (current AlphaV2 rows), the most alpha first (at most 1,024, with pool_count counting every pool). Served live from the state schema's stake families (no static file); a share row the chain reads as absent (one stamped with an older AlphaShareEpoch than its pool's AlphaSharePoolEpoch) is not a holder. Until the producer has observed the stake families pool_count is null, never 0.",
+    "short",
+    ["subnets", "analytics"],
+    [],
+    [{ name: "netuid", schema: { type: "integer", minimum: 0 } }],
+  ),
+  route(
+    "alpha-pool-holders",
+    "GET",
+    "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}",
+    "/metagraph/subnets/{netuid}/alpha-pools/{hotkey}.json",
+    "Fetch each account's share of one hotkey's alpha pool on a subnet: its AlphaV2 shares (an exact decimal), the alpha they are worth at the newest epoch (shares x pool alpha / pool shares, floored to u64 atomic units) and their fraction of the pool, the most shares first (at most 1,000, with holder_count counting every holder), beside the pool's own alpha, shares and alpha per share. Served live from the state schema's stake families (no static file); a share row the chain reads as absent (one stamped with an older AlphaShareEpoch than its pool's AlphaSharePoolEpoch) is not a holder. The hotkey is an SS58 address; a malformed one is a 400. Until the producer has observed the stake families holder_count is null, never 0.",
+    "short",
+    ["subnets", "analytics"],
+    [],
+    [
+      { name: "netuid", schema: { type: "integer", minimum: 0 } },
+      { name: "hotkey", schema: { type: "string" } },
+    ],
+  ),
+  route(
+    "alpha-pool-history",
+    "GET",
+    "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history",
+    "/metagraph/subnets/{netuid}/alpha-pools/{hotkey}/history.json",
+    "Fetch one hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240, about twelve days): the pool's alpha, its shares and alpha per share, which rises only as an epoch's emission enters the pool; an epoch that held no pool for the hotkey carries null amounts. Served live from state.hotkey_alpha_epochs (no static file). The hotkey is an SS58 address; a malformed one is a 400. Until the producer has observed the hotkey-alpha family epoch_count is null, never 0.",
     "short",
     ["subnets", "analytics"],
     [],
@@ -6236,6 +6296,11 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // MET-7365: state.commitments carries no network dimension either.
   "/api/v1/subnets/{netuid}/commitments",
   "/api/v1/subnets/{netuid}/commitments/{hotkey}",
+  // state.hotkey_alpha_epochs and state.stake_shares carry no network
+  // dimension.
+  "/api/v1/subnets/{netuid}/alpha-pools",
+  "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}",
+  "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history",
   // #13165: app.swap_balancer and app.alpha_assets have no network column --
   // a testnet-addressed request would be served MAINNET balancer state the
   // day the captures fill.
@@ -7161,6 +7226,9 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "chain-emission-splits": "Fetch every subnet's emission split",
   "subnet-commitments": "Fetch one subnet's on-chain commitments",
   "subnet-hotkey-commitment": "Fetch one hotkey's commitment on a subnet",
+  "subnet-alpha-pools": "Fetch a subnet's hotkey alpha pools",
+  "alpha-pool-holders": "Fetch each account's share of a hotkey's alpha pool",
+  "alpha-pool-history": "Fetch a hotkey's alpha pool over recent epochs",
   "chain-gamma": "Fetch the chain-wide Gamma state",
   "subnet-pool": "Fetch one subnet's sampled pool and emission storage",
   "chain-economics": "Fetch the chain's sampled economics",
