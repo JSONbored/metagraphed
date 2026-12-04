@@ -21,7 +21,9 @@ import {
 import { loadIndexedAccountFeedGroups } from "../src/indexed-account-feeds.ts";
 import { loadArchiveAccountGroups } from "../src/archive-account-feeds.ts";
 import {
+  loadAccountPrometheusColdTier,
   loadAccountRegistrationsColdTier,
+  loadAccountServingColdTier,
   loadAccountStakeFlowColdTier,
   loadAccountSummaryColdTier,
 } from "../src/account-feeds-cold-tier.ts";
@@ -693,6 +695,46 @@ describe("the readers over the rollup", () => {
       loadAccountStakeFlowColdTier(env as never, HOT, { window: "90d" }),
       RetainedHistoryUnavailableError,
     );
+  });
+
+  test("an account's prometheus footprint is stamped with its newest announcement, as its serving is", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(HEAD_MS + 4.75 * HOUR);
+    // The fixture announces no telemetry endpoint, as the chain has not
+    // lately: a measured zero, unstamped, as every sibling's empty is.
+    const none = await loadAccountPrometheusColdTier(env as never, HOT, {
+      window: "7d",
+    });
+    assert.ok(none);
+    assert.equal(none.data.total_announcements, 0);
+    assert.equal(none.data.degraded, undefined);
+    assert.equal(none.generatedAt, null);
+    const serving = await loadAccountServingColdTier(env as never, HOT, {
+      window: "7d",
+    });
+    assert.ok(serving?.generatedAt, "serving is stamped");
+    // One announcement in the head's day, three blocks below the head.
+    const at = BLOCKS - 3;
+    await db.exec("BEGIN");
+    try {
+      await db.exec(`
+        INSERT INTO chain.event_kinds (pallet, name)
+          VALUES ('SubtensorModule', 'PrometheusServed');
+        INSERT INTO chain.account_events
+          (network_id, block_number, event_index, kind, hotkey, netuid)
+        SELECT 'finney', ${BASE + at}, 90, k.kind, a.account, 4
+        FROM chain.event_kinds k, chain.accounts a
+        WHERE k.name = 'PrometheusServed' AND a.ss58 = '${HOT}';`);
+      const { rolled, folded } = await bothWays(() =>
+        loadAccountPrometheusColdTier(env as never, HOT, { window: "7d" }),
+      );
+      assert.ok(rolled);
+      assert.equal(rolled.data.total_announcements, 1);
+      assert.equal(rolled.data.dominant_netuid, 4);
+      assert.equal(rolled.generatedAt, new Date(T0 + at * HOUR).toISOString());
+      assert.deepEqual(rolled, folded);
+    } finally {
+      await db.exec("ROLLBACK");
+    }
   });
 
   test("only one account's sides crossed with its kinds, from one start time, read the rollup", async () => {

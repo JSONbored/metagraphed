@@ -59,7 +59,7 @@ import {
   NOMINATOR_WINDOWS,
 } from "./validator-nominators.ts";
 import { storeAll } from "./analytics-live.ts";
-import { loadAccountCounterpartiesKeyed } from "./chain-core-counterparties.ts";
+import { readAccountCounterpartiesKeyed } from "./chain-core-counterparties.ts";
 import { decodeCursor, encodeCursor } from "./cursor.ts";
 import { safeBlockNumber, safeSs58Literal } from "./history-readers.ts";
 import { loadAccountSummaryProjection } from "./account-summary-projection.ts";
@@ -682,9 +682,26 @@ export async function loadAccountCounterpartiesColdTier(
   ss58: string,
   query: { limit?: number } = {},
 ): Promise<ReturnType<typeof buildCounterparties> | null> {
+  return (await loadAccountCounterpartiesRead(env, ss58, query))?.data ?? null;
+}
+
+/**
+ * The same list with its freshness, the `{ data, generatedAt }` shape the
+ * sibling account feeds answer: generatedAt is the newest scanned transfer's
+ * time, as the transfer feed stamps its newest row's observed_at, from the
+ * spans' read or the rows alike; null when the scan holds no transfer.
+ */
+export async function loadAccountCounterpartiesRead(
+  env: HistoryReadEnv | null | undefined,
+  ss58: string,
+  query: { limit?: number } = {},
+): Promise<{
+  data: ReturnType<typeof buildCounterparties>;
+  generatedAt: string | null;
+} | null> {
   const addr = safeSs58Literal(ss58);
   if (addr === null) return null;
-  const keyed = await loadAccountCounterpartiesKeyed(env, ss58, query.limit);
+  const keyed = await readAccountCounterpartiesKeyed(env, ss58, query.limit);
   if (keyed) return keyed;
   const indexed = await loadIndexedAccountFeedPage(
     env,
@@ -698,7 +715,12 @@ export async function loadAccountCounterpartiesColdTier(
   // essentially never fill and every request reached its unbounded third read.
   const rows = indexed;
   if (rows == null) return null;
-  return buildCounterparties(rows, ss58, { limit: query.limit });
+  return {
+    data: buildCounterparties(rows, ss58, { limit: query.limit }),
+    generatedAt: latestObservedIso(
+      rows.map((row) => ({ last_observed: row.observed_at })),
+    ),
+  };
 }
 
 /** The composite drilldown payload data-api assembles inline for

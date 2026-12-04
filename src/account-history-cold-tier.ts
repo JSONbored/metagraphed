@@ -11,7 +11,10 @@ import { safeBlockNumber, safeSs58Literal } from "./history-readers.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
 import { loadIndexedAccountHistoryRows } from "./account-history-indexed.ts";
 import { isIsoDay } from "./iso-date-window.ts";
-import { loadChainCoreAccountDays } from "./chain-core-account-days.ts";
+import {
+  loadChainCoreAccountDays,
+  loadChainCoreBlockTime,
+} from "./chain-core-account-days.ts";
 import { recordChainCoreWindowAnswer } from "./chain-core-window.ts";
 import { RetainedHistoryUnavailableError } from "./retained-history-store.ts";
 
@@ -225,4 +228,20 @@ export async function loadAccountHistoryColdTier(
       ])
     : null;
   return buildAccountHistory(withKinds, ss58, { limit, offset, nextCursor });
+}
+
+/**
+ * A history page's freshness: the time of the newest block its groups hold,
+ * as the chain core records it -- the newest event the page answers for,
+ * dated as the event feed dates its newest row (its observed_at). Null for a
+ * page with no group, as for every sibling feed's empty answer, and wherever
+ * the core cannot date the block.
+ */
+export async function accountHistoryGeneratedAt(
+  env: HistoryReadEnv | null | undefined,
+  data: AccountHistoryResult,
+): Promise<string | null> {
+  // A group with no last block counts as 0, and no group as -Infinity.
+  const newest = Math.max(...data.days.map((day) => Number(day.last_block)));
+  return newest > 0 ? loadChainCoreBlockTime(env, newest) : null;
 }

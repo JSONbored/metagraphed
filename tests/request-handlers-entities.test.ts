@@ -3052,6 +3052,12 @@ describe("cold tier answers when Postgres misses (lakehouse-backed handlers)", (
     );
     assert.equal(list.data.counterparty_count, 1);
     assert.equal(list.data.counterparties[0].address, COUNTERPARTY);
+    // Stamped with the newest scanned transfer's time, as the transfer feed
+    // stamps its newest row (it was null whatever answered).
+    assert.equal(
+      list.meta.generated_at,
+      new Date(TRANSFER_ROW.observed_at).toISOString(),
+    );
 
     const q = lakeFetch([TRANSFER_ROW]);
     const drill = await json(

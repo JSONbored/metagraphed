@@ -23,7 +23,9 @@
 //    of the blocks between the floor and the first whole span (at most 999):
 //    each side one ordered read of at most 1,000 blocks, its account and kinds
 //    as constants, newest first, as many as the cap still needs.
-// 3. The addresses of the counterparties the card ranks, and no others.
+// 3. The addresses of the counterparties the card ranks, and no others, with
+//    the time of the newest block the scan read a transfer in: the card's
+//    freshness, the newest scanned row's observed_at as the rows give it.
 //
 // THE SAME CARD. The rows' fold (buildCounterparties) counts every scanned
 // transfer, skips a self-transfer, one naming no other side and one with no
@@ -96,8 +98,13 @@ const ROWS_SQL =
   SIDE_SQL("coldkey") +
   ") e ORDER BY e.block_number DESC, e.event_index DESC LIMIT ?";
 
+/** (account ids, network, block): the addresses of the accounts named, and
+ * one row naming none with the block's own time, the feed's observed_at. */
 const ADDRESSES_SQL =
-  "SELECT a.account::text AS account, a.ss58 FROM chain.accounts a WHERE a.account = ANY(?::bigint[])";
+  "SELECT a.account::text AS account, a.ss58, NULL::bigint AS newest_ms " +
+  "FROM chain.accounts a WHERE a.account = ANY(?::bigint[]) UNION ALL " +
+  "SELECT NULL, NULL, chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) " +
+  "FROM chain.blocks b WHERE b.network_id = ? AND b.block_number = ?";
 
 type SpanRow = {
   floor: unknown;
@@ -121,12 +128,21 @@ function whole(value: unknown): number | null {
   return Number.isSafeInteger(n) && n >= 0 ? n : null;
 }
 
+/** An epoch-ms cell as an ISO instant, or null (an absent cell reads as NaN,
+ * a null one as 0, and neither is a time). */
+function iso(value: unknown): string | null {
+  const ms = Number(value);
+  return ms > 0 ? new Date(ms).toISOString() : null;
+}
+
 /** The account's fold: each counterparty's flow by account id, and the totals. */
 class Fold {
   readonly flows = new Map<string, CounterpartyFlow>();
   sentRao = 0n;
   receivedRao = 0n;
   scanned = 0;
+  /** The newest block any scanned transfer is in, counted or skipped. */
+  newestBlock: number | null = null;
 
   private readonly account: string;
 
@@ -144,6 +160,8 @@ class Fold {
     lastBlock: number,
   ): void {
     this.scanned += transfers;
+    if (this.newestBlock === null || lastBlock > this.newestBlock)
+      this.newestBlock = lastBlock;
     const sent = sender === this.account && recipient !== this.account;
     const received = recipient === this.account && sender !== this.account;
     const party = sent ? recipient : received ? sender : null;
@@ -169,6 +187,14 @@ class Fold {
   }
 }
 
+/** The card and its freshness: the newest scanned transfer's time, which is
+ * the newest row's observed_at the rows' read would give; null when the scan
+ * holds no transfer. */
+export interface ChainCoreCounterparties {
+  data: CounterpartiesResult;
+  generatedAt: string | null;
+}
+
 /**
  * The account's counterparty card from the chain core's transfer spans, or
  * undefined where they cannot answer it as the rows would (see above), so the
@@ -180,6 +206,17 @@ export async function loadAccountCounterpartiesKeyed(
   limit: number | undefined,
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
 ): Promise<CounterpartiesResult | undefined> {
+  const read = await readAccountCounterpartiesKeyed(env, ss58, limit, network);
+  return read?.data;
+}
+
+/** loadAccountCounterpartiesKeyed's card with its freshness. */
+export async function readAccountCounterpartiesKeyed(
+  env: unknown,
+  ss58: string,
+  limit: number | undefined,
+  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
+): Promise<ChainCoreCounterparties | undefined> {
   const store = chainViewsStore(env);
   if (!store) return undefined;
   try {
@@ -207,7 +244,7 @@ async function readCounterparties(
   core: string,
   ss58: string,
   limit: number | undefined,
-): Promise<CounterpartiesResult | undefined> {
+): Promise<ChainCoreCounterparties | undefined> {
   const cap = COUNTERPARTIES_SCAN_CAP;
   const spans = await store.query<SpanRow>(SPANS_SQL, [
     core,
@@ -230,7 +267,9 @@ async function readCounterparties(
   // transfer: no rows in the window, which is the whole answer only from
   // genesis.
   if (window.account == null || !window.kinds)
-    return floor === 0 ? card([], new Fold(""), ss58, limit) : undefined;
+    return floor === 0
+      ? { data: card([], new Fold(""), ss58, limit), generatedAt: null }
+      : undefined;
   const account = window.account;
   const fold = new Fold(account);
 
@@ -310,7 +349,9 @@ async function readCounterparties(
   }
   // Short of the cap with history below the floor: the archive's to read.
   if (fold.scanned < cap && floor > 0) return undefined;
-  if (fold.flows.size === 0) return card([], fold, ss58, limit);
+  // No transfer scanned: no counterparty, and no time to stamp.
+  if (fold.newestBlock === null)
+    return { data: card([], fold, ss58, limit), generatedAt: null };
 
   // Rank by the card's keys before its addresses: the counterparties down to
   // the last one the card shows, with every tie there, are all it can show.
@@ -330,20 +371,32 @@ async function readCounterparties(
             flow.lastBlock! >= edge.lastBlock!),
       )
     : ranked;
+  // One statement names them and dates the newest transfer, even when the
+  // scan holds only transfers that name no counterparty (none to name).
+  const named = await store.query<{
+    account: string | null;
+    ss58: string | null;
+    newest_ms: unknown;
+  }>(ADDRESSES_SQL, [
+    `{${shown.map((flow) => flow.address).join(",")}}`,
+    core,
+    fold.newestBlock,
+  ]);
   const addresses = new Map(
-    (
-      await store.query<{ account: string; ss58: string }>(ADDRESSES_SQL, [
-        `{${shown.map((flow) => flow.address).join(",")}}`,
-      ])
-    ).map((row) => [String(row.account), row.ss58]),
+    named
+      .filter((row) => row.account != null)
+      .map((row) => [String(row.account), String(row.ss58)]),
   );
   if (shown.some((flow) => !addresses.has(flow.address))) return undefined;
-  return card(
-    shown.map((flow) => ({ ...flow, address: addresses.get(flow.address)! })),
-    fold,
-    ss58,
-    limit,
-  );
+  return {
+    data: card(
+      shown.map((flow) => ({ ...flow, address: addresses.get(flow.address)! })),
+      fold,
+      ss58,
+      limit,
+    ),
+    generatedAt: iso(named.find((row) => row.account == null)?.newest_ms),
+  };
 }
 
 /** The card of `fold`, naming `flows` (every counterparty it can show). */

@@ -25,7 +25,7 @@ export const DECLARED_LIVE_DEGRADATIONS: ReadonlyMap<string, string> = new Map(
 // exactly -- any other status or error code still fails the publish. Rows
 // here are removed when the route holds 200 across a full day of publishes,
 // and the whole file dies at cutover.
-export const CONVERGING_LIVE_ROUTES: ReadonlyMap<string, string> = new Map([
+export const CONVERGING_LIVE_ROUTES: ReadonlyMap<string, string> = new Map(
   // The block and extrinsic feeds, and the account events, extrinsics,
   // transfers, registrations, serving, stake-flow and stake-moves routes,
   // left this list on 2026-12-02: each answered 200 with rows and a non-null
@@ -33,11 +33,13 @@ export const CONVERGING_LIVE_ROUTES: ReadonlyMap<string, string> = new Map([
   // core's window: a short page reaching below the floor is answered and
   // labelled degraded, and a windowed aggregate inside the window is answered
   // whole (src/chain-core-account-feed.ts), while an aggregate reaching past
-  // the window still declines. The three below did not yet show that live --
-  // counterparties and history answered rows with no freshness stamp, and
-  // prometheus answered no rows for any account probed -- so each passes on
-  // either until it holds 200 for a day.
-  ["/api/v1/accounts/{ss58}/counterparties", "history_unavailable"],
-  ["/api/v1/accounts/{ss58}/history", "history_unavailable"],
-  ["/api/v1/accounts/{ss58}/prometheus", "history_unavailable"],
-]);
+  // the window still declines.
+  //
+  // Counterparties, history and prometheus left on 2026-12-04, once each
+  // stamped freshness as its siblings do: counterparties the newest scanned
+  // transfer's time, history its newest group's block time from the chain
+  // core, and prometheus (whose stamp was already its newest announcement)
+  // answering 200 throughout, its zero a measured one -- the chain-wide
+  // prometheus card holds no announcement either.
+  [],
+);

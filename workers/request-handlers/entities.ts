@@ -325,7 +325,10 @@ import {
   buildBlockEvents,
 } from "../../src/account-events.ts";
 import { loadSubnetEventSummaryColdTier } from "../../src/subnet-event-summary-cold-tier.ts";
-import { loadAccountHistoryColdTier } from "../../src/account-history-cold-tier.ts";
+import {
+  accountHistoryGeneratedAt,
+  loadAccountHistoryColdTier,
+} from "../../src/account-history-cold-tier.ts";
 import { buildAccountPortfolio } from "../../src/account-portfolio.ts";
 import {
   accountSummaryGapMessage,
@@ -468,7 +471,7 @@ import {
   loadAccountRegistrationsColdTier,
   loadAccountPrometheusColdTier,
   loadAccountServingColdTier,
-  loadAccountCounterpartiesColdTier,
+  loadAccountCounterpartiesRead,
   loadAccountStakeFlowColdTier,
   loadAccountStakeMovesColdTier,
   loadAccountTransfersColdTier,
@@ -6601,6 +6604,8 @@ export async function handleAccountHistory(
       ACCOUNT_HISTORY_CSV_COLUMNS,
     );
   }
+  // Stamped as the event feed stamps its page: the newest event the page
+  // answers for, dated by the chain core (null for a page with no group).
   return accountEnvelopeResponse(
     request,
     {
@@ -6608,7 +6613,7 @@ export async function handleAccountHistory(
       meta: await accountMeta(
         env,
         `/metagraph/accounts/${ss58}/history.json`,
-        null,
+        await accountHistoryGeneratedAt(env, data),
       ),
     },
     "short",
@@ -6830,12 +6835,11 @@ export async function handleAccountCounterparties(
       "short",
     );
   }
-  const data =
-    // NO TIER READ (#10190): METAGRAPH_ACCOUNT_EVENTS_SOURCE reads "retired" in
-    // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
-    // resolved to null before it could touch DATA_API.
-    (await loadAccountCounterpartiesColdTier(env, ss58, { limit })) ??
-    buildCounterparties([], ss58, { limit });
+  // NO TIER READ (#10190): METAGRAPH_ACCOUNT_EVENTS_SOURCE reads "retired" in
+  // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
+  // resolved to null before it could touch DATA_API.
+  const read = await loadAccountCounterpartiesRead(env, ss58, { limit });
+  const data = read?.data ?? buildCounterparties([], ss58, { limit });
   if (csvRequested(url, request)) {
     return csvResponse(
       data.counterparties as unknown[],
@@ -6849,10 +6853,12 @@ export async function handleAccountCounterparties(
     request,
     {
       data,
+      // The newest scanned transfer's time, as the transfer feed stamps its
+      // newest row; null when nothing answered or the scan held no transfer.
       meta: await accountMeta(
         env,
         `/metagraph/accounts/${ss58}/counterparties.json`,
-        null,
+        read?.generatedAt ?? null,
       ),
     },
     "short",

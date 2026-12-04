@@ -11,8 +11,14 @@ import { afterAll, afterEach, beforeAll, describe, test, vi } from "vitest";
 import { createPgChainCore } from "../src/chain-core-pg.ts";
 import type { ChainCoreRows } from "../src/chain-core-pg.ts";
 import type { ChainViewsStore } from "../src/chain-core-read.ts";
-import { loadAccountCounterpartiesKeyed } from "../src/chain-core-counterparties.ts";
-import { loadAccountCounterpartiesColdTier } from "../src/account-feeds-cold-tier.ts";
+import {
+  loadAccountCounterpartiesKeyed,
+  readAccountCounterpartiesKeyed,
+} from "../src/chain-core-counterparties.ts";
+import {
+  loadAccountCounterpartiesColdTier,
+  loadAccountCounterpartiesRead,
+} from "../src/account-feeds-cold-tier.ts";
 import { loadIndexedAccountFeedPage } from "../src/indexed-account-feeds.ts";
 import {
   buildCounterparties,
@@ -452,6 +458,108 @@ describe("an account's counterparties from its transfer spans", () => {
       );
     } finally {
       error.mockRestore();
+    }
+  });
+});
+
+/** The newest scanned row's time, as the rows give it: what the transfer
+ * feed stamps its newest row with. */
+async function newestRowIso(ss58: string) {
+  const rows = await loadIndexedAccountFeedPage(
+    env,
+    (["hotkey", "coldkey"] as const).map((side) => ({
+      side,
+      account: ss58,
+      kind: "Transfer",
+    })),
+    COUNTERPARTIES_SCAN_CAP,
+  );
+  assert.ok(rows?.length, "the rows hold a transfer");
+  const newest = Math.max(...rows!.map((row) => Number(row.observed_at)));
+  return new Date(newest).toISOString();
+}
+
+describe("the card's freshness", () => {
+  test("the spans stamp the newest scanned transfer's time, as the rows do", async () => {
+    for (const account of [A, C]) {
+      const read = await readAccountCounterpartiesKeyed(env, account, 20);
+      assert.ok(read, "the spans answer");
+      // Both send a transfer in the window's newest block.
+      assert.equal(
+        read.generatedAt,
+        new Date(T0 + (BLOCKS - 1) * STEP).toISOString(),
+      );
+      assert.equal(read.generatedAt, await newestRowIso(account));
+      assert.deepEqual(
+        read.data,
+        await loadAccountCounterpartiesKeyed(env, account, 20),
+      );
+      assert.deepEqual(
+        await loadAccountCounterpartiesRead(env as never, account, {
+          limit: 20,
+        }),
+        read,
+      );
+    }
+  });
+
+  test("where the spans decline, the rows stamp their newest row's time", async () => {
+    const peer = PEERS[3]!;
+    assert.equal(
+      await readAccountCounterpartiesKeyed(env, peer, 20),
+      undefined,
+    );
+    const read = await loadAccountCounterpartiesRead(env as never, peer, {
+      limit: 20,
+    });
+    assert.ok(read?.generatedAt, "the rows' card is stamped");
+    assert.equal(read.generatedAt, await newestRowIso(peer));
+    assert.deepEqual(read.data, await fromRows(peer, 20));
+  });
+
+  test("from genesis, a scan of self-transfers alone is dated, and an account never seen is not", async () => {
+    await fromGenesis(async () => {
+      const e = await readAccountCounterpartiesKeyed(env, E, 20);
+      assert.ok(e);
+      assert.equal(e.data.counterparty_count, 0);
+      assert.equal(e.data.transfers_scanned, 1);
+      assert.equal(
+        e.generatedAt,
+        new Date(T0 + (BLOCKS - 2) * STEP).toISOString(),
+      );
+      assert.equal(e.generatedAt, await newestRowIso(E));
+      const unseen = await readAccountCounterpartiesKeyed(env, UNKNOWN, 20);
+      assert.ok(unseen);
+      assert.equal(unseen.generatedAt, null);
+    });
+  });
+
+  test("no core, or a newest block the core cannot date, leaves no stamp", async () => {
+    assert.equal(await readAccountCounterpartiesKeyed({}, A, 20), undefined);
+    const card = await loadAccountCounterpartiesKeyed(env, A, 20);
+    // The time row dropped, or carrying no time the card can publish.
+    for (const newest of [undefined, null, "x", 0]) {
+      const undated: ChainViewsStore = {
+        query: async <R>(text: string, values: unknown[] = []) => {
+          const rows = await store.query<Row>(text, values);
+          if (!text.includes("a.account = ANY(")) return rows as R[];
+          return rows.flatMap((row) =>
+            row.account != null
+              ? [row]
+              : newest === undefined
+                ? []
+                : [{ ...row, newest_ms: newest }],
+          ) as R[];
+        },
+      };
+      const read = await readAccountCounterpartiesKeyed(
+        { NATIVE_CHAIN_READ_STORE: { store: undated } },
+        A,
+        20,
+      );
+      assert.ok(read, "the card still answers");
+      assert.deepEqual(read.data, card);
+      assert.equal(read.generatedAt, null);
     }
   });
 });
