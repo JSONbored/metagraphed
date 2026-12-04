@@ -8400,7 +8400,8 @@ async function dispatchRequest(
       resolved.url.pathname,
     );
     if (accountFundingMatch) {
-      // The checksum guard above has already refused a malformed address.
+      // The checksum guard and the account gate above have already refused a
+      // malformed address and spent the caller's data budget.
       return handleAccountFunding(request, env, accountFundingMatch[1]);
     }
     const accountStakeFlowMatch = ACCOUNT_STAKE_FLOW_PATH_PATTERN.exec(
