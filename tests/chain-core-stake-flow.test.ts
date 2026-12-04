@@ -1,6 +1,6 @@
 // The stake-flow lane's windows from the chain core (src/chain-core-stake-flow.ts):
 // the same rows the lane's statement gives through the derived account_events
-// table, with the events folded per block before chain.blocks is joined.
+// table, grouped from the account index with no event joined to chain.blocks.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
@@ -113,33 +113,19 @@ const reads = (node: PlanNode, table: string): boolean =>
   node["Relation Name"]?.startsWith(table) === true ||
   (node.Plans ?? []).some((child) => reads(child, table));
 
-/** For every scan of `table` under `node`: whether an Aggregate below
- * `node` stands between them. */
-function folded(node: PlanNode, table: string, under = false): boolean[] {
-  const here = under || node["Node Type"] === "Aggregate";
-  return [
-    ...(node["Relation Name"]?.startsWith(table) ? [here] : []),
-    ...(node.Plans ?? []).flatMap((child) => folded(child, table, here)),
-  ];
-}
-
-/** Whether every join that meets chain.blocks meets the account events only
- * through an aggregate: the blocks are joined to per-block groups, never to
- * the events themselves. */
-function blocksMeetGroups(root: PlanNode): boolean {
+/** Whether no event meets chain.blocks: the plan reads blocks, and no join
+ * holds both a blocks scan and an account-index scan below it. */
+function noEventMeetsBlocks(root: PlanNode): boolean {
+  assert.ok(reads(root, "blocks"), "the plan reads no block");
   const joins: PlanNode[] = [];
   const walk = (node: PlanNode) => {
-    if (
-      /Join|Nested Loop/.test(node["Node Type"]) &&
-      (node.Plans ?? []).some((child) => reads(child, "blocks"))
-    )
-      joins.push(node);
+    if (/Join|Nested Loop/.test(node["Node Type"])) joins.push(node);
     (node.Plans ?? []).forEach(walk);
   };
   walk(root);
-  assert.ok(joins.length > 0, "no join meets chain.blocks");
-  const scans = joins.flatMap((join) => folded(join, "account_events"));
-  return scans.length > 0 && scans.every(Boolean);
+  return joins.every(
+    (join) => !(reads(join, "blocks") && reads(join, "account_events")),
+  );
 }
 
 describe("loadChainCoreStakeFlow", () => {
@@ -177,17 +163,17 @@ describe("loadChainCoreStakeFlow", () => {
     await db.close();
   });
 
-  test("joins chain.blocks to the events' per-block groups, where the derived table joins every event", async () => {
+  test("reads one block's time per group and joins no event to chain.blocks, where the derived table joins every event", async () => {
     const { db, store, env, seen } = await fixture();
     await loadChainCoreStakeFlow(env, "mainnet", CUTOFF);
     const ours = seen.at(-1)!;
-    assert.match(ours.text, /GROUP BY e\.block_number, e\.netuid, e\.kind\) p/);
+    assert.match(ours.text, /GROUP BY e\.netuid, k\.name\) g$/);
     assert.equal(
-      blocksMeetGroups(await plan(db, ours.text, ours.values)),
+      noEventMeetsBlocks(await plan(db, ours.text, ours.values)),
       true,
     );
-    // The lane's statement over the derived table meets blocks per event,
-    // the plan this replaces: the predicate refuses it.
+    // The lane's statement over the derived table joins blocks to every
+    // event, the plan this replaces: the predicate refuses it.
     const floors = {
       mainnet: {
         blocks: { block: FIRST, ms: NOW - 2 * DAY },
@@ -199,7 +185,7 @@ describe("loadChainCoreStakeFlow", () => {
     await chainCoreProjectionReader(store, floors)({}, LANE_SQL);
     const rows = seen.at(-1)!;
     assert.equal(
-      blocksMeetGroups(await plan(db, rows.text, rows.values)),
+      noEventMeetsBlocks(await plan(db, rows.text, rows.values)),
       false,
     );
     await db.close();

@@ -323,6 +323,146 @@ describe("stake capital from the state tables", () => {
     }
   });
 
+  /** A store whose totals reads can be held back or made to fail, counted as
+   * they are sent and as they return; whether a read fails, and whether it is
+   * held, is fixed when it is sent. */
+  const controlled = () => {
+    const state = {
+      sent: 0,
+      done: 0,
+      fail: false,
+      hold: null as Promise<void> | null,
+    };
+    const run = async <T>(text: string, values: unknown[]) =>
+      (await db.query(toPositionalPlaceholders(text), values)).rows as T[];
+    const query = {
+      query: async <T>(text: string, values: unknown[] = []) => {
+        if (text !== ACCOUNTS_TOTALS_SQL) return run<T>(text, values);
+        state.sent += 1;
+        const { fail, hold } = state;
+        try {
+          if (hold) await hold;
+          if (fail) throw new Error("totals read failed");
+          return await run<T>(text, values);
+        } finally {
+          state.done += 1;
+        }
+      },
+    };
+    return { state, store: createStateStakeCapital(query, query) };
+  };
+  const until = async (ready: () => boolean) => {
+    const tick = () => new Promise((resolve) => setImmediate(resolve));
+    for (let i = 0; i < 200 && !ready(); i += 1) await tick();
+    assert.ok(ready(), "the reads never settled");
+    for (let i = 0; i < 5; i += 1) await tick();
+  };
+
+  test("one read of the population's totals serves every request on it, refreshed behind them after a minute", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.parse(NEWEST));
+      const { state, store: shared } = controlled();
+      const population = [ss58(C), ss58(D), ss58(V)];
+      const first = (await shared.accountsTotals(population))!;
+      // Every later request in the minute, in any order, is the same read:
+      // the aggregate's cost is paid once, never once per page.
+      for (let i = 0; i < 4; i += 1)
+        assert.equal(
+          (await shared.accountsTotals([...population].reverse()))!.totals,
+          first.totals,
+        );
+      assert.equal(state.sent, 1);
+      // C's holding doubles; past the minute, requests are answered from the
+      // held totals while ONE refresh reads the next, even while that read
+      // has not returned: no request waits on the aggregate.
+      await db.query(
+        "UPDATE stake_shares SET shares = shares * 2 " +
+          "WHERE coldkey = decode($1, 'hex') AND valid_to IS NULL",
+        [key(C)],
+      );
+      let release!: () => void;
+      state.hold = new Promise<void>((resolve) => (release = resolve));
+      vi.setSystemTime(Date.parse(NEWEST) + NETWORK_CACHE_MS);
+      for (let i = 0; i < 3; i += 1) {
+        const stale = (await shared.accountsTotals(population))!;
+        assert.ok(Math.abs(stale.totals.get(ss58(C))! - 151) < 1e-9);
+      }
+      await until(() => state.sent === 2);
+      await shared.accountsTotals(population);
+      assert.equal(state.sent, 2);
+      state.hold = null;
+      release();
+      await until(() => state.done === 2);
+      const fresh = (await shared.accountsTotals(population))!;
+      assert.ok(Math.abs(fresh.totals.get(ss58(C))! - 302) < 1e-9);
+      assert.equal(state.sent, 2);
+      // Another set is its own read.
+      await shared.accountsTotals([ss58(C)]);
+      assert.equal(state.sent, 3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("a failed read holds nothing, a failed refresh keeps the totals it would replace, and a late read never displaces a newer set", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      let now = Date.parse(NEWEST);
+      vi.setSystemTime(now);
+      const { state, store: shared } = controlled();
+      const all = [ss58(C), ss58(D), ss58(V)];
+      const one = [ss58(C)];
+      // A first read that fails is not held: the next request reads again.
+      state.fail = true;
+      await assert.rejects(shared.accountsTotals(all), /totals read failed/);
+      state.fail = false;
+      await shared.accountsTotals(all);
+      assert.equal(state.sent, 2);
+      // A refresh that fails keeps the held totals, and the next request
+      // refreshes again.
+      vi.setSystemTime((now += NETWORK_CACHE_MS));
+      state.fail = true;
+      assert.ok((await shared.accountsTotals(all))!.totals.has(ss58(C)));
+      await until(() => state.done === 3);
+      state.fail = false;
+      assert.ok((await shared.accountsTotals(all))!.totals.has(ss58(C)));
+      await until(() => state.done === 4);
+      assert.equal(state.sent, 4);
+      // A refresh that returns after another set took its place leaves that
+      // set held.
+      vi.setSystemTime((now += NETWORK_CACHE_MS));
+      let release!: () => void;
+      state.hold = new Promise<void>((resolve) => (release = resolve));
+      await shared.accountsTotals(all);
+      await until(() => state.sent === 5);
+      state.hold = null;
+      const mine = (await shared.accountsTotals(one))!;
+      release();
+      await until(() => state.done === 6);
+      assert.equal((await shared.accountsTotals(one))!.totals, mine.totals);
+      assert.equal(state.sent, 6);
+      // So does a first read that fails after another set took its place.
+      state.hold = new Promise<void>((resolve) => (release = resolve));
+      state.fail = true;
+      const failed = assert.rejects(
+        shared.accountsTotals(all),
+        /totals read failed/,
+      );
+      await until(() => state.sent === 7);
+      state.hold = null;
+      state.fail = false;
+      const latest = (await shared.accountsTotals(one))!;
+      release();
+      await failed;
+      await until(() => state.done === 8);
+      assert.equal((await shared.accountsTotals(one))!.totals, latest.totals);
+      assert.equal(state.sent, 8);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("an address that is not a finney key holds nothing, and no read is sent for it", async () => {
     assert.deepEqual(await store().accountPortfolio("not-an-address"), {
       holdings: { rows: [], capturedAt: 0 },
