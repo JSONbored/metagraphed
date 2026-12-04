@@ -18199,7 +18199,7 @@
                 "type": "null"
               }
             ],
-            "description": "The subnets on which some coldkey autostakes to the account as a hotkey. Null until the producer has read the autostake maps."
+            "description": "The subnets on which another account autostakes to this one as a hotkey. Null until the producer has read the autostake maps."
           },
           "observed_block": {
             "anyOf": [
@@ -26025,7 +26025,7 @@
       },
       "AutostakeDestination": {
         "additionalProperties": false,
-        "description": "One subnet's autostake destination, set by the account as a coldkey.",
+        "description": "One subnet's autostake destination, set by the account.",
         "properties": {
           "hotkey": {
             "description": "The hotkey the account's mining incentive on this subnet is staked to as it is paid (SubtensorModule.AutoStakeDestination).",
@@ -26080,7 +26080,7 @@
         "description": "The coldkeys autostaking into the account, as a hotkey, on one subnet.",
         "properties": {
           "coldkey_count": {
-            "description": "Every coldkey the chain lists, past the returned cap.",
+            "description": "Every account the chain lists, past the returned cap.",
             "maximum": 9007199254740991,
             "minimum": 1,
             "type": "integer"

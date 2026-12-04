@@ -11416,7 +11416,7 @@ type AccountAutostake {
   destinations: [AutostakeDestination!]!
 
   """
-  The subnets on which some coldkey autostakes to the account as a hotkey. Null until the producer has read the autostake maps.
+  The subnets on which another account autostakes to this one as a hotkey. Null until the producer has read the autostake maps.
   """
   incoming_count: Int
   incoming: [AutostakeIncoming!]!
@@ -11427,7 +11427,7 @@ type AccountAutostake {
   history: AutostakeHistory
 }
 
-"""One subnet's autostake destination, set by the account as a coldkey."""
+"""One subnet's autostake destination, set by the account."""
 type AutostakeDestination {
   netuid: Int!
 
@@ -11446,7 +11446,7 @@ type AutostakeIncoming {
   """
   coldkeys: [String!]!
 
-  """Every coldkey the chain lists, past the returned cap."""
+  """Every account the chain lists, past the returned cap."""
   coldkey_count: Int!
 }
 

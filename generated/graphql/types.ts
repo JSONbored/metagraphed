@@ -34,7 +34,7 @@ export type AccountAutostake = {
   /** Null when the event store is unbound or its read failed; an empty list over covered_since is a measurement. */
   history?: Maybe<AutostakeHistory>;
   incoming: Array<AutostakeIncoming>;
-  /** The subnets on which some coldkey autostakes to the account as a hotkey. Null until the producer has read the autostake maps. */
+  /** The subnets on which another account autostakes to this one as a hotkey. Null until the producer has read the autostake maps. */
   incoming_count?: Maybe<Scalars['Int']['output']>;
   /** The block the producer last read both autostake maps whole at. Null until it has. */
   observed_block?: Maybe<Scalars['Int']['output']>;
@@ -1156,7 +1156,7 @@ export type AttributionEvidence = {
   source_url?: Maybe<Scalars['String']['output']>;
 };
 
-/** One subnet's autostake destination, set by the account as a coldkey. */
+/** One subnet's autostake destination, set by the account. */
 export type AutostakeDestination = {
   __typename?: 'AutostakeDestination';
   /** The hotkey the account's mining incentive on this subnet is staked to as it is paid (SubtensorModule.AutoStakeDestination). */
@@ -1178,7 +1178,7 @@ export type AutostakeHistory = {
 /** The coldkeys autostaking into the account, as a hotkey, on one subnet. */
 export type AutostakeIncoming = {
   __typename?: 'AutostakeIncoming';
-  /** Every coldkey the chain lists, past the returned cap. */
+  /** Every account the chain lists, past the returned cap. */
   coldkey_count: Scalars['Int']['output'];
   /** The coldkeys autostaking to this account as a hotkey on this subnet, as the chain lists them (SubtensorModule.AutoStakeDestinationColdkeys), at most 1,000. */
   coldkeys: Array<Scalars['String']['output']>;

@@ -6720,7 +6720,7 @@ export interface components {
             /** @description Null when the event store is unbound or its read failed; an empty list over covered_since is a measurement. */
             history: components["schemas"]["AutostakeHistory"] | null;
             incoming: components["schemas"]["AutostakeIncoming"][];
-            /** @description The subnets on which some coldkey autostakes to the account as a hotkey. Null until the producer has read the autostake maps. */
+            /** @description The subnets on which another account autostakes to this one as a hotkey. Null until the producer has read the autostake maps. */
             incoming_count: number | null;
             /** @description The block the producer last read both autostake maps whole at. Null until it has. */
             observed_block: number | null;
@@ -8217,7 +8217,7 @@ export interface components {
         };
         /** @enum {string} */
         Authority: "community" | "official" | "provider-claimed" | "registry-observed";
-        /** @description One subnet's autostake destination, set by the account as a coldkey. */
+        /** @description One subnet's autostake destination, set by the account. */
         AutostakeDestination: {
             /** @description The hotkey the account's mining incentive on this subnet is staked to as it is paid (SubtensorModule.AutoStakeDestination). */
             hotkey: string;
@@ -8234,7 +8234,7 @@ export interface components {
         };
         /** @description The coldkeys autostaking into the account, as a hotkey, on one subnet. */
         AutostakeIncoming: {
-            /** @description Every coldkey the chain lists, past the returned cap. */
+            /** @description Every account the chain lists, past the returned cap. */
             coldkey_count: number;
             /** @description The coldkeys autostaking to this account as a hotkey on this subnet, as the chain lists them (SubtensorModule.AutoStakeDestinationColdkeys), at most 1,000. */
             coldkeys: string[];
