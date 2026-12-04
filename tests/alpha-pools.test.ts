@@ -108,6 +108,23 @@ describe("the alpha-pool builders", () => {
     assert.deepEqual(history.history, []);
   });
 
+  test("a capture with no usable time has no captured_at, and an unreadable share no fraction", () => {
+    for (const captured_ms of [0, -1, Number.NaN])
+      assert.equal(
+        buildSubnetAlphaPools({ ...POOLS, captured_ms }, 7).captured_at,
+        null,
+      );
+    const holders = buildAlphaPoolHolders(
+      {
+        ...HOLDERS,
+        rows: [{ ...HOLDERS.rows[0]!, share_of_pool: Number.NaN }],
+      },
+      7,
+      HOTKEY,
+    );
+    assert.equal((holders.holders as Row[])[0]!.share_of_pool, null);
+  });
+
   test("pools carry alpha per share and their share of the subnet", () => {
     const pools = buildSubnetAlphaPools(POOLS, 7);
     assert.equal(pools.pool_count, 2);
@@ -393,6 +410,13 @@ describe("createStateAlphaPoolsStore", () => {
     assert.match(select.text, new RegExp(`LIMIT ${ALPHA_POOL_HISTORY_CAP}\\)`));
   });
 
+  test("a hotkey with no pool row is null, and history waits on the hotkey-alpha family", async () => {
+    const none = createStateAlphaPoolsStore(fakeState(BOTH, () => []));
+    assert.equal(await none.holders(7, HOTKEY), null);
+    const unobserved = createStateAlphaPoolsStore(fakeState([], () => []));
+    assert.equal(await unobserved.history(7, HOTKEY), null);
+  });
+
   test("a netuid outside u16 or a malformed hotkey is refused before any read", async () => {
     const state = fakeState(BOTH, () => []);
     const pools = createStateAlphaPoolsStore(state);
@@ -540,6 +564,38 @@ describe("the GraphQL and MCP mirrors", () => {
       holder_count: 2,
       holders: [{ coldkey: COLDKEY, shares: "1000.5" }],
     });
+  });
+
+  test("alpha_pool_history resolves the reading, and a malformed hotkey is bad input", async () => {
+    const run = async (query: string) => {
+      const res = await handleGraphQLRequest(
+        new Request("https://api.metagraph.sh/api/v1/graphql", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ query }),
+        }),
+        boundEnv() as unknown as Env,
+      );
+      return (await res.json()) as Row;
+    };
+    const served = await run(
+      `{ alpha_pool_history(netuid: 7, hotkey: "${HOTKEY}") { epoch_count history { epoch_block alpha_per_share } } }`,
+    );
+    assert.equal(served.errors, undefined);
+    assert.deepEqual((served.data as Row).alpha_pool_history, {
+      epoch_count: 2,
+      history: [
+        { epoch_block: 7_200_000, alpha_per_share: 2 },
+        { epoch_block: 7_199_640, alpha_per_share: null },
+      ],
+    });
+    for (const field of ["alpha_pool_holders", "alpha_pool_history"]) {
+      const refused = await run(
+        `{ ${field}(netuid: 7, hotkey: "not-an-address") { __typename } }`,
+      );
+      const [error] = refused.errors as Row[];
+      assert.equal((error!.extensions as Row).code, "BAD_USER_INPUT", field);
+    }
   });
 
   test("get_alpha_pool_history answers the same reading", async () => {
