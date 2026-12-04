@@ -647,6 +647,15 @@
       "AccountGammaArtifactResponse": {
         "value": {
           "data": {
+            "balance": "example",
+            "balances": [
+              {
+                "balance": "example",
+                "netuid": 7,
+                "observed_block": 5000000
+              }
+            ],
+            "balances_observed_block": 5000000,
             "captured_at": "2026-06-01T00:00:00.000Z",
             "deposited": "example",
             "deposits": [
@@ -12689,7 +12698,30 @@
       "SubnetGammaHistoryArtifactResponse": {
         "value": {
           "data": {
+            "balances": {
+              "days": [
+                {
+                  "day": "2026-06-01",
+                  "holders": 1,
+                  "last_block": 5000000,
+                  "total": "example"
+                }
+              ],
+              "through_block": 5000000
+            },
             "captured_at": "2026-06-01T00:00:00.000Z",
+            "deposits": {
+              "days": [
+                {
+                  "day": "2026-06-01",
+                  "depositors": 1,
+                  "last_block": 5000000,
+                  "total": "example"
+                }
+              ],
+              "seed_block": 5000000,
+              "through_block": 5000000
+            },
             "netuid": 7,
             "point_count": 1,
             "points": [
@@ -19284,8 +19316,35 @@
       },
       "AccountGammaArtifact": {
         "additionalProperties": false,
-        "description": "One account's gamma: the deposits it owns or is the hotkey of and the spend totals it made or received. Mirrors GET /api/v1/accounts/{ss58}/gamma.",
+        "description": "One account's gamma: the deposits it owns or is the hotkey of, the spend totals it made or received, and its balances held at no hotkey. Mirrors GET /api/v1/accounts/{ss58}/gamma.",
         "properties": {
+          "balance": {
+            "description": "The gamma this account holds at no hotkey on every current subnet, exact, as a decimal string. Null before the gamma capture has observed the map.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "balances": {
+            "description": "Each current subnet it holds a nonzero balance on, largest first, at most 1,024.",
+            "items": {
+              "$ref": "#/components/schemas/AccountGammaBalance"
+            },
+            "type": "array"
+          },
+          "balances_observed_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The block the census last read a subnet's accounts at, GammaBalances among them. Null before its first pass."
+          },
           "captured_at": {
             "type": [
               "string",
@@ -19367,12 +19426,42 @@
           "ss58",
           "deposits_observed_block",
           "spends_observed_block",
+          "balances_observed_block",
           "captured_at",
           "deposited",
           "spent",
           "received",
+          "balance",
           "deposits",
-          "spends"
+          "spends",
+          "balances"
+        ],
+        "type": "object"
+      },
+      "AccountGammaBalance": {
+        "additionalProperties": false,
+        "description": "This account's gamma balance on one subnet.",
+        "properties": {
+          "balance": {
+            "description": "The account's gamma on the subnet held at no hotkey (SubtensorModule.GammaBalances) -- u64 atomic units as a decimal string.",
+            "type": "string"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "observed_block": {
+            "description": "The census block the subnet's balances were read at.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "netuid",
+          "balance",
+          "observed_block"
         ],
         "type": "object"
       },
@@ -35122,7 +35211,7 @@
             ]
           },
           "status": {
-            "description": "The lifecycle state as the engine spells it -- text, not pinned to an enum the runtime still extends. Null when not carried.",
+            "description": "The announcement's state at the block the swaps were read at: `disputed` while SubtensorModule.ColdkeySwapDisputes records a dispute, `executable` once that block reaches execute_at, `pending` before. Derived from those fields, since the chain stores no status. Text, not pinned to an enum the runtime may extend. Null when neither execute_at nor a dispute is carried.",
             "type": [
               "string",
               "null"
@@ -53205,7 +53294,7 @@
                 "type": "null"
               }
             ],
-            "description": "The block at which this lock matures. Null for a lock without a maturity (perpetual, or a variant that does not carry one) -- never fabricated as 0, which would claim maturity at genesis."
+            "description": "The block at which this lock matures. Null for a lock without a maturity (perpetual, or a variant that does not carry one) -- never fabricated as 0, which would claim maturity at genesis. Spec 498 carries none: the Lock value holds the locked mass, conviction and last update, and no lock event states a maturity."
           },
           "netuid": {
             "maximum": 65535,
@@ -58034,15 +58123,158 @@
         ],
         "type": "object"
       },
+      "SubnetGammaBalanceDay": {
+        "additionalProperties": false,
+        "description": "One UTC day on which the subnet's coldkey gamma balances moved.",
+        "properties": {
+          "day": {
+            "description": "The UTC day (YYYY-MM-DD).",
+            "type": "string"
+          },
+          "holders": {
+            "description": "How many coldkeys held a nonzero balance then.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_block": {
+            "description": "The block of the day's last movement.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "description": "The subnet's gamma held at no hotkey (SubtensorModule.GammaBalances) after the day's last movement -- u64 atomic units as an exact decimal string.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "total",
+          "holders",
+          "last_block"
+        ],
+        "type": "object"
+      },
+      "SubnetGammaBalanceHistory": {
+        "additionalProperties": false,
+        "description": "The subnet's coldkey gamma balances per day, summed from the three events that move them (GammaDeposited, GammaWithdrawn, GammaTransferred).",
+        "properties": {
+          "days": {
+            "description": "Each day a balance moved, oldest first; a day absent held the previous day's values. Empty when none has moved since spec 498 (block 9,638,795), when the map began.",
+            "items": {
+              "$ref": "#/components/schemas/SubnetGammaBalanceDay"
+            },
+            "type": "array"
+          },
+          "through_block": {
+            "description": "The block the chain's events are derived whole through: the series holds every movement up to it.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "through_block",
+          "days"
+        ],
+        "type": "object"
+      },
+      "SubnetGammaDepositDay": {
+        "additionalProperties": false,
+        "description": "One UTC day of the subnet's gamma deposits: the seed's day, and each day a deposit moved.",
+        "properties": {
+          "day": {
+            "description": "The UTC day (YYYY-MM-DD).",
+            "type": "string"
+          },
+          "depositors": {
+            "description": "How many coldkeys owned a nonzero deposit then.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_block": {
+            "description": "The block of the day's last movement; on the first day, the seed block when nothing moved after it.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "description": "The subnet's gamma held in deposits (SubtensorModule.GammaDeposits) after the day's last movement -- u64 atomic units as an exact decimal string.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "total",
+          "depositors",
+          "last_block"
+        ],
+        "type": "object"
+      },
+      "SubnetGammaDepositHistory": {
+        "additionalProperties": false,
+        "description": "The subnet's gamma deposits per day: GammaDeposits at the seed block plus every Gamma event that moved a deposit after it (GammaMinted, GammaEmissionMinted, GammaSpent, GammaMoved, GammaDeposited, GammaWithdrawn, GammaTransferred, GammaDepositClosed).",
+        "properties": {
+          "days": {
+            "description": "The seed's day, then each day a deposit moved, oldest first; a day absent held the previous day's values.",
+            "items": {
+              "$ref": "#/components/schemas/SubnetGammaDepositDay"
+            },
+            "type": "array"
+          },
+          "seed_block": {
+            "description": "The block GammaDeposits was read at to start the series: spec 498's first block, 9,638,795.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "through_block": {
+            "description": "The block the chain's events are derived whole through: the series holds every movement up to it.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seed_block",
+          "through_block",
+          "days"
+        ],
+        "type": "object"
+      },
       "SubnetGammaHistoryArtifact": {
         "additionalProperties": false,
         "description": "One subnet's Gamma capture series (#13164). Empty with a null point_count until a Gamma capture is observed. Mirrors GET /api/v1/subnets/{netuid}/gamma/history.",
         "properties": {
+          "balances": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubnetGammaBalanceHistory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The subnet's coldkey gamma balances per day. NULL until the chain's events are derived whole since block 9,638,795, and when a subnet's movements exceed 65,536: a partial sum is never served as a balance."
+          },
           "captured_at": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "deposits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubnetGammaDepositHistory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The subnet's gamma deposits per day. NULL until the deposit seed has landed and the chain's events are derived whole after it, and when a subnet's movements exceed 65,536 or do not sum onto the seed: a partial sum is never served as a total."
           },
           "netuid": {
             "maximum": 9007199254740991,
@@ -58080,7 +58312,9 @@
           "netuid",
           "point_count",
           "captured_at",
-          "points"
+          "points",
+          "deposits",
+          "balances"
         ],
         "type": "object"
       },
