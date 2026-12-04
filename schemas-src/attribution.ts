@@ -16,8 +16,8 @@
 // Getting this wrong is not a bug, it is a defamation exposure -- a wrong
 // revenue figure is an error, "this team is quietly taking 60%" is not
 // retractable once an agent has quoted it. See the published method statement
-// at apps/ui/content/docs/attribution-method.mdx, which states the six rules
-// this file enforces the shape of.
+// at apps/ui/content/docs/attribution-method.mdx, which states the rules this
+// file enforces the shape of.
 import { z } from "zod";
 
 /**
@@ -65,6 +65,11 @@ export const DEFAULT_ATTRIBUTION_VERDICT: AttributionVerdict = "unresolved";
  * - `self-declared` -- the subnet's own docs, repo or site says so. The
  *   registry already stores these with a `source_url`.
  * - `key-rotation` -- a coldkey swap or hotkey rotation linking the two.
+ * - `on-chain-delegation` -- a proxy or a shared multisig recorded on chain
+ *   between the two keys (Proxy.ProxyAdded, Proxy.PureCreated, a multisig
+ *   approval), cited to the event that made it. A child key is NOT this: it
+ *   moves stake, not control, so the method counts the stake as owner-linked
+ *   and leaves the child hotkey's operator `unresolved`.
  * - `known-entity` -- a labelled third party (an exchange, a delegation
  *   service). Supports `third-party`, not `affiliated`.
  */
@@ -73,6 +78,7 @@ export const ATTRIBUTION_EVIDENCE_KINDS = [
   "chain-identity",
   "self-declared",
   "key-rotation",
+  "on-chain-delegation",
   "known-entity",
 ] as const;
 export const AttributionEvidenceKindSchema = z.enum(ATTRIBUTION_EVIDENCE_KINDS);

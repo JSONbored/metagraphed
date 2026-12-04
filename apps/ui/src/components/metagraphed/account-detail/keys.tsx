@@ -9,6 +9,7 @@ import { formatNumber } from "@/lib/metagraphed/format";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { ErrorState } from "@/components/metagraphed/states";
 import { relatedKeys } from "./account-detail-logic";
+import { AutostakeTable } from "./autostake";
 
 /**
  * Section 5 — the keys the chain ties to this account.
@@ -48,7 +49,7 @@ export function KeysSection({ ss58 }: { ss58: string }) {
     <AnalyticsSection
       id="keys"
       name="Keys"
-      question="Hotkeys, children and parents linked to this account."
+      question="Hotkeys, children, parents and autostake ties linked to this account."
       visualRef={ref}
       visual={
         !nearViewport || loading ? (
@@ -74,6 +75,7 @@ export function KeysSection({ ss58 }: { ss58: string }) {
           <p role="status">Position coverage is unavailable; hotkey ties remain unknown.</p>
         ) : null
       }
+      after={<AutostakeTable ss58={ss58} enabled={nearViewport} />}
       empty={
         !nearViewport || loading
           ? false

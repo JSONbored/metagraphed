@@ -56,10 +56,15 @@ export interface ChainCoreWriteOutcome {
   below: boolean;
 }
 
-/** The four families of one chain-detail batch. */
+/** The four families of one chain-detail batch, and the EVM receipts its
+ * blocks carry, if any. */
 export type ChainCoreRows = Pick<
   ChainDetailSyncRows,
-  "blockRows" | "extrinsicRows" | "chainEventRows" | "accountEventRows"
+  | "blockRows"
+  | "extrinsicRows"
+  | "chainEventRows"
+  | "accountEventRows"
+  | "evmReceiptRows"
 >;
 
 export interface ChainCoreStore {
@@ -435,6 +440,53 @@ function partOf(
 }
 
 /** Write one batch. Throws on any refusal, leaving nothing written. */
+/**
+ * The EVM receipts of one batch into chain.evm_transactions (migration 0118):
+ * each transaction's gas_used and logs_bloom, by its hash. The row is the
+ * insert trigger's or the fill's, and a hash neither has reached yet (a block
+ * in the fill's range) is inserted here with the position the parser checked
+ * against its Executed event, which the fill then keeps. Ordered by the key,
+ * as the trigger's insert is, so the two never wait on each other in a cycle.
+ *
+ * A core without 0118 takes no receipts rather than failing the batch, so the
+ * lane may post them before the migration lands.
+ */
+export async function writeEvmReceipts(
+  tx: ChainCoreTransaction,
+  network: string,
+  receipts: readonly Row[],
+): Promise<number> {
+  if (receipts.length === 0) return 0;
+  const [table] = await tx.query<{ present: boolean }>(
+    "SELECT to_regclass('chain.evm_transactions') IS NOT NULL AS present",
+  );
+  if (!table?.present) return 0;
+  await tx.query(
+    `INSERT INTO chain.evm_transactions AS x (network_id, tx_hash, block_number, event_index, gas_used, logs_bloom)
+     SELECT ?, decode(h, 'hex'), n, i, g, decode(b, 'hex')
+     FROM unnest(?::text[], ?::bigint[], ?::integer[], ?::bigint[], ?::text[]) AS t(h, n, i, g, b)
+     ORDER BY 2
+     ON CONFLICT (network_id, tx_hash) DO UPDATE
+       SET gas_used = EXCLUDED.gas_used, logs_bloom = EXCLUDED.logs_bloom
+       WHERE x.gas_used IS DISTINCT FROM EXCLUDED.gas_used
+         OR x.logs_bloom IS DISTINCT FROM EXCLUDED.logs_bloom`,
+    [
+      network,
+      receipts.map((row) => hexBytes(row.transaction_hash)),
+      receipts.map((row) => String(row.block_number)),
+      receipts.map((row) => String(row.event_index)),
+      receipts.map((row) => String(row.gas_used)),
+      receipts.map((row) => {
+        const bloom = String(row.logs_bloom);
+        if (!/^0x[0-9a-fA-F]{512}$/.test(bloom))
+          throw new TypeError("logs_bloom must be 0x + 512 hex");
+        return bloom.slice(2).toLowerCase();
+      }),
+    ],
+  );
+  return receipts.length;
+}
+
 export async function writeChainCoreBatch(
   tx: ChainCoreTransaction,
   network: string,
@@ -740,6 +792,11 @@ export async function writeChainCoreBatch(
         ev.map((row) => jsonText(row.args)),
       ],
     );
+
+  // After the events, whose insert trigger has indexed this batch's hashes.
+  // A held block's too: the chain-repost lane is how a block written before
+  // its receipts were read gets them.
+  await writeEvmReceipts(tx, network, rows.evmReceiptRows ?? []);
 
   // The account index: rows that name an account, without pallet accounts'
   // fee and emission bookkeeping.

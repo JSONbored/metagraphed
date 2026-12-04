@@ -43,6 +43,7 @@ import {
   type ChainCoreTransfersWindow,
 } from "./chain-core-transfers.ts";
 import { loadChainCoreStakeFlow } from "./chain-core-stake-flow.ts";
+import { loadChainCoreExtrinsicDays } from "./chain-core-extrinsic-days.ts";
 
 import { CHAIN_OWNERSHIP_PROJECTION_KEY } from "./subnet-ownership-artifact.ts";
 import {
@@ -518,13 +519,26 @@ async function computeChainActivity(
     ACTIVITY_TABLES,
     ANALYTICS_WINDOW_DAYS,
   )) {
+    const cutoff = generatedAt - days * DAY_MS;
     const [baseSql, signersSql, blocksSql, freshSql] = chainActivityWindowSql(
-      generatedAt - days * DAY_MS,
+      cutoff,
       network,
     );
-    const base = await laneQuery(env, baseSql!);
+    // The chain core's day rollups where they hold the window
+    // (src/chain-core-extrinsic-days.ts), otherwise the rows as before.
+    const rolled = await loadChainCoreExtrinsicDays(env, network, cutoff);
+    const base =
+      rolled?.map((row) => ({
+        day_index: row.day_index,
+        extrinsic_count: row.extrinsic_count,
+        successful_extrinsics: row.successful_extrinsics,
+      })) ?? (await laneQuery(env, baseSql!));
     if (base === null) return null;
-    const signers = await laneQuery(env, signersSql!);
+    const signers =
+      rolled?.map((row) => ({
+        day_index: row.day_index,
+        unique_signers: row.unique_signers,
+      })) ?? (await laneQuery(env, signersSql!));
     if (signers === null) return null;
     const blocks = await laneQuery(env, blocksSql!);
     if (blocks === null) return null;
@@ -710,12 +724,26 @@ async function computeChainFees(
     ANALYTICS_WINDOW_DAYS,
   )) {
     const cutoff = generatedAt - days * DAY_MS;
+    const modulePredicate = projectionModulePredicate(env);
     const [dailySql, payersSql, freshSql] = chainFeesWindowSql(
       cutoff,
       network,
-      projectionModulePredicate(env),
+      modulePredicate,
     );
-    const daily = await laneQuery(env, dailySql!);
+    // The chain core's day rollups where they hold the window and it is the
+    // whole chain's (src/chain-core-extrinsic-days.ts), otherwise the rows.
+    const rolled =
+      modulePredicate === ""
+        ? await loadChainCoreExtrinsicDays(env, network, cutoff)
+        : null;
+    const daily =
+      rolled?.map((row) => ({
+        day_index: row.day_index,
+        extrinsic_count: row.extrinsic_count,
+        signed_extrinsic_count: row.signed_extrinsic_count,
+        total_fee_tao: row.total_fee_tao,
+        total_tip_tao: row.total_tip_tao,
+      })) ?? (await laneQuery(env, dailySql!));
     if (daily === null) return null;
     const payers = await laneQuery(env, payersSql!);
     if (payers === null) return null;

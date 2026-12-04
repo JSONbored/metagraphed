@@ -3,8 +3,10 @@ title: Accounts
 description: Every Accounts endpoint in the metagraphed API, with its method and path.
 ---
 
-49 endpoints.
+50 endpoints.
 
+- [Account Autostake](/docs/api-reference/accounts/account-autostake) — `GET /api/v1/accounts/{ss58}/autostake`\
+  Fetch one account's autostake: the hotkey its mining incentive is staked to as it is paid on each subnet where it set one as a coldkey (SubtensorModule.AutoStakeDestination), the coldkeys that autostake into it as a hotkey on each subnet (AutoStakeDestinationColdkeys, at most 1,000 a subnet with coldkey_count counting every one), and its newest AutoStakeAdded events (at most 100, newest first, over the event store's coverage).
 - [Account Axon Removals](/docs/api-reference/accounts/account-axon-removals) — `GET /api/v1/accounts/{ss58}/axon-removals`\
   Fetch one account's axon-removal footprint per subnet over a recent window (7d/30d/90d): each subnet's AxonInfoRemoved count with the first and last removal timestamps, plus account totals, an HHI concentration of where its teardown activity is focused, and the dominant subnet — read from the account_events AxonInfoRemoved stream, which the runtime has never populated; an empty footprint is marked `degraded` rather than published as a measured zero.
 - [Account Balance](/docs/api-reference/accounts/account-balance) — `GET /api/v1/accounts/{ss58}/balance`\

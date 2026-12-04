@@ -1146,6 +1146,11 @@ type Query {
   account_locks(ss58: String!): AccountLocks!
 
   """
+  One account's autostake: the destination hotkey its mining incentive is staked to on each subnet where it set one as a coldkey (SubtensorModule.AutoStakeDestination), the coldkeys that autostake into it as a hotkey (AutoStakeDestinationColdkeys, at most 1,000 a subnet), and its newest AutoStakeAdded events (at most 100) over the event store's coverage. Until the producer has read the autostake maps destination_count and incoming_count are NULL, never 0; history is null when the event store is unbound. Mirrors GET /api/v1/accounts/{ss58}/autostake.
+  """
+  account_autostake(ss58: String!): AccountAutostake!
+
+  """
   Every in-flight v2 coldkey-swap announcement (#13166): each announcing account with its reserved destination, commitment hash, announce/execute/dispute blocks, policy snapshot and capture stamp, soonest-executable first, beside the chain-wide announcement/reannouncement delays. Until the engine's swap capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty swaps array with swap_count NULL (never 0, because an empty list is not a measured swap-free chain) and a null policy. Mirrors GET /api/v1/accounts/pending-coldkey-swaps.
   """
   pending_coldkey_swaps: PendingColdkeySwaps!
@@ -1219,6 +1224,16 @@ type Query {
   The get_evm_address_mapping-aligned name for evm_address, so the MCP tool name and this Query field line up. Structurally identical to evm_address -- same live RPC read, same validation, same schema-stable null on an unresolved mapping -- not a second lookup. Mirrors GET /api/v1/evm/address/{h160}.
   """
   evm_address_mapping(h160: String!, network: Network): EvmAddressMapping
+
+  """
+  The newest EVM transactions, newest first, from the chain core's Ethereum.Executed events: hash, block, sender, recipient (the new contract's address on a create), status and exit reason. limit caps the page (<=100, default 25); cursor passes back next_cursor for the next, older page. Mainnet only. Mirrors GET /api/v1/evm/transactions.
+  """
+  evm_transactions(cursor: String, limit: Int): EvmTransactionList!
+
+  """
+  One EVM transaction by its 0x hash: its Ethereum.Executed event, the signed transaction from its Ethereum.transact extrinsic, its logs (EVM.Log events, in order) and its receipt's gas_used and logs_bloom (null until the chain-core lane has posted the block's receipts, never 0). Null when the chain core's blocks hold no such transaction; an error while the hash index is still filling or the chain core cannot answer. Mainnet only. Mirrors GET /api/v1/evm/transactions/{hash}.
+  """
+  evm_transaction(hash: String!): EvmTransaction
 
   """
   Recent Sudo-pallet extrinsic feed (newest first): the chain's superuser governance calls, the same shape as the extrinsics feed with call_module fixed to Sudo (so no signer/call_module args). Optionally narrow by block (exact height), block_start/block_end (inclusive height range), or from/to (observed_at epoch-ms range — String args because epoch-ms exceeds GraphQL Int's 32-bit range, matching account_history) — the same block/time filters GET /api/v1/sudo and the get_sudo MCP tool accept. Mirrors GET /api/v1/sudo.
@@ -11151,6 +11166,11 @@ type SubnetConviction {
   unlock_rate: Float
   maturity_rate: Float
   king: String
+
+  """
+  The subnet's SubtensorModule.SubnetOwnerHotkey at queried_at_block, the key each row's is_subnet_owner_hotkey is compared against. Null when it could not be read.
+  """
+  owner_hotkey: String
   count: Int!
   leaderboard: [SubnetConvictionArtifactLeaderboard!]!
 
@@ -11167,19 +11187,33 @@ type SubnetConviction {
 
 type SubnetConvictionArtifactLeaderboard {
   hotkey: String
+
+  """
+  True when this lock is held in the subnet's owner-lock maps (OwnerLock or DecayingOwnerLock). It names the MAP, not the key: an owner hotkey that locks through HotkeyLock reads false here. See is_subnet_owner_hotkey for whether the hotkey is the owner's.
+  """
   is_owner: Boolean
+
+  """
+  True when this hotkey is the subnet's SubtensorModule.SubnetOwnerHotkey at queried_at_block, whichever map holds its lock. Null when the owner hotkey could not be read, never false for an unknown owner.
+  """
+  is_subnet_owner_hotkey: Boolean
   locked_mass: Float
   conviction: Float
 }
 
 """
-Live subnet-lease state -- whether a subnet is currently under a lease and, if so, its terms (beneficiary, coldkey, hotkey, emissions_share_percent, end_block, cost_tao) and accumulated-but-undistributed alpha dividends. leased is null (not false) on RPC failure, distinct from a confirmed no-lease (leased:false). Mirrors GET /api/v1/subnets/{netuid}/lease.
+Live subnet-lease state -- whether a subnet is currently under a lease and, if so, its terms (beneficiary, coldkey, hotkey, emissions_share_percent, end_block, cost_tao), accumulated-but-undistributed alpha dividends, each contributor's share and any dividends still owed to one, beside the chain-wide count of leases ever opened. leased is null (not false) on RPC failure, distinct from a confirmed no-lease (leased:false). Mirrors GET /api/v1/subnets/{netuid}/lease.
 """
 type SubnetLease {
   schema_version: Int!
   netuid: Int!
   leased: Boolean
   lease: SubnetLeaseArtifactLease
+
+  """
+  Chain-wide: the id the next lease takes, so the number of leases ever opened (SubtensorModule.NextSubnetLeaseId; absent reads its default 0). Null when the read failed.
+  """
+  next_subnet_lease_id: Int
   queried_at: String
 
   """
@@ -11198,6 +11232,34 @@ type SubnetLeaseArtifactLease {
   netuid: Int!
   cost_tao: Float
   accumulated_dividends_alpha: Float
+
+  """
+  Every contributor holding a share of the lease, in key order (at most 1,000). Null when the read failed.
+  """
+  contributors: [SubnetLeaseArtifactLeaseContributors!]
+
+  """
+  Each contributor's dividend slices still waiting to be paid. Empty when none are owed; null when the read failed.
+  """
+  unpaid_dividends: [SubnetLeaseArtifactLeaseUnpaidDividends!]
+}
+
+type SubnetLeaseArtifactLeaseContributors {
+  account: String!
+
+  """
+  The contributor's fraction of the lease's dividends (SubtensorModule.SubnetLeaseShares, a U64F64).
+  """
+  share: Float!
+}
+
+type SubnetLeaseArtifactLeaseUnpaidDividends {
+  account: String!
+
+  """
+  Alpha owed to the contributor that a distribution could not transfer yet; the chain retries it at the next distribution (SubtensorModule.SubnetLeaseUnpaidDividends).
+  """
+  alpha: Float!
 }
 
 """
@@ -11357,6 +11419,79 @@ type StakeLock {
   """
   maturity_block: Int
   captured_at: String
+}
+
+"""
+One account's autostake: the destination hotkey per subnet it set as a coldkey, the coldkeys that autostake into it as a hotkey, and its newest AutoStakeAdded events. Mirrors GET /api/v1/accounts/{ss58}/autostake.
+"""
+type AccountAutostake {
+  schema_version: Int!
+  ss58: String!
+
+  """
+  The block the producer last read both autostake maps whole at. Null until it has.
+  """
+  observed_block: Int
+
+  """
+  The subnets the account set a destination on. Null until the producer has read the autostake maps.
+  """
+  destination_count: Int
+  destinations: [AutostakeDestination!]!
+
+  """
+  The subnets on which another account autostakes to this one as a hotkey. Null until the producer has read the autostake maps.
+  """
+  incoming_count: Int
+  incoming: [AutostakeIncoming!]!
+
+  """
+  Null when the event store is unbound or its read failed; an empty list over covered_since is a measurement.
+  """
+  history: AutostakeHistory
+}
+
+"""One subnet's autostake destination, set by the account."""
+type AutostakeDestination {
+  netuid: Int!
+
+  """
+  The hotkey the account's mining incentive on this subnet is staked to as it is paid (SubtensorModule.AutoStakeDestination).
+  """
+  hotkey: String!
+}
+
+"""The coldkeys autostaking into the account, as a hotkey, on one subnet."""
+type AutostakeIncoming {
+  netuid: Int!
+
+  """
+  The coldkeys autostaking to this account as a hotkey on this subnet, as the chain lists them (SubtensorModule.AutoStakeDestinationColdkeys), at most 1,000.
+  """
+  coldkeys: [String!]!
+
+  """Every account the chain lists, past the returned cap."""
+  coldkey_count: Int!
+}
+
+"""
+The autostake payouts this account was party to, from the ingested event stream.
+"""
+type AutostakeHistory {
+  """
+  This account's newest AutoStakeAdded events, newest first, at most 100 -- a card, not a second paged feed (/accounts/{ss58}/events remains the paged surface).
+  """
+  events: [AccountEvent!]!
+
+  """
+  \`events.length\` -- the returned page, capped at 100, not a lifetime total.
+  """
+  event_count: Int!
+
+  """
+  The event store's own coverage floor: events before this instant are not visible to this card. Null when the floor could not be read.
+  """
+  covered_since: String
 }
 
 """
@@ -12150,6 +12285,172 @@ type EvmAssociation {
   """
   associated_at: Int
   captured_at: String
+}
+
+"""
+The newest EVM transactions, from the chain core's Ethereum.Executed events.
+"""
+type EvmTransactionList {
+  schema_version: Int!
+
+  """Transactions on this page."""
+  count: Int!
+
+  """
+  Pass back as ?cursor= for the next, older page. Null when the page is short: it reached the oldest block the chain core holds.
+  """
+  next_cursor: String
+
+  """The newest EVM transactions first."""
+  transactions: [EvmTransactionSummary!]!
+}
+
+"""One EVM transaction from its Ethereum.Executed event."""
+type EvmTransactionSummary {
+  """The Ethereum transaction hash."""
+  hash: String!
+
+  """The block the transaction ran in."""
+  block_number: Int!
+
+  """The index of its Ethereum.Executed event in that block."""
+  event_index: Int!
+
+  """
+  The index of the Ethereum.transact extrinsic that carried it. Null when the event names none.
+  """
+  extrinsic_index: Int
+
+  """The block's time, epoch milliseconds."""
+  observed_at: Int
+
+  """The sender's EVM address."""
+  from: String
+
+  """
+  The recipient's EVM address: the called contract or account, or the new contract's address on a create.
+  """
+  to: String
+
+  """
+  How the transaction ended: Ethereum.Executed's exit reason (Succeed, Revert, Error or Fatal). Null when the event's reason cannot be read.
+  """
+  status: String
+
+  """
+  The exit reason's detail, such as Stopped, Returned, Reverted or OutOfGas.
+  """
+  exit_reason: String
+}
+
+"""
+One EVM transaction by hash: its Ethereum.Executed event, the signed transaction from its Ethereum.transact extrinsic, its EVM.Log events and its receipt.
+"""
+type EvmTransaction {
+  """The Ethereum transaction hash."""
+  hash: String!
+
+  """The block the transaction ran in."""
+  block_number: Int!
+
+  """The index of its Ethereum.Executed event in that block."""
+  event_index: Int!
+
+  """
+  The index of the Ethereum.transact extrinsic that carried it. Null when the event names none.
+  """
+  extrinsic_index: Int
+
+  """The block's time, epoch milliseconds."""
+  observed_at: Int
+
+  """The sender's EVM address."""
+  from: String
+
+  """
+  The recipient's EVM address: the called contract or account, or the new contract's address on a create.
+  """
+  to: String
+
+  """
+  How the transaction ended: Ethereum.Executed's exit reason (Succeed, Revert, Error or Fatal). Null when the event's reason cannot be read.
+  """
+  status: String
+
+  """
+  The exit reason's detail, such as Stopped, Returned, Reverted or OutOfGas.
+  """
+  exit_reason: String
+  schema_version: Int!
+
+  """
+  The signed transaction's type, lowercased from its TransactionV3 variant: legacy, eip2930, eip1559 or a later one. Null when the transact extrinsic could not be read.
+  """
+  type: String
+
+  """Whether the transaction called an address or created a contract."""
+  action: String
+
+  """The created contract's address on a create, else null."""
+  contract_address: String
+
+  """
+  The EIP-155 chain id the transaction signed for. Null on a legacy transaction.
+  """
+  chain_id: String
+
+  """The sender's nonce, exact decimal."""
+  nonce: String
+
+  """The value sent, in wei, exact decimal."""
+  value: String
+
+  """The gas limit, exact decimal."""
+  gas_limit: String
+
+  """The gas price in wei on a legacy or EIP-2930 transaction, else null."""
+  gas_price: String
+
+  """The EIP-1559 fee cap in wei, else null."""
+  max_fee_per_gas: String
+
+  """The EIP-1559 priority fee cap in wei, else null."""
+  max_priority_fee_per_gas: String
+
+  """The call data, 0x hex."""
+  input: String
+
+  """
+  The gas the transaction used, from its receipt (Ethereum.CurrentReceipts at the block). Null until the chain-core lane has posted the block's receipts, never 0.
+  """
+  gas_used: Int
+
+  """The receipt's 2048-bit logs bloom, null as gas_used is."""
+  logs_bloom: String
+
+  """How many logs it emitted."""
+  log_count: Int!
+
+  """Its logs, in order."""
+  logs: [EvmLog!]!
+}
+
+"""One log the transaction emitted (an EVM.Log event)."""
+type EvmLog {
+  """The log's position among this transaction's logs, from 0."""
+  index: Int!
+
+  """The index of its EVM.Log event in the block."""
+  event_index: Int!
+
+  """The contract that emitted the log."""
+  address: String
+
+  """The log's topics, in order."""
+  topics: [String!]!
+
+  """The log's data, 0x hex."""
+  data: String
 }
 
 type Subscription {

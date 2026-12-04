@@ -32,6 +32,7 @@ import {
   GammaSpendsEvidence,
 } from "@/components/metagraphed/chain-hub/gamma";
 import { ChainEconomicsEvidence } from "@/components/metagraphed/chain-hub/economics";
+import { EvmTransactionsTable } from "@/components/metagraphed/chain-hub/evm-transactions";
 import {
   CHAIN_WINDOWS,
   callSegments,
@@ -434,6 +435,9 @@ export function ExplorerPage() {
               ) : null}
             </div>
           }
+          // The same extrinsics' EVM side: the newest Ethereum.Executed
+          // transactions, each linking to its event.
+          after={<EvmTransactionsTable enabled={throughputNearViewport} />}
           // Per-module totals for the window, not an hourly series:
           // /chain/calls publishes the former and nothing else.
           //

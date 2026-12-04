@@ -681,6 +681,11 @@ export const SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN =
 // sibling account routes above.
 export const ACCOUNT_LOCKS_PATH_PATTERN =
   /^\/api\/v1\/accounts\/([^/]+)\/locks$/;
+// One account's autostake destinations, incoming coldkeys and AutoStakeAdded
+// events, live from the state schema and the event stream, no static file.
+// The handler validates the ss58 itself, same as the sibling account routes.
+export const ACCOUNT_AUTOSTAKE_PATH_PATTERN =
+  /^\/api\/v1\/accounts\/([^/]+)\/autostake$/;
 // Every in-flight v2 coldkey-swap announcement (#13166), live from the
 // coldkey-swaps store, no static file. An exact path, dispatched BEFORE any
 // /accounts/([^/]+) pattern so the literal segment is never read as an ss58.
@@ -1110,6 +1115,12 @@ export const RANDOMNESS_PATH_PATTERN = /^\/api\/v1\/network\/randomness$/;
 // malformed value gets a clear 400 rather than a generic 404.
 export const EVM_ADDRESS_MAPPING_PATH_PATTERN =
   /^\/api\/v1\/evm\/address\/([^/]+)$/;
+// The EVM transaction explorer (src/evm-transactions.ts), read live from the
+// chain core. The one-hash form captures any non-slash segment; the handler
+// validates the hash so a malformed one gets a 400, not a 404.
+export const EVM_TRANSACTIONS_PATH = "/api/v1/evm/transactions";
+export const EVM_TRANSACTION_PATH_PATTERN =
+  /^\/api\/v1\/evm\/transactions\/([^/]+)$/;
 // AdminUtils config-change feed (#4310/2.3, re-scoped from the original
 // Council/Senate framing — see #4310's audit): the extrinsics feed hardcoded
 // to call_module='AdminUtils', subtensor's own root-origin hyperparameter/

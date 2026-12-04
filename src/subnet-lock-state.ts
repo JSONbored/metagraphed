@@ -295,7 +295,12 @@ export async function loadSubnetConvictionChainTier(
   return await remember(
     kv,
     cacheKey,
-    buildSubnetConviction(rows, netuid, { now, unlockRate, maturityRate }),
+    buildSubnetConviction(rows, netuid, {
+      now,
+      unlockRate,
+      maturityRate,
+      ownerHotkey,
+    }),
   );
 }
 

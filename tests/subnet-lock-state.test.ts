@@ -280,6 +280,47 @@ describe("loadSubnetConvictionChainTier", () => {
     assert.equal(owners.length, 1, "perpetual + decaying owner rows combine");
   });
 
+  test("names the owner's hotkey whichever map holds its lock", async () => {
+    // `is_owner` names the MAP. An owner hotkey that locks through HotkeyLock
+    // reads `is_owner: false`, which a reader takes for "the owner holds no
+    // lock" unless the key itself is compared against SubnetOwnerHotkey.
+    const owner = dmapKey("HotkeyLock", "22");
+    const other = dmapKey("HotkeyLock", "33");
+    const c = chain({
+      keys: { [nk("HotkeyLock")]: [owner, other] },
+      values: {
+        [owner]: LIVE_OWNER_LOCK,
+        [other]: LIVE_OWNER_LOCK,
+        [nk("SubnetOwnerHotkey")]: `0x${"22".repeat(32)}`,
+      },
+    });
+    const data = await loadSubnetConvictionChainTier(7, { rpc: c.rpc });
+    assert.ok(data);
+    const ownerSs58 = encodeAccountId32(new Uint8Array(32).fill(0x22));
+    assert.equal(data.owner_hotkey, ownerSs58);
+    const rows = data.leaderboard as Array<Record<string, unknown>>;
+    const byKey = new Map(rows.map((row) => [row.hotkey, row]));
+    assert.equal(byKey.get(ownerSs58)!.is_owner, false);
+    assert.equal(byKey.get(ownerSs58)!.is_subnet_owner_hotkey, true);
+    const otherSs58 = encodeAccountId32(new Uint8Array(32).fill(0x33));
+    assert.equal(byKey.get(otherSs58)!.is_subnet_owner_hotkey, false);
+  });
+
+  test("an unread owner hotkey is null on every row, never false", async () => {
+    // False would claim the owner holds none of these locks; with no
+    // SubnetOwnerHotkey read there is nothing to compare against.
+    const key = dmapKey("HotkeyLock", "33");
+    const c = chain({
+      keys: { [nk("HotkeyLock")]: [key] },
+      values: { [key]: LIVE_OWNER_LOCK },
+    });
+    const data = await loadSubnetConvictionChainTier(7, { rpc: c.rpc });
+    assert.ok(data);
+    assert.equal(data.owner_hotkey, null);
+    const [row] = data.leaderboard as Array<Record<string, unknown>>;
+    assert.equal(row!.is_subnet_owner_hotkey, null);
+  });
+
   test("declines when an enumerated key's value will not decode", async () => {
     // The key came from this very prefix, so an undecodable value is a real
     // inconsistency, not an absence. Dropping the row would understate the

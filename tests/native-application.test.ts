@@ -12,6 +12,11 @@ import type { NativeExecutionContext } from "../src/native-api-process.ts";
 import type { NativeOAuthModule } from "../src/native-oauth-provider.ts";
 import type { AppKv } from "../src/app-kv.ts";
 import type { PgPool } from "../src/pg-pool.ts";
+import {
+  pgCaller,
+  pgCallerIsBackground,
+  runAsPgCaller,
+} from "../src/pg-caller.ts";
 import type { OAuthProviderOptions } from "@cloudflare/workers-oauth-provider";
 import type { NativeOAuthContext } from "../src/native-oauth-provider.ts";
 
@@ -258,6 +263,66 @@ test("actor background failures and caller cancellation retain process semantics
   );
   assert.equal(called, false);
   await app.close();
+});
+
+test("a request the OAuth provider hands to the api handler is named by its route, body included", async () => {
+  // The provider dispatches an ordinary route to the api handler itself,
+  // never through application.fetch, so it and its lazily produced body ran
+  // "unscoped": 31 of 32 holders each time the pool filled (2026-12-04).
+  const f = await fixture().create();
+  const seen: string[] = [];
+  vi.spyOn(api, "fetch").mockImplementation(async () => {
+    seen.push(`handler ${pgCaller()}`);
+    let chunk = 0;
+    return new Response(
+      new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            seen.push(`body ${pgCaller()}`);
+            if (++chunk > 2) controller.close();
+            else controller.enqueue(new TextEncoder().encode(String(chunk)));
+          },
+        },
+        // Nothing is produced until the listener reads.
+        { highWaterMark: 0 },
+      ),
+    );
+  });
+  const response = await f.fetch(
+    new Request("https://api.metagraph.sh/api/v1/subnets/7/neurons"),
+  );
+  assert.equal(await response.text(), "12");
+  const route = "GET /api/v1/subnets/:n/neurons";
+  assert.deepEqual(seen, [
+    `handler ${route}`,
+    `body ${route}`,
+    `body ${route}`,
+    `body ${route}`,
+  ]);
+  await f.close();
+});
+
+test("a background job is background work named by its owner", async () => {
+  const f = await fixture().create();
+  assert.deepEqual(
+    await f.background("data", async () => [
+      pgCaller(),
+      pgCallerIsBackground(),
+    ]),
+    ["background data", true],
+  );
+  await f.close();
+});
+
+test("a background job started inside a named caller keeps that caller's name", async () => {
+  const f = await fixture().create();
+  assert.deepEqual(
+    await runAsPgCaller("loop chain-alarm", () =>
+      f.background("api", async () => [pgCaller(), pgCallerIsBackground()]),
+    ),
+    ["loop chain-alarm", true],
+  );
+  await f.close();
 });
 
 test("composition registers partial startup cleanup before returning bindings", async () => {
