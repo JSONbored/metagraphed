@@ -20,6 +20,9 @@ import type { OwnerLinksRead } from "./owner-links-store.ts";
 import { FUNDING_HUB_RECIPIENTS } from "./chain-core-account-funding.ts";
 import {
   INSIDER_BLOCKS_PER_DAY,
+  INSIDER_EXIT_DAYS,
+  INSIDER_LEVER_DAYS,
+  INSIDER_LOCK_DAYS,
   dayBefore,
   selectedInsiderSignalsStore,
   type InsiderLeversRead,
@@ -581,7 +584,7 @@ function exitSignals(
     label: "Owner-linked net alpha out",
     value,
     unit: "share",
-    window_days: 7,
+    window_days: INSIDER_EXIT_DAYS,
     basis: BASIS.E1,
     missing:
       levers.holdings_alpha === null
@@ -639,7 +642,7 @@ function exitSignals(
       label: "Owner-linked lock events",
       value: null,
       unit: "count",
-      window_days: 30,
+      window_days: INSIDER_LOCK_DAYS,
       basis: BASIS.E2,
       missing: "The stake-locks family is not observed yet.",
     });
@@ -658,7 +661,7 @@ function exitSignals(
       label: "Owner-linked lock events",
       value: (decaying.length > 0 ? 1 : 0) + (shrank ? 1 : 0),
       unit: "count",
-      window_days: 30,
+      window_days: INSIDER_LOCK_DAYS,
       basis: BASIS.E2,
       figures: [
         { key: "locked_alpha", value: inUnits(now), unit: "alpha" },
@@ -693,7 +696,7 @@ function exitSignals(
     value: outflows === null ? null : inUnits(sum(true) + sum(false)),
     unit: "tao",
     display_only: true,
-    window_days: 30,
+    window_days: INSIDER_LOCK_DAYS,
     basis: BASIS.E3,
     missing: outflows === null ? NO_FUNDERS : null,
     figures:
@@ -720,7 +723,7 @@ function exitSignals(
       value: null,
       unit: "count",
       display_only: true,
-      window_days: 90,
+      window_days: INSIDER_LEVER_DAYS,
       basis: BASIS.E4,
       missing:
         levers.actions === null
@@ -745,7 +748,7 @@ function exitSignals(
       value: near.length,
       unit: "count",
       display_only: true,
-      window_days: 90,
+      window_days: INSIDER_LEVER_DAYS,
       basis: BASIS.E4,
       figures: [
         { key: "admin_calls", value: levers.actions.length, unit: "count" },
@@ -771,7 +774,7 @@ function leverSignals(
       label: "Owner-linked entry changes after own registrations",
       value: null,
       unit: "count",
-      window_days: 90,
+      window_days: INSIDER_LEVER_DAYS,
       basis: BASIS.G1,
       missing: NO_RELATIONS,
     });
@@ -793,7 +796,7 @@ function leverSignals(
       label: "Owner-linked entry changes after own registrations",
       value: flagged.length,
       unit: "count",
-      window_days: 90,
+      window_days: INSIDER_LEVER_DAYS,
       basis: BASIS.G1,
       figures: [{ key: "entry_changes", value: entry.length, unit: "count" }],
     });
@@ -898,7 +901,7 @@ function leverSignals(
     label: "Ownership events",
     value: levers.owner_events === null ? null : levers.owner_events.length,
     unit: "count",
-    window_days: 90,
+    window_days: INSIDER_LEVER_DAYS,
     basis: BASIS.O1,
     missing: levers.owner_events === null ? NO_RELATIONS : null,
   });
@@ -1007,13 +1010,18 @@ export async function loadSubnetInsiderSignals(
       store.inputs(netuid),
     ]);
     if (!links || !inputs) return null;
-    // The lever reads are asked about the set the owner-links read resolved.
+    // The lever reads are asked about the set the owner-links read resolved,
+    // and its UIDs at the newest epoch.
+    const set = linkedSet(links);
     const levers = await store.levers(netuid, {
       owner_coldkey: links.owner_coldkey,
       coldkeys: [
         links.owner_coldkey,
         ...links.accounts.map((account) => account.coldkey),
       ],
+      uids: (inputs.days[0]?.neurons ?? [])
+        .filter((neuron) => isLinked(set, neuron))
+        .map((neuron) => neuron.uid),
       block_number: inputs.block_number,
       day: inputs.days[0]!.day,
     });

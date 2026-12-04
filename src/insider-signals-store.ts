@@ -151,6 +151,9 @@ export interface InsiderOwnerEvent {
 export interface InsiderLeversQuery {
   owner_coldkey: string;
   coldkeys: string[];
+  /** The owner-linked set's UIDs at the newest epoch: the only emission the
+   * exit signals read. */
+  uids: number[];
   block_number: number;
   /** The newest epoch's UTC day, YYYY-MM-DD. */
   day: string;
@@ -160,7 +163,8 @@ export interface InsiderLeversRead {
   /** The set's alpha on the subnet now, in rao; null before the stake and
    * hotkey-alpha families are observed. */
   holdings_alpha: number | null;
-  /** Each UID's emission over the 7- and 30-day windows, alpha in rao. */
+  /** Each asked UID's emission over the 7- and 30-day windows, alpha in
+   * rao. */
   emission: { uid: number; alpha_7d: number; alpha_30d: number }[];
   /** Null while the account rollups cannot answer. */
   stake_days: InsiderStakeDay[] | null;
@@ -194,12 +198,27 @@ export const dayBefore = (day: string, days: number) =>
     .toISOString()
     .slice(0, 10);
 
-/** The lever window: admin calls, sell proximity and ownership events. */
-export const INSIDER_LEVER_WINDOW_BLOCKS = 90 * INSIDER_BLOCKS_PER_DAY;
-/** The lock and outflow window: 30 days. */
-export const INSIDER_LOCK_WINDOW_BLOCKS = 30 * INSIDER_BLOCKS_PER_DAY;
+/** The exit window E1 nets unstaking over, in days. */
+export const INSIDER_EXIT_DAYS = 7;
+/** The lever window, in days: admin calls, sell proximity and ownership
+ * events. */
+export const INSIDER_LEVER_DAYS = 90;
+export const INSIDER_LEVER_WINDOW_BLOCKS =
+  INSIDER_LEVER_DAYS * INSIDER_BLOCKS_PER_DAY;
+/** The lock and outflow window, in days. */
+export const INSIDER_LOCK_DAYS = 30;
+export const INSIDER_LOCK_WINDOW_BLOCKS =
+  INSIDER_LOCK_DAYS * INSIDER_BLOCKS_PER_DAY;
+/** The most epochs one emission read sums, newest first: five months of a
+ * standard 360-block tempo, so the 30-day window is the bound that binds for
+ * every subnet at that tempo and the cap only bounds a pathological one. */
+export const INSIDER_EMISSION_EPOCH_CAP = 3000;
 /** The most outside recipients one outflow read lists, largest first. */
 export const INSIDER_OUTFLOW_CAP = 200;
+/** The newest window spans each listed recipient's sender count reads:
+ * four times the hub threshold, enough to show a hub's distinct senders, and
+ * with INSIDER_OUTFLOW_CAP it bounds one outflow read to about 20,000 spans. */
+export const INSIDER_HUB_SPAN_CAP = 100;
 /** The most admin calls one read takes, newest first. */
 export const INSIDER_ACTION_CAP = 500;
 

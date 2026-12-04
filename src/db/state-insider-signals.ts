@@ -37,6 +37,8 @@ import {
   INSIDER_FUNDER_CAP,
   INSIDER_LEVER_WINDOW_BLOCKS,
   INSIDER_LOCK_WINDOW_BLOCKS,
+  INSIDER_EMISSION_EPOCH_CAP,
+  INSIDER_HUB_SPAN_CAP,
   INSIDER_OUTFLOW_CAP,
   INSIDER_REGISTRANT_CAP,
   INSIDER_REGISTRANT_WINDOW_BLOCKS,
@@ -51,7 +53,6 @@ import {
 } from "../insider-signals-store.ts";
 import {
   FUNDING_HUB_RECIPIENTS,
-  FUNDING_RECIPIENT_SPAN_CAP,
   readFirstFunders,
 } from "../chain-core-account-funding.ts";
 import { finneyKeyHex, ss58FromKeyHex } from "../state-account-keys.ts";
@@ -132,15 +133,17 @@ const HOLDINGS_SQL =
   "FROM stake_shares s JOIN p ON p.hotkey = s.hotkey WHERE s.netuid = ? AND s.valid_to IS NULL " +
   "AND s.coldkey IN (SELECT decode(value, 'hex') FROM jsonb_array_elements_text(?::jsonb))";
 
-/** (netuid, netuid): each UID's emission over the newest 7 and 30 days of
- * epochs, alpha in rao. */
+/** (netuid, netuid, uids): each asked UID's emission over the newest 7 and 30
+ * days of the subnet's epochs. Only the asked UIDs' elements are read, never
+ * every UID of every epoch, and at most INSIDER_EMISSION_EPOCH_CAP epochs. */
 const EMISSION_SQL =
-  "SELECT t.uid - 1 AS uid, " +
-  "COALESCE(sum(t.alpha) FILTER (WHERE m.block_time > x.newest - interval '7 days'), 0)::text AS d7, " +
-  "sum(t.alpha)::text AS d30 FROM (SELECT max(block_time) AS newest FROM metagraph_epochs " +
-  "WHERE netuid = ?) x JOIN metagraph_epochs m ON m.netuid = ? " +
-  "AND m.block_time > x.newest - interval '30 days' " +
-  "CROSS JOIN LATERAL unnest(m.emission) WITH ORDINALITY AS t(alpha, uid) GROUP BY t.uid";
+  "SELECT u.uid, " +
+  "COALESCE(sum(m.emission[u.uid + 1]) FILTER (WHERE m.block_time > x.newest - interval '7 days'), 0)::text AS d7, " +
+  "COALESCE(sum(m.emission[u.uid + 1]), 0)::text AS d30 FROM (SELECT max(block_time) AS newest " +
+  "FROM metagraph_epochs WHERE netuid = ?) x CROSS JOIN LATERAL (SELECT e.block_time, e.emission " +
+  "FROM metagraph_epochs e WHERE e.netuid = ? AND e.block_time > x.newest - interval '30 days' " +
+  `ORDER BY e.block_time DESC LIMIT ${INSIDER_EMISSION_EPOCH_CAP}) m ` +
+  "CROSS JOIN unnest(?::int[]) AS u(uid) GROUP BY u.uid";
 
 /** (lock window start twice, netuid, coldkey hexes as JSON, lock window
  * start): each owner-linked lock's mass now and at the window's start. */
@@ -213,9 +216,12 @@ const STAKE_DAYS_SQL =
   `AND k.name IN ('${STAKE_ADDED_KIND}', '${STAKE_REMOVED_KIND}') ` +
   "WHERE a.ss58 = ANY(?::text[]) GROUP BY r.day, k.name ORDER BY r.day, k.name";
 
-/** (addresses, network, span floor, network): TAO the set sent each outside
- * account since the floor, the largest first, and each recipient's distinct
- * senders over its newest spans. */
+/** (addresses, network, span floor, network, span floor): TAO the set sent
+ * each outside account since the floor, the largest first, and each listed
+ * recipient's distinct senders over its newest INSIDER_HUB_SPAN_CAP spans of
+ * the same window: every read is bounded by the window and by both caps, so
+ * one request reads at most (INSIDER_OUTFLOW_CAP + 1) x INSIDER_HUB_SPAN_CAP
+ * spans for the hub count. */
 const OUTFLOWS_SQL =
   "WITH l AS (SELECT a.account FROM chain.accounts a WHERE a.ss58 = ANY(?::text[])), " +
   "o AS (SELECT s.recipient, CASE WHEN bool_and(s.valued) THEN sum(s.amount_rao) END AS amount " +
@@ -226,7 +232,8 @@ const OUTFLOWS_SQL =
   "JOIN chain.accounts a ON a.account = o.recipient LEFT JOIN LATERAL (" +
   "SELECT count(DISTINCT x.sender) AS senders FROM (SELECT y.sender FROM chain.transfer_pair_spans y " +
   "WHERE y.network_id = ? AND y.recipient = o.recipient AND y.sender IS NOT NULL " +
-  `ORDER BY y.span DESC LIMIT ${FUNDING_RECIPIENT_SPAN_CAP}) x) h ON true ORDER BY o.amount DESC NULLS LAST`;
+  "AND y.sender <> y.recipient AND y.span >= ? " +
+  `ORDER BY y.span DESC LIMIT ${INSIDER_HUB_SPAN_CAP}) x) h ON true ORDER BY o.amount DESC NULLS LAST`;
 
 type SplitRow = {
   current: boolean;
@@ -319,10 +326,13 @@ async function readLevers(
     seen.has("stake_shares") && seen.has("hotkey_alpha")
       ? state.query<{ alpha: string }>(HOLDINGS_SQL, [netuid, netuid, keys])
       : Promise.resolve(null),
-    state.query<{ uid: number; d7: string; d30: string }>(EMISSION_SQL, [
-      netuid,
-      netuid,
-    ]),
+    query.uids.length === 0
+      ? Promise.resolve([])
+      : state.query<{ uid: number; d7: string; d30: string }>(EMISSION_SQL, [
+          netuid,
+          netuid,
+          query.uids,
+        ]),
     locksSeen
       ? state.query<{
           coldkey: string;
@@ -412,6 +422,12 @@ async function readLevers(
   let outflows: InsiderLeversRead["outflows"] = null;
   let outflows_capped = false;
   if (coverage && coverage.head !== null) {
+    const outflowFloor = Math.max(
+      0,
+      Math.floor(
+        (Number(coverage.head) - INSIDER_LOCK_WINDOW_BLOCKS) / SPAN_BLOCKS,
+      ),
+    );
     const [[window], dayRows, outflowRows] = await Promise.all([
       chain.query<{ rolled: boolean | null; whole_from: string | null }>(
         TOP_HOLDER_FLOW_WINDOW_SQL,
@@ -440,13 +456,9 @@ async function readLevers(
       }>(OUTFLOWS_SQL, [
         query.coldkeys,
         NETWORK,
-        Math.max(
-          0,
-          Math.floor(
-            (Number(coverage.head) - INSIDER_LOCK_WINDOW_BLOCKS) / SPAN_BLOCKS,
-          ),
-        ),
+        outflowFloor,
         NETWORK,
+        outflowFloor,
       ]),
     ]);
     if (window?.rolled === true) {

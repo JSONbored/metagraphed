@@ -5528,6 +5528,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subnets/{netuid}/insider-score": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch a subnet's insider score and the factors behind it
+         * @description Fetch a subnet's insider score under method insider-v1: the measured insider signals weighted into one number from 0 to 100 -- control 30 (C1 12, C2 10, C3 8), self-dealing 30 (D1 12, D2 8, D3 7, D4 3), exit 25 (E1 18, E2 7), levers 10 (G1 5, G2 3, G3 2) and ownership 5 (O1) -- each signal scoring 0 to 1 linearly between two published anchors. A signal that is unmeasured scores nothing and the remaining weights rescale; below 70% of the weight measured the score is withheld with its reason. On a subnet under 60 days old the control signals weigh half. Bands: low under 25, moderate to 50, elevated to 75, high from 75. Every factor's value, weight, anchors and points are listed so the score can be recomputed or reweighted; the weights are a judgement, and the score measures what the owner-linked set holds, not intent. Served live from the insider-signals reads (no static file). Until the signals are observed the score is null with an empty factor list.
+         */
+        get: operations["subnetInsiderScore"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subnets/{netuid}/insider-signals": {
         parameters: {
             query?: never;
@@ -12257,6 +12277,22 @@ export interface components {
             oldest_block: number | null;
             oldest_observed_at: string | null;
         };
+        /** @description One scored signal of the method. */
+        InsiderScoreFactor: {
+            group: ("control" | "self-dealing" | "exit" | "levers" | "ownership") | null;
+            /** @description The anchor at or above which the factor scores 1. */
+            high: number;
+            id: string;
+            label: string;
+            /** @description The anchor at or below which the factor scores 0. */
+            low: number;
+            /** @description The value interpolated between the anchors; null when unmeasured. */
+            points: number | null;
+            /** @description The signal's value; null when unmeasured, which scores nothing. */
+            value: number | null;
+            /** @description The factor's weight out of 100; control factors weigh half on a young subnet. */
+            weight: number;
+        };
         /** @description One measured insider signal. */
         InsiderSignal: {
             /** @description What the value divides by what. */
@@ -15662,6 +15698,27 @@ export interface components {
             tempo?: number;
             updated_at?: string | null;
             website_url?: string | null;
+        };
+        /** @description A subnet's insider score under method insider-v1, with every factor behind it. */
+        SubnetInsiderScoreArtifact: {
+            /** @description Under 25, 25 to 50, 50 to 75, 75 and over. */
+            band: ("low" | "moderate" | "elevated" | "high") | null;
+            cannot_see: string[];
+            captured_at: string | null;
+            /** @description The share of the method's weight that is measured. */
+            coverage: number | null;
+            factors: components["schemas"]["InsiderScoreFactor"][];
+            /** @constant */
+            method: "insider-v1";
+            netuid: number;
+            observed_block: number | null;
+            schema_version: number;
+            /** @description The weight-averaged points of the measured factors times 100; null when withheld. */
+            score: number | null;
+            subnet_age_days: number | null;
+            withheld_reason: string | null;
+            /** @description True under 60 days, when the control factors weigh half. */
+            young: boolean | null;
         };
         /** @description Measured shares of a subnet's validation, pay and registrations held by its owner-linked set. */
         SubnetInsiderSignalsArtifact: {
@@ -56099,6 +56156,141 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["SubnetIdleStakeArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    subnetInsiderScore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "band": "low",
+                     *         "cannot_see": [
+                     *           "example"
+                     *         ],
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "coverage": 0.5,
+                     *         "factors": [
+                     *           {
+                     *             "group": "control",
+                     *             "high": 0.5,
+                     *             "id": "C1",
+                     *             "label": "example",
+                     *             "low": 0.5,
+                     *             "points": 0.5,
+                     *             "value": 0.5,
+                     *             "weight": 0.5
+                     *           }
+                     *         ],
+                     *         "method": "insider-v1",
+                     *         "netuid": 7,
+                     *         "observed_block": 5000000,
+                     *         "schema_version": 1,
+                     *         "score": 100,
+                     *         "subnet_age_days": 1,
+                     *         "withheld_reason": "example",
+                     *         "young": false
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SubnetInsiderScoreArtifact"];
                     };
                 };
             };

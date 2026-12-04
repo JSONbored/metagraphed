@@ -13649,6 +13649,67 @@
           "schema_version": 1
         }
       },
+      "SubnetInsiderScoreArtifactResponse": {
+        "value": {
+          "data": {
+            "band": "low",
+            "cannot_see": [
+              "example"
+            ],
+            "captured_at": "2026-06-01T00:00:00.000Z",
+            "coverage": 0.5,
+            "factors": [
+              {
+                "group": "control",
+                "high": 0.5,
+                "id": "C1",
+                "label": "example",
+                "low": 0.5,
+                "points": 0.5,
+                "value": 0.5,
+                "weight": 0.5
+              }
+            ],
+            "method": "insider-v1",
+            "netuid": 7,
+            "observed_block": 5000000,
+            "schema_version": 1,
+            "score": 100,
+            "subnet_age_days": 1,
+            "withheld_reason": "example",
+            "young": false
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "SubnetInsiderSignalsArtifactResponse": {
         "value": {
           "data": {
@@ -46548,6 +46609,85 @@
         ],
         "type": "object"
       },
+      "InsiderScoreFactor": {
+        "additionalProperties": false,
+        "description": "One scored signal of the method.",
+        "properties": {
+          "group": {
+            "anyOf": [
+              {
+                "enum": [
+                  "control",
+                  "self-dealing",
+                  "exit",
+                  "levers",
+                  "ownership"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "high": {
+            "description": "The anchor at or above which the factor scores 1.",
+            "type": "number"
+          },
+          "id": {
+            "pattern": "^[A-Z][0-9]$",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "low": {
+            "description": "The anchor at or below which the factor scores 0.",
+            "type": "number"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value interpolated between the anchors; null when unmeasured."
+          },
+          "value": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The signal's value; null when unmeasured, which scores nothing."
+          },
+          "weight": {
+            "description": "The factor's weight out of 100; control factors weigh half on a young subnet.",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "group",
+          "label",
+          "value",
+          "weight",
+          "low",
+          "high",
+          "points"
+        ],
+        "type": "object"
+      },
       "InsiderSignal": {
         "additionalProperties": false,
         "description": "One measured insider signal.",
@@ -63095,6 +63235,140 @@
           "status",
           "subnet_type",
           "surface_count"
+        ],
+        "type": "object"
+      },
+      "SubnetInsiderScoreArtifact": {
+        "additionalProperties": false,
+        "description": "A subnet's insider score under method insider-v1, with every factor behind it.",
+        "properties": {
+          "band": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "moderate",
+                  "elevated",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Under 25, 25 to 50, 50 to 75, 75 and over."
+          },
+          "cannot_see": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "captured_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The share of the method's weight that is measured."
+          },
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/InsiderScoreFactor"
+            },
+            "type": "array"
+          },
+          "method": {
+            "const": "insider-v1",
+            "type": "string"
+          },
+          "netuid": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "observed_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The weight-averaged points of the measured factors times 100; null when withheld."
+          },
+          "subnet_age_days": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "withheld_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "young": {
+            "description": "True under 60 days, when the control factors weigh half.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "netuid",
+          "method",
+          "observed_block",
+          "captured_at",
+          "subnet_age_days",
+          "young",
+          "score",
+          "band",
+          "coverage",
+          "withheld_reason",
+          "factors",
+          "cannot_see"
         ],
         "type": "object"
       },
@@ -116823,6 +117097,117 @@
           }
         },
         "summary": "Fetch one subnet's stake earning no dividends",
+        "tags": [
+          "subnets",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/subnets/{netuid}/insider-score": {
+      "get": {
+        "description": "Fetch a subnet's insider score under method insider-v1: the measured insider signals weighted into one number from 0 to 100 -- control 30 (C1 12, C2 10, C3 8), self-dealing 30 (D1 12, D2 8, D3 7, D4 3), exit 25 (E1 18, E2 7), levers 10 (G1 5, G2 3, G3 2) and ownership 5 (O1) -- each signal scoring 0 to 1 linearly between two published anchors. A signal that is unmeasured scores nothing and the remaining weights rescale; below 70% of the weight measured the score is withheld with its reason. On a subnet under 60 days old the control signals weigh half. Bands: low under 25, moderate to 50, elevated to 75, high from 75. Every factor's value, weight, anchors and points are listed so the score can be recomputed or reweighted; the weights are a judgement, and the score measures what the owner-linked set holds, not intent. Served live from the insider-signals reads (no static file). Until the signals are observed the score is null with an empty factor list.",
+        "operationId": "subnetInsiderScore",
+        "parameters": [
+          {
+            "description": "The subnet's numeric id on the Bittensor network, as used by the chain itself.",
+            "example": 1,
+            "in": "path",
+            "name": "netuid",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "SubnetInsiderScoreArtifactResponse": {
+                    "$ref": "#/components/examples/SubnetInsiderScoreArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/SubnetInsiderScoreArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch a subnet's insider score and the factors behind it",
         "tags": [
           "subnets",
           "analytics"
