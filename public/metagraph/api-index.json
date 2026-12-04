@@ -1364,6 +1364,15 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "account-funding",
+      "path": "/metagraph/accounts/{ss58}/funding.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/AccountFundingArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "account-counterparties",
       "path": "/metagraph/accounts/{ss58}/counterparties.json",
       "retirement": null,
@@ -3002,7 +3011,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 228,
+    "mainnet_only_route_count": 229,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },
@@ -10930,6 +10939,22 @@
           }
         }
       ]
+    },
+    {
+      "artifact_path": "/metagraph/accounts/{ss58}/funding.json",
+      "cache": "short",
+      "description": "Fetch one account's funding from the chain core's transfer spans: its first five distinct funders (the oldest inbound transfer spans, each with its first transfer's block, event and explorer page, transfers and rao), and the distinct accounts it sent TAO to over the last 216,000 blocks (about 30 days; at most 100 listed, the newest transfer first, with recipient_count counting every one and recipients_capped when the newest 5,000 outbound spans bounded the read). `hub` is true at 25 or more recipients, the fan-out past which the attribution method does not follow a funding path; it describes fan-out only. `coverage` states the block range the spans hold and `coverage_limited` whether the account may predate it, so an earlier funder may exist. Native Balances transfers only. Served live (no static file). With no chain store bound, or before the chain core holds account-event coverage, recipient_count is null, never 0. Mainnet only.",
+      "id": "account-funding",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/accounts/{ss58}/funding",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": []
     },
     {
       "artifact_path": "/metagraph/accounts/{ss58}/counterparties.json",

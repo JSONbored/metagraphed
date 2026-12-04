@@ -1024,6 +1024,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{ss58}/funding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch who first funded an account and whom it funds
+         * @description Fetch one account's funding from the chain core's transfer spans: its first five distinct funders (the oldest inbound transfer spans, each with its first transfer's block, event and explorer page, transfers and rao), and the distinct accounts it sent TAO to over the last 216,000 blocks (about 30 days; at most 100 listed, the newest transfer first, with recipient_count counting every one and recipients_capped when the newest 5,000 outbound spans bounded the read). `hub` is true at 25 or more recipients, the fan-out past which the attribution method does not follow a funding path; it describes fan-out only. `coverage` states the block range the spans hold and `coverage_limited` whether the account may predate it, so an earlier funder may exist. Native Balances transfers only. Served live (no static file). With no chain store bound, or before the chain core holds account-event coverage, recipient_count is null, never 0. Mainnet only.
+         */
+        get: operations["accountFunding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{ss58}/gamma": {
         parameters: {
             query?: never;
@@ -7020,6 +7040,65 @@ export interface components {
             offset: number | null;
             schema_version: number;
             ss58: string;
+        };
+        /** @description One of the first accounts to send this account TAO. */
+        AccountFirstFunder: {
+            address: string;
+            /** @description TAO over every transfer read, in rao as decimal text; null when a transfer read carried no amount. */
+            amount_rao: string | null;
+            /** @description The first transfer's index in its block; null when it could not be found there. */
+            event_index: number | null;
+            /** @description The block of its first transfer read. */
+            first_block: number;
+            /** @description The newest transfer of the first span read from this sender. */
+            last_block: number;
+            /** @description The first transfer's block time; null when the block is not held. */
+            observed_at: string | null;
+            /** @description The first transfer's explorer page, or its block's when the event was not found. */
+            source_url: string;
+            /** @description Transfers in that first span. */
+            transfers: number;
+        };
+        /** @description Who first funded one account and how widely it funds others, from the chain core's transfer spans. */
+        AccountFundingArtifact: {
+            address: string;
+            /** @description What the reads behind this route do not reach. */
+            cannot_see: string[];
+            coverage: components["schemas"]["AccountFundingCoverage"] | null;
+            /** @description True when the account may predate what the spans hold (its first block is at or below coverage.transfers_from, or unknown), so an earlier funder may exist. Null on the decline. */
+            coverage_limited: boolean | null;
+            /** @description The first five distinct senders, oldest first. */
+            first_funders: components["schemas"]["AccountFirstFunder"][];
+            /** @description The account's first block in the chain core; null when the core has never seen it or on the decline. */
+            first_seen_block: number | null;
+            /** @description True when recipient_count is 25 or more: the attribution method does not follow a funding path through such an account. Describes fan-out only. */
+            hub: boolean | null;
+            /** @description Distinct accounts this account sent TAO to in the window; a floor when recipients_capped. Null on the decline. */
+            recipient_count: number | null;
+            /** @description The recipients, the newest transfer first (at most 100). */
+            recipients: components["schemas"]["AccountFundingRecipient"][];
+            recipients_capped: boolean | null;
+            schema_version: number;
+            /** @description The outbound window: 216,000 blocks, about 30 days. */
+            window_blocks: number;
+            window_from_block: number | null;
+        };
+        /** @description The block range the transfer reads are complete over. */
+        AccountFundingCoverage: {
+            /** @description False while older blocks' transfers are still being folded. */
+            transfers_folded: boolean;
+            /** @description The lowest block whose transfers the spans hold: the account-event floor, or above it while older blocks are still being folded. */
+            transfers_from: number;
+            transfers_through: number;
+        };
+        /** @description One account this account sent TAO to in the window. */
+        AccountFundingRecipient: {
+            address: string;
+            /** @description TAO over every transfer read, in rao as decimal text; null when a transfer read carried no amount. */
+            amount_rao: string | null;
+            first_block: number;
+            last_block: number;
+            transfers: number;
         };
         /** @description One account's gamma: the deposits it owns or is the hotkey of, the spend totals it made or received, and its balances held at no hotkey. Mirrors GET /api/v1/accounts/{ss58}/gamma. */
         AccountGammaArtifact: {
@@ -25918,6 +25997,153 @@ export interface operations {
                      *     6702485-2,6702485,2,0xhash_sample,5F_sample,SubtensorModule,add_stake,true,0.000123,0,2026-06-02T00:00:00.000Z
                      */
                     "text/csv": string;
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    accountFunding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description An SS58-encoded account address -- a hotkey or coldkey.
+                 * @example 5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3
+                 */
+                ss58: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "address": "example",
+                     *         "cannot_see": [
+                     *           "example"
+                     *         ],
+                     *         "coverage": {
+                     *           "transfers_folded": false,
+                     *           "transfers_from": 1,
+                     *           "transfers_through": 1
+                     *         },
+                     *         "coverage_limited": false,
+                     *         "first_funders": [
+                     *           {
+                     *             "address": "example",
+                     *             "amount_rao": "1250000000000",
+                     *             "event_index": 1,
+                     *             "first_block": 5000000,
+                     *             "last_block": 5000000,
+                     *             "observed_at": "2026-06-01T00:00:00.000Z",
+                     *             "source_url": "https://api.metagraph.sh/example",
+                     *             "transfers": 1
+                     *           }
+                     *         ],
+                     *         "first_seen_block": 5000000,
+                     *         "hub": false,
+                     *         "recipient_count": 1,
+                     *         "recipients": [
+                     *           {
+                     *             "address": "example",
+                     *             "amount_rao": "1250000000000",
+                     *             "first_block": 5000000,
+                     *             "last_block": 5000000,
+                     *             "transfers": 1
+                     *           }
+                     *         ],
+                     *         "recipients_capped": false,
+                     *         "schema_version": 1,
+                     *         "window_blocks": 5000000,
+                     *         "window_from_block": 5000000
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["AccountFundingArtifact"];
+                    };
                 };
             };
             /** @description ETag matched and the cached response is still valid. */

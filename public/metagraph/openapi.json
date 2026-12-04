@@ -709,6 +709,79 @@
       "AccountExtrinsicsCsv": {
         "value": "extrinsic_id,block_number,extrinsic_index,extrinsic_hash,signer,call_module,call_function,success,fee_tao,tip_tao,observed_at\r\n6702485-2,6702485,2,0xhash_sample,5F_sample,SubtensorModule,add_stake,true,0.000123,0,2026-06-02T00:00:00.000Z"
       },
+      "AccountFundingArtifactResponse": {
+        "value": {
+          "data": {
+            "address": "example",
+            "cannot_see": [
+              "example"
+            ],
+            "coverage": {
+              "transfers_folded": false,
+              "transfers_from": 1,
+              "transfers_through": 1
+            },
+            "coverage_limited": false,
+            "first_funders": [
+              {
+                "address": "example",
+                "amount_rao": "1250000000000",
+                "event_index": 1,
+                "first_block": 5000000,
+                "last_block": 5000000,
+                "observed_at": "2026-06-01T00:00:00.000Z",
+                "source_url": "https://api.metagraph.sh/example",
+                "transfers": 1
+              }
+            ],
+            "first_seen_block": 5000000,
+            "hub": false,
+            "recipient_count": 1,
+            "recipients": [
+              {
+                "address": "example",
+                "amount_rao": "1250000000000",
+                "first_block": 5000000,
+                "last_block": 5000000,
+                "transfers": 1
+              }
+            ],
+            "recipients_capped": false,
+            "schema_version": 1,
+            "window_blocks": 5000000,
+            "window_from_block": 5000000
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "AccountGammaArtifactResponse": {
         "value": {
           "data": {
@@ -19873,6 +19946,276 @@
           "limit",
           "offset",
           "extrinsics"
+        ],
+        "type": "object"
+      },
+      "AccountFirstFunder": {
+        "additionalProperties": false,
+        "description": "One of the first accounts to send this account TAO.",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "amount_rao": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "TAO over every transfer read, in rao as decimal text; null when a transfer read carried no amount."
+          },
+          "event_index": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first transfer's index in its block; null when it could not be found there."
+          },
+          "first_block": {
+            "description": "The block of its first transfer read.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_block": {
+            "description": "The newest transfer of the first span read from this sender.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "observed_at": {
+            "description": "The first transfer's block time; null when the block is not held.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_url": {
+            "description": "The first transfer's explorer page, or its block's when the event was not found.",
+            "type": "string"
+          },
+          "transfers": {
+            "description": "Transfers in that first span.",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "address",
+          "first_block",
+          "event_index",
+          "source_url",
+          "observed_at",
+          "last_block",
+          "transfers",
+          "amount_rao"
+        ],
+        "type": "object"
+      },
+      "AccountFundingArtifact": {
+        "additionalProperties": false,
+        "description": "Who first funded one account and how widely it funds others, from the chain core's transfer spans.",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "cannot_see": {
+            "description": "What the reads behind this route do not reach.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountFundingCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverage_limited": {
+            "description": "True when the account may predate what the spans hold (its first block is at or below coverage.transfers_from, or unknown), so an earlier funder may exist. Null on the decline.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "first_funders": {
+            "description": "The first five distinct senders, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/AccountFirstFunder"
+            },
+            "type": "array"
+          },
+          "first_seen_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The account's first block in the chain core; null when the core has never seen it or on the decline."
+          },
+          "hub": {
+            "description": "True when recipient_count is 25 or more: the attribution method does not follow a funding path through such an account. Describes fan-out only.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "recipient_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Distinct accounts this account sent TAO to in the window; a floor when recipients_capped. Null on the decline."
+          },
+          "recipients": {
+            "description": "The recipients, the newest transfer first (at most 100).",
+            "items": {
+              "$ref": "#/components/schemas/AccountFundingRecipient"
+            },
+            "type": "array"
+          },
+          "recipients_capped": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "window_blocks": {
+            "description": "The outbound window: 216,000 blocks, about 30 days.",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "window_from_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "address",
+          "first_seen_block",
+          "coverage",
+          "coverage_limited",
+          "first_funders",
+          "window_blocks",
+          "window_from_block",
+          "recipient_count",
+          "recipients_capped",
+          "hub",
+          "recipients",
+          "cannot_see"
+        ],
+        "type": "object"
+      },
+      "AccountFundingCoverage": {
+        "additionalProperties": false,
+        "description": "The block range the transfer reads are complete over.",
+        "properties": {
+          "transfers_folded": {
+            "description": "False while older blocks' transfers are still being folded.",
+            "type": "boolean"
+          },
+          "transfers_from": {
+            "description": "The lowest block whose transfers the spans hold: the account-event floor, or above it while older blocks are still being folded.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "transfers_through": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "transfers_from",
+          "transfers_through",
+          "transfers_folded"
+        ],
+        "type": "object"
+      },
+      "AccountFundingRecipient": {
+        "additionalProperties": false,
+        "description": "One account this account sent TAO to in the window.",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "amount_rao": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "TAO over every transfer read, in rao as decimal text; null when a transfer read carried no amount."
+          },
+          "first_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "transfers": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "address",
+          "first_block",
+          "last_block",
+          "transfers",
+          "amount_rao"
         ],
         "type": "object"
       },
@@ -83171,6 +83514,116 @@
           }
         },
         "summary": "List the extrinsics one account signed",
+        "tags": [
+          "accounts",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/accounts/{ss58}/funding": {
+      "get": {
+        "description": "Fetch one account's funding from the chain core's transfer spans: its first five distinct funders (the oldest inbound transfer spans, each with its first transfer's block, event and explorer page, transfers and rao), and the distinct accounts it sent TAO to over the last 216,000 blocks (about 30 days; at most 100 listed, the newest transfer first, with recipient_count counting every one and recipients_capped when the newest 5,000 outbound spans bounded the read). `hub` is true at 25 or more recipients, the fan-out past which the attribution method does not follow a funding path; it describes fan-out only. `coverage` states the block range the spans hold and `coverage_limited` whether the account may predate it, so an earlier funder may exist. Native Balances transfers only. Served live (no static file). With no chain store bound, or before the chain core holds account-event coverage, recipient_count is null, never 0. Mainnet only.",
+        "operationId": "accountFunding",
+        "parameters": [
+          {
+            "description": "An SS58-encoded account address -- a hotkey or coldkey.",
+            "example": "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3",
+            "in": "path",
+            "name": "ss58",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "AccountFundingArtifactResponse": {
+                    "$ref": "#/components/examples/AccountFundingArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/AccountFundingArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch who first funded an account and whom it funds",
         "tags": [
           "accounts",
           "analytics"
