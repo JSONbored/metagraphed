@@ -1,0 +1,329 @@
+// One account's funding (GET /api/v1/accounts/{ss58}/funding): who first
+// sent it TAO, and how many accounts it has itself sent TAO to over the last
+// 30 days, from the chain core's transfer spans. Shared by the REST handler
+// and the MCP tool, so the two surfaces cannot drift.
+//
+// chain.transfer_pair_spans (migration 0105) folds every Transfer into one row
+// per (1,000-block span, sender, recipient); migration 0111 keys it by sender
+// and by recipient, span descending. So both halves are index reads of the
+// account's own keys:
+//
+// 1. The window (chain.coverage's account_events floor and head), the span
+//    fill still pending, and the account's id and first block.
+// 2. The account's EARLIEST inbound spans (its recipient key, walked from the
+//    oldest span), at most FUNDING_FIRST_SPAN_SCAN rows, folded to its first
+//    FUNDING_FIRST_FUNDER_CAP distinct senders.
+// 3. Its outbound spans of the last FUNDING_WINDOW_BLOCKS (its sender key,
+//    newest first), at most FUNDING_RECIPIENT_SPAN_CAP rows, grouped by
+//    recipient.
+// 4. Each first funder's first transfer (chain.account_events, a Transfer's
+//    hotkey column holding its sender and its coldkey column its recipient),
+//    for the event a reader can open.
+//
+// WHAT THE HUB FLAG IS. The attribution method does not follow a funding path
+// through an account that sent TAO to FUNDING_HUB_RECIPIENTS or more distinct
+// accounts in the window: an exchange, a faucet or a payroll wallet funds
+// thousands of unrelated accounts, and a link through one says nothing. The
+// flag is that count against that bar, nothing more.
+//
+// THE DECLINE IS NULL. No chain store bound, a failed read, or no coverage
+// row is `first_funders: []` with every count null, never 0.
+import { chainViewsStore, type ChainViewsStore } from "./chain-core-read.ts";
+import { SITE_ORIGIN } from "./contracts.ts";
+import { finneyKeyHex, ss58FromKeyHex } from "./state-account-keys.ts";
+
+/** Blocks in the outbound window: 30 days at 12 seconds a block. */
+export const FUNDING_WINDOW_BLOCKS = 216_000;
+/** The distinct recipients in the window that make an account a hub. */
+export const FUNDING_HUB_RECIPIENTS = 25;
+/** The most first funders one response lists. */
+export const FUNDING_FIRST_FUNDER_CAP = 5;
+/** The most inbound span rows read to find them, oldest first. */
+export const FUNDING_FIRST_SPAN_SCAN = 200;
+/** The most outbound span rows read in the window, newest first. */
+export const FUNDING_RECIPIENT_SPAN_CAP = 5000;
+/** The most recipients one response lists; `recipient_count` counts all. */
+export const FUNDING_RECIPIENT_LIST_CAP = 100;
+
+/** Blocks per row of chain.transfer_pair_spans (migration 0105). */
+const SPAN = 1000;
+/** The only network the route serves. */
+const NETWORK = "finney";
+
+type Row = Record<string, unknown>;
+
+export interface FundingTransfer {
+  /** The other account, SS58. */
+  address: string;
+  first_block: number;
+  last_block: number;
+  transfers: number;
+  /** Rao over every transfer read, decimal text; null when one carried no
+   * amount. */
+  amount_rao: string | null;
+}
+
+export interface FirstFunder extends FundingTransfer {
+  /** The first transfer's event index, or null when it could not be found
+   * in its block. */
+  event_index: number | null;
+  /** The first transfer's block time, epoch ms, or null. */
+  produced_ms: number | null;
+}
+
+export interface AccountFundingRead {
+  /** The account's first block in the chain core; null when the core has
+   * never seen it. */
+  first_seen_block: number | null;
+  coverage: {
+    transfers_from: number;
+    transfers_through: number;
+    transfers_folded: boolean;
+  };
+  first_funders: FirstFunder[];
+  window_from_block: number;
+  recipients: FundingTransfer[];
+  recipients_capped: boolean;
+}
+
+/** A number the driver returned as text, or null. */
+const whole = (value: unknown): number | null =>
+  value == null ? null : Number(value);
+
+/** (network, network, key hex): the window, the fill still pending, and the
+ * account. No row before the account-event coverage exists. */
+const WINDOW_SQL =
+  "SELECT c.complete_from::text AS floor, c.complete_through::text AS head, " +
+  "(SELECT f.pending_through FROM chain.transfer_pair_fill f WHERE f.network_id = ? " +
+  "AND f.pending_through >= f.first_block)::text AS pending, " +
+  "a.account::text AS account, a.first_block::text AS first_seen " +
+  "FROM chain.coverage c LEFT JOIN chain.accounts a ON a.public_key = decode(?, 'hex') " +
+  "WHERE c.network_id = ? AND c.family = 'account_events'";
+
+/** (network, account id): its oldest inbound spans. */
+const FIRST_SPANS_SQL =
+  "SELECT s.sender::text AS sender_id, encode(a.public_key, 'hex') AS sender, " +
+  "s.first_block::text AS first_block, s.last_block::text AS last_block, " +
+  "s.transfers::text AS transfers, CASE WHEN s.valued THEN s.amount_rao::text END AS amount_rao " +
+  "FROM (SELECT t.sender, t.span, t.first_block, t.last_block, t.transfers, t.valued, t.amount_rao " +
+  "FROM chain.transfer_pair_spans t WHERE t.network_id = ? AND t.recipient = ?::bigint " +
+  "AND t.sender IS NOT NULL AND t.sender <> t.recipient " +
+  `ORDER BY t.span, t.first_block LIMIT ${FUNDING_FIRST_SPAN_SCAN}) s ` +
+  "JOIN chain.accounts a ON a.account = s.sender ORDER BY s.span, s.first_block";
+
+/** (network, account id, lowest span): its outbound spans in the window,
+ * newest first, folded per recipient. */
+const RECIPIENTS_SQL =
+  "SELECT encode(a.public_key, 'hex') AS recipient, min(t.first_block)::text AS first_block, " +
+  "max(t.last_block)::text AS last_block, sum(t.transfers)::text AS transfers, " +
+  "CASE WHEN bool_and(t.valued) THEN sum(t.amount_rao)::text END AS amount_rao, " +
+  "sum(count(*)) OVER ()::text AS spans FROM (" +
+  "SELECT s.recipient, s.first_block, s.last_block, s.transfers, s.valued, s.amount_rao " +
+  "FROM chain.transfer_pair_spans s WHERE s.network_id = ? AND s.sender = ?::bigint " +
+  "AND s.recipient IS NOT NULL AND s.recipient <> s.sender AND s.span >= ? " +
+  `ORDER BY s.span DESC LIMIT ${FUNDING_RECIPIENT_SPAN_CAP}) t ` +
+  "JOIN chain.accounts a ON a.account = t.recipient GROUP BY t.recipient, a.public_key " +
+  "ORDER BY max(t.last_block) DESC, a.public_key";
+
+/** (sender ids, first blocks, network, account id, network): each first
+ * funder's first transfer, its event and its block's time. */
+const FIRST_TRANSFERS_SQL =
+  "SELECT k.sender::text AS sender_id, e.event_index, " +
+  "(extract(epoch FROM b.produced_at) * 1000)::bigint::text AS produced " +
+  "FROM unnest(?::bigint[], ?::bigint[]) AS k(sender, block) " +
+  "LEFT JOIN LATERAL (SELECT e.event_index FROM chain.account_events e " +
+  "WHERE e.network_id = ? AND e.block_number = k.block AND e.hotkey = k.sender " +
+  "AND e.coldkey = ?::bigint AND e.kind = ANY(chain.transfer_kinds()) " +
+  "ORDER BY e.event_index LIMIT 1) e ON true " +
+  "LEFT JOIN chain.blocks b ON b.network_id = ? AND b.block_number = k.block";
+
+type WindowRow = {
+  floor: string;
+  head: string;
+  pending: string | null;
+  account: string | null;
+  first_seen: string | null;
+};
+type FirstSpanRow = {
+  sender_id: string;
+  sender: string;
+  first_block: string;
+  last_block: string;
+  transfers: string;
+  amount_rao: string | null;
+};
+type RecipientRow = {
+  recipient: string;
+  first_block: string;
+  last_block: string;
+  transfers: string;
+  amount_rao: string | null;
+  spans: string;
+};
+type FirstTransferRow = {
+  sender_id: string;
+  event_index: number | null;
+  produced: string | null;
+};
+
+const ss58 = (hex: string) => ss58FromKeyHex(hex) as string;
+
+/** The account's funding from the chain core, or null when the core has no
+ * account-event coverage to read it against. */
+export async function readAccountFunding(
+  store: ChainViewsStore,
+  address: string,
+): Promise<AccountFundingRead | null> {
+  const key = finneyKeyHex(address);
+  if (key === null) throw new TypeError("Invalid native funding account");
+  const [window] = await store.query<WindowRow>(WINDOW_SQL, [
+    NETWORK,
+    key,
+    NETWORK,
+  ]);
+  if (!window) return null;
+  const floor = Number(window.floor);
+  const head = Number(window.head);
+  const pending = whole(window.pending);
+  const lowestSpan = Math.max(
+    0,
+    Math.floor((head - FUNDING_WINDOW_BLOCKS) / SPAN),
+  );
+  const read: AccountFundingRead = {
+    first_seen_block: whole(window.first_seen),
+    // The fill folds downward from the head, so while it is pending the
+    // spans hold only the blocks above it.
+    coverage: {
+      transfers_from: pending === null ? floor : Math.max(floor, pending + 1),
+      transfers_through: head,
+      transfers_folded: pending === null,
+    },
+    first_funders: [],
+    window_from_block: lowestSpan * SPAN,
+    recipients: [],
+    recipients_capped: false,
+  };
+  // The core has never seen the account: nothing sent it TAO or took any.
+  if (window.account === null) return read;
+
+  const [firstSpans, recipients] = await Promise.all([
+    store.query<FirstSpanRow>(FIRST_SPANS_SQL, [NETWORK, window.account]),
+    store.query<RecipientRow>(RECIPIENTS_SQL, [
+      NETWORK,
+      window.account,
+      lowestSpan,
+    ]),
+  ]);
+
+  // The first FUNDING_FIRST_FUNDER_CAP distinct senders, oldest first, each
+  // with its first span read.
+  const funders = new Map<string, FirstSpanRow>();
+  for (const row of firstSpans) {
+    if (funders.size === FUNDING_FIRST_FUNDER_CAP) break;
+    if (!funders.has(row.sender_id)) funders.set(row.sender_id, row);
+  }
+  const firsts = funders.size
+    ? await store.query<FirstTransferRow>(FIRST_TRANSFERS_SQL, [
+        [...funders.keys()],
+        [...funders.values()].map((row) => row.first_block),
+        NETWORK,
+        window.account,
+        NETWORK,
+      ])
+    : [];
+  const cited = new Map(firsts.map((row) => [row.sender_id, row]));
+
+  read.first_funders = [...funders.values()].map((row) => ({
+    address: ss58(row.sender),
+    first_block: Number(row.first_block),
+    last_block: Number(row.last_block),
+    transfers: Number(row.transfers),
+    amount_rao: row.amount_rao,
+    event_index: whole(cited.get(row.sender_id)?.event_index),
+    produced_ms: whole(cited.get(row.sender_id)?.produced),
+  }));
+  read.recipients = recipients.map((row) => ({
+    address: ss58(row.recipient),
+    first_block: Number(row.first_block),
+    last_block: Number(row.last_block),
+    transfers: Number(row.transfers),
+    amount_rao: row.amount_rao,
+  }));
+  read.recipients_capped =
+    Number(recipients[0]?.spans ?? 0) >= FUNDING_RECIPIENT_SPAN_CAP;
+  return read;
+}
+
+/**
+ * The account's funding, or null.
+ *
+ * Null for "no chain store bound" AND for a read that failed -- both render
+ * as the same schema-stable decline, because a caller cannot act differently
+ * on the two.
+ */
+export async function loadAccountFunding(
+  env: unknown,
+  address: string,
+): Promise<AccountFundingRead | null> {
+  const store = chainViewsStore(env);
+  if (!store) return null;
+  try {
+    return await readAccountFunding(store, address);
+  } catch (error) {
+    console.error("account funding read failed:", error);
+    return null;
+  }
+}
+
+function toIso(ms: number | null): string | null {
+  if (!((ms ?? 0) > 0)) return null;
+  return new Date(ms!).toISOString();
+}
+
+/** What the reads behind this route do not reach. */
+export const ACCOUNT_FUNDING_CANNOT_SEE: readonly string[] = [
+  "Transfers before coverage.transfers_from: when it is above the account's first block, an earlier funder may exist.",
+  `First funders are read from the account's oldest ${FUNDING_FIRST_SPAN_SCAN} inbound transfer spans.`,
+  `Recipients are read from the newest ${FUNDING_RECIPIENT_SPAN_CAP} outbound transfer spans of the window; recipients_capped says when that bound was reached, making recipient_count a floor.`,
+  "TAO moved other than by a Balances transfer: stake moves, swaps and EVM transfers are not funding here.",
+  "A funder or recipient is an account, not a person. Being funded by an account, or funding one, is not a finding about either.",
+];
+
+export function buildAccountFunding(
+  read: AccountFundingRead | null,
+  address: string,
+): Row {
+  const recipientCount = read ? read.recipients.length : null;
+  return {
+    schema_version: 1,
+    address,
+    first_seen_block: read?.first_seen_block ?? null,
+    coverage: read?.coverage ?? null,
+    // Whether the account may predate what the spans hold.
+    coverage_limited: read
+      ? read.first_seen_block === null ||
+        read.first_seen_block <= read.coverage.transfers_from
+      : null,
+    first_funders: (read?.first_funders ?? []).map((row) => ({
+      address: row.address,
+      first_block: row.first_block,
+      event_index: row.event_index,
+      source_url:
+        row.event_index === null
+          ? `${SITE_ORIGIN}/blocks/${row.first_block}`
+          : `${SITE_ORIGIN}/events/${row.first_block}/${row.event_index}`,
+      observed_at: toIso(row.produced_ms),
+      last_block: row.last_block,
+      transfers: row.transfers,
+      amount_rao: row.amount_rao,
+    })),
+    window_blocks: FUNDING_WINDOW_BLOCKS,
+    window_from_block: read?.window_from_block ?? null,
+    recipient_count: recipientCount,
+    recipients_capped: read?.recipients_capped ?? null,
+    hub:
+      recipientCount === null ? null : recipientCount >= FUNDING_HUB_RECIPIENTS,
+    recipients: (read?.recipients ?? []).slice(0, FUNDING_RECIPIENT_LIST_CAP),
+    cannot_see: [...ACCOUNT_FUNDING_CANNOT_SEE],
+  };
+}

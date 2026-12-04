@@ -56,6 +56,8 @@ import type {
   AccountEvent,
   AccountEventsPage,
   AccountCounterparties,
+  AccountFirstFunder,
+  AccountFunding,
   AccountDelegationGraph,
   AccountDelegationSubnet,
   AccountEntities,
@@ -3353,6 +3355,41 @@ export const accountCounterpartiesQuery = (ss58: string) =>
         meta: res.meta,
         url: res.url,
       } as ApiResult<AccountCounterparties>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** Who first sent an account TAO, and how many accounts it sent TAO to over
+ * the last 30 days. */
+export const accountFundingQuery = (ss58: string) =>
+  queryOptions({
+    queryKey: k("account-funding", ss58),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<unknown>(`/api/v1/accounts/${ss58PathSegment(ss58)}/funding`, {
+        signal,
+      });
+      const d = isRecord(res.data) ? res.data : {};
+      return {
+        data: {
+          first_funders: (Array.isArray(d.first_funders) ? d.first_funders : []).flatMap(
+            (raw): AccountFirstFunder[] => {
+              if (!isRecord(raw)) return [];
+              const address = coerceString(raw.address);
+              const block = firstFiniteNumber(raw.first_block);
+              const url = coerceString(raw.source_url);
+              return address && block !== undefined && url
+                ? [{ address, first_block: block, source_url: url }]
+                : [];
+            },
+          ),
+          recipient_count: firstFiniteNumber(d.recipient_count) ?? null,
+          recipients_capped: booleanValue(d.recipients_capped) ?? false,
+          hub: booleanValue(d.hub) ?? null,
+          coverage_limited: booleanValue(d.coverage_limited) ?? null,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<AccountFunding>;
     },
     staleTime: STALE_MED,
   });

@@ -1935,6 +1935,21 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/accounts/5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY/funding",
+    (body) => {
+      // No chain store is bound in this harness, so the one honest body is
+      // the decline -- a NULL recipient_count and hub, never 0 or false.
+      assert.equal(
+        body.data.address,
+        "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+      );
+      assert.equal(body.data.recipient_count, null);
+      assert.equal(body.data.hub, null);
+      assert.deepEqual(body.data.first_funders, []);
+      assert.deepEqual(body.data.recipients, []);
+    },
+  ],
+  [
     "/api/v1/subnets/64/commitments/5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
     (body) => {
       // MET-7365: one hotkey's decline: no observation, no state.

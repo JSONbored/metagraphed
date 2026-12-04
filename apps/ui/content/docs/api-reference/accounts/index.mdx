@@ -3,7 +3,7 @@ title: Accounts
 description: Every Accounts endpoint in the metagraphed API, with its method and path.
 ---
 
-50 endpoints.
+51 endpoints.
 
 - [Account Autostake](/docs/api-reference/accounts/account-autostake) — `GET /api/v1/accounts/{ss58}/autostake`\
   Fetch one account's autostake: the hotkey its mining incentive is staked to as it is paid on each subnet where it set one as a coldkey (SubtensorModule.AutoStakeDestination), the coldkeys that autostake into it as a hotkey on each subnet (AutoStakeDestinationColdkeys, at most 1,000 a subnet with coldkey_count counting every one), and its newest AutoStakeAdded events (at most 100, newest first, over the event store's coverage).
@@ -31,6 +31,8 @@ description: Every Accounts endpoint in the metagraphed API, with its method and
   Fetch the paginated first-party chain-event history for one account (hotkey or coldkey), newest first.
 - [Account Extrinsics](/docs/api-reference/accounts/account-extrinsics) — `GET /api/v1/accounts/{ss58}/extrinsics`\
   Fetch the extrinsics this account signed (matched by signer), newest first, computed live from the extrinsics tier.
+- [Account Funding](/docs/api-reference/accounts/account-funding) — `GET /api/v1/accounts/{ss58}/funding`\
+  Fetch one account's funding from the chain core's transfer spans: its first five distinct funders (the oldest inbound transfer spans, each with its first transfer's block, event and explorer page, transfers and rao), and the distinct accounts it sent TAO to over the last 216,000 blocks (about 30 days; at most 100 listed, the newest transfer first, with recipient_count counting every one and recipients_capped when the newest 5,000 outbound spans bounded the read).
 - [Account Gamma](/docs/api-reference/accounts/account-gamma) — `GET /api/v1/accounts/{ss58}/gamma`\
   Fetch one account's gamma: the deposits it owns (as coldkey) or is the hotkey of (SubtensorModule.GammaDeposits), with balance and daily cap, and the spend totals it made as a hotkey or received as a service (GammaSpent), with the exact sums deposited, spent and received, each in u64 atomic units (10^9 gamma to the US dollar) as decimal strings.
 - [Account History](/docs/api-reference/accounts/account-history) — `GET /api/v1/accounts/{ss58}/history`\

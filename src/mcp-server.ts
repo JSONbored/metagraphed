@@ -1599,6 +1599,10 @@ import {
   GetSubnetOwnerLinksOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-owner-links.ts";
 import {
+  GetAccountFundingInputSchema,
+  GetAccountFundingOutputSchema,
+} from "../schemas-src/mcp-tools/get-account-funding.ts";
+import {
   buildHotkeyCommitment,
   buildSubnetCommitments,
   loadHotkeyCommitmentBySs58,
@@ -1691,6 +1695,10 @@ import {
   loadSubnetAlphaPools,
 } from "./alpha-pools.ts";
 import { buildSubnetOwnerLinks, loadSubnetOwnerLinks } from "./owner-links.ts";
+import {
+  buildAccountFunding,
+  loadAccountFunding,
+} from "./chain-core-account-funding.ts";
 import {
   buildPendingColdkeySwaps,
   loadPendingColdkeySwaps,
@@ -10715,6 +10723,29 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_account_funding",
+    title: "Get who first funded an account and whom it funds",
+    description:
+      "Fetch one account's first five distinct funders (oldest first, each " +
+      "with its first transfer's block, event and explorer page) and the " +
+      "distinct accounts it sent TAO to over the last 216,000 blocks (about " +
+      "30 days, at most 100 listed). `hub` is true at 25 or more " +
+      "recipients, the fan-out past which the attribution method does not " +
+      "follow a funding path; it describes fan-out only. `coverage` and " +
+      "`coverage_limited` say whether an earlier funder may exist below the " +
+      "spans' floor. Native Balances transfers only. With no chain store, " +
+      "recipient_count is NULL, never 0. Mirrors GET " +
+      "/api/v1/accounts/{ss58}/funding.",
+    inputSchema: inputJsonSchema(GetAccountFundingInputSchema),
+    async handler(
+      args: z.infer<typeof GetAccountFundingInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const ss58 = requireSs58(args);
+      return buildAccountFunding(await loadAccountFunding(ctx.env, ss58), ss58);
+    },
+  },
+  {
     name: "get_subnet_swap",
     title: "Get a subnet's balancer Swap state",
     description:
@@ -17351,6 +17382,7 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetAccountTransfersOutputSchema),
   get_account_counterparties: () =>
     outputJsonSchema(GetAccountCounterpartiesOutputSchema),
+  get_account_funding: () => outputJsonSchema(GetAccountFundingOutputSchema),
   list_blocks: () => outputJsonSchema(ListBlocksOutputSchema),
   get_block: () => outputJsonSchema(GetBlockOutputSchema),
   list_block_extrinsics: () =>

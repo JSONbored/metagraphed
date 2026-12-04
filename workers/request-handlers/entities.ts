@@ -118,6 +118,10 @@ import {
   loadSubnetOwnerLinks,
 } from "../../src/owner-links.ts";
 import {
+  buildAccountFunding,
+  loadAccountFunding,
+} from "../../src/chain-core-account-funding.ts";
+import {
   buildSubnetWeightSimilarity,
   loadSubnetWeightVectors,
 } from "../../src/subnet-weight-similarity.ts";
@@ -6733,6 +6737,33 @@ export async function handleAccountCounterparties(
     },
     "short",
   );
+}
+
+// GET /api/v1/accounts/{ss58}/funding: who first sent one account TAO, and
+// whom it sent TAO to over the last 30 days, from the chain core's transfer
+// spans. No chain store bound, a failed read, or no account-event coverage is
+// the same schema-stable decline -- recipient_count null, never 0 -- marked
+// as a tier fallback.
+export async function handleAccountFunding(
+  request: Request,
+  env: Env,
+  ss58: string,
+) {
+  const read = await loadAccountFunding(env, ss58);
+  const data = buildAccountFunding(read, ss58);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/accounts/${ss58}/funding.json`,
+        null,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
 }
 
 // GET /api/v1/accounts/{ss58}/subnets: the subnets where this hotkey is currently

@@ -15,6 +15,7 @@
     "account-entities",
     "account-events",
     "account-extrinsics",
+    "account-funding",
     "account-gamma",
     "account-history",
     "account-holder-directory",

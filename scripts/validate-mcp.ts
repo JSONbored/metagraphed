@@ -2702,6 +2702,8 @@ const COLLECTIONS_UNEXERCISED_REASONS = new Map<string, string>([
   ["list_global_validators", HARNESS_SERVES_NO_ROWS],
   ["list_subnet_validators", HARNESS_SERVES_NO_ROWS],
   ["get_account_counterparties", HARNESS_SERVES_NO_ROWS],
+  // The funding read is the chain core's too, unbound in the harness.
+  ["get_account_funding", HARNESS_SERVES_NO_ROWS],
   ["get_block_events", HARNESS_SERVES_NO_ROWS],
   ["get_chain_calls", HARNESS_SERVES_NO_ROWS],
   ["get_chain_deregistrations", HARNESS_SERVES_NO_ROWS],
