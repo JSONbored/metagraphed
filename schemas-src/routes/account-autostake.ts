@@ -18,9 +18,7 @@ export const AutostakeDestinationSchema = z
       ),
   })
   .strict()
-  .describe(
-    "One subnet's autostake destination, set by the account as a coldkey.",
-  );
+  .describe("One subnet's autostake destination, set by the account.");
 
 export const AutostakeIncomingSchema = z
   .object({
@@ -33,7 +31,7 @@ export const AutostakeIncomingSchema = z
     coldkey_count: z
       .int()
       .min(1)
-      .describe("Every coldkey the chain lists, past the returned cap."),
+      .describe("Every account the chain lists, past the returned cap."),
   })
   .strict()
   .describe(
@@ -89,7 +87,7 @@ export const AccountAutostakeArtifactSchema = z
       .min(0)
       .nullable()
       .describe(
-        "The subnets on which some coldkey autostakes to the account as a hotkey. Null until the producer has read the autostake maps.",
+        "The subnets on which another account autostakes to this one as a hotkey. Null until the producer has read the autostake maps.",
       ),
     incoming: z.array(AutostakeIncomingSchema),
     history: AutostakeHistorySchema.nullable().describe(

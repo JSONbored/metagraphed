@@ -360,6 +360,36 @@ describe("the REST handler and router", () => {
     assert.deepEqual(data.incoming, READ.incoming);
   });
 
+  test("a spent data budget is a 429 before any read, and a malformed address costs none", async () => {
+    let limited = 0;
+    let reads = 0;
+    const env = {
+      AUTOSTAKE_STORE: store({
+        read: async () => {
+          reads += 1;
+          return READ;
+        },
+      }),
+      DATA_RATE_LIMITER: {
+        limit() {
+          limited += 1;
+          return Promise.resolve({ success: false });
+        },
+      },
+    } as unknown as Env;
+    const get = (path: string) =>
+      handleRequest(new Request(`https://api.metagraph.sh${path}`), env, ctx);
+    assert.equal(
+      (await get(`/api/v1/accounts/${ACCOUNT}/autostake`)).status,
+      429,
+    );
+    assert.equal(limited, 1);
+    assert.equal(reads, 0);
+    const bad = `${ACCOUNT.slice(0, -1)}${ACCOUNT.endsWith("a") ? "b" : "a"}`;
+    assert.equal((await get(`/api/v1/accounts/${bad}/autostake`)).status, 400);
+    assert.equal(limited, 1);
+  });
+
   test("a bad checksum is a 400, testnet has no variant, and a query parameter is refused", async () => {
     const bad = `${ACCOUNT.slice(0, -1)}${ACCOUNT.endsWith("a") ? "b" : "a"}`;
     const get = (path: string) =>

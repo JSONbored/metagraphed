@@ -7398,15 +7398,6 @@ async function dispatchRequest(
       // sibling subnet cards above (no edge-cache wrapper).
       return handleAccountLocks(request, env, accountLocksMatch[1]);
     }
-    const accountAutostakeMatch = ACCOUNT_AUTOSTAKE_PATH_PATTERN.exec(
-      resolved.url.pathname,
-    );
-    if (accountAutostakeMatch) {
-      // One account's autostake card: its state.storage_values entries
-      // through the native store seam and at most 100 events, dispatched
-      // directly like the locks card above (no edge-cache wrapper).
-      return handleAccountAutostake(request, env, accountAutostakeMatch[1]);
-    }
     if (resolved.url.pathname === PENDING_COLDKEY_SWAPS_PATH) {
       // #13166: every in-flight v2 coldkey-swap announcement -- one bounded
       // read through the native coldkey-swaps store seam. An exact path,
@@ -8271,6 +8262,16 @@ async function dispatchRequest(
     if (accountSs58Match) {
       const limited = await dataRouteRateLimit(request, env, ctx, "account");
       if (limited) return limited;
+    }
+    const accountAutostakeMatch = ACCOUNT_AUTOSTAKE_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (accountAutostakeMatch) {
+      // One account's autostake card: its state.storage_values entries
+      // through the native store seam and at most 100 events. Dispatched
+      // BELOW the checksum guard and the account gate above, so a malformed
+      // address is a free 400 and a spent budget is a 429 before any read.
+      return handleAccountAutostake(request, env, accountAutostakeMatch[1]);
     }
     // Account entity routes (#1347): computed live from the account_events +
     // neurons store tiers. More-specific paths first (each pattern is anchored).
