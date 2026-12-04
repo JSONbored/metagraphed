@@ -11191,6 +11191,8 @@
       "SubnetBurnArtifactResponse": {
         "value": {
           "data": {
+            "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+            "block_number": 5000000,
             "burn_tao": 0.5,
             "field_sources": {
               "example": {
@@ -53617,8 +53619,33 @@
       },
       "SubnetBurnArtifact": {
         "additionalProperties": false,
-        "description": "Live current registration/burn cost for one subnet, read directly from chain via RPC. burn_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/burn.",
+        "description": "Live current registration/burn cost for one subnet, read directly from chain via RPC at the finalized head, whose number and hash it publishes. burn_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/burn.",
         "properties": {
+          "block_hash": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-fA-F]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The hash of `block_number`, the block `SubtensorModule.Burn` was read at. Null when the read failed."
+          },
+          "block_number": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The finalized block `burn_tao` was read at. Burn decays every block, so the value is exact only at this block. Null when the read failed."
+          },
           "burn_tao": {
             "type": [
               "number",

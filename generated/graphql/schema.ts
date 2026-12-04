@@ -10680,12 +10680,22 @@ type SubnetRecycled {
 }
 
 """
-Live current registration/burn cost for one subnet, read directly from chain via RPC. burn_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/burn.
+Live current registration/burn cost for one subnet, read directly from chain via RPC at the finalized head, whose number and hash it publishes. burn_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/burn.
 """
 type SubnetBurn {
   schema_version: Int!
   netuid: Int!
   burn_tao: Float
+
+  """
+  The finalized block \`burn_tao\` was read at. Burn decays every block, so the value is exact only at this block. Null when the read failed.
+  """
+  block_number: Int
+
+  """
+  The hash of \`block_number\`, the block \`SubtensorModule.Burn\` was read at. Null when the read failed.
+  """
+  block_hash: String
   queried_at: String
 
   """

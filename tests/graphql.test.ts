@@ -21281,18 +21281,25 @@ describe("graphql — subnet_burn (#6321, live chain RPC via subnet-burn.ts)", (
   }
 
   test("resolves burn_tao from a live RPC hit", async () => {
+    const pinned = (init: RequestInit | undefined, storage: unknown) => {
+      // #13609: the finalized hash, its header, then Burn at that hash.
+      const { method } = JSON.parse(init!.body as string);
+      if (method === "chain_getFinalizedHead") return `0x${"ab".repeat(32)}`;
+      if (method === "chain_getHeader") return { number: "0x9329cd" };
+      return storage;
+    };
     await withFetchStub(
-      async () => ({
+      async (_url: unknown, init?: RequestInit) => ({
         ok: true,
         json: async () => ({
           jsonrpc: "2.0",
           id: 1,
-          result: "0x20a1070000000000", // little-endian u64 for 500000 rao
+          result: pinned(init, "0x20a1070000000000"), // LE u64, 500000 rao
         }),
       }),
       async () => {
         const { status, body } = await gql(
-          "{ subnet_burn(netuid: 1) { schema_version netuid burn_tao queried_at } }",
+          "{ subnet_burn(netuid: 1) { schema_version netuid burn_tao block_number block_hash queried_at } }",
         );
         assert.equal(status, 200);
         assert.equal(body.errors, undefined);
@@ -21300,6 +21307,8 @@ describe("graphql — subnet_burn (#6321, live chain RPC via subnet-burn.ts)", (
         assert.equal(r.schema_version, 1);
         assert.equal(r.netuid, 1);
         assert.equal(r.burn_tao, 0.0005);
+        assert.equal(r.block_number, 0x9329cd);
+        assert.equal(r.block_hash, `0x${"ab".repeat(32)}`);
         assert.ok(r.queried_at);
       },
     );
