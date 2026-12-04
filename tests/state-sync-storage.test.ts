@@ -5,7 +5,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, test } from "vitest";
-import { StateSyncSchema } from "../schemas-src/state-sync.ts";
+import {
+  GAMMA_DEPOSIT_SEED_BLOCK,
+  StateSyncSchema,
+} from "../schemas-src/state-sync.ts";
 import { createPgStateSyncStore } from "../src/db/state-sync.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import type { StateSyncStore } from "../src/state-sync-store.ts";
@@ -151,6 +154,7 @@ describe("the storage writer lands passes in the state schema", () => {
       "0089_state_param_scopes.sql",
       "0074_market.sql",
       "0077_state_storage_values.sql",
+      "0116_gamma_deposit_seed.sql",
     ])
       await db.exec(migration(name));
     await db.exec("SET search_path TO state");
@@ -443,6 +447,62 @@ describe("the storage writer lands passes in the state schema", () => {
         rows: [info(k(1), 5)],
       }),
       /account-info row 0 is outside its range/,
+    );
+  });
+
+  test("the gamma deposit seed lands once, at spec 498's first block only", async () => {
+    const seed = (index: number, count: number, rows: object[]) => ({
+      family: "gamma-deposit-seed",
+      ...read(GAMMA_DEPOSIT_SEED_BLOCK, index, count),
+      rows,
+    });
+    const deposit = (netuid: number, hotkey: number, balance: string) => ({
+      netuid,
+      hotkey: k(hotkey),
+      coldkey: k(hotkey + 100),
+      balance,
+    });
+    // Another block is no seed, and a key twice in a chunk is refused.
+    assert.throws(() =>
+      StateSyncSchema.parse({
+        ...seed(0, 1, []),
+        block_number: GAMMA_DEPOSIT_SEED_BLOCK + 1,
+      }),
+    );
+    await assert.rejects(
+      write(seed(0, 1, [deposit(24, 1, "5"), deposit(24, 1, "6")])),
+      /gamma-deposit-seed names 24:0x0+1 twice/,
+    );
+    const first = await write(
+      seed(0, 2, [deposit(24, 1, "18446744073709551615")]),
+    );
+    assert.equal(first.complete, false);
+    assert.deepEqual(
+      await sql(
+        "SELECT block_number::int AS b FROM observations WHERE family = 'gamma_deposit_seed'",
+      ),
+      [],
+      "no observation before every chunk landed",
+    );
+    const last = await write(seed(1, 2, [deposit(75, 2, "0")]));
+    assert.equal(last.complete, true);
+    // A re-sent chunk writes nothing.
+    assert.equal((await write(seed(1, 2, [deposit(75, 2, "9")]))).written, 0);
+    assert.deepEqual(
+      await sql(
+        "SELECT netuid, right(encode(hotkey, 'hex'), 1) AS h, right(encode(coldkey, 'hex'), 2) AS c, " +
+          "balance::text FROM gamma_deposit_seed ORDER BY netuid",
+      ),
+      [
+        { netuid: 24, h: "1", c: "65", balance: "18446744073709551615" },
+        { netuid: 75, h: "2", c: "66", balance: "0" },
+      ],
+    );
+    assert.deepEqual(
+      await sql(
+        "SELECT block_number::int AS b FROM observations WHERE family = 'gamma_deposit_seed'",
+      ),
+      [{ b: GAMMA_DEPOSIT_SEED_BLOCK }],
     );
   });
 });

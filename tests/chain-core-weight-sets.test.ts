@@ -21,6 +21,10 @@ import {
 import { PROJECTION_LANES } from "../src/projection-lanes.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
+import {
+  weightSetNetuid,
+  weightSetNetuidSql,
+} from "../src/weight-set-netuid.ts";
 
 const sql = (name: string) =>
   readFileSync(
@@ -35,6 +39,7 @@ const BEFORE = [
   "0067_chain_core_block_headers.sql",
 ];
 const SPANS = "0092_chain_core_weight_spans.sql";
+const MECHANISMS = "0113_chain_core_weight_set_mechanisms.sql";
 
 const BASE = 9_700_000;
 const BLOCKS = 3000;
@@ -49,12 +54,13 @@ const hash = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
 
 afterEach(() => resetModuleState());
 
-/** Block BASE + i's j-th WeightsSet: 97 setters on 12 subnets, one of them
- * the reveal hook's garbage subnet (none), one undecodable, every seventh a
- * newtype. */
+/** Block BASE + i's j-th WeightsSet: 97 setters on 12 subnets, every seventh
+ * a newtype. Setter 96 is uid 5 on subnet 3's second and third mechanisms
+ * (storage indexes 4096 + 3 and 8192 + 3) and, a third of the time, an index
+ * whose subnet part is past every subnet (none); setter 95 is undecodable. */
 function weightArgs(i: number, j: number): unknown[] {
   const setter = (i * 3 + j * 7 + (i % 5)) % 97;
-  if (setter === 96) return [4000 + (i % 3), 5];
+  if (setter === 96) return [[4099, 8195, 4000][i % 3], 5];
   if (setter === 95) return ["x", 3];
   const netuid = 1 + (setter % 12);
   return setter % 7 === 0 ? [[netuid], setter] : [netuid, setter];
@@ -141,14 +147,18 @@ const range = (from: number, to: number) => {
   return merged;
 };
 
-/** What the spans must hold for blocks [0, upTo), from the fixture itself. */
-function expected(upTo = BLOCKS) {
+/** 0092's decode: no subnet at or past 1024, a mechanism's index included. */
+const before0113 = (p: number | null) => (p !== null && p < 1024 ? p : null);
+
+/** What the spans must hold for blocks [0, upTo), from the fixture itself,
+ * through 0113's decode or `decode`. */
+function expected(upTo = BLOCKS, decode = weightSetNetuid) {
   const spans = new Map<string, [number, number, number]>();
   for (let i = 0; i < upTo; i += 1)
     for (const j of [0, 1, 2]) {
       const [a, b] = weightArgs(i, j);
       const p = position(a);
-      const netuid = p !== null && p < 1024 ? p : null;
+      const netuid = decode(p);
       const n = BASE + i;
       const key = [
         Math.floor(n / CHAIN_CORE_WEIGHT_SPAN),
@@ -226,6 +236,29 @@ const fill = async (db: PGlite) =>
     )
   ).rows;
 
+const refill = async (db: PGlite) =>
+  (
+    await db.query<{
+      first_block: string;
+      last_block: string;
+      pending_through: string;
+    }>(
+      "SELECT first_block::text, last_block::text, pending_through::text FROM chain.weight_set_refill",
+    )
+  ).rows;
+
+/** 0113's refill driven to its end, a slice at a time. */
+async function refilled(db: PGlite) {
+  for (let slices = 0; ; slices += 1) {
+    const pending = (await refill(db)).filter(
+      (record) => Number(record.pending_through) >= Number(record.first_block),
+    );
+    if (pending.length === 0) return slices;
+    assert.ok(slices < 40, "the refill does not finish");
+    await db.query("SELECT chain.fill_weight_set_refill()");
+  }
+}
+
 /** The chain core holding every family of the run whole. */
 async function covered(db: PGlite) {
   await db.exec(`
@@ -243,7 +276,7 @@ describe("the WeightsSet spans' trigger and the writer's fill", () => {
     for (let at = 0; at < 1200; at += 100)
       await core.write("finney", range(at, at + 99));
     await core.write("finney", range(450, 549));
-    assert.deepEqual(await held(db), expected(1200));
+    assert.deepEqual(await held(db), expected(1200, before0113));
     // NULL is a value of the key: the undecodable and the garbage subnets
     // each fold into one row a span, never one per event.
     const nulls = await db.query<{ n: number }>(
@@ -282,7 +315,7 @@ describe("the WeightsSet spans' trigger and the writer's fill", () => {
       assert.ok(slices < 20, "the fill does not finish");
       await db.query("SELECT chain.fill_weight_sets()");
     }
-    assert.deepEqual(await held(db), expected());
+    assert.deepEqual(await held(db), expected(BLOCKS, before0113));
     await db.close();
   });
 
@@ -346,6 +379,140 @@ function canonical(body: Record<string, unknown> | null) {
 }
 type Row = Record<string, unknown>;
 
+describe("0113: a mechanism's sets count toward their subnet", () => {
+  test("the three readings of a storage index agree: SQL function, projection SQL and JS", async () => {
+    const { db } = await fresh();
+    await db.exec(sql(SPANS));
+    await db.exec(sql(MECHANISMS));
+    const indexes = [
+      0,
+      3,
+      1023,
+      1024,
+      4000,
+      4095,
+      4096,
+      4099,
+      4096 + 1023,
+      4096 + 1024,
+      8192 + 7,
+      3 * 4096 + 128,
+      65535,
+    ];
+    for (const index of indexes) {
+      const { rows } = await db.query<{
+        fn: number | null;
+        newtype: number | null;
+        frag: number | null;
+      }>(
+        `SELECT chain.weight_set_netuid(jsonb_build_array($1::int, 0)) AS fn,
+           chain.weight_set_netuid(jsonb_build_array(jsonb_build_array($1::int), 0)) AS newtype,
+           ${weightSetNetuidSql("$1::int")} AS frag`,
+        [index],
+      );
+      const js = weightSetNetuid(index);
+      assert.equal(rows[0]!.fn, js, `function at ${index}`);
+      assert.equal(rows[0]!.newtype, js, `newtype at ${index}`);
+      assert.equal(rows[0]!.frag, js, `projection SQL at ${index}`);
+    }
+    assert.equal(weightSetNetuid(4096 + 5), 5);
+    assert.equal(weightSetNetuid(2 * 4096 + 5), 5);
+    assert.equal(weightSetNetuid(4000), null);
+    assert.equal(weightSetNetuid(null), null);
+    assert.equal(weightSetNetuid(-1), null);
+    const none = await db.query<{ n: number | null }>(
+      `SELECT chain.weight_set_netuid('["x", 3]') AS n`,
+    );
+    assert.equal(none.rows[0]!.n, null);
+    await db.close();
+  });
+
+  test("the spans 0092 left without a subnet are cut again, each event once, beside a pending fill and a backfill", async () => {
+    const { db, core } = await fresh();
+    // Held before the spans, with holes the backfill fills later.
+    await core.write("finney", range(0, 299));
+    await core.write("finney", range(310, 1499));
+    await core.write("finney", range(1510, 1999));
+    await db.exec(sql(SPANS));
+    // 0092's fill part-way: (1249, 1999] folded through its decode.
+    for (let slice = 0; slice < 3; slice += 1)
+      await db.query("SELECT chain.fill_weight_sets()");
+    assert.equal((await fill(db))[0]!.pending_through, String(BASE + 1249));
+    await db.exec(sql(MECHANISMS));
+    // The refill reads what 0092's decode folded: above its pending fill.
+    assert.deepEqual(await refill(db), [
+      {
+        first_block: String(BASE + 1250),
+        last_block: String(BASE + 1999),
+        pending_through: String(BASE + 1999),
+      },
+    ]);
+    const nulls = await db.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM chain.weight_set_spans WHERE netuid IS NULL",
+    );
+    assert.equal(nulls.rows[0]!.n, 0);
+    // A hole in the fill's range, one in the refill's, and new blocks above
+    // both: each row counted once, by whichever owns it.
+    await core.write("finney", range(300, 309));
+    await core.write("finney", range(1500, 1509));
+    await core.write("finney", range(2000, 2099));
+    for (let slices = 0; ; slices += 1) {
+      const [record] = await fill(db);
+      if (Number(record!.pending_through) < Number(record!.first_block)) break;
+      assert.ok(slices < 20, "the fill does not finish");
+      await db.query("SELECT chain.fill_weight_sets()");
+    }
+    await refilled(db);
+    assert.deepEqual(await held(db), expected(2100));
+    const third = await db.query<{ events: number }>(
+      "SELECT sum(events)::int AS events FROM chain.weight_set_spans WHERE netuid = 3 AND uid = 5",
+    );
+    assert.ok(third.rows[0]!.events > 0, "subnet 3's other mechanisms");
+    await db.close();
+  });
+
+  test("the spans do not answer while the refill runs, and the refill is no writer's to call", async () => {
+    const made = await fresh();
+    await made.core.write("finney", range(0, BLOCKS - 1));
+    await made.db.exec(sql(SPANS));
+    for (;;) {
+      const [record] = await fill(made.db);
+      if (Number(record!.pending_through) < Number(record!.first_block)) break;
+      await made.db.query("SELECT chain.fill_weight_sets()");
+    }
+    await made.db.exec(sql(MECHANISMS));
+    await covered(made.db);
+    const cutoff = NOW - 7 * DAY;
+    assert.equal(
+      await loadChainCoreWeightRollup(
+        made.env,
+        "mainnet",
+        CHAIN_WEIGHTS_ROLLUP,
+        cutoff,
+      ),
+      null,
+    );
+    await refilled(made.db);
+    assert.equal(
+      (
+        await loadChainCoreWeightRollup(
+          made.env,
+          "mainnet",
+          CHAIN_WEIGHTS_ROLLUP,
+          cutoff,
+        )
+      )?.kind,
+      "answer",
+    );
+    await made.db.exec("CREATE ROLE weights_refiller NOLOGIN");
+    const allowed = await made.db.query<{ ok: boolean }>(
+      "SELECT has_function_privilege('weights_refiller', 'chain.fill_weight_set_refill()', 'EXECUTE') AS ok",
+    );
+    assert.equal(allowed.rows[0]!.ok, false);
+    await made.db.close();
+  });
+});
+
 describe("the weights lanes over the spans", () => {
   async function loaded() {
     const made = await fresh();
@@ -358,6 +525,8 @@ describe("the weights lanes over the spans", () => {
       if (Number(record!.pending_through) < Number(record!.first_block)) break;
       await made.db.query("SELECT chain.fill_weight_sets()");
     }
+    await made.db.exec(sql(MECHANISMS));
+    await refilled(made.db);
     await covered(made.db);
     return made;
   }
@@ -416,9 +585,18 @@ describe("the weights lanes over the spans", () => {
     const window = (
       spans!.windows as Record<string, { rows: Row[]; totals: Row }>
     )["7d"]!;
-    // 97 setters, one with no subnet and one with neither, each its own row.
-    assert.equal(window.rows.length, 97);
-    assert.equal(Number(window.totals.distinct_setters), 97);
+    // 95 setters on their subnets, and uid 5 on subnet 3 through its other
+    // mechanisms; the sets with no subnet are no setter and in no total.
+    assert.equal(window.rows.length, 96);
+    assert.equal(Number(window.totals.distinct_setters), 96);
+    assert.ok(
+      window.rows.every((row) => row.netuid !== null),
+      "no pair without a subnet",
+    );
+    assert.ok(
+      window.rows.some((row) => row.netuid === 3 && row.uid === 5),
+      "a second mechanism's sets count toward their subnet",
+    );
     await made.db.close();
   });
 

@@ -2613,7 +2613,7 @@ export interface paths {
         };
         /**
          * Fetch network-wide weight-setting activity
-         * @description Fetch network-wide validator weight-setting activity over a 7d or 30d window across the subnets with observed weight-setting activity (subnets with no WeightsSet events are absent): a per-subnet leaderboard (distinct weight-setting validators, WeightsSet event count, and average updates per validator) ranked by total events, a network rollup with the true distinct setter count (a validator setting weights on several subnets counts once) and total events, and a distribution summary (count, mean, min, p25, median, p75, p90, max) of the per-subnet update intensity. `limit` caps the leaderboard (default 20, max 100). Computed live from the account_events WeightsSet stream; schema-stable empty block when cold. Pass ?format=csv to download the per-subnet leaderboard as CSV (the network rollup + intensity distribution stay JSON-only). What the totals count: a WeightsSet event names its subnet by the chain's mechanism storage index (netuid + mechanism x 4096), and only mechanism 0 is attributed to a subnet today, so the per-subnet rows and `network.weight_sets` count mechanism-0 sets, while `network.distinct_setters` counts every setter, secondary mechanisms included. GET /api/v1/chain/weights/setters counts every set, so its `weight_sets` exceeds this route's `network.weight_sets` by the secondary-mechanism sets.
+         * @description Fetch network-wide validator weight-setting activity over a 7d or 30d window across the subnets with observed weight-setting activity (subnets with no WeightsSet events are absent): a per-subnet leaderboard (distinct weight-setting validators, WeightsSet event count, and average updates per validator) ranked by total events, a network rollup with the true distinct setter count (a validator setting weights on several subnets counts once) and total events, and a distribution summary (count, mean, min, p25, median, p75, p90, max) of the per-subnet update intensity. `limit` caps the leaderboard (default 20, max 100). Computed live from the account_events WeightsSet stream; schema-stable empty block when cold. Pass ?format=csv to download the per-subnet leaderboard as CSV (the network rollup + intensity distribution stay JSON-only). What the totals count: a WeightsSet event names its subnet by the chain's mechanism storage index (netuid + mechanism x 4096), and a set on any of a subnet's mechanisms counts toward that subnet; a set whose index names no subnet is in no row and no total, so `network.weight_sets` equals GET /api/v1/chain/weights/setters' `weight_sets`.
          */
         get: operations["chainWeights"];
         put?: never;
@@ -2633,7 +2633,7 @@ export interface paths {
         };
         /**
          * List the network-wide weight setters, ranked
-         * @description Fetch the network-wide weight-setter leaderboard over a 7d or 30d window: the individual validators driving consensus across every subnet ranked by activity, each with its total WeightsSet count (summed across every subnet it operates on), its share of the network total, and its first/last set time. `limit` caps the returned page (default 20, max 100); `distinct_setters` always reports the true network-wide total regardless of `limit`. The network-wide companion to GET /api/v1/subnets/{netuid}/weights/setters. Computed live from the account_events WeightsSet stream; schema-stable empty leaderboard when cold. Pass ?format=csv to download the leaderboard as CSV. What the totals count: every WeightsSet event, including sets on a subnet's secondary mechanism (the event's storage index is netuid + mechanism x 4096). Those are not attributed to a subnet today, so their uid-only rows carry `netuid: null`, and `weight_sets` here exceeds GET /api/v1/chain/weights' mechanism-0 `network.weight_sets` by exactly those sets.
+         * @description Fetch the network-wide weight-setter leaderboard over a 7d or 30d window: the individual validators driving consensus across every subnet ranked by activity, each with its total WeightsSet count (summed across every subnet it operates on), its share of the network total, and its first/last set time. `limit` caps the returned page (default 20, max 100); `distinct_setters` always reports the true network-wide total regardless of `limit`. The network-wide companion to GET /api/v1/subnets/{netuid}/weights/setters. Computed live from the account_events WeightsSet stream; schema-stable empty leaderboard when cold. Pass ?format=csv to download the leaderboard as CSV. What the totals count: every WeightsSet event that names a subnet, on any of its mechanisms (the event's storage index is netuid + mechanism x 4096), counted toward that subnet's (netuid, uid) pair; a set whose index names no subnet is in no row and no total, so `weight_sets` here equals GET /api/v1/chain/weights' `network.weight_sets`.
          */
         get: operations["chainWeightSetters"];
         put?: never;
@@ -6866,8 +6866,14 @@ export interface components {
             schema_version: number;
             ss58: string;
         };
-        /** @description One account's gamma: the deposits it owns or is the hotkey of and the spend totals it made or received. Mirrors GET /api/v1/accounts/{ss58}/gamma. */
+        /** @description One account's gamma: the deposits it owns or is the hotkey of, the spend totals it made or received, and its balances held at no hotkey. Mirrors GET /api/v1/accounts/{ss58}/gamma. */
         AccountGammaArtifact: {
+            /** @description The gamma this account holds at no hotkey on every current subnet, exact, as a decimal string. Null before the gamma capture has observed the map. */
+            balance: string | null;
+            /** @description Each current subnet it holds a nonzero balance on, largest first, at most 1,024. */
+            balances: components["schemas"]["AccountGammaBalance"][];
+            /** @description The block the census last read a subnet's accounts at, GammaBalances among them. Null before its first pass. */
+            balances_observed_block: number | null;
             captured_at: string | null;
             /** @description The balance of every deposit this account owns, exact, as a decimal string. Null before the gamma capture has observed the map. */
             deposited: string | null;
@@ -6885,6 +6891,14 @@ export interface components {
             /** @description Every total this account spent as a hotkey, exact, as a decimal string. Null before the gamma capture has observed the map. */
             spent: string | null;
             ss58: string;
+        };
+        /** @description This account's gamma balance on one subnet. */
+        AccountGammaBalance: {
+            /** @description The account's gamma on the subnet held at no hotkey (SubtensorModule.GammaBalances) -- u64 atomic units as a decimal string. */
+            balance: string;
+            netuid: number;
+            /** @description The census block the subnet's balances were read at. */
+            observed_block: number;
         };
         /** @description One gamma deposit this account owns or is the hotkey of. */
         AccountGammaDeposit: {
@@ -9895,7 +9909,7 @@ export interface components {
             new_coldkey: string | null;
             /** @description The announcement-time decision from SubtensorModule.ColdkeySwapV2PolicySnapshots on importing the source auto-stake policy. Null when the capture carried no snapshot. */
             policy_snapshot: boolean | null;
-            /** @description The lifecycle state as the engine spells it -- text, not pinned to an enum the runtime still extends. Null when not carried. */
+            /** @description The announcement's state at the block the swaps were read at: `disputed` while SubtensorModule.ColdkeySwapDisputes records a dispute, `executable` once that block reaches execute_at, `pending` before. Derived from those fields, since the chain stores no status. Text, not pinned to an enum the runtime may extend. Null when neither execute_at nor a dispute is carried. */
             status: string | null;
         };
         /** @description The chain-wide v2 coldkey-swap delays at the newest capture -- how long an announcement must age before execution, and before it can be replaced. */
@@ -13689,7 +13703,7 @@ export interface components {
             hotkey: string;
             /** @description The lock variant, spelled as the chain's storage item spells it (Lock / HotkeyLock / DecayingLock / OwnerLock and their decaying variants) -- not pinned to an enum the runtime still extends. */
             kind: string;
-            /** @description The block at which this lock matures. Null for a lock without a maturity (perpetual, or a variant that does not carry one) -- never fabricated as 0, which would claim maturity at genesis. */
+            /** @description The block at which this lock matures. Null for a lock without a maturity (perpetual, or a variant that does not carry one) -- never fabricated as 0, which would claim maturity at genesis. Spec 498 carries none: the Lock value holds the locked mass, conviction and last update, and no lock event states a maturity. */
             maturity_block: number | null;
             netuid: number;
         };
@@ -14687,9 +14701,51 @@ export interface components {
             netuid: number;
             schema_version: number;
         };
+        /** @description One UTC day on which the subnet's GammaBalances moved. */
+        SubnetGammaBalanceDay: {
+            /** @description The UTC day (YYYY-MM-DD). */
+            day: string;
+            /** @description How many coldkeys held a nonzero balance then. */
+            holders: number;
+            /** @description The block of the day's last movement. */
+            last_block: number;
+            /** @description The subnet's gamma held at no hotkey (SubtensorModule.GammaBalances) after the day's last movement -- u64 atomic units as an exact decimal string. */
+            total: string;
+        };
+        /** @description The subnet's GammaBalances per day, summed from the three events that move them (GammaDeposited, GammaWithdrawn, GammaTransferred). */
+        SubnetGammaBalanceHistory: {
+            /** @description Each day a balance moved, oldest first; a day absent held the previous day's values. Empty when none has moved since spec 498 (block 9,638,795), when the map began. */
+            days: components["schemas"]["SubnetGammaBalanceDay"][];
+            /** @description The block the chain's events are derived whole through: the series holds every movement up to it. */
+            through_block: number;
+        };
+        /** @description One UTC day of the subnet's gamma deposits: the seed's day, and each day a deposit moved. */
+        SubnetGammaDepositDay: {
+            /** @description The UTC day (YYYY-MM-DD). */
+            day: string;
+            /** @description How many coldkeys owned a nonzero deposit then. */
+            depositors: number;
+            /** @description The block of the day's last movement; on the first day, the seed block when nothing moved after it. */
+            last_block: number;
+            /** @description The subnet's gamma held in deposits (SubtensorModule.GammaDeposits) after the day's last movement -- u64 atomic units as an exact decimal string. */
+            total: string;
+        };
+        /** @description The subnet's gamma deposits per day: GammaDeposits at the seed block plus every Gamma event that moved a deposit after it (GammaMinted, GammaEmissionMinted, GammaSpent, GammaMoved, GammaDeposited, GammaWithdrawn, GammaTransferred, GammaDepositClosed). */
+        SubnetGammaDepositHistory: {
+            /** @description The seed's day, then each day a deposit moved, oldest first; a day absent held the previous day's values. */
+            days: components["schemas"]["SubnetGammaDepositDay"][];
+            /** @description The block GammaDeposits was read at to start the series: spec 498's first block, 9,638,795. */
+            seed_block: number;
+            /** @description The block the chain's events are derived whole through: the series holds every movement up to it. */
+            through_block: number;
+        };
         /** @description One subnet's Gamma capture series (#13164). Empty with a null point_count until a Gamma capture is observed. Mirrors GET /api/v1/subnets/{netuid}/gamma/history. */
         SubnetGammaHistoryArtifact: {
+            /** @description The subnet's GammaBalances per day. NULL until the chain's events are derived whole since block 9,638,795, and when a subnet's movements exceed 65,536: a partial sum is never served as a balance. */
+            balances: components["schemas"]["SubnetGammaBalanceHistory"] | null;
             captured_at: string | null;
+            /** @description The subnet's gamma deposits per day. NULL until the deposit seed has landed and the chain's events are derived whole after it, and when a subnet's movements exceed 65,536 or do not sum onto the seed: a partial sum is never served as a total. */
+            deposits: components["schemas"]["SubnetGammaDepositHistory"] | null;
             netuid: number;
             /** @description How many captures this answer carries -- `points.length`. NULL when the series holds no rows for this subnet (store unbound, or the Gamma capture has not run): a zero count is never a measurement and is not published. */
             point_count: number | null;
@@ -25304,6 +25360,15 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "balance": "example",
+                     *         "balances": [
+                     *           {
+                     *             "balance": "example",
+                     *             "netuid": 7,
+                     *             "observed_block": 5000000
+                     *           }
+                     *         ],
+                     *         "balances_observed_block": 5000000,
                      *         "captured_at": "2026-06-01T00:00:00.000Z",
                      *         "deposited": "example",
                      *         "deposits": [
@@ -52767,7 +52832,30 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "balances": {
+                     *           "days": [
+                     *             {
+                     *               "day": "2026-06-01",
+                     *               "holders": 1,
+                     *               "last_block": 5000000,
+                     *               "total": "example"
+                     *             }
+                     *           ],
+                     *           "through_block": 5000000
+                     *         },
                      *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "deposits": {
+                     *           "days": [
+                     *             {
+                     *               "day": "2026-06-01",
+                     *               "depositors": 1,
+                     *               "last_block": 5000000,
+                     *               "total": "example"
+                     *             }
+                     *           ],
+                     *           "seed_block": 5000000,
+                     *           "through_block": 5000000
+                     *         },
                      *         "netuid": 7,
                      *         "point_count": 1,
                      *         "points": [

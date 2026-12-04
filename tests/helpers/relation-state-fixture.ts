@@ -9,8 +9,10 @@
 // events from them; the validity ranges and observations are inserted as the
 // relation ranges writer leaves them.
 import assert from "node:assert/strict";
+import { blake2b } from "@noble/hashes/blake2.js";
 import type { AccountIdentityStateStore } from "../../src/account-identity-state.ts";
 import { multisigAccount } from "../../src/account-relations.ts";
+import { orderStatusKeySuffix } from "../../src/pg-subnet-limit-orders.ts";
 import { encodeAccountId32 } from "../../src/ss58.ts";
 
 export const RELATION_STATE_MIGRATIONS = [
@@ -18,6 +20,7 @@ export const RELATION_STATE_MIGRATIONS = [
   "0060_subnet_emission_state.sql",
   "0061_subnet_commitments.sql",
   "0095_state_relations.sql",
+  "0114_limit_order_detail.sql",
 ] as const;
 
 /** Runs one statement with `$n` parameters. */
@@ -49,6 +52,11 @@ export const H160_HELD = `0x${"aa".repeat(20)}`;
 export const H160_LOST = `0x${"bb".repeat(20)}`;
 export const H160_STORAGE = `0x${"cc".repeat(20)}`;
 export const ANNOUNCEMENT_HASH = `0x${"ab".repeat(32)}`;
+/** The hash the runtime carried BOB's v1 scheduled swap to DAVE in as:
+ * DAVE's key's Blake2-256. */
+export const SCHEDULED_HASH = `0x${Buffer.from(
+  blake2b(keyBytes(4), { dkLen: 32 }),
+).toString("hex")}`;
 export const ORDER = {
   executed: `0x${"11".repeat(32)}`,
   cancelled: `0x${"22".repeat(32)}`,
@@ -92,6 +100,7 @@ export const IDENTITY_SECOND = { ...IDENTITY_FIRST, name: "Alice Two" };
 const EVENT_KINDS = [
   ["SubtensorModule", "ChainIdentitySet"],
   ["SubtensorModule", "ColdkeySwapAnnounced"],
+  ["SubtensorModule", "ColdkeySwapScheduled"],
   ["Multisig", "NewMultisig"],
   ["Multisig", "MultisigApproval"],
   ["LimitOrders", "OrderExecuted"],
@@ -102,6 +111,8 @@ const CALLS = [
   ["SubtensorModule", "set_identity"],
   ["Multisig", "as_multi"],
   ["Balances", "transfer_keep_alive"],
+  ["LimitOrders", "execute_orders"],
+  ["Utility", "batch"],
 ] as const;
 
 interface Extrinsic {
@@ -126,6 +137,39 @@ const multisigCall = (threshold: number, others: number[]) => [
     value: others.map(asArgs),
   },
 ];
+
+/** One order as LimitOrders' OrderTerms V1 carries it. */
+const orderTerms = (
+  signer: number,
+  netuid: number,
+  type: string,
+  limitPrice: number,
+) => ({
+  signer: asArgs(signer),
+  hotkey: asArgs(9),
+  netuid: [netuid],
+  order_type: { name: type, values: [] },
+  amount: 100_000_000,
+  limit_price: limitPrice,
+  expiry: 1_811_840_957_420,
+  fee_rate: [3_000_000],
+  fee_recipient: asArgs(9),
+  relayer: { name: "None", values: [] },
+  max_slippage: { name: "None", values: [] },
+  chain_id: 964,
+  partial_fills_enabled: false,
+});
+/** execute_orders' arguments: each order signed, as a relayer submits it. */
+const executeOrders = (orders: ReturnType<typeof orderTerms>[]) => ({
+  orders: orders.map((terms) => ({
+    order: { name: "V1", values: [terms] },
+    signature: { name: "Sr25519", values: [Array(64).fill(1)] },
+    partial_fill: { name: "None", values: [] },
+  })),
+  should_fail: false,
+});
+/** The limit prices the fixture's orders carry. */
+export const LIMIT_PRICE = { executed: 109_204_029, skipped: 42 };
 
 const EXTRINSICS: Extrinsic[] = [
   // ALICE sets an identity, sets the same one again, then changes it; the
@@ -180,6 +224,48 @@ const EXTRINSICS: Extrinsic[] = [
   },
   // DAVE claims a multisig no composition hashes to.
   { block: BASE + 9, index: 2, call: "as_multi", args: multisigCall(2, [3]) },
+  // A relayer executes ALICE's and CAROL's orders on 64 in one call a batch
+  // dispatched.
+  {
+    block: BASE + 10,
+    index: 1,
+    call: "batch",
+    args: [
+      {
+        name: "calls",
+        type: "Vec<RuntimeCall>",
+        value: [
+          {
+            name: "LimitOrders",
+            values: [
+              {
+                name: "execute_orders",
+                values: executeOrders([
+                  orderTerms(1, 64, "LimitBuy", LIMIT_PRICE.executed),
+                  orderTerms(3, 64, "LimitSell", LIMIT_PRICE.skipped),
+                ]),
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  // BOB's two TakeProfit orders on 64 at different prices, which the
+  // execution's own signer, subnet and type cannot tell apart, and his
+  // LimitBuy on 7.
+  {
+    block: BASE + 11,
+    index: 1,
+    call: "execute_orders",
+    args: Object.entries(
+      executeOrders([
+        orderTerms(2, 64, "TakeProfit", 5),
+        orderTerms(2, 64, "TakeProfit", 6),
+        orderTerms(2, 7, "LimitBuy", 9),
+      ]),
+    ).map(([name, value]) => ({ name, type: "", value })),
+  },
 ];
 
 const orderExecuted = (
@@ -210,6 +296,23 @@ const EVENTS: Event[] = [
     index: 3,
     kind: "ColdkeySwapAnnounced" as const,
     args: { who: asArgs(1), new_coldkey_hash: hashArgs(ANNOUNCEMENT_HASH) },
+  })),
+  // The v1 scheduler's swaps: BOB's to DAVE, which the runtime carried into
+  // his announcement as SCHEDULED_HASH, and CAROL's to ALICE, whose
+  // announcement holds no hash to check it against.
+  ...[
+    [2, 4],
+    [3, 1],
+  ].map(([from, to]) => ({
+    block: BASE + 5,
+    index: 3 + from!,
+    kind: "ColdkeySwapScheduled" as const,
+    args: {
+      old_coldkey: asArgs(from!),
+      new_coldkey: asArgs(to!),
+      execution_block: BASE + 36_005,
+      swap_cost: 100_000_000,
+    },
   })),
   {
     block: BASE + 8,
@@ -249,24 +352,28 @@ const EVENTS: Event[] = [
     block: BASE + 10,
     index: 6,
     kind: "OrderExecuted",
+    extrinsic: 1,
     args: orderExecuted(ORDER.executed, 1, 64, "LimitBuy", 65_802_619_318),
   },
   {
     block: BASE + 10,
     index: 7,
     kind: "OrderExecuted",
+    extrinsic: 1,
     args: orderExecuted(ORDER.skipped, 3, 64, "LimitSell", 7),
   },
   {
     block: BASE + 11,
     index: 6,
     kind: "OrderExecuted",
+    extrinsic: 1,
     args: orderExecuted(ORDER.cancelled, 2, 64, "TakeProfit", 5),
   },
   {
     block: BASE + 11,
     index: 7,
     kind: "OrderExecuted",
+    extrinsic: 1,
     args: orderExecuted(ORDER.elsewhere, 2, 7, "LimitBuy", 9),
   },
   {
@@ -371,10 +478,16 @@ export async function seedRelationState(exec: Exec): Promise<void> {
     "INSERT INTO state.coldkey_swap_announcements (coldkey, valid_from, valid_to, new_coldkey, " +
       "announcement_hash, execute_at, disputed_at, policy_snapshot) VALUES " +
       "(decode($1, 'hex'), 20, NULL, decode($2, 'hex'), decode($4, 'hex'), 5036000, 0, true), " +
-      "(decode($2, 'hex'), 20, NULL, NULL, NULL, 5035000, 5001000, NULL), " +
+      "(decode($2, 'hex'), 20, NULL, NULL, decode($5, 'hex'), 5035000, 5001000, NULL), " +
       "(decode($3, 'hex'), 20, NULL, NULL, NULL, NULL, NULL, NULL), " +
       "(decode($3, 'hex'), 10, 20, NULL, NULL, 1, NULL, NULL)",
-    [keyHex(1), keyHex(2), keyHex(3), ANNOUNCEMENT_HASH.slice(2)],
+    [
+      keyHex(1),
+      keyHex(2),
+      keyHex(3),
+      ANNOUNCEMENT_HASH.slice(2),
+      SCHEDULED_HASH.slice(2),
+    ],
   );
   await exec(
     "INSERT INTO state.coldkey_swap_policy (valid_from, valid_to, announcement_delay, reannouncement_delay) " +
@@ -414,6 +527,29 @@ export async function seedRelationState(exec: Exec): Promise<void> {
       keyHex(2),
       keyHex(3),
       keyHex(4),
+    ],
+  );
+  // LimitOrders.Orders as the storage snapshot keeps it: ALICE's order
+  // fulfilled (partly filled before), CAROL's partly filled, BOB's cancelled.
+  await exec(
+    "INSERT INTO state.storage_entries (pallet, item, key_suffix, valid_from, valid_to, key, value, digest) " +
+      "SELECT 'LimitOrders', 'Orders', decode(o.suffix, 'hex'), o.valid_from, o.valid_to, " +
+      "jsonb_build_array('0x' || right(o.suffix, 64)), o.value, sha256(decode(o.suffix, 'hex')) " +
+      "FROM jsonb_to_recordset($1::jsonb) AS o(suffix text, valid_from bigint, valid_to bigint, value jsonb)",
+    [
+      JSON.stringify(
+        [
+          [ORDER.executed, 10, 20, { name: "PartiallyFilled", values: [1] }],
+          [ORDER.executed, 20, null, { name: "Fulfilled", values: [] }],
+          [ORDER.skipped, 20, null, { name: "PartiallyFilled", values: [7] }],
+          [ORDER.cancelled, 20, null, { name: "Cancelled", values: [] }],
+        ].map(([id, valid_from, valid_to, value]) => ({
+          suffix: orderStatusKeySuffix(id as string),
+          valid_from,
+          valid_to,
+          value,
+        })),
+      ),
     ],
   );
   await exec(
@@ -485,7 +621,9 @@ export async function assertProxyReads(
 }
 
 /** Coldkey swaps: soonest-executable first, the dispute derived from its
- * block, the announcement block from the newest ColdkeySwapAnnounced. */
+ * block, the announcement block from the newest ColdkeySwapAnnounced or
+ * ColdkeySwapScheduled, and a scheduled swap's destination where the
+ * announcement's hash commits to it. */
 export async function assertColdkeySwapReads(
   coldkeySwaps: Stores["coldkeySwaps"],
 ): Promise<void> {
@@ -493,14 +631,16 @@ export async function assertColdkeySwapReads(
   assert.deepEqual(pending, [
     {
       coldkey: BOB,
-      new_coldkey: null,
-      announcement_hash: null,
-      announced_at: null,
+      new_coldkey: DAVE,
+      announcement_hash: SCHEDULED_HASH,
+      announced_at: String(BASE + 5),
       execute_at: "5035000",
       disputed: true,
       disputed_at: "5001000",
       policy_snapshot: null,
-      status: null,
+      // Read at BASE + 20: BOB's dispute decides, ALICE waits for 5,036,000,
+      // and CAROL carries neither.
+      status: "disputed",
       captured_at: OBSERVED_MS,
     },
     {
@@ -512,14 +652,14 @@ export async function assertColdkeySwapReads(
       disputed: false,
       disputed_at: null,
       policy_snapshot: true,
-      status: null,
+      status: "pending",
       captured_at: OBSERVED_MS,
     },
     {
       coldkey: CAROL,
       new_coldkey: null,
       announcement_hash: null,
-      announced_at: null,
+      announced_at: String(BASE + 5),
       execute_at: null,
       disputed: null,
       disputed_at: null,
@@ -639,7 +779,9 @@ export async function assertMultisigReads(
 }
 
 /** Limit orders: the subnet's executed orders, each as its newest event
- * says, newest first. */
+ * says, newest first; the price the one order of the execution's extrinsic
+ * with its signer, subnet and type (none where two differ), the status the
+ * current LimitOrders.Orders entry, else a cancellation's. */
 export async function assertLimitOrderReads(
   limitOrders: Stores["limitOrders"],
 ): Promise<void> {
@@ -649,8 +791,8 @@ export async function assertLimitOrderReads(
       owner: CAROL,
       kind: "LimitSell",
       amount: "7",
-      price: null,
-      status: null,
+      price: String(LIMIT_PRICE.skipped),
+      status: "PartiallyFilled",
       captured_at: blockMs(BASE + 13),
     },
     {
@@ -667,8 +809,8 @@ export async function assertLimitOrderReads(
       owner: ALICE,
       kind: "LimitBuy",
       amount: "65802619318",
-      price: null,
-      status: null,
+      price: String(LIMIT_PRICE.executed),
+      status: "Fulfilled",
       captured_at: blockMs(BASE + 10),
     },
   ]);
