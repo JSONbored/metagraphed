@@ -95,6 +95,7 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "subnet_hyperparams_history",
     "subnet_identity",
     "subnet_identity_history",
+    "subnet_insider_daily",
     "subnet_lifecycle",
     "subnet_mechanisms",
     "subnet_ownership",

@@ -5687,3 +5687,26 @@ export interface SubnetInsiderScore {
   withheld_reason: string | null;
   young: boolean;
 }
+
+/** One day of a subnet's insider score, replayed from that day's stored
+ * signal values; null when withheld. */
+export interface InsiderScorePoint {
+  day: string;
+  score: number | null;
+  band: string | null;
+}
+
+/** A subnet's insider score by day. `distinct_observations` counts the
+ * distinct observed blocks, the denominator for any claim it moved. */
+export interface SubnetInsiderScoreHistory {
+  points: InsiderScorePoint[];
+  distinct_observations: number | null;
+}
+
+/** A subnet's place among every subnet's insider score on the newest day. */
+export interface InsiderScoreStanding {
+  /** Null when this subnet's score is withheld or it was not written. */
+  rank: number | null;
+  scored_count: number | null;
+  day: string | null;
+}

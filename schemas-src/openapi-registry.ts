@@ -422,6 +422,14 @@ import {
   SubnetInsiderScoreArtifactSchema,
 } from "./routes/subnet-insider-score.ts";
 import {
+  InsiderScoreHistoryPointSchema,
+  SubnetInsiderScoreHistoryArtifactSchema,
+} from "./routes/subnet-insider-score-history.ts";
+import {
+  ChainInsiderScoreEntrySchema,
+  ChainInsiderScoresArtifactSchema,
+} from "./routes/chain-insider-scores.ts";
+import {
   InsiderSignalEvidenceSchema,
   InsiderSignalFigureSchema,
   InsiderSignalSchema,
@@ -1152,6 +1160,13 @@ register(OwnerLinksCoverageSchema, "OwnerLinksCoverage");
 register(SubnetOwnerLinksArtifactSchema, "SubnetOwnerLinksArtifact");
 register(InsiderScoreFactorSchema, "InsiderScoreFactor");
 register(SubnetInsiderScoreArtifactSchema, "SubnetInsiderScoreArtifact");
+register(InsiderScoreHistoryPointSchema, "InsiderScoreHistoryPoint");
+register(
+  SubnetInsiderScoreHistoryArtifactSchema,
+  "SubnetInsiderScoreHistoryArtifact",
+);
+register(ChainInsiderScoreEntrySchema, "ChainInsiderScoreEntry");
+register(ChainInsiderScoresArtifactSchema, "ChainInsiderScoresArtifact");
 register(InsiderSignalEvidenceSchema, "InsiderSignalEvidence");
 register(InsiderSignalFigureSchema, "InsiderSignalFigure");
 register(InsiderSignalSchema, "InsiderSignal");
