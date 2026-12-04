@@ -16,10 +16,6 @@
 
 import type { AutostakeDestination } from "../generated/graphql/types.ts";
 
-/** One subnet's autostake destination for the account as a coldkey: the
- * published `AutostakeDestination`, so the row cannot drift from the schema. */
-export type AutostakeDestinationRow = AutostakeDestination;
-
 /** The coldkeys autostaking to the account, as a hotkey, on one subnet. */
 export interface AutostakeIncomingRow {
   netuid: number;
@@ -32,7 +28,9 @@ export interface AutostakeIncomingRow {
 export interface AutostakeRead {
   /** The block the producer last read both maps whole at (the older one). */
   block_number: number;
-  destinations: AutostakeDestinationRow[];
+  /** One per subnet where the account set a destination as a coldkey: the
+   * published `AutostakeDestination`, so a row cannot drift from the schema. */
+  destinations: AutostakeDestination[];
   incoming: AutostakeIncomingRow[];
 }
 
