@@ -12,7 +12,11 @@ import type { NativeExecutionContext } from "../src/native-api-process.ts";
 import type { NativeOAuthModule } from "../src/native-oauth-provider.ts";
 import type { AppKv } from "../src/app-kv.ts";
 import type { PgPool } from "../src/pg-pool.ts";
-import { pgCaller, pgCallerIsBackground } from "../src/pg-caller.ts";
+import {
+  pgCaller,
+  pgCallerIsBackground,
+  runAsPgCaller,
+} from "../src/pg-caller.ts";
 import type { OAuthProviderOptions } from "@cloudflare/workers-oauth-provider";
 import type { NativeOAuthContext } from "../src/native-oauth-provider.ts";
 
@@ -306,6 +310,17 @@ test("a background job is background work named by its owner", async () => {
       pgCallerIsBackground(),
     ]),
     ["background data", true],
+  );
+  await f.close();
+});
+
+test("a background job started inside a named caller keeps that caller's name", async () => {
+  const f = await fixture().create();
+  assert.deepEqual(
+    await runAsPgCaller("loop chain-alarm", () =>
+      f.background("api", async () => [pgCaller(), pgCallerIsBackground()]),
+    ),
+    ["loop chain-alarm", true],
   );
   await f.close();
 });
