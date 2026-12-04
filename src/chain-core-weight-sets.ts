@@ -67,7 +67,7 @@ const PAIRS_SQL =
   "count(*), min(e.block_number), max(e.block_number) FROM chain.events e " +
   "WHERE e.network_id = ? AND e.block_number >= ? AND e.block_number < ? AND e.kind = ? " +
   "GROUP BY 1, 2) p WHERE netuid IS NOT NULL GROUP BY netuid, uid), " +
-  "timed AS (SELECT p.netuid, p.uid, p.n, " +
+  "timed AS (SELECT p.netuid, p.uid, p.n, p.last_block, " +
   "chain.epoch_ms(COALESCE(f.produced_at, f.observed_at)) AS first_at, " +
   "chain.epoch_ms(COALESCE(l.produced_at, l.observed_at)) AS last_at FROM pairs p " +
   "JOIN chain.blocks f ON f.network_id = ? AND f.block_number = p.first_block " +
@@ -83,14 +83,16 @@ const SUBNETS_SQL =
   "UNION ALL SELECT 'network', NULL, NULL, count(*), max(last_at), count(DISTINCT netuid) FROM timed";
 
 /** (... PAIRS_SQL's, limit): the most active pairs, ranked, and the totals,
- * as the identity rollup's statements return them. */
+ * as the identity rollup's statements return them, each pair with the block
+ * of its last set, which resolves the UID's holder then (the lane's hotkey,
+ * src/db/state-uid-hotkeys.ts). */
 const SETTERS_SQL =
   PAIRS_SQL +
   "SELECT 'pair' AS part, netuid, uid, n AS weight_sets, first_at AS first_set, last_at AS last_set, " +
-  "NULL::bigint AS newest_observed, NULL::bigint AS distinct_setters, rank FROM (" +
+  "NULL::bigint AS newest_observed, NULL::bigint AS distinct_setters, rank, last_block FROM (" +
   "SELECT *, row_number() OVER (ORDER BY n DESC, netuid, uid) AS rank FROM timed " +
   "ORDER BY n DESC, netuid, uid LIMIT ?) top " +
-  "UNION ALL SELECT 'total', NULL, NULL, sum(n)::bigint, NULL, NULL, max(last_at), count(*), NULL FROM timed";
+  "UNION ALL SELECT 'total', NULL, NULL, sum(n)::bigint, NULL, NULL, max(last_at), count(*), NULL, NULL FROM timed";
 
 /** Whether a spec is the one the spans hold: WeightsSet, per (subnet, uid). */
 function isWeightSets(spec: ChainEventRollupSpec): boolean {
@@ -228,6 +230,7 @@ export async function loadChainCoreWeightIdentityRollup(
           [spec.countField]: row.weight_sets,
           first_set: row.first_set,
           last_set: row.last_set,
+          last_block: row.last_block,
         })),
         totals: {
           [spec.countField]: total.weight_sets,

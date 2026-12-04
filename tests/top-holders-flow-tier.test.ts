@@ -449,6 +449,55 @@ describe("computeTopHoldersFlow", () => {
     // Neither leg answering still leaves the previous ranking in place.
     assert.equal(await computeTopHoldersFlow({} as Env), null);
   });
+  test("with no native flows, the chain core's rollups fill the holdings leg's own accounts", async () => {
+    nativeFlowReader.mockResolvedValue(null);
+    const { env } = d1With([
+      { ss58: "5Exchange", free_tao: 900, delegated_tao: 100, total_tao: 1000 },
+      { ss58: "5Whale", free_tao: 10, delegated_tao: 2000, total_tao: 2010 },
+    ]);
+    const named: unknown[] = [];
+    const store = {
+      async query(sql: string, values?: unknown[]) {
+        if (sql.includes("chain.coverage"))
+          return [{ rolled: true, whole_from: "2000-01-01" }];
+        named.push(values?.at(-1));
+        return [
+          {
+            coldkey: "5Whale",
+            net_flow_7d: 5,
+            net_flow_30d: -3,
+            net_flow_90d: 40,
+          },
+          {
+            coldkey: "5Exchange",
+            net_flow_7d: 0,
+            net_flow_30d: 7,
+            net_flow_90d: 7,
+          },
+        ];
+      },
+    };
+    const body = await computeTopHoldersFlow({
+      ...(env as object),
+      NATIVE_CHAIN_READ_STORE: { store },
+    } as unknown as Env);
+    assert.ok(body);
+    // Keyed by the leg's set alone, in one statement.
+    assert.deepEqual(named, ["5Exchange,5Whale"]);
+    assert.deepEqual(body.sorts, TOP_HOLDERS_LIVE_SORTS);
+    const rows = body.rows as Record<string, unknown>[];
+    const whale = rows.find((row) => row.ss58 === "5Whale");
+    assert.equal(whale?.net_flow_30d, -3);
+    assert.equal(whale?.total_tao, 2010);
+    // And with the rollups unanswered, the holdings sorts publish alone.
+    const declined = await computeTopHoldersFlow({
+      ...(env as object),
+      NATIVE_CHAIN_READ_STORE: {
+        store: { query: async () => [{ rolled: false, whole_from: null }] },
+      },
+    } as unknown as Env);
+    assert.deepEqual(declined?.sorts, TOP_HOLDERS_HOLDINGS_SORTS);
+  });
   test("testnet never consults the mainnet balance ledger", async () => {
     nativeFlowReader.mockResolvedValue({
       generatedAt: Date.now(),

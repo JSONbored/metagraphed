@@ -2155,10 +2155,10 @@ export async function resolveLiveEconomics({
  * Add `spot_price_tao` to one economics row, derived from the reserves it already
  * carries (#9408).
  *
- * `alpha_price_tao` is the chain's MOVING price -- byte-identical to
- * `moving_price_pinned` on the live tier, as economics-field-sources.ts spells out --
- * and every surface that values a position was marking it at that lagging average
- * while `tao_in_pool_tao` and `alpha_in_pool` sat unused in the same object. Measured
+ * `alpha_price_tao` was the chain's MOVING price until 2026-12-03 (it is now the
+ * runtime's current_alpha_price), and every surface that values a position was
+ * marking it at that lagging average while `tao_in_pool_tao` and `alpha_in_pool`
+ * sat unused in the same object. Measured
  * on netuid 64: moving 0.084780302 against spot 0.084668599, +0.132%, which widens
  * precisely when a lagging average is least useful.
  *

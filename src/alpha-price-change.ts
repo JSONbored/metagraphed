@@ -14,7 +14,9 @@ import { isIsoDay } from "./iso-date-window.ts";
  * its default interval (OHLC_INTERVALS, src/subnet-ohlc.ts), so an intraday
  * price is available. It is still not wired in here, because OHLC is built
  * from stake add/remove EVENTS -- a traded price -- while these windows are
- * built from `alpha_price_tao`, the pinned moving average. Filling 1h from
+ * built from market.pool_days' `alpha_price` -- SubnetMovingPrice, the chain's
+ * moving average (not the live `alpha_price_tao`, the runtime's price since
+ * #13609). Filling 1h from
  * OHLC would make one member of a four-field family answer a different
  * question from its siblings, which is worse than a null: a reader comparing
  * 1h against 1d would be comparing two different prices without being told.
@@ -35,6 +37,24 @@ export const ALPHA_PRICE_CHANGE_WINDOWS: Record<string, number | null> =
     // Match trajectory's 30d window naming (1m ≈ calendar month).
     "1m": 30,
   });
+
+/**
+ * The live refresh's price history: market.pool_days, read directly.
+ *
+ * app.subnet_snapshots (migration 0087) is a view FROM app.subnet_registry_days,
+ * so it holds a day only where the registry measured the subnet; on the fleet
+ * those days begin 2026-11-27, while pool_days reaches back as far as the
+ * market-history walk's hourly samples (migration 0080). Read through the
+ * view, the 7d and 1m windows found no prior point and every subnet served
+ * them null. The columns are the view's own derivations, plus the day's
+ * sample time as `captured_at` (#9449: windows are measured in elapsed time).
+ * One bound: the cutoff day, a YYYY-MM-DD literal.
+ */
+export const ALPHA_PRICE_DAYS_SQL =
+  "SELECT netuid::bigint AS netuid, to_char(day, 'YYYY-MM-DD') AS snapshot_date," +
+  " alpha_price AS alpha_price_tao," +
+  " round(extract(epoch FROM observed_at) * 1000)::bigint AS captured_at" +
+  " FROM market.pool_days WHERE day >= ?::date ORDER BY netuid ASC, day ASC";
 
 /** Signed percentage change start→end, rounded to 2dp. Null when undefined. */
 export function pctChange(start: number, end: number): number | null {

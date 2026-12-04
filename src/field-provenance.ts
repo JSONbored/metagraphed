@@ -35,10 +35,10 @@ export type FieldSourceKind = "measured" | "reconstructed";
  * not: some fields come off the bulk `get_all_metagraphs_info` runtime call at
  * ITS own height, and others from `state_queryStorageAt` pinned to
  * `chain_state.block`. Two of them are the same chain item read at both --
- * `alpha_price_tao` and `moving_price_pinned`, whose whole reason for existing
- * separately is that they disagree. Without this key the map would label both
- * `measured` / `SubnetMovingPrice` and assert they are interchangeable, which
- * is worse than saying nothing.
+ * `registration_allowed` and `registration_allowed_pinned`, whose whole reason
+ * for existing separately is that they can disagree. Without this key the map
+ * would label both alike and assert they are interchangeable, which is worse
+ * than saying nothing.
  *
  * `capture` is the bulk call's own height, published on the row as `block`.
  */

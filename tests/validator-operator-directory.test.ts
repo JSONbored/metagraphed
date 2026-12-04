@@ -504,8 +504,65 @@ describe("buildValidatorOperatorDirectory", () => {
       block_number: null,
       validator_count: 0,
       operator_count: 0,
+      capital_source: null,
+      yield_window_days: 7,
       operators: [],
     });
     ValidatorOperatorDirectoryArtifactSchema.parse(directory);
+  });
+
+  // MET-7467: a seam-sourced leaderboard's members carry their own capital,
+  // and the operator's is their sum, never the known part alone.
+  test("sums sourced members' capital and weights APY by stake", () => {
+    const member = (
+      hotkey: string,
+      total_stake_tao: number | null,
+      stake_dominance: number | null,
+      apy_estimate: number | null,
+    ) => ({
+      hotkey,
+      coldkey: "5Owner",
+      coldkey_count: 1,
+      total_stake_tao,
+      stake_dominance,
+      apy_estimate,
+      total_emission_tao: 0,
+    });
+    const sourced = buildValidatorOperatorDirectory({
+      capital_source: "stake_pools",
+      validators: [member("5A", 300, 0.3, 0.1), member("5B", 100, 0.1, 0.2)],
+    });
+    const operator = sourced.operators[0]!;
+    assert.equal(sourced.capital_source, "stake_pools");
+    assert.equal(operator.total_stake_tao, 400);
+    assert.ok(Math.abs(operator.stake_dominance! - 0.4) < 1e-12);
+    assert.ok(Math.abs(operator.apy_estimate! - 0.125) < 1e-12);
+    assert.deepEqual(
+      operator.hotkeys.map((key) => key.total_stake_tao),
+      [300, 100],
+    );
+    assert.equal(hasLegacyValidatorOperatorCapital(sourced), false);
+    ValidatorOperatorDirectoryArtifactSchema.parse(sourced);
+
+    const partial = buildValidatorOperatorDirectory({
+      capital_source: "stake_pools",
+      validators: [member("5A", 300, 0.3, 0.1), member("5B", null, null, null)],
+    }).operators[0]!;
+    assert.equal(partial.total_stake_tao, null);
+    assert.equal(partial.stake_dominance, null);
+
+    // No member with both a stake and a yield: no APY, never a zero.
+    const unyielding = buildValidatorOperatorDirectory({
+      capital_source: "stake_pools",
+      validators: [member("5A", 300, 0.3, null), member("5B", 0, 0, 0.2)],
+    }).operators[0]!;
+    assert.equal(unyielding.total_stake_tao, 300);
+    assert.equal(unyielding.apy_estimate, null);
+
+    const legacy = buildValidatorOperatorDirectory({
+      validators: [member("5A", 300, 0.3, 0.1)],
+    }).operators[0]!;
+    assert.equal(legacy.total_stake_tao, null);
+    assert.equal(legacy.apy_estimate, null);
   });
 });

@@ -36,6 +36,8 @@ import { createPgRelationsStore } from "./pg-relations.ts";
 import { createPgAccountIdentityStateStore } from "./pg-account-identity.ts";
 import { createStateChildKeysStore } from "./db/state-child-keys.ts";
 import { createStateWeightVectorsStore } from "./db/state-weight-vectors.ts";
+import { createStateUidHotkeysStore } from "./db/state-uid-hotkeys.ts";
+import { createStateStakeCapital } from "./db/state-stake-capital.ts";
 import {
   createStateStakeReads,
   withStateNominatorCounts,
@@ -62,7 +64,7 @@ import {
 } from "./db/state-census-reads.ts";
 import {
   createPgSubnetStateStore,
-  withStateBurnHotkey,
+  withStateBurnOwner,
   withStateOwnerColdkey,
   withStateTempos,
 } from "./db/subnet-state.ts";
@@ -162,7 +164,7 @@ export function createNativeStateBindings(
     // observed it whole, and the documents until then.
     NEURON_SNAPSHOT_STORE: createStateNeuronSnapshotStore(
       state.read,
-      withStateBurnHotkey(createPgNeuronSnapshotStore(app, decoder), subnets),
+      withStateBurnOwner(createPgNeuronSnapshotStore(app, decoder), subnets),
     ),
     NEURON_LIVE_STORE: createStateNeuronLiveStore(
       state.read,
@@ -225,6 +227,9 @@ export function createNativeStateBindings(
     ),
     ACCOUNT_LOCKS_STORE: createStateAccountLocksStore(state.read),
     SUBNET_WEIGHT_VECTORS_STORE: createStateWeightVectorsStore(state.read),
+    // Each weight setter's hotkey at its last set (src/db/state-uid-hotkeys.ts).
+    UID_HOTKEYS_STORE: createStateUidHotkeysStore(state.read),
+    STAKE_CAPITAL_STORE: createStateStakeCapital(state.read, market.read),
     COLDKEY_SWAPS_STORE: createPgColdkeySwapsStore({
       state,
       views: stateViews,

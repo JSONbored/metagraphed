@@ -418,3 +418,49 @@ describe("parseConcentrationRankingQuery", () => {
     assert.deepEqual((parse("limit=200") as Row).limit, 200);
   });
 });
+
+describe("the burn UIDs leave the emission lens (#13609)", () => {
+  test("an owner-coldkey miner is excluded and an owner validator kept", () => {
+    const rows = [
+      neuron({
+        netuid: 2,
+        coldkey: "ck-owner",
+        hotkey: "hk-owned",
+        emission_tao: 100,
+      }),
+      neuron({
+        netuid: 2,
+        coldkey: "ck-owner",
+        hotkey: "hk-val",
+        validator_permit: 1,
+        emission_tao: 1,
+      }),
+      ...Array.from({ length: 4 }, (_, i) =>
+        neuron({
+          netuid: 2,
+          coldkey: `ck-${i}`,
+          hotkey: `hk-${i}`,
+          emission_tao: 1,
+        }),
+      ),
+    ];
+    const ranked = (
+      burnOwnerByNetuid?: ReadonlyMap<
+        number,
+        { hotkey: string | null; coldkey: string | null }
+      >,
+    ) =>
+      buildSubnetConcentrationRanking(rows, {
+        limit: 10,
+        ...(burnOwnerByNetuid ? { burnOwnerByNetuid } : {}),
+      }).subnets[0] as unknown as Row;
+    const without = ranked();
+    const withBurn = ranked(
+      new Map([[2, { hotkey: null, coldkey: "ck-owner" }]]),
+    );
+    assert.notDeepEqual(withBurn, without);
+    // Four even miners once the owned one is out; the validator is no miner.
+    assert.equal(withBurn.miner_uid_count, 4);
+    assert.equal(without.miner_uid_count, 5);
+  });
+});

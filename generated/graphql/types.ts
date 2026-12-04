@@ -248,14 +248,14 @@ export type AccountEntry = {
   latest_block_number?: Maybe<Scalars['Int']['output']>;
   latest_captured_at?: Maybe<Scalars['String']['output']>;
   miner_count: Scalars['Int']['output'];
-  /** Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight cannot establish a share of network holdings. */
+  /** total_stake_tao over every staking account's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
   stake_dominance?: Maybe<Scalars['Float']['output']>;
   subnet_count: Scalars['Int']['output'];
   /** First ten recorded memberships in ascending netuid/uid order. */
   subnets: Array<AccountSubnet>;
-  /** Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at alpha_price_tao: that field is the chain's MOVING price (#9408), and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
+  /** Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at the snapshot's alpha_price_tao, which is the chain's MOVING price (#9408) -- not the live economics alpha_price_tao, the runtime's price: and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
   total_emission_tao: Scalars['Float']['output'];
-  /** Deprecated compatibility field; always null. Metagraph stake_tao is voting weight, not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero. */
+  /** The address's own stake as a staking account, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight. */
   total_stake_tao?: Maybe<Scalars['Float']['output']>;
   uid_count: Scalars['Int']['output'];
   validator_count: Scalars['Int']['output'];
@@ -451,10 +451,16 @@ export type AccountLabel = {
 export type AccountList = {
   __typename?: 'AccountList';
   block_number?: Maybe<Scalars['Int']['output']>;
+  /** stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+  capital_source?: Maybe<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   items: Array<AccountEntry>;
-  /** Legacy total_stake and stake_dominance sorts remain accepted and use stable hotkey order while capital is unavailable. Other sorts retain their independent metrics. */
+  /** total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey. */
   sort: Scalars['String']['output'];
+  /** The newest hotkey-alpha epoch the pools rest on. */
+  stake_captured_at?: Maybe<Scalars['String']['output']>;
+  /** The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO). */
+  stake_priced_at?: Maybe<Scalars['String']['output']>;
   total: Scalars['Int']['output'];
 };
 
@@ -540,28 +546,36 @@ export type AccountParents = {
   subnets?: Maybe<Array<AccountParentSubnet>>;
 };
 
-/** One hotkey's cross-subnet memberships, observed scores and emission. Capital, concentration and investment yield remain unavailable without independently measured principal. Mirrors GET /api/v1/accounts/{ss58}/portfolio. */
+/** One hotkey's cross-subnet memberships, observed scores and emission, and the address's own stake and its yield from the stake state's pools. Mirrors GET /api/v1/accounts/{ss58}/portfolio. */
 export type AccountPortfolio = {
   __typename?: 'AccountPortfolio';
+  /** stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+  capital_source?: Maybe<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   miner_count: Scalars['Int']['output'];
-  /** Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight cannot establish an investment return. */
+  /** The TAO-weighted mean yield of this address's own positions. Each position's pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
   overall_yield?: Maybe<Scalars['Float']['output']>;
   position_count: Scalars['Int']['output'];
   positions: Array<AccountPortfolioPosition>;
   schema_version: Scalars['Int']['output'];
   ss58: Scalars['String']['output'];
-  /** Always null: the source cannot establish holdings-value concentration from metagraph voting weight. */
+  /** The newest hotkey-alpha epoch the pools rest on. */
+  stake_captured_at?: Maybe<Scalars['String']['output']>;
+  /** Always null: holdings-value concentration is not computed. */
   stake_concentration?: Maybe<ConcentrationMetrics>;
+  /** The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO). */
+  stake_priced_at?: Maybe<Scalars['String']['output']>;
   subnet_count: Scalars['Int']['output'];
-  /** Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at alpha_price_tao: that field is the chain's MOVING price (#9408), and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
+  /** Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at the snapshot's alpha_price_tao, which is the chain's MOVING price (#9408) -- not the live economics alpha_price_tao, the runtime's price: and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
   total_emission_tao: Scalars['Float']['output'];
-  /** Deprecated compatibility field; always null. Pricing or summing metagraph voting weight cannot establish independent principal or holdings value. Null is unavailable, including for an empty response, never a zero holding. */
+  /** This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Not the metagraph's voting weight and not the memberships' pools. Null when any held subnet has no price, or when capital_source is null; 0 is a confirmed empty stake. */
   total_stake_tao?: Maybe<Scalars['Float']['output']>;
   validator_count: Scalars['Int']['output'];
+  /** The window a yield's value-per-share growth is measured over, in days. */
+  yield_window_days: Scalars['Int']['output'];
 };
 
-/** One hotkey membership with observed scores and native emission, in netuid/uid order. Capital and yield are unavailable. */
+/** One hotkey membership with observed scores, native emission, this address's own stake in its pool and the pool's yield, in netuid/uid order. */
 export type AccountPortfolioPosition = {
   __typename?: 'AccountPortfolioPosition';
   active: Scalars['Boolean']['output'];
@@ -572,11 +586,11 @@ export type AccountPortfolioPosition = {
   netuid: Scalars['Int']['output'];
   rank?: Maybe<Scalars['Float']['output']>;
   role: Scalars['String']['output'];
-  /** Deprecated compatibility field; always null. The source records metagraph voting weight (alpha + tao_weight * root), not an independently measured alpha position or principal. A subnet identity does not establish token quantities. */
+  /** This address's own alpha in this membership's pool (TAO on root) as a staking account: its AlphaV2 shares on (this hotkey, netuid) times the pool's TotalHotkeyAlpha over its TotalHotkeySharesV2. Never the pool's total, which is every nominator's; 0 when the address holds no shares there. Null when capital_source is null. */
   stake_alpha?: Maybe<Scalars['Float']['output']>;
   trust?: Maybe<Scalars['Float']['output']>;
   uid?: Maybe<Scalars['Int']['output']>;
-  /** Deprecated compatibility field; always null. Voting weight is not an investment-principal denominator; null is unavailable, never zero yield. */
+  /** This membership pool's yield. A pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
   yield?: Maybe<Scalars['Float']['output']>;
 };
 
@@ -874,13 +888,13 @@ export type AccountStakeMoves = {
   window?: Maybe<Scalars['String']['output']>;
 };
 
-/** One hotkey membership with observed scores and native emission, in netuid/uid order. Capital and yield are unavailable. */
+/** One hotkey membership with observed scores, native emission, this address's own stake in its pool and the pool's yield, in netuid/uid order. */
 export type AccountSubnet = {
   __typename?: 'AccountSubnet';
   /** This row's emission in the subnet named by the sibling `netuid`, alpha-denominated outside root. netuid 0 (root) is genuine TAO. The RATE PERIOD is one TEMPO -- the subnet's `tempo` hyperparameter, 360 blocks (~20 tempos/day) on effectively every subnet -- not one day: multiply by tempos/day before deriving a daily figure. Renamed from `emission_tao` in #10514 -- see that sibling for why this one payload could not keep the on-chain name. */
   emission_alpha: Scalars['Float']['output'];
   netuid: Scalars['Int']['output'];
-  /** Deprecated compatibility field; always null. The source records metagraph voting weight (alpha + tao_weight * root), not an independently measured alpha position or principal. A subnet identity does not establish token quantities. */
+  /** This address's own alpha in this membership's pool (TAO on root) as a staking account: its AlphaV2 shares on (this hotkey, netuid) times the pool's TotalHotkeyAlpha over its TotalHotkeySharesV2. Never the pool's total, which is every nominator's; 0 when the address holds no shares there. Null when capital_source is null. */
   stake_alpha?: Maybe<Scalars['Float']['output']>;
   uid?: Maybe<Scalars['Int']['output']>;
 };
@@ -2399,7 +2413,7 @@ export type ChainTurnoverSubnet = {
   validators_start: Scalars['Int']['output'];
 };
 
-/** One validator's network-wide weight-setting activity in the window. netuid is set only when hotkey is null (a uid-only identity has no meaning outside its own subnet); a uid-only row also has a null netuid when its sets were on a subnet's secondary mechanism, which is not yet attributed to a subnet. */
+/** One weight setter in the window: a (netuid, uid) pair, since the WeightsSet event names its setter by those alone. hotkey is the UID's holder at the pair's last set, null where the registrations do not record one; netuid is null when the sets were on a subnet's secondary mechanism, which is not yet attributed to a subnet. */
 export type ChainWeightSetter = {
   __typename?: 'ChainWeightSetter';
   first_set_at?: Maybe<Scalars['String']['output']>;
@@ -2691,7 +2705,7 @@ export type Compare = {
 export type CompareEconomics = {
   __typename?: 'CompareEconomics';
   alpha_price_tao?: Maybe<Scalars['Float']['output']>;
-  /** Artifact-normalized moving-price share: alpha_price_tao divided by the sum of reported alpha prices, including Root when Root reports a price. Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
+  /** Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   emission_share?: Maybe<Scalars['Float']['output']>;
   miner_count?: Maybe<Scalars['Int']['output']>;
   miner_readiness?: Maybe<Scalars['Float']['output']>;
@@ -2769,9 +2783,9 @@ export type CompareValidatorsArtifactValidatorsSubnetContext = {
 
 export type ComparedValidator = {
   __typename?: 'ComparedValidator';
-  /** Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight is not an APY denominator; null is unknown, never zero yield. */
+  /** The TAO-weighted mean of this validator's pools' yields. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
   apy_estimate?: Maybe<Scalars['Float']['output']>;
-  /** Always 0 while investment principal is unavailable. */
+  /** The pools with both a yield and a priced value that apy_estimate averages; 0 when capital_source is null. */
   apy_estimate_eligible_subnet_count: Scalars['Int']['output'];
   avg_validator_trust?: Maybe<Scalars['Float']['output']>;
   coldkey?: Maybe<Scalars['String']['output']>;
@@ -2785,7 +2799,7 @@ export type ComparedValidator = {
   subnet_count: Scalars['Int']['output'];
   take?: Maybe<Scalars['Float']['output']>;
   total_emission_tao: Scalars['Float']['output'];
-  /** Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero. */
+  /** TAO staked to this validator's hotkey across every subnet: TotalHotkeyAlpha on each subnet valued at that subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Everything every nominator and the owner holds in its pools, not metagraph voting weight. Null when any of its subnets has no price, or when capital_source is null. */
   total_stake_tao?: Maybe<Scalars['Float']['output']>;
 };
 
@@ -3022,7 +3036,7 @@ export type DomainSummary = {
   netuids: Array<Scalars['Int']['output']>;
   schema_version: Scalars['Int']['output'];
   subnet_count: Scalars['Int']['output'];
-  /** Sum of available legacy emission_share values for member subnets; this does not re-normalize the stored denominator. Artifact-normalized moving-price share: alpha_price_tao divided by the sum of reported alpha prices, including Root when Root reports a price. Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
+  /** Sum of available legacy emission_share values for member subnets; this does not re-normalize the stored denominator. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   total_emission_share?: Maybe<Scalars['Float']['output']>;
   /** This domain's member subnets' stake, TAO-priced through each subnet's own alpha_price_tao from the economics tier (#9051), rather than a sum of incomparable per-subnet alpha tokens. The economics tier carries a price for every subnet, so a member without one is a data defect and is excluded from the total. */
   total_stake_tao?: Maybe<Scalars['Float']['output']>;
@@ -3073,7 +3087,7 @@ export type EconomicsTrendsDay = {
   alpha_price_tao_weighted?: Maybe<Scalars['Float']['output']>;
   alpha_price_usd_median?: Maybe<Scalars['Float']['output']>;
   alpha_price_usd_weighted?: Maybe<Scalars['Float']['output']>;
-  /** Arithmetic mean of available legacy emission_share values for the day. Artifact-normalized moving-price share: alpha_price_tao divided by the sum of reported alpha prices, including Root when Root reports a price. Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
+  /** Arithmetic mean of available legacy emission_share values for the day. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   mean_emission_share?: Maybe<Scalars['Float']['output']>;
   miner_count?: Maybe<Scalars['Int']['output']>;
   snapshot_date: Scalars['String']['output'];
@@ -4132,7 +4146,7 @@ export type NeuronHistoryPoint = {
   /** The block immunity ends (registered_at_block + the subnet's live immunity_period); only present while is_immunity_period is true (#6640). */
   immunity_expires_at_block?: Maybe<Scalars['Int']['output']>;
   incentive?: Maybe<Scalars['Float']['output']>;
-  /** True when this UID is the subnet's BURN SINK (#11094): the chain routes `SubtensorModule.MinerBurned` of miner incentive to the UID holding `SubtensorModule.SubnetOwnerHotkey`, so its incentive is the burned fraction, not a miner's earnings. Exclude it before deriving any per-miner statistic -- including it inflates every figure by 1/(1-burn). False when the subnet burns nothing; absent when the serving tier did not resolve the two chain captures. */
+  /** True when this UID is a BURN UID (#11094, #13609): its hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` account -- the set subtensor's `get_owner_hotkeys` returns -- so the runtime recycles or burns its miner incentive instead of paying it (`SubtensorModule.MinerBurned` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner. */
   is_burn_uid?: Maybe<Scalars['Boolean']['output']>;
   is_immunity_period?: Maybe<Scalars['Boolean']['output']>;
   /** The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162). */
@@ -4171,7 +4185,7 @@ export type NeuronState = {
   /** The block immunity ends (registered_at_block + the subnet's live immunity_period); only present while is_immunity_period is true (#6640). */
   immunity_expires_at_block?: Maybe<Scalars['Int']['output']>;
   incentive?: Maybe<Scalars['Float']['output']>;
-  /** True when this UID is the subnet's BURN SINK (#11094): the chain routes `SubtensorModule.MinerBurned` of miner incentive to the UID holding `SubtensorModule.SubnetOwnerHotkey`, so its incentive is the burned fraction, not a miner's earnings. Exclude it before deriving any per-miner statistic -- including it inflates every figure by 1/(1-burn). False when the subnet burns nothing; absent when the serving tier did not resolve the two chain captures. */
+  /** True when this UID is a BURN UID (#11094, #13609): its hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` account -- the set subtensor's `get_owner_hotkeys` returns -- so the runtime recycles or burns its miner incentive instead of paying it (`SubtensorModule.MinerBurned` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner. */
   is_burn_uid?: Maybe<Scalars['Boolean']['output']>;
   is_immunity_period?: Maybe<Scalars['Boolean']['output']>;
   /** The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162). */
@@ -4260,11 +4274,11 @@ export type OpportunityEntry = {
   alpha_price_change_1d?: Maybe<Scalars['Float']['output']>;
   /** Signed %-change in alpha_price_tao over ~7 days from subnet_snapshots (#7227). */
   alpha_price_change_7d?: Maybe<Scalars['Float']['output']>;
-  /** The chain's MOVING price, not spot (#9408): on the live tier this is byte-identical to moving_price_pinned, the same word at the same instant. It is the right number for emission weighting, which is what the chain uses it for — but a lagging average is the wrong mark for valuing a position, and the gap widens exactly when the market moves. Use spot_price_tao for that. */
+  /** The alpha price in TAO, as the runtime computes it: SwapRuntimeApi.current_alpha_price at chain_state.block (one current_alpha_price_all call for every subnet), at rao precision. 1 for a Stable subnet such as Root. This is the swap pallet's price, the balancer's weighted price over the pool reserves, so it equals spot_price_tao only while the pool weights are even. Not the moving average the chain weights emission by: that is moving_price_pinned. Null when the runtime reported no price for the subnet. */
   alpha_price_tao?: Maybe<Scalars['Float']['output']>;
   /** alpha_price_tao converted at the blob's tao_usd reading. */
   alpha_price_usd?: Maybe<Scalars['Float']['output']>;
-  /** Artifact-normalized moving-price share: alpha_price_tao divided by the sum of reported alpha prices, including Root when Root reports a price. Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
+  /** Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   emission_share?: Maybe<Scalars['Float']['output']>;
   max_uids?: Maybe<Scalars['Int']['output']>;
   max_validators?: Maybe<Scalars['Int']['output']>;
@@ -4326,7 +4340,7 @@ export type PipelineHistoryPoint = {
   captured_at?: Maybe<Scalars['String']['output']>;
   day: Scalars['String']['output'];
   emission_enabled?: Maybe<Scalars['Boolean']['output']>;
-  /** Stored beside pipeline inputs; pipeline_block does not certify this value against that block's runtime eligible set. Artifact-normalized moving-price share: alpha_price_tao divided by the sum of reported alpha prices, including Root when Root reports a price. Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
+  /** Stored beside pipeline inputs; pipeline_block does not certify this value against that block's runtime eligible set. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   emission_share?: Maybe<Scalars['Float']['output']>;
   /** Chain buys. */
   excess_tao?: Maybe<Scalars['Float']['output']>;
@@ -4661,13 +4675,13 @@ export type Query = {
   coverage_depth?: Maybe<Scalars['JSON']['output']>;
   /** Per-subnet curation states with full REST filter parity: each subnet's coverage_level, curation_level, and source counts. Filter by netuid/coverage_level/curation_level, sort with sort/order, and page with limit (1-100)/cursor. The envelope carries the same pagination meta REST returns (total, returned, limit, cursor, next_cursor, sort, order) alongside the curation rows, as opaque JSON. An invalid filter/sort is a GraphQL error, and a cold/absent artifact is a GraphQL error (matching REST/MCP not_found), not a null. Mirrors GET /api/v1/curation. */
   curation: CurationList;
-  /** One domain/capability tag's own rollup. tag must be one of the 14 fixed domain tags (the same enum ?domain= validates on subnets); an unknown tag is a BAD_USER_INPUT error. Mirrors GET /api/v1/domains/{tag}/summary. Sum of available legacy emission_share values for member subnets; this does not re-normalize the stored denominator. Artifact-normalized moving-price share: alpha_price_tao divided by the sum of reported alpha prices, including Root when Root reports a price. Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
+  /** One domain/capability tag's own rollup. tag must be one of the 14 fixed domain tags (the same enum ?domain= validates on subnets); an unknown tag is a BAD_USER_INPUT error. Mirrors GET /api/v1/domains/{tag}/summary. Sum of available legacy emission_share values for member subnets; this does not re-normalize the stored denominator. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   domain_summary: DomainSummary;
-  /** The per-domain rollup overview: every tag in the fixed 14-tag capability taxonomy with its member subnet count, total stake, total emission share, and within-domain emission concentration. Computed live from the subnets index + economics tier. Mirrors GET /api/v1/domains. Sum of available legacy emission_share values for member subnets; this does not re-normalize the stored denominator. Artifact-normalized moving-price share: alpha_price_tao divided by the sum of reported alpha prices, including Root when Root reports a price. Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
+  /** The per-domain rollup overview: every tag in the fixed 14-tag capability taxonomy with its member subnet count, total stake, total emission share, and within-domain emission concentration. Computed live from the subnets index + economics tier. Mirrors GET /api/v1/domains. Sum of available legacy emission_share values for member subnets; this does not re-normalize the stored denominator. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   domains: DomainOverview;
-  /** Paginated per-subnet economic + validator metrics with full REST filter parity: optionally scope to one subnet (netuid), filter by registration_allowed, search by name/slug (q), sort with sort/order, and page with limit/cursor. An invalid filter/sort is a GraphQL error, not a silently substituted default. Mirrors GET /api/v1/economics. Artifact-normalized moving-price share: alpha_price_tao divided by the sum of reported alpha prices, including Root when Root reports a price. Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
+  /** Paginated per-subnet economic + validator metrics with full REST filter parity: optionally scope to one subnet (netuid), filter by registration_allowed, search by name/slug (q), sort with sort/order, and page with limit/cursor. An invalid filter/sort is a GraphQL error, not a silently substituted default. Mirrors GET /api/v1/economics. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   economics: EconomicsList;
-  /** Network-wide economics time series, aggregated per UTC day across all subnets; day_count is 0 and days is empty on a cold rollup, never null. Mirrors GET /api/v1/economics/trends. Arithmetic mean of available legacy emission_share values for the day. Artifact-normalized moving-price share: alpha_price_tao divided by the sum of reported alpha prices, including Root when Root reports a price. Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
+  /** Network-wide economics time series, aggregated per UTC day across all subnets; day_count is 0 and days is empty on a cold rollup, never null. Mirrors GET /api/v1/economics/trends. Arithmetic mean of available legacy emission_share values for the day. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   economics_trends: EconomicsTrends;
   /** Every recorded change to the emission gate -- its governance parameters, the per-subnet emission switches, and the dormant TAO-flow path, in one chronological feed. network_parameters serves these as CURRENT state; this says when they became that and what they were before. CRITICAL FOR COUNTING: predates_capture means the entry is the FIRST OBSERVATION of a value, not a change to it, so subtract predates_capture_count before reporting how often something changed. Each entry carries only the fields its kind has. kind filters to param, subnet or flow; newest first across all three tables. An empty feed is the steady state, not an error. Mainnet only. Mirrors GET /api/v1/chain/governance/emission-changes. */
   emission_changes: EmissionGateChanges;
@@ -4807,7 +4821,7 @@ export type Query = {
   subnet_cost_to_participate: SubnetCostToParticipate;
   /** Per-subnet neuron-deregistration activity over a 7d/30d window (distinct deregistered hotkeys, deregistration count, and deregistrations per hotkey), DERIVED from UID reuse in the NeuronRegistered stream -- NeuronDeregistered has never been emitted by the runtime (#9307). A subnet with no slot turnover in the window resolves to a schema-stable zeroed card, never null; when nothing derived the window the card carries a degraded block instead of a confident zero. Mirrors GET /api/v1/subnets/{netuid}/deregistrations. */
   subnet_deregistrations: SubnetDeregistrations;
-  /** One subnet's stored pipeline inputs and legacy price share OVER TIME: emission share, the TAO split (pool-liquidity injection vs chain buys), alpha in/out emission, miner burned fraction and whether emission is enabled, one point per day, each pinned to the block it was captured at. chain_emission_pipeline answers ONE BLOCK for every subnet; this answers one subnet across days. READ THE DEPTH: the pipeline columns began on 2026-08-02, so a wide window returns the days that EXIST -- first_captured_day says where the series starts. READ distinct_observations, NOT point_count, when claiming a value moved: the snapshot writer carries the last capture forward when a fresh one has not landed, so two consecutive points can be THE SAME OBSERVATION, flagged per point as repeats_previous_observation. Treating one as an independent sample reports a value as FLAT when it was simply not re-measured. window is 7d, 30d (default), 90d or 180d. An empty series is a measurement. Mainnet only. Mirrors GET /api/v1/subnets/{netuid}/emission-pipeline/history. Artifact-normalized moving-price share: alpha_price_tao divided by the sum of reported alpha prices, including Root when Root reports a price. Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
+  /** One subnet's stored pipeline inputs and legacy price share OVER TIME: emission share, the TAO split (pool-liquidity injection vs chain buys), alpha in/out emission, miner burned fraction and whether emission is enabled, one point per day, each pinned to the block it was captured at. chain_emission_pipeline answers ONE BLOCK for every subnet; this answers one subnet across days. READ THE DEPTH: the pipeline columns began on 2026-08-02, so a wide window returns the days that EXIST -- first_captured_day says where the series starts. READ distinct_observations, NOT point_count, when claiming a value moved: the snapshot writer carries the last capture forward when a fresh one has not landed, so two consecutive points can be THE SAME OBSERVATION, flagged per point as repeats_previous_observation. Treating one as an independent sample reports a value as FLAT when it was simply not re-measured. window is 7d, 30d (default), 90d or 180d. An empty series is a measurement. Mainnet only. Mirrors GET /api/v1/subnets/{netuid}/emission-pipeline/history. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   subnet_emission_pipeline_history: SubnetPipelineHistory;
   /** One subnet's emission split as the chain declares it (MET-7365, runtime spec 497): the five fixed slots SubtensorModule.SubnetEmissionWeights holds -- burn, recycle, owner, validator, miner -- and the gamma shares SubnetGammaEmission routes to other subnets' gamma, as fractions and exact u64 parts, with its lifecycle stage, epoch consensus and lease origin and the validity-range history of both. The owner's cut is per subnet since v497: never assume 18%. With no capture observed, observed_block is null and there is no split. Mirrors GET /api/v1/subnets/{netuid}/emission-split. */
   subnet_emission_split: SubnetEmissionSplit;
@@ -4877,7 +4891,7 @@ export type Query = {
   subnet_performance_history: SubnetPerformanceHistory;
   /** One subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty. Mirrors GET /api/v1/subnets/{netuid}/pool. */
   subnet_pool: SubnetPool;
-  /** Estimated artifact-normalized moving-price share over up to 56 closed UTC days and six stable netuids. Other is an exact residual. No runtime eligibility or complete source-pass certification; Root stays in the stored denominator. Mixed, malformed, partial or cap-truncated dates are omitted. Mainnet only. Mirrors GET /api/v1/chain/subnet-price-share-composition. Artifact-normalized moving-price share: alpha_price_tao divided by the sum of reported alpha prices, including Root when Root reports a price. Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
+  /** Estimated artifact-normalized moving-price share over up to 56 closed UTC days and six stable netuids. Other is an exact residual. No runtime eligibility or complete source-pass certification; Root stays in the stored denominator. Mixed, malformed, partial or cap-truncated dates are omitted. Mainnet only. Mirrors GET /api/v1/chain/subnet-price-share-composition. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   subnet_price_share_composition: SubnetPriceShareComposition;
   /** One subnet's contributor-review profile: candidate surfaces, contract version, endpoints, and completeness/curation metadata. Null when no profile has been baked for that netuid (rather than a GraphQL error); a negative netuid is a BAD_USER_INPUT error. Opaque JSON passed through verbatim, matching the get_subnet_profile MCP/REST shape. Mirrors GET /api/v1/subnets/{netuid}/profile. */
   subnet_profile?: Maybe<Scalars['JSON']['output']>;
@@ -4905,7 +4919,7 @@ export type Query = {
   subnet_surface_history: SubnetSurfaceHistory;
   /** One subnet's current balancer-based Swap state (#13165, runtime v490): the pool's TAO and alpha reservoirs (Swap.BalancerTaoReservoir / Swap.BalancerAlphaReservoir; u64 atomic units as decimal strings) and the raw u16 fee rate (Swap.FeeRate) with their capture stamp. Until the engine's balancer capture lands, the store holds no rows and this resolves to the schema-stable decline -- swap NULL, never a zeroed state, because an absent capture is not a measured empty pool. Mirrors GET /api/v1/subnets/{netuid}/swap. */
   subnet_swap: SubnetSwap;
-  /** One subnet's weekly structural + economics trajectory from the daily snapshots: a chronological series of points (completeness/surface/endpoint counts plus validator/miner counts and economics — stake, alpha price, emission share, pool reserves, volume), and the latest-vs-window-ago deltas for the 7d and 30d windows. A subnet with no snapshots resolves to a schema-stable empty trajectory (point_count 0), never null. Mirrors GET /api/v1/subnets/{netuid}/trajectory. Artifact-normalized moving-price share: alpha_price_tao divided by the sum of reported alpha prices, including Root when Root reports a price. Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
+  /** One subnet's weekly structural + economics trajectory from the daily snapshots: a chronological series of points (completeness/surface/endpoint counts plus validator/miner counts and economics — stake, alpha price, emission share, pool reserves, volume), and the latest-vs-window-ago deltas for the 7d and 30d windows. A subnet with no snapshots resolves to a schema-stable empty trajectory (point_count 0), never null. Mirrors GET /api/v1/subnets/{netuid}/trajectory. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   subnet_trajectory: SubnetTrajectory;
   /** What one subnet's own published source declares it allocates to a treasury, against what the chain shows. A cut disclosed in a public repo is a business model, not a discovery, and agreement between declared and observed is the expected result — published as prominently as any divergence. Three states are kept apart: no reading (nobody looked, and the response claims nothing), `found: false` (read at a commit and found nothing — evidence), and a reviewed share. `declared_matches_observed` is tri-state and null is the normal answer today; null must never render as false. Machine readings publish their read status and withhold their finding until reviewed. Mirrors GET /api/v1/subnets/{netuid}/treasury. */
   subnet_treasury: SubnetTreasury;
@@ -7547,9 +7561,13 @@ export type SubnetAxonRemovals = {
   window?: Maybe<Scalars['String']['output']>;
 };
 
-/** Live current registration/burn cost for one subnet, read directly from chain via RPC. burn_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/burn. */
+/** Live current registration/burn cost for one subnet, read directly from chain via RPC at the finalized head, whose number and hash it publishes. burn_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/burn. */
 export type SubnetBurn = {
   __typename?: 'SubnetBurn';
+  /** The hash of `block_number`, the block `SubtensorModule.Burn` was read at. Null when the read failed. */
+  block_hash?: Maybe<Scalars['String']['output']>;
+  /** The finalized block `burn_tao` was read at. Burn decays every block, so the value is exact only at this block. Null when the read failed. */
+  block_number?: Maybe<Scalars['Int']['output']>;
   burn_tao?: Maybe<Scalars['Float']['output']>;
   /** Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
   field_sources: Scalars['JSON']['output'];
@@ -7829,13 +7847,13 @@ export type SubnetEconomics = {
   alpha_price_change_1m?: Maybe<Scalars['Float']['output']>;
   /** Signed %-change in alpha_price_tao over ~7 days from subnet_snapshots (#7227). */
   alpha_price_change_7d?: Maybe<Scalars['Float']['output']>;
-  /** The chain's MOVING price, not spot (#9408): on the live tier this is byte-identical to moving_price_pinned, the same word at the same instant. It is the right number for emission weighting, which is what the chain uses it for — but a lagging average is the wrong mark for valuing a position, and the gap widens exactly when the market moves. Use spot_price_tao for that. */
+  /** The alpha price in TAO, as the runtime computes it: SwapRuntimeApi.current_alpha_price at chain_state.block (one current_alpha_price_all call for every subnet), at rao precision. 1 for a Stable subnet such as Root. This is the swap pallet's price, the balancer's weighted price over the pool reserves, so it equals spot_price_tao only while the pool weights are even. Not the moving average the chain weights emission by: that is moving_price_pinned. Null when the runtime reported no price for the subnet. */
   alpha_price_tao?: Maybe<Scalars['Float']['output']>;
   /** alpha_price_tao converted at the blob's tao_usd reading. */
   alpha_price_usd?: Maybe<Scalars['Float']['output']>;
   block?: Maybe<Scalars['Int']['output']>;
   emission_enabled?: Maybe<Scalars['Boolean']['output']>;
-  /** Artifact-normalized moving-price share: alpha_price_tao divided by the sum of reported alpha prices, including Root when Root reports a price. Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
+  /** Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   emission_share?: Maybe<Scalars['Float']['output']>;
   excess_tao?: Maybe<Scalars['Float']['output']>;
   first_emission_block?: Maybe<Scalars['Int']['output']>;
@@ -7845,6 +7863,7 @@ export type SubnetEconomics = {
   miner_burned_fraction?: Maybe<Scalars['Float']['output']>;
   miner_count: Scalars['Int']['output'];
   miner_readiness?: Maybe<Scalars['Int']['output']>;
+  /** SubnetMovingPrice at chain_state.block: the moving average of the alpha price that the chain weights emission by, and the price emission_share is the share of (ADR 0023 stage 1). It lags the market, so it is not a mark for valuing a position; alpha_price_tao is. */
   moving_price_pinned?: Maybe<Scalars['Float']['output']>;
   name?: Maybe<Scalars['String']['output']>;
   netuid?: Maybe<Scalars['Int']['output']>;
@@ -7857,7 +7876,7 @@ export type SubnetEconomics = {
   registration_allowed_pinned?: Maybe<Scalars['Boolean']['output']>;
   registration_cost_tao?: Maybe<Scalars['Float']['output']>;
   slug?: Maybe<Scalars['String']['output']>;
-  /** The AMM spot price in TAO per alpha — the pool ratio at rest, derived from tao_in_pool_tao / alpha_in_pool on this row. Root (netuid 0) has no AMM and is 1 by definition. Null when the reserves cannot support a price; an empty pool has no spot, and 0 would read as free. This is the mark to value a position at; alpha_price_tao is the moving average. */
+  /** The pool's reserve ratio in TAO per alpha, derived from tao_in_pool_tao / alpha_in_pool on this row. Root (netuid 0) has no AMM and is 1 by definition. Null when the reserves cannot support a price; an empty pool has no spot, and 0 would read as free. It equals alpha_price_tao, the runtime's own price, while the pool's balancer weights are even; alpha_price_tao is the authoritative mark. */
   spot_price_tao?: Maybe<Scalars['Float']['output']>;
   /** SubtensorModule.SubnetMechanism -- 0 is Stable, 1 is Dynamic. Not cosmetic: get_moving_alpha_price substitutes a flat 1.0 for a Stable subnet instead of reading its moving price, moving it from the top of a pruning-price order to the bottom. */
   subnet_mechanism?: Maybe<Scalars['Int']['output']>;
@@ -8465,8 +8484,10 @@ export type SubnetMechanisms = {
 /** Whether a subnet's registered miners actually earn, measured over a 7d/30d/90d window rather than from a snapshot. Reports the daily zero-emission rate, how many days each miner UID earned on (persistent-zero and occasionally-zero are different facts a snapshot collapses), and emission concentration across controlling entities as the headline lens with the per-UID lens beside it. DESCRIPTIVE ONLY — there is no fairness score and no grade: a high Gini on a subnet whose task genuinely has one best answer is not misconduct, and that context is not in this data. A subnet with no daily rollup resolves to a schema-stable empty series (days_covered 0), never null. Mirrors GET /api/v1/subnets/{netuid}/miner-fairness. */
 export type SubnetMinerFairness = {
   __typename?: 'SubnetMinerFairness';
-  /** The UID excluded from every figure above as the subnet's BURN SINK (#11094): the chain routes `SubtensorModule.MinerBurned` of miner incentive to the `SubtensorModule.SubnetOwnerHotkey` UID, so it is not a miner and counting it would inflate each distribution by 1/(1-burn). Null when the subnet burns nothing -- no row was excluded. */
+  /** The subnet's principal BURN UID (#11094, #13609): the `SubtensorModule.SubnetOwnerHotkey` UID, or the lowest of `burn_uids` when only the owner account's other hotkeys hold one. Null when no owner key holds a UID in the window -- no row was excluded. */
   burn_uid?: Maybe<Scalars['Int']['output']>;
+  /** Every UID excluded from the figures above as a BURN UID (#13609), ascending: each UID whose hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` account. The runtime withholds their miner incentive (subtensor's `get_owner_hotkeys`), so they are not miners and counting them would inflate each distribution. Empty when none was excluded. */
+  burn_uids?: Maybe<Array<Scalars['Int']['output']>>;
   concentration?: Maybe<SubnetMinerFairnessConcentration>;
   /** How many days the series actually covers. Published beside every distribution figure: a distribution over 3 days and one over 31 are not the same claim, and `neuron_daily` is only ~27-33 days deep, so a 90d window is answered with the depth found rather than refused. */
   days_covered: Scalars['Int']['output'];
@@ -8899,7 +8920,7 @@ export type SubnetPriceShareCompositionPoint = {
   day: Scalars['String']['output'];
   /** Exact six-decimal residual of one after selected shares; not a stored bucket, sum of unselected rows, or network total. */
   other_share: Scalars['Float']['output'];
-  /** Recorded six-decimal shares in the fixed series order. Artifact-normalized moving-price share: alpha_price_tao divided by the sum of reported alpha prices, including Root when Root reports a price. Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
+  /** Recorded six-decimal shares in the fixed series order. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   shares: Array<Scalars['Float']['output']>;
 };
 
@@ -9289,7 +9310,7 @@ export type SubnetTrajectoryPoint = {
   alpha_price_tao?: Maybe<Scalars['Float']['output']>;
   completeness_score?: Maybe<Scalars['Int']['output']>;
   date: Scalars['String']['output'];
-  /** Artifact-normalized moving-price share: alpha_price_tao divided by the sum of reported alpha prices, including Root when Root reports a price. Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
+  /** Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   emission_share?: Maybe<Scalars['Float']['output']>;
   endpoint_count?: Maybe<Scalars['Int']['output']>;
   miner_count?: Maybe<Scalars['Int']['output']>;
@@ -9937,14 +9958,16 @@ export type UptimeSurface = {
 
 export type Validator = {
   __typename?: 'Validator';
-  /** Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero. */
+  /** The non-root part of total_stake_tao, in TAO. Null when any non-root subnet has no price, or when capital_source is null. */
   alpha_stake_tao?: Maybe<Scalars['Float']['output']>;
-  /** Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight is not an APY denominator; null is unknown, never zero yield. */
+  /** The TAO-weighted mean of this validator's pools' yields. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
   apy_estimate?: Maybe<Scalars['Float']['output']>;
-  /** Always 0 while investment principal is unavailable. */
+  /** The pools with both a yield and a priced value that apy_estimate averages; 0 when capital_source is null. */
   apy_estimate_eligible_subnet_count: Scalars['Int']['output'];
   avg_validator_trust?: Maybe<Scalars['Float']['output']>;
   block_number?: Maybe<Scalars['Int']['output']>;
+  /** stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+  capital_source?: Maybe<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   coldkey?: Maybe<Scalars['String']['output']>;
   coldkey_count: Scalars['Int']['output'];
@@ -9966,20 +9989,26 @@ export type Validator = {
   realized_return_1w?: Maybe<Scalars['Float']['output']>;
   /** Deprecated compatibility field; always null with realized_return_1w. No investment-return measurement window is available. */
   realized_return_1w_as_of?: Maybe<Scalars['String']['output']>;
-  /** Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero. */
+  /** The root (netuid 0) part of total_stake_tao, in TAO. Null when capital_source is null. */
   root_stake_tao?: Maybe<Scalars['Float']['output']>;
   schema_version?: Maybe<Scalars['Int']['output']>;
-  /** Always null: voting weight does not establish a common holdings-value denominator across validators. */
+  /** The newest hotkey-alpha epoch the pools rest on. */
+  stake_captured_at?: Maybe<Scalars['String']['output']>;
+  /** total_stake_tao over every validator pool's TAO on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
   stake_dominance?: Maybe<Scalars['Float']['output']>;
+  /** The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO). */
+  stake_priced_at?: Maybe<Scalars['String']['output']>;
   subnet_count: Scalars['Int']['output'];
   /** Per-subnet membership rows for this validator. The global leaderboard entry caps this at the first 10 by netuid and uid; the single-validator lookup carries every subnet. */
   subnets: Array<ValidatorSubnet>;
   take?: Maybe<Scalars['Float']['output']>;
-  /** Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at alpha_price_tao: that field is the chain's MOVING price (#9408), and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
+  /** Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at the snapshot's alpha_price_tao, which is the chain's MOVING price (#9408) -- not the live economics alpha_price_tao, the runtime's price: and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
   total_emission_tao: Scalars['Float']['output'];
-  /** Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero. */
+  /** TAO staked to this validator's hotkey across every subnet: TotalHotkeyAlpha on each subnet valued at that subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Everything every nominator and the owner holds in its pools, not metagraph voting weight. Null when any of its subnets has no price, or when capital_source is null. */
   total_stake_tao?: Maybe<Scalars['Float']['output']>;
   uid_count?: Maybe<Scalars['Int']['output']>;
+  /** The window a yield's value-per-share growth is measured over, in days. */
+  yield_window_days?: Maybe<Scalars['Int']['output']>;
 };
 
 /** One validator's Root basket fund at the served capture: shares, NAV, deposit/redemption watermarks, pricing marks and baseline state. */
@@ -10041,11 +10070,15 @@ export type ValidatorBaskets = {
 /** Several validators placed side by side (#6989). Mirrors GET /api/v1/compare/validators. */
 export type ValidatorComparison = {
   __typename?: 'ValidatorComparison';
+  /** stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+  capital_source?: Maybe<Scalars['String']['output']>;
   /** The optional subnet context the comparison was scoped to. */
   netuid?: Maybe<Scalars['Int']['output']>;
   schema_version: Scalars['Int']['output'];
   validator_count: Scalars['Int']['output'];
   validators: Array<ComparedValidator>;
+  /** The window a yield's value-per-share growth is measured over, in days. */
+  yield_window_days?: Maybe<Scalars['Int']['output']>;
 };
 
 /** One subnet the ranking dropped, and why, so that a caller can tell an omitted subnet from an absent one without re-deriving the ranking. */
@@ -10142,11 +10175,19 @@ export type ValidatorHistoryPoint = {
 export type ValidatorList = {
   __typename?: 'ValidatorList';
   block_number?: Maybe<Scalars['Int']['output']>;
+  /** stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+  capital_source?: Maybe<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   items: Array<Validator>;
   next_cursor?: Maybe<Scalars['String']['output']>;
   sort: Scalars['String']['output'];
+  /** The newest hotkey-alpha epoch the pools rest on. */
+  stake_captured_at?: Maybe<Scalars['String']['output']>;
+  /** The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO). */
+  stake_priced_at?: Maybe<Scalars['String']['output']>;
   total: Scalars['Int']['output'];
+  /** The window a yield's value-per-share growth is measured over, in days. */
+  yield_window_days?: Maybe<Scalars['Int']['output']>;
 };
 
 /** How well the derived permit rule still reproduces the permits the chain actually granted. Published so a caller can see when the model has drifted rather than trusting a floor it no longer supports. */
@@ -11816,9 +11857,12 @@ export type AccountLabelResolvers<ContextType = GqlContext, ParentType extends R
 
 export type AccountListResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountList'] = ResolversParentTypes['AccountList']> = ResolversObject<{
   block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  capital_source?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   items?: Resolver<Array<ResolversTypes['AccountEntry']>, ParentType, ContextType>;
   sort?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  stake_captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  stake_priced_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   total?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
@@ -11880,6 +11924,7 @@ export type AccountParentsResolvers<ContextType = GqlContext, ParentType extends
 }>;
 
 export type AccountPortfolioResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPortfolio'] = ResolversParentTypes['AccountPortfolio']> = ResolversObject<{
+  capital_source?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   miner_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   overall_yield?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -11887,11 +11932,14 @@ export type AccountPortfolioResolvers<ContextType = GqlContext, ParentType exten
   positions?: Resolver<Array<ResolversTypes['AccountPortfolioPosition']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   ss58?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  stake_captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   stake_concentration?: Resolver<Maybe<ResolversTypes['ConcentrationMetrics']>, ParentType, ContextType>;
+  stake_priced_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   subnet_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   total_emission_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   total_stake_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   validator_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  yield_window_days?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type AccountPortfolioPositionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPortfolioPosition'] = ResolversParentTypes['AccountPortfolioPosition']> = ResolversObject<{
@@ -15787,6 +15835,8 @@ export type SubnetAxonRemovalsResolvers<ContextType = GqlContext, ParentType ext
 }>;
 
 export type SubnetBurnResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetBurn'] = ResolversParentTypes['SubnetBurn']> = ResolversObject<{
+  block_hash?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   burn_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   field_sources?: Resolver<ResolversTypes['JSON'], ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -16444,6 +16494,7 @@ export type SubnetMechanismsResolvers<ContextType = GqlContext, ParentType exten
 
 export type SubnetMinerFairnessResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetMinerFairness'] = ResolversParentTypes['SubnetMinerFairness']> = ResolversObject<{
   burn_uid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  burn_uids?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
   concentration?: Resolver<Maybe<ResolversTypes['SubnetMinerFairnessConcentration']>, ParentType, ContextType>;
   days_covered?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   entity_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -17558,6 +17609,7 @@ export type ValidatorResolvers<ContextType = GqlContext, ParentType extends Reso
   apy_estimate_eligible_subnet_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   avg_validator_trust?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  capital_source?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   coldkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   coldkey_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -17574,13 +17626,16 @@ export type ValidatorResolvers<ContextType = GqlContext, ParentType extends Reso
   realized_return_1w_as_of?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   root_stake_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   schema_version?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  stake_captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   stake_dominance?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  stake_priced_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   subnet_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   subnets?: Resolver<Array<ResolversTypes['ValidatorSubnet']>, ParentType, ContextType>;
   take?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   total_emission_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   total_stake_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   uid_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  yield_window_days?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
 }>;
 
 export type ValidatorBasketResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ValidatorBasket'] = ResolversParentTypes['ValidatorBasket']> = ResolversObject<{
@@ -17620,10 +17675,12 @@ export type ValidatorBasketsResolvers<ContextType = GqlContext, ParentType exten
 }>;
 
 export type ValidatorComparisonResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ValidatorComparison'] = ResolversParentTypes['ValidatorComparison']> = ResolversObject<{
+  capital_source?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   netuid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   validator_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   validators?: Resolver<Array<ResolversTypes['ComparedValidator']>, ParentType, ContextType>;
+  yield_window_days?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
 }>;
 
 export type ValidatorEconomicsExclusionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ValidatorEconomicsExclusion'] = ResolversParentTypes['ValidatorEconomicsExclusion']> = ResolversObject<{
@@ -17693,11 +17750,15 @@ export type ValidatorHistoryPointResolvers<ContextType = GqlContext, ParentType 
 
 export type ValidatorListResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ValidatorList'] = ResolversParentTypes['ValidatorList']> = ResolversObject<{
   block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  capital_source?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   items?: Resolver<Array<ResolversTypes['Validator']>, ParentType, ContextType>;
   next_cursor?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   sort?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  stake_captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  stake_priced_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   total?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  yield_window_days?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
 }>;
 
 export type ValidatorPermitModelAgreementResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ValidatorPermitModelAgreement'] = ResolversParentTypes['ValidatorPermitModelAgreement']> = ResolversObject<{

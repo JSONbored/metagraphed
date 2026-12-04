@@ -1,4 +1,10 @@
 import { z } from "zod";
+import {
+  STAKE_CAPITAL_PROVENANCE,
+  VALIDATOR_APY_DESCRIPTION,
+  VALIDATOR_DOMINANCE_DESCRIPTION,
+  VALIDATOR_TOTAL_STAKE_DESCRIPTION,
+} from "../stake-capital.ts";
 
 export const ValidatorOperatorKeySchema = z
   .object({
@@ -7,10 +13,7 @@ export const ValidatorOperatorKeySchema = z
       .number()
       .min(0)
       .nullable()
-      .describe(
-        "Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.",
-      )
-      .meta({ deprecated: true }),
+      .describe(VALIDATOR_TOTAL_STAKE_DESCRIPTION),
     take: z.number().nullable(),
   })
   .strict();
@@ -44,9 +47,9 @@ export const ValidatorOperatorDirectoryEntrySchema = z
       .min(0)
       .nullable()
       .describe(
-        "Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.",
-      )
-      .meta({ deprecated: true }),
+        "The sum of the operator's hotkeys' total_stake_tao; null when any of theirs is. " +
+          VALIDATOR_TOTAL_STAKE_DESCRIPTION,
+      ),
     total_emission_tao: z.number().min(0),
     nominator_count: z
       .int()
@@ -61,19 +64,19 @@ export const ValidatorOperatorDirectoryEntrySchema = z
     take_max: z.number().nullable(),
     apy_estimate: z
       .number()
-      .min(0)
       .nullable()
       .describe(
-        "Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight is not an APY denominator; null is unknown, never zero yield.",
-      )
-      .meta({ deprecated: true }),
+        "The operator's hotkeys' apy_estimate weighted by their total_stake_tao. " +
+          VALIDATOR_APY_DESCRIPTION,
+      ),
     stake_dominance: z
       .number()
       .min(0)
       .max(1)
       .nullable()
       .describe(
-        "Always null: voting weight does not establish a common holdings-value denominator across validators.",
+        "The sum of the operator's hotkeys' stake_dominance; null when any of theirs is. " +
+          VALIDATOR_DOMINANCE_DESCRIPTION,
       ),
   })
   .strict();
@@ -85,6 +88,8 @@ export const ValidatorOperatorDirectoryArtifactSchema = z
     block_number: z.int().min(0).nullable(),
     validator_count: z.int().min(0),
     operator_count: z.int().min(0),
+    capital_source: STAKE_CAPITAL_PROVENANCE.capital_source.optional(),
+    yield_window_days: STAKE_CAPITAL_PROVENANCE.yield_window_days.optional(),
     operators: z.array(ValidatorOperatorDirectoryEntrySchema),
   })
   .strict();

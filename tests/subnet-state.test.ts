@@ -12,7 +12,7 @@ import {
   createPgSubnetStateStore,
   HYPERPARAM_FIELDS,
   hyperparamsRow,
-  withStateBurnHotkey,
+  withStateBurnOwner,
   withStateOwnerColdkey,
   withStateTempos,
 } from "../src/db/subnet-state.ts";
@@ -146,7 +146,8 @@ describe("before the producer's first pass", () => {
     assert.equal(await store.owner(1), null);
     assert.equal(await store.owners(), null);
     assert.equal(await store.ownerObservations(1), null);
-    assert.equal(await store.burnHotkey(1), null);
+    assert.equal(await store.burnOwner(1), null);
+    assert.equal(await store.burnOwners(), null);
   });
 });
 
@@ -391,8 +392,12 @@ describe("owners", () => {
       { owner_coldkey: ss58(31), captured_at: at(200) },
     ]);
 
-    // The burn hotkey also needs the subnet's MinerBurned.
-    assert.equal(await store.burnHotkey(1), null);
+    // The burn owner is the owner's two keys, whatever MinerBurned reads
+    // (#13609): a zero MinerBurned still names them.
+    const owned = (hot: number) => ({
+      owner: { hotkey: ss58(hot), coldkey: ss58(hot + 1) },
+    });
+    assert.deepEqual(await store.burnOwner(1), owned(30));
     await write({
       family: "subnet-values",
       block_number: 200,
@@ -410,9 +415,9 @@ describe("owners", () => {
         },
       ],
     });
-    assert.deepEqual(await store.burnHotkey(1), { hotkey: ss58(30) });
-    assert.deepEqual(await store.burnHotkey(2), { hotkey: null });
-    assert.deepEqual(await store.burnHotkey(9), { hotkey: null });
+    assert.deepEqual(await store.burnOwner(1), owned(30));
+    assert.deepEqual(await store.burnOwner(2), owned(20));
+    assert.deepEqual(await store.burnOwner(9), { owner: null });
 
     // A subnet that leaves the chain has no current owner, and its ledger
     // ends with the last owner observed.
@@ -437,7 +442,7 @@ describe("the stores the native bindings wrap", () => {
       "owner",
       "owners",
       "ownerObservations",
-      "burnHotkey",
+      "burnOwner",
     ].map((name) => [name, async () => null]),
   ) as unknown as SubnetStateStore;
 
@@ -446,7 +451,7 @@ describe("the stores the native bindings wrap", () => {
       tempos: async () => [{ netuid: 7, tempo: 360 }],
     } as unknown as ValidatorEnrichmentStore;
     const snapshot = {
-      burnHotkey: async () => "app-hotkey",
+      burnOwner: async () => ({ hotkey: "app-hotkey", coldkey: null }),
     } as unknown as NeuronSnapshotStore;
     const subnet = {
       ownerColdkey: async () => "app-coldkey",
@@ -455,9 +460,9 @@ describe("the stores the native bindings wrap", () => {
     assert.deepEqual(await withStateTempos(enrichment, unobserved).tempos(), [
       { netuid: 7, tempo: 360 },
     ]);
-    assert.equal(
-      await withStateBurnHotkey(snapshot, unobserved).burnHotkey(1),
-      "app-hotkey",
+    assert.deepEqual(
+      await withStateBurnOwner(snapshot, unobserved).burnOwner(1),
+      { hotkey: "app-hotkey", coldkey: null },
     );
     assert.equal(
       await withStateOwnerColdkey(subnet, unobserved).ownerColdkey(1),
@@ -481,10 +486,13 @@ describe("the stores the native bindings wrap", () => {
       { netuid: 1, tempo: 360 },
       { netuid: 2, tempo: null },
     ]);
-    assert.equal(
-      await withStateBurnHotkey(snapshot, store).burnHotkey(1),
-      null,
-    );
+    // Observed subnets answer with no MinerBurned at all, and a subnet the
+    // state holds no owner for answers null, not the app table's.
+    assert.deepEqual(await withStateBurnOwner(snapshot, store).burnOwner(1), {
+      hotkey: ss58(10),
+      coldkey: ss58(11),
+    });
+    assert.equal(await withStateBurnOwner(snapshot, store).burnOwner(9), null);
     assert.equal(
       await withStateOwnerColdkey(subnet, store).ownerColdkey(1),
       ss58(11),
@@ -531,7 +539,6 @@ describe("edges the routes reach rarely", () => {
       range: whole,
       subnets: [
         { netuid: 1, epoch_block: 99, values: { miner_burned: { bits: "7" } } },
-        // Not an integer: no burn, rather than a failed read.
         { netuid: 2, epoch_block: 99, values: { miner_burned: "1.5" } },
         { netuid: 3, epoch_block: 99, values: { miner_burned: { bits: "0" } } },
       ],
@@ -554,8 +561,11 @@ describe("edges the routes reach rarely", () => {
       // The newest pass's own observation keeps its time.
       [null, at(100)],
     );
-    assert.deepEqual(await store.burnHotkeys(), [
-      { netuid: 1, hotkey: ss58(10) },
+    // Every current subnet's owner keys, MinerBurned not consulted.
+    assert.deepEqual(await store.burnOwners(), [
+      { netuid: 1, hotkey: ss58(10), coldkey: ss58(11) },
+      { netuid: 2, hotkey: ss58(20), coldkey: ss58(21) },
+      { netuid: 3, hotkey: ss58(40), coldkey: ss58(41) },
     ]);
   });
 });

@@ -12,6 +12,15 @@
 // GlobalValidatorEntry is its only referrer -- so that hand-edited key also
 // becomes fully orphaned.
 import { z } from "zod";
+import {
+  STAKE_CAPITAL_PROVENANCE_OPTIONAL,
+  VALIDATOR_ALPHA_STAKE_DESCRIPTION,
+  VALIDATOR_APY_COUNT_DESCRIPTION,
+  VALIDATOR_APY_DESCRIPTION,
+  VALIDATOR_DOMINANCE_DESCRIPTION,
+  VALIDATOR_ROOT_STAKE_DESCRIPTION,
+  VALIDATOR_TOTAL_STAKE_DESCRIPTION,
+} from "../stake-capital.ts";
 import { GLOBAL_VALIDATOR_SORTS } from "../../src/metagraph-neurons.ts";
 
 /** This route's own vocabulary, owned here so its MCP tool imports rather than restates it (#9799). */
@@ -69,31 +78,22 @@ export const GlobalValidatorEntrySchema = z
       .number()
       .min(0)
       .nullable()
-      .describe(
-        "Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.",
-      )
-      .meta({ deprecated: true }),
+      .describe(VALIDATOR_TOTAL_STAKE_DESCRIPTION),
     root_stake_tao: z
       .number()
       .min(0)
       .nullable()
-      .describe(
-        "Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.",
-      )
-      .meta({ deprecated: true }),
+      .describe(VALIDATOR_ROOT_STAKE_DESCRIPTION),
     alpha_stake_tao: z
       .number()
       .min(0)
       .nullable()
-      .describe(
-        "Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.",
-      )
-      .meta({ deprecated: true }),
+      .describe(VALIDATOR_ALPHA_STAKE_DESCRIPTION),
     total_emission_tao: z
       .number()
       .min(0)
       .describe(
-        "Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at alpha_price_tao: that field is the chain's MOVING price (#9408), and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's.",
+        "Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at the snapshot's alpha_price_tao, which is the chain's MOVING price (#9408) -- not the live economics alpha_price_tao, the runtime's price: and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's.",
       ),
     nominator_count: z
       .int()
@@ -102,18 +102,11 @@ export const GlobalValidatorEntrySchema = z
       .describe(
         "Distinct coldkeys with stake delegated to this validator's hotkey, from the poller's exhaustive SubtensorModule::Alpha scan (24h cadence). A validator absent from a FRESH scan reads as 0 rather than null: the pass covers the whole keyspace, so absence is a confirmed zero rather than a gap (#9314). null means the scan itself is stale or unavailable -- the count is unknown, not zero.",
       ),
-    apy_estimate: z
-      .number()
-      .min(0)
-      .nullable()
-      .describe(
-        "Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight is not an APY denominator; null is unknown, never zero yield.",
-      )
-      .meta({ deprecated: true }),
+    apy_estimate: z.number().nullable().describe(VALIDATOR_APY_DESCRIPTION),
     apy_estimate_eligible_subnet_count: z
       .int()
       .min(0)
-      .describe("Always 0 while investment principal is unavailable."),
+      .describe(VALIDATOR_APY_COUNT_DESCRIPTION),
     realized_return_1d: z
       .number()
       .nullable()
@@ -161,9 +154,7 @@ export const GlobalValidatorEntrySchema = z
       .min(0)
       .max(1)
       .nullable()
-      .describe(
-        "Always null: voting weight does not establish a common holdings-value denominator across validators.",
-      ),
+      .describe(VALIDATOR_DOMINANCE_DESCRIPTION),
     avg_validator_trust: z.number().nullable(),
     max_validator_trust: z.number().nullable(),
     latest_captured_at: z.string().nullable(),
@@ -183,6 +174,7 @@ export const GlobalValidatorsArtifactSchema = z
     block_number: z.int().min(0).nullable(),
     captured_at: z.string().nullable(),
     validator_count: z.int().min(0),
+    ...STAKE_CAPITAL_PROVENANCE_OPTIONAL,
     validators: z.array(GlobalValidatorEntrySchema),
   })
   .strict();

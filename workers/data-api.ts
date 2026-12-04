@@ -172,7 +172,14 @@ import {
   DEFAULT_SUBNET_EMISSION_SPLIT_HISTORY_WINDOW,
   SUBNET_EMISSION_SPLIT_HISTORY_WINDOW_DAYS,
 } from "../src/route-limits.ts";
-import { buildAccountPortfolio } from "../src/account-portfolio.ts";
+import {
+  buildAccountPortfolio,
+  type AccountPortfolioCapital,
+} from "../src/account-portfolio.ts";
+import {
+  selectedStakeCapitalStore,
+  type StakeCapitalRead,
+} from "../src/stake-capital-store.ts";
 import {
   buildNeuronHistory,
   buildSubnetHistory,
@@ -200,9 +207,11 @@ import {
   MOVERS_LIMIT_DEFAULT,
 } from "../src/movers.ts";
 import {
+  accountsListCapital,
   buildAccountsList,
   DEFAULT_ACCOUNTS_LIST_SORT,
   ACCOUNTS_LIST_LIMIT_DEFAULT,
+  type AccountsCapital,
 } from "../src/accounts-list.ts";
 import { buildAccountHolderDirectory } from "../src/account-holder-directory.ts";
 import {
@@ -6513,8 +6522,9 @@ async function loadStoreAlphaPricesByNetuid(
       ) latest
         ON latest.netuid = s.netuid AND latest.snapshot_date = s.snapshot_date`;
     // #9408 follow-up: mark at SPOT, derived from the reserves on this same row,
-    // rather than at alpha_price_tao -- which is the chain's MOVING price, byte-
-    // identical to moving_price_pinned on the live tier.
+    // rather than at the snapshot's alpha_price_tao -- market.pool_days'
+    // SubnetMovingPrice, the chain's MOVING price (the live economics
+    // alpha_price_tao is the runtime's price since #13609).
     //
     // The difference is not academic. Measured on netuid 64's own snapshots:
     //
@@ -6596,6 +6606,11 @@ export async function loadValidatorDetailsFromStore(
   const unique = [...new Set(hotkeys)];
   const native = selectedNeuronViewStore(env);
   const enrichment = selectedValidatorEnrichmentStore(env);
+  const poolsRead = loadValidatorPools(
+    env,
+    unique,
+    "stake-capital-validator-detail",
+  );
   const [rows, priceByNetuid, nominatorCounts, tempos, identityByColdkey] =
     await Promise.all([
       native
@@ -6631,6 +6646,7 @@ export async function loadValidatorDetailsFromStore(
             ),
       ),
     ]);
+  const pools = await poolsRead;
   return hotkeys.map((hotkey) =>
     buildValidatorDetail(
       unique.length === 1 ? rows : rows.filter((row) => row.hotkey === hotkey),
@@ -6640,6 +6656,7 @@ export async function loadValidatorDetailsFromStore(
         priceByNetuid,
         nominatorCount: nominatorCounts.get(hotkey) ?? null,
         tempoByNetuid: tempos,
+        pools,
       },
     ),
   );
@@ -6791,6 +6808,17 @@ async function loadGlobalValidatorsFromStore(
 ) {
   const enrichment = selectedValidatorEnrichmentStore(env);
   const memberships = readMemberships();
+  // A failed membership read fails the Promise.all below; the pools' own
+  // rejection is then nobody's, so it settles to null here.
+  const poolsRead = memberships.then(
+    (rows) =>
+      loadValidatorPools(
+        env,
+        [...new Set(rows.map((row) => row.hotkey))],
+        "stake-capital-validators",
+      ),
+    () => null,
+  );
   const [rows, priceByNetuid, nominatorCounts, tempos, identityByColdkey] =
     await Promise.all([
       memberships,
@@ -6812,6 +6840,7 @@ async function loadGlobalValidatorsFromStore(
             ),
       ),
     ]);
+  const pools = await poolsRead;
   return buildGlobalValidators(rows, {
     sort,
     limit,
@@ -6820,6 +6849,7 @@ async function loadGlobalValidatorsFromStore(
     featuredHotkeys: new Set(),
     identityByColdkey,
     nominatorCounts,
+    pools,
     tempoByNetuid: tempos,
   });
 }
@@ -7347,7 +7377,7 @@ async function readNativeSubnetSnapshot(
     return json(
       buildSubnetMetagraph(rows, netuid, {
         immunityPeriod: null,
-        burnHotkey: await native.burnHotkey(netuid),
+        burnOwner: await native.burnOwner(netuid),
       }),
     );
   } catch (err) {
@@ -7407,6 +7437,66 @@ async function readNativeDailyHistory(
   }
 }
 
+// The stake capital seam's reads (MET-7467), degrading like the nominator
+// counts above: with no store, before the stake families are observed, or on a
+// failed read, every capital field stays null -- a lost enrichment, never a
+// wrong number.
+async function readStakeCapital<T>(
+  env: DataApiEnv,
+  context: string,
+  read: (
+    store: NonNullable<ReturnType<typeof selectedStakeCapitalStore>>,
+  ) => Promise<T | null>,
+): Promise<T | null> {
+  try {
+    const store = selectedStakeCapitalStore(env);
+    return store ? await read(store) : null;
+  } catch (err) {
+    console.error("stake capital read failed:", err);
+    await captureDataApiError(err, context, env);
+    return null;
+  }
+}
+
+/** One address's own holdings, and the pools of its memberships, on one
+ * price table and with no network total (the card has no dominance). */
+function loadPortfolioCapital(
+  env: DataApiEnv,
+  ss58: string,
+): Promise<AccountPortfolioCapital | null> {
+  return readStakeCapital(env, "stake-capital-portfolio", (store) =>
+    store.accountPortfolio(ss58),
+  );
+}
+
+/** Every listed address's own holdings, each read as a coldkey, and the
+ * network's total: the directory ranks the whole population. */
+function loadAccountsCapital(
+  env: DataApiEnv,
+  rows: Array<Record<string, unknown>>,
+  context: string,
+): Promise<AccountsCapital | null> {
+  const addresses = [
+    ...new Set(
+      rows
+        .map((row) => row.hotkey)
+        .filter((value): value is string => typeof value === "string"),
+    ),
+  ];
+  return readStakeCapital(env, context, (store) =>
+    store.accountsHoldings(addresses),
+  );
+}
+
+/** Each named validator's pools, and the network's total. */
+export function loadValidatorPools(
+  env: DataApiEnv,
+  hotkeys: readonly string[],
+  context: string,
+): Promise<(StakeCapitalRead & { networkTao: number }) | null> {
+  return readStakeCapital(env, context, (store) => store.hotkeyPools(hotkeys));
+}
+
 async function readNativeEnrichedRoutes(
   url: URL,
   env: DataApiEnv,
@@ -7460,7 +7550,7 @@ async function readNativeEnrichedRoutes(
       );
     if (portfolio) {
       const hotkey = decodeURIComponent(portfolio[1]);
-      const [rows, priceByNetuid] = await Promise.all([
+      const [rows, priceByNetuid, capital] = await Promise.all([
         view.rows({
           columns: [
             "netuid",
@@ -7479,8 +7569,12 @@ async function readNativeEnrichedRoutes(
           order: [{ column: "netuid" }],
         }),
         loadStoreAlphaPricesByNetuid(undefined, env),
+        loadPortfolioCapital(env, hotkey),
       ]);
-      const card = buildAccountPortfolio(rows, hotkey, { priceByNetuid });
+      const card = buildAccountPortfolio(rows, hotkey, {
+        priceByNetuid,
+        capital,
+      });
       // An empty card is stamped with the pass that found no membership.
       // Without it, "not registered as of this capture" read exactly like the
       // tier's unavailable card -- zeros and `captured_at: null` both -- so a
@@ -7551,19 +7645,33 @@ async function readNativeEnrichedRoutes(
       live.directoryRows(),
       loadStoreAlphaPricesByNetuid(undefined, env),
     ]);
+    if (directory) {
+      const capital = await loadAccountsCapital(
+        env,
+        rows ?? [],
+        "stake-capital-account-directory",
+      );
+      return json(
+        buildAccountHolderDirectory(rows, { priceByNetuid, capital }),
+      );
+    }
     const rawLimit = url.searchParams.get("limit");
-    return json(
-      directory
-        ? buildAccountHolderDirectory(rows, { priceByNetuid })
-        : buildAccountsList(rows, {
-            sort: url.searchParams.get("sort") || DEFAULT_ACCOUNTS_LIST_SORT,
-            limit:
-              rawLimit == null || rawLimit === ""
-                ? ACCOUNTS_LIST_LIMIT_DEFAULT
-                : Number(rawLimit),
-            priceByNetuid,
-          }),
+    const page = {
+      sort: url.searchParams.get("sort") || DEFAULT_ACCOUNTS_LIST_SORT,
+      limit:
+        rawLimit == null || rawLimit === ""
+          ? ACCOUNTS_LIST_LIMIT_DEFAULT
+          : Number(rawLimit),
+      priceByNetuid,
+    };
+    // The page's own positions only: a stake sort ranks on each account's
+    // total first (src/accounts-list.ts accountsListCapital).
+    const capital = await readStakeCapital(
+      env,
+      "stake-capital-accounts",
+      (store) => accountsListCapital(store, rows, page),
     );
+    return json(buildAccountsList(rows, { ...page, capital }));
   } catch (error) {
     console.error("data-api neurons query failed:", error);
     await captureDataApiError(error, maskRouteParams(url.pathname), env);
@@ -7736,13 +7844,16 @@ async function readNativeNeuronView(
       ],
     };
     build = async (rows) => {
-      const burning = await selectedSubnetStateStore(env)?.burnHotkeys();
+      const burning = await selectedSubnetStateStore(env)?.burnOwners();
       return buildSubnetConcentrationRanking(rows, {
         ...ranking,
         ...(burning
           ? {
-              burnHotkeyByNetuid: new Map(
-                burning.map((row) => [row.netuid, row.hotkey]),
+              burnOwnerByNetuid: new Map(
+                burning.map((row) => [
+                  row.netuid,
+                  { hotkey: row.hotkey, coldkey: row.coldkey },
+                ]),
               ),
             }
           : {}),
@@ -7943,7 +8054,7 @@ async function readNativeSubnetEnrichmentRoutes(
         ],
         limit: MINER_FAIRNESS_ROW_CAP,
       });
-      const burnHotkey = await snapshot.burnHotkey(netuid);
+      const burnOwner = await snapshot.burnOwner(netuid);
       const liveRows = await live.rows({
         netuid,
         columns: [
@@ -7962,7 +8073,7 @@ async function readNativeSubnetEnrichmentRoutes(
           window,
           capped: rows.length >= MINER_FAIRNESS_ROW_CAP,
           liveRows,
-          burnHotkey,
+          burnOwner,
         }),
       );
     }
@@ -7976,7 +8087,7 @@ async function readNativeSubnetEnrichmentRoutes(
       Date.parse(`${cutoff}T00:00:00Z`),
       Math.floor(Date.now() / 86400000) * 86400000,
     );
-    const burnHotkey = await snapshot.burnHotkey(netuid);
+    const burnOwner = await snapshot.burnOwner(netuid);
     const usdPerTaoByDay = new Map<string, number>(
       usdRows
         .filter((row) => row.usd_per_tao !== null)
@@ -7990,7 +8101,7 @@ async function readNativeSubnetEnrichmentRoutes(
         window,
         capped: rows.length >= EMISSION_SPLIT_HISTORY_ROW_CAP,
         splits: await subnetSplitHistory(env, netuid),
-        burnHotkey,
+        burnOwner,
         usdPerTaoByDay,
       }),
     );

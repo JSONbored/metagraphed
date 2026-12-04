@@ -64,9 +64,16 @@ describe("legacy emission-share provenance (#11552)", () => {
     const artifact = buildEconomicsArtifact({
       subnets,
       economicsByNetuid: new Map([
-        [0, { alpha_price_tao: 1 }],
-        [1, { alpha_price_tao: 1 }],
-        [2, { alpha_price_tao: 2, subtoken_enabled: false }],
+        [0, { alpha_price_tao: 1, moving_price_pinned: 1 }],
+        [1, { alpha_price_tao: 1, moving_price_pinned: 1 }],
+        [
+          2,
+          {
+            alpha_price_tao: 2,
+            moving_price_pinned: 2,
+            subtoken_enabled: false,
+          },
+        ],
       ]),
       generatedAt: "2026-10-17T00:00:00Z",
     });

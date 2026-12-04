@@ -1,7 +1,9 @@
 /** Public provenance for the existing economics artifact/snapshot fields. */
 export const LEGACY_EMISSION_SHARE_DESCRIPTION =
-  "Artifact-normalized moving-price share: alpha_price_tao divided by the sum " +
-  "of reported alpha prices, including Root when Root reports a price. " +
+  "Artifact-normalized moving-price share: moving_price_pinned " +
+  "(SubnetMovingPrice) divided by the sum of reported moving prices, " +
+  "including Root when Root reports one (rows before 2026-12-03 took it from " +
+  "alpha_price_tao, which then carried the moving price). " +
   "Legacy snapshot rows do not retain the historical runtime eligibility " +
   "inputs needed to certify v440 Stage 1. This is neither a verified runtime " +
   "Stage-1 share nor final TAO emission. For the separately reconstructed, " +

@@ -1,8 +1,7 @@
 // GET /api/v1/accounts/{ss58}/portfolio (types-epic B batch 4, #8058). Live
 // neurons store-tier data -- no static file. Modeled from
-// src/account-portfolio.ts's buildAccountPortfolio(). Capital and yield keys
-// remain as nullable compatibility fields because metagraph voting weight does
-// not establish independent principal.
+// src/account-portfolio.ts's buildAccountPortfolio(). Capital and yield come
+// from the stake state's pools (MET-7467), never metagraph voting weight.
 //
 // Bucket (c) note: the hand-edited component wrapped `stake_concentration`
 // as `anyOf: [$ref ConcentrationMetrics, null]`; the generated schema is a
@@ -20,6 +19,10 @@
 // hand-edited component key becomes fully orphaned.
 import { z } from "zod";
 import { ConcentrationMetricsSchema } from "../shared.ts";
+import {
+  STAKE_CAPITAL_PROVENANCE,
+  YIELD_DESCRIPTION,
+} from "../stake-capital.ts";
 
 const PortfolioPositionSchema = z
   .object({
@@ -31,9 +34,8 @@ const PortfolioPositionSchema = z
       .number()
       .nullable()
       .describe(
-        "Deprecated compatibility field; always null. The source records metagraph voting weight (alpha + tao_weight * root), not an independently measured alpha position or principal. A subnet identity does not establish token quantities.",
-      )
-      .meta({ deprecated: true }),
+        "This address's own alpha in this membership's pool (TAO on root) as a staking account: its AlphaV2 shares on (this hotkey, netuid) times the pool's TotalHotkeyAlpha over its TotalHotkeySharesV2. Never the pool's total, which is every nominator's; 0 when the address holds no shares there. Null when capital_source is null.",
+      ),
     emission_alpha: z
       .number()
       .describe(
@@ -46,14 +48,11 @@ const PortfolioPositionSchema = z
     yield: z
       .number()
       .nullable()
-      .describe(
-        "Deprecated compatibility field; always null. Voting weight is not an investment-principal denominator; null is unavailable, never zero yield.",
-      )
-      .meta({ deprecated: true }),
+      .describe("This membership pool's yield. " + YIELD_DESCRIPTION),
   })
   .strict()
   .describe(
-    "One hotkey membership with observed scores and native emission, in netuid/uid order. Capital and yield are unavailable.",
+    "One hotkey membership with observed scores, native emission, this address's own stake in its pool and the pool's yield, in netuid/uid order.",
   );
 
 export const AccountPortfolioArtifactSchema = z
@@ -69,31 +68,34 @@ export const AccountPortfolioArtifactSchema = z
       .number()
       .nullable()
       .describe(
-        "Deprecated compatibility field; always null. Pricing or summing metagraph voting weight cannot establish independent principal or holdings value. Null is unavailable, including for an empty response, never a zero holding.",
-      )
-      .meta({ deprecated: true }),
+        "This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Not the metagraph's voting weight and not the memberships' pools. Null when any held subnet has no price, or when capital_source is null; 0 is a confirmed empty stake.",
+      ),
     total_emission_tao: z
       .number()
       .describe(
-        "Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at alpha_price_tao: that field is the chain's MOVING price (#9408), and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's.",
+        "Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at the snapshot's alpha_price_tao, which is the chain's MOVING price (#9408) -- not the live economics alpha_price_tao, the runtime's price: and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's.",
       ),
     overall_yield: z
       .number()
       .nullable()
       .describe(
-        "Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight cannot establish an investment return.",
-      )
-      .meta({ deprecated: true }),
+        "The TAO-weighted mean yield of this address's own positions. " +
+          YIELD_DESCRIPTION.replace(
+            "A pool's own",
+            "Each position's pool's own",
+          ),
+      ),
     // Keep the existing nullable compatibility key; source voting weight
     // cannot establish holdings-value concentration even with memberships.
     stake_concentration: ConcentrationMetricsSchema.nullable().describe(
-      "Always null: the source cannot establish holdings-value concentration from metagraph voting weight.",
+      "Always null: holdings-value concentration is not computed.",
     ),
+    ...STAKE_CAPITAL_PROVENANCE,
     positions: z.array(PortfolioPositionSchema),
   })
   .strict()
   .describe(
-    "One hotkey's cross-subnet memberships, observed scores and emission. Capital, concentration and investment yield remain unavailable without independently measured principal. Mirrors GET /api/v1/accounts/{ss58}/portfolio.",
+    "One hotkey's cross-subnet memberships, observed scores and emission, and the address's own stake and its yield from the stake state's pools. Mirrors GET /api/v1/accounts/{ss58}/portfolio.",
   );
 export type AccountPortfolioArtifact = z.infer<
   typeof AccountPortfolioArtifactSchema

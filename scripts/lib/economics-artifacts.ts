@@ -15,8 +15,10 @@ type Row = Record<string, any>;
 // #1009: per-subnet validator + economic entity, derived from the chain
 // snapshot's `economics` block (validator/miner counts, stake, registration
 // cost, alpha price). dTAO emission is price-weighted, so each subnet's
-// emission_share is its alpha price as a fraction of the network total across
-// every subnet that reports one, including Root. This legacy normalization
+// emission_share is its MOVING price (moving_price_pinned, SubnetMovingPrice)
+// as a fraction of the network total across every subnet that reports one,
+// including Root -- ADR 0023's stage 1. Never the alpha price: that is the
+// runtime's current price, and the chain weights emission by the average. This legacy normalization
 // does not apply runtime eligibility and is not certified Stage 1. Computed
 // here rather than read from the now-zeroed on-chain subnet_emission field.
 // Pure + side-effect free so it is
@@ -190,8 +192,8 @@ export function buildEconomicsArtifact({
       (entry): entry is { subnet: Row; economics: Row } =>
         entry.economics != null,
     );
-  const totalAlphaPrice = withEconomics.reduce(
-    (sum, { economics }) => sum + numericOrZero(economics.alpha_price_tao),
+  const totalMovingPrice = withEconomics.reduce(
+    (sum, { economics }) => sum + numericOrZero(economics.moving_price_pinned),
     0,
   );
   const rows: Row[] = withEconomics.map(({ subnet, economics }) => {
@@ -199,9 +201,13 @@ export function buildEconomicsArtifact({
       typeof economics.alpha_price_tao === "number"
         ? economics.alpha_price_tao
         : null;
+    const movingPrice =
+      typeof economics.moving_price_pinned === "number"
+        ? economics.moving_price_pinned
+        : null;
     const emissionShare =
-      price != null && totalAlphaPrice > 0
-        ? round(price / totalAlphaPrice, 6)
+      movingPrice != null && totalMovingPrice > 0
+        ? round(movingPrice / totalMovingPrice, 6)
         : null;
     const participants =
       numericOrZero(economics.validator_count) +

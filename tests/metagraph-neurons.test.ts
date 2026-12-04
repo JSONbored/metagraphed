@@ -939,9 +939,14 @@ describe("metagraph-neurons builders", () => {
         "alpha_stake_tao",
         "apy_estimate",
       ] as const) {
+        // Seam capital (MET-7467): a measurement again, null with its reason.
         assert.equal(schema.shape[field].parse(null), null);
-        assert.equal(schema.shape[field].meta()?.deprecated, true);
-        assert.match(schema.shape[field].description ?? "", /always null/);
+        assert.equal(schema.shape[field].meta()?.deprecated, undefined);
+        assert.ok((schema.shape[field].description ?? "").length > 0);
+        assert.doesNotMatch(
+          schema.shape[field].description ?? "",
+          /always null/,
+        );
       }
     }
   });
@@ -2609,7 +2614,9 @@ describe("axonEarningSummary", () => {
       miner(0, 0.6, null), // the burn sink
       miner(1, 0.4, "1.2.3.4:8091"),
     ];
-    const withBurn = buildSubnetMetagraph(rows, 7, { burnHotkey: "hk0" });
+    const withBurn = buildSubnetMetagraph(rows, 7, {
+      burnOwner: { hotkey: "hk0", coldkey: null },
+    });
     assert.deepEqual(withBurn.axon_earning, {
       earning_miners: 1,
       announcing_earners: 1,

@@ -8,13 +8,13 @@
 //   2. `state_queryStorageAt` reads pinned to `chain_state.block`;
 //   3. our arithmetic, some of it at build time.
 //
-// `alpha_price_tao` and `moving_price_pinned` are THE SAME CHAIN ITEM read at
-// (1) and (2) respectively. schemas-src/shared.ts already says so in prose --
-// "Same chain items, different instant" -- and the two exist separately
-// precisely because they disagree. A two-key map would label both `measured` /
-// `SubtensorModule.SubnetMovingPrice` and thereby assert they are
-// interchangeable. `registration_allowed` / `registration_allowed_pinned` is
-// the same pair.
+// `alpha_price_tao` is the runtime's price (`SwapRuntimeApi`), read at (2);
+// `moving_price_pinned` is SubnetMovingPrice, the emission pipeline's stage-1
+// input, also at (2). They are different quantities: until 2026-12-03 the
+// price field carried the moving average, which a parity check against the
+// archive found off the runtime's price on every subnet.
+// `registration_allowed` / `registration_allowed_pinned` is still the same item
+// at two instants.
 //
 // ── The storage item names are recovered, not transcribed ───────────────────
 //
@@ -43,11 +43,10 @@
 //     a single block, and the four per-UID aggregates come from the D1
 //     `neurons` table the poller keeps on a 15-minute tick.
 //
-// So on the live tier `alpha_price_tao` and `moving_price_pinned` are the same
-// word at the SAME instant -- the pair that exists precisely because the two
-// instants differ collapses to one. Publishing the map below against that row
-// would assert a bulk call that never happened and a capture instant that does
-// not exist. Hence a map per tier, selected by `economicsFieldSources` from the
+// So on the live tier every field is read at the one pinned block -- the
+// price included, from one `state_call` at that block's hash. Publishing the
+// map below against that row would assert a bulk call that never happened and
+// a capture instant that does not exist. Hence a map per tier, selected by `economicsFieldSources` from the
 // `source` loadNetworkEconomics already tracks, rather than one static map that
 // is true of whichever tier happens not to be serving.
 import type { FieldSource, FieldSources } from "./field-provenance.ts";
@@ -67,9 +66,12 @@ export const ECONOMICS_FIELD_SOURCES = {
     storage: BULK,
     read_at: "capture",
   },
-  // The published alpha price, whose meaning ADR 0023 decision 1 fixes as-is.
-  // Same chain item as moving_price_pinned below, a different instant.
-  alpha_price_tao: { kind: "measured", storage: BULK, read_at: "capture" },
+  // The runtime's price, read at the pinned block beside the pipeline items.
+  alpha_price_tao: {
+    kind: "measured",
+    storage: "SwapRuntimeApi.current_alpha_price_all",
+    read_at: "chain_state.block",
+  },
   tao_in_pool_tao: { kind: "measured", storage: BULK, read_at: "capture" },
   alpha_in_pool: { kind: "measured", storage: BULK, read_at: "capture" },
   alpha_out_pool: { kind: "measured", storage: BULK, read_at: "capture" },
@@ -118,7 +120,7 @@ export const ECONOMICS_FIELD_SOURCES = {
     storage: "SubtensorModule.SubnetAlphaOutEmission",
     read_at: "chain_state.block",
   },
-  // The SAME item as alpha_price_tao, pinned. This pair is why read_at exists.
+  // The moving average emission_share is the share of; not the alpha price.
   moving_price_pinned: {
     kind: "measured",
     storage: "SubtensorModule.SubnetMovingPrice",
@@ -225,11 +227,10 @@ export const ECONOMICS_FIELD_SOURCES_LIVE_KV = {
   max_validators: pinned("SubtensorModule.MaxAllowedValidators"),
   registration_allowed: pinned("SubtensorModule.NetworkRegistrationAllowed"),
   registration_cost_tao: pinned("SubtensorModule.Burn"),
-  // THE SAME WORD as moving_price_pinned below, at the same instant -- the two
-  // differ only in fixed-point scale on this tier. They stay separate fields
-  // because the published shape is shared with the R2 tier, where they really
-  // are two instants.
-  alpha_price_tao: pinned("SubtensorModule.SubnetMovingPrice"),
+  // The runtime's price for every subnet in one call at the pinned block
+  // (src/live-economics-refresh.ts ALPHA_PRICE_RUNTIME_CALL). Not
+  // moving_price_pinned, the moving average below.
+  alpha_price_tao: pinned("SwapRuntimeApi.current_alpha_price_all"),
   tao_in_pool_tao: pinned("SubtensorModule.SubnetTAO"),
   alpha_in_pool: pinned("SubtensorModule.SubnetAlphaIn"),
   alpha_out_pool: pinned("SubtensorModule.SubnetAlphaOut"),
@@ -283,7 +284,8 @@ export const ECONOMICS_FIELD_SOURCES_LIVE_KV = {
   max_stake_alpha: { kind: "reconstructed", storage: null },
 
   // --- our arithmetic over the pinned reads ---------------------------------
-  // price / Σ price, every input pinned to the same block.
+  // moving price / Σ moving price (ADR 0023 stage 1), every input pinned to
+  // the same block.
   emission_share: {
     kind: "reconstructed",
     storage: null,

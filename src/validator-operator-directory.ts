@@ -1,6 +1,14 @@
-// Website-facing validator identities and membership evidence. Metagraph voting
-// weight does not establish holdings value or investment yield, including on
-// older cached leaderboard rows; retain those response keys as null.
+// Website-facing validator identities and membership evidence. Capital comes
+// from a leaderboard the stake capital seam filled (MET-7467: its
+// capital_source is stake_pools): each key's total_stake_tao, the operator's
+// sum, its members' dominance summed and their APY weighted by stake. A
+// leaderboard without that provenance (an older cached one, whose numbers were
+// voting weight) leaves every capital key null.
+
+import {
+  STAKE_POOLS_CAPITAL_SOURCE,
+  YIELD_WINDOW_DAYS,
+} from "./stake-capital-store.ts";
 
 type Row = Record<string, unknown>;
 
@@ -30,7 +38,7 @@ export interface ValidatorOperatorEntry {
   uid_count: number;
   take_min: number | null;
   take_max: number | null;
-  /** Unavailable: the source does not establish investment principal. */
+  /** The members' APYs weighted by their total stake, or null. */
   apy_estimate: number | null;
   stake_dominance: number | null;
 }
@@ -41,6 +49,8 @@ export interface ValidatorOperatorDirectory {
   block_number: number | null;
   validator_count: number;
   operator_count: number;
+  capital_source?: typeof STAKE_POOLS_CAPITAL_SOURCE | null;
+  yield_window_days?: number;
   operators: ValidatorOperatorEntry[];
 }
 
@@ -48,6 +58,7 @@ export interface ValidatorOperatorDirectory {
 export function hasLegacyValidatorOperatorCapital(
   directory: ValidatorOperatorDirectory,
 ): boolean {
+  if (directory.capital_source === STAKE_POOLS_CAPITAL_SOURCE) return false;
   return directory.operators.some(
     (operator) =>
       operator.total_stake_tao !== null ||
@@ -143,6 +154,8 @@ export function buildValidatorOperatorDirectory(
     else grouped.set(groupKey, [validator]);
   }
 
+  const sourced =
+    globalValidators?.capital_source === STAKE_POOLS_CAPITAL_SOURCE;
   const operators: ValidatorOperatorEntry[] = [];
   for (const [operatorId, unsorted] of grouped) {
     // Voting-weight-derived capital on older artifacts must not select the
@@ -157,9 +170,10 @@ export function buildValidatorOperatorDirectory(
       .filter((take): take is number => take !== null);
     const operatorKeys = keys.map((validator) => ({
       hotkey: hotkey(validator)!,
-      total_stake_tao: null,
+      total_stake_tao: sourced ? finite(validator.total_stake_tao) : null,
       take: finite(validator.take),
     }));
+    const capital = sourced ? operatorCapital(keys) : null;
     operators.push({
       operator_id: operatorId,
       ownership_basis: ownershipBasis(primary),
@@ -168,7 +182,7 @@ export function buildValidatorOperatorDirectory(
       hotkey_count: operatorKeys.length,
       primary_hotkey: hotkey(primary)!,
       coldkey: nullableString(primary.coldkey),
-      total_stake_tao: null,
+      total_stake_tao: capital?.total ?? null,
       total_emission_tao: keys.reduce(
         (sum, validator) => sum + nonNegative(validator.total_emission_tao),
         0,
@@ -188,8 +202,8 @@ export function buildValidatorOperatorDirectory(
       ),
       take_min: takes.length > 0 ? Math.min(...takes) : null,
       take_max: takes.length > 0 ? Math.max(...takes) : null,
-      apy_estimate: null,
-      stake_dominance: null,
+      apy_estimate: capital?.apy ?? null,
+      stake_dominance: capital?.dominance ?? null,
     });
   }
 
@@ -204,6 +218,33 @@ export function buildValidatorOperatorDirectory(
         : null,
     validator_count: validators.length,
     operator_count: operators.length,
+    capital_source: sourced ? STAKE_POOLS_CAPITAL_SOURCE : null,
+    yield_window_days: YIELD_WINDOW_DAYS,
     operators,
+  };
+}
+
+/** An operator's capital from its members' own: a sum is null when any
+ * member's part is, never the known part alone. */
+function operatorCapital(keys: readonly Row[]) {
+  let total: number | null = 0;
+  let dominance: number | null = 0;
+  let weighted = 0;
+  let weight = 0;
+  for (const validator of keys) {
+    const stake = finite(validator.total_stake_tao);
+    const share = finite(validator.stake_dominance);
+    const apy = finite(validator.apy_estimate);
+    total = total === null || stake === null ? null : total + stake;
+    dominance = dominance === null || share === null ? null : dominance + share;
+    if (stake !== null && stake > 0 && apy !== null) {
+      weighted += stake * apy;
+      weight += stake;
+    }
+  }
+  return {
+    total,
+    dominance,
+    apy: weight > 0 ? weighted / weight : null,
   };
 }

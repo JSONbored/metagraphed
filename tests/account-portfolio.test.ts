@@ -276,6 +276,68 @@ describe("buildAccountPortfolio", () => {
   });
 });
 
+// MET-7467: the card's capital is the address's own holdings; each
+// membership's yield is its own pool's.
+describe("buildAccountPortfolio with the stake capital read", () => {
+  const capitalRow = (
+    hotkey: string,
+    netuid: number,
+    alpha: number,
+    tao: number | null,
+    yieldValue: number | null,
+  ) => ({ hotkey, netuid, alpha, tao, priced_at: null, yield: yieldValue });
+
+  test("own alpha and pool yield per membership; an unstamped read stays unstamped", () => {
+    const card = buildAccountPortfolio(ROWS, SS58, {
+      capital: {
+        holdings: {
+          rows: [
+            capitalRow(SS58, 7, 4, 2, 0.1),
+            capitalRow(SS58, 7, 1, 0.5, 0.1),
+            capitalRow("5Other", 12, 9, 4.5, null),
+          ],
+          capturedAt: 0,
+        },
+        pools: {
+          rows: [capitalRow(SS58, 7, 500, 250, 0.12)],
+          capturedAt: 0,
+        },
+      },
+    });
+    assert.equal(card.total_stake_tao, 7);
+    assert.equal(card.capital_source, "stake_pools");
+    assert.equal(card.stake_captured_at, null);
+    assert.equal(card.stake_priced_at, null);
+    const seven = card.positions.find((p) => p.netuid === 7)!;
+    assert.equal(seven.stake_alpha, 5);
+    assert.equal(seven.yield, 0.12);
+    // The membership on 12 is this address's own pool there, which it does
+    // not hold and which reports no yield.
+    for (const twelve of card.positions.filter((p) => p.netuid === 12)) {
+      assert.equal(twelve.stake_alpha, 0);
+      assert.equal(twelve.yield, null);
+    }
+    // A holding on an unpriced subnet leaves the total unknown.
+    const unpriced = buildAccountPortfolio(ROWS, SS58, {
+      capital: {
+        holdings: {
+          rows: [
+            capitalRow(SS58, 7, 4, 2, 0.1),
+            capitalRow(SS58, 12, 1, null, null),
+          ],
+          capturedAt: 1_750_000_000_000,
+        },
+        pools: { rows: [], capturedAt: 0 },
+      },
+    });
+    assert.equal(unpriced.total_stake_tao, null);
+    assert.equal(
+      unpriced.stake_captured_at,
+      new Date(1_750_000_000_000).toISOString(),
+    );
+  });
+});
+
 describe("GET /api/v1/accounts/{ss58}/portfolio", () => {
   function neuronsEnv(rows: Row[]) {
     return {

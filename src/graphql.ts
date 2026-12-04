@@ -656,6 +656,7 @@ import {
 } from "./chain-deregistrations-artifact.ts";
 import { loadSubnetStakeFlowFromArtifact } from "./subnet-stake-flow-artifact.ts";
 import { buildAccountPortfolio } from "./account-portfolio.ts";
+import { YIELD_WINDOW_DAYS } from "./stake-capital-store.ts";
 import { unavailableAccountPositions } from "./account-nominator-positions.ts";
 import {
   buildAccountRegistrations,
@@ -6887,6 +6888,10 @@ const rootValue = {
       total_emission_tao: data.total_emission_tao ?? 0,
       overall_yield: data.overall_yield ?? null,
       stake_concentration: data.stake_concentration ?? null,
+      capital_source: data.capital_source ?? null,
+      stake_captured_at: data.stake_captured_at ?? null,
+      stake_priced_at: data.stake_priced_at ?? null,
+      yield_window_days: YIELD_WINDOW_DAYS,
       positions: data.positions || [],
     };
   },

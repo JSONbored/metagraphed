@@ -4,8 +4,8 @@
 // against the hand-edited ChainWeightSettersArtifact component it replaces.
 // Unlike the network-rollup family in chain-network-rollups.ts, this route
 // is a flat individual-validator leaderboard (no per-subnet breakdown, no
-// intensity distribution) -- each setter row carries an optional `netuid`
-// scoping a uid-only setter, null when a network-wide hotkey identifies it.
+// intensity distribution) -- each setter row is one (netuid, uid) pair, with
+// the UID's holder at its last set as `hotkey`.
 import { z } from "zod";
 import { EventStreamDegradedSchema } from "./event-stream-honesty.ts";
 
@@ -27,7 +27,7 @@ const ChainWeightSetterSchema = z
   })
   .strict()
   .describe(
-    "One validator's network-wide weight-setting activity in the window. netuid is set only when hotkey is null (a uid-only identity has no meaning outside its own subnet); a set on a subnet's other mechanism (storage index netuid + mechanism * 4096) counts toward its subnet, and a set whose index names no subnet is in no row and neither total.",
+    "One weight setter in the window: a (netuid, uid) pair, since the WeightsSet event names its setter by those alone. hotkey is the UID's holder at the pair's last set, null where the registrations do not record one; a set on a subnet's other mechanism (storage index netuid + mechanism * 4096) counts toward its subnet, and a set whose index names no subnet is in no row and neither total.",
   );
 
 export const ChainWeightSettersArtifactSchema = z

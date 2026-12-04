@@ -37,6 +37,7 @@
 //
 // Pure shaping only, like src/emission-split.ts: rows arrive from
 // workers/data-api.ts, so the same rows always produce the same payload.
+import { type BurnOwner, isBurnUid } from "./burn-uids.ts";
 import {
   computeConcentration,
   groupByEntity,
@@ -78,6 +79,10 @@ export const SUBNET_MINER_FAIRNESS_FIELD_SOURCES = {
   burn_uid: {
     kind: "measured",
     storage: "SubtensorModule.SubnetOwnerHotkey",
+  },
+  burn_uids: {
+    kind: "measured",
+    storage: "SubtensorModule.SubnetOwner",
   },
   uids_per_entity: { kind: "measured", storage: "neuron_daily" },
 } as const;
@@ -224,35 +229,49 @@ export function buildSubnetMinerFairness(
     window,
     capped,
     liveRows,
-    burnHotkey,
+    burnOwner,
   }: {
     window?: string;
     capped?: boolean;
     liveRows?: Row[] | null;
-    burnHotkey?: string | null;
+    burnOwner?: BurnOwner | null;
   } = {},
 ): Row {
   const raw = Array.isArray(rows) ? rows : [];
-  // #11094: the burn sink is NOT a miner. A subnet with MinerBurned > 0
-  // routes that fraction of miner incentive to the SubnetOwnerHotkey UID, so
-  // counting it inflates every distribution figure by 1/(1-burn) -- SN13's
-  // uid lens read one "miner" holding 71.6% that was the chain's own burn.
-  // Excluded from the population and NAMED on the card, so a caller can see
-  // both the honest miner distribution and where the burn went.
-  const burnRows =
-    burnHotkey == null ? [] : raw.filter((row) => row?.hotkey === burnHotkey);
-  const list =
-    burnHotkey == null ? raw : raw.filter((row) => row?.hotkey !== burnHotkey);
-  const burnUidValue = burnRows.length
-    ? nonNegativeCellOrNull(burnRows[0]?.uid)
-    : null;
+  // #11094, #13609: the burn UIDs are NOT miners. The runtime withholds the
+  // incentive of every UID the owner's keys hold (src/burn-uids.ts), so
+  // counting them inflates every distribution figure -- SN13's uid lens read
+  // one "miner" holding 71.6% that was the chain's own burn. Excluded from the
+  // population and NAMED on the card, so a caller can see both the honest
+  // miner distribution and where the burn went.
+  const burnRows = raw.filter((row) => isBurnUid(row, burnOwner));
+  const list = burnRows.length
+    ? raw.filter((row) => !isBurnUid(row, burnOwner))
+    : raw;
+  const burnUidList = [
+    ...new Set(
+      burnRows
+        .map((row) => nonNegativeCellOrNull(row?.uid))
+        .filter((uid): uid is number => uid !== null),
+    ),
+  ].sort((a, b) => a - b);
+  // The owner hotkey's UID first, the name this field has always carried;
+  // the lowest burn UID when only the owner coldkey's hotkeys hold one.
+  const ownerHotkeyUid = burnRows.find(
+    (row) => burnOwner?.hotkey != null && row?.hotkey === burnOwner.hotkey,
+  )?.uid;
+  const burnUidValue =
+    nonNegativeCellOrNull(ownerHotkeyUid) ?? burnUidList[0] ?? null;
 
+  // Days come from every row, burn UIDs included: a day the rollup holds is
+  // covered even when only burn UIDs sat on it (zero miners, not no day).
+  const burnSet = new Set(burnRows);
   const byDate = new Map<string, Row[]>();
-  for (const row of list) {
+  for (const row of raw) {
     const date = row?.snapshot_date;
     if (typeof date !== "string" || !date) continue;
     if (!byDate.has(date)) byDate.set(date, []);
-    byDate.get(date)?.push(row);
+    if (!burnSet.has(row)) byDate.get(date)?.push(row);
   }
   let days = [...byDate.entries()];
   // The cap truncated the oldest day mid-population, so its miner count is
@@ -341,14 +360,15 @@ export function buildSubnetMinerFairness(
       uid: uidLens as ConcentrationScorecard | null,
     },
     live: liveConcentration(
-      burnHotkey == null
+      burnOwner == null
         ? liveRows
-        : (liveRows ?? []).filter((row) => row?.hotkey !== burnHotkey),
+        : (liveRows ?? []).filter((row) => !isBurnUid(row, burnOwner)),
     ),
-    // Null carries two states apart on purpose: the subnet has no burn
-    // (burnHotkey null) OR the caller supplied no ownership join. Either way
-    // no row was excluded; a non-null uid says exactly which one was.
+    // Null carries two states apart on purpose: no owner key holds a UID
+    // OR the caller supplied no ownership join. Either way no row was
+    // excluded; a non-null uid says exactly which one was.
     burn_uid: burnUidValue,
+    burn_uids: burnUidList,
     field_sources: SUBNET_MINER_FAIRNESS_FIELD_SOURCES,
   };
 }

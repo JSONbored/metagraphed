@@ -25,11 +25,15 @@
 // `neurons` table the poller Container keeps on a 15-minute tick, rather
 // than re-walking ~33k double-map entries over RPC.
 //
-// That makes the whole sweep ~22 RPC calls plus two store queries, and it makes
-// registration_allowed / alpha_price_tao PINNED where the SDK path read them
-// off the bulk call at its own height. The two `*_pinned` companion fields
-// (#8744) stay in the row regardless: they are a published pair whose whole
-// purpose is to let a reader see the two instants, and dropping one because
+// The alpha price is not a storage item at all: it is the swap pallet's
+// computed price, read with one `state_call` of
+// SwapRuntimeApi_current_alpha_price_all at the same pinned block.
+//
+// That makes the whole sweep ~28 RPC calls plus two store queries, and it makes
+// registration_allowed PINNED where the SDK path read it off the bulk call at
+// its own height. The `registration_allowed_pinned` companion field (#8744)
+// stays in the row regardless: it is half of a published pair whose whole
+// purpose is to let a reader see the two instants, and dropping it because
 // this writer happens to make them equal would break the shape for the R2
 // tier that still has two.
 //
@@ -48,8 +52,11 @@
 
 import { buildEconomicsArtifact } from "../scripts/lib/economics-artifacts.ts";
 import { shouldPublishEconomics } from "../scripts/economics-floor.ts";
-import { alphaPriceHistoryQuery } from "../scripts/lib/load-alpha-price-history.ts";
-import { indexAlphaPriceHistoryByNetuid } from "./alpha-price-change.ts";
+import { alphaPriceHistoryCutoff } from "../scripts/lib/load-alpha-price-history.ts";
+import {
+  ALPHA_PRICE_DAYS_SQL,
+  indexAlphaPriceHistoryByNetuid,
+} from "./alpha-price-change.ts";
 import { CONTRACT_VERSION } from "./contracts.ts";
 import { KV_ECONOMICS_CURRENT } from "./kv-keys.ts";
 import {
@@ -239,43 +246,82 @@ export function decodeAccountId(raw: string | undefined): string | null {
 }
 
 /**
- * SubnetMovingPrice, decoded ONE way, published under two names.
+ * SubnetMovingPrice: `I96F32`, a 128-bit word with 32 fractional bits, so the
+ * value is `bits / 2^32`, full stop.
  *
- * `SubnetMovingPrice` is `I96F32` -- a 128-bit word with 32 fractional bits --
- * so the value is `bits / 2^32`, full stop. Both fields below use that scale.
+ * Published as `moving_price_pinned`, the emission pipeline's stage-1 input
+ * (#8744) and what `emission_share` is the share of (ADR 0023 decision 1).
+ * Until #9224 it was decoded at U64F64, which published it 2^32 too small; the
+ * error survived because the reconstruction only uses it as a ratio against
+ * the other subnets', where a uniform factor cancels.
  *
- * `alpha_price_tao` is the published price whose meaning ADR 0023 decision 1
- * fixes as-is: the SDK read this word the same way, at rao precision because it
- * arrived as a Balance.
- *
- * `moving_price_pinned` is the #8744 reading the emission pipeline consumes.
- * Until #9224 it was decoded at U64F64, which published it 2^32 too small: the
- * ratio between the two fields was a flat 2^32 on all 127 priced rows, while
- * `alpha_price_tao` tracked the AMM pool spot (`tao_in_pool / alpha_in_pool`)
- * within ~1% on every one of them. The error survived because the
- * reconstruction only uses this value as a ratio against the other subnets'
- * -- a uniform factor cancels, so no downstream number was ever wrong. That is
- * the same trap `MinerBurned` fell into (#8739), except MinerBurned's error did
- * NOT cancel and so was caught immediately.
- *
- * The two fields still exist separately: on the R2 tier they are read at two
- * different heights (#8744), which is the difference that matters. On this lane
- * they are one word at one instant and now agree, which is what the live-kv
- * provenance map declares (#9220).
+ * It is NOT the alpha price. It used to be published as `alpha_price_tao`
+ * too, and a parity check against the archive on 2026-12-03 found that field
+ * off the runtime's price on 131 of 131 subnets: by 0.6% at the median and
+ * 99.8% on a subnet registered days earlier, whose average had not caught up
+ * with its pool. The price is now the runtime's own, read by
+ * {@link decodeSubnetPrices}.
  */
-export function decodeMovingPrice(raw: string | undefined): {
-  alpha_price_tao: number | null;
-  moving_price_pinned: number | null;
-} {
+export function decodeMovingPrice(raw: string | undefined): number | null {
   const bits = decodeLeU128(raw);
-  if (bits === null)
-    return { alpha_price_tao: null, moving_price_pinned: null };
-  return {
-    // Truncate to rao in BigInt space, matching the Balance the SDK path
-    // produced, rather than publishing a float with sub-rao digits.
-    alpha_price_tao: raoBigToTao((bits * 1_000_000_000n) >> 32n),
-    moving_price_pinned: u96f32U128ToFloat(bits),
-  };
+  return bits === null ? null : u96f32U128ToFloat(bits);
+}
+
+/**
+ * The runtime API every subnet's alpha price is read from:
+ * `SwapRuntimeApi::current_alpha_price_all() -> Vec<SubnetPrice>`, where
+ * `SubnetPrice` is `{ netuid: u16, price: u64 }` and the price is rao of TAO
+ * per alpha. It is what `current_alpha_price(netuid)` answers for each subnet,
+ * which is the swap pallet's `current_price`: a balancer's weighted price over
+ * the two reserves, so the plain reserve ratio (`spot_price_tao`) equals it
+ * only while the weights are even. 1 TAO for a Stable subnet such as Root.
+ */
+export const ALPHA_PRICE_RUNTIME_CALL =
+  "SwapRuntimeApi_current_alpha_price_all";
+
+/** A SCALE compact length prefix: the count and the bytes it took. Modes 0-2
+ * only -- a 2^30-entry vector is not a list of subnets. */
+function decodeCompactLength(bytes: Uint8Array): [number, number] {
+  const mode = bytes[0]! & 3;
+  if (mode === 0) return [bytes[0]! >> 2, 1];
+  if (mode === 1 && bytes.length >= 2)
+    return [(bytes[0]! | (bytes[1]! << 8)) >>> 2, 2];
+  if (mode === 2 && bytes.length >= 4)
+    return [
+      (bytes[0]! | (bytes[1]! << 8) | (bytes[2]! << 16) | (bytes[3]! << 24)) >>>
+        2,
+      4,
+    ];
+  throw new Error("current_alpha_price_all: unsupported length prefix");
+}
+
+/**
+ * Decode `current_alpha_price_all`'s answer into netuid -> price in TAO.
+ *
+ * Throws on any byte it cannot account for: a misread here would publish a
+ * wrong price for every subnet, and the refresh treats a throw as one skipped
+ * window, which keeps the last good blob serving.
+ */
+export function decodeSubnetPrices(raw: string): Map<number, number> {
+  const hex = raw.slice(2);
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i += 1)
+    bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  if (bytes.length === 0)
+    throw new Error("current_alpha_price_all: empty answer");
+  const [count, offset] = decodeCompactLength(bytes);
+  if (bytes.length !== offset + count * 10)
+    throw new Error("current_alpha_price_all: length does not match entries");
+  const prices = new Map<number, number>();
+  for (let i = 0; i < count; i += 1) {
+    const at = offset + i * 10;
+    const netuid = bytes[at]! | (bytes[at + 1]! << 8);
+    let rao = 0n;
+    for (let b = 7; b >= 0; b -= 1)
+      rao = (rao << 8n) | BigInt(bytes[at + 2 + b]!);
+    prices.set(netuid, raoBigToTao(rao));
+  }
+  return prices;
 }
 
 /** Per-netuid aggregates from the `neurons` table. */
@@ -345,11 +391,9 @@ export function buildSubnetEconomics(
   netuid: number,
   maps: StorageMaps,
   neurons: NeuronAggregate | undefined,
+  prices: ReadonlyMap<number, number>,
 ): Row {
   const get = (name: MapName) => maps[name].get(netuid);
-  const { alpha_price_tao, moving_price_pinned } = decodeMovingPrice(
-    get("moving_price"),
-  );
   const registrationAllowed = decodeOptionalBool(
     get("registration_allowed"),
     false,
@@ -362,7 +406,9 @@ export function buildSubnetEconomics(
     // --- pool + hyperparameter reads -----------------------------------
     alpha_in_pool: decodeRaoTao(get("alpha_in_pool")),
     alpha_out_pool: decodeRaoTao(get("alpha_out_pool")),
-    alpha_price_tao,
+    // The runtime's price at the pinned block; null for a subnet the runtime
+    // does not report one for, never a substitute.
+    alpha_price_tao: prices.get(netuid) ?? null,
     max_stake_alpha: neurons?.max_stake_alpha ?? null,
     max_uids: decodeLeUintNumber(get("max_uids"), 2) ?? 0,
     max_validators: decodeLeUintNumber(get("max_validators"), 2) ?? 0,
@@ -386,7 +432,7 @@ export function buildSubnetEconomics(
       firstEmissionBlock === null ? null : Number(firstEmissionBlock),
     miner_burned_fraction:
       minerBurnedBits === null ? null : u96f32U128ToFloat(minerBurnedBits),
-    moving_price_pinned,
+    moving_price_pinned: decodeMovingPrice(get("moving_price")),
     // Read at the pinned block here, so it agrees with its own companion by
     // construction. The pair is kept because the R2 tier still has two
     // instants and the published shape is shared.
@@ -515,13 +561,18 @@ export async function refreshLiveEconomics(
     for (const [name, hash] of Object.entries(ECONOMICS_STORAGE_VALUES)) {
       values[name] = await storage.readValue(hash, blockHash);
     }
+    const prices = decodeSubnetPrices(
+      await storage.callRuntime(ALPHA_PRICE_RUNTIME_CALL, "0x", blockHash),
+    );
 
     const neuronRows = await native.aggregateRows();
     const neurons = indexNeuronAggregates(neuronRows);
     // `now` threaded, not defaulted: every other timestamp in this tick comes
     // from the injected clock, and a cutoff read off Date.now would put the
     // window on a different clock from the rows it bounds.
-    const historyRows = await db.query(alphaPriceHistoryQuery(undefined, now));
+    const historyRows = await db.query(ALPHA_PRICE_DAYS_SQL, [
+      alphaPriceHistoryCutoff(undefined, now),
+    ]);
     const priceHistoryByNetuid = indexAlphaPriceHistoryByNetuid(historyRows);
 
     const economicsByNetuid = new Map<number, Row>();
@@ -529,7 +580,7 @@ export async function refreshLiveEconomics(
       if (!subnetHasChainData(netuid, maps)) continue;
       economicsByNetuid.set(
         netuid,
-        buildSubnetEconomics(netuid, maps, neurons.get(netuid)),
+        buildSubnetEconomics(netuid, maps, neurons.get(netuid), prices),
       );
     }
 

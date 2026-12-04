@@ -116,8 +116,11 @@ describe(
         assert.equal(observed.status, 200);
         assert.equal(await observed.text(), reference.next("rest"));
       }
-      assert.equal(await native.burnHotkey(7), "hot-1");
-      assert.equal(await native.burnHotkey(8), null);
+      assert.deepEqual(await native.burnOwner(7), {
+        hotkey: "hot-1",
+        coldkey: "cold",
+      });
+      assert.equal(await native.burnOwner(8), null);
     });
 
     it("maps native read failure to the existing opaque REST error", async () => {

@@ -1,6 +1,7 @@
 import type { PgStoreRuntime } from "./pg-store-runtime.ts";
 import type { createSqliteDocumentDecoder } from "./sqlite-document-decoder.ts";
 import type { NeuronSnapshotStore } from "./neuron-snapshot-store.ts";
+import { burnOwner } from "./burn-uids.ts";
 import { subnetNeuronRowsFromParts } from "./neuron-snapshot-read.ts";
 
 interface NativeSnapshotPart {
@@ -39,22 +40,17 @@ export function createPgNeuronSnapshotStore(
         validatorsOnly,
       );
     },
-    async burnHotkey(netuid) {
-      const owner = await runtime.read.first<{ owner_hotkey: string | null }>(
-        "SELECT owner_hotkey FROM app.subnet_ownership WHERE netuid=$1 ORDER BY captured_at DESC LIMIT 1",
-        [netuid],
-      );
-      if (!owner?.owner_hotkey) return null;
-      const snapshot = await runtime.read.first<{
-        miner_burned_fraction: number | null;
+    // The owner's keys alone: the runtime withholds their UIDs' incentive
+    // whatever MinerBurned reads (src/burn-uids.ts).
+    async burnOwner(netuid) {
+      const owner = await runtime.read.first<{
+        owner_hotkey: string | null;
+        owner_coldkey: string | null;
       }>(
-        "SELECT miner_burned_fraction FROM app.subnet_snapshots WHERE netuid=$1 ORDER BY snapshot_date DESC LIMIT 1",
+        "SELECT owner_hotkey,owner_coldkey FROM app.subnet_ownership WHERE netuid=$1 ORDER BY captured_at DESC LIMIT 1",
         [netuid],
       );
-      const fraction = Number(snapshot?.miner_burned_fraction ?? 0);
-      return Number.isFinite(fraction) && fraction > 0
-        ? owner.owner_hotkey
-        : null;
+      return burnOwner(owner?.owner_hotkey, owner?.owner_coldkey);
     },
   };
 }

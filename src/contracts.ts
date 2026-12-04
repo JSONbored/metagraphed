@@ -1526,28 +1526,28 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "global-validators",
     "/metagraph/validators.json",
-    "Network-wide validator/operator leaderboard: validator-permit identities grouped across current subnet memberships, with footprint, trust and emission observations. Capital, APY, realized returns and dominance are unavailable because voting weight does not establish independent investment principal. Legacy capital sorts retain deterministic tie ordering. Computed at /api/v1/validators (no static file).",
+    "Network-wide validator/operator leaderboard: validator-permit identities grouped across current subnet memberships, with footprint, trust and emission observations. Each validator's capital comes from its own pools in the stake state (TotalHotkeyAlpha per subnet at the newest daily pool price, root in TAO, stamped by stake_priced_at), with stake dominance and an APY from its pools' 7-day value-per-share growth; capital_source is null and they are null when that state is unavailable. Realized returns remain unavailable. Computed at /api/v1/validators (no static file).",
     "GlobalValidatorsArtifact",
     COMPUTED_LIVE,
   ),
   artifact(
     "validator-operator-directory",
     "/metagraph/validators/operators.json",
-    "Website-sized validator operator directory: current validator hotkeys grouped only by a shared unambiguous observed owner account, with stable network-scoped IDs and explicit ownership evidence. Declared names do not establish ownership; unknown or conflicting owners remain hotkey-scoped. Capital, APY, dominance and multi-key unique nominator counts are unavailable. Operators and their primary hotkeys use neutral address ordering. Computed at /api/v1/validators/operators from the same neurons snapshot as /api/v1/validators.",
+    "Website-sized validator operator directory: current validator hotkeys grouped only by a shared unambiguous observed owner account, with stable network-scoped IDs and explicit ownership evidence. Declared names do not establish ownership; unknown or conflicting owners remain hotkey-scoped. Capital, APY and dominance come from the members' own pools in the stake state; multi-key unique nominator counts are unavailable. Operators and their primary hotkeys use neutral address ordering. Computed at /api/v1/validators/operators from the same neurons snapshot as /api/v1/validators.",
     "ValidatorOperatorDirectoryArtifact",
     COMPUTED_LIVE,
   ),
   artifact(
     "accounts-list",
     "/metagraph/accounts.json",
-    "Currently registered hotkeys with membership counts and emission observations. Capital, dominance and nested stake_alpha are unavailable because voting weight does not establish holdings. Legacy capital sorts use neutral hotkey ordering; compact membership slices use netuid/uid order. Computed at /api/v1/accounts (no static file).",
+    "Currently registered hotkeys with membership counts and emission observations. Capital is each address's own stake as a staking account from the stake state's pools (capital_source stake_pools, root included, TAO at each subnet's newest pool price), with its dominance and each membership's own stake_alpha; null when that read is unavailable. Capital sorts rank a null last; compact membership slices use netuid/uid order. Computed at /api/v1/accounts (no static file).",
     "AccountsListArtifact",
     COMPUTED_LIVE,
   ),
   artifact(
     "account-holder-directory",
     "/metagraph/accounts/directory.json",
-    "Website account directory with bounded emission and subnet-reach rankings from one complete neuron snapshot. Capital and dominance are unavailable, the stake ranking is empty, and priced_registered_stake_tao is null: voting weight does not establish holdings or network-wide stake shares. Computed at /api/v1/accounts/directory (no static file).",
+    "Website account directory with bounded stake, emission and subnet-reach rankings from one complete neuron snapshot. Stake is each address's own stake as a staking account from the stake state's pools (capital_source stake_pools); without that read the stake ranking is empty and capital is null. Computed at /api/v1/accounts/directory (no static file).",
     "AccountHolderDirectoryArtifact",
     COMPUTED_LIVE,
   ),
@@ -1561,7 +1561,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "validator-detail",
     "/metagraph/validators/{hotkey}.json",
-    "Cross-subnet detail for one validator identity: membership, trust, take and emission observations from its validator_permit=1 rows. Voting weight remains per subnet; capital, APY and realized returns are unavailable without independently measured principal. Computed at /api/v1/validators/{hotkey} (no static file). The single-entity drill-in of /api/v1/validators.",
+    "Cross-subnet detail for one validator identity: membership, trust, take and emission observations from its validator_permit=1 rows. Capital comes from the validator's own pools in the stake state (TotalHotkeyAlpha per subnet at the newest daily pool price, root in TAO, stamped by stake_priced_at), with an APY from its pools' 7-day value-per-share growth; capital_source is null and they are null when that state is unavailable. Realized returns remain unavailable. Computed at /api/v1/validators/{hotkey} (no static file). The single-entity drill-in of /api/v1/validators.",
     "ValidatorDetailArtifact",
     COMPUTED_LIVE,
   ),
@@ -1974,7 +1974,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "account-portfolio",
     "/metagraph/accounts/{ss58}/portfolio.json",
-    "One hotkey's current registered memberships, with emission, rank, trust, incentive, dividends, role and footprint counts in netuid/uid order. Capital, yields and stake concentration are unavailable because voting weight does not establish holdings or investment principal. Computed at /api/v1/accounts/{ss58}/portfolio (no static file).",
+    "One hotkey's current registered memberships, with emission, rank, trust, incentive, dividends, role and footprint counts in netuid/uid order. The address's own stake as a staking account (total_stake_tao, per-membership stake_alpha) and each pool's 7-day value-per-share yield come from the stake state; stake concentration is not computed. Computed at /api/v1/accounts/{ss58}/portfolio (no static file).",
     "AccountPortfolioArtifact",
     COMPUTED_LIVE,
   ),
@@ -2606,7 +2606,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "compare-validators",
     "/metagraph/compare/validators.json",
-    "Several validators placed side by side in requested order: take, nominator count, identity, emission, trust and optional single-subnet membership evidence. Capital and APY are unavailable (null), with an APY eligible count of zero; metagraph voting weight cannot establish investment principal. Computed live at /api/v1/compare/validators (no static file). Mirrors the compare_validators MCP tool.",
+    "Several validators placed side by side in requested order: take, nominator count, identity, emission, trust and optional single-subnet membership evidence. Total stake and APY come from each validator's own pools in the stake state. Computed live at /api/v1/compare/validators (no static file). Mirrors the compare_validators MCP tool.",
     "CompareValidatorsArtifact",
     COMPUTED_LIVE,
   ),
@@ -3715,7 +3715,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/validators",
     "/metagraph/validators.json",
-    `Fetch the network-wide validator/operator leaderboard: validator-permit identities grouped across current subnet memberships, with trust metrics, emission totals, and membership rows. Neuron stake is voting weight, not independently measured investment principal. Legacy capital totals, stake dominance, and APY are unavailable (null); the APY eligible count is zero. Membership stake_alpha retains its legacy name for raw voting-weight evidence and must not be priced or summed across subnets. Sort by subnet_count (default), uid_count, avg_validator_trust, max_validator_trust, or total_emission; total_stake and stake_dominance remain accepted compatibility sorts with unavailable values and deterministic tie ordering. Limit defaults to ${GLOBAL_VALIDATOR_LIMIT_DEFAULT}, max ${GLOBAL_VALIDATOR_LIMIT_MAX}.`,
+    `Fetch the network-wide validator/operator leaderboard: validator-permit identities grouped across current subnet memberships, with trust metrics, emission totals, and membership rows. Each validator's capital comes from its own pools in the stake state (TotalHotkeyAlpha per subnet at the newest daily pool price, root in TAO, stamped by stake_priced_at), with stake dominance and an APY from its pools' 7-day value-per-share growth; capital_source is null and they are null when that state is unavailable. Membership stake_alpha retains its legacy name for raw voting-weight evidence and must not be priced or summed across subnets. Sort by subnet_count (default), uid_count, avg_validator_trust, max_validator_trust, or total_emission; total_stake and stake_dominance rank the pools' capital, a null value last. Limit defaults to ${GLOBAL_VALIDATOR_LIMIT_DEFAULT}, max ${GLOBAL_VALIDATOR_LIMIT_MAX}.`,
     "short",
     ["validators", "analytics"],
     csvRouteQuery([]),
@@ -3726,7 +3726,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/validators/operators",
     "/metagraph/validators/operators.json",
-    "Fetch the compact validator operator directory used by the website: hotkeys sharing one observed owner account form a group, while unknown or conflicting owners remain separate. Stable IDs are scoped to the response network; ownership agreement does not verify a declared brand or organization. Retains the primary key and multi-key expansion in deterministic key order. Capital totals, APY, and stake dominance are unavailable (null): neuron voting weight cannot establish investment principal. Unique nominator counts are available only for singletons because per-hotkey counts cannot deduplicate accounts across members. Computed from the same neuron snapshot as /api/v1/validators.",
+    "Fetch the compact validator operator directory used by the website: hotkeys sharing one observed owner account form a group, while unknown or conflicting owners remain separate. Stable IDs are scoped to the response network; ownership agreement does not verify a declared brand or organization. Retains the primary key and multi-key expansion in deterministic key order. Capital totals, APY and stake dominance come from the members' own pools in the stake state (null when that state is unavailable). Unique nominator counts are available only for singletons because per-hotkey counts cannot deduplicate accounts across members. Computed from the same neuron snapshot as /api/v1/validators.",
     "short",
     ["validators", "analytics"],
     [],
@@ -3737,7 +3737,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/accounts",
     "/metagraph/accounts.json",
-    `Fetch currently registered hotkeys with membership counts and emission observations. Capital, dominance and nested stake_alpha are null because voting weight does not establish holdings. Sort by total_emission, subnet_count, uid_count, validator_count or last_active; legacy total_stake (default) and stake_dominance use neutral hotkey ordering. Membership slices use netuid/uid order. Limit defaults to ${ACCOUNTS_LIST_LIMIT_DEFAULT}, max ${ACCOUNTS_LIST_LIMIT_MAX}.`,
+    `Fetch currently registered hotkeys with membership counts and emission observations. Capital is each address's own stake as a staking account from the stake state's pools (capital_source stake_pools), with its dominance and each membership's own stake_alpha; null when that read is unavailable. Sort by total_stake (default), stake_dominance, total_emission, subnet_count, uid_count, validator_count or last_active. Membership slices use netuid/uid order. Limit defaults to ${ACCOUNTS_LIST_LIMIT_DEFAULT}, max ${ACCOUNTS_LIST_LIMIT_MAX}.`,
     "short",
     ["accounts", "analytics"],
     csvRouteQuery([]),
@@ -3770,7 +3770,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/validators/{hotkey}",
     "/metagraph/validators/{hotkey}.json",
-    "Fetch cross-subnet membership detail for one validator identity, including emission totals and trust metrics. Legacy total_stake_tao, root_stake_tao, alpha_stake_tao, and apy_estimate are unavailable (null), with apy_estimate_eligible_subnet_count zero: the neuron snapshot records voting weight, not independent principal. Per-membership stake_alpha keeps its legacy name for raw voting weight; it is not an alpha holding or TAO valuation. A cold/absent hotkey returns an empty subnets array and unknown capital, never a 404 or a fabricated zero holding.",
+    "Fetch cross-subnet membership detail for one validator identity, including emission totals and trust metrics. total_stake_tao, root_stake_tao, alpha_stake_tao and apy_estimate come from the validator's own pools in the stake state (TotalHotkeyAlpha per subnet at the newest daily pool price, root in TAO; APY from the pools' 7-day value-per-share growth). Per-membership stake_alpha keeps its legacy name for raw voting weight; it is not an alpha holding or TAO valuation. A cold/absent hotkey returns an empty subnets array and unknown capital, never a 404 or a fabricated zero holding.",
     "short",
     ["validators", "analytics"],
     [],
@@ -4454,7 +4454,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/accounts/{ss58}/portfolio",
     "/metagraph/accounts/{ss58}/portfolio.json",
-    "Fetch one hotkey's current registered memberships in netuid/uid order, preserving emission, rank, trust, incentive, dividends, role and footprint counts. stake_alpha, total_stake_tao, yield, overall_yield and stake_concentration are null because voting weight does not establish holdings, allocation or investment principal. Unavailable fields stay null on empty cards.",
+    "Fetch one hotkey's current registered memberships in netuid/uid order, preserving emission, rank, trust, incentive, dividends, role and footprint counts. total_stake_tao and per-membership stake_alpha are the address's own stake as a staking account from the stake state, yield each membership pool's 7-day value-per-share growth annualized, overall_yield their stake-weighted mean; stake_concentration is null. Unavailable fields stay null, never zero.",
     "short",
     ["accounts", "analytics"],
     [],
@@ -5626,7 +5626,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/compare/validators",
     "/metagraph/compare/validators.json",
-    "Place several validators side by side by take rate, nominator count, on-chain identity, emission, and trust. Capital valuation and APY are unavailable (null), with APY eligible count zero, because neuron voting weight does not establish principal. `hotkeys` is a required comma-separated list of 1-16 distinct SS58 validator addresses. `netuid` optionally includes each validator's raw membership row in that subnet (or null with no permit there); its legacy stake_alpha field is voting weight, not an alpha holding. Composed live with the requested order preserved.",
+    "Place several validators side by side by take rate, nominator count, on-chain identity, emission, and trust. Total stake and APY come from each validator's own pools in the stake state. `hotkeys` is a required comma-separated list of 1-16 distinct SS58 validator addresses. `netuid` optionally includes each validator's raw membership row in that subnet (or null with no permit there); its legacy stake_alpha field is voting weight, not an alpha holding. Composed live with the requested order preserved.",
     "standard",
     ["validators", "analytics"],
     [],
@@ -8035,13 +8035,7 @@ const FIXTURE_DETAIL_OPENAPI_EXAMPLE = {
   },
 };
 
-const UNAVAILABLE_VALIDATOR_EXAMPLE_ROUTES = new Set([
-  "global-validators",
-  "validator-detail",
-  "compare-validators",
-  "validator-history",
-  "validator-operator-directory",
-]);
+const UNAVAILABLE_VALIDATOR_EXAMPLE_ROUTES = new Set(["validator-history"]);
 const UNAVAILABLE_VALIDATOR_EXAMPLE_FIELDS = new Set([
   "total_stake_tao",
   "root_stake_tao",
@@ -8059,19 +8053,25 @@ const UNAVAILABLE_VALIDATOR_EXAMPLE_FIELDS = new Set([
   "realized_return_1m",
   "realized_return_1m_as_of",
 ]);
-const UNAVAILABLE_ACCOUNT_EXAMPLE_ROUTES = new Set([
+// The routes whose capital the stake pools fill (MET-7467): their examples
+// sample it, and clear only the fields no source fills.
+const STAKE_POOLS_EXAMPLE_ROUTES = new Set([
+  "global-validators",
+  "validator-detail",
+  "compare-validators",
+  "validator-operator-directory",
   "accounts-list",
   "account-holder-directory",
   "account-portfolio",
 ]);
-const UNAVAILABLE_ACCOUNT_EXAMPLE_FIELDS = new Set([
-  "total_stake_tao",
-  "stake_dominance",
-  "priced_registered_stake_tao",
-  "stake_alpha",
-  "yield",
-  "overall_yield",
+const ALWAYS_NULL_EXAMPLE_FIELDS = new Set([
   "stake_concentration",
+  "realized_return_1d",
+  "realized_return_1d_as_of",
+  "realized_return_1w",
+  "realized_return_1w_as_of",
+  "realized_return_1m",
+  "realized_return_1m_as_of",
 ]);
 
 // Nullable compatibility schemas also accept old payloads. Their worked examples
@@ -8080,25 +8080,16 @@ const UNAVAILABLE_ACCOUNT_EXAMPLE_FIELDS = new Set([
 function unavailableCapitalExample(
   value: unknown,
   fields: Set<string>,
-  omitStakeRanking = false,
 ): unknown {
   if (Array.isArray(value)) {
-    return value.map((cell) =>
-      unavailableCapitalExample(cell, fields, omitStakeRanking),
-    );
+    return value.map((cell) => unavailableCapitalExample(cell, fields));
   }
   const row = rowOf(value);
   if (!row) return value;
   return Object.fromEntries(
     Object.entries(row).map(([key, cell]) => [
       key,
-      omitStakeRanking && key === "stake"
-        ? []
-        : fields.has(key)
-          ? null
-          : key === "apy_estimate_eligible_subnet_count"
-            ? 0
-            : unavailableCapitalExample(cell, fields, omitStakeRanking),
+      fields.has(key) ? null : unavailableCapitalExample(cell, fields),
     ]),
   );
 }
@@ -8123,12 +8114,8 @@ function openApiExampleForRoute(
       UNAVAILABLE_VALIDATOR_EXAMPLE_FIELDS,
     );
   }
-  if (UNAVAILABLE_ACCOUNT_EXAMPLE_ROUTES.has(entry.id)) {
-    return unavailableCapitalExample(
-      example,
-      UNAVAILABLE_ACCOUNT_EXAMPLE_FIELDS,
-      entry.id === "account-holder-directory",
-    );
+  if (STAKE_POOLS_EXAMPLE_ROUTES.has(entry.id)) {
+    return unavailableCapitalExample(example, ALWAYS_NULL_EXAMPLE_FIELDS);
   }
   if (entry.id !== "fixture-detail") {
     return example;
