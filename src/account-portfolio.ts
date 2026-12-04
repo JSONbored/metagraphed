@@ -28,10 +28,8 @@ export interface AccountPortfolioCapital {
   pools: StakeCapitalRead;
 }
 
-const isoOrNull = (ms: number | null) =>
-  ms !== null && Number.isFinite(ms) && ms > 0
-    ? new Date(ms).toISOString()
-    : null;
+/** A read's epoch-ms stamp as ISO, or null for a read that rests on none. */
+const isoOrNull = (ms: number) => (ms > 0 ? new Date(ms).toISOString() : null);
 
 // The neurons-tier columns the portfolio reads for one hotkey.
 export const ACCOUNT_PORTFOLIO_READ_COLUMNS =

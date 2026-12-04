@@ -75,7 +75,8 @@ function rankingValue(
   account: AccountsListEntry,
   metric: AccountHolderRanking,
 ): number {
-  if (metric === "stake") return account.total_stake_tao ?? 0;
+  // The stake ranking holds only accounts with a known positive total.
+  if (metric === "stake") return account.total_stake_tao as number;
   if (metric === "emission") return account.total_emission_tao;
   return account.subnet_count;
 }

@@ -58,6 +58,13 @@ export const topHolderFlowsSql = (windows: readonly string[]) =>
   `AND k.name IN ('${STAKE_ADDED_KIND}', '${STAKE_REMOVED_KIND}') ` +
   "WHERE a.ss58 = ANY(string_to_array(?::text, ',')) GROUP BY a.ss58";
 
+/** One account's flow row: its coldkey and each window's net flow in TAO
+ * (null where a day's amount is unstated), under the window's column name. */
+type TopHolderFlowRow = { coldkey: string } & Record<
+  string,
+  string | number | null
+>;
+
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /**
@@ -96,7 +103,7 @@ export async function loadChainCoreTopHolderFlows(
     )
       return null;
     if (named.length === 0) return [];
-    return await store.query<Record<string, unknown>>(topHolderFlowsSql(keys), [
+    return await store.query<TopHolderFlowRow>(topHolderFlowsSql(keys), [
       ...keys.flatMap((key) => [firstDay(key), firstDay(key)]),
       core,
       firstDay(widest),

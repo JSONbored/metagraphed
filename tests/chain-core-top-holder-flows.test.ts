@@ -84,6 +84,26 @@ describe("loadChainCoreTopHolderFlows", () => {
     ]);
   });
 
+  test("the widest window bounds the rows in whatever order the windows come", async () => {
+    const { calls, env } = coreStore(ROLLED);
+    await loadChainCoreTopHolderFlows(env, "mainnet", NOW, ["5A"], {
+      net_flow_90d: 90,
+      net_flow_7d: 7,
+    });
+    assert.equal(calls[1]!.values?.at(-2), "2026-08-11");
+  });
+
+  test("a window name that is not a plain column is refused before any read", async () => {
+    for (const windows of [{}, { "net flow": 7 }, { "x; DROP": 1 }]) {
+      const { calls, env } = coreStore(ROLLED);
+      await assert.rejects(
+        loadChainCoreTopHolderFlows(env, "mainnet", NOW, ["5A"], windows),
+        /Invalid top-holder flow windows/,
+      );
+      assert.equal(calls.length, 0);
+    }
+  });
+
   test("declines while the fill is pending, before the floor, or past the cap", async () => {
     for (const window of [
       { rolled: false, whole_from: "2026-01-01" },

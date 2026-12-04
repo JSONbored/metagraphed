@@ -360,4 +360,26 @@ describe("buildAccountHolderDirectory with the stake capital read", () => {
     );
     assert.equal(hasLegacyAccountHolderCapital(data), false);
   });
+
+  test("an unknown total is neither ranked nor summed as a guess", () => {
+    const data = buildAccountHolderDirectory([row("hk-a", 1), row("hk-d", 4)], {
+      priceByNetuid: new Map([[1, 1]]),
+      capital: {
+        ...capital,
+        byColdkey: new Map([
+          ["hk-a", [held("hk-a", 40)]],
+          ["hk-d", [{ ...held("hk-d", 5), netuid: 4, tao: null }]],
+        ]),
+      },
+    });
+    assert.equal(
+      data.rankings.emission.find((e) => e.hotkey === "hk-d")?.total_stake_tao,
+      null,
+    );
+    assert.deepEqual(
+      data.rankings.stake.map((e) => e.hotkey),
+      ["hk-a"],
+    );
+    assert.equal(data.priced_registered_stake_tao, 40);
+  });
 });

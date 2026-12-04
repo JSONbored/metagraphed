@@ -1,0 +1,215 @@
+// The stake capital seam (src/stake-capital-store.ts, MET-7467) and the
+// validator builders that read it: which bindings count as a store, which
+// growth counts as a yield, and how a validator's own pools become its
+// capital and provenance on the directory, the detail and the comparison.
+import assert from "node:assert/strict";
+import { describe, test } from "vitest";
+import {
+  buildGlobalValidators,
+  buildValidatorDetail,
+  composeValidatorComparison,
+  validatorCapitalProvenance,
+} from "../src/metagraph-neurons.ts";
+import {
+  annualizedYield,
+  oldestPriceStamp,
+  selectedStakeCapitalStore,
+  STAKE_POOLS_CAPITAL_SOURCE,
+  totalTao,
+  weightedYield,
+  YIELD_WINDOW_DAYS,
+  type CapitalRow,
+} from "../src/stake-capital-store.ts";
+
+const WINDOW_SECONDS = YIELD_WINDOW_DAYS * 86_400;
+const pool = (
+  hotkey: string,
+  netuid: number,
+  alpha: number,
+  tao: number | null,
+  yieldValue: number | null = null,
+  priced_at: number | null = null,
+): CapitalRow => ({ hotkey, netuid, alpha, tao, priced_at, yield: yieldValue });
+
+describe("selectedStakeCapitalStore", () => {
+  const store = {
+    accountPortfolio: async () => null,
+    hotkeyPools: async () => null,
+    accountsHoldings: async () => null,
+    accountsTotals: async () => null,
+  };
+
+  test("no binding is no store", () => {
+    assert.equal(selectedStakeCapitalStore(undefined), null);
+    assert.equal(selectedStakeCapitalStore("env"), null);
+    assert.equal(selectedStakeCapitalStore({}), null);
+  });
+
+  test("a binding with every read is the store", () => {
+    assert.equal(
+      selectedStakeCapitalStore({ STAKE_CAPITAL_STORE: store }),
+      store,
+    );
+  });
+
+  test("a binding missing any read is refused, never half used", () => {
+    for (const method of Object.keys(store)) {
+      const { [method as keyof typeof store]: _dropped, ...rest } = store;
+      assert.throws(
+        () => selectedStakeCapitalStore({ STAKE_CAPITAL_STORE: rest }),
+        /Invalid native stake capital store/,
+        method,
+      );
+    }
+    for (const value of [null, 7, "store"])
+      assert.throws(
+        () => selectedStakeCapitalStore({ STAKE_CAPITAL_STORE: value }),
+        /Invalid native stake capital store/,
+      );
+  });
+});
+
+describe("annualizedYield", () => {
+  test("compounds a window's growth to a year", () => {
+    assert.ok(
+      Math.abs(
+        annualizedYield(1.01, WINDOW_SECONDS)! -
+          (Math.pow(1.01, 365 / YIELD_WINDOW_DAYS) - 1),
+      ) < 1e-12,
+    );
+  });
+
+  test("an unusable ratio or span is no yield", () => {
+    for (const [ratio, seconds] of [
+      [null, WINDOW_SECONDS],
+      [1.01, null],
+      [0, WINDOW_SECONDS],
+      [-1, WINDOW_SECONDS],
+      ["x", WINDOW_SECONDS],
+      [1.01, "x"],
+      [1.01, WINDOW_SECONDS - 1],
+      // Growth too large to compound to a finite year.
+      [1e300, WINDOW_SECONDS],
+    ])
+      assert.equal(
+        annualizedYield(ratio, seconds),
+        null,
+        `${ratio}/${seconds}`,
+      );
+  });
+});
+
+describe("the seam's sums", () => {
+  test("a total with any unknown value is unknown", () => {
+    assert.equal(totalTao([pool("a", 1, 1, 2), pool("a", 2, 1, 3)]), 5);
+    assert.equal(totalTao([pool("a", 1, 1, 2), pool("a", 2, 1, null)]), null);
+    assert.equal(totalTao([]), 0);
+  });
+
+  test("the yield is TAO-weighted over the pools that carry both", () => {
+    assert.equal(
+      weightedYield([
+        pool("a", 1, 1, 1, 0.1),
+        pool("a", 2, 1, 3, 0.2),
+        pool("a", 3, 1, null, 9),
+        pool("a", 4, 1, 0, 9),
+        pool("a", 5, 1, 4, null),
+      ]),
+      (0.1 * 1 + 0.2 * 3) / 4,
+    );
+    assert.equal(weightedYield([pool("a", 1, 1, 1, null)]), null);
+  });
+
+  test("the price stamp is the oldest a value rests on", () => {
+    assert.equal(
+      oldestPriceStamp([
+        pool("a", 1, 1, 1, null, 2_000),
+        pool("a", 0, 1, 1, null, null),
+        pool("a", 2, 1, 1, null, 1_000),
+        pool("a", 3, 1, 1, null, 3_000),
+      ]),
+      new Date(1_000).toISOString(),
+    );
+    assert.equal(oldestPriceStamp([pool("a", 0, 1, 1)]), null);
+    assert.equal(oldestPriceStamp([pool("a", 1, 1, 1, null, 0)]), null);
+  });
+});
+
+describe("a validator's capital from its own pools", () => {
+  const PRICES = new Map<number, number | null>([
+    [1, 1],
+    [2, 1],
+  ]);
+  const membership = (hotkey: string, netuid: number) => ({
+    netuid,
+    uid: netuid,
+    hotkey,
+    coldkey: `ck-${hotkey}`,
+    active: 1,
+    validator_permit: 1,
+    emission_tao: 1,
+    stake_tao: 999,
+    block_number: 10,
+    captured_at: 1_750_000_000_000,
+  });
+  const pools = {
+    rows: [
+      pool("hk-a", 1, 100, 100, 0.1, 1_749_000_000_000),
+      pool("hk-a", 2, 50, 50, 0.2, 1_748_000_000_000),
+      pool("hk-b", 1, 25, 25, null, 1_749_000_000_000),
+    ],
+    capturedAt: 1_750_000_000_000,
+    networkTao: 350,
+  };
+
+  test("the directory sums each validator's pools on every subnet", () => {
+    const data = buildGlobalValidators(
+      [membership("hk-a", 1), membership("hk-a", 2), membership("hk-b", 1)],
+      { priceByNetuid: PRICES, pools },
+    ) as unknown as { validators: Record<string, unknown>[] };
+    const a = data.validators.find((v) => v.hotkey === "hk-a")!;
+    assert.equal(a.total_stake_tao, 150);
+    assert.ok(Math.abs((a.stake_dominance as number) - 150 / 350) < 1e-9);
+    const b = data.validators.find((v) => v.hotkey === "hk-b")!;
+    assert.equal(b.total_stake_tao, 25);
+  });
+
+  test("the detail carries its own pools' capital and no dominance", () => {
+    const detail = buildValidatorDetail(
+      [membership("hk-a", 1), membership("hk-a", 2)],
+      "hk-a",
+      { priceByNetuid: PRICES, pools },
+    ) as Record<string, unknown>;
+    assert.equal(detail.total_stake_tao, 150);
+    assert.ok(
+      Math.abs((detail.apy_estimate as number) - (0.1 * 100 + 0.2 * 50) / 150) <
+        1e-12,
+    );
+    assert.equal(detail.capital_source, STAKE_POOLS_CAPITAL_SOURCE);
+    // The oldest price under this validator's own pools, not every pool's.
+    assert.equal(
+      detail.stake_priced_at,
+      new Date(1_748_000_000_000).toISOString(),
+    );
+
+    // The comparison keeps a sourced detail's capital as it is.
+    const compared = composeValidatorComparison([detail]) as {
+      validators: Record<string, unknown>[];
+    };
+    assert.equal(compared.validators[0]!.total_stake_tao, 150);
+    assert.equal(compared.validators[0]!.apy_estimate_eligible_subnet_count, 2);
+  });
+
+  test("without the read the provenance says so", () => {
+    assert.deepEqual(validatorCapitalProvenance(null), {
+      capital_source: null,
+      stake_captured_at: null,
+      stake_priced_at: null,
+      yield_window_days: YIELD_WINDOW_DAYS,
+    });
+    assert.equal(
+      validatorCapitalProvenance({ ...pools, capturedAt: 0 }).stake_captured_at,
+      null,
+    );
+  });
+});

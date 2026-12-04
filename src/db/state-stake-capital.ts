@@ -8,9 +8,14 @@
 // earlier are found per subnet through the primary key and the (netuid,
 // block_time) index, then unnested once each and joined by (netuid, hotkey).
 // Root (netuid 0) is read like any subnet: its alpha is TAO.
+//
+// The price table and the network's total are the same for every caller, so
+// each is read once per NETWORK_CACHE_MS and shared (the stake reads' memo):
+// a public read with an arbitrary address costs only its own positions.
 
 import { accountIdFromSs58, isFinneySs58Address } from "../finney-ss58.ts";
 import { encodeAccountId32 } from "../ss58.ts";
+import { memo } from "./state-stake-reads.ts";
 import {
   annualizedYield,
   YIELD_WINDOW_DAYS,
@@ -35,6 +40,9 @@ export const STAKE_CAPITAL_POSITION_CAP = 4096;
 export const STAKE_CAPITAL_ACCOUNT_CAP = 65_536;
 /** The most positions one many-account read returns. */
 export const STAKE_CAPITAL_ACCOUNTS_POSITION_CAP = 262_144;
+/** How long one price table and network total are shared: prices are daily
+ * and pools move once an epoch, while a new observation re-keys the total. */
+export const NETWORK_CACHE_MS = 60_000;
 
 const keyHex = (ss58: string): string | null =>
   isFinneySs58Address(ss58)
@@ -43,21 +51,30 @@ const keyHex = (ss58: string): string | null =>
 const ss58 = (hex: string) =>
   encodeAccountId32(Uint8Array.from(Buffer.from(hex, "hex"))) as string;
 
-/** (window days): every subnet's newest pools and its pools a window earlier. */
-export const CAPITAL_POOLS =
+const SUBNETS =
   "WITH RECURSIVE n AS ((SELECT netuid FROM hotkey_alpha_epochs ORDER BY netuid LIMIT 1) " +
   "UNION ALL SELECT (SELECT x.netuid FROM hotkey_alpha_epochs x WHERE x.netuid > n.netuid " +
-  "ORDER BY x.netuid LIMIT 1) FROM n WHERE n.netuid IS NOT NULL), " +
+  "ORDER BY x.netuid LIMIT 1) FROM n WHERE n.netuid IS NOT NULL)";
+const NEWEST =
   "newest AS (SELECT e.* FROM n CROSS JOIN LATERAL (SELECT netuid, block_time, hotkeys, " +
   "total_alpha, total_shares FROM hotkey_alpha_epochs x WHERE x.netuid = n.netuid " +
-  "ORDER BY x.block_number DESC LIMIT 1) e), " +
+  "ORDER BY x.block_number DESC LIMIT 1) e)";
+const POOL =
+  "pool AS (SELECT w.netuid, w.block_time, p.hotkey, p.alpha, p.shares FROM newest w " +
+  "CROSS JOIN LATERAL unnest(w.hotkeys, w.total_alpha, w.total_shares) AS p(hotkey, alpha, shares) " +
+  "WHERE p.shares > 0)";
+
+/** Every subnet's newest pools. */
+export const NEWEST_POOLS = `${SUBNETS}, ${NEWEST}, ${POOL}`;
+
+/** (window days): every subnet's newest pools and its pools a window earlier. */
+export const CAPITAL_POOLS =
+  `${SUBNETS}, ${NEWEST}, ` +
   "past AS (SELECT o.* FROM newest w CROSS JOIN LATERAL (SELECT netuid, block_time, hotkeys, " +
   "total_alpha, total_shares FROM hotkey_alpha_epochs x WHERE x.netuid = w.netuid " +
   "AND x.block_time <= w.block_time - make_interval(days => ?::integer) " +
   "ORDER BY x.block_time DESC LIMIT 1) o), " +
-  "pool AS (SELECT w.netuid, w.block_time, p.hotkey, p.alpha, p.shares FROM newest w " +
-  "CROSS JOIN LATERAL unnest(w.hotkeys, w.total_alpha, w.total_shares) AS p(hotkey, alpha, shares) " +
-  "WHERE p.shares > 0), " +
+  `${POOL}, ` +
   "before AS (SELECT w.netuid, w.block_time, p.hotkey, p.alpha, p.shares FROM past w " +
   "CROSS JOIN LATERAL unnest(w.hotkeys, w.total_alpha, w.total_shares) AS p(hotkey, alpha, shares) " +
   "WHERE p.shares > 0 AND p.alpha > 0)";
@@ -90,6 +107,22 @@ export const ACCOUNTS_HOLDINGS_SQL =
   "AND s.valid_to IS NULL " +
   "ORDER BY s.coldkey, s.netuid, s.hotkey LIMIT ?";
 
+/** (prices' netuids, prices, coldkeys): each named coldkey's own total in
+ * TAO, one row per coldkey holding anything, and whether any of it sits on a
+ * subnet without a price (its total is then unknown). Ranks the accounts list
+ * without reading every position. */
+export const ACCOUNTS_TOTALS_SQL =
+  NEWEST_POOLS +
+  ", price AS (SELECT * FROM unnest(?::integer[], ?::float8[]) AS q(netuid, price))" +
+  " SELECT encode(s.coldkey, 'hex') AS coldkey, " +
+  "sum((s.shares * p.alpha / p.shares / 1e9)::float8 * " +
+  "CASE WHEN s.netuid = 0 THEN 1 ELSE q.price END)::float8 AS tao, " +
+  "bool_or(s.netuid <> 0 AND q.price IS NULL) AS unpriced" +
+  " FROM stake_shares s JOIN pool p ON p.netuid = s.netuid AND p.hotkey = s.hotkey " +
+  "LEFT JOIN price q ON q.netuid = s.netuid " +
+  "WHERE s.coldkey = ANY(ARRAY(SELECT decode(h, 'hex') FROM unnest(?::text[]) h)) " +
+  "AND s.valid_to IS NULL GROUP BY s.coldkey";
+
 export const HOTKEY_POOLS_SQL =
   CAPITAL_POOLS +
   " SELECT encode(p.hotkey, 'hex') AS hotkey, p.netuid, (p.alpha / 1e9)::float8 AS alpha, " +
@@ -107,11 +140,18 @@ export const SUBNET_POOL_TOTALS_SQL =
   "(SELECT sum(a) FROM unnest(x.total_alpha) a)::float8 / 1e9 AS alpha FROM hotkey_alpha_epochs x " +
   "WHERE x.netuid = n.netuid ORDER BY x.block_number DESC LIMIT 1) e";
 
-/** Each subnet's newest positive daily price and its stamp. */
+/** Each subnet's newest positive daily price and its stamp: the subnets are
+ * walked through pool_days' primary key (netuid, day), and each one's newest
+ * priced day is a backward scan of the same key that stops at its first row,
+ * so the read is one short probe per subnet, never the whole history. */
 export const SUBNET_PRICES_SQL =
-  "SELECT netuid, price, (extract(epoch FROM observed_at) * 1000)::bigint::text AS ms FROM (" +
-  "SELECT DISTINCT ON (netuid) netuid, alpha_price AS price, observed_at FROM pool_days " +
-  "WHERE netuid > 0 AND alpha_price > 0 ORDER BY netuid, day DESC) p";
+  "WITH RECURSIVE n AS ((SELECT netuid FROM pool_days WHERE netuid > 0 ORDER BY netuid LIMIT 1) " +
+  "UNION ALL SELECT (SELECT x.netuid FROM pool_days x WHERE x.netuid > n.netuid " +
+  "ORDER BY x.netuid LIMIT 1) FROM n WHERE n.netuid IS NOT NULL) " +
+  "SELECT p.netuid, p.price, (extract(epoch FROM p.observed_at) * 1000)::bigint::text AS ms " +
+  "FROM n CROSS JOIN LATERAL (SELECT x.netuid, x.alpha_price AS price, x.observed_at " +
+  "FROM pool_days x WHERE x.netuid = n.netuid AND x.alpha_price > 0 " +
+  "ORDER BY x.day DESC LIMIT 1) p";
 
 type PoolRow = {
   hotkey: string;
@@ -122,18 +162,24 @@ type PoolRow = {
   pool_ms: string;
 };
 
+type Priced = Map<number, { price: number; ms: number }>;
+
 export function createStateStakeCapital(
   state: Query,
   market: Query,
 ): StakeCapitalStore {
+  /** The key of both stake families' newest observations, or null before
+   * the producer has observed both. */
   const seen = async () => {
-    const rows = await state.query<{ family: string }>(
-      "SELECT family FROM observations WHERE family = ANY(?::text[])",
-      [["stake_shares", "hotkey_alpha"]],
+    const rows = await state.query<{ family: string; block: string }>(
+      "SELECT family, block_number::text AS block FROM observations " +
+        "WHERE family = ANY(?::text[]) ORDER BY family",
+      [["hotkey_alpha", "stake_shares"]],
     );
-    return rows.length === 2;
+    return rows.length === 2 ? rows.map((row) => row.block).join(":") : null;
   };
-  const prices = async () => {
+  const minute = () => String(Math.floor(Date.now() / NETWORK_CACHE_MS));
+  const priceTable = memo(async (): Promise<Priced> => {
     const rows = await market.query<{
       netuid: number;
       price: number;
@@ -145,11 +191,22 @@ export function createStateStakeCapital(
         { price: Number(row.price), ms: Number(row.ms) },
       ]),
     );
-  };
-  const valued = (
-    rows: PoolRow[],
-    priced: Map<number, { price: number; ms: number }>,
-  ): CapitalRow[] =>
+  });
+  const prices = () => priceTable(minute());
+  const total = memo(async () => {
+    const priced = await prices();
+    let sum = 0;
+    for (const row of await state.query<{ netuid: number; alpha: number }>(
+      SUBNET_POOL_TOTALS_SQL,
+    )) {
+      const netuid = Number(row.netuid);
+      const price = netuid === 0 ? 1 : priced.get(netuid)?.price;
+      if (price !== undefined) sum += Number(row.alpha) * price;
+    }
+    return sum;
+  });
+  const networkTao = (observed: string) => total(`${observed}:${minute()}`);
+  const valued = (rows: PoolRow[], priced: Priced): CapitalRow[] =>
     rows.map((row) => {
       const netuid = Number(row.netuid);
       const alpha = Number(row.alpha);
@@ -163,49 +220,59 @@ export function createStateStakeCapital(
         yield: annualizedYield(row.ratio, row.seconds),
       };
     });
-  const networkTao = async (
-    priced: Map<number, { price: number; ms: number }>,
-  ) => {
-    let total = 0;
-    for (const row of await state.query<{ netuid: number; alpha: number }>(
-      SUBNET_POOL_TOTALS_SQL,
-    )) {
-      const netuid = Number(row.netuid);
-      const price = netuid === 0 ? 1 : priced.get(netuid)?.price;
-      if (price !== undefined) total += Number(row.alpha) * price;
-    }
-    return total;
-  };
   const newestMs = (rows: PoolRow[]) =>
     rows.reduce((max, row) => Math.max(max, Number(row.pool_ms)), 0);
+  const hexKeys = (addresses: readonly string[], cap: number, what: string) => {
+    const keys = [...new Set(addresses)]
+      .map(keyHex)
+      .filter((hex): hex is string => hex !== null);
+    if (keys.length > cap)
+      throw new TypeError(`Too many native stake capital ${what}`);
+    return keys;
+  };
+  const pools = async (keys: readonly string[], priced: Priced) => {
+    const rows =
+      keys.length === 0
+        ? []
+        : await state.query<PoolRow>(HOTKEY_POOLS_SQL, [
+            YIELD_WINDOW_DAYS,
+            keys,
+          ]);
+    return { rows: valued(rows, priced), capturedAt: newestMs(rows) };
+  };
 
   return Object.freeze({
-    async accountHoldings(coldkey: string) {
-      if (!(await seen())) return null;
-      const hex = keyHex(coldkey);
-      if (hex === null) return { rows: [], capturedAt: 0 };
-      const [rows, priced] = await Promise.all([
+    async accountPortfolio(address: string) {
+      if ((await seen()) === null) return null;
+      const hex = keyHex(address);
+      if (hex === null)
+        return {
+          holdings: { rows: [], capturedAt: 0 },
+          pools: { rows: [], capturedAt: 0 },
+        };
+      const priced = await prices();
+      const [rows, own] = await Promise.all([
         state.query<PoolRow>(ACCOUNT_HOLDINGS_SQL, [
           YIELD_WINDOW_DAYS,
           hex,
           STAKE_CAPITAL_POSITION_CAP + 1,
         ]),
-        prices(),
+        pools([hex], priced),
       ]);
       if (rows.length > STAKE_CAPITAL_POSITION_CAP)
         throw new RangeError("Native stake capital positions exceed the cap");
-      return { rows: valued(rows, priced), capturedAt: newestMs(rows) };
+      return {
+        holdings: { rows: valued(rows, priced), capturedAt: newestMs(rows) },
+        pools: own,
+      };
     },
 
     async accountsHoldings(coldkeys: readonly string[]) {
-      const keys = [...new Set(coldkeys)]
-        .map(keyHex)
-        .filter((hex): hex is string => hex !== null);
-      if (keys.length > STAKE_CAPITAL_ACCOUNT_CAP)
-        throw new TypeError("Too many native stake capital coldkeys");
-      if (!(await seen())) return null;
+      const keys = hexKeys(coldkeys, STAKE_CAPITAL_ACCOUNT_CAP, "coldkeys");
+      const observed = await seen();
+      if (observed === null) return null;
       const priced = await prices();
-      const [rows, total] = await Promise.all([
+      const [rows, network] = await Promise.all([
         keys.length === 0
           ? Promise.resolve([] as (PoolRow & { coldkey: string })[])
           : state.query<PoolRow & { coldkey: string }>(ACCOUNTS_HOLDINGS_SQL, [
@@ -213,7 +280,7 @@ export function createStateStakeCapital(
               keys,
               STAKE_CAPITAL_ACCOUNTS_POSITION_CAP + 1,
             ]),
-        networkTao(priced),
+        networkTao(observed),
       ]);
       if (rows.length > STAKE_CAPITAL_ACCOUNTS_POSITION_CAP)
         throw new RangeError("Native stake capital positions exceed the cap");
@@ -225,28 +292,50 @@ export function createStateStakeCapital(
         if (list) list.push(values[index]!);
         else byColdkey.set(coldkey, [values[index]!]);
       });
-      return { byColdkey, networkTao: total, capturedAt: newestMs(rows) };
+      return { byColdkey, networkTao: network, capturedAt: newestMs(rows) };
+    },
+
+    async accountsTotals(coldkeys: readonly string[]) {
+      const keys = hexKeys(coldkeys, STAKE_CAPITAL_ACCOUNT_CAP, "coldkeys");
+      const observed = await seen();
+      if (observed === null) return null;
+      const priced = await prices();
+      const [rows, network] = await Promise.all([
+        keys.length === 0
+          ? Promise.resolve(
+              [] as { coldkey: string; tao: number; unpriced: boolean }[],
+            )
+          : state.query<{ coldkey: string; tao: number; unpriced: boolean }>(
+              ACCOUNTS_TOTALS_SQL,
+              [
+                [...priced.keys()],
+                [...priced.values()].map((p) => p.price),
+                keys,
+              ],
+            ),
+        networkTao(observed),
+      ]);
+      return {
+        totals: new Map(
+          rows.map((row) => [
+            ss58(row.coldkey),
+            row.unpriced ? null : Number(row.tao),
+          ]),
+        ),
+        networkTao: network,
+      };
     },
 
     async hotkeyPools(hotkeys: readonly string[]) {
-      const keys = [...new Set(hotkeys)]
-        .map(keyHex)
-        .filter((hex): hex is string => hex !== null);
-      if (keys.length > STAKE_CAPITAL_HOTKEY_CAP)
-        throw new TypeError("Too many native stake capital hotkeys");
-      if (!(await seen())) return null;
+      const keys = hexKeys(hotkeys, STAKE_CAPITAL_HOTKEY_CAP, "hotkeys");
+      const observed = await seen();
+      if (observed === null) return null;
       const priced = await prices();
-      const [rows, total] = await Promise.all([
-        keys.length === 0
-          ? Promise.resolve([] as PoolRow[])
-          : state.query<PoolRow>(HOTKEY_POOLS_SQL, [YIELD_WINDOW_DAYS, keys]),
-        networkTao(priced),
+      const [read, network] = await Promise.all([
+        pools(keys, priced),
+        networkTao(observed),
       ]);
-      return {
-        rows: valued(rows, priced),
-        networkTao: total,
-        capturedAt: newestMs(rows),
-      };
+      return { ...read, networkTao: network };
     },
   });
 }

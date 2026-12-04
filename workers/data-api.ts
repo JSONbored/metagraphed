@@ -207,6 +207,7 @@ import {
   MOVERS_LIMIT_DEFAULT,
 } from "../src/movers.ts";
 import {
+  accountsListCapital,
   buildAccountsList,
   DEFAULT_ACCOUNTS_LIST_SORT,
   ACCOUNTS_LIST_LIMIT_DEFAULT,
@@ -6604,48 +6605,47 @@ export async function loadValidatorDetailsFromStore(
   const unique = [...new Set(hotkeys)];
   const native = selectedNeuronViewStore(env);
   const enrichment = selectedValidatorEnrichmentStore(env);
-  const [
-    rows,
-    priceByNetuid,
-    nominatorCounts,
-    tempos,
-    identityByColdkey,
-    pools,
-  ] = await Promise.all([
-    native
-      ? native.rows({
-          columns: [...NEURON_COLUMNS.split(", "), "netuid"],
-          hotkeys: unique,
-          validatorsOnly: true,
-          order: [
-            { column: "hotkey" },
-            { column: "netuid" },
-            { column: "uid" },
-          ],
-        })
-      : requiredEnrichmentSql(sql).unsafe<NeuronColumnsRow>(
-          unique.length === 1
-            ? `SELECT ${NEURON_COLUMNS}, netuid FROM neurons WHERE hotkey = ? AND validator_permit = TRUE ORDER BY netuid ASC, uid ASC`
-            : `SELECT ${NEURON_COLUMNS}, netuid FROM neurons WHERE hotkey IN (${unique.map(() => "?").join(",")}) AND validator_permit = TRUE ORDER BY hotkey ASC, netuid ASC, uid ASC`,
-          unique,
-        ),
-    loadStoreAlphaPricesByNetuid(sql, env),
-    loadNominatorCountsFromStore(
-      env,
-      unique,
-      "validator-nominator-count-detail-query",
-    ),
-    loadSubnetTemposFromStore(sql, env),
-    loadIdentityByColdkeyMap((text, params) =>
-      enrichment
-        ? enrichment.identities()
-        : requiredEnrichmentSql(sql).unsafe<AccountIdentityStoreRow>(
-            text,
-            params,
+  const poolsRead = loadValidatorPools(
+    env,
+    unique,
+    "stake-capital-validator-detail",
+  );
+  const [rows, priceByNetuid, nominatorCounts, tempos, identityByColdkey] =
+    await Promise.all([
+      native
+        ? native.rows({
+            columns: [...NEURON_COLUMNS.split(", "), "netuid"],
+            hotkeys: unique,
+            validatorsOnly: true,
+            order: [
+              { column: "hotkey" },
+              { column: "netuid" },
+              { column: "uid" },
+            ],
+          })
+        : requiredEnrichmentSql(sql).unsafe<NeuronColumnsRow>(
+            unique.length === 1
+              ? `SELECT ${NEURON_COLUMNS}, netuid FROM neurons WHERE hotkey = ? AND validator_permit = TRUE ORDER BY netuid ASC, uid ASC`
+              : `SELECT ${NEURON_COLUMNS}, netuid FROM neurons WHERE hotkey IN (${unique.map(() => "?").join(",")}) AND validator_permit = TRUE ORDER BY hotkey ASC, netuid ASC, uid ASC`,
+            unique,
           ),
-    ),
-    loadValidatorPools(env, unique, "stake-capital-validator-detail"),
-  ]);
+      loadStoreAlphaPricesByNetuid(sql, env),
+      loadNominatorCountsFromStore(
+        env,
+        unique,
+        "validator-nominator-count-detail-query",
+      ),
+      loadSubnetTemposFromStore(sql, env),
+      loadIdentityByColdkeyMap((text, params) =>
+        enrichment
+          ? enrichment.identities()
+          : requiredEnrichmentSql(sql).unsafe<AccountIdentityStoreRow>(
+              text,
+              params,
+            ),
+      ),
+    ]);
+  const pools = await poolsRead;
   return hotkeys.map((hotkey) =>
     buildValidatorDetail(
       unique.length === 1 ? rows : rows.filter((row) => row.hotkey === hotkey),
@@ -6807,40 +6807,39 @@ async function loadGlobalValidatorsFromStore(
 ) {
   const enrichment = selectedValidatorEnrichmentStore(env);
   const memberships = readMemberships();
-  const [
-    rows,
-    priceByNetuid,
-    nominatorCounts,
-    tempos,
-    identityByColdkey,
-    pools,
-  ] = await Promise.all([
-    memberships,
-    loadStoreAlphaPricesByNetuid(sql, env),
-    memberships.then((rows) =>
-      loadNominatorCountsFromStore(
-        env,
-        rows.map((row) => row.hotkey),
-        "validator-nominator-counts-query",
-      ),
-    ),
-    loadSubnetTemposFromStore(sql, env),
-    loadIdentityByColdkeyMap((statement, parameters) =>
-      enrichment
-        ? enrichment.identities()
-        : requiredEnrichmentSql(sql).unsafe<AccountIdentityStoreRow>(
-            statement,
-            parameters,
-          ),
-    ),
-    memberships.then((rows) =>
+  // A failed membership read fails the Promise.all below; the pools' own
+  // rejection is then nobody's, so it settles to null here.
+  const poolsRead = memberships.then(
+    (rows) =>
       loadValidatorPools(
         env,
         [...new Set(rows.map((row) => row.hotkey))],
         "stake-capital-validators",
       ),
-    ),
-  ]);
+    () => null,
+  );
+  const [rows, priceByNetuid, nominatorCounts, tempos, identityByColdkey] =
+    await Promise.all([
+      memberships,
+      loadStoreAlphaPricesByNetuid(sql, env),
+      memberships.then((rows) =>
+        loadNominatorCountsFromStore(
+          env,
+          rows.map((row) => row.hotkey),
+          "validator-nominator-counts-query",
+        ),
+      ),
+      loadSubnetTemposFromStore(sql, env),
+      loadIdentityByColdkeyMap((statement, parameters) =>
+        enrichment
+          ? enrichment.identities()
+          : requiredEnrichmentSql(sql).unsafe<AccountIdentityStoreRow>(
+              statement,
+              parameters,
+            ),
+      ),
+    ]);
+  const pools = await poolsRead;
   return buildGlobalValidators(rows, {
     sort,
     limit,
@@ -7458,22 +7457,19 @@ async function readStakeCapital<T>(
   }
 }
 
-/** One address's own holdings, and the pools of its memberships. */
+/** One address's own holdings, and the pools of its memberships, on one
+ * price table and with no network total (the card has no dominance). */
 function loadPortfolioCapital(
   env: DataApiEnv,
   ss58: string,
 ): Promise<AccountPortfolioCapital | null> {
-  return readStakeCapital(env, "stake-capital-portfolio", async (store) => {
-    const [holdings, pools] = await Promise.all([
-      store.accountHoldings(ss58),
-      store.hotkeyPools([ss58]),
-    ]);
-    return holdings && pools ? { holdings, pools } : null;
-  });
+  return readStakeCapital(env, "stake-capital-portfolio", (store) =>
+    store.accountPortfolio(ss58),
+  );
 }
 
-/** Many addresses' own holdings, each read as a coldkey, and the network's
- * total. */
+/** Every listed address's own holdings, each read as a coldkey, and the
+ * network's total: the directory ranks the whole population. */
 function loadAccountsCapital(
   env: DataApiEnv,
   rows: Array<Record<string, unknown>>,
@@ -7648,25 +7644,33 @@ async function readNativeEnrichedRoutes(
       live.directoryRows(),
       loadStoreAlphaPricesByNetuid(undefined, env),
     ]);
-    const capital = await loadAccountsCapital(
-      env,
-      rows ?? [],
-      directory ? "stake-capital-account-directory" : "stake-capital-accounts",
-    );
+    if (directory) {
+      const capital = await loadAccountsCapital(
+        env,
+        rows ?? [],
+        "stake-capital-account-directory",
+      );
+      return json(
+        buildAccountHolderDirectory(rows, { priceByNetuid, capital }),
+      );
+    }
     const rawLimit = url.searchParams.get("limit");
-    return json(
-      directory
-        ? buildAccountHolderDirectory(rows, { priceByNetuid, capital })
-        : buildAccountsList(rows, {
-            sort: url.searchParams.get("sort") || DEFAULT_ACCOUNTS_LIST_SORT,
-            limit:
-              rawLimit == null || rawLimit === ""
-                ? ACCOUNTS_LIST_LIMIT_DEFAULT
-                : Number(rawLimit),
-            priceByNetuid,
-            capital,
-          }),
+    const page = {
+      sort: url.searchParams.get("sort") || DEFAULT_ACCOUNTS_LIST_SORT,
+      limit:
+        rawLimit == null || rawLimit === ""
+          ? ACCOUNTS_LIST_LIMIT_DEFAULT
+          : Number(rawLimit),
+      priceByNetuid,
+    };
+    // The page's own positions only: a stake sort ranks on each account's
+    // total first (src/accounts-list.ts accountsListCapital).
+    const capital = await readStakeCapital(
+      env,
+      "stake-capital-accounts",
+      (store) => accountsListCapital(store, rows, page),
     );
+    return json(buildAccountsList(rows, { ...page, capital }));
   } catch (error) {
     console.error("data-api neurons query failed:", error);
     await captureDataApiError(error, maskRouteParams(url.pathname), env);

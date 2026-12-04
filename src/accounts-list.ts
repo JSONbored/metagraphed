@@ -42,6 +42,7 @@ import {
   STAKE_POOLS_CAPITAL_SOURCE,
   totalTao,
   type CapitalRow,
+  type StakeCapitalStore,
 } from "./stake-capital-store.ts";
 
 /** Many addresses' own holdings from the stake capital seam. */
@@ -49,6 +50,10 @@ export interface AccountsCapital {
   byColdkey: Map<string, CapitalRow[]>;
   networkTao: number;
   capturedAt: number;
+  /** Every account's own total in TAO (absent: holds nothing; null: holds
+   * on an unpriced subnet). When present, a stake sort ranks by it, and
+   * `byColdkey` need only hold the page's accounts. */
+  totals?: ReadonlyMap<string, number | null>;
 }
 export { ACCOUNTS_LIST_LIMIT_DEFAULT, ACCOUNTS_LIST_LIMIT_MAX };
 export const ACCOUNTS_LIST_SORTS = [
@@ -211,7 +216,25 @@ const ACCOUNTS_LIST_SORT_FIELDS: Record<string, string> = {
   last_active: "latest_block_number",
 };
 
-function accountSortValue(row: AccountsListEntry, key: string): number {
+/** The sorts that rank by an account's capital. */
+const STAKE_SORTS = new Set(["total_stake", "stake_dominance"]);
+
+function accountSortValue(
+  row: AccountsListEntry,
+  key: string,
+  capital: AccountsCapital | null,
+): number {
+  if (capital?.totals && STAKE_SORTS.has(key)) {
+    // The same values buildAccountEntry would give from every position.
+    const total = capital.totals.has(row.hotkey)
+      ? (capital.totals.get(row.hotkey) as number | null)
+      : 0;
+    if (total === null) return Number.NEGATIVE_INFINITY;
+    if (key === "total_stake") return round9NonNegative(total);
+    return capital.networkTao > 0
+      ? Math.round((total / capital.networkTao) * 1e9) / 1e9
+      : Number.NEGATIVE_INFINITY;
+  }
   const field = ACCOUNTS_LIST_SORT_FIELDS[key] ?? key;
   const value = recordOrNull(row)?.[field];
   return typeof value === "number" && Number.isFinite(value)
@@ -409,8 +432,9 @@ export function buildAccountsList(
   // A null sort value ranks last; ties order by hotkey.
   const accounts = [...snapshot.accounts].sort(
     (a, b) =>
-      accountSortValue(b, normalizedSort) -
-        accountSortValue(a, normalizedSort) || a.hotkey.localeCompare(b.hotkey),
+      accountSortValue(b, normalizedSort, capital) -
+        accountSortValue(a, normalizedSort, capital) ||
+      a.hotkey.localeCompare(b.hotkey),
   );
 
   return {
@@ -425,6 +449,52 @@ export function buildAccountsList(
     stake_priced_at: snapshot.stake_priced_at,
     accounts: accounts.slice(0, normalizedLimit),
   };
+}
+
+/**
+ * The stake capital one accounts-list page needs, read for that page alone.
+ * A stake sort first ranks every account by its own total (one aggregate
+ * row per holder, no positions); any other sort ranks without capital. Then
+ * only the page's accounts have their positions read, so a request's cost
+ * follows its `limit`, not the registered population. Null when either read
+ * is unavailable: capital keys then stay null.
+ */
+export async function accountsListCapital(
+  store: Pick<StakeCapitalStore, "accountsHoldings" | "accountsTotals">,
+  rows: Array<Record<string, unknown>> | null | undefined,
+  options: {
+    sort?: string;
+    limit?: number | string;
+    priceByNetuid: Map<number, number | null>;
+  },
+): Promise<AccountsCapital | null> {
+  const sort =
+    options.sort && ACCOUNTS_LIST_SORTS.includes(options.sort)
+      ? options.sort
+      : DEFAULT_ACCOUNTS_LIST_SORT;
+  let ranking: AccountsCapital | null = null;
+  if (STAKE_SORTS.has(sort)) {
+    const addresses = new Set<string>();
+    for (const row of Array.isArray(rows) ? rows : [])
+      if (typeof row?.hotkey === "string" && row.hotkey.length > 0)
+        addresses.add(row.hotkey);
+    const ranked = await store.accountsTotals([...addresses]);
+    if (!ranked) return null;
+    ranking = {
+      byColdkey: new Map(),
+      networkTao: ranked.networkTao,
+      capturedAt: 0,
+      totals: ranked.totals,
+    };
+  }
+  const page = buildAccountsList(rows, {
+    ...options,
+    sort,
+    capital: ranking,
+  }).accounts.map((account) => account.hotkey);
+  const holdings = await store.accountsHoldings(page);
+  if (!holdings) return null;
+  return ranking ? { ...holdings, totals: ranking.totals } : holdings;
 }
 
 // store read path shared by the REST handler and (future) MCP tool — same

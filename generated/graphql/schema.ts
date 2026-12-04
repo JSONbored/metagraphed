@@ -2001,6 +2001,14 @@ type ValidatorComparison {
   """The optional subnet context the comparison was scoped to."""
   netuid: Int
   validator_count: Int!
+
+  """
+  stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero.
+  """
+  capital_source: String
+
+  """The window a yield's value-per-share growth is measured over, in days."""
+  yield_window_days: Int
   validators: [ComparedValidator!]!
 }
 
@@ -2015,16 +2023,18 @@ type ComparedValidator {
   take: Float
 
   """
-  Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight is not an APY denominator; null is unknown, never zero yield.
+  The TAO-weighted mean of this validator's pools' yields. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start.
   """
   apy_estimate: Float
 
-  """Always 0 while investment principal is unavailable."""
+  """
+  The pools with both a yield and a priced value that apy_estimate averages; 0 when capital_source is null.
+  """
   apy_estimate_eligible_subnet_count: Int!
   nominator_count: Int
 
   """
-  Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.
+  TAO staked to this validator's hotkey across every subnet: TotalHotkeyAlpha on each subnet valued at that subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Everything every nominator and the owner holds in its pools, not metagraph voting weight. Null when any of its subnets has no price, or when capital_source is null.
   """
   total_stake_tao: Float
   total_emission_tao: Float!
@@ -7720,6 +7730,22 @@ type ValidatorList {
   block_number: Int
   captured_at: String
   total: Int!
+
+  """
+  stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero.
+  """
+  capital_source: String
+
+  """The newest hotkey-alpha epoch the pools rest on."""
+  stake_captured_at: String
+
+  """
+  The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO).
+  """
+  stake_priced_at: String
+
+  """The window a yield's value-per-share growth is measured over, in days."""
+  yield_window_days: Int
   items: [Validator!]!
   next_cursor: String
 }
@@ -7734,17 +7760,17 @@ type Validator {
   take: Float
 
   """
-  Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.
+  TAO staked to this validator's hotkey across every subnet: TotalHotkeyAlpha on each subnet valued at that subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Everything every nominator and the owner holds in its pools, not metagraph voting weight. Null when any of its subnets has no price, or when capital_source is null.
   """
   total_stake_tao: Float
 
   """
-  Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.
+  The root (netuid 0) part of total_stake_tao, in TAO. Null when capital_source is null.
   """
   root_stake_tao: Float
 
   """
-  Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.
+  The non-root part of total_stake_tao, in TAO. Null when any non-root subnet has no price, or when capital_source is null.
   """
   alpha_stake_tao: Float
 
@@ -7759,11 +7785,13 @@ type Validator {
   nominator_count: Int
 
   """
-  Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight is not an APY denominator; null is unknown, never zero yield.
+  The TAO-weighted mean of this validator's pools' yields. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start.
   """
   apy_estimate: Float
 
-  """Always 0 while investment principal is unavailable."""
+  """
+  The pools with both a yield and a priced value that apy_estimate averages; 0 when capital_source is null.
+  """
   apy_estimate_eligible_subnet_count: Int!
 
   """
@@ -7801,6 +7829,22 @@ type Validator {
   block_number: Int
 
   """
+  stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero.
+  """
+  capital_source: String
+
+  """The newest hotkey-alpha epoch the pools rest on."""
+  stake_captured_at: String
+
+  """
+  The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO).
+  """
+  stake_priced_at: String
+
+  """The window a yield's value-per-share growth is measured over, in days."""
+  yield_window_days: Int
+
+  """
   Per-subnet membership rows for this validator. The global leaderboard entry caps this at the first 10 by netuid and uid; the single-validator lookup carries every subnet.
   """
   subnets: [ValidatorSubnet!]!
@@ -7808,7 +7852,7 @@ type Validator {
   uid_count: Int
 
   """
-  Always null: voting weight does not establish a common holdings-value denominator across validators.
+  total_stake_tao over every validator pool's TAO on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null.
   """
   stake_dominance: Float
 }
@@ -8223,12 +8267,25 @@ type GammaSpend {
 
 type AccountList {
   """
-  Legacy total_stake and stake_dominance sorts remain accepted and use stable hotkey order while capital is unavailable. Other sorts retain their independent metrics.
+  total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey.
   """
   sort: String!
   captured_at: String
   block_number: Int
   total: Int!
+
+  """
+  stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero.
+  """
+  capital_source: String
+
+  """The newest hotkey-alpha epoch the pools rest on."""
+  stake_captured_at: String
+
+  """
+  The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO).
+  """
+  stake_priced_at: String
   items: [AccountEntry!]!
 }
 
@@ -8242,7 +8299,7 @@ type AccountEntry {
   miner_count: Int!
 
   """
-  Deprecated compatibility field; always null. Metagraph stake_tao is voting weight, not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.
+  The address's own stake as a coldkey, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight.
   """
   total_stake_tao: Float
 
@@ -8252,7 +8309,7 @@ type AccountEntry {
   total_emission_tao: Float!
 
   """
-  Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight cannot establish a share of network holdings.
+  total_stake_tao over every coldkey's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null.
   """
   stake_dominance: Float
   latest_captured_at: String
@@ -8263,14 +8320,14 @@ type AccountEntry {
 }
 
 """
-One hotkey membership with observed scores and native emission, in netuid/uid order. Capital and yield are unavailable.
+One hotkey membership with observed scores, native emission, this address's own stake in its pool and the pool's yield, in netuid/uid order.
 """
 type AccountSubnet {
   netuid: Int!
   uid: Int
 
   """
-  Deprecated compatibility field; always null. The source records metagraph voting weight (alpha + tao_weight * root), not an independently measured alpha position or principal. A subnet identity does not establish token quantities.
+  This address's own alpha in this membership's pool (TAO on root) as a coldkey: its AlphaV2 shares on (this hotkey, netuid) times the pool's TotalHotkeyAlpha over its TotalHotkeySharesV2. Never the pool's total, which is every nominator's; 0 when the address holds no shares there. Null when capital_source is null.
   """
   stake_alpha: Float
 
@@ -8515,7 +8572,7 @@ type AccountPositionHistoryPoint {
 }
 
 """
-One hotkey's cross-subnet memberships, observed scores and emission. Capital, concentration and investment yield remain unavailable without independently measured principal. Mirrors GET /api/v1/accounts/{ss58}/portfolio.
+One hotkey's cross-subnet memberships, observed scores and emission, and the address's own stake and its yield from the stake state's pools. Mirrors GET /api/v1/accounts/{ss58}/portfolio.
 """
 type AccountPortfolio {
   schema_version: Int!
@@ -8527,7 +8584,7 @@ type AccountPortfolio {
   miner_count: Int!
 
   """
-  Deprecated compatibility field; always null. Pricing or summing metagraph voting weight cannot establish independent principal or holdings value. Null is unavailable, including for an empty response, never a zero holding.
+  This address's own stake as a coldkey across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Not the metagraph's voting weight and not the memberships' pools. Null when any held subnet has no price, or when capital_source is null; 0 is a confirmed empty stake.
   """
   total_stake_tao: Float
 
@@ -8537,19 +8594,33 @@ type AccountPortfolio {
   total_emission_tao: Float!
 
   """
-  Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight cannot establish an investment return.
+  The TAO-weighted mean yield of this address's own positions. Each position's pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start.
   """
   overall_yield: Float
 
-  """
-  Always null: the source cannot establish holdings-value concentration from metagraph voting weight.
-  """
+  """Always null: holdings-value concentration is not computed."""
   stake_concentration: ConcentrationMetrics
+
+  """
+  stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero.
+  """
+  capital_source: String
+
+  """The newest hotkey-alpha epoch the pools rest on."""
+  stake_captured_at: String
+
+  """
+  The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO).
+  """
+  stake_priced_at: String
+
+  """The window a yield's value-per-share growth is measured over, in days."""
+  yield_window_days: Int!
   positions: [AccountPortfolioPosition!]!
 }
 
 """
-One hotkey membership with observed scores and native emission, in netuid/uid order. Capital and yield are unavailable.
+One hotkey membership with observed scores, native emission, this address's own stake in its pool and the pool's yield, in netuid/uid order.
 """
 type AccountPortfolioPosition {
   netuid: Int!
@@ -8558,7 +8629,7 @@ type AccountPortfolioPosition {
   active: Boolean!
 
   """
-  Deprecated compatibility field; always null. The source records metagraph voting weight (alpha + tao_weight * root), not an independently measured alpha position or principal. A subnet identity does not establish token quantities.
+  This address's own alpha in this membership's pool (TAO on root) as a coldkey: its AlphaV2 shares on (this hotkey, netuid) times the pool's TotalHotkeyAlpha over its TotalHotkeySharesV2. Never the pool's total, which is every nominator's; 0 when the address holds no shares there. Null when capital_source is null.
   """
   stake_alpha: Float
 
@@ -8572,7 +8643,7 @@ type AccountPortfolioPosition {
   dividends: Float
 
   """
-  Deprecated compatibility field; always null. Voting weight is not an investment-principal denominator; null is unavailable, never zero yield.
+  This membership pool's yield. A pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start.
   """
   yield: Float
 }

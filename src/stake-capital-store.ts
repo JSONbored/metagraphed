@@ -48,9 +48,12 @@ export interface StakeCapitalRead {
 }
 
 export interface StakeCapitalStore {
-  /** One coldkey's own positions, root included; null before the producer
-   * has observed both stake families. */
-  accountHoldings(coldkey: string): Promise<StakeCapitalRead | null>;
+  /** One address's own positions read as a coldkey, root included, and its
+   * pools read as a hotkey, on one price table; null before the producer has
+   * observed both stake families. */
+  accountPortfolio(
+    address: string,
+  ): Promise<{ holdings: StakeCapitalRead; pools: StakeCapitalRead } | null>;
   /** Each named hotkey's pools, and every pool's total in TAO (the
    * dominance denominator, priced subnets only); null before observed. */
   hotkeyPools(
@@ -63,6 +66,14 @@ export interface StakeCapitalStore {
     networkTao: number;
     capturedAt: number;
   } | null>;
+  /** Each named coldkey's own total in TAO, keyed by coldkey (SS58): absent
+   * for one holding nothing, null for one holding on an unpriced subnet; and
+   * every pool's total. Ranks many accounts without reading their positions;
+   * null before observed. */
+  accountsTotals(coldkeys: readonly string[]): Promise<{
+    totals: Map<string, number | null>;
+    networkTao: number;
+  } | null>;
 }
 
 export function selectedStakeCapitalStore(
@@ -74,9 +85,17 @@ export function selectedStakeCapitalStore(
   if (
     !store ||
     typeof store !== "object" ||
-    typeof (store as Record<string, unknown>).accountHoldings !== "function" ||
-    typeof (store as Record<string, unknown>).hotkeyPools !== "function" ||
-    typeof (store as Record<string, unknown>).accountsHoldings !== "function"
+    !(
+      [
+        "accountPortfolio",
+        "hotkeyPools",
+        "accountsHoldings",
+        "accountsTotals",
+      ] as const
+    ).every(
+      (method) =>
+        typeof (store as Record<string, unknown>)[method] === "function",
+    )
   )
     throw new TypeError("Invalid native stake capital store");
   return store as StakeCapitalStore;

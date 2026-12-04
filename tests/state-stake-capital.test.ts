@@ -6,9 +6,19 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import { afterEach, beforeEach, describe, test } from "vitest";
+import { afterEach, beforeEach, describe, test, vi } from "vitest";
 import { buildAccountPortfolio } from "../src/account-portfolio.ts";
-import { createStateStakeCapital } from "../src/db/state-stake-capital.ts";
+import {
+  ACCOUNTS_TOTALS_SQL,
+  createStateStakeCapital,
+  NETWORK_CACHE_MS,
+  STAKE_CAPITAL_ACCOUNT_CAP,
+  STAKE_CAPITAL_ACCOUNTS_POSITION_CAP,
+  STAKE_CAPITAL_HOTKEY_CAP,
+  STAKE_CAPITAL_POSITION_CAP,
+  SUBNET_POOL_TOTALS_SQL,
+  SUBNET_PRICES_SQL,
+} from "../src/db/state-stake-capital.ts";
 import { validatorCapital } from "../src/metagraph-neurons.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
@@ -47,6 +57,9 @@ describe("stake capital from the state tables", () => {
     };
     return createStateStakeCapital(query, query);
   };
+  /** One address's own positions, read through the portfolio. */
+  const holdings = async (address: string) =>
+    (await store().accountPortfolio(address))?.holdings ?? null;
   const epoch = (
     netuid: number,
     block: number,
@@ -118,7 +131,7 @@ describe("stake capital from the state tables", () => {
   afterEach(() => db.close());
 
   test("a coldkey holding 100 of a pool's 350 shares gets its share, not the pool's total", async () => {
-    const read = await store().accountHoldings(ss58(C));
+    const read = await holdings(ss58(C));
     assert.ok(read);
     const sub5 = read.rows.find((row) => row.netuid === 5)!;
     // 100 / 350 of 707 alpha, at the newest price (0.5, not the older 0.9).
@@ -131,17 +144,14 @@ describe("stake capital from the state tables", () => {
     assert.equal(root.tao, 50);
     assert.equal(root.priced_at, null);
     // A closed share row is not a holding.
-    assert.deepEqual((await store().accountHoldings(ss58(D)))?.rows, []);
+    assert.deepEqual((await holdings(ss58(D)))?.rows, []);
+    const portfolio = (await store().accountPortfolio(ss58(C)))!;
+    assert.deepEqual(portfolio.holdings, read);
+    assert.deepEqual(portfolio.pools, { rows: [], capturedAt: 0 });
     const card = buildAccountPortfolio(
       [{ netuid: 5, uid: 3, validator_permit: 1, emission_tao: 0 }],
       ss58(C),
-      {
-        priceByNetuid: new Map(),
-        capital: {
-          holdings: read,
-          pools: (await store().hotkeyPools([ss58(C)]))!,
-        },
-      },
+      { priceByNetuid: new Map(), capital: portfolio },
     );
     assert.equal(card.total_stake_tao, 151);
     assert.equal(card.capital_source, "stake_pools");
@@ -151,7 +161,7 @@ describe("stake capital from the state tables", () => {
   });
 
   test("many coldkeys' holdings in one read match each one's own", async () => {
-    const one = (await store().accountHoldings(ss58(C)))!;
+    const one = (await holdings(ss58(C)))!;
     const many = (await store().accountsHoldings([ss58(C), ss58(D), ss58(C)]))!;
     assert.deepEqual([...many.byColdkey.keys()], [ss58(C)]);
     const byNetuid = (rows: readonly { netuid: number }[]) =>
@@ -197,7 +207,7 @@ describe("stake capital from the state tables", () => {
   });
 
   test("a pool whose value per share grew 1% in 7 days yields 1.01 compounded to a year", async () => {
-    const read = (await store().accountHoldings(ss58(C)))!;
+    const read = (await holdings(ss58(C)))!;
     const sub5 = read.rows.find((row) => row.netuid === 5)!;
     assert.ok(Math.abs(sub5.yield! - ONE_PERCENT_A_WEEK) < 1e-9);
     // Root has no epoch a window earlier: no yield, never a guess.
@@ -215,7 +225,7 @@ describe("stake capital from the state tables", () => {
   test("history shorter than the window has no yield", async () => {
     await db.exec("DELETE FROM hotkey_alpha_epochs WHERE block_number = 50");
     await epoch(5, 60, "2026-11-14T00:00:01Z", [[V, 700 * RAO, 350]]);
-    const sub5 = (await store().accountHoldings(ss58(C)))!.rows.find(
+    const sub5 = (await holdings(ss58(C)))!.rows.find(
       (row) => row.netuid === 5,
     )!;
     assert.equal(sub5.yield, null);
@@ -224,8 +234,161 @@ describe("stake capital from the state tables", () => {
 
   test("nothing before the producer has observed both families", async () => {
     await db.exec("DELETE FROM observations WHERE family = 'hotkey_alpha'");
-    assert.equal(await store().accountHoldings(ss58(C)), null);
+    assert.equal(await store().accountPortfolio(ss58(C)), null);
     assert.equal(await store().hotkeyPools([ss58(V)]), null);
     assert.equal(await store().accountsHoldings([ss58(C)]), null);
+    assert.equal(await store().accountsTotals([ss58(C)]), null);
+  });
+
+  test("each coldkey's own total ranks it without its positions, unknown where unpriced", async () => {
+    const read = (await store().accountsTotals([ss58(C), ss58(D), ss58(V)]))!;
+    // C: 202 alpha at 0.5 on subnet 5, and 50 TAO on root. D's share is
+    // closed and V holds nothing as a coldkey: neither has a row.
+    assert.deepEqual([...read.totals.keys()], [ss58(C)]);
+    assert.ok(Math.abs(read.totals.get(ss58(C))! - 151) < 1e-9);
+    assert.equal(read.networkTao, 1403.5);
+    // The totals are what the positions sum to.
+    assert.ok(
+      Math.abs(
+        totalTao((await holdings(ss58(C)))!.rows)! - read.totals.get(ss58(C))!,
+      ) < 1e-9,
+    );
+    const none = (await store().accountsTotals([]))!;
+    assert.equal(none.totals.size, 0);
+    await db.exec("DELETE FROM pool_days");
+    const unpriced = (await store().accountsTotals([ss58(C)]))!;
+    assert.equal(unpriced.totals.get(ss58(C)), null);
+    assert.match(ACCOUNTS_TOTALS_SQL, /GROUP BY s\.coldkey/);
+  });
+
+  test("each subnet's price is its newest positive day, read through the key", async () => {
+    await db.query(
+      "INSERT INTO pool_days (netuid, day, sampled, observed_at, alpha_price) VALUES " +
+        "(5, '2026-11-20', false, '2026-11-20T23:00:00Z', 0), " +
+        "(7, '2026-11-01', false, '2026-11-01T23:00:00Z', 2), " +
+        "(0, '2026-11-20', false, '2026-11-20T23:00:00Z', 1)",
+    );
+    const rows = (await db.query(toPositionalPlaceholders(SUBNET_PRICES_SQL)))
+      .rows as { netuid: number; price: number; ms: string }[];
+    // A zero price is no price, so subnet 5 keeps the 19th; root is TAO.
+    assert.deepEqual(
+      rows.map((row) => [row.netuid, row.price, Number(row.ms)]),
+      [
+        [5, 0.5, Date.parse(PRICED)],
+        [7, 2, Date.parse("2026-11-01T23:00:00Z")],
+      ],
+    );
+    // One probe per subnet down pool_days' primary key, never DISTINCT ON
+    // over the whole history.
+    assert.doesNotMatch(SUBNET_PRICES_SQL, /DISTINCT/);
+    assert.match(SUBNET_PRICES_SQL, /ORDER BY x\.day DESC LIMIT 1/);
+  });
+
+  test("one price table and one network total serve every read for a minute", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.parse(NEWEST));
+      const reads: string[] = [];
+      const query = {
+        query: async <T>(text: string, values: unknown[] = []) => {
+          reads.push(text);
+          return (await db.query(toPositionalPlaceholders(text), values))
+            .rows as T[];
+        },
+      };
+      const shared = createStateStakeCapital(query, query);
+      const count = (sql: string) =>
+        reads.filter((text) => text === sql).length;
+      await shared.accountPortfolio(ss58(C));
+      await shared.hotkeyPools([ss58(V)]);
+      await shared.accountsHoldings([ss58(C)]);
+      await shared.accountsTotals([ss58(C)]);
+      assert.equal(count(SUBNET_PRICES_SQL), 1);
+      assert.equal(count(SUBNET_POOL_TOTALS_SQL), 1);
+      // The portfolio has no dominance, so it never asks for the total.
+      reads.length = 0;
+      vi.setSystemTime(Date.parse(NEWEST) + NETWORK_CACHE_MS);
+      await shared.accountPortfolio(ss58(C));
+      assert.equal(count(SUBNET_PRICES_SQL), 1);
+      assert.equal(count(SUBNET_POOL_TOTALS_SQL), 0);
+      // A new observation re-keys the total within the minute.
+      await db.exec(
+        "UPDATE observations SET block_number = 101 WHERE family = 'hotkey_alpha'",
+      );
+      await shared.hotkeyPools([ss58(V)]);
+      assert.equal(count(SUBNET_PRICES_SQL), 1);
+      assert.equal(count(SUBNET_POOL_TOTALS_SQL), 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("an address that is not a finney key holds nothing, and no read is sent for it", async () => {
+    assert.deepEqual(await store().accountPortfolio("not-an-address"), {
+      holdings: { rows: [], capturedAt: 0 },
+      pools: { rows: [], capturedAt: 0 },
+    });
+    const none = (await store().hotkeyPools(["not-an-address"]))!;
+    assert.deepEqual(none.rows, []);
+    assert.equal(none.networkTao, 1403.5);
+  });
+});
+
+describe("stake capital bounds", { timeout: 30_000 }, () => {
+  /** A store whose state read answers the observations and then `rows`. */
+  const bounded = (rows: number) => {
+    const state = {
+      query: async <T>(text: string) =>
+        (text.startsWith("SELECT family")
+          ? [{ block: "1" }, { block: "1" }]
+          : text === SUBNET_POOL_TOTALS_SQL
+            ? []
+            : Array.from({ length: rows }, () => ({
+                hotkey: key(V),
+                coldkey: key(C),
+                netuid: 0,
+                alpha: 1,
+                ratio: null,
+                seconds: null,
+                pool_ms: "0",
+              }))) as T[],
+    };
+    const market = { query: async <T>() => [] as T[] };
+    return createStateStakeCapital(state, market);
+  };
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ss58(i + 1));
+
+  test("a read past its position cap refuses rather than truncating", async () => {
+    await assert.rejects(
+      bounded(STAKE_CAPITAL_POSITION_CAP + 1).accountPortfolio(ss58(C)),
+      /positions exceed the cap/,
+    );
+    await assert.rejects(
+      bounded(STAKE_CAPITAL_ACCOUNTS_POSITION_CAP + 1).accountsHoldings([
+        ss58(C),
+      ]),
+      /positions exceed the cap/,
+    );
+    assert.equal(
+      (await bounded(STAKE_CAPITAL_POSITION_CAP).accountPortfolio(ss58(C)))!
+        .holdings.rows.length,
+      STAKE_CAPITAL_POSITION_CAP,
+    );
+  });
+
+  test("a set past its key cap refuses before any read", async () => {
+    const tooMany = many(STAKE_CAPITAL_ACCOUNT_CAP + 1);
+    await assert.rejects(
+      bounded(0).hotkeyPools(tooMany.slice(0, STAKE_CAPITAL_HOTKEY_CAP + 1)),
+      /Too many native stake capital hotkeys/,
+    );
+    await assert.rejects(
+      bounded(0).accountsHoldings(tooMany),
+      /Too many native stake capital coldkeys/,
+    );
+    await assert.rejects(
+      bounded(0).accountsTotals(tooMany),
+      /Too many native stake capital coldkeys/,
+    );
   });
 });
