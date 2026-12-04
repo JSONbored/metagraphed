@@ -67,12 +67,14 @@ async function runLiveSmoke(): Promise<void> {
   const fixtureSurfaceId =
     process.env.METAGRAPH_LIVE_FIXTURE_SURFACE_ID ||
     (await discoverFixtureSurfaceId());
+  const evmTransactionHash = await discoverEvmTransactionHash();
   const apiChecks = [
     ...liveSmokeApiRoutes(fixtureSurfaceId).map((route) => ({
       expected: "public" as const,
       route: route.path,
       url: apiRouteUrl(route.path, healthDate, {
         surfaceId: fixtureSurfaceId,
+        evmTransactionHash,
       }),
     })),
     ...liveSmokePaymentRoutes(fixtureSurfaceId).map((route) => ({
@@ -80,6 +82,7 @@ async function runLiveSmoke(): Promise<void> {
       route: route.path,
       url: apiRouteUrl(route.path, healthDate, {
         surfaceId: fixtureSurfaceId,
+        evmTransactionHash,
       }),
     })),
   ];
@@ -656,7 +659,10 @@ async function discoverHealthHistoryDate(): Promise<string> {
 export function apiRouteUrl(
   routePath: string,
   date: string,
-  options: { surfaceId?: string | null } = {},
+  options: {
+    surfaceId?: string | null;
+    evmTransactionHash?: string | null;
+  } = {},
 ): string {
   // D1-tier detail routes carry id placeholders beyond {netuid}/{slug}/{date}.
   // Substitute constant, dependency-free sample ids that resolve to a live 200:
@@ -665,7 +671,17 @@ export function apiRouteUrl(
   // use the canonical dev address (Alice) rather than an arbitrary string (which
   // 404s on the checksum). Without these, the smoke step requests literal-
   // placeholder URLs that match no route and 404 (#1682).
+  // The EVM transaction detail answers 404 for a hash it does not hold, as a
+  // detail route should, so the all-zero hash below can never pass it: the
+  // smoke asks the list for its newest transaction instead (see
+  // discoverEvmTransactionHash). Without one the zero hash stands, and the
+  // probe fails as it should when the chain core holds no EVM transaction.
+  const evmHash =
+    routePath === "/api/v1/evm/transactions/{hash}"
+      ? options.evmTransactionHash
+      : null;
   const route = routePath
+    .replace("{hash}", evmHash || "{hash}")
     .replace("{netuid}", "7")
     .replace("{slug}", "allways")
     .replace("{date}", date)
@@ -881,6 +897,31 @@ const CALLER_OWNED_ROUTE_IDS = new Set([
   "webhook-subscription",
   "alert-trigger",
 ]);
+
+/** The newest EVM transaction's hash the list route answers, or null. */
+export async function discoverEvmTransactionHash(): Promise<string | null> {
+  try {
+    const result = await fetchJson(
+      `${baseUrl}/api/v1/evm/transactions?limit=1`,
+    );
+    return evmTransactionHashFromList(result.body);
+  } catch {
+    return null;
+  }
+}
+
+export function evmTransactionHashFromList(
+  body: Row | null | undefined,
+): string | null {
+  const transactions = body?.data?.transactions;
+  if (!Array.isArray(transactions)) {
+    return null;
+  }
+  const hash = transactions[0]?.hash;
+  return typeof hash === "string" && /^0x[0-9a-f]{64}$/i.test(hash)
+    ? hash
+    : null;
+}
 
 export async function discoverFixtureSurfaceId(): Promise<string | null> {
   const result = await fetchJson(`${baseUrl}/api/v1/fixtures`);
