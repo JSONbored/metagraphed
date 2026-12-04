@@ -96,11 +96,11 @@ describe("method insider-v1", () => {
   });
 
   test("a value scores linearly between its anchors, clamped to [0, 1]", () => {
-    const factor = { weight: 1, low: 0.2, high: 0.8 };
+    const factor = { weight: 1, low: 0.25, high: 0.75 };
     assert.equal(insiderFactorPoints(0.1, factor), 0);
-    assert.equal(insiderFactorPoints(0.2, factor), 0);
+    assert.equal(insiderFactorPoints(0.25, factor), 0);
     assert.equal(insiderFactorPoints(0.5, factor), 0.5);
-    assert.equal(insiderFactorPoints(0.8, factor), 1);
+    assert.equal(insiderFactorPoints(0.75, factor), 1);
     assert.equal(insiderFactorPoints(2, factor), 1);
   });
 });
