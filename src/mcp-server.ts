@@ -10708,7 +10708,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "registrants (D2) held by its owner-linked set (the owner's keys and " +
       "the accounts one on-chain step from the owner coldkey), the " +
       "self-weighting lift (D3) and the largest first-funder cluster's " +
-      "incentive share (D4). Each signal states its basis, window and " +
+      "incentive share (D4); the set's net alpha out (E1), lock events " +
+      "(E2), TAO sent out (E3) and admin calls near its unstakes (E4); its " +
+      "entry changes after own registrations (G1), its share of the " +
+      "emission split (G2), dividends kept by burn UIDs (G3) and ownership " +
+      "events (O1). E3 and E4 are shown, never scored. Each signal states its basis, window and " +
       "evidence; a null signal states why. An account outside the set is " +
       "unresolved, so every share is a floor. Until the producer has " +
       "observed the families the reads rest on signal_count is NULL, never " +

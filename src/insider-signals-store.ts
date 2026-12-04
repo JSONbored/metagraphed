@@ -87,10 +87,128 @@ export const INSIDER_REGISTRANT_CAP = 5000;
 /** The most coldkeys whose funder one read looks up. */
 export const INSIDER_FUNDER_CAP = 1000;
 
+/** The owner-linked set's stake events on the subnet, summed over its
+ * coldkeys, for one UTC day and kind. */
+export interface InsiderStakeDay {
+  day: string;
+  kind: "StakeAdded" | "StakeRemoved";
+  /** Alpha and TAO in rao, as floats; null when an event's amount was
+   * unstated. */
+  alpha: number | null;
+  tao: number | null;
+  first_block: number;
+  last_block: number;
+}
+
+/** One owner-linked stake lock on the subnet: its locked alpha now and at
+ * the start of the lock window, in rao. */
+export interface InsiderLock {
+  coldkey: string;
+  hotkey: string;
+  locked_now: number;
+  locked_before: number;
+}
+
+/** TAO the owner-linked set sent one outside account in the outflow
+ * window. */
+export interface InsiderOutflow {
+  recipient: string;
+  /** Rao as a float; null when a transfer read carried no amount. */
+  tao: number | null;
+  /** The recipient received from INSIDER_HUB_RECIPIENTS or more distinct
+   * senders over its newest spans: an exchange or a service. */
+  hub: boolean;
+}
+
+/** One successful admin call an owner-linked coldkey signed on the
+ * subnet. */
+export interface InsiderAdminAction {
+  block_number: number;
+  extrinsic_index: number;
+  signer: string;
+  call: string;
+}
+
+/** The subnet's emission split, each recipient's parts as a float. */
+export interface InsiderSplit {
+  owner: number;
+  validator: number;
+  miner: number;
+  burn: number;
+  recycle: number;
+}
+
+/** One change of the subnet's ownership in the lever window. */
+export interface InsiderOwnerEvent {
+  block_number: number;
+  /** owner-coldkey-changed, owner-hotkey-changed, or the coldkey-swap
+   * event naming the owner coldkey. */
+  event: string;
+}
+
+/** What a levers read is asked about: the owner-linked set and the newest
+ * epoch the signal inputs were read at. */
+export interface InsiderLeversQuery {
+  owner_coldkey: string;
+  coldkeys: string[];
+  block_number: number;
+  /** The newest epoch's UTC day, YYYY-MM-DD. */
+  day: string;
+}
+
+export interface InsiderLeversRead {
+  /** The set's alpha on the subnet now, in rao; null before the stake and
+   * hotkey-alpha families are observed. */
+  holdings_alpha: number | null;
+  /** Each UID's emission over the 7- and 30-day windows, alpha in rao. */
+  emission: { uid: number; alpha_7d: number; alpha_30d: number }[];
+  /** Null while the account rollups cannot answer. */
+  stake_days: InsiderStakeDay[] | null;
+  /** The first UTC day whose account events the chain core holds whole. */
+  stake_days_from: string | null;
+  /** Null before the stake-locks family is observed. */
+  locks: InsiderLock[] | null;
+  /** The set's coldkeys whose locks decay now, and since when; null before
+   * the stake-locks family is observed. */
+  decaying: { coldkey: string; since_block: number }[] | null;
+  /** Null when the chain core's account events are not covered. */
+  outflows: InsiderOutflow[] | null;
+  /** True when more recipients were paid than INSIDER_OUTFLOW_CAP. */
+  outflows_capped: boolean;
+  /** Null when the relation derivation is not covered. */
+  actions: InsiderAdminAction[] | null;
+  /** The current split and the one held a lever window ago; null when not
+   * captured. */
+  split: InsiderSplit | null;
+  split_before: InsiderSplit | null;
+  /** Each day's burned miner fraction over the epoch window, oldest
+   * first. */
+  burned_fractions: number[];
+  /** Null when the relation derivation is not covered. */
+  owner_events: InsiderOwnerEvent[] | null;
+}
+
+/** The UTC day `days` before a YYYY-MM-DD day. */
+export const dayBefore = (day: string, days: number) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) - days * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+
+/** The lever window: admin calls, sell proximity and ownership events. */
+export const INSIDER_LEVER_WINDOW_BLOCKS = 90 * INSIDER_BLOCKS_PER_DAY;
+/** The lock and outflow window: 30 days. */
+export const INSIDER_LOCK_WINDOW_BLOCKS = 30 * INSIDER_BLOCKS_PER_DAY;
+/** The most outside recipients one outflow read lists, largest first. */
+export const INSIDER_OUTFLOW_CAP = 200;
+/** The most admin calls one read takes, newest first. */
+export const INSIDER_ACTION_CAP = 500;
+
 export interface InsiderSignalsStore {
   /** The subnet's signal inputs, or null before the producer has observed
    * the families a read rests on. */
   inputs(netuid: number): Promise<InsiderSignalsRead | null>;
+  /** The exit, lever and ownership inputs for the owner-linked set. */
+  levers(netuid: number, query: InsiderLeversQuery): Promise<InsiderLeversRead>;
 }
 
 export function selectedInsiderSignalsStore(
@@ -102,7 +220,8 @@ export function selectedInsiderSignalsStore(
   if (
     !store ||
     typeof store !== "object" ||
-    typeof (store as Record<string, unknown>).inputs !== "function"
+    typeof (store as Record<string, unknown>).inputs !== "function" ||
+    typeof (store as Record<string, unknown>).levers !== "function"
   )
     throw new TypeError("Invalid native insider signals store");
   return store as InsiderSignalsStore;

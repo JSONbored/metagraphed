@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { SectionHead } from "@jsonbored/ui-kit";
 import { subnetInsiderSignalsQuery, subnetOwnerLinksQuery } from "@/lib/metagraphed/queries";
-import { formatDecimal, formatNumber, formatPct } from "@/lib/metagraphed/format";
+import { formatDecimal, formatNumber, formatPct, formatTao } from "@/lib/metagraphed/format";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
@@ -26,7 +26,10 @@ function holds(row: OwnerLinkedAccountRow): string {
 
 function signalValue(row: InsiderSignalRow): string {
   if (row.value === null) return "not measured";
-  return row.unit === "lift" ? `${formatDecimal(row.value)}× lift` : formatPct(row.value);
+  if (row.unit === "lift") return `${formatDecimal(row.value)}× lift`;
+  if (row.unit === "count") return `${formatNumber(row.value)} events`;
+  if (row.unit === "tao") return formatTao(row.value);
+  return formatPct(row.value);
 }
 
 /**
@@ -54,6 +57,7 @@ function InsiderSignalsList({ netuid, enabled }: { netuid: number; enabled: bool
           <dd title={row.basis}>
             {signalValue(row)}
             {row.window_days ? ` · ${formatNumber(row.window_days)} days` : " · now"}
+            {row.display_only ? " · shown, not scored" : ""}
             {row.missing ? ` · ${row.missing}` : ""}
           </dd>
         </div>

@@ -10116,6 +10116,7 @@ export const subnetInsiderSignalsQuery = (netuid: number) =>
               window_days: firstFiniteNumber(raw.window_days) ?? null,
               basis: coerceString(raw.basis) ?? "",
               missing: coerceString(raw.missing) ?? null,
+              display_only: booleanValue(raw.display_only) ?? false,
             },
           ];
         },

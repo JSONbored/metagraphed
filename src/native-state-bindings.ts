@@ -239,9 +239,11 @@ export function createNativeStateBindings(
       chain.read,
     ),
     // A subnet's insider-signal inputs: daily epochs, weights, registrants
-    // and their first funders (src/db/state-insider-signals.ts).
+    // and their first funders, and the owner-linked set's stake, locks,
+    // admin calls and outflows (src/db/state-insider-signals.ts).
     INSIDER_SIGNALS_STORE: createStateInsiderSignalsStore(
       state.read,
+      stateViews.read,
       chain.read,
     ),
     // Each weight setter's hotkey at its last set (src/db/state-uid-hotkeys.ts).
