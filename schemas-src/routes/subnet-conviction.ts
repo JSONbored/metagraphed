@@ -11,7 +11,19 @@ import { ChainU64Schema, FieldSourcesSchema } from "../shared.ts";
 const SubnetConvictionEntrySchema = z
   .object({
     hotkey: z.string().optional(),
-    is_owner: z.boolean().optional(),
+    is_owner: z
+      .boolean()
+      .optional()
+      .describe(
+        "True when this lock is held in the subnet's owner-lock maps (OwnerLock or DecayingOwnerLock). It names the MAP, not the key: an owner hotkey that locks through HotkeyLock reads false here. See is_subnet_owner_hotkey for whether the hotkey is the owner's.",
+      ),
+    is_subnet_owner_hotkey: z
+      .boolean()
+      .nullable()
+      .optional()
+      .describe(
+        "True when this hotkey is the subnet's SubtensorModule.SubnetOwnerHotkey at queried_at_block, whichever map holds its lock. Null when the owner hotkey could not be read, never false for an unknown owner.",
+      ),
     locked_mass: z.number().optional(),
     conviction: z.number().optional(),
   })
@@ -25,6 +37,13 @@ export const SubnetConvictionArtifactSchema = z
     unlock_rate: ChainU64Schema.nullable().optional(),
     maturity_rate: ChainU64Schema.nullable().optional(),
     king: z.string().nullable().optional(),
+    owner_hotkey: z
+      .string()
+      .nullable()
+      .optional()
+      .describe(
+        "The subnet's SubtensorModule.SubnetOwnerHotkey at queried_at_block, the key each row's is_subnet_owner_hotkey is compared against. Null when it could not be read.",
+      ),
     count: z.int().min(0),
     leaderboard: z.array(SubnetConvictionEntrySchema),
     // #9108. Every leaderboard row is an extrapolation to `queried_at_block`,

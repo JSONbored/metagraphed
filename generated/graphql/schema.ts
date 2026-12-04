@@ -11166,6 +11166,11 @@ type SubnetConviction {
   unlock_rate: Float
   maturity_rate: Float
   king: String
+
+  """
+  The subnet's SubtensorModule.SubnetOwnerHotkey at queried_at_block, the key each row's is_subnet_owner_hotkey is compared against. Null when it could not be read.
+  """
+  owner_hotkey: String
   count: Int!
   leaderboard: [SubnetConvictionArtifactLeaderboard!]!
 
@@ -11182,7 +11187,16 @@ type SubnetConviction {
 
 type SubnetConvictionArtifactLeaderboard {
   hotkey: String
+
+  """
+  True when this lock is held in the subnet's owner-lock maps (OwnerLock or DecayingOwnerLock). It names the MAP, not the key: an owner hotkey that locks through HotkeyLock reads false here. See is_subnet_owner_hotkey for whether the hotkey is the owner's.
+  """
   is_owner: Boolean
+
+  """
+  True when this hotkey is the subnet's SubtensorModule.SubnetOwnerHotkey at queried_at_block, whichever map holds its lock. Null when the owner hotkey could not be read, never false for an unknown owner.
+  """
+  is_subnet_owner_hotkey: Boolean
   locked_mass: Float
   conviction: Float
 }

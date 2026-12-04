@@ -3923,6 +3923,7 @@ function narrowConviction(data: Row | null, netuid: number) {
     unlock_rate: data?.unlock_rate ?? null,
     maturity_rate: data?.maturity_rate ?? null,
     king: data?.king ?? null,
+    owner_hotkey: data?.owner_hotkey ?? null,
     count: data?.count ?? 0,
     leaderboard: Array.isArray(data?.leaderboard) ? data.leaderboard : [],
     // #9794. This narrowing dropped it, so the MCP tool served LESS than REST
