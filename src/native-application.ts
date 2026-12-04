@@ -1,5 +1,10 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { requestCaller, runAsPgCaller } from "./pg-caller.ts";
+import {
+  pgCaller,
+  requestCaller,
+  runAsPgBackground,
+  runAsPgCaller,
+} from "./pg-caller.ts";
 import type { PoolConfig } from "pg";
 import api from "../workers/api.ts";
 import data from "../workers/data-api.ts";
@@ -446,8 +451,18 @@ export async function createNativeApplication(
   );
   const invoke = <T>(owner: NativeCronOwner, operation: () => T): T =>
     scope.run({ owner, calls: { count: 0 }, depth: 0 }, operation);
+  // A request is named here, before the process dispatches it: the explorer
+  // directory and the OAuth provider (which hands every route but /mcp to the
+  // api handler itself, never through application.fetch) answer first, so
+  // every operation an api-owned route or its waitUntil work ran was
+  // "unscoped" -- the name 31 or 32 of the 32 holders carried each time the
+  // pool filled on 2026-12-04.
+  const request = (name: NativeCronOwner, incoming: Request) =>
+    invoke(name, () =>
+      runAsPgCaller(requestCaller(incoming), () => process.fetch(incoming)),
+    );
   const owner = (name: NativeCronOwner) => ({
-    fetch: (request: Request) => invoke(name, () => process.fetch(request)),
+    fetch: (incoming: Request) => request(name, incoming),
     scheduled: (event: AppScheduledEvent, signal?: AbortSignal) =>
       invoke(name, () => process.scheduled({ ...event, owner: name }, signal)),
     queue: (batch: MessageBatch<unknown>, signal?: AbortSignal) =>
@@ -457,7 +472,7 @@ export async function createNativeApplication(
     get state() {
       return process.state;
     },
-    fetch: (request: Request) => invoke("api", () => process.fetch(request)),
+    fetch: (incoming: Request) => request("api", incoming),
     scheduled: (event: Scheduled, signal?: AbortSignal) =>
       invoke(event.owner, () => process.scheduled(event, signal)),
     background<Result>(
@@ -467,10 +482,17 @@ export async function createNativeApplication(
     ): Promise<Result> {
       if (!["api", "data", "registry"].includes(name))
         return Promise.reject(new TypeError("Unknown native background owner"));
-      return invoke(name, () =>
-        process.background(
-          (context) => inContext(context, () => operation(context)),
-          signal,
+      // Background work keeps to the pool's background budget. A job started
+      // inside a named caller (a loop's turn, a request) keeps its name; any
+      // other is named by its owner.
+      const caller =
+        pgCaller() === "unscoped" ? `background ${name}` : pgCaller();
+      return runAsPgBackground(caller, () =>
+        invoke(name, () =>
+          process.background(
+            (context) => inContext(context, () => operation(context)),
+            signal,
+          ),
         ),
       );
     },
