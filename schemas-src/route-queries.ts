@@ -232,6 +232,7 @@ import {
   kindStringSchema,
   limitSchema,
   mechidSchema,
+  weightsMechidSchema,
   netuidListSchema,
   netuidSchema,
   offsetSchema,
@@ -796,8 +797,8 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
       ).optional(),
       // #13162: the mechanism dimension. Accepted-and-echoed rather than
       // ignored, and bounded to the one mechanism the WeightsSet stream can
-      // honestly answer for -- see mechidSchema's own header.
-      mechid: mechidSchema().optional(),
+      // honestly answer for -- see weightsMechidSchema's own header.
+      mechid: weightsMechidSchema().optional(),
     }),
   "/api/v1/subnets/{netuid}/weights/setters": () =>
     z.object({
@@ -1102,8 +1103,8 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
       // and answering it with all 256 rows is the silent wrong answer. A caller
       // who wants the complement omits the parameter and filters the rows.
       validator_permit: z.enum(["true"] as const).optional(),
-      // #13162: the mechanism dimension, same enforce-what-you-publish posture
-      // as validator_permit above -- see mechidSchema's own header.
+      // #13162: the mechanism dimension, published as the runtime's range and
+      // bounded per subnet by mechanismScopeError -- see mechidSchema.
       mechid: mechidSchema().optional(),
       fields: fieldsSchema().optional(),
       format: formatSchema().optional(),

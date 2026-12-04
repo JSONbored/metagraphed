@@ -21190,18 +21190,25 @@ describe("graphql — subnet_recycled (#5691, live chain RPC via subnet-recycled
   }
 
   test("resolves recycled_tao from a live RPC hit", async () => {
+    const pinned = (init: RequestInit | undefined, storage: unknown) => {
+      // #13609: the finalized hash, its header, then the counter at that hash.
+      const { method } = JSON.parse(init!.body as string);
+      if (method === "chain_getFinalizedHead") return `0x${"ab".repeat(32)}`;
+      if (method === "chain_getHeader") return { number: "0x9329cd" };
+      return storage;
+    };
     await withFetchStub(
-      async () => ({
+      async (_url: unknown, init?: RequestInit) => ({
         ok: true,
         json: async () => ({
           jsonrpc: "2.0",
           id: 1,
-          result: "0x626ac0f623000000", // little-endian u64 for 154463660642 rao
+          result: pinned(init, "0x626ac0f623000000"), // LE u64, 154463660642 rao
         }),
       }),
       async () => {
         const { status, body } = await gql(
-          "{ subnet_recycled(netuid: 101) { schema_version netuid recycled_tao queried_at } }",
+          "{ subnet_recycled(netuid: 101) { schema_version netuid recycled_tao block_number block_hash queried_at } }",
         );
         assert.equal(status, 200);
         assert.equal(body.errors, undefined);
@@ -21209,6 +21216,8 @@ describe("graphql — subnet_recycled (#5691, live chain RPC via subnet-recycled
         assert.equal(r.schema_version, 1);
         assert.equal(r.netuid, 101);
         assert.equal(r.recycled_tao, 154.463660642);
+        assert.equal(r.block_number, 0x9329cd);
+        assert.equal(r.block_hash, `0x${"ab".repeat(32)}`);
         assert.ok(r.queried_at);
       },
     );
@@ -25683,8 +25692,9 @@ describe("deleted resolver guards: the dispatch still refuses, with its own sent
 });
 
 // The mechanism (mechid) scope on the three mirrored fields (#13162): the
-// derived `mechid: Int` argument is validated with the same bound-to-0 posture
-// the REST contract publishes (mechidSchema), and an accepted scope stamps the
+// derived `mechid: Int` argument is validated against the route's published
+// bound (mechidSchema's 0..15; weightsMechidSchema's 0), the neuron fields
+// then against the subnet's mechanism count, and an accepted scope stamps the
 // payload exactly as the REST handler does.
 describe("graphql — mechanism scope (#13162)", () => {
   function neuronsTier(payload: Row) {
@@ -25732,9 +25742,10 @@ describe("graphql — mechanism scope (#13162)", () => {
     assert.equal(body.data.subnet_weights.mechid, 0);
   });
 
-  test("a scope above 0 is BAD_USER_INPUT on all three fields", async () => {
-    // Rejected by the dispatch-level argument parse, against the ROUTE'S OWN
-    // published bound (mechidSchema's 0..0) -- no resolver check to drift.
+  test("a mechanism the subnet does not run is BAD_USER_INPUT on all three fields", async () => {
+    // No registry bound, so mechanism 0 alone is confirmable: the neuron
+    // fields refuse 1 in the resolver, the weights card in the argument parse
+    // (weightsMechidSchema's 0..0), with the same sentence.
     for (const query of [
       "{ subnet_metagraph(netuid: 3, mechid: 1) }",
       "{ neuron(netuid: 3, uid: 2, mechid: 1) { netuid } }",
@@ -25752,6 +25763,61 @@ describe("graphql — mechanism scope (#13162)", () => {
         query,
       );
     }
+  });
+
+  test("a registered mechanism above 0 is forwarded and stamped; past the count is refused", async () => {
+    const forwarded: string[] = [];
+    const env = {
+      METAGRAPH_NEURONS_SOURCE: "data-api",
+      SUBNET_MECHANISMS_STORE: {
+        rows: async () => [{ mechid: 0 }, { mechid: 1 }],
+      },
+      DATA_API: {
+        fetch: async (input: Request) => {
+          forwarded.push(input.url);
+          return Response.json({
+            schema_version: 1,
+            netuid: 12,
+            neuron_count: 1,
+            neurons: [{ uid: 0 }],
+          });
+        },
+      },
+    } as unknown as Env;
+    const { body } = await gql(
+      "{ subnet_metagraph(netuid: 12, mechid: 1) }",
+      env,
+    );
+    assert.equal(body.errors, undefined);
+    assert.equal(body.data.subnet_metagraph.mechid, 1);
+    assert.deepEqual(body.data.subnet_metagraph.neurons, [
+      { uid: 0, mechid: 1 },
+    ]);
+    assert.equal(new URL(forwarded[0]).searchParams.get("mechid"), "1");
+
+    for (const [query, sentence] of [
+      [
+        "{ subnet_metagraph(netuid: 12, mechid: 2) }",
+        /mechid must be an integer between 0 and 1/,
+      ],
+      [
+        "{ neuron(netuid: 12, uid: 0, mechid: 2) { netuid } }",
+        /mechid must be an integer between 0 and 1/,
+      ],
+      [
+        "{ subnet_metagraph(netuid: 12, mechid: 16) }",
+        /mechid must be an integer between 0 and 15/,
+      ],
+    ] as const) {
+      const { body: refused } = await gql(query, env);
+      const errors = (refused.errors ?? []) as Array<{
+        message?: string;
+        extensions?: { code?: string };
+      }>;
+      assert.equal(errors[0]?.extensions?.code, "BAD_USER_INPUT", query);
+      assert.match(errors[0]?.message ?? "", sentence, query);
+    }
+    assert.equal(forwarded.length, 1);
   });
 });
 
@@ -26512,7 +26578,7 @@ describe("graphql — subnet_commitments / subnet_hotkey_commitment (MET-7365)",
 describe("graphql — subnet_swap (#13165)", () => {
   const SELECTION = `{ subnet_swap(netuid: 64) {
       schema_version netuid captured_at
-      swap { tao_reservoir alpha_reservoir fee_rate captured_at }
+      swap { tao_reservoir alpha_reservoir fee_rate balancer_quote captured_at }
     } }`;
 
   test("no bound store resolves to the schema-stable decline, never null", async () => {
@@ -26537,6 +26603,7 @@ describe("graphql — subnet_swap (#13165)", () => {
             tao_reservoir: "5000000000",
             alpha_reservoir: "12500",
             fee_rate: 300,
+            balancer_quote: "500000000000000000",
             captured_at: 1_763_000_000_000,
           },
         ],
@@ -26549,6 +26616,7 @@ describe("graphql — subnet_swap (#13165)", () => {
       tao_reservoir: "5000000000",
       alpha_reservoir: "12500",
       fee_rate: 300,
+      balancer_quote: "500000000000000000",
       captured_at: new Date(1_763_000_000_000).toISOString(),
     });
   });

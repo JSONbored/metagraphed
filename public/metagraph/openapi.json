@@ -8835,6 +8835,12 @@
               "active": false,
               "axon": "example",
               "axon_routable": false,
+              "bond_targets": [
+                1
+              ],
+              "bonds": [
+                1
+              ],
               "coldkey": "example",
               "consensus": 0.5,
               "dividends": 0.5,
@@ -8854,7 +8860,13 @@
               "trust": 0.5,
               "uid": 1,
               "validator_permit": false,
-              "validator_trust": 0.5
+              "validator_trust": 0.5,
+              "weight_targets": [
+                1
+              ],
+              "weights": [
+                1
+              ]
             },
             "schema_version": 1
           },
@@ -15172,6 +15184,8 @@
       "SubnetRecycledArtifactResponse": {
         "value": {
           "data": {
+            "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+            "block_number": 5000000,
             "field_sources": {
               "example": {
                 "kind": "measured",
@@ -15802,6 +15816,7 @@
             "schema_version": 1,
             "swap": {
               "alpha_reservoir": "example",
+              "balancer_quote": "example",
               "captured_at": "2026-06-01T00:00:00.000Z",
               "fee_rate": 1,
               "tao_reservoir": "example"
@@ -45608,6 +45623,38 @@
                       "null"
                     ]
                   },
+                  "bond_targets": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "maximum": 65535,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162)."
+                  },
+                  "bonds": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "maximum": 65535,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162)."
+                  },
                   "coldkey": {
                     "type": [
                       "string",
@@ -45669,7 +45716,7 @@
                     "type": "boolean"
                   },
                   "mechid": {
-                    "description": "The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162).",
+                    "description": "The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162).",
                     "maximum": 9007199254740991,
                     "minimum": 0,
                     "type": "integer"
@@ -45726,6 +45773,38 @@
                       "number",
                       "null"
                     ]
+                  },
+                  "weight_targets": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "maximum": 65535,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162)."
+                  },
+                  "weights": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "maximum": 65535,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162)."
                   }
                 },
                 "required": [
@@ -45821,6 +45900,38 @@
                     }
                   ]
                 },
+                "bond_targets": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162)."
+                },
+                "bonds": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162)."
+                },
                 "captured_at": {
                   "type": [
                     "string",
@@ -45888,7 +45999,7 @@
                   "type": "boolean"
                 },
                 "mechid": {
-                  "description": "The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162).",
+                  "description": "The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162).",
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
@@ -45948,6 +46059,38 @@
                     "number",
                     "null"
                   ]
+                },
+                "weight_targets": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162)."
+                },
+                "weights": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162)."
                 }
               },
               "required": [
@@ -61187,6 +61330,38 @@
                     "null"
                   ]
                 },
+                "bond_targets": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162)."
+                },
+                "bonds": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162)."
+                },
                 "coldkey": {
                   "type": [
                     "string",
@@ -61248,7 +61423,7 @@
                   "type": "boolean"
                 },
                 "mechid": {
-                  "description": "The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162).",
+                  "description": "The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162).",
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
@@ -61305,6 +61480,38 @@
                     "number",
                     "null"
                   ]
+                },
+                "weight_targets": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162)."
+                },
+                "weights": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162)."
                 }
               },
               "required": [
@@ -64793,8 +65000,33 @@
       },
       "SubnetRecycledArtifact": {
         "additionalProperties": false,
-        "description": "Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC. recycled_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/recycled.",
+        "description": "Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC at the finalized head, whose number and hash it publishes. recycled_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/recycled.",
         "properties": {
+          "block_hash": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-fA-F]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The hash of `block_number`, the block `SubtensorModule.RAORecycledForRegistration` was read at. Null when the read failed."
+          },
+          "block_number": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The finalized block `recycled_tao` was read at. The counter moves with every registration, so the value is exact only at this block. Null when the read failed."
+          },
           "field_sources": {
             "additionalProperties": {
               "additionalProperties": false,
@@ -66044,10 +66276,17 @@
       },
       "SubnetSwapState": {
         "additionalProperties": false,
-        "description": "One captured balancer state of a subnet's Swap pool: the TAO and alpha reservoirs and the raw fee rate with their capture stamp.",
+        "description": "One captured balancer state of a subnet's Swap pool: the TAO and alpha reservoirs, the raw fee rate and the quote weight with their capture stamp.",
         "properties": {
           "alpha_reservoir": {
-            "description": "The subnet pool's alpha reservoir (Swap.BalancerAlphaReservoir) -- u64 alpha atomic units as a decimal string. Null when not captured, never fabricated as 0.",
+            "description": "The subnet pool's alpha reservoir (Swap.BalancerAlphaReservoir) -- u64 alpha atomic units as a decimal string. It holds only protocol alpha an emission could not inject without moving the balancer's quote weight out of its bounds, and the chain removes the key once that alpha is injected, so 0 is the chain's own value and the usual one. Null when not captured.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "balancer_quote": {
+            "description": "The balancer's quote weight (Swap.SwapBalancer) -- a Perquintill, in parts of 10^18 as a decimal string; 500000000000000000 is the even weight the chain defaults to. Null when the capture did not carry it.",
             "type": [
               "string",
               "null"
@@ -66073,7 +66312,7 @@
             "description": "The pool's swap fee rate (Swap.FeeRate) -- the chain's raw u16 as stored, served verbatim because the engine's decode owns the scaling. Null when the capture did not carry it -- never coalesced to 0, which would claim a measured fee-free pool."
           },
           "tao_reservoir": {
-            "description": "The subnet pool's TAO reservoir (Swap.BalancerTaoReservoir) -- u64 atomic units (rao) as a decimal string. Null when not captured, never fabricated as 0.",
+            "description": "The subnet pool's TAO reservoir (Swap.BalancerTaoReservoir) -- u64 atomic units (rao) as a decimal string. It holds only protocol TAO an emission could not inject without moving the balancer's quote weight out of its bounds, and the chain removes the key once that TAO is injected, so 0 is the chain's own value and the usual one. Null when not captured.",
             "type": [
               "string",
               "null"
@@ -66084,6 +66323,7 @@
           "tao_reservoir",
           "alpha_reservoir",
           "fee_rate",
+          "balancer_quote",
           "captured_at"
         ],
         "type": "object"
@@ -67191,6 +67431,38 @@
                     "null"
                   ]
                 },
+                "bond_targets": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162)."
+                },
+                "bonds": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162)."
+                },
                 "coldkey": {
                   "type": [
                     "string",
@@ -67252,7 +67524,7 @@
                   "type": "boolean"
                 },
                 "mechid": {
-                  "description": "The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162).",
+                  "description": "The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162).",
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
@@ -67309,6 +67581,38 @@
                     "number",
                     "null"
                   ]
+                },
+                "weight_targets": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162)."
+                },
+                "weights": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162)."
                 }
               },
               "required": [
@@ -113618,12 +113922,12 @@
             }
           },
           {
-            "description": "Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. 0 -- today's only captured mechanism -- is the only accepted value until mechanism-aware capture lands (#13162); the ceiling widens then.",
+            "description": "Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. Must be below the subnet's mechanism count (GET /api/v1/subnets/{netuid}/mechanisms; 0 is always valid). Each mechanism has its own incentive (and the rank derived from it), weights and bonds; every other field, dividends included, is the subnet's (#13162).",
             "in": "query",
             "name": "mechid",
             "required": false,
             "schema": {
-              "maximum": 0,
+              "maximum": 15,
               "minimum": 0,
               "type": "integer"
             }
@@ -113911,12 +114215,12 @@
             }
           },
           {
-            "description": "Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. 0 -- today's only captured mechanism -- is the only accepted value until mechanism-aware capture lands (#13162); the ceiling widens then.",
+            "description": "Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. Must be below the subnet's mechanism count (GET /api/v1/subnets/{netuid}/mechanisms; 0 is always valid). Each mechanism has its own incentive (and the rank derived from it), weights and bonds; every other field, dividends included, is the subnet's (#13162).",
             "in": "query",
             "name": "mechid",
             "required": false,
             "schema": {
-              "maximum": 0,
+              "maximum": 15,
               "minimum": 0,
               "type": "integer"
             }
@@ -118607,7 +118911,7 @@
             }
           },
           {
-            "description": "Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. 0 -- today's only captured mechanism -- is the only accepted value until mechanism-aware capture lands (#13162); the ceiling widens then.",
+            "description": "Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same card unscoped. 0 is the only accepted value: the card does not split WeightsSet events by mechanism (#13162).",
             "in": "query",
             "name": "mechid",
             "required": false,
