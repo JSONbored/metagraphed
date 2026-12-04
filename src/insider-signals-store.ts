@@ -11,7 +11,10 @@
 // first account each of those coldkeys received TAO from. Which of them are
 // the owner's is the owner-links read's answer, joined in
 // src/insider-signals.ts, so the two routes cannot disagree on who is
-// linked.
+// linked; the funders are account funding's own read
+// (src/account-funding.ts), so the two cannot disagree on who funded whom.
+
+import type { FirstFunderOf } from "./account-funding.ts";
 
 /** One UID at one epoch, keys as finney addresses. */
 export interface InsiderNeuron {
@@ -49,18 +52,6 @@ export interface InsiderRegistrant {
   block_number: number;
 }
 
-/** The first account a coldkey received TAO from, as the transfer spans
- * hold it, and how many accounts that funder paid in the hub window. */
-export interface InsiderFunder {
-  coldkey: string;
-  /** Null when the spans hold no inbound transfer for the coldkey. */
-  funder: string | null;
-  first_block: number | null;
-  /** The funder's distinct recipients over its newest spans in the hub
-   * window, counted up to the span cap; null with no funder. */
-  funder_recipients: number | null;
-}
-
 export interface InsiderSignalsRead {
   /** The newest epoch read: its block and time. */
   block_number: number;
@@ -76,9 +67,10 @@ export interface InsiderSignalsRead {
   registrants: InsiderRegistrant[];
   /** True when the registrant read reached INSIDER_REGISTRANT_CAP. */
   registrants_capped: boolean;
-  /** Null when the chain core's account events are not covered, so no
-   * funder can be read. */
-  funders: InsiderFunder[] | null;
+  /** Each current UID coldkey's and recent registrant's first funder, as
+   * account funding reads it; null when the chain core's account events are
+   * not covered, so no funder can be read. */
+  funders: FirstFunderOf[] | null;
   /** The lowest block the funder read is complete from; null with no
    * coverage. */
   funders_from: number | null;
@@ -94,11 +86,6 @@ export const INSIDER_REGISTRANT_WINDOW_BLOCKS = 90 * INSIDER_BLOCKS_PER_DAY;
 export const INSIDER_REGISTRANT_CAP = 5000;
 /** The most coldkeys whose funder one read looks up. */
 export const INSIDER_FUNDER_CAP = 1000;
-/** The window a funder's recipients are counted over: 30 days. */
-export const INSIDER_HUB_WINDOW_BLOCKS = 30 * INSIDER_BLOCKS_PER_DAY;
-/** A funder paying this many distinct accounts in the hub window is a hub
- * (an exchange, a faucet, a payroll), whose payment groups nobody. */
-export const INSIDER_HUB_RECIPIENTS = 25;
 
 export interface InsiderSignalsStore {
   /** The subnet's signal inputs, or null before the producer has observed

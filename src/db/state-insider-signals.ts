@@ -9,12 +9,10 @@
 //   valid there), the current weights (state.weights, mechanism 0's index is
 //   the netuid), the recent registrations and the subnet's own registration
 //   block (state.subnets).
-// - `chain`: for every current UID coldkey and recent registrant, the first
-//   account the transfer spans hold it receiving TAO from
-//   (chain.transfer_pair_spans by recipient, oldest span first), and that
-//   funder's distinct recipients over its newest spans in the hub window (by
-//   sender, newest first, capped), with the account-event window
-//   (chain.coverage).
+// - `chain`: for every current UID coldkey and recent registrant, its first
+//   funder and that funder's hub count, as account funding reads them
+//   (readFirstFunders, src/account-funding.ts), over the account-event
+//   window (chain.coverage).
 //
 // Null until the producer has observed the subnets and metagraph families,
 // and for a subnet with no epoch, so an unfilled table is the decline and
@@ -23,13 +21,13 @@
 import {
   INSIDER_DAYS,
   INSIDER_FUNDER_CAP,
-  INSIDER_HUB_WINDOW_BLOCKS,
   INSIDER_REGISTRANT_CAP,
   INSIDER_REGISTRANT_WINDOW_BLOCKS,
   type InsiderDay,
-  type InsiderFunder,
+  type InsiderSignalsRead,
   type InsiderSignalsStore,
 } from "../insider-signals-store.ts";
+import { readFirstFunders } from "../account-funding.ts";
 import { ss58FromKeyHex } from "../state-account-keys.ts";
 
 interface Query {
@@ -41,12 +39,6 @@ interface Query {
 
 /** The only network the chain core's transfer spans are read for. */
 const NETWORK = "finney";
-
-/** A transfer span is 1,000 blocks (migration 0105). */
-const SPAN_BLOCKS = 1000;
-
-/** The most of a funder's newest spans its recipients are counted over. */
-const HUB_SPAN_SCAN = 5000;
 
 const ms = (column: string) =>
   `(extract(epoch FROM ${column}) * 1000)::bigint::text`;
@@ -98,23 +90,6 @@ const COVERAGE_SQL =
   "SELECT complete_from::text AS floor, complete_through::text AS head FROM chain.coverage " +
   "WHERE network_id = ? AND family = 'account_events'";
 
-/** (coldkey hexes as JSON, network, network, hub span floor): each
- * coldkey's oldest inbound span's sender, and that sender's distinct
- * recipients over its newest spans since the floor. */
-const FUNDERS_SQL =
-  "SELECT encode(k.pk, 'hex') AS coldkey, encode(fa.public_key, 'hex') AS funder, " +
-  "f.first_block::text AS first_block, h.recipients::text AS recipients " +
-  "FROM (SELECT decode(value, 'hex') AS pk FROM jsonb_array_elements_text(?::jsonb)) k " +
-  "LEFT JOIN chain.accounts a ON a.public_key = k.pk " +
-  "LEFT JOIN LATERAL (SELECT s.sender, s.first_block FROM chain.transfer_pair_spans s " +
-  "WHERE s.network_id = ? AND s.recipient = a.account AND s.sender IS NOT NULL " +
-  "AND s.sender <> a.account ORDER BY s.span, s.first_block LIMIT 1) f ON a.account IS NOT NULL " +
-  "LEFT JOIN chain.accounts fa ON fa.account = f.sender " +
-  "LEFT JOIN LATERAL (SELECT count(DISTINCT x.recipient) AS recipients FROM (" +
-  "SELECT y.recipient FROM chain.transfer_pair_spans y WHERE y.network_id = ? " +
-  "AND y.sender = f.sender AND y.span >= ? AND y.recipient IS NOT NULL " +
-  `ORDER BY y.span DESC LIMIT ${HUB_SPAN_SCAN}) x) h ON f.sender IS NOT NULL`;
-
 type DayRow = {
   day: string;
   block: string;
@@ -136,12 +111,6 @@ type RegistrantRow = {
   block: string;
   hotkey: string;
   coldkey: string;
-};
-type FunderRow = {
-  coldkey: string;
-  funder: string | null;
-  first_block: string | null;
-  recipients: string | null;
 };
 
 const whole = (value: unknown): number | null =>
@@ -241,7 +210,7 @@ export function createStateInsiderSignalsStore(
         floor: string | null;
         head: string | null;
       }>(COVERAGE_SQL, [NETWORK]);
-      let funders: InsiderFunder[] | null = null;
+      let funders: InsiderSignalsRead["funders"] = null;
       if (coverage && coverage.head !== null) {
         const coldkeys = [
           ...new Set([
@@ -251,28 +220,11 @@ export function createStateInsiderSignalsStore(
             ...registrantRows.map((row) => row.coldkey),
           ]),
         ].slice(0, INSIDER_FUNDER_CAP);
-        const hubFloor = Math.max(
-          0,
-          Math.floor(
-            (Number(coverage.head) - INSIDER_HUB_WINDOW_BLOCKS) / SPAN_BLOCKS,
-          ),
+        funders = await readFirstFunders(
+          chain,
+          coldkeys,
+          Number(coverage.head),
         );
-        funders =
-          coldkeys.length === 0
-            ? []
-            : (
-                await chain.query<FunderRow>(FUNDERS_SQL, [
-                  JSON.stringify(coldkeys),
-                  NETWORK,
-                  NETWORK,
-                  hubFloor,
-                ])
-              ).map((row) => ({
-                coldkey: ss58(row.coldkey),
-                funder: row.funder === null ? null : ss58(row.funder),
-                first_block: whole(row.first_block),
-                funder_recipients: whole(row.recipients),
-              }));
       }
 
       return {

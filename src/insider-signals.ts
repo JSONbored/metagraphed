@@ -17,9 +17,9 @@
 // whose input is missing reads null with the reason in `missing`.
 import { loadSubnetOwnerLinks } from "./owner-links.ts";
 import type { OwnerLinksRead } from "./owner-links-store.ts";
+import { FUNDING_HUB_RECIPIENTS } from "./account-funding.ts";
 import {
   INSIDER_BLOCKS_PER_DAY,
-  INSIDER_HUB_RECIPIENTS,
   selectedInsiderSignalsStore,
   type InsiderNeuron,
   type InsiderSignalsRead,
@@ -172,7 +172,7 @@ const BASIS = {
   D1: "Each day's last epoch: incentive of owner-linked UIDs over incentive of every UID, burn UIDs excluded from both, summed over the days.",
   D2: "Distinct coldkeys registering a UID in the window that are owner-linked, or whose first TAO came from an owner-linked coldkey, over every distinct registering coldkey.",
   D3: `The current weights, burn UIDs excluded: the stake-weighted share of owner-linked validators' weight on owner-linked UIDs, over the same share for every other permitted validator. 0 when no owner-linked validator weights an owner-linked UID; ${INSIDER_LIFT_CAP} at most.`,
-  D4: `The newest epoch: incentive of the largest group of miner coldkeys sharing a first funder (one paying fewer than ${INSIDER_HUB_RECIPIENTS} accounts in 30 days; otherwise each coldkey alone) over every miner's incentive, burn UIDs excluded.`,
+  D4: `The newest epoch: incentive of the largest group of miner coldkeys sharing a first funder (one paying fewer than ${FUNDING_HUB_RECIPIENTS} accounts in 30 days; otherwise each coldkey alone) over every miner's incentive, burn UIDs excluded.`,
 } as const;
 
 const NO_WEIGHTS = "The weights family is not observed yet.";
@@ -295,7 +295,7 @@ function selfDealingSignals(
   const funders =
     read.funders === null
       ? null
-      : new Map(read.funders.map((row) => [row.coldkey, row]));
+      : new Map(read.funders.map((row) => [row.address, row]));
 
   // D2: who registered lately, and whether the owner-linked set funded them.
   const registrants = new Map<string, (typeof read.registrants)[number]>();
@@ -440,7 +440,7 @@ function selfDealingSignals(
       // A hub's payment groups nobody, so its recipients stand alone.
       const key =
         first?.funder != null &&
-        (first.funder_recipients ?? 0) < INSIDER_HUB_RECIPIENTS
+        (first.funder_recipients ?? 0) < FUNDING_HUB_RECIPIENTS
           ? `funder:${first.funder}`
           : `coldkey:${miner.coldkey}`;
       clusters.set(key, [...(clusters.get(key) ?? []), miner]);

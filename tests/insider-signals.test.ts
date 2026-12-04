@@ -13,9 +13,11 @@ import {
   type InsiderSignal,
 } from "../src/insider-signals.ts";
 import {
+  FUNDING_HUB_RECIPIENTS,
+  FUNDING_WINDOW_BLOCKS,
+} from "../src/account-funding.ts";
+import {
   INSIDER_BLOCKS_PER_DAY,
-  INSIDER_HUB_RECIPIENTS,
-  INSIDER_HUB_WINDOW_BLOCKS,
   INSIDER_REGISTRANT_WINDOW_BLOCKS,
   selectedInsiderSignalsStore,
   type InsiderNeuron,
@@ -214,26 +216,26 @@ const READ: InsiderSignalsRead = {
   registrants_capped: false,
   funders: [
     {
-      coldkey: ss58(MINER_A),
+      address: ss58(MINER_A),
       funder: ss58(FUNDER),
       first_block: 50,
       funder_recipients: 3,
     },
     {
-      coldkey: ss58(MINER_B),
+      address: ss58(MINER_B),
       funder: ss58(FUNDER),
       first_block: 60,
       funder_recipients: 3,
     },
     // The owner coldkey pays many accounts; D2 counts it whatever its reach.
     {
-      coldkey: ss58(OWNER_FUNDED),
+      address: ss58(OWNER_FUNDED),
       funder: ss58(OWNER),
       first_block: 70,
       funder_recipients: 30,
     },
     {
-      coldkey: ss58(LINKED),
+      address: ss58(LINKED),
       funder: null,
       first_block: null,
       funder_recipients: null,
@@ -339,7 +341,7 @@ describe("insiderSignals", () => {
       ...row,
       funder_recipients:
         row.funder === ss58(FUNDER)
-          ? INSIDER_HUB_RECIPIENTS
+          ? FUNDING_HUB_RECIPIENTS
           : row.funder_recipients,
     }));
     const d4 = byId(insiderSignals(LINKS, { ...READ, funders })).get("D4")!;
@@ -580,12 +582,12 @@ describe("createStateInsiderSignalsStore", () => {
         /jsonb_array_elements_text/,
         () => [
           {
-            coldkey: MINER_A,
+            key: MINER_A,
             funder: FUNDER,
             first_block: "40",
             recipients: "2",
           },
-          { coldkey: OWNER, funder: null, first_block: null, recipients: null },
+          { key: OWNER, funder: null, first_block: null, recipients: null },
         ],
       ],
     ]);
@@ -633,13 +635,13 @@ describe("createStateInsiderSignalsStore", () => {
     assert.equal(read!.registrants_capped, false);
     assert.deepEqual(read!.funders, [
       {
-        coldkey: ss58(MINER_A),
+        address: ss58(MINER_A),
         funder: ss58(FUNDER),
         first_block: 40,
         funder_recipients: 2,
       },
       {
-        coldkey: ss58(OWNER),
+        address: ss58(OWNER),
         funder: null,
         first_block: null,
         funder_recipients: null,
@@ -648,7 +650,8 @@ describe("createStateInsiderSignalsStore", () => {
     assert.equal(read!.funders_from, 10);
 
     // The registrant window and the hub window are measured from the reads'
-    // own heads; the funder lookup names each coldkey once.
+    // own heads; the funder lookup is account funding's own, naming each
+    // coldkey once.
     const registrants = state.calls.find((call) =>
       /FROM neuron_registrations WHERE/.test(call.text),
     )!;
@@ -665,8 +668,9 @@ describe("createStateInsiderSignalsStore", () => {
     ]);
     assert.equal(
       funders.values![3],
-      Math.floor((HEAD - INSIDER_HUB_WINDOW_BLOCKS) / 1000),
+      Math.floor((HEAD - FUNDING_WINDOW_BLOCKS) / 1000),
     );
+    assert.match(funders.text, /y\.recipient <> y\.sender/);
   });
 
   test("without account-event coverage or weights those inputs are null", async () => {
