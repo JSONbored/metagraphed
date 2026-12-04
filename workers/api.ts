@@ -462,6 +462,7 @@ import {
   handleSubnetAlphaPools,
   handleAlphaPoolHolders,
   handleAlphaPoolHistory,
+  handleSubnetOwnerLinks,
   handleSubnetSwap,
   handleSubnetAlphaAssets,
   handleSubnetLimitOrders,
@@ -944,6 +945,7 @@ import {
   SUBNET_ALPHA_POOLS_PATH_PATTERN,
   ALPHA_POOL_HOLDERS_PATH_PATTERN,
   ALPHA_POOL_HISTORY_PATH_PATTERN,
+  SUBNET_OWNER_LINKS_PATH_PATTERN,
   SUBNET_SWAP_PATH_PATTERN,
   SUBNET_ALPHA_ASSETS_PATH_PATTERN,
   SUBNET_LIMIT_ORDERS_PATH_PATTERN,
@@ -7772,6 +7774,22 @@ async function dispatchRequest(
         alphaPoolMatch[2],
       );
     }
+    const ownerLinksMatch = SUBNET_OWNER_LINKS_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (ownerLinksMatch) {
+      // A subnet owner's keys and linked accounts: bounded reads of the
+      // state schema and the chain core, so the request spends the caller's
+      // data budget before any store is touched.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-owner-links",
+      );
+      if (limited) return limited;
+      return handleSubnetOwnerLinks(request, env, Number(ownerLinksMatch[1]));
+    }
     const servicesMatch = SUBNET_SERVICES_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
@@ -8922,6 +8940,8 @@ export function isMainnetOnlyApiPath(pathname: string) {
     SUBNET_ALPHA_POOLS_PATH_PATTERN.test(pathname) ||
     ALPHA_POOL_HOLDERS_PATH_PATTERN.test(pathname) ||
     ALPHA_POOL_HISTORY_PATH_PATTERN.test(pathname) ||
+    // state.subnets / state.relation_events carry no network dimension.
+    SUBNET_OWNER_LINKS_PATH_PATTERN.test(pathname) ||
     // #13165: app.swap_balancer / app.alpha_assets carry no network
     // dimension.
     SUBNET_SWAP_PATH_PATTERN.test(pathname) ||

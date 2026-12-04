@@ -601,6 +601,12 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
         file: "src/db/state-alpha-pools.ts",
         symbol: "createStateAlphaPoolsStore",
       },
+      // /subnets/{netuid}/owner-links reads state.subnets,
+      // state.neuron_registrations, state.child_keys and state.stake_shares.
+      {
+        file: "src/db/state-owner-links.ts",
+        symbol: "createStateOwnerLinksStore",
+      },
     ],
   },
   // Two app tables no reader or writer named, dropped while empty (ADR 0029

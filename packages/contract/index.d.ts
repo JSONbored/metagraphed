@@ -5768,6 +5768,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subnets/{netuid}/owner-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch a subnet owner's keys and its on-chain linked accounts
+         * @description Fetch a subnet owner's keys and the accounts one on-chain step from the owner account: SubtensorModule.SubnetOwner and SubnetOwnerHotkey, every hotkey registered on the subnet under the owner account, the owner hotkeys' current child keys, and each account that swapped from or to the owner account (ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey) or received TAO from it and holds a UID or stake on the subnet. Each such account is `affiliated` with one evidence entry per link (`key-rotation` or `funding-path`), cited to the event's explorer page; links never chain, so nothing two steps away is listed. At most 500 accounts, the newest link first, with account_count counting every one. `coverage` states the block ranges the relation and transfer reads are complete over, `transfers_capped` whether the owner account's newest 5,000 transfer spans bounded the read, and `cannot_see` what the reads do not reach; an account not listed is unresolved, which is not a finding. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets, metagraph and stake families account_count is null, never 0.
+         */
+        get: operations["subnetOwnerLinks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subnets/{netuid}/ownership-history": {
         parameters: {
             query?: never;
@@ -12580,6 +12600,54 @@ export interface components {
             validator_headroom: components["schemas"]["SubnetEconomics"][];
             with_economics_count: number;
         };
+        /** @description A child key of an owner hotkey on the subnet: stake the owner delegated, which says nothing about who operates the child. */
+        OwnerChildKey: {
+            child: string;
+            /** @description The owner hotkey. */
+            parent: string;
+            /** @description The share of the parent's stake delegated to the child, a u64 proportion (of 2^64 - 1) as decimal text. */
+            proportion: string;
+            /** @description The block the current proportion was first observed at. */
+            since_block: number;
+        };
+        /** @description One on-chain event linking an account to the owner account. */
+        OwnerLink: {
+            /** @description The funding path's TAO over every transfer read, in rao as decimal text; null for a key swap or when a transfer read carried no amount. */
+            amount_rao: string | null;
+            /** @description The event's block; for a funding path, its first transfer read. */
+            block_number: number;
+            /** @description The event's index in its block; null when a funding path's first transfer could not be found in its block. */
+            event_index: number | null;
+            /** @description A funding path's newest transfer read; null for a key swap. */
+            last_block: number | null;
+            /** @description The chain event: ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey or Transfer. */
+            method: string;
+            /**
+             * @description `successor`: the owner account swapped to this account. `predecessor`: this account swapped to the owner account. `funded-by-owner`: the owner account sent this account TAO.
+             * @enum {string}
+             */
+            relation: "successor" | "predecessor" | "funded-by-owner";
+            /** @description How many transfers the funding path holds; null for a key swap. */
+            transfers: number | null;
+        };
+        /** @description One hotkey on the subnet and the UIDs it holds there now. */
+        OwnerLinkHotkey: {
+            hotkey: string;
+            /** @description The UIDs this hotkey holds on the subnet now; may be empty. */
+            uids: number[];
+        };
+        /** @description The block ranges the link reads are complete over. */
+        OwnerLinksCoverage: {
+            /** @description False while the relation derivation is still filling or retrying, so a key swap may be missing. */
+            relations_derived: boolean;
+            relations_from: number | null;
+            relations_through: number | null;
+            /** @description False while older blocks' transfers are still being folded. */
+            transfers_folded: boolean;
+            /** @description The lowest block whose transfers were read: the account-event floor, or above it while older blocks are still being folded. */
+            transfers_from: number | null;
+            transfers_through: number | null;
+        };
         PaginationMeta: {
             collection: string;
             cursor: number;
@@ -16039,6 +16107,55 @@ export interface components {
             /** @constant */
             schema_version: 1;
             window_days: number;
+        };
+        /** @description A subnet owner's keys and the accounts one on-chain step from the owner account, each cited to its event. */
+        SubnetOwnerLinksArtifact: {
+            /** @description Every linked account, past the returned cap of 500. Null until the producer has observed the families the read rests on. */
+            account_count: number | null;
+            /** @description The accounts one step from the owner account, the newest link first, each `affiliated` with an evidence entry per link. An account not listed is unresolved, which is not a finding. */
+            accounts: {
+                coldkey: string;
+                /** @default [] */
+                evidence: {
+                    /** @description The extrinsic that carried the funding path or key rotation, so the link can be re-derived from chain rather than trusted. */
+                    extrinsic_hash?: string | null;
+                    /** @enum {string} */
+                    kind: "funding-path" | "chain-identity" | "self-declared" | "key-rotation" | "on-chain-delegation" | "known-entity";
+                    /** @description When this was established. Evidence goes stale: a wallet relationship true last quarter may not be true today, and a citation without a date cannot be aged out. */
+                    observed_at: string;
+                    /** @description A public page a reader can open — the subnet's own docs, repo or site. Pin a repo citation to a commit SHA; a branch moves under the claim. */
+                    source_url?: string | null;
+                }[];
+                /** @description Whether the account holds stake on the subnet now. */
+                holds_stake: boolean;
+                holds_uid: boolean;
+                hotkeys: components["schemas"]["OwnerLinkHotkey"][];
+                /** @description Its links, newest first. */
+                links: components["schemas"]["OwnerLink"][];
+                /**
+                 * @default unresolved
+                 * @enum {string}
+                 */
+                verdict: "unresolved" | "third-party" | "affiliated" | "owner";
+            }[];
+            /** @description What the reads behind this route do not reach. */
+            cannot_see: string[];
+            captured_at: string | null;
+            coverage: components["schemas"]["OwnerLinksCoverage"] | null;
+            netuid: number;
+            /** @description The block of the subnets observation the owner was read at. */
+            observed_block: number | null;
+            /** @description The owner hotkeys' current child keys on the subnet; null before the child-key family is observed. */
+            owner_child_keys: components["schemas"]["OwnerChildKey"][] | null;
+            /** @description SubtensorModule.SubnetOwner; null on the decline. */
+            owner_coldkey: string | null;
+            /** @description SubtensorModule.SubnetOwnerHotkey; null on the decline. */
+            owner_hotkey: string | null;
+            /** @description SubnetOwnerHotkey and every hotkey registered on the subnet under the owner account. */
+            owner_hotkeys: components["schemas"]["OwnerLinkHotkey"][];
+            schema_version: number;
+            /** @description True when the owner account's newest 5,000 transfer spans were all read, so older funding paths were not. */
+            transfers_capped: boolean | null;
         };
         /** @description Every automatic ownership transfer one subnet has undergone, decoded from the chain_events SubnetOwnerChanged stream. Mirrors GET /api/v1/subnets/{netuid}/ownership-history. */
         SubnetOwnershipHistoryArtifact: {
@@ -57786,6 +57903,183 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["SubnetOwnerCutArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    subnetOwnerLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "account_count": 1,
+                     *         "accounts": [
+                     *           {
+                     *             "coldkey": "example",
+                     *             "evidence": [
+                     *               {
+                     *                 "kind": "funding-path",
+                     *                 "observed_at": "2026-06-01T00:00:00.000Z"
+                     *               }
+                     *             ],
+                     *             "holds_stake": false,
+                     *             "holds_uid": false,
+                     *             "hotkeys": [
+                     *               {
+                     *                 "hotkey": "example",
+                     *                 "uids": [
+                     *                   1
+                     *                 ]
+                     *               }
+                     *             ],
+                     *             "links": [
+                     *               {
+                     *                 "amount_rao": "1250000000000",
+                     *                 "block_number": 5000000,
+                     *                 "event_index": 1,
+                     *                 "last_block": 5000000,
+                     *                 "method": "GET",
+                     *                 "relation": "successor",
+                     *                 "transfers": 1
+                     *               }
+                     *             ],
+                     *             "verdict": "unresolved"
+                     *           }
+                     *         ],
+                     *         "cannot_see": [
+                     *           "example"
+                     *         ],
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "coverage": {
+                     *           "relations_derived": false,
+                     *           "relations_from": 1,
+                     *           "relations_through": 1,
+                     *           "transfers_folded": false,
+                     *           "transfers_from": 1,
+                     *           "transfers_through": 1
+                     *         },
+                     *         "netuid": 7,
+                     *         "observed_block": 5000000,
+                     *         "owner_child_keys": [
+                     *           {
+                     *             "child": "example",
+                     *             "parent": "example",
+                     *             "proportion": "1250000000000",
+                     *             "since_block": 5000000
+                     *           }
+                     *         ],
+                     *         "owner_coldkey": "example",
+                     *         "owner_hotkey": "example",
+                     *         "owner_hotkeys": [
+                     *           {
+                     *             "hotkey": "example",
+                     *             "uids": [
+                     *               1
+                     *             ]
+                     *           }
+                     *         ],
+                     *         "schema_version": 1,
+                     *         "transfers_capped": false
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SubnetOwnerLinksArtifact"];
                     };
                 };
             };

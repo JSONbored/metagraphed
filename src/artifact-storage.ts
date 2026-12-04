@@ -238,6 +238,10 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // would freeze pools that move every epoch.
   /^subnets\/(?:\d+|\{netuid\})\/alpha-pools\.json$/,
   /^subnets\/(?:\d+|\{netuid\})\/alpha-pools\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{hotkey\})(?:\/history)?\.json$/,
+  // A subnet owner's keys and linked accounts, computed live from the state
+  // schema and the chain core -- a baked copy would freeze links the chain
+  // keeps adding.
+  /^subnets\/(?:\d+|\{netuid\})\/owner-links\.json$/,
   // #13165: one subnet's balancer Swap state and AlphaAssets accounting,
   // computed live from their stores -- a baked copy would freeze a state the
   // engine has yet to fill.

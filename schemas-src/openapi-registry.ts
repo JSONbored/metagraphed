@@ -411,6 +411,13 @@ import {
   SubnetAlphaPoolsArtifactSchema,
 } from "./routes/subnet-alpha-pools.ts";
 import {
+  OwnerChildKeySchema,
+  OwnerLinkHotkeySchema,
+  OwnerLinkSchema,
+  OwnerLinksCoverageSchema,
+  SubnetOwnerLinksArtifactSchema,
+} from "./routes/subnet-owner-links.ts";
+import {
   AccountRelationEventSchema,
   AccountRelationsArtifactSchema,
   AdminActionSchema,
@@ -1121,6 +1128,11 @@ register(AlphaPoolHolderSchema, "AlphaPoolHolder");
 register(AlphaPoolHoldersArtifactSchema, "AlphaPoolHoldersArtifact");
 register(AlphaPoolHistoryPointSchema, "AlphaPoolHistoryPoint");
 register(AlphaPoolHistoryArtifactSchema, "AlphaPoolHistoryArtifact");
+register(OwnerLinkHotkeySchema, "OwnerLinkHotkey");
+register(OwnerLinkSchema, "OwnerLink");
+register(OwnerChildKeySchema, "OwnerChildKey");
+register(OwnerLinksCoverageSchema, "OwnerLinksCoverage");
+register(SubnetOwnerLinksArtifactSchema, "SubnetOwnerLinksArtifact");
 register(AccountRelationEventSchema, "AccountRelationEvent");
 register(AccountRelationsArtifactSchema, "AccountRelationsArtifact");
 register(AdminActionSchema, "AdminAction");

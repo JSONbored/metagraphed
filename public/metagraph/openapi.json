@@ -14564,6 +14564,109 @@
           "schema_version": 1
         }
       },
+      "SubnetOwnerLinksArtifactResponse": {
+        "value": {
+          "data": {
+            "account_count": 1,
+            "accounts": [
+              {
+                "coldkey": "example",
+                "evidence": [
+                  {
+                    "kind": "funding-path",
+                    "observed_at": "2026-06-01T00:00:00.000Z"
+                  }
+                ],
+                "holds_stake": false,
+                "holds_uid": false,
+                "hotkeys": [
+                  {
+                    "hotkey": "example",
+                    "uids": [
+                      1
+                    ]
+                  }
+                ],
+                "links": [
+                  {
+                    "amount_rao": "1250000000000",
+                    "block_number": 5000000,
+                    "event_index": 1,
+                    "last_block": 5000000,
+                    "method": "GET",
+                    "relation": "successor",
+                    "transfers": 1
+                  }
+                ],
+                "verdict": "unresolved"
+              }
+            ],
+            "cannot_see": [
+              "example"
+            ],
+            "captured_at": "2026-06-01T00:00:00.000Z",
+            "coverage": {
+              "relations_derived": false,
+              "relations_from": 1,
+              "relations_through": 1,
+              "transfers_folded": false,
+              "transfers_from": 1,
+              "transfers_through": 1
+            },
+            "netuid": 7,
+            "observed_block": 5000000,
+            "owner_child_keys": [
+              {
+                "child": "example",
+                "parent": "example",
+                "proportion": "1250000000000",
+                "since_block": 5000000
+              }
+            ],
+            "owner_coldkey": "example",
+            "owner_hotkey": "example",
+            "owner_hotkeys": [
+              {
+                "hotkey": "example",
+                "uids": [
+                  1
+                ]
+              }
+            ],
+            "schema_version": 1,
+            "transfers_capped": false
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "SubnetOwnershipHistoryArtifactResponse": {
         "value": {
           "data": {
@@ -47886,6 +47989,218 @@
         ],
         "type": "object"
       },
+      "OwnerChildKey": {
+        "additionalProperties": false,
+        "description": "A child key of an owner hotkey on the subnet: stake the owner delegated, which says nothing about who operates the child.",
+        "properties": {
+          "child": {
+            "type": "string"
+          },
+          "parent": {
+            "description": "The owner hotkey.",
+            "type": "string"
+          },
+          "proportion": {
+            "description": "The share of the parent's stake delegated to the child, a u64 proportion (of 2^64 - 1) as decimal text.",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "since_block": {
+            "description": "The block the current proportion was first observed at.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "parent",
+          "child",
+          "proportion",
+          "since_block"
+        ],
+        "type": "object"
+      },
+      "OwnerLink": {
+        "additionalProperties": false,
+        "description": "One on-chain event linking an account to the owner account.",
+        "properties": {
+          "amount_rao": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The funding path's TAO over every transfer read, in rao as decimal text; null for a key swap or when a transfer read carried no amount."
+          },
+          "block_number": {
+            "description": "The event's block; for a funding path, its first transfer read.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "event_index": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The event's index in its block; null when a funding path's first transfer could not be found in its block."
+          },
+          "last_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A funding path's newest transfer read; null for a key swap."
+          },
+          "method": {
+            "description": "The chain event: ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey or Transfer.",
+            "type": "string"
+          },
+          "relation": {
+            "description": "`successor`: the owner account swapped to this account. `predecessor`: this account swapped to the owner account. `funded-by-owner`: the owner account sent this account TAO.",
+            "enum": [
+              "successor",
+              "predecessor",
+              "funded-by-owner"
+            ],
+            "type": "string"
+          },
+          "transfers": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many transfers the funding path holds; null for a key swap."
+          }
+        },
+        "required": [
+          "relation",
+          "method",
+          "block_number",
+          "event_index",
+          "last_block",
+          "transfers",
+          "amount_rao"
+        ],
+        "type": "object"
+      },
+      "OwnerLinkHotkey": {
+        "additionalProperties": false,
+        "description": "One hotkey on the subnet and the UIDs it holds there now.",
+        "properties": {
+          "hotkey": {
+            "type": "string"
+          },
+          "uids": {
+            "description": "The UIDs this hotkey holds on the subnet now; may be empty.",
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "hotkey",
+          "uids"
+        ],
+        "type": "object"
+      },
+      "OwnerLinksCoverage": {
+        "additionalProperties": false,
+        "description": "The block ranges the link reads are complete over.",
+        "properties": {
+          "relations_derived": {
+            "description": "False while the relation derivation is still filling or retrying, so a key swap may be missing.",
+            "type": "boolean"
+          },
+          "relations_from": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "relations_through": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transfers_folded": {
+            "description": "False while older blocks' transfers are still being folded.",
+            "type": "boolean"
+          },
+          "transfers_from": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The lowest block whose transfers were read: the account-event floor, or above it while older blocks are still being folded."
+          },
+          "transfers_through": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "relations_from",
+          "relations_through",
+          "relations_derived",
+          "transfers_from",
+          "transfers_through",
+          "transfers_folded"
+        ],
+        "type": "object"
+      },
       "PaginationMeta": {
         "additionalProperties": false,
         "properties": {
@@ -64881,6 +65196,224 @@
           "accrual",
           "disposition",
           "field_sources"
+        ],
+        "type": "object"
+      },
+      "SubnetOwnerLinksArtifact": {
+        "additionalProperties": false,
+        "description": "A subnet owner's keys and the accounts one on-chain step from the owner account, each cited to its event.",
+        "properties": {
+          "account_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every linked account, past the returned cap of 500. Null until the producer has observed the families the read rests on."
+          },
+          "accounts": {
+            "description": "The accounts one step from the owner account, the newest link first, each `affiliated` with an evidence entry per link. An account not listed is unresolved, which is not a finding.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "coldkey": {
+                  "type": "string"
+                },
+                "evidence": {
+                  "default": [],
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "extrinsic_hash": {
+                        "description": "The extrinsic that carried the funding path or key rotation, so the link can be re-derived from chain rather than trusted.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "kind": {
+                        "enum": [
+                          "funding-path",
+                          "chain-identity",
+                          "self-declared",
+                          "key-rotation",
+                          "on-chain-delegation",
+                          "known-entity"
+                        ],
+                        "type": "string"
+                      },
+                      "observed_at": {
+                        "description": "When this was established. Evidence goes stale: a wallet relationship true last quarter may not be true today, and a citation without a date cannot be aged out.",
+                        "type": "string"
+                      },
+                      "source_url": {
+                        "description": "A public page a reader can open — the subnet's own docs, repo or site. Pin a repo citation to a commit SHA; a branch moves under the claim.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "observed_at"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "holds_stake": {
+                  "description": "Whether the account holds stake on the subnet now.",
+                  "type": "boolean"
+                },
+                "holds_uid": {
+                  "type": "boolean"
+                },
+                "hotkeys": {
+                  "items": {
+                    "$ref": "#/components/schemas/OwnerLinkHotkey"
+                  },
+                  "type": "array"
+                },
+                "links": {
+                  "description": "Its links, newest first.",
+                  "items": {
+                    "$ref": "#/components/schemas/OwnerLink"
+                  },
+                  "type": "array"
+                },
+                "verdict": {
+                  "default": "unresolved",
+                  "enum": [
+                    "unresolved",
+                    "third-party",
+                    "affiliated",
+                    "owner"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "coldkey",
+                "verdict",
+                "evidence",
+                "hotkeys",
+                "holds_uid",
+                "holds_stake",
+                "links"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "cannot_see": {
+            "description": "What the reads behind this route do not reach.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "captured_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnerLinksCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "netuid": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "observed_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The block of the subnets observation the owner was read at."
+          },
+          "owner_child_keys": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/OwnerChildKey"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The owner hotkeys' current child keys on the subnet; null before the child-key family is observed."
+          },
+          "owner_coldkey": {
+            "description": "SubtensorModule.SubnetOwner; null on the decline.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner_hotkey": {
+            "description": "SubtensorModule.SubnetOwnerHotkey; null on the decline.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner_hotkeys": {
+            "description": "SubnetOwnerHotkey and every hotkey registered on the subnet under the owner account.",
+            "items": {
+              "$ref": "#/components/schemas/OwnerLinkHotkey"
+            },
+            "type": "array"
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "transfers_capped": {
+            "description": "True when the owner account's newest 5,000 transfer spans were all read, so older funding paths were not.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "netuid",
+          "observed_block",
+          "captured_at",
+          "owner_coldkey",
+          "owner_hotkey",
+          "owner_hotkeys",
+          "account_count",
+          "accounts",
+          "owner_child_keys",
+          "coverage",
+          "transfers_capped",
+          "cannot_see"
         ],
         "type": "object"
       },
@@ -117204,6 +117737,117 @@
         "summary": "Fetch one subnet's owner-cut accrual and disposition",
         "tags": [
           "subnets"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/subnets/{netuid}/owner-links": {
+      "get": {
+        "description": "Fetch a subnet owner's keys and the accounts one on-chain step from the owner account: SubtensorModule.SubnetOwner and SubnetOwnerHotkey, every hotkey registered on the subnet under the owner account, the owner hotkeys' current child keys, and each account that swapped from or to the owner account (ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey) or received TAO from it and holds a UID or stake on the subnet. Each such account is `affiliated` with one evidence entry per link (`key-rotation` or `funding-path`), cited to the event's explorer page; links never chain, so nothing two steps away is listed. At most 500 accounts, the newest link first, with account_count counting every one. `coverage` states the block ranges the relation and transfer reads are complete over, `transfers_capped` whether the owner account's newest 5,000 transfer spans bounded the read, and `cannot_see` what the reads do not reach; an account not listed is unresolved, which is not a finding. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets, metagraph and stake families account_count is null, never 0.",
+        "operationId": "subnetOwnerLinks",
+        "parameters": [
+          {
+            "description": "The subnet's numeric id on the Bittensor network, as used by the chain itself.",
+            "example": 1,
+            "in": "path",
+            "name": "netuid",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "SubnetOwnerLinksArtifactResponse": {
+                    "$ref": "#/components/examples/SubnetOwnerLinksArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/SubnetOwnerLinksArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch a subnet owner's keys and its on-chain linked accounts",
+        "tags": [
+          "subnets",
+          "analytics"
         ],
         "x-metagraphed-mainnet-only": true,
         "x-metagraphed-networks": [

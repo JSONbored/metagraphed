@@ -345,6 +345,9 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_alpha_pool_history: {
     operation: "alpha-pool-history",
   },
+  get_subnet_owner_links: {
+    operation: "subnet-owner-links",
+  },
   get_subnet_swap: {
     operation: "subnet-swap",
   },

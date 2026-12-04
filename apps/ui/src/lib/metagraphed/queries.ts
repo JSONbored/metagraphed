@@ -358,6 +358,8 @@ import type {
   AlphaPoolHolderRow,
   AlphaPoolRow,
   SubnetAlphaPools,
+  OwnerLinkedAccountRow,
+  SubnetOwnerLinks,
   SubnetCommitmentRow,
   SubnetCommitments,
   SubnetMechanism,
@@ -10096,6 +10098,73 @@ export const alphaPoolDetailQuery = (netuid: number, hotkey: string) =>
         meta: holders.meta,
         url: holders.url,
       } as ApiResult<AlphaPoolDetail>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** A subnet owner's keys and the accounts one on-chain step from the owner
+ * coldkey, each with the events that link it. */
+export const subnetOwnerLinksQuery = (netuid: number) =>
+  queryOptions({
+    queryKey: k("subnet-owner-links", netuid),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(`/api/v1/subnets/${netuid}/owner-links`, {
+        signal,
+      });
+      const d = isRecord(res.data) ? res.data : {};
+      const accounts = (Array.isArray(d.accounts) ? d.accounts : [])
+        .map((raw): OwnerLinkedAccountRow | null => {
+          if (!isRecord(raw)) return null;
+          const coldkey = coerceString(raw.coldkey);
+          if (!coldkey) return null;
+          const links = Array.isArray(raw.links) ? raw.links : [];
+          const evidence = Array.isArray(raw.evidence) ? raw.evidence : [];
+          return {
+            coldkey,
+            holds_uid: booleanValue(raw.holds_uid) ?? false,
+            holds_stake: booleanValue(raw.holds_stake) ?? false,
+            // The evidence entries are one per link, in the links' order.
+            links: links.flatMap((link, i) => {
+              const cite = evidence[i];
+              const block = isRecord(link) ? firstFiniteNumber(link.block_number) : undefined;
+              const url = isRecord(cite) ? coerceString(cite.source_url) : undefined;
+              return isRecord(link) && block !== undefined && url
+                ? [
+                    {
+                      relation: coerceString(link.relation) ?? "",
+                      block_number: block,
+                      source_url: url,
+                    },
+                  ]
+                : [];
+            }),
+          };
+        })
+        .filter((row): row is OwnerLinkedAccountRow => row !== null);
+      return {
+        data: {
+          owner_coldkey: coerceString(d.owner_coldkey) ?? null,
+          owner_hotkeys: (Array.isArray(d.owner_hotkeys) ? d.owner_hotkeys : []).flatMap((raw) => {
+            const hotkey = isRecord(raw) ? coerceString(raw.hotkey) : undefined;
+            return isRecord(raw) && hotkey
+              ? [
+                  {
+                    hotkey,
+                    uids: (Array.isArray(raw.uids) ? raw.uids : []).filter(
+                      (uid): uid is number => typeof uid === "number",
+                    ),
+                  },
+                ]
+              : [];
+          }),
+          account_count: firstFiniteNumber(d.account_count) ?? null,
+          accounts,
+          child_key_count: Array.isArray(d.owner_child_keys) ? d.owner_child_keys.length : null,
+          transfers_capped: booleanValue(d.transfers_capped) ?? false,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetOwnerLinks>;
     },
     staleTime: STALE_MED,
   });

@@ -1595,6 +1595,10 @@ import {
   GetSubnetAlphaPoolsOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-alpha-pools.ts";
 import {
+  GetSubnetOwnerLinksInputSchema,
+  GetSubnetOwnerLinksOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-owner-links.ts";
+import {
   buildHotkeyCommitment,
   buildSubnetCommitments,
   loadHotkeyCommitmentBySs58,
@@ -1686,6 +1690,7 @@ import {
   loadAlphaPoolHolders,
   loadSubnetAlphaPools,
 } from "./alpha-pools.ts";
+import { buildSubnetOwnerLinks, loadSubnetOwnerLinks } from "./owner-links.ts";
 import {
   buildPendingColdkeySwaps,
   loadPendingColdkeySwaps,
@@ -10683,6 +10688,33 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_subnet_owner_links",
+    title: "Get a subnet owner's keys and on-chain links",
+    description:
+      "Fetch a subnet owner's keys (SubnetOwner, SubnetOwnerHotkey, every " +
+      "hotkey registered under the owner account, their child keys) and the " +
+      "accounts one on-chain step from the owner account: a coldkey swap " +
+      "from or to it, or a transfer from it to an account holding a UID or " +
+      "stake on the subnet. Each listed account is `affiliated` with one " +
+      "evidence entry per link, cited to the event's explorer page; links " +
+      "never chain. `coverage` and `cannot_see` state what the reads do not " +
+      "reach, and an account not listed is unresolved, which is not a " +
+      "finding. Until the producer has observed the families the read rests " +
+      "on account_count is NULL, never 0. Mirrors GET " +
+      "/api/v1/subnets/{netuid}/owner-links.",
+    inputSchema: inputJsonSchema(GetSubnetOwnerLinksInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetOwnerLinksInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      return buildSubnetOwnerLinks(
+        await loadSubnetOwnerLinks(ctx.env, netuid),
+        netuid,
+      );
+    },
+  },
+  {
     name: "get_subnet_swap",
     title: "Get a subnet's balancer Swap state",
     description:
@@ -17250,6 +17282,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetAlphaPoolHoldersOutputSchema),
   get_alpha_pool_history: () =>
     outputJsonSchema(GetAlphaPoolHistoryOutputSchema),
+  get_subnet_owner_links: () =>
+    outputJsonSchema(GetSubnetOwnerLinksOutputSchema),
   get_subnet_swap: () => outputJsonSchema(GetSubnetSwapOutputSchema),
   get_subnet_alpha_assets: () =>
     outputJsonSchema(GetSubnetAlphaAssetsOutputSchema),
