@@ -40,6 +40,7 @@ const ledgerEnv = () =>
         depositRows: [],
         spendRows: [{ ...SPEND, made: true, received: false }],
       }),
+      balanceHistory: async () => null,
     },
   }) as unknown as Env;
 

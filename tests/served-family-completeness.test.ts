@@ -1100,6 +1100,15 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // Spec 498's Gamma balance events as relation kinds, and their events held
+  // before the file derived once: no table, read by the account relations
+  // feed with every other kind.
+  "0115_gamma_balance_relations.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/pg-relations.ts", symbol: "FROM relation_event_rows" },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

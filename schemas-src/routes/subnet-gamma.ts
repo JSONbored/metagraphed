@@ -74,6 +74,45 @@ export const SubnetGammaArtifactSchema = z
     "One subnet's current Gamma state (#13164). Null `gamma` until a Gamma capture is observed. Mirrors GET /api/v1/subnets/{netuid}/gamma.",
   );
 
+export const SubnetGammaBalanceDaySchema = z
+  .object({
+    day: z.string().describe("The UTC day (YYYY-MM-DD)."),
+    total: z
+      .string()
+      .describe(
+        "The subnet's gamma held at no hotkey (SubtensorModule.GammaBalances) after the day's last movement -- u64 atomic units as an exact decimal string.",
+      ),
+    holders: z
+      .int()
+      .min(0)
+      .describe("How many coldkeys held a nonzero balance then."),
+    last_block: z
+      .int()
+      .min(0)
+      .describe("The block of the day's last movement."),
+  })
+  .strict()
+  .describe("One UTC day on which the subnet's coldkey gamma balances moved.");
+
+export const SubnetGammaBalanceHistorySchema = z
+  .object({
+    through_block: z
+      .int()
+      .min(0)
+      .describe(
+        "The block the chain's events are derived whole through: the series holds every movement up to it.",
+      ),
+    days: z
+      .array(SubnetGammaBalanceDaySchema)
+      .describe(
+        "Each day a balance moved, oldest first; a day absent held the previous day's values. Empty when none has moved since spec 498 (block 9,638,795), when the map began.",
+      ),
+  })
+  .strict()
+  .describe(
+    "The subnet's coldkey gamma balances per day, summed from the three events that move them (GammaDeposited, GammaWithdrawn, GammaTransferred).",
+  );
+
 export const SubnetGammaHistoryArtifactSchema = z
   .object({
     schema_version: z.int(),
@@ -94,6 +133,9 @@ export const SubnetGammaHistoryArtifactSchema = z
     points: z
       .array(SubnetGammaStateSchema)
       .describe("The subnet's captured Gamma states, newest first."),
+    balances: SubnetGammaBalanceHistorySchema.nullable().describe(
+      "The subnet's coldkey gamma balances per day. NULL until the chain's events are derived whole since block 9,638,795, and when a subnet's movements exceed 65,536: a partial sum is never served as a balance.",
+    ),
   })
   .strict()
   .describe(

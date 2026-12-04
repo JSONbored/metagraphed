@@ -126,6 +126,14 @@ test("INGESTED_EVENT_KINDS accepts the Gamma and Services kinds (#13164)", () =>
   }
 });
 
+test("INGESTED_EVENT_KINDS accepts spec 498's Gamma balance kinds", () => {
+  // GammaBalances' three movers: the poller decodes their accounts and
+  // netuid into account events, so ?kind= must accept each.
+  for (const kind of ["GammaDeposited", "GammaWithdrawn", "GammaTransferred"]) {
+    assert.ok(INGESTED_EVENT_KINDS.includes(kind), `missing ${kind}`);
+  }
+});
+
 test("INGESTED_EVENT_KINDS accepts FeeRateSet (#13165)", () => {
   // Same forward-compat footing as the Gamma kinds: the v490 Swap pallet's
   // one event lands raw-only today, and ?kind= must accept a kind the

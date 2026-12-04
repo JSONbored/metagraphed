@@ -14,11 +14,15 @@ import {
 } from "../src/pg-gamma-ledger.ts";
 import {
   buildAccountGamma,
+  buildGammaBalanceHistory,
   buildGammaSpends,
   loadAccountGamma,
+  loadGammaBalanceHistory,
   loadGammaSpends,
 } from "../src/gamma-ledger.ts";
 import { selectedGammaLedgerStore } from "../src/gamma-ledger-store.ts";
+import { StateSyncSchema } from "../schemas-src/state-sync.ts";
+import { createPgStateSyncStore } from "../src/db/state-sync.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 
@@ -73,20 +77,28 @@ beforeEach(async () => {
   for (const file of [
     "0060_subnet_emission_state.sql",
     "0061_subnet_commitments.sql",
+    "0070_state_subnets_and_stake.sql",
+    "0073_state_chain_census.sql",
     "0074_market.sql",
+    "0089_state_param_scopes.sql",
   ])
     await db.exec(migration(file));
 });
 
 describe("the gamma ledger store", () => {
   test("nothing is answered before the capture; then current ranges only, largest first", async () => {
-    const ledger = createPgGammaLedgerStore(source(db, "state"));
+    const ledger = createPgGammaLedgerStore(
+      source(db, "state"),
+      source(db, "state"),
+    );
     assert.equal(await ledger.spends(), null);
     assert.deepEqual(await ledger.account(hex("22")), {
       deposits: null,
       spends: null,
       depositRows: [],
       spendRows: [],
+      balances: null,
+      balanceRows: [],
     });
 
     const gamma = createPgGammaStateStore(source(db, "state"));
@@ -195,12 +207,74 @@ describe("the gamma ledger store", () => {
     assert.equal(GAMMA_LEDGER_ROW_CAP, 1024);
   });
 
+  test("balances are the census's newest pass of each current subnet", async () => {
+    const ledger = createPgGammaLedgerStore(
+      source(db, "state"),
+      source(db, "state"),
+    );
+    const census = createPgStateSyncStore(source(db, "state"), {
+      query: async <T>() => [] as T[],
+    });
+    const pass = (block: number, subnets: [number, string[], string[]][]) =>
+      census.write(
+        StateSyncSchema.parse({
+          family: "subnet-accounts",
+          block_number: block,
+          block_hash: `0x${"ab".repeat(32)}`,
+          block_time: T + block * 12_000,
+          chunk: { index: 0, count: 1 },
+          range: { from: null, to: null },
+          subnets: subnets.map(([netuid, accounts, values]) => ({
+            netuid,
+            epoch_block: block - 1,
+            items: [
+              {
+                name: "gamma_balances",
+                kind: "u64",
+                accounts: accounts.map((byte) => `0x${hex(byte)}`),
+                values,
+              },
+            ],
+          })),
+        }),
+      );
+    // Subnets 3 and 4 are current; 5 was dissolved, and its last pass stays.
+    await db.exec(
+      "INSERT INTO state.subnets (netuid, valid_from, valid_to, registered_at_block, owner_hotkey, owner_coldkey) " +
+        "VALUES (3, 1, NULL, 1, decode(repeat('01', 32), 'hex'), decode(repeat('01', 32), 'hex')), " +
+        "(4, 1, NULL, 1, decode(repeat('01', 32), 'hex'), decode(repeat('01', 32), 'hex')), " +
+        "(5, 1, 50, 1, decode(repeat('01', 32), 'hex'), decode(repeat('01', 32), 'hex'))",
+    );
+    await pass(200, [
+      [3, ["44", "22"], ["70", "5"]],
+      [4, ["44"], ["30"]],
+      [5, ["44"], ["999"]],
+    ]);
+    // A later pass of subnet 3 alone: 22's balance is gone, 44's grew.
+    await pass(300, [[3, ["44"], ["80"]]]);
+    const account = await ledger.account(hex("44"));
+    assert.equal(account.balances?.block, 300);
+    assert.deepEqual(account.balanceRows, [
+      { netuid: 3, balance: "80", observed_block: "300" },
+      { netuid: 4, balance: "30", observed_block: "200" },
+    ]);
+    assert.deepEqual((await ledger.account(hex("22"))).balanceRows, []);
+    assert.deepEqual(buildAccountGamma(account, COLD).balances, [
+      { netuid: 3, balance: "80", observed_block: 300 },
+      { netuid: 4, balance: "30", observed_block: 200 },
+    ]);
+    assert.equal(buildAccountGamma(account, COLD).balance, "110");
+  });
+
   test("an observed map with no totals answers a measured zero", async () => {
     await db.exec(
       "INSERT INTO state.observations (family, block_number, observed_at) " +
         "VALUES ('gamma_spent', 7, to_timestamp(1))",
     );
-    const ledger = createPgGammaLedgerStore(source(db, "state"));
+    const ledger = createPgGammaLedgerStore(
+      source(db, "state"),
+      source(db, "state"),
+    );
     assert.deepEqual(await ledger.spends(), {
       observation: { block: 7, observed_at_ms: 1000 },
       rows: [],
@@ -261,12 +335,15 @@ describe("the gamma ledger builders", () => {
       ss58: HOT,
       deposits_observed_block: null,
       spends_observed_block: null,
+      balances_observed_block: null,
       captured_at: null,
       deposited: null,
       spent: null,
       received: null,
+      balance: null,
       deposits: [],
       spends: [],
+      balances: [],
     });
     const deposit = {
       netuid: 4,
@@ -339,12 +416,99 @@ describe("the gamma ledger builders", () => {
   });
 });
 
+describe("a subnet's gamma balance history", () => {
+  const event = (
+    block: number,
+    day: string,
+    method: string,
+    amount: string,
+    from_balance: boolean,
+    to_balance: boolean,
+    account = "aa",
+    counterparty = "bb",
+  ) => ({
+    block: String(block),
+    day,
+    method,
+    account,
+    counterparty,
+    amount,
+    from_balance,
+    to_balance,
+  });
+
+  test("each day carries the total and holders after its last movement", () => {
+    assert.equal(buildGammaBalanceHistory(null), null);
+    assert.deepEqual(
+      buildGammaBalanceHistory({ through_block: 9, events: [] }),
+      { through_block: 9, days: [] },
+    );
+    const built = buildGammaBalanceHistory({
+      through_block: 400,
+      events: [
+        event(
+          100,
+          "2026-12-01",
+          "GammaWithdrawn",
+          "18446744073709551615",
+          false,
+          true,
+        ),
+        event(110, "2026-12-01", "GammaTransferred", "15", true, true),
+        event(
+          300,
+          "2026-12-03",
+          "GammaDeposited",
+          "18446744073709551600",
+          true,
+          false,
+        ),
+        // Deposit to deposit: no balance moves, the day is still a point.
+        event(390, "2026-12-04", "GammaTransferred", "5", false, false),
+      ],
+    });
+    assert.deepEqual(built, {
+      through_block: 400,
+      days: [
+        {
+          day: "2026-12-01",
+          total: "18446744073709551615",
+          holders: 2,
+          last_block: 110,
+        },
+        { day: "2026-12-03", total: "15", holders: 1, last_block: 300 },
+        { day: "2026-12-04", total: "15", holders: 1, last_block: 390 },
+      ],
+    });
+  });
+
+  test("movements that do not sum to a balance are the decline", () => {
+    // A debit from a balance no event filled: part of the history is missing.
+    assert.equal(
+      buildGammaBalanceHistory({
+        through_block: 2,
+        events: [event(1, "2026-12-01", "GammaDeposited", "1", true, false)],
+      }),
+      null,
+    );
+    assert.equal(
+      buildGammaBalanceHistory({
+        through_block: 2,
+        events: [event(1, "2026-12-01", "GammaWithdrawn", "-1", false, true)],
+      }),
+      null,
+    );
+  });
+});
+
 describe("the gamma ledger seam", () => {
   const read = {
     deposits: null,
     spends: null,
     depositRows: [],
     spendRows: [],
+    balances: null,
+    balanceRows: [],
   };
 
   test("no store, a failed read or an unreadable address is the decline", async () => {
@@ -365,11 +529,15 @@ describe("the gamma ledger seam", () => {
         account: async () => {
           throw new Error("connection reset");
         },
+        balanceHistory: async () => {
+          throw new Error("connection reset");
+        },
       },
     };
     assert.equal(await loadGammaSpends(failing), null);
     assert.equal(await loadAccountGamma(failing, HOT), null);
-    assert.equal(error.mock.calls.length, 2);
+    assert.equal(await loadGammaBalanceHistory(failing, 3), null);
+    assert.equal(error.mock.calls.length, 3);
     error.mockRestore();
     const asked: string[] = [];
     const env = {
@@ -379,6 +547,7 @@ describe("the gamma ledger seam", () => {
           asked.push(publicKey);
           return read;
         },
+        balanceHistory: async () => null,
       },
     };
     assert.equal(await loadAccountGamma(env, "not-an-address"), null);

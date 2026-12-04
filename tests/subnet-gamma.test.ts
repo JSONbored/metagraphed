@@ -146,6 +146,7 @@ describe("buildSubnetGammaHistory", () => {
         point_count: null,
         captured_at: null,
         points: [],
+        balances: null,
       });
     }
   });
@@ -464,6 +465,47 @@ describe("the REST handlers", () => {
     );
     const historyBody = (await history.json()) as Row;
     assert.equal((historyBody.data as Row).point_count, 1);
+    assert.equal((historyBody.data as Row).balances, null, "no ledger store");
+
+    // The ledger store's movements become the per-day balances beside it.
+    const ledger = await handleSubnetGammaHistory(
+      new Request("https://api.metagraph.sh/api/v1/subnets/64/gamma/history"),
+      {
+        ...env,
+        GAMMA_LEDGER_STORE: {
+          spends: async () => null,
+          account: async () => null,
+          balanceHistory: async (netuid: number) =>
+            netuid === 64
+              ? {
+                  through_block: 9_640_000,
+                  events: [
+                    {
+                      block: "9639000",
+                      day: "2026-12-02",
+                      method: "GammaWithdrawn",
+                      account: "aa",
+                      counterparty: "bb",
+                      amount: "12",
+                      from_balance: false,
+                      to_balance: true,
+                    },
+                  ],
+                }
+              : null,
+        },
+      } as unknown as Env,
+      64,
+    );
+    assert.deepEqual(((await ledger.json()) as Row).data, {
+      ...(historyBody.data as Row),
+      balances: {
+        through_block: 9_640_000,
+        days: [
+          { day: "2026-12-02", total: "12", holders: 1, last_block: 9_639_000 },
+        ],
+      },
+    });
 
     const chain = await handleChainGamma(
       new Request("https://api.metagraph.sh/api/v1/chain/gamma"),

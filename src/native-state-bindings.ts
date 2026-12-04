@@ -240,7 +240,7 @@ export function createNativeStateBindings(
     SUBNET_SERVICES_STORE: economics.services,
     SUBNET_EMISSION_STORE: createPgSubnetEmissionStore(state),
     GAMMA_STATE_STORE: createPgGammaStateStore(state),
-    GAMMA_LEDGER_STORE: createPgGammaLedgerStore(state),
+    GAMMA_LEDGER_STORE: createPgGammaLedgerStore(state, stateViews),
     MARKET_STORE: createPgMarketStore(market),
     MARKET_ECONOMICS_STORE: createPgMarketEconomicsStore(market, state),
     COMMITMENTS_STORE: createPgCommitmentsStore(state),

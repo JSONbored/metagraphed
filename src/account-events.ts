@@ -143,6 +143,13 @@ export const INGESTED_EVENT_KINDS = [
   "GammaSpendSkipped",
   "SubnetGammaEmissionSet",
   "GammaEmissionMinted",
+  // Spec 498's coldkey balance ledger (SubtensorModule.GammaBalances): gamma
+  // moved from a coldkey's balance to a deposit, back, or to another
+  // coldkey. The poller's account-events decode names their accounts and
+  // netuid; the amount stays in the raw event (no TAO moves).
+  "GammaDeposited",
+  "GammaWithdrawn",
+  "GammaTransferred",
   // The on-chain service-URL registry (#13164, SubtensorModule.Services) --
   // same forward-compat footing as the Gamma kinds above.
   "ServiceSet",

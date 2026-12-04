@@ -55,6 +55,22 @@ export const AccountGammaSpendSchema = z
     "One spend total this account made as the hotkey or received as the service.",
   );
 
+export const AccountGammaBalanceSchema = z
+  .object({
+    netuid: z.int().min(0).max(65535),
+    balance: z
+      .string()
+      .describe(
+        "The account's gamma on the subnet held at no hotkey (SubtensorModule.GammaBalances) -- u64 atomic units as a decimal string.",
+      ),
+    observed_block: z
+      .int()
+      .min(0)
+      .describe("The census block the subnet's balances were read at."),
+  })
+  .strict()
+  .describe("This account's gamma balance on one subnet.");
+
 const total = (what: string) =>
   z
     .string()
@@ -81,18 +97,33 @@ export const AccountGammaArtifactSchema = z
       .describe(
         "The block GammaSpent was last read whole at. Null before its first capture.",
       ),
+    balances_observed_block: z
+      .int()
+      .min(0)
+      .nullable()
+      .describe(
+        "The block the census last read a subnet's accounts at, GammaBalances among them. Null before its first pass.",
+      ),
     captured_at: z.string().nullable(),
     deposited: total("The balance of every deposit this account owns"),
     spent: total("Every total this account spent as a hotkey"),
     received: total("Every total spent at this account as a service"),
+    balance: total(
+      "The gamma this account holds at no hotkey on every current subnet",
+    ),
     deposits: z
       .array(AccountGammaDepositSchema)
       .describe("Largest balance first, at most 1,024."),
     spends: z
       .array(AccountGammaSpendSchema)
       .describe("Largest total first, at most 1,024."),
+    balances: z
+      .array(AccountGammaBalanceSchema)
+      .describe(
+        "Each current subnet it holds a nonzero balance on, largest first, at most 1,024.",
+      ),
   })
   .strict()
   .describe(
-    "One account's gamma: the deposits it owns or is the hotkey of and the spend totals it made or received. Mirrors GET /api/v1/accounts/{ss58}/gamma.",
+    "One account's gamma: the deposits it owns or is the hotkey of, the spend totals it made or received, and its balances held at no hotkey. Mirrors GET /api/v1/accounts/{ss58}/gamma.",
   );
