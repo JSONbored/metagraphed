@@ -482,7 +482,10 @@ import {
   loadSubnetPriceShareComposition,
 } from "./subnet-price-share-composition.ts";
 import { DEFAULT_PIPELINE_HISTORY_WINDOW } from "./route-limits.ts";
-import { EVM_TRANSACTIONS_LIMIT_DEFAULT } from "./route-limits.ts";
+import {
+  EVM_TRANSACTIONS_LIMIT_DEFAULT,
+  EVM_TRANSACTIONS_LIMIT_MAX,
+} from "./route-limits.ts";
 import { decodeCursor } from "./cursor.ts";
 import {
   EVM_TRANSACTION_HASH_PATTERN,
@@ -10241,7 +10244,14 @@ const rootValue = {
       );
     }
     const data = await loadEvmTransactionFeed(context.env, {
-      limit: limit ?? EVM_TRANSACTIONS_LIMIT_DEFAULT,
+      // Clamped as REST's and MCP's are, so no caller's limit reaches the SQL.
+      limit: Math.max(
+        1,
+        Math.min(
+          Math.trunc(limit ?? EVM_TRANSACTIONS_LIMIT_DEFAULT),
+          EVM_TRANSACTIONS_LIMIT_MAX,
+        ),
+      ),
       cursor: cursor ?? null,
     });
     if (!data) {

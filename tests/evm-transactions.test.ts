@@ -18,6 +18,7 @@ import {
 } from "../schemas-src/routes/evm-transactions.ts";
 import { handleRequest } from "../workers/api.ts";
 import { handleGraphQLRequest } from "../src/graphql.ts";
+import { EVM_TRANSACTIONS_LIMIT_MAX } from "../src/route-limits.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import type { Row } from "./row-type.ts";
@@ -570,6 +571,27 @@ describe("the REST, GraphQL and MCP surfaces", () => {
     assert.ok(Array.isArray(errors) && errors.length >= 1);
     for (const error of errors) {
       assert.equal((error.extensions as Row).code, "BAD_USER_INPUT");
+    }
+  });
+
+  test("a GraphQL limit past the route's maximum never reaches the SQL", async () => {
+    const core = chainCore({ feed: [] });
+    const res = await handleGraphQLRequest(
+      new Request("https://api.metagraph.sh/api/v1/graphql", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          query: "{ evm_transactions(limit: 100000) { count } }",
+        }),
+      }),
+      { ...createLocalArtifactEnv(), ...core.env } as unknown as Env,
+    );
+    const body = (await res.json()) as Row;
+    const reads = core.seen.filter((s) => s.text.includes("chain_event_rows"));
+    // Refused at dispatch, or read with the clamped limit: never 100000.
+    assert.ok(body.errors !== undefined || reads.length > 0);
+    for (const read of reads) {
+      assert.ok(Number(read.values.at(-1)) <= EVM_TRANSACTIONS_LIMIT_MAX);
     }
   });
 

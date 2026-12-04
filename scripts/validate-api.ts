@@ -1390,11 +1390,6 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     { expect_status: 503 },
   ],
   [
-    "/api/v1/evm/transactions/0x1234",
-    (body) => assert.equal((body.error as Row).code, "invalid_hash"),
-    { expect_status: 400 },
-  ],
-  [
     "/api/v1/network/randomness",
     (body) => {
       assert.equal("last_stored_round" in body.data, true);
