@@ -6891,7 +6891,7 @@ const rootValue = {
       capital_source: data.capital_source ?? null,
       stake_captured_at: data.stake_captured_at ?? null,
       stake_priced_at: data.stake_priced_at ?? null,
-      yield_window_days: data.yield_window_days ?? YIELD_WINDOW_DAYS,
+      yield_window_days: YIELD_WINDOW_DAYS,
       positions: data.positions || [],
     };
   },

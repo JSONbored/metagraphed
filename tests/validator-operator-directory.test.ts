@@ -551,6 +551,14 @@ describe("buildValidatorOperatorDirectory", () => {
     assert.equal(partial.total_stake_tao, null);
     assert.equal(partial.stake_dominance, null);
 
+    // No member with both a stake and a yield: no APY, never a zero.
+    const unyielding = buildValidatorOperatorDirectory({
+      capital_source: "stake_pools",
+      validators: [member("5A", 300, 0.3, null), member("5B", 0, 0, 0.2)],
+    }).operators[0]!;
+    assert.equal(unyielding.total_stake_tao, 300);
+    assert.equal(unyielding.apy_estimate, null);
+
     const legacy = buildValidatorOperatorDirectory({
       validators: [member("5A", 300, 0.3, 0.1)],
     }).operators[0]!;

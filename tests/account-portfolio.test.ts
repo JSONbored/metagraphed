@@ -317,6 +317,24 @@ describe("buildAccountPortfolio with the stake capital read", () => {
       assert.equal(twelve.stake_alpha, 0);
       assert.equal(twelve.yield, null);
     }
+    // A holding on an unpriced subnet leaves the total unknown.
+    const unpriced = buildAccountPortfolio(ROWS, SS58, {
+      capital: {
+        holdings: {
+          rows: [
+            capitalRow(SS58, 7, 4, 2, 0.1),
+            capitalRow(SS58, 12, 1, null, null),
+          ],
+          capturedAt: 1_750_000_000_000,
+        },
+        pools: { rows: [], capturedAt: 0 },
+      },
+    });
+    assert.equal(unpriced.total_stake_tao, null);
+    assert.equal(
+      unpriced.stake_captured_at,
+      new Date(1_750_000_000_000).toISOString(),
+    );
   });
 });
 

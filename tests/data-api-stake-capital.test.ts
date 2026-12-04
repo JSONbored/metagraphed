@@ -82,7 +82,7 @@ function stakeStore() {
   };
 }
 
-function env(store: unknown) {
+function env(store: unknown, directory: unknown = DIRECTORY) {
   const noRows = async () => [];
   return {
     ...dataApiEnv(),
@@ -103,7 +103,7 @@ function env(store: unknown) {
     NEURON_LIVE_STORE: {
       newestCapture: async () => null,
       economicsRows: noRows,
-      directoryRows: async () => DIRECTORY,
+      directoryRows: async () => directory,
     },
     NEURON_SUMMARY_STORE: {
       completeRows: noRows,
@@ -121,10 +121,10 @@ function env(store: unknown) {
   };
 }
 
-async function get(path: string, store: unknown) {
+async function get(path: string, store: unknown, directory?: unknown) {
   const response = await dataApi.fetch(
     new Request(`https://example.com${path}`),
-    env(store) as never,
+    env(store, directory) as never,
     ctx,
   );
   assert.equal(response.status, 200, path);
@@ -167,6 +167,12 @@ test("the holder directory ranks the whole population from one read", async () =
   const body = await get("/api/v1/accounts/directory", store);
   assert.deepEqual(asked.holdings, [["hk-a", "hk-b", "hk-c"]]);
   assert.equal(body.priced_registered_stake_tao, 40);
+
+  // A cold membership read names nobody and still serves the directory.
+  const cold = stakeStore();
+  const empty = await get("/api/v1/accounts/directory", cold.store, null);
+  assert.deepEqual(cold.asked.holdings, [[]]);
+  assert.equal(empty.account_count, 0);
 });
 
 test("the portfolio reads its address once, with no network total", async () => {

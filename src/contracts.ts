@@ -8089,12 +8089,7 @@ function unavailableCapitalExample(
   return Object.fromEntries(
     Object.entries(row).map(([key, cell]) => [
       key,
-      fields.has(key)
-        ? null
-        : key === "apy_estimate_eligible_subnet_count" &&
-            fields.has("apy_estimate")
-          ? 0
-          : unavailableCapitalExample(cell, fields),
+      fields.has(key) ? null : unavailableCapitalExample(cell, fields),
     ]),
   );
 }

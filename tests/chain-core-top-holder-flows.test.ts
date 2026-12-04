@@ -207,5 +207,36 @@ describe("loadChainCoreTopHolderFlows", () => {
       console.warn = warn;
     }
     assert.equal(JSON.parse(warned[0]!).event, "top-holder-flows-unread");
+    assert.equal(JSON.parse(warned[0]!).message, "core down");
+  });
+
+  test("a failure that is not an Error is still reported by its text", async () => {
+    const env = {
+      NATIVE_CHAIN_READ_STORE: {
+        store: {
+          query: async () => {
+            throw "socket closed";
+          },
+        },
+      },
+    };
+    const warned: string[] = [];
+    const warn = console.warn;
+    console.warn = (line: string) => warned.push(line);
+    try {
+      assert.equal(
+        await loadChainCoreTopHolderFlows(
+          env,
+          "mainnet",
+          NOW,
+          ["5A"],
+          TOP_HOLDERS_FLOW_WINDOW_DAYS,
+        ),
+        null,
+      );
+    } finally {
+      console.warn = warn;
+    }
+    assert.equal(JSON.parse(warned[0]!).message, "socket closed");
   });
 });

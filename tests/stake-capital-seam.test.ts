@@ -164,7 +164,12 @@ describe("a validator's capital from its own pools", () => {
 
   test("the directory sums each validator's pools on every subnet", () => {
     const data = buildGlobalValidators(
-      [membership("hk-a", 1), membership("hk-a", 2), membership("hk-b", 1)],
+      [
+        membership("hk-a", 1),
+        membership("hk-a", 2),
+        membership("hk-b", 1),
+        membership("hk-c", 2),
+      ],
       { priceByNetuid: PRICES, pools },
     ) as unknown as { validators: Record<string, unknown>[] };
     const a = data.validators.find((v) => v.hotkey === "hk-a")!;
@@ -172,6 +177,9 @@ describe("a validator's capital from its own pools", () => {
     assert.ok(Math.abs((a.stake_dominance as number) - 150 / 350) < 1e-9);
     const b = data.validators.find((v) => v.hotkey === "hk-b")!;
     assert.equal(b.total_stake_tao, 25);
+    // A validator with no pool holds nothing in it.
+    const c = data.validators.find((v) => v.hotkey === "hk-c")!;
+    assert.equal(c.total_stake_tao, 0);
   });
 
   test("the detail carries its own pools' capital and no dominance", () => {
