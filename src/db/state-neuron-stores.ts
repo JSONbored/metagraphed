@@ -46,6 +46,7 @@ import {
   epochDaysBefore,
   hotkeyHistory,
   keyHex,
+  mechanismVectors,
   metagraphObserved,
   netuidKey,
   raoText,
@@ -106,6 +107,30 @@ export function createStateNeuronSnapshotStore(
       return (await currentNeurons(state, { netuid: key, validatorsOnly })).map(
         (neuron) => project(neuron, NEURON_FIELDS),
       );
+    },
+    // #13162: one mechanism's neurons -- its own Incentive (and rank) over
+    // the subnet's other fields, with its Weights and Bonds per UID. The
+    // documents hold mechanism 0 alone and no matrices, so before the first
+    // metagraph pass there is nothing to answer with: null, the decline.
+    async mechanismRows(netuid, mechid, validatorsOnly, uid) {
+      if (!(await metagraphObserved(state))) return null;
+      const key = netuidKey(netuid);
+      if (key === null) return [];
+      const [neurons, vectors] = await Promise.all([
+        currentNeurons(state, { netuid: key, mechid, uid, validatorsOnly }),
+        mechanismVectors(state, key, mechid, uid),
+      ]);
+      return neurons.map((neuron) => {
+        const weights = vectors.weights?.get(neuron.uid);
+        const bonds = vectors.bonds?.get(neuron.uid);
+        return {
+          ...project(neuron, NEURON_FIELDS),
+          weight_targets: vectors.weights ? (weights?.targets ?? []) : null,
+          weights: vectors.weights ? (weights?.values ?? []) : null,
+          bond_targets: vectors.bonds ? (bonds?.targets ?? []) : null,
+          bonds: vectors.bonds ? (bonds?.values ?? []) : null,
+        };
+      });
     },
     // The subnet owner's hotkey is the subnet routes' read, not this one's.
     burnOwner: (netuid) => fallback.burnOwner(netuid),

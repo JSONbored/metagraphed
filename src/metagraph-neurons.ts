@@ -435,6 +435,30 @@ export function computeImmunityWindow(
   };
 }
 
+/** The highest mechid the runtime can hold (MAX_MECHANISM_COUNT_PER_SUBNET
+ * is 16, pallets/subtensor/src/subnets/mechanism.rs). It lives with the row
+ * contract so the data-api Worker bounds a forwarded scope without bundling
+ * src/mechanism-scope.ts and the mechanism registry it reads. */
+export const MECHANISM_CEILING = 15;
+
+/** A mechanism-scoped row's Weights and Bonds (#13162): parallel lists of
+ * target UIDs and the chain's u16 values. */
+export const MECHANISM_VECTOR_FIELDS = [
+  "weight_targets",
+  "weights",
+  "bond_targets",
+  "bonds",
+] as const;
+
+/** A list of u16s, or null for anything that is not one. */
+function u16ListOrNull(value: unknown): number[] | null {
+  if (!Array.isArray(value)) return null;
+  const list = value.map(Number);
+  return list.every((v) => Number.isInteger(v) && v >= 0 && v <= 65535)
+    ? list
+    : null;
+}
+
 // immunityPeriod (optional) is the subnet's live immunity_period hyperparameter
 // (#6640) -- only buildSubnetMetagraph/buildNeuronDetail pass one; every other
 // caller (buildSubnetValidators/buildGlobalValidators/buildValidatorDetail)
@@ -488,6 +512,13 @@ export function formatNeuron(
   };
   if (featuredHotkeys) {
     neuron.featured = Boolean(hotkey && featuredHotkeys.has(hotkey as string));
+  }
+  // #13162: a mechanism-scoped row's own Weights and Bonds, as the chain
+  // stores them at the mechanism's storage index. Emitted only when the
+  // store read them (undefined otherwise, like `featured`), so an unscoped
+  // row keeps its shape; null is "that family was not observed".
+  for (const field of MECHANISM_VECTOR_FIELDS) {
+    if (row[field] !== undefined) neuron[field] = u16ListOrNull(row[field]);
   }
   // #11094, #13609: the burn UIDs, identified from chain state rather than
   // inferred -- every UID the owner's keys hold, whose incentive the runtime

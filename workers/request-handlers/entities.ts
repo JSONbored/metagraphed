@@ -85,7 +85,10 @@ import {
 } from "../../src/route-query.ts";
 import type { QueryError } from "../list-query.ts";
 import { projectionMeta } from "../../src/field-projection.ts";
-import { stampMechanismScope } from "../../src/mechanism-scope.ts";
+import {
+  mechanismScopeError,
+  stampMechanismScope,
+} from "../../src/mechanism-scope.ts";
 import {
   buildSubnetMechanisms,
   loadSubnetMechanisms,
@@ -1098,10 +1101,14 @@ export async function handleSubnetMetagraph(
   // rather than a full 256-row fetch the caller never sees.
   const projection = parseNeuronFields(url.searchParams, "neurons");
   if (projection.error) return analyticsQueryError(projection.error);
-  // #13162: the mechanism scope, already bounded to 0 by the central
-  // parseRouteQuery gate. Read for the stamp -- null means unscoped, and the
-  // response then stays byte-identical to before the parameter existed.
+  // #13162: the mechanism scope, bounded to the runtime's 0..15 by the
+  // central parseRouteQuery gate and to the subnet's own mechanism count
+  // here. Null means unscoped, and the response then stays byte-identical to
+  // before the parameter existed. The tier reads the scope from the request.
   const mechid = routeInt(url, "mechid");
+  const scopeError = await mechanismScopeError(env, netuid, mechid);
+  if (scopeError)
+    return analyticsQueryError({ parameter: "mechid", message: scopeError });
   // #4909 D1 retirement: neurons' D1 write path is retired (#4772) and the
   // table is dropped in production, so a store query here would always miss.
   // Mirrors handleSubnetHyperparams's pattern below (a schema-stable literal,
@@ -1201,8 +1208,12 @@ export async function handleNeuron(
   if (projection.error) return analyticsQueryError(projection.error);
   // Cold/absent snapshot → 200 with neuron:null, consistent with the other live
   // tiers (health/economics never 404 on a cold store).
-  // #13162: the mechanism scope rides the same stamp as the metagraph route --
-  // see handleSubnetMetagraph above.
+  // #13162: the mechanism scope rides the same bound and stamp as the
+  // metagraph route -- see handleSubnetMetagraph above.
+  const mechid = routeInt(url, "mechid");
+  const scopeError = await mechanismScopeError(env, netuid, mechid);
+  if (scopeError)
+    return analyticsQueryError({ parameter: "mechid", message: scopeError });
   const data = stampMechanismScope(
     ((await tryDataApiTier(
       env,
@@ -1210,7 +1221,7 @@ export async function handleNeuron(
       "METAGRAPH_NEURONS_SOURCE",
     )) as ReturnType<typeof buildNeuronDetail> | null) ??
       buildNeuronDetail(null, netuid),
-    routeInt(url, "mechid"),
+    mechid,
   );
   return envelopeResponse(
     request,
@@ -3172,9 +3183,9 @@ export async function handleSubnetWeights(
       windowLabel: windowParam,
       windowDays: SUBNET_WEIGHTS_WINDOWS[windowParam] ?? 7,
     }),
-    // #13162: the mechanism scope, already bounded to 0 by the central
-    // parseRouteQuery gate. The stream is attributed to mechanism 0 (the
-    // ingestion dedupe), so a scoped card is today's card plus the echo.
+    // #13162: the mechanism scope, bounded to 0 by the central parseRouteQuery
+    // gate (weightsMechidSchema): the card does not split WeightsSet events
+    // by mechanism, so a scoped card is mechanism 0's card plus the echo.
     routeInt(url, "mechid"),
   );
   // account_events-derived, so the meta reports the event-stream source (accountMeta) with
