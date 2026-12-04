@@ -134,6 +134,23 @@ test("INGESTED_EVENT_KINDS accepts spec 498's Gamma balance kinds", () => {
   }
 });
 
+test("INGESTED_EVENT_KINDS accepts the lock and identity kinds", () => {
+  // The poller's decode names their accounts and subnet, so ?kind= must
+  // accept each instead of 400ing on a kind the runtime fires.
+  for (const kind of [
+    "StakeLocked",
+    "StakeUnlocked",
+    "LockMoved",
+    "PerpetualLockUpdated",
+    "ChainIdentitySet",
+    "ArbitrationPeriodExtended",
+    "SubnetIdentitySet",
+    "SubnetIdentityRemoved",
+  ]) {
+    assert.ok(INGESTED_EVENT_KINDS.includes(kind), `missing ${kind}`);
+  }
+});
+
 test("INGESTED_EVENT_KINDS accepts FeeRateSet (#13165)", () => {
   // Same forward-compat footing as the Gamma kinds: the v490 Swap pallet's
   // one event lands raw-only today, and ?kind= must accept a kind the

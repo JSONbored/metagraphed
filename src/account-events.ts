@@ -214,6 +214,19 @@ export const INGESTED_EVENT_KINDS = [
   "MultisigApproval",
   "MultisigExecuted",
   "MultisigCancelled",
+  // Conviction locks (spec 498: coldkey, hotkey or hotkeys, netuid, and
+  // the locked alpha), identities (ChainIdentitySet names the coldkey,
+  // SubnetIdentitySet / SubnetIdentityRemoved the netuid) and the coldkey
+  // swap's arbitration extension: the poller's account-events decode names
+  // each one's accounts and subnet, as it does the LimitOrders kinds above.
+  "StakeLocked",
+  "StakeUnlocked",
+  "LockMoved",
+  "PerpetualLockUpdated",
+  "ChainIdentitySet",
+  "ArbitrationPeriodExtended",
+  "SubnetIdentitySet",
+  "SubnetIdentityRemoved",
 ];
 
 export const SUBNET_EVENT_SUMMARY_WINDOWS: Record<string, number> = {
