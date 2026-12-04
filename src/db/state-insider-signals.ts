@@ -53,7 +53,7 @@ import {
   FUNDING_HUB_RECIPIENTS,
   FUNDING_RECIPIENT_SPAN_CAP,
   readFirstFunders,
-} from "../account-funding.ts";
+} from "../chain-core-account-funding.ts";
 import { finneyKeyHex, ss58FromKeyHex } from "../state-account-keys.ts";
 import { TOP_HOLDER_FLOW_WINDOW_SQL } from "../chain-core-top-holder-flows.ts";
 import { STAKE_ADDED_KIND, STAKE_REMOVED_KIND } from "../chain-stake-flow.ts";

@@ -1373,6 +1373,22 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
       assert.equal("ss58" in body.data, true);
     },
   ],
+  // The EVM transaction explorer reads the chain core, which this harness
+  // does not bind, so the decline IS the correct behaviour; the routes are
+  // registered and routed, and tests/evm-transactions.test.ts serves both
+  // from a fake chain core.
+  [
+    "/api/v1/evm/transactions",
+    (body) =>
+      assert.equal((body.error as Row).code, "evm_transactions_unavailable"),
+    { expect_status: 503 },
+  ],
+  [
+    "/api/v1/evm/transactions/0x072e35a2d178b5ad4b090ae0505f3f70c3f794ccc2d42cca2d026963d49275c8",
+    (body) =>
+      assert.equal((body.error as Row).code, "evm_transactions_unavailable"),
+    { expect_status: 503 },
+  ],
   [
     "/api/v1/network/randomness",
     (body) => {
@@ -2165,6 +2181,19 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
         body.data.ss58,
         "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
       );
+    },
+  ],
+  [
+    "/api/v1/accounts/5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5/autostake",
+    (body) => {
+      // No autostake store is bound in this harness, so the one honest body
+      // is the decline: empty lists with NULL counts (never 0: an unread map
+      // is not a measured account without autostake).
+      assert.deepEqual(body.data.destinations, []);
+      assert.equal(body.data.destination_count, null);
+      assert.deepEqual(body.data.incoming, []);
+      assert.equal(body.data.incoming_count, null);
+      assert.equal(body.data.observed_block, null);
     },
   ],
   [

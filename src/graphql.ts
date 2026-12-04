@@ -56,6 +56,10 @@ import {
 } from "./subnet-weight-similarity.ts";
 import { buildAccountLocks, loadAccountLocks } from "./account-locks.ts";
 import {
+  buildAccountAutostake,
+  loadAccountAutostake,
+} from "./account-autostake.ts";
+import {
   buildPendingColdkeySwaps,
   loadPendingColdkeySwaps,
   buildAccountColdkeySwap,
@@ -478,6 +482,17 @@ import {
   loadSubnetPriceShareComposition,
 } from "./subnet-price-share-composition.ts";
 import { DEFAULT_PIPELINE_HISTORY_WINDOW } from "./route-limits.ts";
+import {
+  EVM_TRANSACTIONS_LIMIT_DEFAULT,
+  EVM_TRANSACTIONS_LIMIT_MAX,
+} from "./route-limits.ts";
+import { decodeCursor } from "./cursor.ts";
+import {
+  EVM_TRANSACTION_HASH_PATTERN,
+  EVM_TRANSACTIONS_CURSOR_ARITY,
+  loadEvmTransaction,
+  loadEvmTransactionFeed,
+} from "./evm-transactions.ts";
 import {
   buildEmissionChanges,
   loadEmissionChanges,
@@ -9815,6 +9830,7 @@ const rootValue = {
       unlock_rate: data?.unlock_rate ?? null,
       maturity_rate: data?.maturity_rate ?? null,
       king: data?.king ?? null,
+      owner_hotkey: data?.owner_hotkey ?? null,
       count: data?.count ?? 0,
       leaderboard: Array.isArray(data?.leaderboard) ? data.leaderboard : [],
       degraded: data?.degraded ?? null,
@@ -9937,6 +9953,18 @@ const rootValue = {
     // store is a schema-stable card with lock_count null, never a GraphQL
     // error.
     return buildAccountLocks(await loadAccountLocks(context.env, ss58), ss58);
+  },
+
+  async account_autostake({ ss58 }: { ss58: string }, context: GqlContext) {
+    if (!isFinneySs58Address(ss58)) {
+      throw new GraphQLError("ss58 must be a valid Finney ss58 address.", {
+        extensions: { code: "BAD_USER_INPUT" },
+      });
+    }
+    // Same loadAccountAutostake -> buildAccountAutostake decline contract the
+    // REST handler and the MCP tool share.
+    const { read, history } = await loadAccountAutostake(context.env, ss58);
+    return buildAccountAutostake(read, history, ss58);
   },
 
   async pending_coldkey_swaps(_args: unknown, context: GqlContext) {
@@ -10197,6 +10225,66 @@ const rootValue = {
     context: GqlContext,
   ) {
     return resolveEvmAddressMapping(h160, context, network);
+  },
+  // The EVM transaction explorer: the same loaders and answers as REST's
+  // /evm/transactions routes, with REST's 400s as bad user input and its 503s
+  // as errors, never an empty page or a null that reads as a miss.
+  async evm_transactions(
+    { limit, cursor }: { limit?: number | null; cursor?: string | null },
+    context: GqlContext,
+  ) {
+    if (
+      cursor != null &&
+      !decodeCursor(cursor, EVM_TRANSACTIONS_CURSOR_ARITY)
+    ) {
+      throw new GraphQLError(
+        "cursor must be a next_cursor this feed returned.",
+        {
+          extensions: { code: "BAD_USER_INPUT" },
+        },
+      );
+    }
+    const data = await loadEvmTransactionFeed(context.env, {
+      // Clamped as REST's and MCP's are, so no caller's limit reaches the SQL.
+      limit: Math.max(
+        1,
+        Math.min(
+          Math.trunc(limit ?? EVM_TRANSACTIONS_LIMIT_DEFAULT),
+          EVM_TRANSACTIONS_LIMIT_MAX,
+        ),
+      ),
+      cursor: cursor ?? null,
+    });
+    if (!data) {
+      throw new GraphQLError("The chain core cannot be read right now.", {
+        extensions: { code: "EVM_TRANSACTIONS_UNAVAILABLE" },
+      });
+    }
+    return data;
+  },
+  async evm_transaction({ hash }: { hash: string }, context: GqlContext) {
+    if (typeof hash !== "string" || !EVM_TRANSACTION_HASH_PATTERN.test(hash)) {
+      throw new GraphQLError(
+        "hash must be a 32-byte 0x-prefixed hex transaction hash.",
+        { extensions: { code: "BAD_USER_INPUT" } },
+      );
+    }
+    const answer = await loadEvmTransaction(context.env, hash);
+    if (answer.kind === "answer") return answer.data;
+    if (answer.kind === "miss") return null;
+    throw new GraphQLError(
+      answer.kind === "pending"
+        ? "The EVM transaction hash index is still filling the blocks held before it. Retry later."
+        : "The chain core cannot be read right now.",
+      {
+        extensions: {
+          code:
+            answer.kind === "pending"
+              ? "EVM_INDEX_PENDING"
+              : "EVM_TRANSACTIONS_UNAVAILABLE",
+        },
+      },
+    );
   },
 };
 

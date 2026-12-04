@@ -64,6 +64,15 @@ function valueForPattern(pattern: string, name = ""): string {
       // An exact decimal as the chain stores a SafeFloat (an alpha pool's
       // TotalHotkeySharesV2 or a holder's AlphaV2 shares).
       return "1187500000000.5";
+    case "^0x[0-9a-f]{64}$":
+      // A lowercase 0x-prefixed H256 (an EVM transaction hash or log topic).
+      return `0x${HEX64}`;
+    case "^0x[0-9a-f]{512}$":
+      // A lowercase 0x-prefixed 2048-bit EVM logs bloom.
+      return `0x${HEX64.repeat(8)}`;
+    case "^0x[0-9a-f]{40}$":
+      // A lowercase 0x-prefixed H160 (an EVM sender, recipient or contract).
+      return `0x${HEX64.slice(0, 40)}`;
     case "^[A-Z][0-9]$":
       // An insider signal's id in its published method: a group letter and
       // its ordinal (C1 is the owner-linked share of validator stake).

@@ -5,6 +5,7 @@ import {
   type NativeBackgroundOptions,
 } from "../src/native-background-loops.ts";
 import { PG_QUEUE_CONCURRENCY, PG_QUEUE_NAMES } from "../src/pg-queue.ts";
+import { pgCaller, pgCallerIsBackground } from "../src/pg-caller.ts";
 
 afterEach(() => {
   // Restore timer spies while their fake targets still belong to this test.
@@ -277,6 +278,28 @@ test("registers one boundary then dispatches every owner, queue and maintenance 
   assert.equal(vi.getTimerCount(), 0);
   assert.equal(loops.state, "stopped");
   await assert.rejects(loops.start(123), /cannot start/);
+});
+
+test("each turn is background work named by its loop", async () => {
+  const { options } = fixture();
+  const seen: string[] = [];
+  const record = (label: string) => async () => {
+    seen.push(`${label} ${pgCaller()} ${pgCallerIsBackground()}`);
+    return 0;
+  };
+  options.rpc = {
+    ...options.rpc,
+    flush: record("flush"),
+    prune: record("prune"),
+  };
+  const loops = createNativeBackgroundLoops(options);
+  await loops.start(1);
+  await settle();
+  await loops.stop();
+  assert.deepEqual(seen.sort(), [
+    "flush loop rpc-flush true",
+    "prune loop rpc-prune true",
+  ]);
 });
 
 test("snapshots cadences, bounds, methods and receivers", async () => {

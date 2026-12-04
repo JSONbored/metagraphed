@@ -2,26 +2,55 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { maskRouteParams } from "./route-label.ts";
 
 /**
- * Which route, schedule or queue an operation on the process pool belongs to.
+ * Which route, schedule, queue, loop or background job an operation on the
+ * process pool belongs to, and whether it is background work.
  *
- * The native application enters it for each public request, internal service
- * call, schedule and queue batch (src/native-application.ts), the innermost
- * winning; the pool reads it only to say who held and who was refused a slot
- * when admission refuses (src/pg-pool.ts). Nothing decides anything by it.
+ * The native application enters it for each public request (before its
+ * OAuth dispatch, so the provider's own path is named too), internal service
+ * call, schedule, queue batch and background job (src/native-application.ts),
+ * and the background loops for each turn (src/native-background-loops.ts),
+ * the innermost name winning. Background is inherited: a schedule a loop runs
+ * is still background. The pool reads the name to say who held and who was
+ * refused a slot, and the background mark to keep background work inside its
+ * own budget (src/pg-pool.ts).
  */
-const caller = new AsyncLocalStorage<string>();
+interface PgCallerScope {
+  name: string;
+  background: boolean;
+}
+const caller = new AsyncLocalStorage<PgCallerScope>();
 
 /** The longest caller name kept; a longer one is cut, so no caller can make a
  * refusal line long. */
 export const PG_CALLER_MAX = 120;
 
 export function runAsPgCaller<T>(name: string, operation: () => T): T {
-  return caller.run(name.slice(0, PG_CALLER_MAX), operation);
+  return caller.run(
+    {
+      name: name.slice(0, PG_CALLER_MAX),
+      background: caller.getStore()?.background ?? false,
+    },
+    operation,
+  );
+}
+
+/** Enter background work: a loop's turn or a background job. A request's
+ * waitUntil work is not this: it stays its request's. */
+export function runAsPgBackground<T>(name: string, operation: () => T): T {
+  return caller.run(
+    { name: name.slice(0, PG_CALLER_MAX), background: true },
+    operation,
+  );
 }
 
 /** The current caller, or "unscoped" outside every entry above. */
 export function pgCaller(): string {
-  return caller.getStore() ?? "unscoped";
+  return caller.getStore()?.name ?? "unscoped";
+}
+
+/** Whether the current operation is background work. */
+export function pgCallerIsBackground(): boolean {
+  return caller.getStore()?.background ?? false;
 }
 
 /**

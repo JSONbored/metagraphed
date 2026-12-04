@@ -2077,6 +2077,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "account-autostake",
+    "/metagraph/accounts/{ss58}/autostake.json",
+    "One account's autostake: the hotkey its mining incentive is staked to as it is paid on each subnet where it set one as a coldkey (SubtensorModule.AutoStakeDestination), the coldkeys that autostake into it as a hotkey on each subnet (AutoStakeDestinationColdkeys, at most 1,000 a subnet with coldkey_count counting every one), and its newest AutoStakeAdded events (at most 100, newest first, over the event store's coverage). Served live from the state schema's storage values, which the producer reads whole every six hours, and the ingested event stream (no static file). Until the producer has read the autostake maps destination_count and incoming_count are null, never 0; history is null when the event store is unbound.",
+    "AccountAutostakeArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "pending-coldkey-swaps",
     "/metagraph/accounts/pending-coldkey-swaps.json",
     "Every in-flight v2 coldkey-swap announcement (#13166) — each announcing account with its reserved destination, commitment hash, announce/execute/dispute blocks, policy snapshot and capture stamp, beside the chain-wide announcement/reannouncement delays — served live from the coldkey-swaps store at /api/v1/accounts/pending-coldkey-swaps (no static file). Empty with a null swap_count and a null policy until the engine's swap capture lands: an empty list is not a measured swap-free chain, so a zero count is never published.",
@@ -2137,6 +2144,20 @@ export const PUBLIC_ARTIFACTS = [
     "/metagraph/evm/address/{h160}.json",
     "H160 -> SS58 address mapping for one EVM address (#6725/#6728; #13165). The stored on-chain association (SubtensorModule.AssociatedEvmAddress, read through the association store with its capture history in `associations`) answers when the engine's capture holds the key's owning ss58; otherwise the live AddressMapping EVM precompile's addressMapping(address), queried from the finney RPC at request time with 1h KV cache (deterministic given h160, never changes) — `source` says which path answered. ss58 is null when neither resolves; associations is empty with association_count null until the engine's capture lands (an empty list is not a measured never-associated key).",
     "EvmAddressMappingArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
+    "evm-transactions",
+    "/metagraph/evm/transactions.json",
+    "The newest EVM transactions, newest first, from the chain core's Ethereum.Executed events: each one's hash, block, sender, recipient (the new contract's address on a create), status and exit reason. ?limit caps the page (<=100, default 25); ?cursor passes back next_cursor for the next, older page, and a short page reached the oldest block the chain core holds. Mainnet only. Served live, no static file.",
+    "EvmTransactionsArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
+    "evm-transaction",
+    "/metagraph/evm/transactions/{hash}.json",
+    "One EVM transaction by its hash: its Ethereum.Executed event (sender, recipient, status, exit reason), the signed transaction from its Ethereum.transact extrinsic (type, nonce, value, gas limit and price or EIP-1559 fee caps, call data), its logs (its extrinsic's EVM.Log events, in order) and its receipt's gas_used and logs_bloom, which are null until the chain-core lane has posted the block's Ethereum.CurrentReceipts, never 0. Found through the chain core's hash index (migration 0118). Mainnet only. Served live, no static file.",
+    "EvmTransactionArtifact",
     COMPUTED_LIVE,
   ),
   artifact(
@@ -2312,7 +2333,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "subnet-conviction",
     "/metagraph/subnets/{netuid}/conviction.json",
-    "Live per-subnet conviction leaderboard (#6638, part of the conviction/ownership-contest tracker epic #4302) — who currently holds the most rolled conviction, i.e. how close the subnet is to an automatic ownership flip. Companion to subnet-ownership-history above (that's the event log of past flips; this is the current standings). Rolls the periodically-captured subnet_locks snapshot forward using the CURRENT live-queried unlock_rate/maturity_rate — never a hardcoded figure, both are independently governance-adjustable. Served live, no static file. A subnet with no active challengers/owner lock returns an empty leaderboard, not an error.",
+    "Live per-subnet conviction leaderboard (#6638, part of the conviction/ownership-contest tracker epic #4302) — who currently holds the most rolled conviction, i.e. how close the subnet is to an automatic ownership flip. Companion to subnet-ownership-history above (that's the event log of past flips; this is the current standings). Rolls the periodically-captured subnet_locks snapshot forward using the CURRENT live-queried unlock_rate/maturity_rate — never a hardcoded figure, both are independently governance-adjustable. Served live, no static file. A subnet with no active challengers/owner lock returns an empty leaderboard, not an error. Each row's is_owner names the lock MAP (OwnerLock or DecayingOwnerLock); is_subnet_owner_hotkey says whether the hotkey is the subnet's SubnetOwnerHotkey, published as owner_hotkey, whichever map holds its lock (null when that read is missing).",
     "SubnetConvictionArtifact",
     COMPUTED_LIVE,
   ),
@@ -4673,6 +4694,17 @@ export const API_ROUTES = [
     [{ name: "ss58", schema: { type: "string" } }],
   ),
   route(
+    "account-autostake",
+    "GET",
+    "/api/v1/accounts/{ss58}/autostake",
+    "/metagraph/accounts/{ss58}/autostake.json",
+    "Fetch one account's autostake: the hotkey its mining incentive is staked to as it is paid on each subnet where it set one as a coldkey (SubtensorModule.AutoStakeDestination), the coldkeys that autostake into it as a hotkey on each subnet (AutoStakeDestinationColdkeys, at most 1,000 a subnet with coldkey_count counting every one), and its newest AutoStakeAdded events (at most 100, newest first, over the event store's coverage). Served live from the state schema's storage values, which the producer reads whole every six hours, and the ingested event stream (no static file). Until the producer has read the autostake maps destination_count and incoming_count are null, never 0; history is null when the event store is unbound. Returns 400 on invalid ss58.",
+    "short",
+    ["accounts"],
+    [],
+    [{ name: "ss58", schema: { type: "string" } }],
+  ),
+  route(
     "pending-coldkey-swaps",
     "GET",
     "/api/v1/accounts/pending-coldkey-swaps",
@@ -4770,6 +4802,27 @@ export const API_ROUTES = [
     ["accounts"],
     [],
     [{ name: "h160", schema: { type: "string" } }],
+  ),
+  route(
+    "evm-transactions",
+    "GET",
+    "/api/v1/evm/transactions",
+    "/metagraph/evm/transactions.json",
+    "Fetch the newest EVM transactions, newest first, from the chain core's Ethereum.Executed events: each one's hash, block, sender, recipient (the new contract's address on a create), status and exit reason. ?limit caps the page (<=100, default 25); ?cursor passes back next_cursor for the next, older page, and a short page reached the oldest block the chain core holds. Mainnet only. Served live, no static file. Returns 400 on an unusable cursor and 503 when the chain core cannot answer.",
+    "short",
+    ["chain"],
+    [],
+  ),
+  route(
+    "evm-transaction",
+    "GET",
+    "/api/v1/evm/transactions/{hash}",
+    "/metagraph/evm/transactions/{hash}.json",
+    "Fetch one EVM transaction by its hash: its Ethereum.Executed event (sender, recipient, status, exit reason), the signed transaction from its Ethereum.transact extrinsic (type, nonce, value, gas limit and price or EIP-1559 fee caps, call data), its logs (its extrinsic's EVM.Log events, in order) and its receipt's gas_used and logs_bloom, which are null until the chain-core lane has posted the block's Ethereum.CurrentReceipts, never 0. Found through the chain core's hash index (migration 0118). Mainnet only. Served live, no static file. Returns 400 on a malformed hash, 404 when the chain core's blocks hold no such transaction, and 503 while the hash index is still filling the blocks held before it or the chain core cannot answer.",
+    "short",
+    ["chain"],
+    [],
+    [{ name: "hash", schema: { type: "string" } }],
   ),
   route(
     "sudo-key",
@@ -5101,7 +5154,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/subnets/{netuid}/conviction",
     "/metagraph/subnets/{netuid}/conviction.json",
-    "Fetch the live per-subnet conviction leaderboard (#6638, part of the conviction/ownership-contest tracker epic #4302) — who currently holds the most rolled conviction, i.e. how close the subnet is to an automatic ownership flip. Companion to /ownership-history (that's the event log of past flips; this is the current standings). Rolls the current lock state forward using the CURRENT live-queried unlock_rate/maturity_rate — never a hardcoded figure, both are independently governance-adjustable and confirmed to differ from each other. Read from chain storage at request time, no static file. A subnet with no active challengers/owner lock returns an empty leaderboard, not an error — that's the common case.",
+    "Fetch the live per-subnet conviction leaderboard (#6638, part of the conviction/ownership-contest tracker epic #4302) — who currently holds the most rolled conviction, i.e. how close the subnet is to an automatic ownership flip. Companion to /ownership-history (that's the event log of past flips; this is the current standings). Rolls the current lock state forward using the CURRENT live-queried unlock_rate/maturity_rate — never a hardcoded figure, both are independently governance-adjustable and confirmed to differ from each other. Read from chain storage at request time, no static file. A subnet with no active challengers/owner lock returns an empty leaderboard, not an error — that's the common case. Each row's is_owner names the lock MAP (OwnerLock or DecayingOwnerLock); is_subnet_owner_hotkey says whether the hotkey is the subnet's SubnetOwnerHotkey, published as owner_hotkey, whichever map holds its lock (null when that read is missing).",
     "short",
     ["subnets"],
     [],
@@ -6286,6 +6339,9 @@ const DATA_NETWORK_ALIASES = ["finney", "mainnet", "test", "testnet"];
  * constraint rather than a hardcoded endpoint.
  */
 export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
+  // The chain core holds finney's chain alone.
+  "/api/v1/evm/transactions",
+  "/api/v1/evm/transactions/{hash}",
   // The AI-native layer (#9092). The embedded corpus and the retrieval index
   // are built from mainnet registry data, so a testnet-addressed question has
   // nothing to answer from. /api/v1/surfaces/{surface_id}/verify is NOT here:
@@ -6316,6 +6372,9 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // and locks the day the captures fill.
   "/api/v1/subnets/{netuid}/alpha-dividends",
   "/api/v1/accounts/{ss58}/locks",
+  // state.storage_values and the chain-detail event stream are the finney
+  // lane's: no network column.
+  "/api/v1/accounts/{ss58}/autostake",
   // #13166: app.coldkey_swap_announcements, app.coldkey_swap_policy and
   // app.key_successors have no network column -- a testnet-addressed request
   // would be served MAINNET swap state the day the captures fill.
@@ -7311,7 +7370,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "alpha-pool-holders": "Fetch each account's share of a hotkey's alpha pool",
   "alpha-pool-history": "Fetch a hotkey's alpha pool over recent epochs",
   "subnet-owner-links":
-    "Fetch a subnet owner's keys and the accounts linked to them on chain",
+    "Fetch a subnet owner's keys and its on-chain linked accounts",
   "subnet-insider-score":
     "Fetch a subnet's insider score and the factors behind it",
   "subnet-insider-signals":
@@ -7328,6 +7387,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "gamma-spends": "Fetch the chain's gamma spend totals",
   "account-gamma": "Fetch one account's gamma deposits and spends",
   "account-locks": "Fetch one account's conviction-lock state",
+  "account-autostake": "Fetch one account's autostake destinations and payouts",
   "pending-coldkey-swaps": "List every in-flight v2 coldkey-swap announcement",
   "account-coldkey-swap": "Fetch one account's coldkey-swap state and lineage",
   "account-proxies": "Fetch one account's proxy delegations",
@@ -7497,6 +7557,8 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "account-children": "Fetch one account's child-hotkey delegations",
   "account-parents": "Fetch one account's parent-hotkey delegations",
   "evm-address-mapping": "Fetch the SS58 address mapped to one EVM address",
+  "evm-transactions": "List the newest EVM transactions",
+  "evm-transaction": "Fetch one EVM transaction with its logs",
   "sudo-key": "Fetch the current Sudo key holder",
   "tao-usd": "Fetch the TAO/USD index",
   "network-parameters": "Fetch live global Subtensor parameters",
