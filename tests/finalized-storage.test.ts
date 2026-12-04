@@ -105,6 +105,51 @@ describe("readAtFinalizedHead's shared pin", () => {
     assert.equal(count(calls, "state_getStorage"), 1);
   });
 
+  test("a slow lookup that fails late never drops the newer pin that replaced it", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let heads = 0;
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const { method, params } = JSON.parse(String(init.body)) as {
+          method: string;
+          params: unknown[];
+        };
+        calls.push(method);
+        if (method === "chain_getFinalizedHead" && ++heads === 1) {
+          // The first lookup outlives the reuse window, then fails.
+          await held;
+          return new Response("busy", { status: 503 });
+        }
+        const result =
+          method === "chain_getFinalizedHead"
+            ? HASH_2
+            : method === "chain_getHeader"
+              ? { number: "0x65" }
+              : `0x${String(params[0]).slice(-2)}`;
+        return Response.json({ jsonrpc: "2.0", id: 1, result });
+      }),
+    );
+    const slow = readAtFinalizedHead(URL_A, "0x01", 5_000);
+    vi.setSystemTime(1_000_000 + PIN_REUSE_MS);
+    assert.equal(
+      (await readAtFinalizedHead(URL_A, "0x02", 5_000))?.blockNumber,
+      101,
+    );
+    release();
+    assert.equal(await slow, null);
+    // The newer pin is still held: this read looks nothing up.
+    assert.equal(
+      (await readAtFinalizedHead(URL_A, "0x03", 5_000))?.blockNumber,
+      101,
+    );
+    assert.equal(count(calls, "chain_getFinalizedHead"), 2);
+  });
+
   test("each endpoint holds its own pin", async () => {
     const calls = stubChain(() => ({ hash: HASH_1, number: 100 }));
     await readAtFinalizedHead(URL_A, "0x01", 5_000);
