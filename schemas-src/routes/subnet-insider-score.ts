@@ -7,13 +7,12 @@
 // signals are not observed yet (the decline, with an empty factor list), or
 // less than 70% of the method's weight is measured.
 import { z } from "zod";
+import { INSIDER_SIGNAL_GROUPS } from "./subnet-insider-signals.ts";
 
 export const InsiderScoreFactorSchema = z
   .object({
     id: z.string().regex(/^[A-Z][0-9]$/),
-    group: z
-      .enum(["control", "self-dealing", "exit", "levers", "ownership"])
-      .nullable(),
+    group: z.enum(INSIDER_SIGNAL_GROUPS).nullable(),
     label: z.string(),
     value: z
       .number()
