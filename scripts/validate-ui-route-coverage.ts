@@ -134,12 +134,6 @@ export const PROSE_ONLY_ROUTES: readonly string[] = [
   // check enforces.
   "/api/v1/subnets/{netuid}/alpha-dividends",
   "/api/v1/accounts/{ss58}/locks",
-  // The alpha-pool leaderboard, holders and share history are new; no UI
-  // consumes them yet. Remove the entries when a real consumer lands, which
-  // the stale-entry check enforces.
-  "/api/v1/subnets/{netuid}/alpha-pools",
-  "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}",
-  "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history",
   // #13163 serves the stored Root basket captures; no UI consumes the
   // chain-wide list yet (the validator page reads one fund's targets). Remove
   // the entry when a real consumer lands, which the stale-entry check
