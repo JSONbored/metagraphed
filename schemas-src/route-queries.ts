@@ -223,6 +223,7 @@ import { NOMINATOR_LIMIT_DEFAULT } from "../src/validator-nominators.ts";
 import { VALIDATOR_ECONOMICS_SORTS } from "../src/validator-economics.ts";
 import {
   blockBoundSchema,
+  blockEventCursorSchema,
   observedAtBoundSchema,
   daySchema,
   directionSchema,
@@ -1607,10 +1608,11 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
       format: formatSchema().optional(),
     }),
   // A page of the newest EVM transactions (src/evm-transactions.ts): the
-  // cursor is the last row's block_number.event_index, passed back opaque.
+  // cursor is the last row's block_number.event_index, a shape the route
+  // publishes and enforces.
   "/api/v1/evm/transactions": () =>
     z.object({
-      cursor: keysetCursorSchema().optional(),
+      cursor: blockEventCursorSchema().optional(),
       limit: limitSchema(
         EVM_TRANSACTIONS_LIMIT_MAX,
         EVM_TRANSACTIONS_LIMIT_DEFAULT,

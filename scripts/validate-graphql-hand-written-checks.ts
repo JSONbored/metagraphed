@@ -113,8 +113,8 @@ import { readFileSync } from "node:fs";
 // 190 -> 191: account_autostake hand-checks its ss58 PATH parameter, same
 // class as account_locks above.
 // 191 -> 193: evm_transaction hand-checks its hash PATH parameter, and
-// evm_transactions its cursor, which the published opaque keyset schema admits
-// as any string while the feed reads only its own block_number.event_index.
+// evm_transactions its cursor's parts as safe integers, a range the published
+// block_number.event_index pattern cannot express.
 const CEILING = 193;
 
 const SOURCE = "src/graphql.ts";

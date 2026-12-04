@@ -10223,7 +10223,7 @@ const rootValue = {
     return resolveEvmAddressMapping(h160, context, network);
   },
   // The EVM transaction explorer: the same loaders and answers as REST's
-  // /evm/transactions routes, with REST's 400s as BAD_USER_INPUT and its 503s
+  // /evm/transactions routes, with REST's 400s as bad user input and its 503s
   // as errors, never an empty page or a null that reads as a miss.
   async evm_transactions(
     { limit, cursor }: { limit?: number | null; cursor?: string | null },

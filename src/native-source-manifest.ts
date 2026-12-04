@@ -167,6 +167,8 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "coverage",
     "event_kinds",
     "events",
+    "evm_transaction_fill",
+    "evm_transactions",
     "extrinsic_call_spans",
     "extrinsic_hashes",
     "extrinsic_signers",

@@ -67,6 +67,9 @@ function valueForPattern(pattern: string, name = ""): string {
     case "^0x[0-9a-f]{64}$":
       // A lowercase 0x-prefixed H256 (an EVM transaction hash or log topic).
       return `0x${HEX64}`;
+    case "^0x[0-9a-f]{512}$":
+      // A lowercase 0x-prefixed 2048-bit EVM logs bloom.
+      return `0x${HEX64.repeat(8)}`;
     case "^0x[0-9a-f]{40}$":
       // A lowercase 0x-prefixed H160 (an EVM sender, recipient or contract).
       return `0x${HEX64.slice(0, 40)}`;

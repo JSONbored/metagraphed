@@ -547,6 +547,32 @@ describe("the REST, GraphQL and MCP surfaces", () => {
     });
   });
 
+  test("a cursor past the safe integers and a short hash are the caller's errors", async () => {
+    const bound = chainCore({ key: FOUND, events: eventRows(), feed: [] }).env;
+    // Matches the published block_number.event_index pattern, so it passes
+    // dispatch, but its block part cannot survive a Number round-trip.
+    const unsafe = "99999999999999999.1";
+    const rest = await get(`/api/v1/evm/transactions?cursor=${unsafe}`, bound);
+    assert.equal(rest.status, 400);
+    assert.equal(rest.headers.get("x-metagraph-error-code"), "invalid_cursor");
+    const env = { ...createLocalArtifactEnv(), ...bound };
+    const res = await handleGraphQLRequest(
+      new Request("https://api.metagraph.sh/api/v1/graphql", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          query: `{ a: evm_transactions(cursor: "${unsafe}") { count } b: evm_transaction(hash: "0x12") { hash } }`,
+        }),
+      }),
+      env as unknown as Env,
+    );
+    const errors = ((await res.json()) as Row).errors as Row[];
+    assert.ok(Array.isArray(errors) && errors.length >= 1);
+    for (const error of errors) {
+      assert.equal((error.extensions as Row).code, "BAD_USER_INPUT");
+    }
+  });
+
   test("get_evm_transaction answers the same transaction", async () => {
     const env = {
       ...createLocalArtifactEnv(),
