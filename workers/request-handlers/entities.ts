@@ -1,4 +1,12 @@
 import { loadSubnetStatus } from "../../src/subnet-status-read.ts";
+import {
+  EVM_TRANSACTION_HASH_PATTERN,
+  EVM_TRANSACTIONS_CURSOR_ARITY,
+  loadEvmTransaction,
+  loadEvmTransactionFeed,
+} from "../../src/evm-transactions.ts";
+import { EVM_TRANSACTIONS_LIMIT_DEFAULT } from "../../src/route-limits.ts";
+import { decodeCursor } from "../../src/cursor.ts";
 import { metagraphMeta } from "../responses.ts";
 export {
   handleAccountHolderDirectory,
@@ -112,7 +120,7 @@ import {
 import {
   buildAccountFunding,
   loadAccountFunding,
-} from "../../src/account-funding.ts";
+} from "../../src/chain-core-account-funding.ts";
 import {
   buildSubnetInsiderSignals,
   loadSubnetInsiderSignals,
@@ -125,6 +133,10 @@ import {
   buildAccountLocks,
   loadAccountLocks,
 } from "../../src/account-locks.ts";
+import {
+  buildAccountAutostake,
+  loadAccountAutostake,
+} from "../../src/account-autostake.ts";
 import {
   buildPendingColdkeySwaps,
   loadPendingColdkeySwaps,
@@ -3341,6 +3353,39 @@ export async function handleAccountLocks(
     "short",
   );
   return rows === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/accounts/{ss58}/autostake: one account's autostake
+// destinations, the coldkeys autostaking into it and its AutoStakeAdded
+// events. The store and the history decline independently; the response is
+// marked a tier fallback when the store read declined.
+export async function handleAccountAutostake(
+  request: Request,
+  env: Env,
+  ss58: string,
+) {
+  if (!isFinneySs58Address(ss58)) {
+    return errorResponse(
+      "invalid_ss58",
+      "ss58 address must be a valid finney SS58 account address.",
+      400,
+    );
+  }
+  const { read, history } = await loadAccountAutostake(env, ss58);
+  const data = buildAccountAutostake(read, history, ss58);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/accounts/${ss58}/autostake.json`,
+        null,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
 }
 
 // GET /api/v1/accounts/pending-coldkey-swaps (#13166): every in-flight v2
@@ -8906,6 +8951,89 @@ export async function handleEvmAddressMapping(
     { data, meta: { contract_version: contractVersion(env) } },
     "short",
   );
+}
+
+// GET /api/v1/evm/transactions: the newest EVM transactions from the chain
+// core (src/evm-transactions.ts). The query string is parsed against the
+// route's schema before dispatch; a cursor that is not this feed's
+// block_number.event_index is the caller's error, never a restart at the head.
+export async function handleEvmTransactions(request: Request, env: Env) {
+  const query = routeQuery(new URL(request.url));
+  const limit =
+    (query.limit as number | undefined) ?? EVM_TRANSACTIONS_LIMIT_DEFAULT;
+  const cursor = (query.cursor as string | undefined) ?? null;
+  if (cursor !== null && !decodeCursor(cursor, EVM_TRANSACTIONS_CURSOR_ARITY)) {
+    return errorResponse(
+      "invalid_cursor",
+      "cursor must be a next_cursor this feed returned.",
+      400,
+    );
+  }
+  const data = await loadEvmTransactionFeed(env, { limit, cursor });
+  if (!data) {
+    return errorResponse(
+      "evm_transactions_unavailable",
+      "The chain core cannot be read right now.",
+      503,
+    );
+  }
+  return envelopeResponse(
+    request,
+    { data, meta: { contract_version: contractVersion(env) } },
+    "short",
+  );
+}
+
+// GET /api/v1/evm/transactions/{hash}: one EVM transaction with its logs and
+// receipt. A hash the index lacks is a 404 only once the index has filled
+// every block held before it; until then it is a 503 a client can retry.
+export async function handleEvmTransaction(
+  request: Request,
+  env: Env,
+  hash: string,
+) {
+  if (!EVM_TRANSACTION_HASH_PATTERN.test(hash)) {
+    return errorResponse(
+      "invalid_hash",
+      "hash must be a 32-byte 0x-prefixed hex transaction hash.",
+      400,
+    );
+  }
+  const answer = await loadEvmTransaction(env, hash);
+  switch (answer.kind) {
+    case "answer":
+      return envelopeResponse(
+        request,
+        { data: answer.data, meta: { contract_version: contractVersion(env) } },
+        "short",
+      );
+    case "miss":
+      return errorResponse(
+        "not_found",
+        answer.floor !== null && answer.head !== null
+          ? `No EVM transaction with this hash in blocks ${answer.floor}-${answer.head}, the blocks the chain core holds.`
+          : "No EVM transaction with this hash in the blocks the chain core holds.",
+        404,
+        {
+          hot_window:
+            answer.floor !== null && answer.head !== null
+              ? { from: answer.floor, to: answer.head }
+              : null,
+        },
+      );
+    case "pending":
+      return errorResponse(
+        "evm_index_pending",
+        "The EVM transaction hash index is still filling the blocks held before it, so this hash may not be indexed yet. Retry later.",
+        503,
+      );
+    default:
+      return errorResponse(
+        "evm_transactions_unavailable",
+        "The chain core cannot be read right now.",
+        503,
+      );
+  }
 }
 
 // GET /api/v1/network/parameters (#6343): live global Subtensor protocol/

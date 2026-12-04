@@ -11,6 +11,7 @@ import type { NativeSubnetStatusOptions } from "../src/pg-subnet-status-hub.ts";
 import type { NativeOAuthModule } from "../src/native-oauth-provider.ts";
 import {
   createNativeEnvironment,
+  poolShares,
   requireComposedChain,
 } from "../src/native-environment.ts";
 import { nativeEnvironmentFixture } from "./helpers/native-environment-fixture.ts";
@@ -503,6 +504,50 @@ test("a trusted process that hands off its scheduled work keeps its writes and e
   for (const binding of ["PROBE_JOBS", "WEBHOOK_DELIVERIES", "SYNC_BATCHES"])
     assert.ok(binding in state.environments!.api!);
   await application.close();
+});
+
+test("a process that hands off its scheduled work bounds each caller's and its background's share of the pool", async () => {
+  const shares = () =>
+    Object.fromEntries(
+      Object.entries(state.applicationOptions!.postgres).filter(([name]) =>
+        ["maxPerCaller", "backgroundMaxConnections"].includes(name),
+      ),
+    );
+  const serving = await createNativeEnvironment({
+    ...options(),
+    profile: "trusted",
+    scheduledWork: false,
+  });
+  // The fixture's pool is 8: no caller past 5 (one validator detail's reads),
+  // background past 2.
+  assert.deepEqual(shares(), {
+    maxPerCaller: 5,
+    backgroundMaxConnections: 2,
+  });
+  await serving.close();
+  // A process that runs its scheduled work keeps the whole pool for it.
+  const trusted = await createNativeEnvironment({
+    ...options(),
+    profile: "trusted",
+  });
+  assert.deepEqual(shares(), {});
+  await trusted.close();
+  // The API's own pool, and an explicit value winning.
+  assert.deepEqual(poolShares({ maxConnections: 32 }, false), {
+    maxPerCaller: 16,
+    backgroundMaxConnections: 8,
+  });
+  assert.deepEqual(
+    poolShares(
+      { maxConnections: 32, maxPerCaller: 20, backgroundMaxConnections: 4 },
+      false,
+    ),
+    { maxPerCaller: 20, backgroundMaxConnections: 4 },
+  );
+  assert.deepEqual(poolShares({ maxConnections: 5 }, false), {
+    maxPerCaller: 5,
+    backgroundMaxConnections: 1,
+  });
 });
 
 test("only a trusted process may hand off or take on its scheduled work", async () => {

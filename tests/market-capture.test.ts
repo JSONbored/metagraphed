@@ -479,7 +479,8 @@ describe("beta baskets, chain-wide economics and weight delegates", () => {
       basket_trade_max_slippage_bps: "500",
       basket_trade_refill_blocks: null,
       basket_trade_price_reference_mode: "SpotOnly",
-      next_subnet_lease_id: null,
+      // The counter's ValueQuery default: no lease ever opened.
+      next_subnet_lease_id: "0",
     });
     const empty = await loadChainSample(
       async (method) =>
@@ -496,6 +497,8 @@ describe("beta baskets, chain-wide economics and weight delegates", () => {
     // A StorageValue the block does not hold is the runtime's default: null.
     assert.equal(empty.emission_bar_rank, null);
     assert.equal(empty.basket_trade_price_reference_mode, null);
+    // Except a counter, whose default is a count: no lease ever opened.
+    assert.equal(empty.next_subnet_lease_id, "0");
   });
 
   test("a price reference mode past the runtime's variants is unknown, counted", async () => {

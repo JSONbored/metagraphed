@@ -343,6 +343,10 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   EvidenceLedgerArtifact: "EvidenceList",
   EvmAddressMappingArtifact: "EvmAddressMapping",
   EvmAssociation: "EvmAssociation",
+  EvmLog: "EvmLog",
+  EvmTransactionArtifact: "EvmTransaction",
+  EvmTransactionSummary: "EvmTransactionSummary",
+  EvmTransactionsArtifact: "EvmTransactionList",
   ExtrinsicsFeedArtifact: "ExtrinsicList",
   FailureReason: "FailureReason",
   FailureReasonsArtifact: "FailureReasons",
@@ -531,6 +535,10 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   SubnetLimitOrdersArtifact: "SubnetLimitOrders",
   SubnetLimitOrder: "SubnetLimitOrder",
   AccountLocksArtifact: "AccountLocks",
+  AccountAutostakeArtifact: "AccountAutostake",
+  AutostakeDestination: "AutostakeDestination",
+  AutostakeIncoming: "AutostakeIncoming",
+  AutostakeHistory: "AutostakeHistory",
   StakeLock: "StakeLock",
   PendingColdkeySwapsArtifact: "PendingColdkeySwaps",
   ColdkeySwapAnnouncement: "ColdkeySwapAnnouncement",
@@ -810,6 +818,9 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   SubnetEventSummaryArtifactCategories: "SubnetEventSummaryArtifactCategories",
   SubnetEventSummaryArtifactEventKinds: "SubnetEventSummaryArtifactEventKinds",
   SubnetLeaseArtifactLease: "SubnetLeaseArtifactLease",
+  SubnetLeaseArtifactLeaseContributors: "SubnetLeaseArtifactLeaseContributors",
+  SubnetLeaseArtifactLeaseUnpaidDividends:
+    "SubnetLeaseArtifactLeaseUnpaidDividends",
   SubnetLeaseHistoryArtifactLeaseEvents:
     "SubnetLeaseHistoryArtifactLeaseEvents",
   SubnetOwnershipHistoryArtifactOwnershipChanges:

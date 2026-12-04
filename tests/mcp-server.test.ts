@@ -5806,6 +5806,9 @@ describe("MCP get_subnet_conviction (DATA_API binding)", () => {
     assert.equal(out.netuid, 1);
     assert.equal(out.unlock_rate, 934866);
     assert.equal(out.king, "5CsvRJXuR955WojnGMdok1hbhffZyB4N5ocrv82f3p5A2zVp");
+    // A payload from before the owner-hotkey field narrows to a null, never
+    // to a missing key the published outputSchema would have to tolerate.
+    assert.equal(out.owner_hotkey, null);
     assert.equal(out.leaderboard[0].locked_mass, 12801009134);
     assert.equal(dataApi.calls[0].pathname, "/api/v1/subnets/1/conviction");
   });
