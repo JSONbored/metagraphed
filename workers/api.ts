@@ -7772,8 +7772,16 @@ async function dispatchRequest(
       resolved.url.pathname,
     );
     if (ownerLinksMatch) {
-      // A subnet owner's keys and linked accounts: bounded reads in the
-      // store, dispatched directly like the sibling alpha-pools card.
+      // A subnet owner's keys and linked accounts: bounded reads of the
+      // state schema and the chain core, so the request spends the caller's
+      // data budget before any store is touched.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-owner-links",
+      );
+      if (limited) return limited;
       return handleSubnetOwnerLinks(request, env, Number(ownerLinksMatch[1]));
     }
     const servicesMatch = SUBNET_SERVICES_PATH_PATTERN.exec(
