@@ -1962,6 +1962,28 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
+      "description": "The newest EVM transactions, newest first, from the chain core's Ethereum.Executed events: each one's hash, block, sender, recipient (the new contract's address on a create), status and exit reason. ?limit caps the page (<=100, default 25); ?cursor passes back next_cursor for the next, older page, and a short page reached the oldest block the chain core holds. Mainnet only. Served live, no static file.",
+      "id": "evm-transactions",
+      "path": "/metagraph/evm/transactions.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/EvmTransactionsArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
+      "description": "One EVM transaction by its hash: its Ethereum.Executed event (sender, recipient, status, exit reason), the signed transaction from its Ethereum.transact extrinsic (type, nonce, value, gas limit and price or EIP-1559 fee caps, call data), its logs (its extrinsic's EVM.Log events, in order) and its receipt's gas_used and logs_bloom, which are null until the chain-core lane has posted the block's Ethereum.CurrentReceipts, never 0. Found through the chain core's hash index (migration 0118). Mainnet only. Served live, no static file.",
+      "id": "evm-transaction",
+      "path": "/metagraph/evm/transactions/{hash}.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/EvmTransactionArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
       "description": "The current Sudo::Key holder (#4310/2.4, re-scoped from the original Senate/Council membership framing — subtensor has no such pallet), queried from the finney RPC at request time with 1h KV cache (the key changes extremely rarely). hotkey is null on RPC failure or an unset sudo key. `field_sources` marks hotkey measured and names the storage item behind it (Sudo.Key).",
       "id": "sudo-key",
       "path": "/metagraph/sudo/key.json",
@@ -3530,7 +3552,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 225,
+    "mainnet_only_route_count": 227,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },

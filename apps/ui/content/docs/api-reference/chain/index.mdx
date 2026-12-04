@@ -3,7 +3,7 @@ title: Chain
 description: Every Chain endpoint in the metagraphed API, with its method and path.
 ---
 
-67 endpoints.
+69 endpoints.
 
 - [Admin Actions](/docs/api-reference/chain/admin-actions) — `GET /api/v1/admin-actions`\
   Fetch the chain's admin actions: every AdminUtils call and every Sudo call — the call a Sudo call dispatched, unwrapped — with the key that signed it (the sudo key or a subnet's owner), the Sudo call it came through, its subnet, whether it took effect and its decoded arguments.
@@ -129,6 +129,10 @@ description: Every Chain endpoint in the metagraphed API, with its method and pa
   Network-scoped form of /api/v1/crowdloans — prefix the route with a network to choose which chain answers it.
 - [Emission Gate Changes](/docs/api-reference/chain/emission-gate-changes) — `GET /api/v1/chain/governance/emission-changes`\
   Fetch the emission-gate change log.
+- [Evm Transaction](/docs/api-reference/chain/evm-transaction) — `GET /api/v1/evm/transactions/{hash}`\
+  Fetch one EVM transaction by its hash: its Ethereum.Executed event (sender, recipient, status, exit reason), the signed transaction from its Ethereum.transact extrinsic (type, nonce, value, gas limit and price or EIP-1559 fee caps, call data), its logs (its extrinsic's EVM.Log events, in order) and its receipt's gas_used and logs_bloom, which are null until the chain-core lane has posted the block's Ethereum.CurrentReceipts, never 0.
+- [Evm Transactions](/docs/api-reference/chain/evm-transactions) — `GET /api/v1/evm/transactions`\
+  Fetch the newest EVM transactions, newest first, from the chain core's Ethereum.Executed events: each one's hash, block, sender, recipient (the new contract's address on a create), status and exit reason.
 - [Export Chain Events](/docs/api-reference/chain/export-chain-events) — `GET /api/v1/export/chain-events`\
   Fetch up to 25,000 chain events in one call -- the same rows, filters and ordering as /api/v1/chain-events, without the 100-row page ceiling or the cursor bookkeeping that comes with it.
 - [Gamma Deposits](/docs/api-reference/chain/gamma-deposits) — `GET /api/v1/gamma/deposits`\

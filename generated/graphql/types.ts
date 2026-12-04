@@ -3567,6 +3567,110 @@ export type EvmAssociation = {
   uid: Scalars['Int']['output'];
 };
 
+/** One log the transaction emitted (an EVM.Log event). */
+export type EvmLog = {
+  __typename?: 'EvmLog';
+  /** The contract that emitted the log. */
+  address?: Maybe<Scalars['String']['output']>;
+  /** The log's data, 0x hex. */
+  data?: Maybe<Scalars['String']['output']>;
+  /** The index of its EVM.Log event in the block. */
+  event_index: Scalars['Int']['output'];
+  /** The log's position among this transaction's logs, from 0. */
+  index: Scalars['Int']['output'];
+  /** The log's topics, in order. */
+  topics: Array<Scalars['String']['output']>;
+};
+
+/** One EVM transaction by hash: its Ethereum.Executed event, the signed transaction from its Ethereum.transact extrinsic, its EVM.Log events and its receipt. */
+export type EvmTransaction = {
+  __typename?: 'EvmTransaction';
+  /** Whether the transaction called an address or created a contract. */
+  action?: Maybe<Scalars['String']['output']>;
+  /** The block the transaction ran in. */
+  block_number: Scalars['Int']['output'];
+  /** The EIP-155 chain id the transaction signed for. Null on a legacy transaction. */
+  chain_id?: Maybe<Scalars['String']['output']>;
+  /** The created contract's address on a create, else null. */
+  contract_address?: Maybe<Scalars['String']['output']>;
+  /** The index of its Ethereum.Executed event in that block. */
+  event_index: Scalars['Int']['output'];
+  /** The exit reason's detail, such as Stopped, Returned, Reverted or OutOfGas. */
+  exit_reason?: Maybe<Scalars['String']['output']>;
+  /** The index of the Ethereum.transact extrinsic that carried it. Null when the event names none. */
+  extrinsic_index?: Maybe<Scalars['Int']['output']>;
+  /** The sender's EVM address. */
+  from?: Maybe<Scalars['String']['output']>;
+  /** The gas limit, exact decimal. */
+  gas_limit?: Maybe<Scalars['String']['output']>;
+  /** The gas price in wei on a legacy or EIP-2930 transaction, else null. */
+  gas_price?: Maybe<Scalars['String']['output']>;
+  /** The gas the transaction used, from its receipt (Ethereum.CurrentReceipts at the block). Null until the chain-core lane has posted the block's receipts, never 0. */
+  gas_used?: Maybe<Scalars['Int']['output']>;
+  /** The Ethereum transaction hash. */
+  hash: Scalars['String']['output'];
+  /** The call data, 0x hex. */
+  input?: Maybe<Scalars['String']['output']>;
+  /** How many logs it emitted. */
+  log_count: Scalars['Int']['output'];
+  /** Its logs, in order. */
+  logs: Array<EvmLog>;
+  /** The receipt's 2048-bit logs bloom, null as gas_used is. */
+  logs_bloom?: Maybe<Scalars['String']['output']>;
+  /** The EIP-1559 fee cap in wei, else null. */
+  max_fee_per_gas?: Maybe<Scalars['String']['output']>;
+  /** The EIP-1559 priority fee cap in wei, else null. */
+  max_priority_fee_per_gas?: Maybe<Scalars['String']['output']>;
+  /** The sender's nonce, exact decimal. */
+  nonce?: Maybe<Scalars['String']['output']>;
+  /** The block's time, epoch milliseconds. */
+  observed_at?: Maybe<Scalars['Int']['output']>;
+  schema_version: Scalars['Int']['output'];
+  /** How the transaction ended: Ethereum.Executed's exit reason (Succeed, Revert, Error or Fatal). Null when the event's reason cannot be read. */
+  status?: Maybe<Scalars['String']['output']>;
+  /** The recipient's EVM address: the called contract or account, or the new contract's address on a create. */
+  to?: Maybe<Scalars['String']['output']>;
+  /** The signed transaction's type, lowercased from its TransactionV3 variant: legacy, eip2930, eip1559 or a later one. Null when the transact extrinsic could not be read. */
+  type?: Maybe<Scalars['String']['output']>;
+  /** The value sent, in wei, exact decimal. */
+  value?: Maybe<Scalars['String']['output']>;
+};
+
+/** The newest EVM transactions, from the chain core's Ethereum.Executed events. */
+export type EvmTransactionList = {
+  __typename?: 'EvmTransactionList';
+  /** Transactions on this page. */
+  count: Scalars['Int']['output'];
+  /** Pass back as ?cursor= for the next, older page. Null when the page is short: it reached the oldest block the chain core holds. */
+  next_cursor?: Maybe<Scalars['String']['output']>;
+  schema_version: Scalars['Int']['output'];
+  /** The newest EVM transactions first. */
+  transactions: Array<EvmTransactionSummary>;
+};
+
+/** One EVM transaction from its Ethereum.Executed event. */
+export type EvmTransactionSummary = {
+  __typename?: 'EvmTransactionSummary';
+  /** The block the transaction ran in. */
+  block_number: Scalars['Int']['output'];
+  /** The index of its Ethereum.Executed event in that block. */
+  event_index: Scalars['Int']['output'];
+  /** The exit reason's detail, such as Stopped, Returned, Reverted or OutOfGas. */
+  exit_reason?: Maybe<Scalars['String']['output']>;
+  /** The index of the Ethereum.transact extrinsic that carried it. Null when the event names none. */
+  extrinsic_index?: Maybe<Scalars['Int']['output']>;
+  /** The sender's EVM address. */
+  from?: Maybe<Scalars['String']['output']>;
+  /** The Ethereum transaction hash. */
+  hash: Scalars['String']['output'];
+  /** The block's time, epoch milliseconds. */
+  observed_at?: Maybe<Scalars['Int']['output']>;
+  /** How the transaction ended: Ethereum.Executed's exit reason (Succeed, Revert, Error or Fatal). Null when the event's reason cannot be read. */
+  status?: Maybe<Scalars['String']['output']>;
+  /** The recipient's EVM address: the called contract or account, or the new contract's address on a create. */
+  to?: Maybe<Scalars['String']['output']>;
+};
+
 export type Extrinsic = {
   __typename?: 'Extrinsic';
   block_number?: Maybe<Scalars['Int']['output']>;
@@ -4847,6 +4951,10 @@ export type Query = {
   evm_address?: Maybe<EvmAddressMapping>;
   /** The get_evm_address_mapping-aligned name for evm_address, so the MCP tool name and this Query field line up. Structurally identical to evm_address -- same live RPC read, same validation, same schema-stable null on an unresolved mapping -- not a second lookup. Mirrors GET /api/v1/evm/address/{h160}. */
   evm_address_mapping?: Maybe<EvmAddressMapping>;
+  /** One EVM transaction by its 0x hash: its Ethereum.Executed event, the signed transaction from its Ethereum.transact extrinsic, its logs (EVM.Log events, in order) and its receipt's gas_used and logs_bloom (null until the chain-core lane has posted the block's receipts, never 0). Null when the chain core's blocks hold no such transaction; an error while the hash index is still filling or the chain core cannot answer. Mainnet only. Mirrors GET /api/v1/evm/transactions/{hash}. */
+  evm_transaction?: Maybe<EvmTransaction>;
+  /** The newest EVM transactions, newest first, from the chain core's Ethereum.Executed events: hash, block, sender, recipient (the new contract's address on a create), status and exit reason. limit caps the page (<=100, default 25); cursor passes back next_cursor for the next, older page. Mainnet only. Mirrors GET /api/v1/evm/transactions. */
+  evm_transactions: EvmTransactionList;
   /** One extrinsic by hash or composite block_number-extrinsic_index ref; extrinsic is null when the ref doesn't resolve (schema-stable, never a GraphQL error). Mirrors GET /api/v1/extrinsics/{hash}. */
   extrinsic?: Maybe<ExtrinsicDetail>;
   /** Recent-extrinsic feed (newest first), optionally filtered. Optionally narrow by call_hash, block (exact height), block_start/block_end (inclusive height range), or from/to (observed_at epoch-ms range — String args because epoch-ms exceeds GraphQL Int's 32-bit range, matching account_history) — the same filters GET /api/v1/extrinsics and the list_extrinsics MCP tool accept. Mirrors GET /api/v1/extrinsics. */
@@ -5768,6 +5876,17 @@ export type QueryEvm_AddressArgs = {
 export type QueryEvm_Address_MappingArgs = {
   h160: Scalars['String']['input'];
   network?: InputMaybe<Network>;
+};
+
+
+export type QueryEvm_TransactionArgs = {
+  hash: Scalars['String']['input'];
+};
+
+
+export type QueryEvm_TransactionsArgs = {
+  cursor?: InputMaybe<Scalars['String']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -10876,6 +10995,10 @@ export type ResolversTypes = ResolversObject<{
   EvidenceList: ResolverTypeWrapper<EvidenceList>;
   EvmAddressMapping: ResolverTypeWrapper<EvmAddressMapping>;
   EvmAssociation: ResolverTypeWrapper<EvmAssociation>;
+  EvmLog: ResolverTypeWrapper<EvmLog>;
+  EvmTransaction: ResolverTypeWrapper<EvmTransaction>;
+  EvmTransactionList: ResolverTypeWrapper<EvmTransactionList>;
+  EvmTransactionSummary: ResolverTypeWrapper<EvmTransactionSummary>;
   Extrinsic: ResolverTypeWrapper<Extrinsic>;
   ExtrinsicDetail: ResolverTypeWrapper<ExtrinsicDetail>;
   ExtrinsicList: ResolverTypeWrapper<ExtrinsicList>;
@@ -11461,6 +11584,10 @@ export type ResolversParentTypes = ResolversObject<{
   EvidenceList: EvidenceList;
   EvmAddressMapping: EvmAddressMapping;
   EvmAssociation: EvmAssociation;
+  EvmLog: EvmLog;
+  EvmTransaction: EvmTransaction;
+  EvmTransactionList: EvmTransactionList;
+  EvmTransactionSummary: EvmTransactionSummary;
   Extrinsic: Extrinsic;
   ExtrinsicDetail: ExtrinsicDetail;
   ExtrinsicList: ExtrinsicList;
@@ -14421,6 +14548,61 @@ export type EvmAssociationResolvers<ContextType = GqlContext, ParentType extends
   uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
+export type EvmLogResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['EvmLog'] = ResolversParentTypes['EvmLog']> = ResolversObject<{
+  address?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  data?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  event_index?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  index?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  topics?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type EvmTransactionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['EvmTransaction'] = ResolversParentTypes['EvmTransaction']> = ResolversObject<{
+  action?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  chain_id?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  contract_address?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  event_index?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  exit_reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  extrinsic_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  gas_limit?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  gas_price?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  gas_used?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  hash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  input?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  log_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  logs?: Resolver<Array<ResolversTypes['EvmLog']>, ParentType, ContextType>;
+  logs_bloom?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  max_fee_per_gas?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  max_priority_fee_per_gas?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  nonce?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  observed_at?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  status?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  to?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  type?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  value?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type EvmTransactionListResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['EvmTransactionList'] = ResolversParentTypes['EvmTransactionList']> = ResolversObject<{
+  count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  next_cursor?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  transactions?: Resolver<Array<ResolversTypes['EvmTransactionSummary']>, ParentType, ContextType>;
+}>;
+
+export type EvmTransactionSummaryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['EvmTransactionSummary'] = ResolversParentTypes['EvmTransactionSummary']> = ResolversObject<{
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  event_index?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  exit_reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  extrinsic_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  hash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  observed_at?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  status?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  to?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
 export type ExtrinsicResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['Extrinsic'] = ResolversParentTypes['Extrinsic']> = ResolversObject<{
   block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   call_args?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType>;
@@ -15313,6 +15495,8 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   evidence?: Resolver<ResolversTypes['EvidenceList'], ParentType, ContextType, Partial<QueryEvidenceArgs>>;
   evm_address?: Resolver<Maybe<ResolversTypes['EvmAddressMapping']>, ParentType, ContextType, RequireFields<QueryEvm_AddressArgs, 'h160'>>;
   evm_address_mapping?: Resolver<Maybe<ResolversTypes['EvmAddressMapping']>, ParentType, ContextType, RequireFields<QueryEvm_Address_MappingArgs, 'h160'>>;
+  evm_transaction?: Resolver<Maybe<ResolversTypes['EvmTransaction']>, ParentType, ContextType, RequireFields<QueryEvm_TransactionArgs, 'hash'>>;
+  evm_transactions?: Resolver<ResolversTypes['EvmTransactionList'], ParentType, ContextType, Partial<QueryEvm_TransactionsArgs>>;
   extrinsic?: Resolver<Maybe<ResolversTypes['ExtrinsicDetail']>, ParentType, ContextType, RequireFields<QueryExtrinsicArgs, 'ref'>>;
   extrinsics?: Resolver<ResolversTypes['ExtrinsicList'], ParentType, ContextType, Partial<QueryExtrinsicsArgs>>;
   failure_reasons?: Resolver<ResolversTypes['FailureReasons'], ParentType, ContextType, Partial<QueryFailure_ReasonsArgs>>;
@@ -18496,6 +18680,10 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   EvidenceList?: EvidenceListResolvers<ContextType>;
   EvmAddressMapping?: EvmAddressMappingResolvers<ContextType>;
   EvmAssociation?: EvmAssociationResolvers<ContextType>;
+  EvmLog?: EvmLogResolvers<ContextType>;
+  EvmTransaction?: EvmTransactionResolvers<ContextType>;
+  EvmTransactionList?: EvmTransactionListResolvers<ContextType>;
+  EvmTransactionSummary?: EvmTransactionSummaryResolvers<ContextType>;
   Extrinsic?: ExtrinsicResolvers<ContextType>;
   ExtrinsicDetail?: ExtrinsicDetailResolvers<ContextType>;
   ExtrinsicList?: ExtrinsicListResolvers<ContextType>;
