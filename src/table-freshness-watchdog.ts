@@ -670,6 +670,16 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     reason: "SUBNET_DEREGISTRATION_DAILY_CRON, once a day",
   },
 
+  // The insider daily lane runs on the same once-a-day cron. A pass below its
+  // coverage floor writes nothing and says so in its own verdict, so a missing
+  // day here is either that verdict or a lane that stopped.
+  subnet_insider_daily: {
+    column: "snapshot_date",
+    kind: "date",
+    maxAgeMs: 48 * HOUR,
+    reason: "SUBNET_DEREGISTRATION_DAILY_CRON, once a day",
+  },
+
   // The subnet-identity family, the same card+history shape as hyperparams.
   // Twelve ticks matches its sibling deliberately -- one hourly producer, one
   // ratio, so the two cannot drift apart.
