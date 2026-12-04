@@ -1,6 +1,71 @@
 {
   "components": {
     "examples": {
+      "AccountAutostakeArtifactResponse": {
+        "value": {
+          "data": {
+            "destination_count": 1,
+            "destinations": [
+              {
+                "hotkey": "example",
+                "netuid": 7
+              }
+            ],
+            "history": {
+              "covered_since": "example",
+              "event_count": 1,
+              "events": [
+                {
+                  "block_number": 5000000,
+                  "event_kind": "example"
+                }
+              ]
+            },
+            "incoming": [
+              {
+                "coldkey_count": 1,
+                "coldkeys": [
+                  "example"
+                ],
+                "netuid": 7
+              }
+            ],
+            "incoming_count": 1,
+            "observed_block": 5000000,
+            "schema_version": 1,
+            "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5"
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "AccountAxonRemovalsArtifactResponse": {
         "value": {
           "data": {
@@ -13402,15 +13467,28 @@
               "accumulated_dividends_alpha": 0.5,
               "beneficiary": "example",
               "coldkey": "example",
+              "contributors": [
+                {
+                  "account": "example",
+                  "share": 0.5
+                }
+              ],
               "cost_tao": 0.5,
               "emissions_share_percent": 1,
               "end_block": 5000000,
               "hotkey": "example",
               "lease_id": 1,
-              "netuid": 7
+              "netuid": 7,
+              "unpaid_dividends": [
+                {
+                  "account": "example",
+                  "alpha": 0.5
+                }
+              ]
             },
             "leased": false,
             "netuid": 7,
+            "next_subnet_lease_id": 1,
             "queried_at": "2026-06-01T00:00:00.000Z",
             "schema_version": 1
           },
@@ -18070,6 +18148,93 @@
       }
     },
     "schemas": {
+      "AccountAutostakeArtifact": {
+        "additionalProperties": false,
+        "description": "One account's autostake: the destination hotkey per subnet it set as a coldkey, the coldkeys that autostake into it as a hotkey, and its newest AutoStakeAdded events. Mirrors GET /api/v1/accounts/{ss58}/autostake.",
+        "properties": {
+          "destination_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The subnets the account set a destination on. Null until the producer has read the autostake maps."
+          },
+          "destinations": {
+            "items": {
+              "$ref": "#/components/schemas/AutostakeDestination"
+            },
+            "type": "array"
+          },
+          "history": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AutostakeHistory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the event store is unbound or its read failed; an empty list over covered_since is a measurement."
+          },
+          "incoming": {
+            "items": {
+              "$ref": "#/components/schemas/AutostakeIncoming"
+            },
+            "type": "array"
+          },
+          "incoming_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The subnets on which some coldkey autostakes to the account as a hotkey. Null until the producer has read the autostake maps."
+          },
+          "observed_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The block the producer last read both autostake maps whole at. Null until it has."
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "ss58": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "ss58",
+          "observed_block",
+          "destination_count",
+          "destinations",
+          "incoming_count",
+          "incoming",
+          "history"
+        ],
+        "type": "object"
+      },
       "AccountAxonRemovalsArtifact": {
         "additionalProperties": false,
         "properties": {
@@ -25857,6 +26022,88 @@
           "registry-observed"
         ],
         "type": "string"
+      },
+      "AutostakeDestination": {
+        "additionalProperties": false,
+        "description": "One subnet's autostake destination, set by the account as a coldkey.",
+        "properties": {
+          "hotkey": {
+            "description": "The hotkey the account's mining incentive on this subnet is staked to as it is paid (SubtensorModule.AutoStakeDestination).",
+            "type": "string"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "netuid",
+          "hotkey"
+        ],
+        "type": "object"
+      },
+      "AutostakeHistory": {
+        "additionalProperties": false,
+        "description": "The autostake payouts this account was party to, from the ingested event stream.",
+        "properties": {
+          "covered_since": {
+            "description": "The event store's own coverage floor: events before this instant are not visible to this card. Null when the floor could not be read.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "event_count": {
+            "description": "`events.length` -- the returned page, capped at 100, not a lifetime total.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "events": {
+            "description": "This account's newest AutoStakeAdded events, newest first, at most 100 -- a card, not a second paged feed (/accounts/{ss58}/events remains the paged surface).",
+            "items": {
+              "$ref": "#/components/schemas/AccountEvent"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "events",
+          "event_count",
+          "covered_since"
+        ],
+        "type": "object"
+      },
+      "AutostakeIncoming": {
+        "additionalProperties": false,
+        "description": "The coldkeys autostaking into the account, as a hotkey, on one subnet.",
+        "properties": {
+          "coldkey_count": {
+            "description": "Every coldkey the chain lists, past the returned cap.",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "coldkeys": {
+            "description": "The coldkeys autostaking to this account as a hotkey on this subnet, as the chain lists them (SubtensorModule.AutoStakeDestinationColdkeys), at most 1,000.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "netuid",
+          "coldkeys",
+          "coldkey_count"
+        ],
+        "type": "object"
       },
       "BasketBenchmark": {
         "additionalProperties": false,
@@ -61222,7 +61469,7 @@
       },
       "SubnetLeaseArtifact": {
         "additionalProperties": false,
-        "description": "Live subnet-lease state -- whether a subnet is currently under a lease and, if so, its terms (beneficiary, coldkey, hotkey, emissions_share_percent, end_block, cost_tao) and accumulated-but-undistributed alpha dividends. leased is null (not false) on RPC failure, distinct from a confirmed no-lease (leased:false). Mirrors GET /api/v1/subnets/{netuid}/lease.",
+        "description": "Live subnet-lease state -- whether a subnet is currently under a lease and, if so, its terms (beneficiary, coldkey, hotkey, emissions_share_percent, end_block, cost_tao), accumulated-but-undistributed alpha dividends, each contributor's share and any dividends still owed to one, beside the chain-wide count of leases ever opened. leased is null (not false) on RPC failure, distinct from a confirmed no-lease (leased:false). Mirrors GET /api/v1/subnets/{netuid}/lease.",
         "properties": {
           "field_sources": {
             "additionalProperties": {
@@ -61278,6 +61525,35 @@
                   "coldkey": {
                     "type": "string"
                   },
+                  "contributors": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "account": {
+                              "type": "string"
+                            },
+                            "share": {
+                              "description": "The contributor's fraction of the lease's dividends (SubtensorModule.SubnetLeaseShares, a U64F64).",
+                              "minimum": 0,
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "account",
+                            "share"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Every contributor holding a share of the lease, in key order (at most 1,000). Null when the read failed."
+                  },
                   "cost_tao": {
                     "type": "number"
                   },
@@ -61310,6 +61586,35 @@
                     "maximum": 65535,
                     "minimum": 0,
                     "type": "integer"
+                  },
+                  "unpaid_dividends": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "account": {
+                              "type": "string"
+                            },
+                            "alpha": {
+                              "description": "Alpha owed to the contributor that a distribution could not transfer yet; the chain retries it at the next distribution (SubtensorModule.SubnetLeaseUnpaidDividends).",
+                              "minimum": 0,
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "account",
+                            "alpha"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Each contributor's dividend slices still waiting to be paid. Empty when none are owed; null when the read failed."
                   }
                 },
                 "required": [
@@ -61336,6 +61641,19 @@
             "maximum": 65535,
             "minimum": 0,
             "type": "integer"
+          },
+          "next_subnet_lease_id": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Chain-wide: the id the next lease takes, so the number of leases ever opened (SubtensorModule.NextSubnetLeaseId; absent reads its default 0). Null when the read failed."
           },
           "queried_at": {
             "anyOf": [
@@ -80155,6 +80473,115 @@
         "tags": [
           "accounts",
           "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/accounts/{ss58}/autostake": {
+      "get": {
+        "description": "Fetch one account's autostake: the hotkey its mining incentive is staked to as it is paid on each subnet where it set one as a coldkey (SubtensorModule.AutoStakeDestination), the coldkeys that autostake into it as a hotkey on each subnet (AutoStakeDestinationColdkeys, at most 1,000 a subnet with coldkey_count counting every one), and its newest AutoStakeAdded events (at most 100, newest first, over the event store's coverage). Served live from the state schema's storage values, which the producer reads whole every six hours, and the ingested event stream (no static file). Until the producer has read the autostake maps destination_count and incoming_count are null, never 0; history is null when the event store is unbound. Returns 400 on invalid ss58.",
+        "operationId": "accountAutostake",
+        "parameters": [
+          {
+            "description": "An SS58-encoded account address -- a hotkey or coldkey.",
+            "example": "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3",
+            "in": "path",
+            "name": "ss58",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "AccountAutostakeArtifactResponse": {
+                    "$ref": "#/components/examples/AccountAutostakeArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/AccountAutostakeArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch one account's autostake destinations and payouts",
+        "tags": [
+          "accounts"
         ],
         "x-metagraphed-mainnet-only": true,
         "x-metagraphed-networks": [
