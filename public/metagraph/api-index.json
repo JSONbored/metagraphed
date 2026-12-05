@@ -644,6 +644,15 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "subnet-weight-matrix",
+      "path": "/metagraph/subnets/{netuid}/weight-matrix.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetWeightMatrixArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "subnet-gamma",
       "path": "/metagraph/subnets/{netuid}/gamma.json",
       "retirement": null,
@@ -3065,7 +3074,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 235,
+    "mainnet_only_route_count": 236,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },
@@ -3135,11 +3144,11 @@
           }
         },
         {
-          "description": "Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 128 ids, each 0-65535. Unknown ids match nothing rather than erroring.",
+          "description": "Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 1024 ids, each 0-65535. Unknown ids match nothing rather than erroring.",
           "name": "netuids",
           "schema": {
-            "maxLength": 767,
-            "pattern": "^\\d{1,5}(,\\d{1,5}){0,127}$",
+            "maxLength": 6143,
+            "pattern": "^\\d{1,5}(,\\d{1,5}){0,1023}$",
             "type": "string"
           }
         },
@@ -8461,6 +8470,32 @@
       "query_collection": null,
       "query_filter_names": [],
       "query_parameters": []
+    },
+    {
+      "artifact_path": "/metagraph/subnets/{netuid}/weight-matrix.json",
+      "cache": "short",
+      "description": "Fetch one subnet's weight matrix: every validator's current mechanism-0 weights (SubtensorModule.Weights) as shares of its whole weight, self-weight included, with its self-share, largest share, the normalized entropy of its shares on other UIDs and its 10 largest targets; and the matrix folded the other way, what each UID receives across every setter (how many weight it, the share sum, the mean over all setters and the largest share; self-weights excluded), largest share sum first. ?setter=<uid> adds that setter's whole vector, raw u16 weights and shares, its self-weight flagged; a UID with no weight row answers vector null. Computed per request from state.weights, bounded at 256 rows. Until the producer has observed the weights family the response is the schema-stable decline: setter_count null, never 0.",
+      "id": "subnet-weight-matrix",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/subnets/{netuid}/weight-matrix",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": [
+        {
+          "description": "A setter UID whose whole current weight vector the response carries as `vector`. Omit it for the matrix alone; a UID with no weight row read answers `vector: null`.",
+          "name": "setter",
+          "schema": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        }
+      ]
     },
     {
       "artifact_path": "/metagraph/subnets/{netuid}/serving.json",
@@ -14709,7 +14744,7 @@
     {
       "artifact_path": "/metagraph/compare.json",
       "cache": "standard",
-      "description": "Compare several subnets side by side across the registry structure (completeness + surface counts), the live economics tier, and the live per-subnet health rollup — one call, requested order. `netuids` is a required comma-separated list of 1-128 subnet ids; `dimensions` selects a subset of structure,economics,health (default all). Composed live (no static file); for choosing between subnets without N separate detail/economics/health fetches.",
+      "description": "Compare several subnets side by side across the registry structure (completeness + surface counts), the live economics tier, and the live per-subnet health rollup — one call, requested order. `netuids` is a required comma-separated list of 1-1024 subnet ids; `dimensions` selects a subset of structure,economics,health (default all). Composed live (no static file); for choosing between subnets without N separate detail/economics/health fetches.",
       "id": "compare",
       "mainnet_only": true,
       "method": "GET",
@@ -14722,11 +14757,11 @@
       "query_filter_names": [],
       "query_parameters": [
         {
-          "description": "Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 128 ids, each 0-65535. Unknown ids match nothing rather than erroring.",
+          "description": "Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 1024 ids, each 0-65535. Unknown ids match nothing rather than erroring.",
           "name": "netuids",
           "schema": {
-            "maxLength": 767,
-            "pattern": "^\\d{1,5}(,\\d{1,5}){0,127}$",
+            "maxLength": 6143,
+            "pattern": "^\\d{1,5}(,\\d{1,5}){0,1023}$",
             "type": "string"
           }
         },

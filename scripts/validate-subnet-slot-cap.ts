@@ -1,14 +1,13 @@
-// Fails if the registry stops matching SUBNET_SLOT_CAP (#11320).
+// Fails if registry/subnets stops being one overlay per netuid, root included,
+// with no netuid skipped below the highest one it reviews (#11320).
 //
-// /subnets states its count in the <title> and the on-page intro from a
-// constant rather than a per-request fetch, because the count is capped by the
-// protocol: a registration changes which project occupies a netuid, not how
-// many netuids exist. That is a sound optimisation exactly as long as the cap
-// holds, and Bittensor governance has discussed raising it.
-//
-// So the constant needs a tripwire. Without one, a raised cap means a wrong
-// number in a page title and a search result -- the slowest possible way to
-// find out, and one nobody would think to check.
+// It once also held the registry at exactly 128 application subnets, because
+// page titles stated that count from a constant. The chain then raised its
+// subnet limit and registered netuids past 128, which the API serves from the
+// chain as machine-verified entries before any overlay is reviewed. So the
+// count is no longer a fact the registry can pin, and no copy states it; what
+// is left is the shape: a duplicate netuid makes two overlays fight over one
+// subnet, and a gap means an overlay was dropped.
 //
 // Deliberately LOCAL: it reads registry/subnets/, not /api/v1/coverage. A
 // validator that depends on the network can fail for reasons that have nothing
@@ -18,10 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import {
-  ROOT_NETUID,
-  SUBNET_SLOT_CAP,
-} from "../apps/ui/src/lib/metagraphed/bittensor.ts";
+import { ROOT_NETUID } from "../apps/ui/src/lib/metagraphed/bittensor.ts";
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -45,28 +41,35 @@ function registryNetuids(): number[] {
 }
 
 const netuids = registryNetuids();
-const application = netuids.filter((netuid) => netuid !== ROOT_NETUID);
 const problems: string[] = [];
 
-if (application.length !== SUBNET_SLOT_CAP) {
+const seen = new Set<number>();
+const duplicates = new Set<number>();
+for (const netuid of netuids) {
+  if (!Number.isInteger(netuid) || netuid < 0 || netuid > 65_535) {
+    problems.push(`registry names netuid ${netuid}, which is not a u16`);
+  }
+  if (seen.has(netuid)) duplicates.add(netuid);
+  seen.add(netuid);
+}
+if (duplicates.size > 0) {
   problems.push(
-    `registry holds ${application.length} application subnets, SUBNET_SLOT_CAP says ${SUBNET_SLOT_CAP}.\n` +
-      `  If the protocol cap moved, update SUBNET_SLOT_CAP in apps/ui/src/lib/metagraphed/bittensor.ts.\n` +
-      `  Every page title and intro stating the count reads from it.`,
+    `registry has more than one overlay for netuid(s): ${[...duplicates].join(", ")}`,
   );
 }
 
-// A gap means the registry is incomplete, which would make the stated count
-// right and the page's own list short -- the disagreement the constant exists
-// to prevent. Checked separately from the total so the message names the cause.
-const missing = Array.from({ length: SUBNET_SLOT_CAP }, (_, i) => i + 1).filter(
-  (netuid) => !netuids.includes(netuid),
+// A gap below the highest reviewed netuid means an overlay was dropped, which
+// would turn a reviewed subnet back into a machine-verified one with nothing
+// failing. Checked separately from duplicates so the message names the cause.
+const highest = netuids.at(-1) ?? ROOT_NETUID;
+const missing = Array.from({ length: highest }, (_, i) => i + 1).filter(
+  (netuid) => !seen.has(netuid),
 );
 if (missing.length > 0) {
   problems.push(`registry is missing netuid(s): ${missing.join(", ")}`);
 }
 
-if (!netuids.includes(ROOT_NETUID)) {
+if (!seen.has(ROOT_NETUID)) {
   problems.push(`registry has no root subnet (netuid ${ROOT_NETUID})`);
 }
 
@@ -77,6 +80,6 @@ if (problems.length > 0) {
 }
 
 console.log(
-  `validate:subnet-slot-cap passed — ${application.length} application subnets ` +
-    `(netuid 1..${SUBNET_SLOT_CAP}) plus root, matching SUBNET_SLOT_CAP.`,
+  `validate:subnet-slot-cap passed — ${seen.size} overlays, root and ` +
+    `netuid 1..${highest} each reviewed once.`,
 );

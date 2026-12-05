@@ -2793,7 +2793,7 @@ export interface paths {
         };
         /**
          * Fetch several subnets side by side
-         * @description Compare several subnets side by side across the registry structure (completeness + surface counts), the live economics tier, and the live per-subnet health rollup — one call, requested order. `netuids` is a required comma-separated list of 1-128 subnet ids; `dimensions` selects a subset of structure,economics,health (default all). Composed live (no static file); for choosing between subnets without N separate detail/economics/health fetches.
+         * @description Compare several subnets side by side across the registry structure (completeness + surface counts), the live economics tier, and the live per-subnet health rollup — one call, requested order. `netuids` is a required comma-separated list of 1-1024 subnet ids; `dimensions` selects a subset of structure,economics,health (default all). Composed live (no static file); for choosing between subnets without N separate detail/economics/health fetches.
          */
         get: operations["compare"];
         put?: never;
@@ -6500,6 +6500,26 @@ export interface paths {
          * @description Fetch every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate, runtime spec 497): the validator, the hotkey that sets its weights on that mechanism, and the capture block the delegation was first observed at, at the block the gamma capture last read the map whole. Until that capture has run, observed_block and delegate_count are null over an empty list; after it, an empty list is a measurement.
          */
         get: operations["subnetWeightDelegates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subnets/{netuid}/weight-matrix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch one subnet's validator weight matrix
+         * @description Fetch one subnet's weight matrix: every validator's current mechanism-0 weights (SubtensorModule.Weights) as shares of its whole weight, self-weight included, with its self-share, largest share, the normalized entropy of its shares on other UIDs and its 10 largest targets; and the matrix folded the other way, what each UID receives across every setter (how many weight it, the share sum, the mean over all setters and the largest share; self-weights excluded), largest share sum first. ?setter=<uid> adds that setter's whole vector, raw u16 weights and shares, its self-weight flagged; a UID with no weight row answers vector null. Computed per request from state.weights, bounded at 256 rows. Until the producer has observed the weights family the response is the schema-stable decline: setter_count null, never 0.
+         */
+        get: operations["subnetWeightMatrix"];
         put?: never;
         post?: never;
         delete?: never;
@@ -17555,6 +17575,29 @@ export interface components {
             observed_block: number | null;
             schema_version: number;
         };
+        /** @description A subnet's weight matrix: every validator's current mechanism-0 weights as shares, and what each UID receives across them. Mirrors GET /api/v1/subnets/{netuid}/weight-matrix. */
+        SubnetWeightMatrixArtifact: {
+            /** @description The mechanism whose weights are read; mechanism 0's storage index is the netuid. */
+            mechanism: number;
+            /** @description The subnet. */
+            netuid: number;
+            /** @description When the producer last observed the weights family whole; null on the decline. */
+            observed_at: string | null;
+            /** @description Every UID some setter weights, largest share_sum first, ties by UID ascending. */
+            received: components["schemas"]["WeightMatrixReceived"][];
+            /** @description The artifact's schema version. */
+            schema_version: number;
+            /** @description Setters read -- the subnet's well-formed current weight rows. NULL when no store answered or the weights family has not been observed. */
+            setter_count: number | null;
+            /** @description Every setter read, ordered by UID. */
+            setters: components["schemas"]["WeightMatrixSetter"][];
+            /** @description Distinct UIDs any setter puts a positive weight on, self-weights excluded; null on the decline. */
+            target_count: number | null;
+            /** @description True when the subnet held more weight rows than the 256 one reading takes; the lowest UIDs are read. */
+            truncated: boolean;
+            /** @description The ?setter= UID's whole vector; null when no setter was asked for or that UID holds no weight row read. */
+            vector: components["schemas"]["WeightMatrixVector"] | null;
+        };
         SubnetWeightsArtifact: {
             degraded?: components["schemas"]["DegradedInfo"] | null;
             distinct_setters: number;
@@ -18597,6 +18640,63 @@ export interface components {
             mechanism: number;
             /** @description The capture block this delegation was first observed at. */
             since_block: number;
+        };
+        /** @description One UID and what the subnet's setters give it, self-weights excluded. */
+        WeightMatrixReceived: {
+            /** @description The largest share any one setter gives it. */
+            max_share: number;
+            /** @description share_sum over setter_count of the whole matrix, so a UID one setter weights reads lower than a UID all of them weight. */
+            mean_share: number;
+            /** @description How many setters other than itself give it a positive share. */
+            setter_count: number;
+            /** @description The sum of every setter's share on this UID. */
+            share_sum: number;
+            /** @description The receiving UID. */
+            uid: number;
+        };
+        /** @description One validator's current weights, summarized as shares. */
+        WeightMatrixSetter: {
+            /** @description Normalized Shannon entropy of its shares on other UIDs, from 0 (one target dominates) to 1 (spread evenly); null with fewer than two such targets. */
+            entropy: number | null;
+            /** @description The UID's current hotkey (SS58), or null when its registration is not held. */
+            hotkey: string | null;
+            /** @description Its largest share on another UID; null when it has none. */
+            max_share: number | null;
+            /** @description The share of its weight on its own UID; null when it puts none there. */
+            self_share: number | null;
+            /** @description How many UIDs other than its own this setter puts a positive weight on; 0 when its weights sum to zero. */
+            target_count: number;
+            /** @description Its 10 largest shares on other UIDs, largest first, ties by UID ascending. */
+            top_targets: components["schemas"]["WeightMatrixShare"][];
+            /** @description The setter's UID. */
+            uid: number;
+        };
+        /** @description One target and the share of a setter's weight it holds. */
+        WeightMatrixShare: {
+            /** @description The setter's weight on this UID over its whole weight, self-weight included. */
+            share: number;
+            /** @description The target UID. */
+            uid: number;
+        };
+        /** @description One setter's whole current weight vector. */
+        WeightMatrixVector: {
+            /** @description The setter's current hotkey (SS58), or null when its registration is not held. */
+            hotkey: string | null;
+            /** @description The requested setter's UID. */
+            setter_uid: number;
+            /** @description Every positive entry of its vector, its self-weight included, ordered by UID. */
+            targets: components["schemas"]["WeightMatrixVectorTarget"][];
+        };
+        /** @description One entry of a setter's weight vector. */
+        WeightMatrixVectorTarget: {
+            /** @description True on the entry for the setter's own UID. */
+            self: boolean;
+            /** @description weight over the setter's whole weight, self-weight included. */
+            share: number;
+            /** @description The target UID. */
+            uid: number;
+            /** @description The raw u16 weight the setter put on it. */
+            weight: number;
         };
         /** @description Two validators and the cosine of their weight vectors. */
         WeightSimilarityPair: {
@@ -23431,7 +23531,7 @@ export interface operations {
             query?: {
                 /** @description Subnet id (netuid). `0` is the root subnet -- a stake-allocation construct rather than a running subnet. It IS present in the registry collections, but it is excluded from application-subnet counts, and stake on it is denominated in TAO rather than in a subnet alpha token, so its economics are not directly comparable to a running subnet's. */
                 netuid?: number;
-                /** @description Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 128 ids, each 0-65535. Unknown ids match nothing rather than erroring. */
+                /** @description Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 1024 ids, each 0-65535. Unknown ids match nothing rather than erroring. */
                 netuids?: string;
                 coverage_level?: "native-only" | "manifested" | "probed";
                 curation_level?: "native" | "candidate-discovered" | "community-seeded" | "machine-verified" | "maintainer-reviewed" | "adapter-backed";
@@ -39219,7 +39319,7 @@ export interface operations {
     compare: {
         parameters: {
             query?: {
-                /** @description Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 128 ids, each 0-65535. Unknown ids match nothing rather than erroring. */
+                /** @description Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 1024 ids, each 0-65535. Unknown ids match nothing rather than erroring. */
                 netuids?: string;
                 /** @description Comma-separated list of the comparison dimensions to return; omit for all of them. */
                 dimensions?: string;
@@ -50743,7 +50843,7 @@ export interface operations {
             query?: {
                 /** @description Subnet id (netuid). `0` is the root subnet -- a stake-allocation construct rather than a running subnet. It IS present in the registry collections, but it is excluded from application-subnet counts, and stake on it is denominated in TAO rather than in a subnet alpha token, so its economics are not directly comparable to a running subnet's. */
                 netuid?: number;
-                /** @description Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 128 ids, each 0-65535. Unknown ids match nothing rather than erroring. */
+                /** @description Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 1024 ids, each 0-65535. Unknown ids match nothing rather than erroring. */
                 netuids?: string;
                 coverage_level?: "native-only" | "manifested" | "probed";
                 curation_level?: "native" | "candidate-discovered" | "community-seeded" | "machine-verified" | "maintainer-reviewed" | "adapter-backed";
@@ -63892,6 +63992,162 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["SubnetWeightDelegatesArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    subnetWeightMatrix: {
+        parameters: {
+            query?: {
+                /** @description A setter UID whose whole current weight vector the response carries as `vector`. Omit it for the matrix alone; a UID with no weight row read answers `vector: null`. */
+                setter?: number;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "mechanism": 1,
+                     *         "netuid": 7,
+                     *         "observed_at": "2026-06-01T00:00:00.000Z",
+                     *         "received": [
+                     *           {
+                     *             "max_share": 0.5,
+                     *             "mean_share": 0.5,
+                     *             "setter_count": 1,
+                     *             "share_sum": 0.5,
+                     *             "uid": 1
+                     *           }
+                     *         ],
+                     *         "schema_version": 1,
+                     *         "setter_count": 1,
+                     *         "setters": [
+                     *           {
+                     *             "entropy": 0.5,
+                     *             "hotkey": "example",
+                     *             "max_share": 0.5,
+                     *             "self_share": 0.5,
+                     *             "target_count": 1,
+                     *             "top_targets": [
+                     *               {
+                     *                 "share": 0.5,
+                     *                 "uid": 1
+                     *               }
+                     *             ],
+                     *             "uid": 1
+                     *           }
+                     *         ],
+                     *         "target_count": 1,
+                     *         "truncated": false,
+                     *         "vector": {
+                     *           "hotkey": "example",
+                     *           "setter_uid": 1,
+                     *           "targets": [
+                     *             {
+                     *               "self": false,
+                     *               "share": 0.5,
+                     *               "uid": 1,
+                     *               "weight": 1
+                     *             }
+                     *           ]
+                     *         }
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SubnetWeightMatrixArtifact"];
                     };
                 };
             };

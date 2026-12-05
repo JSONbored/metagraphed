@@ -8,6 +8,7 @@ import {
 } from "../schemas-src/envelope.ts";
 import { SubnetsArtifactSchema } from "../schemas-src/routes/subnets.ts";
 import { parseJsonBody } from "./row-type.ts";
+import { NETUID_LIST_MAX_IDS } from "../src/route-limits.ts";
 
 const env = createLocalArtifactEnv();
 const get = (path: string) =>
@@ -50,7 +51,12 @@ describe("batch subnet lookups (?netuids=)", () => {
   });
 
   test("rejects an oversized netuids list with 400 invalid_query", async () => {
-    const netuids = Array.from({ length: 129 }, (_, i) => i).join(",");
+    // One past the bound, not one past 128: subnets beyond SN128 are real
+    // netuids and a list naming all of them is a valid request.
+    const netuids = Array.from(
+      { length: NETUID_LIST_MAX_IDS + 1 },
+      (_, i) => i,
+    ).join(",");
     const res = await get(`/api/v1/subnets?netuids=${netuids}`);
     assert.equal(res.status, 400);
     const resBody = await parseJsonBody(res, ErrorEnvelopeSchema);

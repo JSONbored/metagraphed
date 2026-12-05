@@ -54,6 +54,7 @@ import {
   buildSubnetWeightSimilarity,
   loadSubnetWeightVectors,
 } from "./subnet-weight-similarity.ts";
+import { buildSubnetWeightMatrix } from "./subnet-weight-matrix.ts";
 import { buildAccountLocks, loadAccountLocks } from "./account-locks.ts";
 import {
   buildAccountAutostake,
@@ -472,6 +473,7 @@ import {
   loadChainConcentrationHistory,
 } from "./chain-concentration-history.ts";
 import { DEFAULT_CHAIN_CONCENTRATION_HISTORY_WINDOW } from "./route-limits.ts";
+import { NETUID_LIST_MAX_IDS } from "./route-limits.ts";
 import {
   buildPipelineHistory,
   declinePipelineHistory,
@@ -3881,6 +3883,22 @@ const rootValue = {
     );
   },
 
+  async subnet_weight_matrix(
+    { netuid, setter }: { netuid: number; setter?: number | null },
+    context: GqlContext,
+  ) {
+    assertNetuidArgument(netuid);
+    // setter is parsed against the route's own published bound by the
+    // dispatch-level argument parse (route-query). Same
+    // loadSubnetWeightVectors -> buildSubnetWeightMatrix decline contract the
+    // REST handler and the MCP tool share.
+    return buildSubnetWeightMatrix(
+      await loadSubnetWeightVectors(context.env, netuid),
+      netuid,
+      { setter: setter ?? null },
+    );
+  },
+
   async subnet_gamma({ netuid }: { netuid: number }, context: GqlContext) {
     assertNetuidArgument(netuid);
     // #13164: same loadSubnetGamma -> buildSubnetGamma decline contract the
@@ -4971,7 +4989,7 @@ const rootValue = {
     const parsedNetuids = parseCompareNetuidList(netuids);
     if (!parsedNetuids) {
       throw new GraphQLError(
-        "netuids must be a non-empty array of 1-128 distinct non-negative subnet ids.",
+        `netuids must be a non-empty array of 1-${NETUID_LIST_MAX_IDS} distinct non-negative subnet ids.`,
         { extensions: { code: "BAD_USER_INPUT" } },
       );
     }

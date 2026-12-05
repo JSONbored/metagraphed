@@ -337,6 +337,14 @@ import {
   WeightSimilarityValidatorSchema,
 } from "./routes/subnet-weight-similarity.ts";
 import {
+  SubnetWeightMatrixArtifactSchema,
+  WeightMatrixReceivedSchema,
+  WeightMatrixSetterSchema,
+  WeightMatrixShareSchema,
+  WeightMatrixVectorSchema,
+  WeightMatrixVectorTargetSchema,
+} from "./routes/subnet-weight-matrix.ts";
+import {
   SubnetGammaStateSchema,
   SubnetGammaArtifactSchema,
   SubnetGammaBalanceDaySchema,
@@ -1109,6 +1117,12 @@ register(
   SubnetWeightSimilarityArtifactSchema,
   "SubnetWeightSimilarityArtifact",
 );
+register(WeightMatrixShareSchema, "WeightMatrixShare");
+register(WeightMatrixSetterSchema, "WeightMatrixSetter");
+register(WeightMatrixReceivedSchema, "WeightMatrixReceived");
+register(WeightMatrixVectorTargetSchema, "WeightMatrixVectorTarget");
+register(WeightMatrixVectorSchema, "WeightMatrixVector");
+register(SubnetWeightMatrixArtifactSchema, "SubnetWeightMatrixArtifact");
 register(SubnetGammaStateSchema, "SubnetGammaState");
 register(SubnetGammaArtifactSchema, "SubnetGammaArtifact");
 register(SubnetGammaBalanceDaySchema, "SubnetGammaBalanceDay");
