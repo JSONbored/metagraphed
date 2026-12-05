@@ -156,6 +156,7 @@ import { loadChainCallsFromArtifact } from "./chain-calls-artifact.ts";
 import { loadChainFeesFromArtifact } from "./chain-fees-artifact.ts";
 import { loadChainActivityFromArtifact } from "./chain-activity-artifact.ts";
 import { loadExtrinsicFeedColdTier } from "./extrinsics-cold-tier.ts";
+import { loadSudoFeed } from "./root-calls.ts";
 import {
   loadAccountCounterpartiesColdTier,
   loadAccountRegistrationsColdTier,
@@ -6030,15 +6031,12 @@ const rootValue = {
       // NO TIER READ (#10190): METAGRAPH_EXTRINSICS_SOURCE reads "retired" in
       // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
       // resolved to null before it could touch DATA_API.
-      // The extrinsics cold tier REST and MCP both read (#9540). `module` is
-      // the pathname->pallet predicate data-api applies to this route
-      // (SUDO_GOVERNANCE_ROUTES), expressed against the lakehouse verbatim --
-      // not a filter reinvented here. from/to arrive as Strings (epoch-ms
-      // overflows GraphQL Int); the loader coerces them via safeBlockNumber.
-      ((await loadExtrinsicFeedColdTier(context.env, {
+      // The root call table REST and MCP both read (src/root-calls.ts).
+      // from/to arrive as Strings (epoch-ms overflows GraphQL Int); the
+      // loader coerces them via safeBlockNumber.
+      ((await loadSudoFeed(context.env, {
         limit: safeLimit,
         offset: safeOffset,
-        module: "Sudo",
         cursor,
         callFunction,
         success,

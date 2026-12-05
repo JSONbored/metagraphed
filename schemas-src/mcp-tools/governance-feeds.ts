@@ -33,14 +33,14 @@ export const GetSudoInputSchema = z
       .meta({ examples: [8783000] }),
     call_function: RouteQuery_sudo.shape.call_function
       .describe(
-        "Restrict to one call within the pallet (`add_stake`). Case-sensitive; pair with `call_module` to disambiguate.",
+        "Restrict to one dispatched root call (`sudo_set_tempo`). Case-sensitive.",
       )
-      .meta({ examples: ["add_stake"] }),
+      .meta({ examples: ["sudo_set_tempo"] }),
     success: z
       .boolean()
       .optional()
       .describe(
-        "Restrict to successful (`true`) or failed (`false`) extrinsics. Omit for both.",
+        "Restrict to root calls that took effect (`true`) or did not (`false`). Omit for both.",
       )
       .meta({ examples: [true] }),
     block_start: blockBoundSchema("first").optional(),

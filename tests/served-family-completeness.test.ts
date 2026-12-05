@@ -1290,6 +1290,21 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // The admin actions a Multisig, Proxy or Utility call dispatched, derived
+  // beside the direct ones, and their two refills in 0120's relation_refill:
+  // no new table. The root call table reads them through the root filter,
+  // which is the partial index's predicate, and waits on the root refill.
+  "0123_admin_actions_wrapped.sql": {
+    tables: [],
+    anchors: [
+      {
+        file: "src/pg-relations.ts",
+        symbol: "(via LIKE 'Sudo.%' OR pallet = 'Sudo')",
+      },
+      { file: "src/pg-relations.ts", symbol: '"root_calls"' },
+      { file: "src/root-calls.ts", symbol: "root: true" },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

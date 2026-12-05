@@ -2474,7 +2474,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "sudo-calls",
     "/metagraph/sudo.json",
-    "The root-origin (Sudo pallet) call table (#4310/2.2) — subtensor has no Council/Senate, only Sudo, so this is the extrinsics feed hardcoded to call_module='Sudo'. Served live from the first-party extrinsics store tier at /api/v1/sudo; pass ?format=csv to download the filtered rows as CSV (no static file).",
+    "The root-origin call table (#4310/2.2): every call the sudo key dispatched, however it was wrapped, and the Sudo pallet's own calls, each row headed by the root call and its own result. Served live from the first-party extrinsics store tier at /api/v1/sudo; pass ?format=csv to download the filtered rows as CSV (no static file).",
     "ExtrinsicsFeedArtifact",
     COMPUTED_LIVE,
   ),
@@ -5449,7 +5449,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/sudo",
     "/metagraph/sudo.json",
-    "Fetch the root-origin (Sudo pallet) call table, newest first — subtensor has no Council/Senate, so this is the extrinsics feed hardcoded to call_module='Sudo'. ?limit (<=100) / ?offset (or ?cursor= for stable keyset paging) and a conjunctive filter set: ?block=<n>, ?call_function=, ?success=true|false, ?block_start/?block_end (block range), ?from/?to (observed_at epoch-ms range). Pass ?format=csv to download the filtered rows as CSV. Computed live from the first-party extrinsics tier (#4310/2.2).",
+    "Fetch the root-origin call table, newest first: every call the sudo key dispatched, however it reached the chain (the key is a multisig account, so its calls arrive wrapped in Multisig.as_multi), and the Sudo pallet's own calls, including failed attempts by other accounts. Each row is its extrinsic with the root call as its headline: call_module and call_function name the call Sudo dispatched, call_args its arguments, and success its own result (Sudo.Sudid's sudo_result), not the wrapper's. ?limit (<=100) / ?offset (or ?cursor= for stable keyset paging) and a conjunctive filter set: ?block=<n>, ?call_function= (the dispatched call's name), ?success=true|false, ?block_start/?block_end (block range), ?from/?to (observed_at epoch-ms range). Pass ?format=csv to download the filtered rows as CSV. Computed live from the first-party extrinsics tier (#4310/2.2).",
     "short",
     ["extrinsics", "analytics"],
     csvRouteQuery([]),
