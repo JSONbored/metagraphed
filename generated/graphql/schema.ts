@@ -276,6 +276,11 @@ type Query {
   subnet_weight_similarity(netuid: Int!): SubnetWeightSimilarity!
 
   """
+  One subnet's weight matrix: every validator's current mechanism-0 weights as shares of its whole weight (self-share, largest share, normalized entropy and its 10 largest targets), and what each UID receives across every setter, self-weights excluded, largest share sum first. \`setter\` adds that UID's whole vector, or vector NULL when it holds no weight row. Until the producer has observed the weights family this resolves to the schema-stable decline -- setter_count NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/weight-matrix.
+  """
+  subnet_weight_matrix(netuid: Int!, setter: Int): SubnetWeightMatrix!
+
+  """
   One subnet's current Gamma state (#13164): the SubnetGammaEnabled / SubnetGammaEmissionWhitelisted flags, the raw SubnetGammaPrice as a canonical decimal string, and the SubnetGammaEmission / PendingGammaEmission / UnconvertedGammaEmission counters (u64 atomic units as decimal strings) with their capture stamp. Until a Gamma capture is observed, the store holds no rows and this resolves to the schema-stable decline -- gamma NULL, never a zeroed state, because an absent capture is not a measured Gamma-off subnet. Mirrors GET /api/v1/subnets/{netuid}/gamma.
   """
   subnet_gamma(netuid: Int!): SubnetGamma!
@@ -2792,6 +2797,149 @@ type WeightSimilarityPair {
   uid_b: Int!
   hotkey_b: String
   cosine: Float!
+}
+
+"""
+A subnet's weight matrix: every validator's current mechanism-0 weights as shares, and what each UID receives across them. Mirrors GET /api/v1/subnets/{netuid}/weight-matrix.
+"""
+type SubnetWeightMatrix {
+  """The artifact's schema version."""
+  schema_version: Int!
+
+  """The subnet."""
+  netuid: Int!
+
+  """
+  The mechanism whose weights are read; mechanism 0's storage index is the netuid.
+  """
+  mechanism: Int!
+
+  """
+  When the producer last observed the weights family whole; null on the decline.
+  """
+  observed_at: String
+
+  """
+  Setters read -- the subnet's well-formed current weight rows. NULL when no store answered or the weights family has not been observed.
+  """
+  setter_count: Int
+
+  """
+  Distinct UIDs any setter puts a positive weight on, self-weights excluded; null on the decline.
+  """
+  target_count: Int
+
+  """
+  True when the subnet held more weight rows than the 256 one reading takes; the lowest UIDs are read.
+  """
+  truncated: Boolean!
+
+  """Every setter read, ordered by UID."""
+  setters: [WeightMatrixSetter!]!
+
+  """
+  Every UID some setter weights, largest share_sum first, ties by UID ascending.
+  """
+  received: [WeightMatrixReceived!]!
+
+  """
+  The ?setter= UID's whole vector; null when no setter was asked for or that UID holds no weight row read.
+  """
+  vector: WeightMatrixVector
+}
+
+"""One validator's current weights, summarized as shares."""
+type WeightMatrixSetter {
+  """The setter's UID."""
+  uid: Int!
+
+  """
+  The UID's current hotkey (SS58), or null when its registration is not held.
+  """
+  hotkey: String
+
+  """
+  How many UIDs other than its own this setter puts a positive weight on; 0 when its weights sum to zero.
+  """
+  target_count: Int!
+
+  """The share of its weight on its own UID; null when it puts none there."""
+  self_share: Float
+
+  """Its largest share on another UID; null when it has none."""
+  max_share: Float
+
+  """
+  Normalized Shannon entropy of its shares on other UIDs, from 0 (one target dominates) to 1 (spread evenly); null with fewer than two such targets.
+  """
+  entropy: Float
+
+  """
+  Its 10 largest shares on other UIDs, largest first, ties by UID ascending.
+  """
+  top_targets: [WeightMatrixShare!]!
+}
+
+"""One target and the share of a setter's weight it holds."""
+type WeightMatrixShare {
+  """The target UID."""
+  uid: Int!
+
+  """
+  The setter's weight on this UID over its whole weight, self-weight included.
+  """
+  share: Float!
+}
+
+"""One UID and what the subnet's setters give it, self-weights excluded."""
+type WeightMatrixReceived {
+  """The receiving UID."""
+  uid: Int!
+
+  """How many setters other than itself give it a positive share."""
+  setter_count: Int!
+
+  """The sum of every setter's share on this UID."""
+  share_sum: Float!
+
+  """
+  share_sum over setter_count of the whole matrix, so a UID one setter weights reads lower than a UID all of them weight.
+  """
+  mean_share: Float!
+
+  """The largest share any one setter gives it."""
+  max_share: Float!
+}
+
+"""One setter's whole current weight vector."""
+type WeightMatrixVector {
+  """The requested setter's UID."""
+  setter_uid: Int!
+
+  """
+  The setter's current hotkey (SS58), or null when its registration is not held.
+  """
+  hotkey: String
+
+  """
+  Every positive entry of its vector, its self-weight included, ordered by UID.
+  """
+  targets: [WeightMatrixVectorTarget!]!
+}
+
+"""One entry of a setter's weight vector."""
+type WeightMatrixVectorTarget {
+  """The target UID."""
+  uid: Int!
+
+  """The raw u16 weight the setter put on it."""
+  weight: Int!
+
+  """weight over the setter's whole weight, self-weight included."""
+  share: Float!
+
+  """True on the entry for the setter's own UID."""
+  self: Boolean!
 }
 
 """

@@ -785,6 +785,17 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
+      "description": "One subnet's weight matrix — every validator's current mechanism-0 weights as shares of what it assigns (self-share, largest share, normalized entropy and its 10 largest targets), and what each UID receives across them (setters weighting it, share sum, mean and largest share; self-weights excluded) — computed live from state.weights at /api/v1/subnets/{netuid}/weight-matrix (no static file). ?setter= adds that UID's whole vector. setter_count is null until the producer has observed the weights family.",
+      "id": "subnet-weight-matrix",
+      "path": "/metagraph/subnets/{netuid}/weight-matrix.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetWeightMatrixArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
       "description": "One subnet's current Gamma state (#13164) — the SubnetGammaEnabled / SubnetGammaEmissionWhitelisted flags, the raw SubnetGammaPrice as a canonical decimal string, and the emission counters (u64 atomic units as decimal strings) with their capture stamp — served live from the Gamma store at /api/v1/subnets/{netuid}/gamma (no static file). gamma: null until a Gamma capture is observed: an absent capture is not a measured Gamma-off subnet, so a zeroed state is never published.",
       "id": "subnet-gamma",
       "path": "/metagraph/subnets/{netuid}/gamma.json",
@@ -3629,7 +3640,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 234,
+    "mainnet_only_route_count": 235,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },

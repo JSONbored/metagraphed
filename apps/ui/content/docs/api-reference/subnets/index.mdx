@@ -3,7 +3,7 @@ title: Subnets
 description: Every Subnets endpoint in the metagraphed API, with its method and path.
 ---
 
-93 endpoints.
+94 endpoints.
 
 - [Alpha Pool History](/docs/api-reference/subnets/alpha-pool-history) — `GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history`\
   Fetch one hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240, about twelve days): the pool's alpha, its shares and alpha per share, which rises only as an epoch's emission enters the pool; an epoch that held no pool for the hotkey carries null amounts.
@@ -177,6 +177,8 @@ description: Every Subnets endpoint in the metagraphed API, with its method and 
   Fetch one subnet's declared wallets: the chain-derived owner keys, plus any treasury, burn, payment-collector or multisig address the team has published and somebody has evidenced.
 - [Subnet Weight Delegates](/docs/api-reference/subnets/subnet-weight-delegates) — `GET /api/v1/subnets/{netuid}/weight-delegates`\
   Fetch every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate, runtime spec 497): the validator, the hotkey that sets its weights on that mechanism, and the capture block the delegation was first observed at, at the block the gamma capture last read the map whole.
+- [Subnet Weight Matrix](/docs/api-reference/subnets/subnet-weight-matrix) — `GET /api/v1/subnets/{netuid}/weight-matrix`\
+  Fetch one subnet's weight matrix: every validator's current mechanism-0 weights (SubtensorModule.Weights) as shares of its whole weight, self-weight included, with its self-share, largest share, the normalized entropy of its shares on other UIDs and its 10 largest targets; and the matrix folded the other way, what each UID receives across every setter (how many weight it, the share sum, the mean over all setters and the largest share; self-weights excluded), largest share sum first.
 - [Subnet Weight Setters](/docs/api-reference/subnets/subnet-weight-setters) — `GET /api/v1/subnets/{netuid}/weights/setters`\
   Fetch the per-subnet weight-setter leaderboard over a 7d or 30d window: the individual validators behind /weights ranked by activity, each with its WeightsSet count, its share of the subnet's total weight-setting, and when it first and last set weights in the window, computed live from the account_events WeightsSet stream.
 - [Subnet Weight Similarity](/docs/api-reference/subnets/subnet-weight-similarity) — `GET /api/v1/subnets/{netuid}/weights/similarity`\
