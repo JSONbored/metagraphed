@@ -47,7 +47,11 @@ function fixture() {
                 {
                   snapshot_date: "2026-11-01",
                   alpha_out_emission: 5,
-                  alpha_price_tao: 2,
+                  // Spot 2 from the reserves; the moving price column is
+                  // not read at all.
+                  tao_in_pool_tao: 10,
+                  alpha_in_pool: 5,
+                  alpha_price_tao: 0.1,
                 },
               ]
             : []

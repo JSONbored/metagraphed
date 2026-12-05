@@ -140,7 +140,7 @@ async function seed() {
   await insert("2026-10-15");
   await insert("2026-11-01");
   await control.query(
-    `INSERT INTO app.subnet_snapshots(netuid,snapshot_date,alpha_out_emission,alpha_price_tao,miner_burned_fraction) VALUES(7,'2026-11-01',100,2,0.1)`,
+    `INSERT INTO app.subnet_snapshots(netuid,snapshot_date,alpha_out_emission,alpha_price_tao,tao_in_pool_tao,alpha_in_pool,miner_burned_fraction) VALUES(7,'2026-11-01',100,0.5,200,100,0.1)`,
   );
   await control.query(
     `INSERT INTO app.subnet_ownership(netuid,owner_hotkey,owner_coldkey,captured_at) VALUES(7,'hot-2','owner',${stamp})`,

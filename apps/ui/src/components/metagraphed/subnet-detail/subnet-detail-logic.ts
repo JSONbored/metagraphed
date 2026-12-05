@@ -123,7 +123,7 @@ export function volumeOver(
   return recent.length > 0 ? sum : null;
 }
 
-export const EMISSION_SERIES = ["owner", "validators", "miners", "burned"] as const;
+export const EMISSION_SERIES = ["owner", "validators", "miners", "burned", "gamma"] as const;
 
 export interface EmissionColumn {
   key: string;
@@ -133,34 +133,53 @@ export interface EmissionColumn {
   segments: { key: string; label: string; value: number }[];
 }
 
+const finiteOrNull = (value: number | null | undefined): number | null =>
+  typeof value === "number" && Number.isFinite(value) ? value : null;
+
 /**
  * Per-day emission by recipient class, in alpha.
  *
- * Days where nothing was measured are dropped rather than drawn as an empty
- * column -- an all-zero column in a stacked chart reads as "the subnet paid
- * nobody", which is a different claim from "we have no reading".
+ * Every segment is a DAY's alpha. The API's `validator_alpha`, `miner_alpha`
+ * and `burned_alpha` are not: they sum each UID's chain `Emission`, which is
+ * one tempo's payout, while `owner_alpha` is the owner's cut of the day's
+ * `total_alpha`. Stacking them put a day beside a tempo -- SN133 drew its
+ * owner at 82% of a column whose validators, at one tempo's 32 α, were a
+ * twentieth of their day. So the UID legs are the day's distributable alpha
+ * (what the owner cut, the declared burn/recycle and gamma leave) split by the
+ * measured shares, which are ratios and hold for any period. A burn UID and
+ * the declared burn/recycle slots both leave circulation, so both are
+ * "Burned".
+ *
+ * Days with no daily total, or where nothing was paid, are dropped rather than
+ * drawn as an empty column -- an all-zero column in a stacked chart reads as
+ * "the subnet paid nobody", which is a different claim from "we have no
+ * reading".
  */
 export function emissionColumns(points: readonly EmissionSplitPoint[]): EmissionColumn[] {
   const columns: EmissionColumn[] = [];
   for (const point of points) {
+    const total = finiteOrNull(point.total_alpha);
+    const owner = finiteOrNull(point.owner_alpha);
+    if (total === null || owner === null) continue;
+    const removed = finiteOrNull(point.removed_alpha) ?? 0;
+    const gamma = finiteOrNull(point.gamma_alpha) ?? 0;
+    const distributable = Math.max(0, total - owner - removed - gamma);
+    const leg = (share: number | null | undefined) => distributable * (finiteOrNull(share) ?? 0);
     const parts = [
-      { key: "owner", label: "Owner", value: point.owner_alpha },
-      { key: "validators", label: "Validators", value: point.validator_alpha },
-      { key: "miners", label: "Miners", value: point.miner_alpha },
-      { key: "burned", label: "Burned", value: point.burned_alpha },
-    ].map((p) => ({
-      key: p.key,
-      label: p.label,
-      value: typeof p.value === "number" && Number.isFinite(p.value) ? p.value : 0,
-    }));
-    const total = parts.reduce((acc, p) => acc + p.value, 0);
-    if (total <= 0) continue;
+      { key: "owner", label: "Owner", value: owner },
+      { key: "validators", label: "Validators", value: leg(point.validator_share_of_uid) },
+      { key: "miners", label: "Miners", value: leg(point.miner_share_of_uid) },
+      { key: "burned", label: "Burned", value: leg(point.burned_share_of_uid) + removed },
+      { key: "gamma", label: "Gamma", value: gamma },
+    ];
+    const sum = parts.reduce((acc, p) => acc + p.value, 0);
+    if (sum <= 0) continue;
     const day = point.snapshot_date;
     columns.push({
       key: day,
       label: day,
       axisLabel: day.slice(5),
-      total,
+      total: sum,
       segments: parts,
     });
   }
@@ -184,14 +203,20 @@ export function emissionTotals(columns: readonly EmissionColumn[]): {
       grand += segment.value;
     }
   }
-  return [...totals.entries()]
-    .map(([key, entry]) => ({
-      key,
-      label: entry.label,
-      value: entry.value,
-      share: grand > 0 ? entry.value / grand : 0,
-    }))
-    .sort((a, b) => b.value - a.value);
+  return (
+    [...totals.entries()]
+      // Gamma is a leg only some subnets pay; a legend row of "Gamma 0 α" on
+      // every other subnet says nothing. A zero miner leg stays: miners earning
+      // nothing is the finding.
+      .filter(([key, entry]) => key !== "gamma" || entry.value > 0)
+      .map(([key, entry]) => ({
+        key,
+        label: entry.label,
+        value: entry.value,
+        share: grand > 0 ? entry.value / grand : 0,
+      }))
+      .sort((a, b) => b.value - a.value)
+  );
 }
 
 /** The validator with the most stake — the hero's delegate target. */
