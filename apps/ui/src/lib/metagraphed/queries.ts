@@ -5717,6 +5717,9 @@ export function normalizeSubnetOhlc(netuid: number, _interval: string, raw: unkn
     interval: normalizedInterval,
     candles,
     root_excluded: d.root_excluded === true || netuid === 0,
+    candle_count: firstFiniteNumber(d.candle_count) ?? null,
+    window_truncated: d.window_truncated === true,
+    declined: isRecord(d.degraded),
   };
 }
 
