@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { metagraphedQueryInvalidationTarget } from "@/hooks/use-api-base";
 import {
   AnalyticsPage,
@@ -19,6 +19,7 @@ import {
   type StackedColumn,
 } from "@jsonbored/ui-kit";
 import { AppShell } from "@/components/metagraphed/app-shell";
+import { ErrorState } from "@/components/metagraphed/states";
 import { scoreStr, taoCompact } from "@/components/metagraphed/neuron-format";
 import {
   DISTRIBUTION_METRICS,
@@ -28,23 +29,31 @@ import {
   METRIC_META,
   binNeurons,
   coldkeyTotals,
-  gini,
   median,
   metricValue,
-  topShare,
 } from "@/components/metagraphed/subnet-metagraph/distribution-logic";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
-import { subnetMetagraphQuery } from "@/lib/metagraphed/queries";
+import {
+  subnetConcentrationQuery,
+  subnetMetagraphQuery,
+  subnetPerformanceQuery,
+} from "@/lib/metagraphed/queries";
 import { formatDecimal, formatNumber, formatPct } from "@/lib/metagraphed/format";
 import { API_BASE } from "@/lib/metagraphed/config";
-import type { MetagraphNeuron } from "@/lib/metagraphed/types";
+import type {
+  ConcentrationMetrics,
+  ScoreDistribution,
+  SubnetConcentration,
+  SubnetPerformance,
+} from "@/lib/metagraphed/types";
 import { Route } from "./subnets.$netuid_.distribution";
 
 const SECTIONS = [
   { id: "spread", name: "Spread" },
   { id: "leaders", name: "Leaders" },
   { id: "owners", name: "Owners" },
-  { id: "metrics", name: "Every metric" },
+  { id: "concentration", name: "Concentration" },
+  { id: "scores", name: "Scores" },
 ] as const;
 
 const shortKey = (key?: string | null) =>
@@ -55,31 +64,49 @@ function ApiSources({ paths }: { paths: string[] }) {
   return null;
 }
 
-interface MetricRow {
-  metric: DistributionMetric;
+interface ConcentrationRow {
+  key: string;
   label: string;
-  measured: number;
-  zero: number;
-  median: number | null;
-  max: number | null;
-  topTen: number | null;
-  gini: number | null;
+  card: ConcentrationMetrics | undefined;
 }
 
-function metricRow(neurons: readonly MetagraphNeuron[], metric: DistributionMetric): MetricRow {
-  const values = neurons
-    .map((neuron) => metricValue(neuron, metric))
-    .filter((v): v is number => v != null);
-  return {
-    metric,
-    label: METRIC_META[metric].label,
-    measured: values.length,
-    zero: values.filter((v) => v === 0).length,
-    median: median(values),
-    max: values.length > 0 ? Math.max(...values) : null,
-    topTen: topShare(values, 10),
-    gini: gini(values),
-  };
+/** The API's own scorecards, one per lens: counted over the holders above zero. */
+function concentrationRows(
+  concentration: SubnetConcentration | undefined,
+  performance: SubnetPerformance | undefined,
+): ConcentrationRow[] {
+  return [
+    { key: "stake", label: "Stake weight, per UID", card: concentration?.stake },
+    { key: "entity_stake", label: "Stake weight, per coldkey", card: concentration?.entity_stake },
+    { key: "validator_stake", label: "Validator stake", card: concentration?.validator_stake },
+    { key: "emission", label: "Emission, per UID", card: concentration?.emission },
+    {
+      key: "entity_emission",
+      label: "Emission, per coldkey",
+      card: concentration?.entity_emission,
+    },
+    { key: "incentive", label: "Incentive", card: performance?.incentive },
+    { key: "dividends", label: "Dividends, validators", card: performance?.dividends },
+  ];
+}
+
+interface ScoreRow {
+  key: string;
+  label: string;
+  spread: ScoreDistribution | undefined;
+}
+
+/** The scorecard the API publishes for the page's metric, if it publishes one. */
+function cardFor(
+  metric: DistributionMetric,
+  concentration: SubnetConcentration | undefined,
+  performance: SubnetPerformance | undefined,
+): ConcentrationMetrics | undefined {
+  if (metric === "stake") return concentration?.stake;
+  if (metric === "emission") return concentration?.emission;
+  if (metric === "incentive") return performance?.incentive;
+  if (metric === "dividends") return performance?.dividends;
+  return undefined;
 }
 
 export function SubnetDistributionPage() {
@@ -88,6 +115,10 @@ export function SubnetDistributionPage() {
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
   const { data: result } = useSuspenseQuery(subnetMetagraphQuery(netuid));
+  const concentrationQuery = useQuery({ ...subnetConcentrationQuery(netuid), retry: 0 });
+  const performanceQuery = useQuery({ ...subnetPerformanceQuery(netuid), retry: 0 });
+  const concentration = concentrationQuery.data?.data;
+  const performance = performanceQuery.data?.data;
   const metagraph = result.data;
   const neurons = metagraph.neurons;
   const unit = netuid === 0 ? "τ" : "α";
@@ -95,9 +126,36 @@ export function SubnetDistributionPage() {
   const format = (value: number | null) =>
     value == null ? "—" : meta.scale === "ratio" ? scoreStr(value) : `${taoCompact(value)} ${unit}`;
 
-  const paths = useMemo(() => [`/api/v1/subnets/${netuid}/metagraph`], [netuid]);
-  const rows = useMemo(() => DISTRIBUTION_METRICS.map((m) => metricRow(neurons, m)), [neurons]);
-  const current = rows.find((row) => row.metric === metric)!;
+  const paths = useMemo(
+    () => [
+      `/api/v1/subnets/${netuid}/metagraph`,
+      `/api/v1/subnets/${netuid}/concentration`,
+      `/api/v1/subnets/${netuid}/performance`,
+    ],
+    [netuid],
+  );
+  const values = useMemo(
+    () =>
+      neurons.map((neuron) => metricValue(neuron, metric)).filter((v): v is number => v != null),
+    [neurons, metric],
+  );
+  const current = {
+    measured: values.length,
+    zero: values.filter((v) => v === 0).length,
+    median: median(values),
+    max: values.length > 0 ? Math.max(...values) : null,
+  };
+  const card = cardFor(metric, concentration, performance);
+  const cardLoading = concentrationQuery.isPending || performanceQuery.isPending;
+  const rows = useMemo(
+    () => concentrationRows(concentration, performance),
+    [concentration, performance],
+  );
+  const scoreRows: ScoreRow[] = [
+    { key: "trust", label: "Trust", spread: performance?.trust },
+    { key: "consensus", label: "Consensus", spread: performance?.consensus },
+    { key: "validator_trust", label: "Validator trust", spread: performance?.validator_trust },
+  ];
   const binned = useMemo(() => binNeurons(neurons, metric), [neurons, metric]);
   const owners = useMemo(() => coldkeyTotals(neurons, metric), [neurons, metric]);
   const leaders = useMemo(() => {
@@ -142,36 +200,102 @@ export function SubnetDistributionPage() {
     { label: "At zero", value: formatNumber(current.zero) },
     { label: "Median", value: format(current.median) },
     { label: "Largest", value: format(current.max) },
-    { label: "Top 10's share", value: current.topTen == null ? "—" : formatPct(current.topTen, 1) },
-    { label: "Gini", value: current.gini == null ? "—" : formatDecimal(current.gini, 3) },
-  ];
-
-  const metricColumns: DataTableColumn<MetricRow>[] = [
-    { key: "label", label: "Metric", kind: "text", lead: true, value: (row) => row.label },
     {
-      key: "zero",
-      label: "At zero",
-      kind: "number",
-      sortable: true,
-      value: (row) => row.zero,
-      format: (_, row) => `${formatNumber(row.zero)} of ${formatNumber(row.measured)}`,
+      label: "Top 10% hold",
+      value: card?.top_10pct_share == null ? "—" : formatPct(card.top_10pct_share, 1),
+      loading: cardLoading,
     },
     {
-      key: "topTen",
-      label: "Top 10's share",
+      label: "Gini",
+      value: card?.gini == null ? "—" : formatDecimal(card.gini, 3),
+      loading: cardLoading,
+    },
+  ];
+
+  const pct = (value: unknown) => (typeof value === "number" ? formatPct(value, 1) : "—");
+  const concentrationColumns: DataTableColumn<ConcentrationRow>[] = [
+    { key: "label", label: "Lens", kind: "text", lead: true, value: (row) => row.label },
+    {
+      key: "holders",
+      label: "Holders",
       kind: "number",
       sortable: true,
-      value: (row) => row.topTen,
-      format: (value) => (typeof value === "number" ? formatPct(value, 1) : "—"),
+      definition: "UIDs or coldkeys above zero: every figure on the row is counted over them.",
+      value: (row) => row.card?.holders ?? null,
+      format: (value) => (typeof value === "number" ? formatNumber(value) : "—"),
     },
     {
       key: "gini",
       label: "Gini",
       kind: "number",
       sortable: true,
-      definition: "0 when every UID holds the same, 1 when one UID holds it all.",
-      value: (row) => row.gini,
+      definition: "0 when every holder holds the same, 1 when one holds it all.",
+      value: (row) => row.card?.gini ?? null,
       format: (value) => (typeof value === "number" ? formatDecimal(value, 3) : "—"),
+    },
+    {
+      key: "nakamoto",
+      label: "Nakamoto",
+      kind: "number",
+      sortable: true,
+      definition: "The fewest holders that together hold more than half.",
+      value: (row) => row.card?.nakamoto_coefficient ?? null,
+      format: (value) => (typeof value === "number" ? formatNumber(value) : "—"),
+    },
+    {
+      key: "top1",
+      label: "Top 1%",
+      kind: "number",
+      sortable: true,
+      value: (row) => row.card?.top_1pct_share ?? null,
+      format: pct,
+    },
+    {
+      key: "top10",
+      label: "Top 10%",
+      kind: "number",
+      sortable: true,
+      value: (row) => row.card?.top_10pct_share ?? null,
+      format: pct,
+    },
+  ];
+  const score = (value: unknown) => (typeof value === "number" ? scoreStr(value) : "—");
+  const scoreColumns: DataTableColumn<ScoreRow>[] = [
+    { key: "label", label: "Score", kind: "text", lead: true, value: (row) => row.label },
+    {
+      key: "count",
+      label: "UIDs",
+      kind: "number",
+      value: (row) => row.spread?.count ?? null,
+      format: (value) => (typeof value === "number" ? formatNumber(value) : "—"),
+    },
+    {
+      key: "p10",
+      label: "p10",
+      kind: "number",
+      value: (row) => row.spread?.p10 ?? null,
+      format: score,
+    },
+    {
+      key: "p50",
+      label: "Median",
+      kind: "number",
+      value: (row) => row.spread?.p50 ?? null,
+      format: score,
+    },
+    {
+      key: "p90",
+      label: "p90",
+      kind: "number",
+      value: (row) => row.spread?.p90 ?? null,
+      format: score,
+    },
+    {
+      key: "mean",
+      label: "Mean",
+      kind: "number",
+      value: (row) => row.spread?.mean ?? null,
+      format: score,
     },
   ];
 
@@ -205,9 +329,9 @@ export function SubnetDistributionPage() {
                 How the subnet&apos;s {meta.label.toLowerCase()} spreads across its UIDs.{" "}
                 <Fact>{formatNumber(current.zero)} UIDs at zero</Fact>{" "}
                 <Fact>
-                  {current.topTen == null
-                    ? "no holder measured"
-                    : `the top ten hold ${formatPct(current.topTen, 1)}`}
+                  {card?.top_10pct_share == null
+                    ? `${formatNumber(current.measured)} UIDs measured`
+                    : `the top 10% hold ${formatPct(card.top_10pct_share, 1)}`}
                 </Fact>
               </FactSentence>
             }
@@ -334,22 +458,54 @@ export function SubnetDistributionPage() {
           footnote="a coldkey's UIDs summed; the fifteen largest"
         />
         <AnalyticsSection
-          id="metrics"
-          name="Every metric"
-          question="How concentrated each field is, side by side."
+          id="concentration"
+          name="Concentration"
+          question="How few holders take the stake and the rewards, lens by lens."
           visual={
             <DataTable
               rows={rows}
-              columns={metricColumns}
-              rowKey={(row) => row.metric}
-              caption={`SN${netuid} concentration by metric`}
+              columns={concentrationColumns}
+              rowKey={(row) => row.key}
+              caption={`SN${netuid} concentration by lens`}
               captionCount={rows.length}
+              loading={concentrationQuery.isPending || performanceQuery.isPending}
+              error={
+                concentrationQuery.isError || performanceQuery.isError ? (
+                  <ErrorState
+                    error={concentrationQuery.error ?? performanceQuery.error}
+                    onRetry={() => {
+                      void concentrationQuery.refetch();
+                      void performanceQuery.refetch();
+                    }}
+                    context="concentration scorecards"
+                  />
+                ) : undefined
+              }
               paginate={false}
               mobile="cards"
-              source={`sn-${netuid}-distribution-metric`}
+              source={`sn-${netuid}-distribution-lens`}
             />
           }
-          footnote="stake weight and emission are amounts; the rest are 0–1 scores"
+          footnote="counted over holders above zero · /concentration and /performance"
+        />
+        <AnalyticsSection
+          id="scores"
+          name="Scores"
+          question="Where the 0–1 consensus scores sit across the UIDs."
+          visual={
+            <DataTable
+              rows={scoreRows}
+              columns={scoreColumns}
+              rowKey={(row) => row.key}
+              caption={`SN${netuid} score spread`}
+              captionCount={scoreRows.length}
+              loading={performanceQuery.isPending}
+              paginate={false}
+              mobile="cards"
+              source={`sn-${netuid}-distribution-score`}
+            />
+          }
+          footnote="validator trust over permitted validators; the rest over every UID"
         />
         <Raw rows={rawRows} title={`SN${netuid} metagraph API`} />
       </AnalyticsPage>

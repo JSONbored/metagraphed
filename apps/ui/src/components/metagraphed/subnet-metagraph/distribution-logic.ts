@@ -127,27 +127,6 @@ export function binNeurons(
   return { zero, bins, unread };
 }
 
-/** The Gini coefficient of non-negative values, 0 (equal) to 1 (one holds all); null under two. */
-export function gini(values: readonly number[]): number | null {
-  const sorted = values.filter((v) => finite(v) && v >= 0).sort((a, b) => a - b);
-  const n = sorted.length;
-  const total = sorted.reduce((sum, v) => sum + v, 0);
-  if (n < 2 || total <= 0) return null;
-  let weighted = 0;
-  sorted.forEach((v, i) => {
-    weighted += (i + 1) * v;
-  });
-  return (2 * weighted) / (n * total) - (n + 1) / n;
-}
-
-/** The share of the total the largest `k` values hold, 0..1; null with no total. */
-export function topShare(values: readonly number[], k: number): number | null {
-  const sorted = values.filter((v) => finite(v) && v > 0).sort((a, b) => b - a);
-  const total = sorted.reduce((sum, v) => sum + v, 0);
-  if (total <= 0) return null;
-  return sorted.slice(0, k).reduce((sum, v) => sum + v, 0) / total;
-}
-
 /** The median of the values; null with none. */
 export function median(values: readonly number[]): number | null {
   const sorted = values.filter(finite).sort((a, b) => a - b);

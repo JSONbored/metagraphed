@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MetagraphNeuron } from "@/lib/metagraphed/types";
-import {
-  binNeurons,
-  coldkeyTotals,
-  gini,
-  median,
-  metricValue,
-  topShare,
-} from "./distribution-logic";
+import { binNeurons, coldkeyTotals, median, metricValue } from "./distribution-logic";
 
 const neuron = (over: Partial<MetagraphNeuron>): MetagraphNeuron =>
   ({ uid: 0, hotkey: "h", coldkey: "c", validator_permit: false, ...over }) as MetagraphNeuron;
@@ -64,15 +57,7 @@ describe("binNeurons", () => {
 });
 
 describe("concentration", () => {
-  it("measures the Gini of an equal and of a one-holder set", () => {
-    expect(gini([1, 1, 1, 1])).toBeCloseTo(0);
-    expect(gini([0, 0, 0, 10])).toBeCloseTo(0.75);
-    expect(gini([5])).toBeNull();
-  });
-
-  it("gives the top holders' share and the median", () => {
-    expect(topShare([5, 3, 2, 0], 1)).toBeCloseTo(0.5);
-    expect(topShare([0, 0], 1)).toBeNull();
+  it("gives the median", () => {
     expect(median([3, 1, 2])).toBe(2);
     expect(median([1, 2, 3, 4])).toBe(2.5);
     expect(median([])).toBeNull();
