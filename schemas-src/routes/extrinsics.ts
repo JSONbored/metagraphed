@@ -13,6 +13,7 @@
 // component from all three paths, verified via repo-wide $ref grep).
 import { z } from "zod";
 import { AccountEventSchema } from "./subnet-events.ts";
+import { ChainEventSchema } from "./chain-events.ts";
 
 export const ExtrinsicSchema = z
   .object({
@@ -63,6 +64,18 @@ export const ExtrinsicDetailArtifactSchema = z
     ref: z.string().nullable(),
     extrinsic: ExtrinsicSchema.nullable(),
     events: z.array(AccountEventSchema),
+    // Every pallet-level event the extrinsic emitted (event_index ascending):
+    // the complete stream, where `events` is its account-attributed subset.
+    chain_events: z
+      .array(ChainEventSchema)
+      .describe(
+        "Every pallet-level event this extrinsic emitted, event_index ascending, at most 256; `events` is the account-attributed subset of these.",
+      ),
+    chain_events_truncated: z
+      .boolean()
+      .describe(
+        "True when the extrinsic emitted more chain events than `chain_events` carries; the block's /chain-events route holds them all.",
+      ),
   })
   .strict();
 export type ExtrinsicDetailArtifact = z.infer<
