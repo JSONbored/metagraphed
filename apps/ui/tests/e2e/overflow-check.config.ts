@@ -25,6 +25,7 @@ export const ROUTES = [
   // And the holders: a ranked table, a lens table and a daily line.
   "/subnets/1/holders",
   "/subnets/1/weights",
+  "/subnets/1/statistics",
   "/subnets/1/distribution",
   // #11611: the comparison is a route now, so it is swept like any other.
   "/compare?subnets=1,19",
