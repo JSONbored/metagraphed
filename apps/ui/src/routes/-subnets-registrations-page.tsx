@@ -55,7 +55,13 @@ interface RuleRow {
 const RULE_COLUMNS: DataTableColumn<RuleRow>[] = [
   { key: "label", label: "Rule", kind: "text", lead: true, value: (row) => row.label },
   { key: "value", label: "Value", kind: "text", align: "right", value: (row) => row.value },
-  { key: "definition", label: "What it does", kind: "text", wrap: true, value: (row) => row.definition },
+  {
+    key: "definition",
+    label: "What it does",
+    kind: "text",
+    wrap: true,
+    value: (row) => row.definition,
+  },
 ];
 
 const blocks = (value: number | null | undefined) =>

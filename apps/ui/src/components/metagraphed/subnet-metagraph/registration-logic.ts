@@ -1,3 +1,4 @@
+import { formatDecimal } from "@/lib/metagraphed/format";
 import type { SubnetDeregistrationEvent } from "@/lib/metagraphed/types";
 
 /** Subtensor's block time. A tenure in blocks reads as days at this rate. */
@@ -8,7 +9,7 @@ export function tenureDays(blocks: number | null | undefined): string {
   if (typeof blocks !== "number" || !Number.isFinite(blocks) || blocks <= 0) return "—";
   const days = (blocks * BLOCK_SECONDS) / 86_400;
   if (days < 1) return `${Math.max(1, Math.round(days * 24))} h`;
-  return days < 10 ? `${days.toFixed(1)} d` : `${Math.round(days)} d`;
+  return days < 10 ? `${formatDecimal(days, 1)} d` : `${Math.round(days)} d`;
 }
 
 /** The median measured tenure, in blocks; null with nothing measured. */
