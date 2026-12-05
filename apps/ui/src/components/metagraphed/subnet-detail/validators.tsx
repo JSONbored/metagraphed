@@ -156,6 +156,14 @@ export function ValidatorsSection({ netuid }: { netuid: number }) {
             >
               Every UID in the metagraph
             </Link>
+            {" · "}
+            <Link
+              to="/subnets/$netuid/holders"
+              params={{ netuid }}
+              className="mg-section-more mg-tap-target"
+            >
+              Who holds the alpha
+            </Link>
           </>
         )
       }
