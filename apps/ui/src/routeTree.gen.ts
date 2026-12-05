@@ -75,6 +75,7 @@ import { Route as EventsBlockIndexRouteImport } from './routes/events.$block.$in
 import { Route as NewsRawSplatRouteImport } from './routes/news.raw.$'
 import { Route as SubnetsCategoryIndexRouteImport } from './routes/subnets.category.index'
 import { Route as SubnetsCategorySlugRouteImport } from './routes/subnets.category.$slug'
+import { Route as SubnetsNetuidMetagraphRouteImport } from './routes/subnets.$netuid_.metagraph'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -406,6 +407,11 @@ const SubnetsCategorySlugRoute = SubnetsCategorySlugRouteImport.update({
   path: '/subnets/category/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SubnetsNetuidMetagraphRoute = SubnetsNetuidMetagraphRouteImport.update({
+  id: '/subnets/$netuid_/metagraph',
+  path: '/subnets/$netuid/metagraph',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -473,6 +479,7 @@ export interface FileRoutesByFullPath {
   '/events/$block/$index': typeof EventsBlockIndexRoute
   '/news/raw/$': typeof NewsRawSplatRoute
   '/subnets/category/$slug': typeof SubnetsCategorySlugRoute
+  '/subnets/$netuid/metagraph': typeof SubnetsNetuidMetagraphRoute
   '/subnets/category/': typeof SubnetsCategoryIndexRoute
 }
 export interface FileRoutesByTo {
@@ -539,6 +546,7 @@ export interface FileRoutesByTo {
   '/events/$block/$index': typeof EventsBlockIndexRoute
   '/news/raw/$': typeof NewsRawSplatRoute
   '/subnets/category/$slug': typeof SubnetsCategorySlugRoute
+  '/subnets/$netuid/metagraph': typeof SubnetsNetuidMetagraphRoute
   '/subnets/category': typeof SubnetsCategoryIndexRoute
 }
 export interface FileRoutesById {
@@ -608,6 +616,7 @@ export interface FileRoutesById {
   '/events/$block/$index': typeof EventsBlockIndexRoute
   '/news/raw/$': typeof NewsRawSplatRoute
   '/subnets/category/$slug': typeof SubnetsCategorySlugRoute
+  '/subnets/$netuid_/metagraph': typeof SubnetsNetuidMetagraphRoute
   '/subnets/category/': typeof SubnetsCategoryIndexRoute
 }
 export interface FileRouteTypes {
@@ -678,6 +687,7 @@ export interface FileRouteTypes {
     | '/events/$block/$index'
     | '/news/raw/$'
     | '/subnets/category/$slug'
+    | '/subnets/$netuid/metagraph'
     | '/subnets/category/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -744,6 +754,7 @@ export interface FileRouteTypes {
     | '/events/$block/$index'
     | '/news/raw/$'
     | '/subnets/category/$slug'
+    | '/subnets/$netuid/metagraph'
     | '/subnets/category'
   id:
     | '__root__'
@@ -812,6 +823,7 @@ export interface FileRouteTypes {
     | '/events/$block/$index'
     | '/news/raw/$'
     | '/subnets/category/$slug'
+    | '/subnets/$netuid_/metagraph'
     | '/subnets/category/'
   fileRoutesById: FileRoutesById
 }
@@ -869,6 +881,7 @@ export interface RootRouteChildren {
   EventsBlockIndexRoute: typeof EventsBlockIndexRoute
   NewsRawSplatRoute: typeof NewsRawSplatRoute
   SubnetsCategorySlugRoute: typeof SubnetsCategorySlugRoute
+  SubnetsNetuidMetagraphRoute: typeof SubnetsNetuidMetagraphRoute
   SubnetsCategoryIndexRoute: typeof SubnetsCategoryIndexRoute
 }
 
@@ -1336,6 +1349,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SubnetsCategorySlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/subnets/$netuid_/metagraph': {
+      id: '/subnets/$netuid_/metagraph'
+      path: '/subnets/$netuid/metagraph'
+      fullPath: '/subnets/$netuid/metagraph'
+      preLoaderRoute: typeof SubnetsNetuidMetagraphRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -1433,6 +1453,7 @@ const rootRouteChildren: RootRouteChildren = {
   EventsBlockIndexRoute: EventsBlockIndexRoute,
   NewsRawSplatRoute: NewsRawSplatRoute,
   SubnetsCategorySlugRoute: SubnetsCategorySlugRoute,
+  SubnetsNetuidMetagraphRoute: SubnetsNetuidMetagraphRoute,
   SubnetsCategoryIndexRoute: SubnetsCategoryIndexRoute,
 }
 export const routeTree = rootRouteImport

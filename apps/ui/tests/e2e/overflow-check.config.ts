@@ -16,6 +16,10 @@ export const ROUTES = [
   // has 37 surfaces and no registry domain, SN1 has few surfaces and sits in
   // a domain. One netuid cannot sweep both shapes.
   "/subnets/19",
+  // A subnet's whole metagraph: up to 256 rows of seventeen columns, the
+  // widest table a subnet has, and the first route whose path nests under a
+  // netuid without rendering inside the subnet page.
+  "/subnets/1/metagraph",
   // #11611: the comparison is a route now, so it is swept like any other.
   "/compare?subnets=1,19",
   // #11628: the CANONICAL paths, not the retired aliases. /endpoints and
