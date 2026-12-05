@@ -7729,6 +7729,16 @@ type ChainEventsStatsRow {
 type ExtrinsicDetail {
   ref: String
   extrinsic: Extrinsic
+
+  """
+  Every pallet-level event this extrinsic emitted, event_index ascending, at most 256; \`events\` is the account-attributed subset of these.
+  """
+  chain_events: [ChainEventRow!]!
+
+  """
+  True when the extrinsic emitted more chain events than \`chain_events\` carries; the block's /chain-events route holds them all.
+  """
+  chain_events_truncated: Boolean!
 }
 
 type BlockList {

@@ -11665,6 +11665,22 @@ export interface components {
             to: string | null;
         };
         ExtrinsicDetailArtifact: {
+            /** @description Every pallet-level event this extrinsic emitted, event_index ascending, at most 256; `events` is the account-attributed subset of these. */
+            chain_events: {
+                args?: ({
+                    [key: string]: unknown;
+                } | unknown[]) | null;
+                block_number: number | null;
+                event_index: number | null;
+                extrinsic_index?: number | null;
+                method: string | null;
+                observed_at?: components["schemas"]["EpochMillis"] | null;
+                pallet: string | null;
+                phase?: string | null;
+                summary?: string | null;
+            }[];
+            /** @description True when the extrinsic emitted more chain events than `chain_events` carries; the block's /chain-events route holds them all. */
+            chain_events_truncated: boolean;
             events: components["schemas"]["AccountEvent"][];
             extrinsic: {
                 block_number: number | null;
@@ -42290,6 +42306,15 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "chain_events": [
+                     *           {
+                     *             "block_number": 5000000,
+                     *             "event_index": 1,
+                     *             "method": "GET",
+                     *             "pallet": "example"
+                     *           }
+                     *         ],
+                     *         "chain_events_truncated": false,
                      *         "events": [
                      *           {
                      *             "block_number": 5000000,

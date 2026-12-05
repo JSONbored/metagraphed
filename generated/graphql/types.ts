@@ -3695,6 +3695,10 @@ export type Extrinsic = {
 
 export type ExtrinsicDetail = {
   __typename?: 'ExtrinsicDetail';
+  /** Every pallet-level event this extrinsic emitted, event_index ascending, at most 256; `events` is the account-attributed subset of these. */
+  chain_events: Array<ChainEventRow>;
+  /** True when the extrinsic emitted more chain events than `chain_events` carries; the block's /chain-events route holds them all. */
+  chain_events_truncated: Scalars['Boolean']['output'];
   extrinsic?: Maybe<Extrinsic>;
   ref?: Maybe<Scalars['String']['output']>;
 };
@@ -14635,6 +14639,8 @@ export type ExtrinsicResolvers<ContextType = GqlContext, ParentType extends Reso
 }>;
 
 export type ExtrinsicDetailResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ExtrinsicDetail'] = ResolversParentTypes['ExtrinsicDetail']> = ResolversObject<{
+  chain_events?: Resolver<Array<ResolversTypes['ChainEventRow']>, ParentType, ContextType>;
+  chain_events_truncated?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   extrinsic?: Resolver<Maybe<ResolversTypes['Extrinsic']>, ParentType, ContextType>;
   ref?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
