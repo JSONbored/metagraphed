@@ -273,12 +273,13 @@ export function buildTaoUsdSeries(
     // rather than only that it is.
     age_ms: newestRow ? readingAgeMs(newestRow, nowMs) : null,
     change_usd: changeUsd,
-    // Undefined from a zero base: a rise from 0 is not "infinitely more
-    // expensive", it is a change with no meaningful ratio.
+    // In percent, as every other `_pct` and `_change_` field is. Undefined
+    // from a zero base: a rise from 0 is not "infinitely more expensive", it
+    // is a change with no meaningful ratio.
     change_pct:
       changeUsd === null || oldest === null || oldest === 0
         ? null
-        : round9(changeUsd / oldest),
+        : round9((changeUsd / oldest) * 100),
     // OMITTED, not emptied, when the caller opts out (#9720). An empty array
     // would be indistinguishable from a window that priced nothing, and the
     // counts above already say how many points exist -- so absence is the only

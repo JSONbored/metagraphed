@@ -178,7 +178,12 @@ export const TaoUsdArtifactSchema = z
         "How far back the answer actually reaches -- the series began 2026-08-02.",
       ),
     change_usd: z.number().nullable(),
-    change_pct: z.number().nullable(),
+    change_pct: z
+      .number()
+      .nullable()
+      .describe(
+        "change_usd as a percentage of the window's oldest priced point (5 is 5%); null from a zero base.",
+      ),
     points: z.array(TaoUsdPointSchema),
   })
   .strict();

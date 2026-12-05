@@ -378,7 +378,7 @@ export const SubnetEconomicsSchema = z
       .nullable()
       .optional()
       .describe(
-        "Signed %-change in alpha_price_tao over ~1h. Always null from daily snapshots (#7227).",
+        "Signed %-change in the subnet's moving price over ~1h: its newest fifteen-minute pool sample against the newest one at least an hour earlier. Null when either is missing.",
       ),
     alpha_price_change_1m: z
       .number()

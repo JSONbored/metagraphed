@@ -14,6 +14,16 @@ import { TRAILING_WINDOWS, type TrailingWindow } from "@/lib/metagraphed/url-sta
 export const TREND_WINDOWS = TRAILING_WINDOWS.map((value) => ({ value, label: value }));
 export type TrendWindow = TrailingWindow;
 
+/**
+ * The window the incidents read asks for. /api/v1/incidents reconstructs its
+ * incidents over 7d or 30d only and refuses anything else, so the trend
+ * control's 90d reads the longest window the route has rather than an error.
+ */
+export type IncidentWindow = Exclude<TrendWindow, "90d">;
+export function incidentWindow(window: TrendWindow): IncidentWindow {
+  return window === "90d" ? "30d" : window;
+}
+
 const str = (value: unknown): string | null =>
   typeof value === "string" && value.trim() ? value : null;
 const num = (value: unknown): number | null =>

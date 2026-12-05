@@ -57294,6 +57294,7 @@
         "additionalProperties": false,
         "properties": {
           "change_pct": {
+            "description": "change_tao as a percentage of the window's oldest price (5 is 5%); null from a zero base.",
             "type": [
               "number",
               "null"
@@ -60189,7 +60190,7 @@
             ]
           },
           "alpha_price_change_1h": {
-            "description": "Signed %-change in alpha_price_tao over ~1h. Always null from daily snapshots (#7227).",
+            "description": "Signed %-change in the subnet's moving price over ~1h: its newest fifteen-minute pool sample against the newest one at least an hour earlier. Null when either is missing.",
             "type": [
               "number",
               "null"
@@ -73716,6 +73717,7 @@
             "description": "How old the newest reading is, so a caller can render 'N minutes ago' without re-deriving it. Null when there is no reading."
           },
           "change_pct": {
+            "description": "change_usd as a percentage of the window's oldest priced point (5 is 5%); null from a zero base.",
             "type": [
               "number",
               "null"

@@ -6,6 +6,7 @@ import {
   selfComponents,
   subnetHealthRows,
   trendPoints,
+  incidentWindow,
 } from "./health-logic";
 
 const T = 1_787_470_213_289;
@@ -26,6 +27,15 @@ const surfaces = [
   },
   { netuid: 99, surface_id: "sn-99-none", incidents: [] },
 ];
+
+describe("incidentWindow", () => {
+  it("reads the incidents over the trend window where the route keeps it, else its longest", () => {
+    expect(incidentWindow("7d")).toBe("7d");
+    expect(incidentWindow("30d")).toBe("30d");
+    // /api/v1/incidents refuses 90d; the page asks for 30d and says so.
+    expect(incidentWindow("90d")).toBe("30d");
+  });
+});
 
 describe("incidentRows", () => {
   it("is one row per INCIDENT, not per surface", () => {
