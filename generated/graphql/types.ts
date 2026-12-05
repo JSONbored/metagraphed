@@ -8353,9 +8353,9 @@ export type SubnetEmissionSplitHistory = {
 
 export type SubnetEmissionSplitHistoryPoint = {
   __typename?: 'SubnetEmissionSplitHistoryPoint';
-  /** The day's alpha price in TAO, from the same daily snapshot. This is `SubnetMovingPrice`, the chain's emission-weighting average — not a traded mark. */
+  /** The day's alpha price in TAO: the pool's spot (`tao_in_pool / alpha_in_pool`) from the same daily snapshot, 1 on root. Not `SubnetMovingPrice`, the chain's lagging emission-weighting average, which a young subnet trails by an order of magnitude. Null when the pool cannot support a price. */
   alpha_price_tao?: Maybe<Scalars['Float']['output']>;
-  /** Emission landing on the subnet's burn sink -- the UID holding `SubtensorModule.SubnetOwnerHotkey` while `SubtensorModule.MinerBurned` > 0. It rode the miner leg before #11094, overstating what miners receive by 1/(1-burn); 0 on a subnet that burns nothing. */
+  /** Emission landing on the subnet's burn sink over ONE TEMPO -- the UID holding `SubtensorModule.SubnetOwnerHotkey` while `SubtensorModule.MinerBurned` > 0. It rode the miner leg before #11094, overstating what miners receive by 1/(1-burn); 0 on a subnet that burns nothing. */
   burned_alpha?: Maybe<Scalars['Float']['output']>;
   /** burned_alpha / uid_alpha. With `validator_share_of_uid` and `miner_share_of_uid` this sums to 1 over the UID set; null when the day emitted nothing. */
   burned_share_of_uid?: Maybe<Scalars['Float']['output']>;
@@ -8371,7 +8371,7 @@ export type SubnetEmissionSplitHistoryPoint = {
   gamma_share?: Maybe<Scalars['Float']['output']>;
   /** gamma_alpha, priced the same way; null as above. */
   gamma_usd_day?: Maybe<Scalars['Float']['output']>;
-  /** Emission to non-validator UIDs, alpha-denominated -- the BURN SINK excluded (#11094): the SubnetOwnerHotkey UID carrying the MinerBurned fraction is its own `burned_alpha` leg, so this is what miners actually receive. */
+  /** Emission to non-validator UIDs over ONE TEMPO, as `validator_alpha` is, alpha-denominated -- the BURN SINK excluded (#11094): the SubnetOwnerHotkey UID carrying the MinerBurned fraction is its own `burned_alpha` leg, so this is what miners actually receive. A day's miner leg is `miner_share` x `total_alpha`. */
   miner_alpha?: Maybe<Scalars['Float']['output']>;
   miner_count?: Maybe<Scalars['Int']['output']>;
   /** Miner share of the whole day. Reconstructed. */
@@ -8406,9 +8406,9 @@ export type SubnetEmissionSplitHistoryPoint = {
   total_tao?: Maybe<Scalars['Float']['output']>;
   /** RECONSTRUCTED (#11095): total_alpha x alpha_price_tao x tao_usd. The whole chain of assumptions is visible in this point's own fields; null when any link is. Do not hand-roll this from an assumed split constant -- the shares here are measured. */
   total_usd_day?: Maybe<Scalars['Float']['output']>;
-  /** Emission across the whole UID set. This is NOT the day's total emission: the subnet owner's cut is paid outside the UID set, so this is the distributable remainder — see `total_alpha`. */
+  /** Emission across the whole UID set over ONE TEMPO. This is NOT the day's total emission on two counts: it is one tempo of the day, and the subnet owner's cut is paid outside the UID set, so it is a tempo of the distributable remainder — see `total_alpha`. */
   uid_alpha?: Maybe<Scalars['Float']['output']>;
-  /** Emission to validator-permit UIDs. ALPHA-denominated for every non-root subnet — safe to compare within one subnet, never across subnets without the price join. */
+  /** Emission to validator-permit UIDs, summed from each UID's chain `Emission`: ONE TEMPO's payout (the subnet's `tempo` hyperparameter, +1 blocks), not the day's. A day's validator leg is `validator_share` x `total_alpha`. ALPHA-denominated for every non-root subnet — safe to compare within one subnet, never across subnets without the price join. */
   validator_alpha?: Maybe<Scalars['Float']['output']>;
   validator_count?: Maybe<Scalars['Int']['output']>;
   /** Validator share of the WHOLE day: the day's validator and miner slots together times the MEASURED `validator_share_of_uid` — so it is strictly below that ratio, which is a share of the UID set's emission only. Reconstructed. */
