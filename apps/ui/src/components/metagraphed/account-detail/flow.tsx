@@ -65,47 +65,42 @@ export function FlowSection({
     },
   ];
 
-  const stakeVisual =
-        query.isPending ? (
-          <RankedRails
-            items={[]}
-            formatValue={fmtCompactTao}
-            formatSecondary={fmtCompactTao}
-            scale="sqrt"
-            columns={{
-              value: "Staked in",
-              name: "Subnet",
-              track: "Against the largest inflow",
-              secondary: "Unstaked out",
-            }}
-            ariaLabel="Stake moved per subnet"
-            source="account-flow"
-            loading
-            loadingRows={4}
-            loadingSecondary
-          />
-        ) : query.isError && !data ? (
-          <ErrorState
-            error={query.error}
-            onRetry={() => void query.refetch()}
-            context="stake movement"
-          />
-        ) : rails.length > 0 ? (
-          <RankedRails
-            items={rails}
-            formatValue={(value) => fmtCompactTao(value)}
-            formatSecondary={(value) => fmtCompactTao(value)}
-            scale="sqrt"
-            columns={{
-              value: "Staked in",
-              name: "Subnet",
-              track: "Against the largest inflow",
-              secondary: "Unstaked out",
-            }}
-            ariaLabel="Stake moved per subnet"
-            source="account-flow"
-          />
-        ) : null;
+  const stakeVisual = query.isPending ? (
+    <RankedRails
+      items={[]}
+      formatValue={fmtCompactTao}
+      formatSecondary={fmtCompactTao}
+      scale="sqrt"
+      columns={{
+        value: "Staked in",
+        name: "Subnet",
+        track: "Against the largest inflow",
+        secondary: "Unstaked out",
+      }}
+      ariaLabel="Stake moved per subnet"
+      source="account-flow"
+      loading
+      loadingRows={4}
+      loadingSecondary
+    />
+  ) : query.isError && !data ? (
+    <ErrorState error={query.error} onRetry={() => void query.refetch()} context="stake movement" />
+  ) : rails.length > 0 ? (
+    <RankedRails
+      items={rails}
+      formatValue={(value) => fmtCompactTao(value)}
+      formatSecondary={(value) => fmtCompactTao(value)}
+      scale="sqrt"
+      columns={{
+        value: "Staked in",
+        name: "Subnet",
+        track: "Against the largest inflow",
+        secondary: "Unstaked out",
+      }}
+      ariaLabel="Stake moved per subnet"
+      source="account-flow"
+    />
+  ) : null;
 
   return (
     <AnalyticsSection
