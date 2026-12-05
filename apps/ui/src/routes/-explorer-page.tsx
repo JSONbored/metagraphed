@@ -77,8 +77,7 @@ import { Route } from "./chain.index";
 
 const SECTIONS = [
   { id: "throughput", name: "Throughput" },
-  { id: "fees", name: "Fees" },
-  { id: "transfers", name: "Transfers" },
+  { id: "fees", name: "Fees and transfers" },
   { id: "stake-flow", name: "Stake flow" },
   { id: "concentration", name: "Concentration" },
   { id: "emission", name: "Emission" },
@@ -116,7 +115,6 @@ export function ExplorerPage() {
   const [govKind, setGovKind] = useState("");
   const { ref: throughputRef, nearViewport: throughputNearViewport } = useNearViewport("0px 0px");
   const { ref: feesRef, nearViewport: feesNearViewport } = useNearViewport("0px 0px");
-  const { ref: transfersRef, nearViewport: transfersNearViewport } = useNearViewport("0px 0px");
   const { ref: flowRef, nearViewport: flowNearViewport } = useNearViewport("0px 0px");
   const { ref: concentrationRef, nearViewport: concentrationNearViewport } =
     useNearViewport("0px 0px");
@@ -124,9 +122,11 @@ export function ExplorerPage() {
   const { ref: governanceRef, nearViewport: governanceNearViewport } = useNearViewport("0px 0px");
   const { ref: splitsRef, nearViewport: splitsNearViewport } = useNearViewport("0px 0px");
   const [splitScope, setSplitScope] = useState<"custom" | "all">("custom");
-  const [transferSeries, setTransferSeries] = useState<"volume_tao" | "transfer_count">(
-    "volume_tao",
-  );
+  // One section answers both "what the chain charged" and "how much TAO
+  // moved": the page-shape rule caps /chain at seven sections, and fees and
+  // transfers are both daily balance movement over the same window.
+  const [movement, setMovement] = useState<"fees" | "volume_tao" | "transfer_count">("fees");
+  const transferSeries = movement === "transfer_count" ? "transfer_count" : "volume_tao";
 
   // Daily activity is one independently fallible rollup, not the route's
   // availability gate. If its projection declines, the blocks, calls, fees,
@@ -143,7 +143,7 @@ export function ExplorerPage() {
   const fees = useQuery({ ...chainFeesQuery(window), enabled: feesNearViewport, retry: 0 });
   const transfers = useQuery({
     ...chainTransfersDailyQuery(window === "30d" ? 30 : 7),
-    enabled: transfersNearViewport,
+    enabled: feesNearViewport,
     retry: 0,
   });
   const flow = useQuery({ ...chainStakeFlowQuery(window), enabled: flowNearViewport, retry: 0 });
@@ -521,76 +521,60 @@ export function ExplorerPage() {
         />
         <AnalyticsSection
           id="fees"
-          name="Fees"
-          question="What the chain charged."
+          name="Fees and transfers"
+          question="What the chain charged, and how much TAO moved between accounts."
           visualRef={feesRef}
-          visual={
-            !feesNearViewport || fees.isPending ? (
-              <LineWithWindow
-                id="chain-fees"
-                points={[]}
-                window={{ from: 0, to: 0 }}
-                unit="τ"
-                formatValue={(value) => fmtTao(value, 4)}
-                ariaLabel={`Daily fees, ${window}`}
-                source="chain-fees"
-                loading
-              />
-            ) : points.length > 1 ? (
-              <LineWithWindow
-                id="chain-fees"
-                points={points}
-                window={{ from: points[0]!.t, to: points[points.length - 1]!.t }}
-                unit="τ"
-                formatValue={(value) => fmtTao(value, 4)}
-                ariaLabel={`Daily fees, ${window}`}
-                source="chain-fees"
-              />
-            ) : null
-          }
-          legend={<FactStrip cells={feeCells} />}
-          footnote={
-            !feesNearViewport
-              ? `${window} · signed extrinsic fees · chain-direct`
-              : fees.isPending
-                ? `Loading ${window} fees · chain-direct`
-                : fees.isError
-                  ? "Fee history is temporarily unavailable · chain-direct"
-                  : `${window} · signed extrinsics only · chain-direct${
-                      feeToday
-                        ? ` · ${feeToday.day} UTC in progress, ${fmtTao(feeToday.total_fee_tao, 4)} so far, not charted`
-                        : ""
-                    }`
-          }
-        />
-        <AnalyticsSection
-          id="transfers"
-          name="Transfers"
-          question="How much TAO moved between accounts."
-          visualRef={transfersRef}
           controls={
             <FilterField label="Series">
               <FilterSelect
-                value={transferSeries}
+                value={movement}
                 onChange={(event) =>
-                  setTransferSeries(
-                    event.target.value === "transfer_count" ? "transfer_count" : "volume_tao",
+                  setMovement(
+                    event.target.value === "transfer_count"
+                      ? "transfer_count"
+                      : event.target.value === "volume_tao"
+                        ? "volume_tao"
+                        : "fees",
                   )
                 }
               >
-                <option value="volume_tao">Volume</option>
+                <option value="fees">Fees</option>
+                <option value="volume_tao">Transfer volume</option>
                 <option value="transfer_count">Transfers</option>
               </FilterSelect>
             </FilterField>
           }
           visual={
-            transfers.isError ? (
+            movement === "fees" ? (
+              !feesNearViewport || fees.isPending ? (
+                <LineWithWindow
+                  id="chain-fees"
+                  points={[]}
+                  window={{ from: 0, to: 0 }}
+                  unit="τ"
+                  formatValue={(value) => fmtTao(value, 4)}
+                  ariaLabel={`Daily fees, ${window}`}
+                  source="chain-fees"
+                  loading
+                />
+              ) : points.length > 1 ? (
+                <LineWithWindow
+                  id="chain-fees"
+                  points={points}
+                  window={{ from: points[0]!.t, to: points[points.length - 1]!.t }}
+                  unit="τ"
+                  formatValue={(value) => fmtTao(value, 4)}
+                  ariaLabel={`Daily fees, ${window}`}
+                  source="chain-fees"
+                />
+              ) : null
+            ) : transfers.isError ? (
               <ErrorState
                 error={transfers.error}
                 context="daily transfers"
                 onRetry={() => void transfers.refetch()}
               />
-            ) : !transfersNearViewport || transfers.isPending ? (
+            ) : !feesNearViewport || transfers.isPending ? (
               <LineWithWindow
                 id="chain-transfers"
                 points={[]}
@@ -615,11 +599,23 @@ export function ExplorerPage() {
               <p className="mg-section-empty">No whole day of transfers is covered yet.</p>
             )
           }
-          legend={<FactStrip cells={transferCells} />}
+          legend={<FactStrip cells={movement === "fees" ? feeCells : transferCells} />}
           footnote={
-            transfers.data?.data.coverage_complete === false
-              ? `${window} · native TAO transfers, whole UTC days · chain-direct · the index does not reach every day yet`
-              : `${window} · native TAO transfers, whole UTC days · chain-direct`
+            movement === "fees"
+              ? !feesNearViewport
+                ? `${window} · signed extrinsic fees · chain-direct`
+                : fees.isPending
+                  ? `Loading ${window} fees · chain-direct`
+                  : fees.isError
+                    ? "Fee history is temporarily unavailable · chain-direct"
+                    : `${window} · signed extrinsics only · chain-direct${
+                        feeToday
+                          ? ` · ${feeToday.day} UTC in progress, ${fmtTao(feeToday.total_fee_tao, 4)} so far, not charted`
+                          : ""
+                      }`
+              : transfers.data?.data.coverage_complete === false
+                ? `${window} · native TAO transfers, whole UTC days · chain-direct · the index does not reach every day yet`
+                : `${window} · native TAO transfers, whole UTC days · chain-direct`
           }
         />
         <AnalyticsSection
