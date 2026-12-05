@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, type CSSProperties } from "react";
 import {
   ChartTooltip,
   Skeleton,
@@ -12,8 +12,8 @@ import { CANDLE_VIEWBOX, placeCandles, type Candle, type PlacedCandle } from "./
  * Price candles over a volume strip: each bucket's open-to-close body, its
  * high-to-low wick, rising in the accent and falling muted, the TAO it traded
  * as a bar beneath. Every candle is an entity mark, so hovering or arrowing
- * along the plot shows its time, its four prices and its volume. A visually
- * hidden table carries the numbers.
+ * along the plot shows its time, its four prices and its volume. The page's
+ * own Candles table carries every number.
  */
 export function CandleChart({
   id,
@@ -53,7 +53,7 @@ export function CandleChart({
   const { width, height, volume } = CANDLE_VIEWBOX;
   const gap = 10;
   const total = height + gap + volume;
-  const pct = (n: number) => `${((n / width) * 100).toFixed(3)}%`;
+  const pct = (n: number) => `${(n / width) * 100}%`;
 
   return (
     <div id={id} className="mg-candles" data-mg-candles="">
@@ -115,33 +115,6 @@ export function CandleChart({
           })}
         </div>
       </div>
-      <div className="mg-sr-table">
-        <table>
-          <caption>{ariaLabel}</caption>
-          <thead>
-            <tr>
-              <th scope="col">Time</th>
-              <th scope="col">Open</th>
-              <th scope="col">High</th>
-              <th scope="col">Low</th>
-              <th scope="col">Close</th>
-              <th scope="col">Volume</th>
-            </tr>
-          </thead>
-          <tbody>
-            {placed.map((c) => (
-              <tr key={c.t}>
-                <th scope="row">{formatTime(c.t)}</th>
-                <td>{formatPrice(c.open)}</td>
-                <td>{formatPrice(c.high)}</td>
-                <td>{formatPrice(c.low)}</td>
-                <td>{formatPrice(c.close)}</td>
-                <td>{formatVolume(c.volume)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
     </div>
   );
 }
@@ -184,7 +157,7 @@ function CandleHit({
         mark.ref(el);
       }}
       className="mg-candles-hit"
-      style={{ left, width }}
+      style={{ "--mg-candle-left": left, "--mg-candle-width": width } as CSSProperties}
     />
   );
 }

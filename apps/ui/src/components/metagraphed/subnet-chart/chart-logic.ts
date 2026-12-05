@@ -15,8 +15,6 @@ export const RANGES_FOR: Record<ChartInterval, readonly ChartRange[]> = {
   "1w": ["90d", "365d"],
 };
 
-export const DEFAULT_INTERVAL: ChartInterval = "4h";
-
 /** The interval's own default window. */
 export function defaultRange(interval: ChartInterval): ChartRange {
   const ranges = RANGES_FOR[interval];

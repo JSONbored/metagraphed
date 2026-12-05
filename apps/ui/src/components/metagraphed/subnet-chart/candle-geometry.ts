@@ -24,7 +24,7 @@ export interface PlacedCandle extends Candle {
   rising: boolean;
 }
 
-export interface CandleBox {
+interface CandleBox {
   width: number;
   /** Height of the price plot. */
   height: number;
