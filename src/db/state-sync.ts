@@ -397,6 +397,17 @@ async function writeMetagraph(
       "ON CONFLICT DO NOTHING RETURNING 1) SELECT count(*)::integer AS n FROM written",
     [body.block_number, body.block_time, json],
   );
+  // A subnet with no epoch row in the 24 hours before this pass keeps the
+  // UTC day's first pass (migration 0122): root, whose epoch never advances,
+  // and any other subnet while its epochs have stopped. The epoch insert
+  // above ran first, so a pass that wrote an epoch row writes no day pass.
+  const days = await tx.query<Counted>(
+    `WITH written AS (INSERT INTO metagraph_day_passes (${columns}) ${select} ` +
+      "WHERE NOT EXISTS (SELECT 1 FROM metagraph_epochs e WHERE e.netuid = r.netuid " +
+      "AND e.block_time > to_timestamp(?::double precision / 1000) - interval '1 day') " +
+      "ON CONFLICT DO NOTHING RETURNING 1) SELECT count(*)::integer AS n FROM written",
+    [body.block_number, body.block_time, json, body.block_time],
+  );
   // The current row moves with every pass that changed a value; a subnet
   // the range held and the chunk lacks has left the chain.
   const changed = ["epoch_block", "uids", "burn", "moving_price"]
@@ -422,7 +433,9 @@ async function writeMetagraph(
     [...scope.scopeValues, json],
   );
   const mechanisms = await writeMechanisms(tx, body, scope);
-  return add(applied, { written: countOf(epochs) + mechanisms });
+  return add(applied, {
+    written: countOf(epochs) + countOf(days) + mechanisms,
+  });
 }
 
 const MECHANISM_ARRAYS = [

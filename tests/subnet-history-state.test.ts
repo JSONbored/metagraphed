@@ -127,6 +127,7 @@ beforeEach(async () => {
     "0073_state_chain_census.sql",
     "0089_state_param_scopes.sql",
     "0117_mechanism_neurons.sql",
+    "0122_metagraph_day_passes.sql",
   ])
     await db.exec(migration(name));
   await db.exec("SET search_path TO state, chain");
@@ -176,6 +177,22 @@ describe("the registration cost", () => {
     assert.deepEqual(await store.latestBurns(), [
       { netuid: 1, burn_tao: 3.5 },
       { netuid: 2, burn_tao: 0 },
+    ]);
+  });
+});
+
+describe("a subnet whose epoch does not run (0122)", () => {
+  test("keeps a point for each UTC day from its day pass", async () => {
+    // Root's epoch block never moves: one epoch row at 100, then a day
+    // pass once a day has passed since it, and the newest pass.
+    await metagraph(100, [subnet(0, 90, "1000000000")]);
+    await metagraph(7400, [subnet(0, 90, "2000000000")]);
+    // Later the same UTC day: the day already holds its pass.
+    await metagraph(7500, [subnet(0, 90, "2500000000")]);
+    assert.deepEqual(await store.burnHistory(0, 0, 10), [
+      { observed_at: at(7500), burn_tao: 2.5 },
+      { observed_at: at(7400), burn_tao: 2 },
+      { observed_at: at(100), burn_tao: 1 },
     ]);
   });
 });

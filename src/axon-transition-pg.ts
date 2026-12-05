@@ -19,7 +19,8 @@
 //     (0044's contract, #13235).
 //   - state: once the producer has observed the metagraph (ADR 0029 phase 2),
 //     the readings are the state schema's: each subnet's last epoch of a UTC
-//     day (state.metagraph_epochs), the hotkey holding each UID at that block
+//     day (state.metagraph_history: the epoch rows, and a day pass for a day
+//     with no epoch, migration 0122), the hotkey holding each UID at that block
 //     (state.neuron_registrations) and the axon it served there (state.axons),
 //     rendered "ip:port" as the documents held it. Typed columns hold nothing
 //     to coerce. The hotkey is the key's hex; the removals loader renders it.
@@ -74,13 +75,13 @@ const STATE_AXON =
 function stateReadingsSql(bounded = false, oneSubnet = false): string {
   const subnet = oneSubnet ? " WHERE netuid = ?" : "";
   const firstDay =
-    "(SELECT (min(block_time) AT TIME ZONE 'UTC')::date FROM state.metagraph_epochs WHERE netuid = n.netuid)";
+    "(SELECT (min(block_time) AT TIME ZONE 'UTC')::date FROM state.metagraph_history WHERE netuid = n.netuid)";
   // Bounded: the subnet's last epoch day before the window's first day,
   // searched no further back than the cap. GREATEST skips a NULL, so a
   // subnet with no epoch in that span starts at the cap, as the unbounded
   // read does, and one with no epoch at all walks days that find none.
   const lastBefore =
-    "(SELECT (max(block_time) AT TIME ZONE 'UTC')::date FROM state.metagraph_epochs WHERE netuid = n.netuid" +
+    "(SELECT (max(block_time) AT TIME ZONE 'UTC')::date FROM state.metagraph_history WHERE netuid = n.netuid" +
     " AND block_time >= (?::date)::timestamp AT TIME ZONE 'UTC'" +
     " AND block_time < (?::date)::timestamp AT TIME ZONE 'UTC')";
   const start = bounded
@@ -93,7 +94,7 @@ function stateReadingsSql(bounded = false, oneSubnet = false): string {
    ${start}::timestamp,
    (SELECT (max(block_time) AT TIME ZONE 'UTC')::date FROM state.metagraph_current)::timestamp,
    interval '1 day') g(day)
- CROSS JOIN LATERAL (SELECT block_number, uids FROM state.metagraph_epochs m
+ CROSS JOIN LATERAL (SELECT block_number, uids FROM state.metagraph_history m
    WHERE m.netuid = n.netuid AND m.block_time >= g.day AT TIME ZONE 'UTC'
      AND m.block_time < (g.day + interval '1 day') AT TIME ZONE 'UTC'
    ORDER BY m.block_time DESC LIMIT 1) d

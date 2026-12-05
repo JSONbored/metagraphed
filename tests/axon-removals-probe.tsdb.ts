@@ -157,6 +157,7 @@ describe("the removals loader's state readings on TimescaleDB", () => {
       "0070_state_subnets_and_stake.sql",
       "0073_state_chain_census.sql",
       "0089_state_param_scopes.sql",
+      "0122_metagraph_day_passes.sql",
     ])
       await client.query(migration(name));
     await ranges(0, RANGES - 1);

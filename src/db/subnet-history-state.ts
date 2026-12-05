@@ -6,8 +6,9 @@
 // observed every family it rests on, so the caller keeps the app table's
 // answer until then.
 //
-// The registration cost is the metagraph's `burn`: one point per epoch
-// (state.metagraph_epochs) and the newest pass (state.metagraph_current).
+// The registration cost is the metagraph's `burn`: one point per epoch, or
+// per day where no epoch ran (state.metagraph_history, migration 0122), and
+// the newest pass (state.metagraph_current).
 // A registration is a run of state.subnets rows holding one
 // `registered_at_block`; it was deregistered where its last row closed, or
 // at the next registration of its netuid where that came first (the runtime
@@ -56,7 +57,7 @@ export function createSubnetHistoryReads(
       // until a value moves between epochs.
       const rows = await state.query<{ ms: string; burn: number }>(
         `SELECT ms, burn FROM (SELECT block_number, ${ms("block_time")} AS ms, ` +
-          "(burn / 1e9)::float8 AS burn FROM metagraph_epochs WHERE netuid = ? " +
+          "(burn / 1e9)::float8 AS burn FROM metagraph_history WHERE netuid = ? " +
           "AND block_time >= to_timestamp(?::float8 / 1000) " +
           `UNION SELECT block_number, ${ms("block_time")}, (burn / 1e9)::float8 ` +
           "FROM metagraph_current WHERE netuid = ? AND block_time >= to_timestamp(?::float8 / 1000)) p " +
@@ -158,7 +159,7 @@ export function createSubnetHistoryReads(
           "interval '1 day') g), " +
           "last AS MATERIALIZED (SELECT n.netuid, g.day, e.block_number, e.block_time, e.moving_price " +
           "FROM g CROSS JOIN n CROSS JOIN LATERAL (SELECT block_number, block_time, moving_price " +
-          "FROM metagraph_epochs m WHERE m.netuid = n.netuid " +
+          "FROM metagraph_history m WHERE m.netuid = n.netuid " +
           "AND m.block_time >= g.day::timestamp AT TIME ZONE 'UTC' " +
           "AND m.block_time < (g.day + 1)::timestamp AT TIME ZONE 'UTC' " +
           "ORDER BY m.block_time DESC LIMIT 1) e), " +

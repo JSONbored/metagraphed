@@ -215,6 +215,7 @@ describe("the writer lands passes in the state schema", () => {
     await db.exec(migration("0073_state_chain_census.sql"));
     await db.exec(migration("0089_state_param_scopes.sql"));
     await db.exec(migration("0117_mechanism_neurons.sql"));
+    await db.exec(migration("0122_metagraph_day_passes.sql"));
     await db.exec("SET search_path TO state");
     chainRows = [];
     store = createPgStateSyncStore(
@@ -765,6 +766,56 @@ describe("the writer lands passes in the state schema", () => {
         ],
       }),
       /STATE_SYNC_CONFLICT: parameter min_childkey_take changed kind/,
+    );
+  });
+
+  test("a subnet whose epoch did not run keeps the UTC day's first pass (0122)", async () => {
+    // Root's epoch block never moves; subnet 1's advances every pass.
+    const pass = async (block: number, time: number, epoch: number) =>
+      (
+        await write({
+          family: "metagraph",
+          ...read(block, time),
+          range: whole,
+          subnets: [subnet(0, 2, 5), subnet(1, 2, epoch)],
+        })
+      ).written;
+    // The first pass writes both epoch rows and no day pass.
+    assert.equal(await pass(100, T0, 90), 2);
+    // An hour on (T0 is 23:00, so the next UTC day): root's epoch row is
+    // under a day old, so it keeps no day pass; subnet 1 advanced.
+    assert.equal(await pass(200, T0 + 3_600_000, 190), 1);
+    // A day after root's epoch row, root keeps the pass.
+    assert.equal(await pass(300, T0 + DAY + 60_000, 290), 2);
+    // Later that UTC day: root's day already holds its pass.
+    assert.equal(await pass(400, T0 + DAY + 120_000, 390), 1);
+    // The next UTC day keeps its first pass again.
+    assert.equal(await pass(500, T0 + 2 * DAY, 490), 2);
+    assert.deepEqual(
+      await sql(
+        "SELECT netuid, block_number::text AS b, day::text AS day FROM metagraph_day_passes " +
+          "ORDER BY block_number",
+      ),
+      [
+        { netuid: 0, b: "300", day: "2026-12-02" },
+        { netuid: 0, b: "500", day: "2026-12-03" },
+      ],
+    );
+    // The series the daily reads take: every epoch row and each day pass.
+    assert.deepEqual(
+      await sql(
+        "SELECT netuid, block_number::text AS b FROM metagraph_history ORDER BY netuid, block_number",
+      ),
+      [
+        { netuid: 0, b: "100" },
+        { netuid: 0, b: "300" },
+        { netuid: 0, b: "500" },
+        { netuid: 1, b: "100" },
+        { netuid: 1, b: "200" },
+        { netuid: 1, b: "300" },
+        { netuid: 1, b: "400" },
+        { netuid: 1, b: "500" },
+      ],
     );
   });
 
