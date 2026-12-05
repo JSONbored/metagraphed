@@ -23,7 +23,6 @@
  * Dependency-free like identity.ts: imported by route `head()` (which runs in
  * the Worker) and by the e2e spec (which runs in Node).
  */
-import { SUBNET_SLOT_CAP } from "./bittensor";
 
 /**
  * Google truncates a title around 60 characters and a description around 160.
@@ -83,7 +82,7 @@ export const HUB_COPY = {
     intro: {
       lede: {
         heading: "What Metagraphed is",
-        body: `An independent registry and block explorer for Bittensor: what each of the ${SUBNET_SLOT_CAP} subnets publishes, whether those endpoints actually answer, and the chain activity underneath. Every health figure here is probe-derived — measured on a 15-minute cycle, never self-reported by the team that owns the surface.`,
+        body: `An independent registry and block explorer for Bittensor: what each subnet publishes, whether those endpoints actually answer, and the chain activity underneath. Every health figure here is probe-derived — measured on a 15-minute cycle, never self-reported by the team that owns the surface.`,
       },
       sections: [
         {
@@ -98,19 +97,18 @@ export const HUB_COPY = {
     },
   },
   "/subnets": {
-    // SUBNET_SLOT_CAP, not a literal and not a fetch: the count is capped by
-    // the protocol, so a registration changes which project holds a netuid,
-    // never how many exist. Name the 128 as APPLICATION subnets and root
-    // separately: the directory intentionally renders all 129 chain netuids,
-    // so the old "All 128 subnets" title contradicted the first visible fact.
-    title: `All ${SUBNET_SLOT_CAP} Bittensor application subnets + root${BRAND}`,
+    // No count: the chain raised its subnet limit past the 128 slots this
+    // title once stated, so a number here goes stale the day a subnet
+    // registers. Name the APPLICATION subnets and root separately, because the
+    // directory renders both.
+    title: `All Bittensor application subnets + root${BRAND}`,
     description:
-      `All ${SUBNET_SLOT_CAP} Bittensor application subnets plus root—with public APIs, ` +
+      "Every Bittensor application subnet plus root—with public APIs, " +
       "last-probe status, endpoints, and live economics for each.",
     intro: {
       lede: {
         heading: "Every Bittensor subnet, and what it actually exposes",
-        body: `Bittensor caps the network at ${SUBNET_SLOT_CAP} application subnets plus root (netuid 0), each an independent market where miners compete on one task and validators score them. This page lists all of them with the interfaces they publish and whether those interfaces answered our last probe.`,
+        body: `Bittensor runs its application subnets beside root (netuid 0), each an independent market where miners compete on one task and validators score them. This page lists all of them with the interfaces they publish and whether those interfaces answered our last probe.`,
       },
       sections: [
         {

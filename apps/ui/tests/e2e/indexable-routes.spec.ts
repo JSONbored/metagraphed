@@ -1,7 +1,6 @@
 import { test, expect, type Page, type Request, type Response } from "@playwright/test";
 import { gzipSync } from "node:zlib";
 
-import { SUBNET_SLOT_CAP } from "../../src/lib/metagraphed/bittensor";
 import { OG_CARD_VERSION } from "../../src/lib/metagraphed/og-card-limits";
 import sharingIdentity from "../../public/logos/display/sharing-identity.json" with { type: "json" };
 import { gotoThroughRestart } from "./server-restart.ts";
@@ -574,14 +573,13 @@ test.describe("#11320 the hub pages compete for the category queries", () => {
     });
   }
 
-  test("the subnet count comes from the protocol cap, and the page agrees", async ({ request }) => {
-    // 128, not 129: root (netuid 0) is governance, and a title claiming 129
-    // would disagree with the rows the page lists — the same defect as a
-    // breadcrumb that renames its own target (#11303).
+  test("the subnet title names the groups and states no count", async ({ request }) => {
+    // The chain raised its subnet limit past 128, so a count in the title goes
+    // stale when a subnet registers and disagrees with the rows the page lists.
     const html = await (await request.get("/subnets")).text();
     const title = decode(/<title>([^<]*)<\/title>/.exec(html)?.[1] ?? "");
-    expect(title).toContain(String(SUBNET_SLOT_CAP));
-    expect(title).not.toContain("129");
+    expect(title).toContain("application subnets + root");
+    expect(title).not.toMatch(/\b1[23]\d\b/);
   });
 });
 

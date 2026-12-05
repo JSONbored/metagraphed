@@ -92,6 +92,7 @@ import {
   FEED_LIMIT_MAX,
   RELATIONS_PAGE_DEFAULT,
   RELATIONS_PAGE_MAX,
+  NETUID_LIST_MAX_IDS,
 } from "./route-limits.ts";
 import { EMISSION_PIPELINE_SORT_FIELDS } from "./emission-pipeline-surface.ts";
 import {
@@ -5890,7 +5891,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/compare",
     "/metagraph/compare.json",
-    "Compare several subnets side by side across the registry structure (completeness + surface counts), the live economics tier, and the live per-subnet health rollup — one call, requested order. `netuids` is a required comma-separated list of 1-128 subnet ids; `dimensions` selects a subset of structure,economics,health (default all). Composed live (no static file); for choosing between subnets without N separate detail/economics/health fetches.",
+    `Compare several subnets side by side across the registry structure (completeness + surface counts), the live economics tier, and the live per-subnet health rollup — one call, requested order. \`netuids\` is a required comma-separated list of 1-${NETUID_LIST_MAX_IDS} subnet ids; \`dimensions\` selects a subset of structure,economics,health (default all). Composed live (no static file); for choosing between subnets without N separate detail/economics/health fetches.`,
     "standard",
     ["registry", "subnets", "analytics"],
     [],
