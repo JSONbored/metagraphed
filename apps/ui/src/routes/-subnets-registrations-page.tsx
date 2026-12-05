@@ -1,0 +1,453 @@
+import { useMemo } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { metagraphedQueryInvalidationTarget } from "@/hooks/use-api-base";
+import {
+  AnalyticsPage,
+  AnalyticsSection,
+  DataTable,
+  EntityHero,
+  Fact,
+  FactSentence,
+  LineWithWindow,
+  RangeControl,
+  Raw,
+  type DataTableColumn,
+  type FactCells,
+  type RawRow,
+} from "@jsonbored/ui-kit";
+import { AppShell } from "@/components/metagraphed/app-shell";
+import { RouterLink } from "@/components/metagraphed/router-link";
+import { ErrorState } from "@/components/metagraphed/states";
+import { WINDOW_OPTIONS } from "@/components/metagraphed/subnet-detail/subnet-detail-logic";
+import {
+  medianTenure,
+  shortTenureCount,
+  tenureDays,
+} from "@/components/metagraphed/subnet-metagraph/registration-logic";
+import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
+import {
+  subnetBurnHistoryQuery,
+  subnetDeregistrationsQuery,
+  subnetEventsQuery,
+  subnetHyperparametersQuery,
+  subnetRegistrationsQuery,
+} from "@/lib/metagraphed/queries";
+import { formatNumber, formatTao } from "@/lib/metagraphed/format";
+import { API_BASE } from "@/lib/metagraphed/config";
+import type { AccountEvent, SubnetDeregistrationEvent } from "@/lib/metagraphed/types";
+import type { TrailingWindow } from "@/lib/metagraphed/url-state";
+import { Route } from "./subnets.$netuid_.registrations";
+
+const SECTIONS = [
+  { id: "cost", name: "Cost" },
+  { id: "arrivals", name: "Arrivals" },
+  { id: "evictions", name: "Evictions" },
+  { id: "rules", name: "Rules" },
+] as const;
+
+interface RuleRow {
+  key: string;
+  label: string;
+  value: string;
+  definition: string;
+}
+
+const RULE_COLUMNS: DataTableColumn<RuleRow>[] = [
+  { key: "label", label: "Rule", kind: "text", lead: true, value: (row) => row.label },
+  { key: "value", label: "Value", kind: "text", align: "right", value: (row) => row.value },
+  {
+    key: "definition",
+    label: "What it does",
+    kind: "text",
+    wrap: true,
+    value: (row) => row.definition,
+  },
+];
+
+const blocks = (value: number | null | undefined) =>
+  typeof value === "number" ? `${formatNumber(value)} blocks (${tenureDays(value)})` : "—";
+
+const shortKey = (key?: string | null) =>
+  typeof key === "string" && key.length > 14 ? `${key.slice(0, 6)}…${key.slice(-4)}` : (key ?? "—");
+
+function ApiSources({ paths }: { paths: string[] }) {
+  useRegisterApiSource(paths);
+  return null;
+}
+
+const ARRIVAL_COLUMNS: DataTableColumn<AccountEvent>[] = [
+  { key: "observed_at", label: "When", kind: "time", value: (row) => row.observed_at ?? null },
+  {
+    key: "block_number",
+    label: "Block",
+    kind: "link",
+    value: (row) => row.block_number,
+    format: (value) => (typeof value === "number" ? `#${formatNumber(value)}` : "—"),
+    href: (row) => (row.block_number != null ? `/blocks/${row.block_number}` : undefined),
+  },
+  { key: "uid", label: "UID", kind: "number", value: (row) => row.uid ?? null },
+  {
+    key: "hotkey",
+    label: "Hotkey",
+    kind: "link",
+    lead: true,
+    value: (row) => row.hotkey ?? null,
+    format: (value) => shortKey(typeof value === "string" ? value : null),
+    href: (row) => (row.hotkey ? `/accounts/${row.hotkey}` : undefined),
+  },
+];
+
+const EVICTION_COLUMNS: DataTableColumn<SubnetDeregistrationEvent>[] = [
+  { key: "observed_at", label: "When", kind: "time", value: (row) => row.observed_at },
+  {
+    key: "block_number",
+    label: "Block",
+    kind: "link",
+    sortable: true,
+    value: (row) => row.block_number,
+    format: (value) => (typeof value === "number" ? `#${formatNumber(value)}` : "—"),
+    href: (row) => `/blocks/${row.block_number}`,
+  },
+  { key: "uid", label: "UID", kind: "number", sortable: true, value: (row) => row.uid },
+  {
+    key: "hotkey",
+    label: "Displaced",
+    kind: "link",
+    lead: true,
+    value: (row) => row.hotkey,
+    format: (value) => shortKey(typeof value === "string" ? value : null),
+    href: (row) => `/accounts/${row.hotkey}`,
+  },
+  {
+    key: "replaced_by_hotkey",
+    label: "Replaced by",
+    kind: "link",
+    value: (row) => row.replaced_by_hotkey,
+    format: (value) => shortKey(typeof value === "string" ? value : null),
+    href: (row) => (row.replaced_by_hotkey ? `/accounts/${row.replaced_by_hotkey}` : undefined),
+  },
+  {
+    key: "tenure_blocks",
+    label: "Held for",
+    kind: "number",
+    sortable: true,
+    definition:
+      "Blocks between the displaced hotkey's registration and its eviction, read at 12 s a block.",
+    value: (row) => row.tenure_blocks,
+    format: (value) => tenureDays(typeof value === "number" ? value : null),
+  },
+];
+
+export function SubnetRegistrationsPage() {
+  const { netuid } = Route.useParams();
+  const { window } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const queryClient = useQueryClient();
+
+  const burn = useQuery({ ...subnetBurnHistoryQuery(netuid, window), retry: 0 });
+  const registrations = useQuery({ ...subnetRegistrationsQuery(netuid, window), retry: 0 });
+  const deregistrations = useQuery({ ...subnetDeregistrationsQuery(netuid, window), retry: 0 });
+  const params = useQuery({ ...subnetHyperparametersQuery(netuid), retry: 0 });
+  const arrivals = useQuery({
+    ...subnetEventsQuery(netuid, { kind: "NeuronRegistered" }),
+    retry: 0,
+  });
+
+  const paths = useMemo(
+    () => [
+      `/api/v1/subnets/${netuid}/burn/history`,
+      `/api/v1/subnets/${netuid}/registrations`,
+      `/api/v1/subnets/${netuid}/deregistrations`,
+      `/api/v1/subnets/${netuid}/events?kind=NeuronRegistered`,
+      `/api/v1/subnets/${netuid}/hyperparameters`,
+    ],
+    [netuid],
+  );
+
+  const points = useMemo(
+    () =>
+      // Served newest first; the chart's window runs oldest to newest.
+      (burn.data?.data.points ?? [])
+        .map((point) => ({ t: Date.parse(point.observed_at), v: point.burn_tao }))
+        .filter((point) => Number.isFinite(point.t) && Number.isFinite(point.v))
+        .sort((a, b) => a.t - b.t),
+    [burn.data],
+  );
+  const evictions = deregistrations.data?.data.events ?? [];
+  const median = medianTenure(evictions);
+  const lowerBound = deregistrations.data?.data.is_lower_bound === true;
+  const reg = registrations.data?.data;
+  const hp = params.data?.data.hyperparameters ?? null;
+  const rules: RuleRow[] = hp
+    ? [
+        {
+          key: "registration_allowed",
+          label: "Registration",
+          value: hp.registration_allowed ? "open" : "closed",
+          definition: "Whether the subnet accepts burned registrations at all.",
+        },
+        {
+          key: "burn_range",
+          label: "Cost floor / ceiling",
+          value: `${formatTao(hp.min_burn_tao)} / ${formatTao(hp.max_burn_tao)}`,
+          definition: "The registration cost never moves below the floor or above the ceiling.",
+        },
+        {
+          key: "burn_half_life",
+          label: "Cost half-life",
+          value: blocks(hp.burn_half_life),
+          definition: "How quickly the cost decays back toward the floor while nobody registers.",
+        },
+        {
+          key: "burn_increase_mult",
+          label: "Cost step per registration",
+          value: typeof hp.burn_increase_mult === "number" ? `×${hp.burn_increase_mult}` : "—",
+          definition: "The factor each registration multiplies the cost by.",
+        },
+        {
+          key: "target_regs_per_interval",
+          label: "Target registrations per interval",
+          value: formatNumber(hp.target_regs_per_interval),
+          definition: "The pace the cost adjustment steers toward.",
+        },
+        {
+          key: "max_regs_per_block",
+          label: "Registrations per block",
+          value: formatNumber(hp.max_regs_per_block),
+          definition: "At most this many registrations land in one block.",
+        },
+        {
+          key: "immunity_period",
+          label: "Immunity",
+          value: blocks(hp.immunity_period),
+          definition: "A new UID cannot be displaced until this many blocks after it registers.",
+        },
+      ]
+    : [];
+  const dereg = deregistrations.data?.data;
+
+  const cells: FactCells = [
+    {
+      label: "Registration cost",
+      value: formatTao(burn.data?.data.current_burn_tao),
+      loading: burn.isPending,
+    },
+    {
+      label: `Registrations ${window}`,
+      value: reg ? formatNumber(reg.registrations) : "—",
+      loading: registrations.isPending,
+    },
+    {
+      label: "Distinct registrants",
+      value: reg ? formatNumber(reg.distinct_registrants) : "—",
+      loading: registrations.isPending,
+    },
+    {
+      label: `Evictions ${window}`,
+      value: dereg ? `${lowerBound ? "≥ " : ""}${formatNumber(dereg.deregistrations)}` : "—",
+      loading: deregistrations.isPending,
+    },
+    {
+      label: "Median tenure",
+      value: tenureDays(median),
+      loading: deregistrations.isPending,
+    },
+  ];
+
+  const rawRows: RawRow[] = paths.map((path) => ({
+    label: path.split("/").slice(4).join("/"),
+    value: `${API_BASE}${path}`,
+    href: `${API_BASE}${path}`,
+  }));
+
+  return (
+    <AppShell>
+      <ApiSources paths={paths} />
+      <AnalyticsPage
+        sections={SECTIONS}
+        hero={
+          <EntityHero
+            className="mg-hero--entity"
+            crumbs={[
+              { label: "Subnets", href: "/subnets" },
+              { label: `SN${netuid}`, href: `/subnets/${netuid}` },
+              { label: "Registrations" },
+            ]}
+            name={`SN${netuid} registrations`}
+            sentence={
+              <FactSentence>
+                Who arrives, what it costs, and whom each arrival displaces.{" "}
+                <Fact>
+                  {registrations.isPending
+                    ? "loading registrations"
+                    : reg
+                      ? `${formatNumber(reg.registrations)} registrations in ${window}`
+                      : "registrations unavailable"}
+                </Fact>{" "}
+                <Fact>
+                  {deregistrations.isPending
+                    ? "loading evictions"
+                    : `${formatNumber(shortTenureCount(evictions))} evicted within a day`}
+                </Fact>
+              </FactSentence>
+            }
+            cells={cells}
+            live={{
+              updatedAt: burn.data?.meta?.generated_at ?? null,
+              source: "chain-direct",
+              onRefresh: () =>
+                void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
+            }}
+          />
+        }
+      >
+        <AnalyticsSection
+          id="cost"
+          name="Cost"
+          question="What a registration costs over the window."
+          controls={
+            <RangeControl
+              label="Window"
+              options={WINDOW_OPTIONS}
+              value={window}
+              onChange={(next: TrailingWindow) =>
+                void navigate({ search: { window: next }, replace: true })
+              }
+            />
+          }
+          visual={
+            burn.isPending ? (
+              <LineWithWindow
+                id={`sn-${netuid}-burn`}
+                points={[]}
+                window={{ from: 0, to: 0 }}
+                unit="τ"
+                ariaLabel={`Subnet ${netuid} registration cost, ${window}`}
+                source={`sn-${netuid}-burn`}
+                loading
+              />
+            ) : burn.isError ? (
+              <ErrorState
+                error={burn.error}
+                onRetry={() => void burn.refetch()}
+                context="registration cost series"
+              />
+            ) : points.length > 1 ? (
+              <LineWithWindow
+                id={`sn-${netuid}-burn`}
+                points={points}
+                window={{ from: points[0]!.t, to: points[points.length - 1]!.t }}
+                unit="τ"
+                formatValue={(v) => formatTao(v)}
+                ariaLabel={`Subnet ${netuid} registration cost, ${window}`}
+                source={`sn-${netuid}-burn`}
+                zeroBaseline
+              />
+            ) : (
+              <p className="mg-section-empty">Not enough cost samples in this window.</p>
+            )
+          }
+          footnote={`SubtensorModule.Burn, sampled · ${formatNumber(points.length)} points`}
+        />
+        <AnalyticsSection
+          id="arrivals"
+          name="Arrivals"
+          question="The newest registrations."
+          visual={
+            <DataTable
+              rows={arrivals.data?.data.events ?? []}
+              columns={ARRIVAL_COLUMNS}
+              rowKey={(row) => `${row.block_number}-${row.event_index}`}
+              caption={`SN${netuid} registrations`}
+              captionCount={null}
+              link={RouterLink}
+              loading={arrivals.isPending}
+              error={
+                arrivals.isError ? (
+                  <ErrorState
+                    error={arrivals.error}
+                    onRetry={() => void arrivals.refetch()}
+                    context="registration events"
+                  />
+                ) : undefined
+              }
+              empty="No registrations recorded on this subnet."
+              pageSize={25}
+              mobile="cards"
+              source={`sn-${netuid}-arrival`}
+            />
+          }
+          footnote="the newest 100 NeuronRegistered events · chain events"
+        />
+        <AnalyticsSection
+          id="evictions"
+          name="Evictions"
+          question="Whom each arrival displaced, and how long they held the slot."
+          visual={
+            <DataTable
+              rows={evictions}
+              columns={EVICTION_COLUMNS}
+              rowKey={(row) => `${row.block_number}-${row.uid}`}
+              caption={`SN${netuid} evictions, ${window}`}
+              captionCount={dereg ? dereg.deregistrations : null}
+              link={RouterLink}
+              loading={deregistrations.isPending}
+              error={
+                deregistrations.isError ? (
+                  <ErrorState
+                    error={deregistrations.error}
+                    onRetry={() => void deregistrations.refetch()}
+                    context="evictions"
+                  />
+                ) : undefined
+              }
+              empty="No eviction could be derived in this window."
+              pageSize={25}
+              mobile="cards"
+              source={`sn-${netuid}-eviction`}
+            />
+          }
+          footnote={
+            lowerBound
+              ? "derived from UID reuse · a floor: some registrations displaced a holder the record cannot name"
+              : "derived from UID reuse: a registration onto a slot another hotkey held"
+          }
+        />
+        <AnalyticsSection
+          id="rules"
+          name="Rules"
+          question="The hyperparameters that set the cost and protect a new UID."
+          visual={
+            <DataTable
+              rows={rules}
+              columns={RULE_COLUMNS}
+              rowKey={(row) => row.key}
+              caption={`SN${netuid} registration rules`}
+              captionCount={null}
+              loading={params.isPending}
+              error={
+                params.isError ? (
+                  <ErrorState
+                    error={params.error}
+                    onRetry={() => void params.refetch()}
+                    context="registration hyperparameters"
+                  />
+                ) : undefined
+              }
+              empty="No hyperparameters recorded for this subnet."
+              paginate={false}
+              mobile="cards"
+              source={`sn-${netuid}-rule`}
+            />
+          }
+          footnote={
+            params.data?.data.block_number != null
+              ? `as of block #${formatNumber(params.data.data.block_number)} · chain-direct`
+              : "chain-direct"
+          }
+        />
+        <Raw rows={rawRows} title={`SN${netuid} registration API`} />
+      </AnalyticsPage>
+    </AppShell>
+  );
+}

@@ -202,6 +202,7 @@ import type {
   Subnet,
   SubnetAxonRemovals,
   SubnetDeregistrations,
+  SubnetDeregistrationEvent,
   SubnetEventCategorySummary,
   SubnetEventKindSummary,
   SubnetEventSummary,
@@ -8382,6 +8383,30 @@ export function normalizeSubnetDeregistrations(
     distinct_deregistered_hotkeys: firstFiniteNumber(rec.distinct_deregistered_hotkeys) ?? 0,
     deregistrations: firstFiniteNumber(rec.deregistrations) ?? 0,
     deregistrations_per_hotkey: firstFiniteNumber(rec.deregistrations_per_hotkey) ?? null,
+    events: Array.isArray(rec.events)
+      ? rec.events.flatMap((raw): SubnetDeregistrationEvent[] => {
+          if (!isRecord(raw)) return [];
+          const uid = firstFiniteNumber(raw.uid);
+          const block = firstFiniteNumber(raw.block_number);
+          const hotkey = firstString(raw.hotkey);
+          if (uid == null || block == null || !hotkey) return [];
+          const tenure = firstFiniteNumber(raw.tenure_blocks);
+          return [
+            {
+              uid,
+              hotkey,
+              replaced_by_hotkey: firstString(raw.replaced_by_hotkey) ?? null,
+              block_number: block,
+              observed_at: firstString(raw.observed_at) ?? null,
+              tenure_blocks: tenure != null && tenure > 0 ? tenure : null,
+            },
+          ];
+        })
+      : [],
+    is_lower_bound:
+      isRecord(rec.derivation) && typeof rec.derivation.is_lower_bound === "boolean"
+        ? rec.derivation.is_lower_bound
+        : null,
   };
 }
 

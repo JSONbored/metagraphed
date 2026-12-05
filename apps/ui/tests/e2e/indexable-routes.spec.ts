@@ -754,7 +754,9 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // loads with the entry by design, and /subnets/$netuid/metagraph is one
     // more. Its role list is a module of its own so the metagraph logic stays
     // in the page's split chunk; the definition alone carried the figure over.
-    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(742);
+    // 742 -> 743: the entry stood at 759.68 kB (741.88 KiB) on #13660's build,
+    // and /subnets/$netuid/registrations' definition is one more.
+    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(743);
     expect(gzipKib, `global entry grew to ${gzipKib} KiB gzip`).toBeLessThanOrEqual(240);
     const source = entry.toString("utf8");
     expect(source, "the global entry contains the full query registry").not.toContain(

@@ -60,7 +60,49 @@ describe("normalizeSubnetDeregistrations", () => {
       deregistrations: 5,
       deregistrations_per_hotkey: 2.5,
     };
-    expect(normalizeSubnetDeregistrations(7, raw)).toEqual(raw);
+    expect(normalizeSubnetDeregistrations(7, raw)).toEqual({
+      ...raw,
+      events: [],
+      is_lower_bound: null,
+    });
+  });
+
+  it("keeps each derived eviction and the floor flag, dropping a malformed row", () => {
+    const card = normalizeSubnetDeregistrations(1, {
+      derivation: { is_lower_bound: true },
+      events: [
+        {
+          uid: 122,
+          hotkey: "5Old",
+          replaced_by_hotkey: "5New",
+          block_number: 9649879,
+          observed_at: "2026-12-04T16:45:24.000Z",
+          tenure_blocks: 257298,
+        },
+        { uid: 3, hotkey: "5Equal", block_number: 10, tenure_blocks: 0 },
+        { uid: 4, block_number: 11 },
+        "junk",
+      ],
+    });
+    expect(card.is_lower_bound).toBe(true);
+    expect(card.events).toEqual([
+      {
+        uid: 122,
+        hotkey: "5Old",
+        replaced_by_hotkey: "5New",
+        block_number: 9649879,
+        observed_at: "2026-12-04T16:45:24.000Z",
+        tenure_blocks: 257298,
+      },
+      {
+        uid: 3,
+        hotkey: "5Equal",
+        replaced_by_hotkey: null,
+        block_number: 10,
+        observed_at: null,
+        tenure_blocks: null,
+      },
+    ]);
   });
 
   it("degrades cold / junk to a zeroed card", () => {
