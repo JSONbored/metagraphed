@@ -1816,7 +1816,7 @@ async function slotPredecessors(
     console.error(
       JSON.stringify({
         event: "chain-deregistrations-slot-holders-failed",
-        error: error instanceof Error ? error.message : String(error),
+        error: String(error),
       }),
     );
     return undefined;
