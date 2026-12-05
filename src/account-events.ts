@@ -241,7 +241,7 @@ export const SUBNET_EVENT_SUMMARY_WINDOWS: Record<string, number> = {
 };
 export const DEFAULT_SUBNET_EVENT_SUMMARY_WINDOW = "30d";
 
-const EVENT_KIND_CATEGORIES: Record<string, string> = {
+export const EVENT_KIND_CATEGORIES: Record<string, string> = {
   NeuronRegistered: "registration",
   NeuronDeregistered: "registration",
   NetworkAdded: "registration",
@@ -306,6 +306,68 @@ const EVENT_KIND_CATEGORIES: Record<string, string> = {
   CollateralLocked: "stake",
   MinCollateralSet: "governance",
   LiquidAlphaConsensusModeSet: "governance",
+  // Every remaining ingested kind is filed explicitly (tests/account-events
+  // test "every ingested kind has a category"), so no kind the poller writes
+  // falls into "other" by omission:
+  // - fees and balance movements are transfers;
+  // - gamma, locks, limit orders and their linked outputs move stake;
+  // - services are serving;
+  // - pallet and rate settings are governance;
+  // - proxies, multisigs, EVM keys, chain/subnet identity and the coldkey-swap
+  //   lifecycle decide who controls an account, so they are identity;
+  // - the TAO/USD oracle feed belongs to no account concern and stays "other".
+  TransactionFeePaid: "transfer",
+  TransactionFeePaidWithAlpha: "transfer",
+  GammaMinted: "stake",
+  GammaMoved: "stake",
+  GammaDepositClosed: "stake",
+  GammaDepositSpenderSet: "governance",
+  GammaDepositDailySpendCapSet: "governance",
+  GammaSpent: "stake",
+  GammaSpendSkipped: "stake",
+  SubnetGammaEmissionSet: "governance",
+  GammaEmissionMinted: "stake",
+  GammaDeposited: "stake",
+  GammaWithdrawn: "stake",
+  GammaTransferred: "stake",
+  ServiceSet: "serving",
+  ServiceRemoved: "serving",
+  FeeRateSet: "governance",
+  OrderExecuted: "stake",
+  OrderSkipped: "stake",
+  OrderCancelled: "stake",
+  OrderApproved: "stake",
+  GroupExecutionSummary: "stake",
+  LimitOrdersPalletStatusChanged: "governance",
+  LinkedOutputRecorded: "stake",
+  LinkedOutputConsumed: "stake",
+  LinkedOutputPruned: "stake",
+  EvmKeyAssociated: "identity",
+  TaoUsdPriceFed: "other",
+  ColdkeySwapAnnounced: "identity",
+  ColdkeySwapReset: "identity",
+  ColdkeySwapDisputed: "identity",
+  ColdkeySwapCleared: "identity",
+  ColdkeySwapAnnouncementDelaySet: "governance",
+  ColdkeySwapReannouncementDelaySet: "governance",
+  AllBalanceUnstakedAndTransferredToNewColdkey: "identity",
+  HotkeySwappedOnSubnet: "identity",
+  ArbitrationPeriodExtended: "identity",
+  ProxyAdded: "identity",
+  ProxyRemoved: "identity",
+  PureCreated: "identity",
+  PureKilled: "identity",
+  NewMultisig: "identity",
+  MultisigApproval: "identity",
+  MultisigExecuted: "identity",
+  MultisigCancelled: "identity",
+  StakeLocked: "stake",
+  StakeUnlocked: "stake",
+  LockMoved: "stake",
+  PerpetualLockUpdated: "stake",
+  ChainIdentitySet: "identity",
+  SubnetIdentitySet: "identity",
+  SubnetIdentityRemoved: "identity",
 };
 
 function toIso(ms: unknown): string | null {

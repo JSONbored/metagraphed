@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import {
   INDEXED_EVENT_KINDS,
+  EVENT_KIND_CATEGORIES,
   INGESTED_EVENT_KINDS,
   formatAccountEvent,
   formatAccountActivity,
@@ -18,6 +19,7 @@ import {
 } from "../src/account-events.ts";
 import { EVENTS_CSV_COLUMNS } from "../workers/request-handlers/entities.ts";
 import { withUsdAtTx } from "../src/price-at-tx.ts";
+import { readFileSync } from "node:fs";
 
 test("INDEXED_EVENT_KINDS covers the core entity events", () => {
   for (const k of [
@@ -1393,4 +1395,46 @@ test("the events CSV projection covers every field the SERVED row emits", () => 
   // And the fiat pair, which must ride the same projection.
   assert.equal(row.usd_at_tx, 0.028409091 * 200);
   assert.equal(row.usd_basis, "index_at_or_before");
+});
+
+// Every kind the poller writes is filed on purpose. Before this, 52 ingested
+// kinds (gamma, limit orders, proxies, multisigs, locks, the coldkey-swap
+// lifecycle, identities, services, fees) had no entry and every subnet's
+// event summary counted them as "other".
+test("every ingested kind has a category, and only the oracle feed is other", () => {
+  const unfiled = INGESTED_EVENT_KINDS.filter(
+    (kind) => !Object.hasOwn(EVENT_KIND_CATEGORIES, kind),
+  );
+  assert.deepEqual(unfiled, []);
+  const other = Object.entries(EVENT_KIND_CATEGORIES)
+    .filter(([, category]) => category === "other")
+    .map(([kind]) => kind);
+  assert.deepEqual(other, ["TaoUsdPriceFed"]);
+  // Every entry still names a kind the poller writes, so the map holds no
+  // kind that was dropped from ingestion.
+  const stale = Object.keys(EVENT_KIND_CATEGORIES).filter(
+    (kind) => !INGESTED_EVENT_KINDS.includes(kind),
+  );
+  assert.deepEqual(stale, []);
+});
+
+// The explorer groups events client-side with its own copy of the map
+// (apps/ui/src/lib/metagraphed/event-kinds.ts). Read both ways: every backend
+// entry in the UI with the same category, and nothing in the UI the backend
+// does not file.
+test("the UI's event-kind categories equal the backend's", () => {
+  const ui = readFileSync(
+    new URL("../apps/ui/src/lib/metagraphed/event-kinds.ts", import.meta.url),
+    "utf8",
+  );
+  const block = /export const EVENT_KIND_CATEGORIES[^{]*\{([\s\S]*?)\n\};/.exec(
+    ui,
+  );
+  assert.ok(block, "the UI map was not found");
+  const entries = [...block[1].matchAll(/^ {2}(\w+): "(\w+)",$/gm)].map((m) => [
+    m[1],
+    m[2],
+  ]);
+  assert.deepEqual(Object.fromEntries(entries), { ...EVENT_KIND_CATEGORIES });
+  assert.equal(entries.length, Object.keys(EVENT_KIND_CATEGORIES).length);
 });
