@@ -93,6 +93,7 @@ describe("OHLC from market.candles", () => {
       {
         netuid: 19,
         bucketMs: HOUR,
+        originMs: 0,
         sinceMs: NOW - 90 * DAY,
         limit: MAX_CANDLES + 1,
       },
