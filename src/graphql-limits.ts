@@ -205,6 +205,9 @@ export const FIELD_COMPLEXITY = {
   // A page of at most 100 Executed events, or one transaction's block events
   // and extrinsic.
   evm_transactions: RELATIONSHIP_FIELD_COMPLEXITY,
+  // One read of the chain core's transfer spans for at most 90 days, and
+  // their midnights' edge blocks.
+  chain_transfers_daily: RELATIONSHIP_FIELD_COMPLEXITY,
   evm_transaction: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13166: one bounded (store-capped) read of app.coldkey_swap_announcements
   // plus the single-row policy capture.

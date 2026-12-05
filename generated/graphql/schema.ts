@@ -1091,6 +1091,11 @@ type Query {
   chain_transfers(window: String, limit: Int, network: Network): ChainTransfers!
 
   """
+  Native-TAO transfers across the whole chain per UTC day: each day's Balances.Transfer count, volume in TAO and distinct senders and receivers, one row per day, oldest first, from the chain core's transfer spans. days is 1-90 whole UTC days ending yesterday (default 30; a larger value answers 90). A covered day with no transfer is a zero row; a day outside the chain core's coverage is left out, never zeroed, and coverage_complete is false. With no chain store this resolves to the schema-stable decline -- rows empty, every count NULL, degraded set -- never a GraphQL error. Mainnet only. Mirrors GET /api/v1/chain/transfers/daily.
+  """
+  chain_transfers_daily(days: Int): ChainTransfersDaily!
+
+  """
   Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC (not the Postgres tier). recycled_tao is null on RPC failure, schema-stable, never a GraphQL error. Mirrors GET /api/v1/subnets/{netuid}/recycled.
   """
   subnet_recycled(netuid: Int!, network: Network): SubnetRecycled
@@ -11119,6 +11124,81 @@ type ChainTransferParty {
   address: String!
   volume_tao: Float!
   transfer_count: Int!
+}
+
+"""
+Native-TAO transfers across the whole chain per UTC day: transfer count, volume and distinct senders and receivers, from the chain core's transfer spans. Mirrors GET /api/v1/chain/transfers/daily.
+"""
+type ChainTransfersDaily {
+  """The artifact's schema version."""
+  schema_version: Int!
+
+  """
+  Whole UTC days requested, ending yesterday: today is still being produced, so it is never a row.
+  """
+  days: Int!
+
+  """The first requested UTC day, YYYY-MM-DD."""
+  first_day: String!
+
+  """The last requested UTC day (yesterday), YYYY-MM-DD."""
+  last_day: String!
+
+  """
+  The time of the newest block whose account events the chain core holds whole; null on a decline.
+  """
+  observed_at: String
+
+  """
+  The lowest block the transfer read can answer from: the account index's complete floor, raised above any block the transfer spans' fill has still to fold. A day is measured only when the block before its first lies at or above it (or the day starts at genesis). Null on a decline.
+  """
+  coverage_from_block: Int
+
+  """
+  True when every requested day is a row. False when the chain core's coverage does not reach the first requested day (or its head has not yet passed the last one), and the days it does not hold are omitted rather than zeroed. Null on a decline.
+  """
+  coverage_complete: Boolean
+
+  """
+  Rows returned: the requested days the chain core holds whole. Null on a decline, never 0.
+  """
+  day_count: Int
+
+  """
+  One row per covered UTC day, oldest first. A covered day with no transfers is a zero row; an uncovered day is absent.
+  """
+  rows: [ChainTransferDay!]!
+
+  """
+  Present only when no chain store is bound or its read failed: then rows is empty and every count null.
+  """
+  degraded: UnavailableDegraded
+}
+
+"""One UTC day the chain core holds whole, and its native-TAO transfers."""
+type ChainTransferDay {
+  """The UTC day, YYYY-MM-DD."""
+  date: String!
+
+  """
+  Transfer events in the day's blocks, every pallet's event named Transfer, as /chain/transfers counts them; 0 on a covered day with none.
+  """
+  transfer_count: Int!
+
+  """
+  The day's transfer amounts summed in rao, then read as TAO (rao / 1e9) once. A transfer the account index holds no amount for adds nothing.
+  """
+  volume_tao: Float!
+
+  """
+  Distinct sending accounts that day; a transfer with no sender is counted in transfer_count and not here.
+  """
+  unique_senders: Int!
+
+  """
+  Distinct receiving accounts that day; a transfer with no recipient is counted in transfer_count and not here.
+  """
+  unique_receivers: Int!
 }
 
 """

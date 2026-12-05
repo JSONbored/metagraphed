@@ -98,7 +98,8 @@ describe("compareQueryBindings", () => {
 });
 
 describe("the real registry", () => {
-  // 241 after subnet_weight_matrix.
+  // 242 after subnet_weight_matrix.
+  // 241 after chain_transfers_daily.
   // 240 after evm_transactions and evm_transaction.
   // 238 after account_autostake.
   // 237 after the alpha pools added subnet_alpha_pools, alpha_pool_holders
@@ -125,7 +126,7 @@ describe("the real registry", () => {
   // -- it is a prompt to check that a new field carries a return type and a
   // description, not a number to widen past.
   it("declares a return type and a description for all 241 fields", () => {
-    expect(QUERY_BINDINGS).toHaveLength(241);
+    expect(QUERY_BINDINGS).toHaveLength(242);
     for (const binding of QUERY_BINDINGS) {
       expect(binding.returns, binding.field).toMatch(/^\[?\w+!?\]?!?$/);
       expect(binding.description.length, binding.field).toBeGreaterThan(0);

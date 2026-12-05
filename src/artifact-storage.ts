@@ -480,6 +480,10 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   /^chain\/fees\.json$/,
   /^chain\/transfers\.json$/,
   /^chain\/transfer-pairs\.json$/,
+  // Native-TAO transfers per UTC day, computed live from the chain core's
+  // transfer spans at /api/v1/chain/transfers/daily -- a baked copy would
+  // freeze a series that gains a day every midnight.
+  /^chain\/transfers\/daily\.json$/,
   // Network-wide cross-subnet capital flow, computed live from the account_events
   // stake stream at /api/v1/chain/stake-flow — never a file.
   /^chain\/stake-flow\.json$/,

@@ -2430,6 +2430,21 @@ export type ChainSubnetLifecycle = {
   subnet_count: Scalars['Int']['output'];
 };
 
+/** One UTC day the chain core holds whole, and its native-TAO transfers. */
+export type ChainTransferDay = {
+  __typename?: 'ChainTransferDay';
+  /** The UTC day, YYYY-MM-DD. */
+  date: Scalars['String']['output'];
+  /** Transfer events in the day's blocks, every pallet's event named Transfer, as /chain/transfers counts them; 0 on a covered day with none. */
+  transfer_count: Scalars['Int']['output'];
+  /** Distinct receiving accounts that day; a transfer with no recipient is counted in transfer_count and not here. */
+  unique_receivers: Scalars['Int']['output'];
+  /** Distinct sending accounts that day; a transfer with no sender is counted in transfer_count and not here. */
+  unique_senders: Scalars['Int']['output'];
+  /** The day's transfer amounts summed in rao, then read as TAO (rao / 1e9) once. A transfer the account index holds no amount for adds nothing. */
+  volume_tao: Scalars['Float']['output'];
+};
+
 /** One directed sender -> receiver corridor on the transfer-pairs leaderboard. */
 export type ChainTransferPair = {
   __typename?: 'ChainTransferPair';
@@ -2480,6 +2495,31 @@ export type ChainTransfers = {
   unique_receivers: Scalars['Int']['output'];
   unique_senders: Scalars['Int']['output'];
   window?: Maybe<Scalars['String']['output']>;
+};
+
+/** Native-TAO transfers across the whole chain per UTC day: transfer count, volume and distinct senders and receivers, from the chain core's transfer spans. Mirrors GET /api/v1/chain/transfers/daily. */
+export type ChainTransfersDaily = {
+  __typename?: 'ChainTransfersDaily';
+  /** True when every requested day is a row. False when the chain core's coverage does not reach the first requested day (or its head has not yet passed the last one), and the days it does not hold are omitted rather than zeroed. Null on a decline. */
+  coverage_complete?: Maybe<Scalars['Boolean']['output']>;
+  /** The lowest block the transfer read can answer from: the account index's complete floor, raised above any block the transfer spans' fill has still to fold. A day is measured only when the block before its first lies at or above it (or the day starts at genesis). Null on a decline. */
+  coverage_from_block?: Maybe<Scalars['Int']['output']>;
+  /** Rows returned: the requested days the chain core holds whole. Null on a decline, never 0. */
+  day_count?: Maybe<Scalars['Int']['output']>;
+  /** Whole UTC days requested, ending yesterday: today is still being produced, so it is never a row. */
+  days: Scalars['Int']['output'];
+  /** Present only when no chain store is bound or its read failed: then rows is empty and every count null. */
+  degraded?: Maybe<UnavailableDegraded>;
+  /** The first requested UTC day, YYYY-MM-DD. */
+  first_day: Scalars['String']['output'];
+  /** The last requested UTC day (yesterday), YYYY-MM-DD. */
+  last_day: Scalars['String']['output'];
+  /** The time of the newest block whose account events the chain core holds whole; null on a decline. */
+  observed_at?: Maybe<Scalars['String']['output']>;
+  /** One row per covered UTC day, oldest first. A covered day with no transfers is a zero row; an uncovered day is absent. */
+  rows: Array<ChainTransferDay>;
+  /** The artifact's schema version. */
+  schema_version: Scalars['Int']['output'];
 };
 
 /** Network-wide validator-set churn across all subnets (#5686). Mirrors GET /api/v1/chain/turnover's data envelope. */
@@ -4915,6 +4955,8 @@ export type Query = {
   chain_transfer_pairs: ChainTransferPairs;
   /** Network-wide native-TAO transfer analytics over a 7d/30d window (default 7d): total Balances.Transfer volume and count, distinct senders/receivers, top senders and receivers ranked by volume, and the top senders' share of total volume. limit caps each leaderboard (default 25, max 100). A cold store yields a schema-stable zeroed card, never a GraphQL error. Mirrors GET /api/v1/chain/transfers. */
   chain_transfers: ChainTransfers;
+  /** Native-TAO transfers across the whole chain per UTC day: each day's Balances.Transfer count, volume in TAO and distinct senders and receivers, one row per day, oldest first, from the chain core's transfer spans. days is 1-90 whole UTC days ending yesterday (default 30; a larger value answers 90). A covered day with no transfer is a zero row; a day outside the chain core's coverage is left out, never zeroed, and coverage_complete is false. With no chain store this resolves to the schema-stable decline -- rows empty, every count NULL, degraded set -- never a GraphQL error. Mainnet only. Mirrors GET /api/v1/chain/transfers/daily. */
+  chain_transfers_daily: ChainTransfersDaily;
   /** Network-wide validator-set churn across all subnets over a 7d/30d/90d window (default 30d): every subnet ranked by gross validator churn (entered + exited) between the window's start and end snapshots, each with its retention and 0-100 stability score, plus a network rollup and the network-wide stability spread. neuron_daily-derived; comparable is false and the leaderboard empty on a cold or single-snapshot store, never null. Mirrors GET /api/v1/chain/turnover. */
   chain_turnover: ChainTurnover;
   /** Network-wide weight-setter leaderboard over a 7d/30d window (default 7d): the individual validators driving consensus network-wide, each with its total WeightsSet count, share of the network total, and first/last set times, ranked by activity. The setter-level drill-in behind chain_weights. Mirrors GET /api/v1/chain/weights/setters. */
@@ -5712,6 +5754,11 @@ export type QueryChain_TransfersArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   network?: InputMaybe<Network>;
   window?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryChain_Transfers_DailyArgs = {
+  days?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -11028,10 +11075,12 @@ export type ResolversTypes = ResolversObject<{
   ChainStakeTransfersNetwork: ResolverTypeWrapper<ChainStakeTransfersNetwork>;
   ChainStakeTransfersSubnet: ResolverTypeWrapper<ChainStakeTransfersSubnet>;
   ChainSubnetLifecycle: ResolverTypeWrapper<ChainSubnetLifecycle>;
+  ChainTransferDay: ResolverTypeWrapper<ChainTransferDay>;
   ChainTransferPair: ResolverTypeWrapper<ChainTransferPair>;
   ChainTransferPairs: ResolverTypeWrapper<ChainTransferPairs>;
   ChainTransferParty: ResolverTypeWrapper<ChainTransferParty>;
   ChainTransfers: ResolverTypeWrapper<ChainTransfers>;
+  ChainTransfersDaily: ResolverTypeWrapper<ChainTransfersDaily>;
   ChainTurnover: ResolverTypeWrapper<ChainTurnover>;
   ChainTurnoverNetwork: ResolverTypeWrapper<ChainTurnoverNetwork>;
   ChainTurnoverStabilityDistribution: ResolverTypeWrapper<ChainTurnoverStabilityDistribution>;
@@ -11623,10 +11672,12 @@ export type ResolversParentTypes = ResolversObject<{
   ChainStakeTransfersNetwork: ChainStakeTransfersNetwork;
   ChainStakeTransfersSubnet: ChainStakeTransfersSubnet;
   ChainSubnetLifecycle: ChainSubnetLifecycle;
+  ChainTransferDay: ChainTransferDay;
   ChainTransferPair: ChainTransferPair;
   ChainTransferPairs: ChainTransferPairs;
   ChainTransferParty: ChainTransferParty;
   ChainTransfers: ChainTransfers;
+  ChainTransfersDaily: ChainTransfersDaily;
   ChainTurnover: ChainTurnover;
   ChainTurnoverNetwork: ChainTurnoverNetwork;
   ChainTurnoverStabilityDistribution: ChainTurnoverStabilityDistribution;
@@ -13809,6 +13860,14 @@ export type ChainSubnetLifecycleResolvers<ContextType = GqlContext, ParentType e
   subnet_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
+export type ChainTransferDayResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainTransferDay'] = ResolversParentTypes['ChainTransferDay']> = ResolversObject<{
+  date?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  transfer_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  unique_receivers?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  unique_senders?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  volume_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
 export type ChainTransferPairResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainTransferPair'] = ResolversParentTypes['ChainTransferPair']> = ResolversObject<{
   from?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   last_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
@@ -13848,6 +13907,19 @@ export type ChainTransfersResolvers<ContextType = GqlContext, ParentType extends
   unique_receivers?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   unique_senders?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   window?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type ChainTransfersDailyResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainTransfersDaily'] = ResolversParentTypes['ChainTransfersDaily']> = ResolversObject<{
+  coverage_complete?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+  coverage_from_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  day_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  days?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  degraded?: Resolver<Maybe<ResolversTypes['UnavailableDegraded']>, ParentType, ContextType>;
+  first_day?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  last_day?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  rows?: Resolver<Array<ResolversTypes['ChainTransferDay']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type ChainTurnoverResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainTurnover'] = ResolversParentTypes['ChainTurnover']> = ResolversObject<{
@@ -15606,6 +15678,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   chain_subnet_lifecycle?: Resolver<ResolversTypes['ChainSubnetLifecycle'], ParentType, ContextType, Partial<QueryChain_Subnet_LifecycleArgs>>;
   chain_transfer_pairs?: Resolver<ResolversTypes['ChainTransferPairs'], ParentType, ContextType, Partial<QueryChain_Transfer_PairsArgs>>;
   chain_transfers?: Resolver<ResolversTypes['ChainTransfers'], ParentType, ContextType, Partial<QueryChain_TransfersArgs>>;
+  chain_transfers_daily?: Resolver<ResolversTypes['ChainTransfersDaily'], ParentType, ContextType, Partial<QueryChain_Transfers_DailyArgs>>;
   chain_turnover?: Resolver<ResolversTypes['ChainTurnover'], ParentType, ContextType, Partial<QueryChain_TurnoverArgs>>;
   chain_weight_setters?: Resolver<ResolversTypes['ChainWeightSetters'], ParentType, ContextType, Partial<QueryChain_Weight_SettersArgs>>;
   chain_weights?: Resolver<ResolversTypes['ChainWeights'], ParentType, ContextType, Partial<QueryChain_WeightsArgs>>;
@@ -18782,10 +18855,12 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   ChainStakeTransfersNetwork?: ChainStakeTransfersNetworkResolvers<ContextType>;
   ChainStakeTransfersSubnet?: ChainStakeTransfersSubnetResolvers<ContextType>;
   ChainSubnetLifecycle?: ChainSubnetLifecycleResolvers<ContextType>;
+  ChainTransferDay?: ChainTransferDayResolvers<ContextType>;
   ChainTransferPair?: ChainTransferPairResolvers<ContextType>;
   ChainTransferPairs?: ChainTransferPairsResolvers<ContextType>;
   ChainTransferParty?: ChainTransferPartyResolvers<ContextType>;
   ChainTransfers?: ChainTransfersResolvers<ContextType>;
+  ChainTransfersDaily?: ChainTransfersDailyResolvers<ContextType>;
   ChainTurnover?: ChainTurnoverResolvers<ContextType>;
   ChainTurnoverNetwork?: ChainTurnoverNetworkResolvers<ContextType>;
   ChainTurnoverStabilityDistribution?: ChainTurnoverStabilityDistributionResolvers<ContextType>;

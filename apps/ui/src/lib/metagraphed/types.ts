@@ -4223,6 +4223,29 @@ export interface ChainTransfers {
   top_senders: ChainTransferEntry[];
   top_receivers: ChainTransferEntry[];
 }
+/** One UTC day the chain core holds whole, and its native-TAO transfers. A
+ * covered day with no transfer is a zero row; an uncovered day is absent. */
+export interface ChainTransferDay {
+  date: string;
+  transfer_count: number;
+  volume_tao: number;
+  unique_senders: number;
+  unique_receivers: number;
+}
+/** Native-TAO transfers per UTC day (/chain/transfers/daily). `degraded` is
+ * the decline: the read could not be made, so no rows is not an empty
+ * series. `coverage_complete` false means some requested days are absent
+ * because the chain core does not hold them, not because they had none. */
+export interface ChainTransfersDaily {
+  days: number;
+  first_day: string | null;
+  last_day: string | null;
+  observed_at: string | null;
+  coverage_from_block: number | null;
+  coverage_complete: boolean | null;
+  degraded: boolean;
+  rows: ChainTransferDay[];
+}
 export interface ChainFeeDay {
   day: string;
   extrinsic_count: number;

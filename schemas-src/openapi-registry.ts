@@ -653,6 +653,10 @@ import {
   ChainTransferPairsArtifactSchema,
   ChainTransfersArtifactSchema,
 } from "./routes/chain-transfers.ts";
+import {
+  ChainTransferDaySchema,
+  ChainTransfersDailyArtifactSchema,
+} from "./routes/chain-transfers-daily.ts";
 import { ChainTurnoverArtifactSchema } from "./routes/chain-turnover.ts";
 import { ChainWeightSettersArtifactSchema } from "./routes/chain-weight-setters.ts";
 import { ChainYieldArtifactSchema } from "./routes/chain-yield.ts";
@@ -1066,6 +1070,8 @@ register(ChainPerformanceArtifactSchema, "ChainPerformanceArtifact");
 register(ChainStakeFlowArtifactSchema, "ChainStakeFlowArtifact");
 register(ChainTransferPairsArtifactSchema, "ChainTransferPairsArtifact");
 register(ChainTransfersArtifactSchema, "ChainTransfersArtifact");
+register(ChainTransferDaySchema, "ChainTransferDay");
+register(ChainTransfersDailyArtifactSchema, "ChainTransfersDailyArtifact");
 register(ChainTurnoverArtifactSchema, "ChainTurnoverArtifact");
 register(ChainWeightSettersArtifactSchema, "ChainWeightSettersArtifact");
 register(ChainYieldArtifactSchema, "ChainYieldArtifact");

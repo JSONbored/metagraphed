@@ -2129,6 +2129,15 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "chain-transfers-daily",
+      "path": "/metagraph/chain/transfers/daily.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/ChainTransfersDailyArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "chain-transfer-pairs",
       "path": "/metagraph/chain/transfer-pairs.json",
       "retirement": null,
@@ -13686,6 +13695,34 @@
               "csv"
             ],
             "type": "string"
+          }
+        }
+      ]
+    },
+    {
+      "artifact_path": "/metagraph/chain/transfers/daily.json",
+      "cache": "short",
+      "description": "Fetch native-TAO transfers per UTC day. Native-TAO transfers across the whole chain per UTC day: each day's Balances.Transfer count, volume in TAO (rao summed exactly, read as TAO once) and distinct senders and receivers, one row per day, oldest first, from the chain core's transfer spans (migration 0105) and the account index's blocks at each midnight. ?days= is 1-90 whole UTC days ending yesterday (default 30); today is never a row. A day the chain core holds whole with no transfer is a measured zero row; a day outside its coverage is left out, never zeroed, and coverage_complete is false. coverage_from_block is the lowest block the read answers from and observed_at the newest block it holds whole. With no chain store, or a read that fails, the response is the schema-stable decline: rows empty, every count null, degraded set. Mainnet only: the chain core holds finney's chain alone. Returns 400 on a days outside 1-90.",
+      "id": "chain-transfers-daily",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/chain/transfers/daily",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": [
+        {
+          "description": "Whole UTC days to answer, ending yesterday (1-90). Defaults to 30 when omitted.",
+          "name": "days",
+          "schema": {
+            "default": 30,
+            "maximum": 90,
+            "minimum": 1,
+            "type": "integer",
+            "x-serving-bound": true
           }
         }
       ]
