@@ -232,6 +232,8 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   ChainDeregistrationsArtifactSubnetsTenure: "DeregistrationTenure",
   ChainEventsFeedArtifact: "ChainEventsFeed",
   ChainEventsFeedArtifactEvents: "ChainEventRow",
+  // The extrinsic detail embeds the same pallet-level rows the feed publishes.
+  ExtrinsicDetailArtifactChainEvents: "ChainEventRow",
   ChainEventsStatsArtifact: "ChainEventsStats",
   ChainEventsStatsArtifactActivity: "ChainEventsStatsRow",
   ChainFeesArtifact: "ChainFees",
