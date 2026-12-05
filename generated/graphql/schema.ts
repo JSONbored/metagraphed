@@ -11287,12 +11287,23 @@ type SubnetLeaseHistoryArtifactLeaseEvents {
 }
 
 """
-Live free+reserved balance in TAO for one Finney ss58 account, read directly from chain via RPC (KV-cached). balance_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/accounts/{ss58}/balance.
+Live free+reserved balance in TAO for one Finney ss58 account, with its free, reserved and frozen parts, read directly from chain via RPC (KV-cached). balance_tao and the parts are null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/accounts/{ss58}/balance.
 """
 type AccountBalance {
   schema_version: Int!
   ss58: String!
   balance_tao: Float
+
+  """Free balance in TAO (rao / 1e9), at rao precision."""
+  free_tao: Float
+
+  """Reserved balance in TAO (rao / 1e9), at rao precision."""
+  reserved_tao: Float
+
+  """
+  Frozen balance in TAO (rao / 1e9): the amount locks and freezes hold, which overlaps free and reserved rather than adding to them. Null when the storage layout carries no frozen field.
+  """
+  frozen_tao: Float
   queried_at: String
 
   """

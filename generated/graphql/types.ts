@@ -64,13 +64,19 @@ export type AccountAxonRemovals = {
   window?: Maybe<Scalars['String']['output']>;
 };
 
-/** Live free+reserved balance in TAO for one Finney ss58 account, read directly from chain via RPC (KV-cached). balance_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/accounts/{ss58}/balance. */
+/** Live free+reserved balance in TAO for one Finney ss58 account, with its free, reserved and frozen parts, read directly from chain via RPC (KV-cached). balance_tao and the parts are null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/accounts/{ss58}/balance. */
 export type AccountBalance = {
   __typename?: 'AccountBalance';
   balance_tao?: Maybe<Scalars['Float']['output']>;
   /** Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
   field_sources: Scalars['JSON']['output'];
+  /** Free balance in TAO (rao / 1e9), at rao precision. */
+  free_tao?: Maybe<Scalars['Float']['output']>;
+  /** Frozen balance in TAO (rao / 1e9): the amount locks and freezes hold, which overlaps free and reserved rather than adding to them. Null when the storage layout carries no frozen field. */
+  frozen_tao?: Maybe<Scalars['Float']['output']>;
   queried_at?: Maybe<Scalars['String']['output']>;
+  /** Reserved balance in TAO (rao / 1e9), at rao precision. */
+  reserved_tao?: Maybe<Scalars['Float']['output']>;
   schema_version: Scalars['Int']['output'];
   ss58: Scalars['String']['output'];
 };
@@ -11957,7 +11963,10 @@ export type AccountAxonRemovalsResolvers<ContextType = GqlContext, ParentType ex
 export type AccountBalanceResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountBalance'] = ResolversParentTypes['AccountBalance']> = ResolversObject<{
   balance_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   field_sources?: Resolver<ResolversTypes['JSON'], ParentType, ContextType>;
+  free_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  frozen_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   queried_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  reserved_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   ss58?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;

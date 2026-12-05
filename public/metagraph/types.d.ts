@@ -6923,7 +6923,7 @@ export interface components {
             total_removals: number;
             window: ("7d" | "30d" | "90d") | null;
         };
-        /** @description Live free+reserved balance in TAO for one Finney ss58 account, read directly from chain via RPC (KV-cached). balance_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/accounts/{ss58}/balance. */
+        /** @description Live free+reserved balance in TAO for one Finney ss58 account, with its free, reserved and frozen parts, read directly from chain via RPC (KV-cached). balance_tao and the parts are null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/accounts/{ss58}/balance. */
         AccountBalanceArtifact: {
             balance_tao?: number | null;
             /** @description Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
@@ -6936,7 +6936,13 @@ export interface components {
                     storage: string | null;
                 };
             };
+            /** @description Free balance in TAO (rao / 1e9), at rao precision. */
+            free_tao?: number | null;
+            /** @description Frozen balance in TAO (rao / 1e9): the amount locks and freezes hold, which overlaps free and reserved rather than adding to them. Null when the storage layout carries no frozen field. */
+            frozen_tao?: number | null;
             queried_at?: string | null;
+            /** @description Reserved balance in TAO (rao / 1e9), at rao precision. */
+            reserved_tao?: number | null;
             schema_version: number;
             ss58: string;
         };
@@ -18825,7 +18831,10 @@ export interface operations {
                      *             "storage": "example"
                      *           }
                      *         },
+                     *         "free_tao": 0.5,
+                     *         "frozen_tao": 0.5,
                      *         "queried_at": "2026-06-01T00:00:00.000Z",
+                     *         "reserved_tao": 0.5,
                      *         "schema_version": 1,
                      *         "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5"
                      *       },
@@ -25054,7 +25063,10 @@ export interface operations {
                      *             "storage": "example"
                      *           }
                      *         },
+                     *         "free_tao": 0.5,
+                     *         "frozen_tao": 0.5,
                      *         "queried_at": "2026-06-01T00:00:00.000Z",
+                     *         "reserved_tao": 0.5,
                      *         "schema_version": 1,
                      *         "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5"
                      *       },
