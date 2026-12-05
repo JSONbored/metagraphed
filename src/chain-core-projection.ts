@@ -138,10 +138,14 @@ export function chainCoreLakeTable(
   switch (table) {
     case "blocks":
       return (
+        // The header's parent hash and Aura author (migration 0067), which
+        // the blocks summary counts; null for a block the header repair has
+        // not reached.
         "(SELECT b.block_number, '0x' || encode(b.block_hash, 'hex') " +
-        "AS block_hash, NULL::text AS parent_hash, NULL::text AS author, " +
-        "b.extrinsic_count, b.event_count, b.spec_version, " +
-        `${TIME} AS observed_at FROM chain.blocks b WHERE ${where("b")})`
+        "AS block_hash, '0x' || encode(b.parent_hash, 'hex') AS parent_hash, " +
+        "au.ss58 AS author, b.extrinsic_count, b.event_count, b.spec_version, " +
+        `${TIME} AS observed_at FROM chain.blocks b ` +
+        `LEFT JOIN chain.accounts au ON au.account = b.author WHERE ${where("b")})`
       );
     case "extrinsics":
       return (
