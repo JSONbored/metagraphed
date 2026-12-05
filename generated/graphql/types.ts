@@ -133,7 +133,7 @@ export type AccountChildren = {
   subnets?: Maybe<Array<AccountChildSubnet>>;
 };
 
-/** One account's v2 coldkey-swap state and key successor lineage (#13166). Every block declines to null (and hotkey_count stays null over an empty list) until the engine's swap and lineage captures land. Mirrors GET /api/v1/accounts/{ss58}/coldkey-swap. */
+/** One account's v2 coldkey-swap state and key successor lineage (#13166), from the swap capture's whole reads of the chain. An account it read and holds nothing for answers null blocks with hotkey_count 0 and captured_at dating that read; a null hotkey_count means no capture has run. Mirrors GET /api/v1/accounts/{ss58}/coldkey-swap. */
 export type AccountColdkeySwap = {
   __typename?: 'AccountColdkeySwap';
   /** The account's in-flight v2 swap announcement. Null when the capture holds none -- not announced, or the swap capture has not run. */
@@ -473,7 +473,7 @@ export type AccountKeyLineage = {
   coldkey?: Maybe<ColdkeyLineage>;
   /** The per-subnet hotkey lineage rows, ordered by netuid. */
   hotkey: Array<HotkeyLineageEntry>;
-  /** How many per-subnet hotkey lineage rows the capture holds -- `hotkey.length`. NULL when there are none (store unbound, or the lineage capture has not run): a zero count is never a measurement and is not published. */
+  /** How many per-subnet hotkey lineage rows the capture holds -- `hotkey.length`. 0 when the swap capture has run and holds none for this key. NULL when no store is bound or the capture has not run. */
   hotkey_count?: Maybe<Scalars['Int']['output']>;
 };
 
@@ -503,11 +503,11 @@ export type AccountList = {
   total: Scalars['Int']['output'];
 };
 
-/** One account's conviction-lock state (#13163). Empty with a null lock_count until the engine's lock capture lands. Mirrors GET /api/v1/accounts/{ss58}/locks. */
+/** One account's conviction-lock state (#13163), from the lock census's whole reads of the chain. An account it read and found no locks for answers lock_count 0, dated by that read; a null lock_count means no census has run. Mirrors GET /api/v1/accounts/{ss58}/locks. */
 export type AccountLocks = {
   __typename?: 'AccountLocks';
   captured_at?: Maybe<Scalars['String']['output']>;
-  /** How many locks this account holds here -- `locks.length`. NULL when the state holds no rows for this account (store unbound, or the lock capture has not run): a zero count is never a measurement and is not published. */
+  /** How many locks this account holds -- `locks.length`. 0 when the lock census has read the chain's locks whole and this account holds none (captured_at dates that read). NULL when no store is bound or the census has not run, so an empty list is not a measurement. */
   lock_count?: Maybe<Scalars['Int']['output']>;
   /** The account's locks, ordered by (netuid, hotkey, kind). */
   locks: Array<StakeLock>;
@@ -3695,6 +3695,10 @@ export type Extrinsic = {
 
 export type ExtrinsicDetail = {
   __typename?: 'ExtrinsicDetail';
+  /** Every pallet-level event this extrinsic emitted, event_index ascending, at most 256; `events` is the account-attributed subset of these. */
+  chain_events: Array<ChainEventRow>;
+  /** True when the extrinsic emitted more chain events than `chain_events` carries; the block's /chain-events route holds them all. */
+  chain_events_truncated: Scalars['Boolean']['output'];
   extrinsic?: Maybe<Extrinsic>;
   ref?: Maybe<Scalars['String']['output']>;
 };
@@ -4771,7 +4775,7 @@ export type Query = {
   account_baskets: AccountBaskets;
   /** Live child-hotkey delegation graph (#6723) for one Finney ss58 account -- every child hotkey it currently delegates stake-weight to, per subnet, with the proportion charged -- read directly from chain via RPC (KV-cached, not the Postgres tier). subnets is null on RPC failure, distinct from a confirmed-empty [] (the account genuinely has no children on any subnet). Companion to account_parents. Mirrors GET /api/v1/accounts/{ss58}/children. */
   account_children?: Maybe<AccountChildren>;
-  /** One account's v2 coldkey-swap state and key successor lineage (#13166): its in-flight announcement, the global coldkey-swap successor/root lineage and the per-subnet hotkey-swap successor/root lineage, with capture stamps. Until the engine's swap and lineage captures land, every block resolves to null and hotkey_count stays NULL over an empty list -- never 0, because an empty capture is not a measured never-swapped account. Mirrors GET /api/v1/accounts/{ss58}/coldkey-swap. */
+  /** One account's v2 coldkey-swap state and key successor lineage (#13166): its in-flight announcement, the global coldkey-swap successor/root lineage and the per-subnet hotkey-swap successor/root lineage, with capture stamps. An account the swap capture read and holds nothing for resolves to null blocks with hotkey_count 0, dated by that read; hotkey_count is NULL only when no capture has run. Mirrors GET /api/v1/accounts/{ss58}/coldkey-swap. */
   account_coldkey_swap: AccountColdkeySwap;
   /** Rank who one account transacts native TAO with, by total transfer volume, from the Balances.Transfer feed: per counterparty the sent/received/net TAO, transfer count, and last block, plus scan totals. Pass counterparty=<ss58> (must differ from ss58) to drill into a single relationship instead -- its fund-flow totals plus direction-aware transfer evidence under relationship, newest first. limit caps the ranked list (default 20) or the relationship's transfer evidence (default 50); 1-100. An address with no transfers resolves to a schema-stable zero card, never null. Mirrors GET /api/v1/accounts/{ss58}/counterparties. */
   account_counterparties: AccountCounterparties;
@@ -4791,7 +4795,7 @@ export type Query = {
   account_identity: AccountIdentity;
   /** One account's on-chain identity change history, newest first -- an append-only diff-tracking timeline (name/url/github/image/discord/description/additional plus a stable hash per entry). Page with limit/offset or cursor (opaque keyset from a prior response's next_cursor). An address with no identity-history rows resolves to a schema-stable empty timeline, never null. Mirrors GET /api/v1/accounts/{ss58}/identity-history. */
   account_identity_history: AccountIdentityHistory;
-  /** One account's conviction-lock state (#13163): each lock's hotkey, subnet, variant (spelled as the chain's storage item spells it), locked amount (u64 atomic units as a decimal string) and maturity block with its capture stamp, ordered by (netuid, hotkey, kind). Until the engine's lock capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty locks array with lock_count NULL, never 0, because an empty list is not a measured lock-free account. Mirrors GET /api/v1/accounts/{ss58}/locks. */
+  /** One account's conviction-lock state (#13163): each lock's hotkey, subnet, variant (spelled as the chain's storage item spells it), locked amount (u64 atomic units as a decimal string) and maturity block with its capture stamp, ordered by (netuid, hotkey, kind). An account the lock census read and found no locks for resolves to an empty locks array with lock_count 0, dated by that read; lock_count is NULL only when no census has run. Mirrors GET /api/v1/accounts/{ss58}/locks. */
   account_locks: AccountLocks;
   /** Every multisig an account belongs to (#13166) -- as the multisig account itself or as a signatory -- each with its resolved signatory set, approval threshold, which side of the membership matched and the capture stamp, ordered by multisig address and store-capped. Until the engine's Multisig call/event capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty multisigs array with multisig_count NULL, never 0, because an empty list is not a measured multisig-free account. Mirrors GET /api/v1/accounts/{ss58}/multisigs. */
   account_multisigs: AccountMultisigs;
@@ -5141,7 +5145,7 @@ export type Query = {
   subnet_miner_fairness: SubnetMinerFairness;
   /** Cross-subnet momentum leaderboard: every subnet ranked by its stake/emission/validator change between a window's start and end snapshots; movers is empty on a cold or single-snapshot store, never null. Mirrors GET /api/v1/subnets/movers. */
   subnet_movers: SubnetMovers;
-  /** One subnet's alpha-price OHLC candles bucketed by interval (1h or 1d, default 1h) over the trailing days window (default 90, max 365), from the same executed-trade stream subnet_volume reads. A subnet with no trades resolves to a schema-stable empty candle list, never null. Mirrors GET /api/v1/subnets/{netuid}/ohlc. */
+  /** One subnet's alpha-price OHLC candles bucketed by interval (1h, 4h, 1d or 1w from Monday, default 1h) over the trailing days window (default 90, max 365), from the same executed-trade stream subnet_volume reads. A subnet with no trades resolves to a schema-stable empty candle list, never null. Mirrors GET /api/v1/subnets/{netuid}/ohlc. */
   subnet_ohlc: SubnetOhlc;
   /** One subnet's composed overview card: the baked static subnet record overlaid with live probe-derived health, exactly as the REST route composes it. Null when no overview has been baked for that netuid (rather than a GraphQL error). Opaque JSON passed through verbatim, matching the get_subnet MCP/REST shape. Mirrors GET /api/v1/subnets/{netuid}/overview. */
   subnet_overview?: Maybe<Scalars['JSON']['output']>;
@@ -9019,7 +9023,7 @@ export type SubnetOhlc = {
   degraded?: Maybe<UnavailableDegraded>;
   /** Every _usd field is RECONSTRUCTED -- the product of a measured alpha price and a measured TAO/USD index, which is our arithmetic and not a chain read. */
   field_sources_usd?: Maybe<AlphaUsdFieldSource>;
-  /** The resolved bucket interval (1h/1d). */
+  /** The resolved bucket interval (1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch. */
   interval: Scalars['String']['output'];
   netuid: Scalars['Int']['output'];
   /** How many candles carry USD. A gap against candle_count is the TAO series outrunning the TAO/USD index, not a defect. */
@@ -14747,6 +14751,8 @@ export type ExtrinsicResolvers<ContextType = GqlContext, ParentType extends Reso
 }>;
 
 export type ExtrinsicDetailResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ExtrinsicDetail'] = ResolversParentTypes['ExtrinsicDetail']> = ResolversObject<{
+  chain_events?: Resolver<Array<ResolversTypes['ChainEventRow']>, ParentType, ContextType>;
+  chain_events_truncated?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   extrinsic?: Resolver<Maybe<ResolversTypes['Extrinsic']>, ParentType, ContextType>;
   ref?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;

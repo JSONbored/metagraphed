@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
   AnalyticsSection,
   FactStrip,
@@ -148,11 +149,22 @@ export function MomentumSection({
         )
       }
       footnote={
-        loading
-          ? `Loading ${window} price and stake readings · chain-direct`
-          : ohlc.isError || history.isError
-            ? "chain-direct · retry the affected record above"
-            : `${window} · daily close, chain-direct`
+        loading ? (
+          `Loading ${window} price and stake readings · chain-direct`
+        ) : ohlc.isError || history.isError ? (
+          "chain-direct · retry the affected record above"
+        ) : (
+          <>
+            {window} · daily close, chain-direct ·{" "}
+            <Link
+              to="/subnets/$netuid/statistics"
+              params={{ netuid }}
+              className="mg-section-more mg-tap-target"
+            >
+              Every daily series
+            </Link>
+          </>
+        )
       }
       after={children}
     />

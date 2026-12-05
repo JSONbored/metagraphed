@@ -11911,7 +11911,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     title: "Get a subnet's OHLC price/volume candles",
     description:
       "Fetch open/high/low/close/volume candles for one subnet's alpha " +
-      "price, bucketed by interval (1h or 1d, default 1h) from the same " +
+      "price, bucketed by interval (1h, 4h, 1d or 1w from Monday, default 1h) from the same " +
       "StakeAdded/StakeRemoved account_events stream get_subnet_volume reads " +
       "— each row is one executed trade, price = amount_tao / alpha_amount. " +
       "Empty buckets are gaps, never synthesized flat candles. days bounds " +
@@ -13857,7 +13857,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         windowDays: AXON_REMOVAL_WINDOWS[window],
       });
       return buildAccountAxonRemovals(
-        accountAxonRemovalRows(rollup, ss58) ?? [],
+        accountAxonRemovalRows(rollup, ss58),
         ss58,
         { window },
       );

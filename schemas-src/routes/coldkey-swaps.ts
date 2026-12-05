@@ -177,13 +177,14 @@ export const AccountKeyLineageSchema = z
     hotkey: z
       .array(HotkeyLineageEntrySchema)
       .describe("The per-subnet hotkey lineage rows, ordered by netuid."),
-    /** NULL IS THE DECLINE -- same reasoning as swap_count above. */
+    /** NULL IS THE DECLINE: no store, or no capture yet. 0 is published only
+     * beside the capture read that measured it (the card's captured_at). */
     hotkey_count: z
       .int()
-      .min(1)
+      .min(0)
       .nullable()
       .describe(
-        "How many per-subnet hotkey lineage rows the capture holds -- `hotkey.length`. NULL when there are none (store unbound, or the lineage capture has not run): a zero count is never a measurement and is not published.",
+        "How many per-subnet hotkey lineage rows the capture holds -- `hotkey.length`. 0 when the swap capture has run and holds none for this key. NULL when no store is bound or the capture has not run.",
       ),
   })
   .strict()
@@ -203,5 +204,5 @@ export const AccountColdkeySwapArtifactSchema = z
   })
   .strict()
   .describe(
-    "One account's v2 coldkey-swap state and key successor lineage (#13166). Every block declines to null (and hotkey_count stays null over an empty list) until the engine's swap and lineage captures land. Mirrors GET /api/v1/accounts/{ss58}/coldkey-swap.",
+    "One account's v2 coldkey-swap state and key successor lineage (#13166), from the swap capture's whole reads of the chain. An account it read and holds nothing for answers null blocks with hotkey_count 0 and captured_at dating that read; a null hotkey_count means no capture has run. Mirrors GET /api/v1/accounts/{ss58}/coldkey-swap.",
   );

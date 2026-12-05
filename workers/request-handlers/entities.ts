@@ -6334,9 +6334,11 @@ export const handleAccountAxonRemovals = makeAccountEventHandler({
       hotkey: ss58,
       windowDays: AXON_REMOVAL_WINDOWS[window],
     });
-    const rows = accountAxonRemovalRows(rollup, ss58) ?? [];
+    const found = accountAxonRemovalRows(rollup, ss58);
+    const rows = found ?? [];
     return {
-      data: buildAccountAxonRemovals(rows, ss58, { window }),
+      // Null rows (no store) stay null so the card says it could not look.
+      data: buildAccountAxonRemovals(found, ss58, { window }),
       generatedAt: rows.reduce<string | null>((latest, row) => {
         const observed = String(row.last_observed);
         return latest === null || observed > latest ? observed : latest;

@@ -79,6 +79,7 @@ export function createStateAccountLocksStore(state: Query): AccountLocksStore {
         }))
         .sort((a, b) => a.netuid - b.netuid || byText(a.hotkey, b.hotkey));
     },
+    capturedAt: () => observedMs(state, "stake_locks"),
   };
 }
 

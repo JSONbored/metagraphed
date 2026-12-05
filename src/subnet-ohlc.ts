@@ -40,6 +40,7 @@
 import { STAKE_ADDED_KIND, STAKE_REMOVED_KIND } from "./alpha-volume.ts";
 import { DEGRADED_UNAVAILABLE } from "./uncurated-event-streams.ts";
 import { round9OrZero } from "./lib/rao.ts";
+import { ohlcBucketOrigin, ohlcBucketStart } from "./ohlc-buckets.ts";
 
 export { STAKE_ADDED_KIND, STAKE_REMOVED_KIND };
 
@@ -47,6 +48,7 @@ type Row = Record<string, unknown>;
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
+const WEEK_MS = 7 * DAY_MS;
 
 // Supported candle widths, in epoch-ms. Any other/malformed ?interval= value
 // normalizes to OHLC_INTERVAL_DEFAULT rather than throwing -- this codebase's
@@ -56,11 +58,19 @@ const DAY_MS = 24 * HOUR_MS;
 // clear 400/invalid_params instead of a silent substitution (mirrors how
 // handleSubnetStakeFlow validates `direction` AND buildStakeFlow-adjacent
 // callers still guard defensively).
+// The widths' names are the one vocabulary every schema (the route's query,
+// its artifact and the MCP tool) imports; `satisfies` keeps the epoch-ms table
+// keyed by exactly these names.
+export const OHLC_INTERVAL_NAMES = ["1h", "4h", "1d", "1w"] as const;
 export const OHLC_INTERVALS: Record<string, number> = {
   "1h": HOUR_MS,
+  "4h": 4 * HOUR_MS,
   "1d": DAY_MS,
-};
+  "1w": WEEK_MS,
+} satisfies Record<(typeof OHLC_INTERVAL_NAMES)[number], number>;
 export const OHLC_INTERVAL_DEFAULT = "1h";
+
+export { ohlcBucketOrigin, ohlcBucketStart };
 
 // Default account_events lookback window for the Postgres loader (#5304's
 // scoping comment: "a bounded default window (e.g., last 90 days) with a
@@ -322,7 +332,7 @@ export function buildSubnetOhlc(
     /* v8 ignore next -- defensive: a finite tao / a finite positive alpha is always finite */
     if (!Number.isFinite(price)) continue;
 
-    const bucketStart = Math.floor(observedAt / intervalMs) * intervalMs;
+    const bucketStart = ohlcBucketStart(observedAt, intervalMs);
     let bucket = buckets.get(bucketStart);
     if (!bucket) {
       bucket = {

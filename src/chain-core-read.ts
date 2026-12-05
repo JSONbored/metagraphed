@@ -229,6 +229,11 @@ export const CHAIN_CORE_DETAIL = Object.freeze({
     `SELECT ${columns} FROM chain.account_event_rows ` +
     "WHERE network_id = ? AND block_number = ? AND extrinsic_index = ? " +
     "ORDER BY event_index ASC LIMIT ?",
+  /** (network, height, index, limit): every chain event one extrinsic emitted. */
+  extrinsicChainEvents: (columns: string) =>
+    `SELECT ${columns} FROM chain.chain_event_rows ` +
+    "WHERE network_id = ? AND block_number = ? AND extrinsic_index = ? " +
+    "ORDER BY event_index ASC LIMIT ?",
 });
 
 /** An account's id, from its address: the base tables' indexes and Bloom

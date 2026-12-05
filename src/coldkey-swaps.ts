@@ -136,6 +136,10 @@ export async function loadPendingColdkeySwaps(
 export interface AccountColdkeySwapRows {
   announcement: Row[];
   lineage: Row[];
+  /** The swap capture's chain-wide policy row: its stamp is when the capture
+   * that found (or did not find) this account's rows was read. Optional so a
+   * caller holding only the account's rows still builds. */
+  policy?: Row[];
 }
 
 function formatColdkeyLineage(row: Row | undefined): Row | null {
@@ -176,6 +180,13 @@ export function buildAccountColdkeySwap(
     ...(coldkeyLineage ? [coldkeyLineage] : []),
     ...hotkeyLineage,
   ];
+  // An account the capture holds nothing for was still read by it: its
+  // answer is dated by the capture, and its zero hotkey successors are a
+  // count. Without a capture stamp (no store, or no pass yet) both stay
+  // unknown.
+  const captureStamp = rows?.policy?.[0]
+    ? toIso(rows.policy[0].captured_at)
+    : null;
   return {
     schema_version: 1,
     ss58,
@@ -183,9 +194,14 @@ export function buildAccountColdkeySwap(
     lineage: {
       coldkey: coldkeyLineage,
       hotkey: hotkeyLineage,
-      hotkey_count: hotkeyLineage.length > 0 ? hotkeyLineage.length : null,
+      hotkey_count:
+        hotkeyLineage.length > 0
+          ? hotkeyLineage.length
+          : captureStamp !== null
+            ? 0
+            : null,
     },
-    captured_at: newestStamp(stamps),
+    captured_at: newestStamp(stamps) ?? captureStamp,
   };
 }
 
@@ -198,10 +214,12 @@ export async function loadAccountColdkeySwap(
   const store = selectedColdkeySwapsStore(env);
   if (!store) return null;
   try {
-    return {
-      announcement: await store.announcement(ss58),
-      lineage: await store.lineage(ss58),
-    };
+    const [announcement, lineage, policy] = await Promise.all([
+      store.announcement(ss58),
+      store.lineage(ss58),
+      store.policy(),
+    ]);
+    return { announcement, lineage, policy };
   } catch (error) {
     console.error("coldkey swaps store read failed:", error);
     return null;

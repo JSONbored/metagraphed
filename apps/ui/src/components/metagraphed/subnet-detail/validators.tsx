@@ -164,6 +164,14 @@ export function ValidatorsSection({ netuid }: { netuid: number }) {
             >
               Who holds the alpha
             </Link>
+            {" · "}
+            <Link
+              to="/subnets/$netuid/weights"
+              params={{ netuid }}
+              className="mg-section-more mg-tap-target"
+            >
+              How they set weights
+            </Link>
           </>
         )
       }
