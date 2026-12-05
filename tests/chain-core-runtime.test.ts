@@ -23,6 +23,9 @@ const UPGRADES: ReadonlyArray<readonly [number, number]> = [
   [COUNT - 1, 120],
 ];
 const GENESIS_MS = Date.UTC(2023, 2, 20);
+// Two well-formed SS58 strings (chain.accounts checks the alphabet and length).
+const AUTHOR_A = "5AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const AUTHOR_B = "5BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
 
 let db: PGlite;
 const statements: string[] = [];
@@ -66,8 +69,8 @@ beforeAll(async () => {
   await db.exec(`
     SELECT chain.ensure_partitions('finney', 0, ${COUNT});
     INSERT INTO chain.accounts (public_key, ss58, first_network_id, first_block)
-    VALUES (decode(lpad('a1', 64, '0'), 'hex'), '5AuthorA', 'finney', 0),
-           (decode(lpad('b2', 64, '0'), 'hex'), '5AuthorB', 'finney', 0);
+    VALUES (decode(lpad('a1', 64, '0'), 'hex'), '5AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'finney', 0),
+           (decode(lpad('b2', 64, '0'), 'hex'), '5BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', 'finney', 0);
     INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version,
       produced_at, extrinsic_count, event_count, fee_rao, tip_rao, observed_at)
     SELECT 'finney', g, decode(lpad(to_hex(g), 64, '0'), 'hex'),
@@ -163,10 +166,10 @@ describe("the runtime timeline from the chain core", () => {
 describe("the blocks relation the summary lane reads", () => {
   test("carries each block's author and parent hash from its header", async () => {
     await db.exec(`
-      UPDATE chain.blocks SET author = (SELECT account FROM chain.accounts WHERE ss58 = '5AuthorA'),
+      UPDATE chain.blocks SET author = (SELECT account FROM chain.accounts WHERE ss58 = '5AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'),
         parent_hash = decode(lpad(to_hex(block_number - 1), 64, '0'), 'hex')
       WHERE network_id = 'finney' AND block_number IN (99998, 99999);
-      UPDATE chain.blocks SET author = (SELECT account FROM chain.accounts WHERE ss58 = '5AuthorB')
+      UPDATE chain.blocks SET author = (SELECT account FROM chain.accounts WHERE ss58 = '5BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB')
       WHERE network_id = 'finney' AND block_number = 99997;`);
     const rows = await store.query<{
       block_number: number | string;
@@ -179,9 +182,9 @@ describe("the blocks relation the summary lane reads", () => {
     assert.deepEqual(
       rows.map((row) => [Number(row.block_number), row.author]),
       [
-        [99_999, "5AuthorA"],
-        [99_998, "5AuthorA"],
-        [99_997, "5AuthorB"],
+        [99_999, AUTHOR_A],
+        [99_998, AUTHOR_A],
+        [99_997, AUTHOR_B],
         [99_996, null],
       ],
     );
