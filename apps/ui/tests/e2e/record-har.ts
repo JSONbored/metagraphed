@@ -198,6 +198,14 @@ for (const route of targets) {
         await page.waitForTimeout(500);
       }
     }
+    // Let the last section's reads finish before the page closes: closing it
+    // mid-request records the entry with status -1, which the sweep then
+    // replays as a failed request (/chain's sudo read, 2026-12-05).
+    try {
+      await page.waitForLoadState("networkidle", { timeout: 15_000 });
+    } catch {
+      await page.waitForTimeout(5000);
+    }
     // The block detail keeps its substantial decoded-event reads behind an
     // explicit disclosure so the primary ledger stays fast. A navigation-only
     // recording would therefore omit the very endpoints the deterministic
