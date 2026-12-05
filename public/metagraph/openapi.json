@@ -5981,6 +5981,61 @@
           "schema_version": 1
         }
       },
+      "ChainTransfersDailyArtifactResponse": {
+        "value": {
+          "data": {
+            "coverage_complete": false,
+            "coverage_from_block": 5000000,
+            "day_count": 1,
+            "days": 1,
+            "degraded": {
+              "reason": "unavailable"
+            },
+            "first_day": "2026-06-01",
+            "last_day": "2026-06-01",
+            "observed_at": "2026-06-01T00:00:00.000Z",
+            "rows": [
+              {
+                "date": "2026-06-01",
+                "transfer_count": 1,
+                "unique_receivers": 1,
+                "unique_senders": 1,
+                "volume_tao": 0.5
+              }
+            ],
+            "schema_version": 1
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "ChainTurnoverArtifactResponse": {
         "value": {
           "data": {
@@ -35473,6 +35528,47 @@
         ],
         "type": "object"
       },
+      "ChainTransferDay": {
+        "additionalProperties": false,
+        "description": "One UTC day the chain core holds whole, and its native-TAO transfers.",
+        "properties": {
+          "date": {
+            "description": "The UTC day, YYYY-MM-DD.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "transfer_count": {
+            "description": "Transfer events in the day's blocks, every pallet's event named Transfer, as /chain/transfers counts them; 0 on a covered day with none.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unique_receivers": {
+            "description": "Distinct receiving accounts that day; a transfer with no recipient is counted in transfer_count and not here.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unique_senders": {
+            "description": "Distinct sending accounts that day; a transfer with no sender is counted in transfer_count and not here.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "volume_tao": {
+            "description": "The day's transfer amounts summed in rao, then read as TAO (rao / 1e9) once. A transfer the account index holds no amount for adds nothing.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "transfer_count",
+          "volume_tao",
+          "unique_senders",
+          "unique_receivers"
+        ],
+        "type": "object"
+      },
       "ChainTransferPairsArtifact": {
         "additionalProperties": false,
         "description": "Network-wide directed native-TAO transfer-corridor leaderboard over a lookback window. Mirrors GET /api/v1/chain/transfer-pairs's data envelope.",
@@ -35704,6 +35800,97 @@
           "top_sender_share",
           "top_senders",
           "top_receivers"
+        ],
+        "type": "object"
+      },
+      "ChainTransfersDailyArtifact": {
+        "additionalProperties": false,
+        "description": "Native-TAO transfers across the whole chain per UTC day: transfer count, volume and distinct senders and receivers, from the chain core's transfer spans. Mirrors GET /api/v1/chain/transfers/daily.",
+        "properties": {
+          "coverage_complete": {
+            "description": "True when every requested day is a row. False when the chain core's coverage does not reach the first requested day (or its head has not yet passed the last one), and the days it does not hold are omitted rather than zeroed. Null on a decline.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "coverage_from_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The lowest block the transfer read can answer from: the account index's complete floor, raised above any block the transfer spans' fill has still to fold. A day is measured only when the block before its first lies at or above it (or the day starts at genesis). Null on a decline."
+          },
+          "day_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Rows returned: the requested days the chain core holds whole. Null on a decline, never 0."
+          },
+          "days": {
+            "description": "Whole UTC days requested, ending yesterday: today is still being produced, so it is never a row.",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "degraded": {
+            "$ref": "#/components/schemas/UnavailableDegraded",
+            "description": "Present only when no chain store is bound or its read failed: then rows is empty and every count null."
+          },
+          "first_day": {
+            "description": "The first requested UTC day, YYYY-MM-DD.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "last_day": {
+            "description": "The last requested UTC day (yesterday), YYYY-MM-DD.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "observed_at": {
+            "description": "The time of the newest block whose account events the chain core holds whole; null on a decline.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rows": {
+            "description": "One row per covered UTC day, oldest first. A covered day with no transfers is a zero row; an uncovered day is absent.",
+            "items": {
+              "$ref": "#/components/schemas/ChainTransferDay"
+            },
+            "type": "array"
+          },
+          "schema_version": {
+            "description": "The artifact's schema version.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "days",
+          "first_day",
+          "last_day",
+          "observed_at",
+          "coverage_from_block",
+          "coverage_complete",
+          "day_count",
+          "rows"
         ],
         "type": "object"
       },
@@ -96515,6 +96702,119 @@
           "mainnet",
           "test",
           "testnet"
+        ]
+      }
+    },
+    "/api/v1/chain/transfers/daily": {
+      "get": {
+        "description": "Fetch native-TAO transfers per UTC day. Native-TAO transfers across the whole chain per UTC day: each day's Balances.Transfer count, volume in TAO (rao summed exactly, read as TAO once) and distinct senders and receivers, one row per day, oldest first, from the chain core's transfer spans (migration 0105) and the account index's blocks at each midnight. ?days= is 1-90 whole UTC days ending yesterday (default 30); today is never a row. A day the chain core holds whole with no transfer is a measured zero row; a day outside its coverage is left out, never zeroed, and coverage_complete is false. coverage_from_block is the lowest block the read answers from and observed_at the newest block it holds whole. With no chain store, or a read that fails, the response is the schema-stable decline: rows empty, every count null, degraded set. Mainnet only: the chain core holds finney's chain alone. Returns 400 on a days outside 1-90.",
+        "operationId": "chainTransfersDaily",
+        "parameters": [
+          {
+            "description": "Whole UTC days to answer, ending yesterday (1-90). Defaults to 30 when omitted.",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 90,
+              "minimum": 1,
+              "type": "integer",
+              "x-serving-bound": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "ChainTransfersDailyArtifactResponse": {
+                    "$ref": "#/components/examples/ChainTransfersDailyArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ChainTransfersDailyArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch native TAO transfers per UTC day",
+        "tags": [
+          "chain",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
         ]
       }
     },

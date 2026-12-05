@@ -54,6 +54,7 @@
     "chain-transfer-pairs-by-network",
     "chain-transfers",
     "chain-transfers-by-network",
+    "chain-transfers-daily",
     "chain-turnover",
     "chain-weight-setters",
     "chain-weight-setters-by-network",
