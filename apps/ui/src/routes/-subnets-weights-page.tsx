@@ -20,7 +20,6 @@ import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
 import { WeightDelegatesEvidence } from "@/components/metagraphed/subnet-detail/weight-delegates";
 import { WeightSimilarityEvidence } from "@/components/metagraphed/subnet-detail/weight-similarity";
-import { WeightMatrixHeatmap } from "@/components/metagraphed/subnet-metagraph/weight-matrix-heatmap";
 import {
   WEIGHT_WINDOWS,
   type WeightWindow,
@@ -31,7 +30,7 @@ import {
   summarizeSetters,
 } from "@/components/metagraphed/subnet-metagraph/weights-logic";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
-import { subnetWeightMatrixQuery, subnetWeightSettersQuery } from "@/lib/metagraphed/queries";
+import { subnetWeightSettersQuery } from "@/lib/metagraphed/queries";
 import { formatDecimal, formatNumber, formatPct } from "@/lib/metagraphed/format";
 import { API_BASE } from "@/lib/metagraphed/config";
 import type { SubnetWeightSetter } from "@/lib/metagraphed/types";
@@ -41,7 +40,6 @@ const SECTIONS = [
   { id: "setters", name: "Setters" },
   { id: "share", name: "Share" },
   { id: "cadence", name: "Cadence" },
-  { id: "matrix", name: "Matrix" },
   { id: "agreement", name: "Agreement" },
 ] as const;
 
@@ -131,13 +129,9 @@ export function SubnetWeightsPage() {
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
   const setters = useQuery({ ...subnetWeightSettersQuery(netuid, window), retry: 0 });
-  const matrix = useQuery({ ...subnetWeightMatrixQuery(netuid), retry: 0 });
 
   const paths = useMemo(
-    () => [
-      `/api/v1/subnets/${netuid}/weights/setters?window=${window}`,
-      `/api/v1/subnets/${netuid}/weight-matrix`,
-    ],
+    () => [`/api/v1/subnets/${netuid}/weights/setters?window=${window}`],
     [netuid, window],
   );
   const answer = setters.data?.data;
@@ -181,7 +175,7 @@ export function SubnetWeightsPage() {
   ];
 
   const rawRows: RawRow[] = paths.map((path) => ({
-    label: path.includes("/weight-matrix") ? "weight-matrix" : "weights/setters",
+    label: "weights/setters",
     value: `${API_BASE}${path}`,
     href: `${API_BASE}${path}`,
   }));
@@ -341,25 +335,6 @@ export function SubnetWeightsPage() {
             ))
           }
           footnote="the longest gaps first, measured when the window was read"
-        />
-        <AnalyticsSection
-          id="matrix"
-          name="Matrix"
-          question="Which UIDs each validator's current weights land on."
-          visual={
-            matrix.isError ? (
-              <ErrorState
-                error={matrix.error}
-                onRetry={() => void matrix.refetch()}
-                context="weight matrix"
-              />
-            ) : matrix.data?.data.degraded === false && matrix.data.data.setters.length > 0 ? (
-              <WeightMatrixHeatmap matrix={matrix.data.data} />
-            ) : matrix.isPending ? null : (
-              <p className="mg-section-empty">No validator&apos;s current weights are recorded.</p>
-            )
-          }
-          footnote="each validator's current weight vector, not the window above"
         />
         <AnalyticsSection
           id="agreement"
