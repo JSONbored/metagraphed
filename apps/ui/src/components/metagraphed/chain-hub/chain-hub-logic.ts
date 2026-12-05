@@ -9,6 +9,7 @@ import type {
   ChainGamma,
   ChainGammaSubnet,
   ChainStakeFlowSubnet,
+  ChainTransferDay,
   Extrinsic,
   GammaDeposit,
   GammaDeposits,
@@ -141,6 +142,50 @@ export function summarizeFeeWindow(days: readonly ChainFeeDay[]): FeeWindowSumma
     totalTipTao: totals.tip,
     averageFeeTao: totals.signedExtrinsics > 0 ? totals.fee / totals.signedExtrinsics : null,
     dayCount: days.length,
+  };
+}
+
+/**
+ * One series of the daily transfers as chart points, oldest first. The route
+ * publishes whole UTC days only (its last day is yesterday), so no day in
+ * progress needs leaving out here.
+ */
+export function transferPoints(
+  rows: readonly ChainTransferDay[],
+  series: "transfer_count" | "volume_tao",
+): { t: number; v: number }[] {
+  return rows
+    .map((row) => {
+      const t = Date.parse(`${row.date}T00:00:00Z`);
+      const v = row[series];
+      return Number.isFinite(v) && Number.isFinite(t) ? { t, v } : null;
+    })
+    .filter((point): point is { t: number; v: number } => point !== null)
+    .sort((a, b) => a.t - b.t);
+}
+
+export interface TransferWindowSummary {
+  transfers: number;
+  volumeTao: number;
+  /** The most distinct senders on any one day: a day's count, never a sum. */
+  peakSenders: number;
+  dayCount: number;
+}
+
+/**
+ * Sum a window of transfer days. Distinct senders are exact per day but do not
+ * add across days (one account sending on two days is one sender), so the
+ * window reports the busiest day's count rather than a sum.
+ */
+export function summarizeTransferWindow(
+  rows: readonly ChainTransferDay[],
+): TransferWindowSummary | null {
+  if (rows.length === 0) return null;
+  return {
+    transfers: rows.reduce((sum, row) => sum + row.transfer_count, 0),
+    volumeTao: rows.reduce((sum, row) => sum + row.volume_tao, 0),
+    peakSenders: Math.max(...rows.map((row) => row.unique_senders)),
+    dayCount: rows.length,
   };
 }
 
