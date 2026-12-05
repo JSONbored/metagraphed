@@ -9,6 +9,67 @@ versioning and this changelog are managed by `release-please` from
 [Conventional Commits](https://www.conventionalcommits.org/) touching
 `apps/ui/**`, independent of the backend's release cadence.
 
+## [1.6.0](https://github.com/JSONbored/metagraphed/compare/ui-v1.5.0...ui-v1.6.0) (2026-12-05)
+
+
+### Features
+
+* **accounts:** balance history from the daily balance rows ([#13648](https://github.com/JSONbored/metagraphed/issues/13648)) ([a346ffb](https://github.com/JSONbored/metagraphed/commit/a346ffbd87e264d3a1683d423663056adab37a20))
+* **accounts:** the live balance names its free, reserved and frozen parts ([#13650](https://github.com/JSONbored/metagraphed/issues/13650)) ([32671d9](https://github.com/JSONbored/metagraphed/commit/32671d98ab447d9bc5c98d50f6c5bd7256232309))
+* **accounts:** who first funded an account and whom it funds ([#13637](https://github.com/JSONbored/metagraphed/issues/13637)) ([f6ddde1](https://github.com/JSONbored/metagraphed/commit/f6ddde15aaf455f08a258b6400ef2d537065113a))
+* **api:** basket custom windows, shared benchmark periods and the backfill report ([#12020](https://github.com/JSONbored/metagraphed/issues/12020)) ([#13547](https://github.com/JSONbored/metagraphed/issues/13547)) ([6bcdb4d](https://github.com/JSONbored/metagraphed/commit/6bcdb4d4119e24025ac0f1f3048ee720e46548e2))
+* **attribution:** link levels, on-chain delegation evidence and the score rules; conviction names the owner hotkey ([#13635](https://github.com/JSONbored/metagraphed/issues/13635)) ([3b2bd3e](https://github.com/JSONbored/metagraphed/commit/3b2bd3e955918a0936362237391735cb703d366c))
+* **baskets:** a validator's basket history and comparable 1d/7d/30d returns, from the market store ([#12020](https://github.com/JSONbored/metagraphed/issues/12020)) ([#13505](https://github.com/JSONbored/metagraphed/issues/13505)) ([d5648ea](https://github.com/JSONbored/metagraphed/commit/d5648eae6fe954fc02d86aec597d02e2c9079ff1))
+* **baskets:** the funds holding a subnet and the funds targeting it, as two lists ([#12021](https://github.com/JSONbored/metagraphed/issues/12021)) ([#13507](https://github.com/JSONbored/metagraphed/issues/13507)) ([b1529e9](https://github.com/JSONbored/metagraphed/commit/b1529e96fef38f3cf9eb4760b8acb8224951076e))
+* **capital:** portfolio, validator, account and operator capital from the stake pools; top-holder flows from the rollups (Part of MET-7467) ([#13613](https://github.com/JSONbored/metagraphed/issues/13613)) ([dd76602](https://github.com/JSONbored/metagraphed/commit/dd766025dd526969ab095cb7d7bb743f99a059e5))
+* **chain:** transfers per UTC day at /chain/transfers/daily: count, volume and distinct parties ([#13670](https://github.com/JSONbored/metagraphed/issues/13670)) ([7975934](https://github.com/JSONbored/metagraphed/commit/79759348f9b1c53cd800f459ba5b2ddeea5040d1))
+* **db:** accounts, identity and relations over time, derived from the chain core and kept as validity ranges ([#13401](https://github.com/JSONbored/metagraphed/issues/13401)) ([62743cb](https://github.com/JSONbored/metagraphed/commit/62743cb0f8df174ff7465a5526b59eb9abd90c06))
+* **events:** spec 499's HotkeyDisassociated, and every ingested event kind in a category ([#13680](https://github.com/JSONbored/metagraphed/issues/13680)) ([05c9b50](https://github.com/JSONbored/metagraphed/commit/05c9b508fea7bd8cef815c21b87552802f62613c))
+* **insider-score:** a daily insider signal series, the score's history and a chain ranking ([#13643](https://github.com/JSONbored/metagraphed/issues/13643)) ([f4d24be](https://github.com/JSONbored/metagraphed/commit/f4d24be5ca1758349201f2e8806ad1d94d3e567a))
+* **insider-score:** one 0-100 insider score from the measured signals, method insider-v1 ([#13641](https://github.com/JSONbored/metagraphed/issues/13641)) ([819c414](https://github.com/JSONbored/metagraphed/commit/819c4142e0bd7150290cc486034e97db509fd4d7))
+* **insider-signals:** control and self-dealing signals for a subnet's owner-linked set ([#13638](https://github.com/JSONbored/metagraphed/issues/13638)) ([1b085d6](https://github.com/JSONbored/metagraphed/commit/1b085d631c2d50a403b102b416482471a99c6e59))
+* **insider-signals:** exit, governance and ownership signals ([#13640](https://github.com/JSONbored/metagraphed/issues/13640)) ([00b3363](https://github.com/JSONbored/metagraphed/commit/00b33633c8555a0c4412850ac15d9ffabbc8a608))
+* **ohlc:** 4h and weekly subnet candles, the week from Monday 00:00 UTC in every tier ([#13667](https://github.com/JSONbored/metagraphed/issues/13667)) ([84292ed](https://github.com/JSONbored/metagraphed/commit/84292edee6765d15cb5bc13435caad968b22ee61))
+* **relations:** stake transfers and swaps as account relations, and owner links through them ([#13642](https://github.com/JSONbored/metagraphed/issues/13642)) ([c46a42c](https://github.com/JSONbored/metagraphed/commit/c46a42c4d2fef8a0f53812a665aef2fbb6e509ed))
+* **subnets:** a subnet's weight matrix at /subnets/{netuid}/weight-matrix: per validator and per miner ([#13676](https://github.com/JSONbored/metagraphed/issues/13676)) ([5839fd9](https://github.com/JSONbored/metagraphed/commit/5839fd9520791bdb5b1c6815845e810cdec84028))
+* **subnets:** owner links -- a subnet owner's keys and its on-chain linked accounts ([#13636](https://github.com/JSONbored/metagraphed/issues/13636)) ([a494278](https://github.com/JSONbored/metagraphed/commit/a4942787d7bdf19abb7158e064dd84bca38c5d18))
+* **tao-usd:** three pools read as 30-minute TWAPs, quorum two of three; ADR 0025 amended (Part of MET-7458) ([#13600](https://github.com/JSONbored/metagraphed/issues/13600)) ([d5ab5c9](https://github.com/JSONbored/metagraphed/commit/d5ab5c9088313ec81c08c06cda8578374631a837))
+* **ui:** a subnet's distribution at /subnets/$netuid/distribution: each field's spread, leaders, owners and concentration ([#13668](https://github.com/JSONbored/metagraphed/issues/13668)) ([531fdc6](https://github.com/JSONbored/metagraphed/commit/531fdc66e952210e769a61623db1a0b04fc9f425))
+* **ui:** a subnet's holders at /subnets/$netuid/holders: positions, concentration and drift ([#13662](https://github.com/JSONbored/metagraphed/issues/13662)) ([a6e63b2](https://github.com/JSONbored/metagraphed/commit/a6e63b2141f11874b6fa2033f9f327c9ab92b4d4))
+* **ui:** a subnet's registrations at /subnets/$netuid/registrations: cost, arrivals and evictions ([#13661](https://github.com/JSONbored/metagraphed/issues/13661)) ([ed7d625](https://github.com/JSONbored/metagraphed/commit/ed7d625b7f778377891fa329701a6433bc7ed1f2))
+* **ui:** a subnet's statistics at /subnets/$netuid/statistics: every daily series, its days and its rule changes ([#13666](https://github.com/JSONbored/metagraphed/issues/13666)) ([1133c6d](https://github.com/JSONbored/metagraphed/commit/1133c6dbfa7daca5a5dce84bea7ea5c44d8d69b3))
+* **ui:** a subnet's weights at /subnets/$netuid/weights: setters, share, cadence and agreement ([#13664](https://github.com/JSONbored/metagraphed/issues/13664)) ([7792e9a](https://github.com/JSONbored/metagraphed/commit/7792e9a8ea9be6b48215d29f78ecf415ebd10759))
+* **ui:** a subnet's whole metagraph at /subnets/$netuid/metagraph ([#13660](https://github.com/JSONbored/metagraphed/issues/13660)) ([6bcdd99](https://github.com/JSONbored/metagraphed/commit/6bcdd990e3e4c3e63d5c3e0907cee9c2e68ec6ce))
+* **ui:** an in-cell share bar beside the exact emission value, and right-aligned take ([#13530](https://github.com/JSONbored/metagraphed/issues/13530)) ([cc6a499](https://github.com/JSONbored/metagraphed/commit/cc6a49995f90fbe7a228c79c6815a925fc2c5101))
+* **ui:** filter the weekly digests by subject and month on /news ([#13523](https://github.com/JSONbored/metagraphed/issues/13523)) ([be204f8](https://github.com/JSONbored/metagraphed/commit/be204f8772ad4c4817193fc0a515002edd2d5270))
+* **ui:** hold the live block rail still while a reader is using it ([#13529](https://github.com/JSONbored/metagraphed/issues/13529)) ([21f0358](https://github.com/JSONbored/metagraphed/commit/21f035892ca04b7113d28f8099703ddb0bfb6148))
+* **ui:** previous and next links on event and extrinsic pages ([#13521](https://github.com/JSONbored/metagraphed/issues/13521)) ([8065275](https://github.com/JSONbored/metagraphed/commit/80652759826bc37cd533dfc79d29173286a62980))
+* **ui:** show an account's Root claim apart from its balance, without the legacy claim read ([#13539](https://github.com/JSONbored/metagraphed/issues/13539)) ([6388756](https://github.com/JSONbored/metagraphed/commit/6388756264856744974654c18f757fd28745b16f))
+* **weights:** validator weight-vector similarity per subnet ([#9391](https://github.com/JSONbored/metagraphed/issues/9391)) ([#13512](https://github.com/JSONbored/metagraphed/issues/13512)) ([43d6b1c](https://github.com/JSONbored/metagraphed/commit/43d6b1c6219febeef9c78571c909985c44ba1d86))
+
+
+### Bug Fixes
+
+* alpha 7d/1m price changes from market.pool_days, and each weight setter's hotkey ([#13608](https://github.com/JSONbored/metagraphed/issues/13608)) ([3535b0a](https://github.com/JSONbored/metagraphed/commit/3535b0a62a36d2de0e858a1246b39e58079585ba))
+* **economics:** alpha_price_change_1h, change_pct in percent, and the health page's 90d incidents ([#13653](https://github.com/JSONbored/metagraphed/issues/13653)) ([afd66fb](https://github.com/JSONbored/metagraphed/commit/afd66fbc0a8ee9ec2e20414dc3be33dbfe9add68))
+* **economics:** alpha_price_tao is the runtime's price, read every two minutes ([#13610](https://github.com/JSONbored/metagraphed/issues/13610)) ([c6be95a](https://github.com/JSONbored/metagraphed/commit/c6be95a8a7e2cb9b7a0792c4d499b711a78450fb))
+* **explorer:** an extrinsic's empty raw-event table names the silent tier when effects were decoded ([#12027](https://github.com/JSONbored/metagraphed/issues/12027)) ([#13515](https://github.com/JSONbored/metagraphed/issues/13515)) ([07d86d8](https://github.com/JSONbored/metagraphed/commit/07d86d802744dd8d751de1aad6711b2aeb372873))
+* **networks:** chain history is mainnet-only while no other network is ingested ([#13576](https://github.com/JSONbored/metagraphed/issues/13576)) ([2d3bc6b](https://github.com/JSONbored/metagraphed/commit/2d3bc6bfa9bdc3009509c6e9ff9e4055aa6eb148))
+* **news:** the digest index leads with the newest weeks and lists each subject once, by netuid ([#12031](https://github.com/JSONbored/metagraphed/issues/12031)) ([#13514](https://github.com/JSONbored/metagraphed/issues/13514)) ([043cb9e](https://github.com/JSONbored/metagraphed/commit/043cb9e80cf3b9ec2df0280bff5e231963809be8))
+* **search:** a bare number offers its subnet and its block in both search entries ([#12025](https://github.com/JSONbored/metagraphed/issues/12025)) ([#13513](https://github.com/JSONbored/metagraphed/issues/13513)) ([5983d75](https://github.com/JSONbored/metagraphed/commit/5983d75a501dda0dd31dc6c1228f5946bcd7b24b))
+* subnets past 128 in every list, comparison and title ([#13679](https://github.com/JSONbored/metagraphed/issues/13679)) ([381d757](https://github.com/JSONbored/metagraphed/commit/381d757633105c4a005e24abbd5b44b282cb736b))
+* **surfaces:** verify names a registry surface it does not probe instead of 404 ([#13578](https://github.com/JSONbored/metagraphed/issues/13578)) ([38a324d](https://github.com/JSONbored/metagraphed/commit/38a324dfcf680e758faee1f3f30c6da652bc09b8))
+* **ui:** chart whole UTC fee days and disclose the day in progress ([#13520](https://github.com/JSONbored/metagraphed/issues/13520)) ([1712bfd](https://github.com/JSONbored/metagraphed/commit/1712bfd47f17fa21f1f06d6bd88558ecb23abdf0))
+* **ui:** keep the digest feed out of the global client entry ([#13533](https://github.com/JSONbored/metagraphed/issues/13533)) ([60ee89e](https://github.com/JSONbored/metagraphed/commit/60ee89ee6190cb5699de235f249ce272da03d3f2))
+* **ui:** mark Chain active on block, extrinsic and event pages ([#13524](https://github.com/JSONbored/metagraphed/issues/13524)) ([109b667](https://github.com/JSONbored/metagraphed/commit/109b667029392b33369b37d52ec89182853003a0))
+* **ui:** order and cap search result groups the same way in both search entries ([#13519](https://github.com/JSONbored/metagraphed/issues/13519)) ([3b94783](https://github.com/JSONbored/metagraphed/commit/3b947835f60bdfa4d9797653d4e12366e9c56737))
+* **weights:** a WeightsSet on a subnet's other mechanism counts toward its subnet (migration 0113) ([#13614](https://github.com/JSONbored/metagraphed/issues/13614)) ([488760c](https://github.com/JSONbored/metagraphed/commit/488760ce3a5443b687551ea97930971e41ccca10))
+
+
+### Documentation
+
+* **api:** name what /chain/weights and /chain/weights/setters each count ([#13556](https://github.com/JSONbored/metagraphed/issues/13556)) ([74ad8d8](https://github.com/JSONbored/metagraphed/commit/74ad8d8065ba70878fa2eec9e0f4767795f9d9e9))
+
 ## [1.5.0](https://github.com/JSONbored/metagraphed/compare/ui-v1.4.2...ui-v1.5.0) (2026-12-02)
 
 
