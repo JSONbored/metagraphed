@@ -761,7 +761,9 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // 743 -> 744: the entry stood at 760.94 kB (743.10 KiB) on #13661's build,
     // and /subnets/$netuid/holders' definition is one more.
     // 744 -> 745: /subnets/$netuid/weights' route definition is one more.
-    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(745);
+    // 745 -> 747: the entry measured 747 KiB on #13666's build: the
+    // /subnets/$netuid/statistics route definition and its query keys.
+    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(747);
     expect(gzipKib, `global entry grew to ${gzipKib} KiB gzip`).toBeLessThanOrEqual(240);
     const source = entry.toString("utf8");
     expect(source, "the global entry contains the full query registry").not.toContain(
