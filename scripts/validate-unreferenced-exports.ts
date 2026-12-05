@@ -100,8 +100,9 @@ export const MAX_UNREFERENCED_EXPORTS: number = 730;
  * 151 after checked catalog recovery; retain the native measured improvement.
  * 141 after the subnet statistics page reads its hyperparameter snapshots
  * through its own structural type instead of the generated entry export.
+ * 140 measured on the subnet distribution page's build.
  */
-export const MAX_UNREFERENCED_EXPORTS_UI: number = 141;
+export const MAX_UNREFERENCED_EXPORTS_UI: number = 140;
 
 /** Whether a knip issue belongs to the UI workspaces rather than the backend. */
 export function isUiFile(file: string): boolean {

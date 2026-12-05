@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { metagraphedQueryInvalidationTarget } from "@/hooks/use-api-base";
 import {
   AnalyticsPage,
@@ -377,7 +378,20 @@ export function SubnetMetagraphPage() {
               <p className="mg-section-empty">No miner has incentive in this snapshot.</p>
             )
           }
-          footnote={`the ${formatNumber(topMiners.length)} highest of ${formatNumber(summary.earningMiners)} earning miners`}
+          footnote={
+            <>
+              the {formatNumber(topMiners.length)} highest of {formatNumber(summary.earningMiners)}{" "}
+              earning miners ·{" "}
+              <Link
+                to="/subnets/$netuid/distribution"
+                params={{ netuid }}
+                search={{ metric: "incentive" }}
+                className="mg-section-more mg-tap-target"
+              >
+                How every field spreads
+              </Link>
+            </>
+          }
         />
         <AnalyticsSection
           id="owners"

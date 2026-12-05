@@ -26,6 +26,7 @@ export const ROUTES = [
   "/subnets/1/holders",
   "/subnets/1/weights",
   "/subnets/1/statistics",
+  "/subnets/1/distribution",
   "/subnets/1/chart",
   // #11611: the comparison is a route now, so it is swept like any other.
   "/compare?subnets=1,19",
