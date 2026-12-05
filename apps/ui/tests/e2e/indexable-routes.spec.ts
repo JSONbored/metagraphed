@@ -750,7 +750,13 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // 740 -> 741: the entry stood at 758.23 kB (740.46 KiB, rounding to 740)
     // on #13627's build and 758.28 kB on the EVM transactions build: about 50
     // bytes carried the rounded figure past the old ceiling.
-    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(741);
+    // 741 -> 742: a route's definition (its params, search schema and head)
+    // loads with the entry by design, and /subnets/$netuid/metagraph is one
+    // more. Its role list is a module of its own so the metagraph logic stays
+    // in the page's split chunk; the definition alone carried the figure over.
+    // 742 -> 743: the entry stood at 759.68 kB (741.88 KiB) on #13660's build,
+    // and /subnets/$netuid/registrations' definition is one more.
+    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(743);
     expect(gzipKib, `global entry grew to ${gzipKib} KiB gzip`).toBeLessThanOrEqual(240);
     const source = entry.toString("utf8");
     expect(source, "the global entry contains the full query registry").not.toContain(

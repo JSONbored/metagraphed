@@ -2647,6 +2647,23 @@ export interface SubnetDeregistrations {
   distinct_deregistered_hotkeys: number;
   deregistrations: number;
   deregistrations_per_hotkey: number | null;
+  /** The derived evictions, newest first: who held the slot, who took it. */
+  events: SubnetDeregistrationEvent[];
+  /** True when the count is a floor (some registrations displaced a holder
+   * the derivation cannot name). Null when the payload did not say. */
+  is_lower_bound: boolean | null;
+}
+
+/** One derived deregistration from /api/v1/subnets/{netuid}/deregistrations. */
+export interface SubnetDeregistrationEvent {
+  uid: number;
+  /** The displaced hotkey. */
+  hotkey: string;
+  replaced_by_hotkey: string | null;
+  block_number: number;
+  observed_at: string | null;
+  /** How long the displaced holder held the slot; null when not measurable. */
+  tenure_blocks: number | null;
 }
 
 /** One event-category aggregate in a subnet's windowed event-summary rollup. */

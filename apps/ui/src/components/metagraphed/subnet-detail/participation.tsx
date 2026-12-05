@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { AnalyticsSection, FactStrip, RankedRails, type FactCells } from "@jsonbored/ui-kit";
 import {
   subnetCostToParticipateQuery,
@@ -170,15 +171,26 @@ export function ParticipationSection({
         ) : null
       }
       footnote={
-        !nearViewport
-          ? "30d registration activity · declared floors are not earning guarantees"
-          : cost.isError
-            ? "chain-direct · retry the affected record above"
-            : churnLoading
-              ? "Loading 30d registration activity · chain-direct"
-              : churnUnavailable
-                ? "chain-direct · retry the affected record above"
-                : "30d · a declared minimum is the floor to run, not the spec to earn"
+        !nearViewport ? (
+          "30d registration activity · declared floors are not earning guarantees"
+        ) : cost.isError ? (
+          "chain-direct · retry the affected record above"
+        ) : churnLoading ? (
+          "Loading 30d registration activity · chain-direct"
+        ) : churnUnavailable ? (
+          "chain-direct · retry the affected record above"
+        ) : (
+          <>
+            30d · a declared minimum is the floor to run, not the spec to earn ·{" "}
+            <Link
+              to="/subnets/$netuid/registrations"
+              params={{ netuid }}
+              className="mg-section-more mg-tap-target"
+            >
+              Every registration and eviction
+            </Link>
+          </>
+        )
       }
     />
   );
