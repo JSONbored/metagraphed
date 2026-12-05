@@ -2,7 +2,6 @@ import type {
   PerformanceHistoryPoint,
   SubnetEmissionPipelinePoint,
   SubnetHistoryPoint,
-  SubnetHyperparamsHistoryEntry,
   SubnetValidatorEconomicsPoint,
   YieldHistoryPoint,
 } from "@/lib/metagraphed/types";
@@ -183,28 +182,38 @@ export interface HyperparameterChange {
   to: unknown;
 }
 
+/** What the change finder reads of one timeline entry: any object of fields,
+ * so a typed hyperparameter set and a test's partial one both pass. */
+export interface HyperparameterSnapshot {
+  block_number: number | null;
+  observed_at: string | null;
+  hyperparameters: object | null;
+}
+
 /**
  * Field-by-field changes between consecutive snapshots of the newest-first
  * timeline, newest first. The oldest snapshot has nothing before it to differ
  * from, so a timeline of one entry holds no change.
  */
 export function hyperparameterChanges(
-  entries: readonly SubnetHyperparamsHistoryEntry[],
+  entries: readonly HyperparameterSnapshot[],
 ): HyperparameterChange[] {
   const changes: HyperparameterChange[] = [];
   for (let i = 0; i + 1 < entries.length; i += 1) {
-    const next = entries[i]!.hyperparameters as unknown as Record<string, unknown> | null;
-    const prev = entries[i + 1]!.hyperparameters as unknown as Record<string, unknown> | null;
-    if (!next || !prev) continue;
-    for (const field of Object.keys(next).sort()) {
-      if (!(field in prev)) continue;
-      if (JSON.stringify(next[field]) === JSON.stringify(prev[field])) continue;
+    const nextSet = entries[i]!.hyperparameters;
+    const prevSet = entries[i + 1]!.hyperparameters;
+    if (!nextSet || !prevSet) continue;
+    const next = new Map<string, unknown>(Object.entries(nextSet));
+    const prev = new Map<string, unknown>(Object.entries(prevSet));
+    for (const field of [...next.keys()].sort()) {
+      if (!prev.has(field)) continue;
+      if (JSON.stringify(next.get(field)) === JSON.stringify(prev.get(field))) continue;
       changes.push({
         block_number: entries[i]!.block_number,
         observed_at: entries[i]!.observed_at,
         field,
-        from: prev[field],
-        to: next[field],
+        from: prev.get(field),
+        to: next.get(field),
       });
     }
   }

@@ -191,13 +191,19 @@ export function SubnetStatisticsPage() {
   const setSearch = (next: { window?: TrailingWindow; metric?: StatMetric }) =>
     void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true });
 
-  const cells: FactCells = (
-    ["stake", "alpha_price", "tao_in_pool", "emission_share", "validators", "active"] as const
-  ).map((key) => ({
+  const cell = (key: StatMetric) => ({
     label: METRIC_META[key].label,
     value: formats[key](latest?.[key] ?? null),
     loading: anyPending,
-  }));
+  });
+  const cells: FactCells = [
+    cell("stake"),
+    cell("alpha_price"),
+    cell("tao_in_pool"),
+    cell("emission_share"),
+    cell("validators"),
+    cell("active"),
+  ];
 
   const rawRows: RawRow[] = paths.map((path) => ({
     label: path.split("/").slice(4).join("/").split("?")[0]!,

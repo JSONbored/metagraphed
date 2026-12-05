@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { SubnetHyperparamsHistoryEntry } from "@/lib/metagraphed/types";
 import { STAT_METRICS } from "./stat-metrics";
 import {
+  type HyperparameterSnapshot,
   METRIC_META,
   hyperparameterChanges,
   mergeDailyStats,
@@ -99,13 +99,11 @@ describe("hyperparameterChanges", () => {
   const entry = (
     block: number,
     hyperparameters: Record<string, unknown>,
-  ): SubnetHyperparamsHistoryEntry =>
-    ({
-      block_number: block,
-      observed_at: null,
-      hyperparameters,
-      hyperparams_hash: String(block),
-    }) as SubnetHyperparamsHistoryEntry;
+  ): HyperparameterSnapshot => ({
+    block_number: block,
+    observed_at: null,
+    hyperparameters,
+  });
 
   it("lists each field that moved between consecutive snapshots, newest first", () => {
     const changes = hyperparameterChanges([
