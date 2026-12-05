@@ -1141,7 +1141,7 @@ type Query {
   account_root_claim(ss58: String!, network: Network): AccountRootClaim
 
   """
-  One account's conviction-lock state (#13163): each lock's hotkey, subnet, variant (spelled as the chain's storage item spells it), locked amount (u64 atomic units as a decimal string) and maturity block with its capture stamp, ordered by (netuid, hotkey, kind). Until the engine's lock capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty locks array with lock_count NULL, never 0, because an empty list is not a measured lock-free account. Mirrors GET /api/v1/accounts/{ss58}/locks.
+  One account's conviction-lock state (#13163): each lock's hotkey, subnet, variant (spelled as the chain's storage item spells it), locked amount (u64 atomic units as a decimal string) and maturity block with its capture stamp, ordered by (netuid, hotkey, kind). An account the lock census read and found no locks for resolves to an empty locks array with lock_count 0, dated by that read; lock_count is NULL only when no census has run. Mirrors GET /api/v1/accounts/{ss58}/locks.
   """
   account_locks(ss58: String!): AccountLocks!
 
@@ -1156,7 +1156,7 @@ type Query {
   pending_coldkey_swaps: PendingColdkeySwaps!
 
   """
-  One account's v2 coldkey-swap state and key successor lineage (#13166): its in-flight announcement, the global coldkey-swap successor/root lineage and the per-subnet hotkey-swap successor/root lineage, with capture stamps. Until the engine's swap and lineage captures land, every block resolves to null and hotkey_count stays NULL over an empty list -- never 0, because an empty capture is not a measured never-swapped account. Mirrors GET /api/v1/accounts/{ss58}/coldkey-swap.
+  One account's v2 coldkey-swap state and key successor lineage (#13166): its in-flight announcement, the global coldkey-swap successor/root lineage and the per-subnet hotkey-swap successor/root lineage, with capture stamps. An account the swap capture read and holds nothing for resolves to null blocks with hotkey_count 0, dated by that read; hotkey_count is NULL only when no capture has run. Mirrors GET /api/v1/accounts/{ss58}/coldkey-swap.
   """
   account_coldkey_swap(ss58: String!): AccountColdkeySwap!
 
@@ -11401,14 +11401,14 @@ type RootClaimBasketClaims {
 }
 
 """
-One account's conviction-lock state (#13163). Empty with a null lock_count until the engine's lock capture lands. Mirrors GET /api/v1/accounts/{ss58}/locks.
+One account's conviction-lock state (#13163), from the lock census's whole reads of the chain. An account it read and found no locks for answers lock_count 0, dated by that read; a null lock_count means no census has run. Mirrors GET /api/v1/accounts/{ss58}/locks.
 """
 type AccountLocks {
   schema_version: Int!
   ss58: String!
 
   """
-  How many locks this account holds here -- \`locks.length\`. NULL when the state holds no rows for this account (store unbound, or the lock capture has not run): a zero count is never a measurement and is not published.
+  How many locks this account holds -- \`locks.length\`. 0 when the lock census has read the chain's locks whole and this account holds none (captured_at dates that read). NULL when no store is bound or the census has not run, so an empty list is not a measurement.
   """
   lock_count: Int
   captured_at: String
@@ -11600,7 +11600,7 @@ type ColdkeySwapAnnouncement {
 }
 
 """
-One account's v2 coldkey-swap state and key successor lineage (#13166). Every block declines to null (and hotkey_count stays null over an empty list) until the engine's swap and lineage captures land. Mirrors GET /api/v1/accounts/{ss58}/coldkey-swap.
+One account's v2 coldkey-swap state and key successor lineage (#13166), from the swap capture's whole reads of the chain. An account it read and holds nothing for answers null blocks with hotkey_count 0 and captured_at dating that read; a null hotkey_count means no capture has run. Mirrors GET /api/v1/accounts/{ss58}/coldkey-swap.
 """
 type AccountColdkeySwap {
   schema_version: Int!
@@ -11627,7 +11627,7 @@ type AccountKeyLineage {
   hotkey: [HotkeyLineageEntry!]!
 
   """
-  How many per-subnet hotkey lineage rows the capture holds -- \`hotkey.length\`. NULL when there are none (store unbound, or the lineage capture has not run): a zero count is never a measurement and is not published.
+  How many per-subnet hotkey lineage rows the capture holds -- \`hotkey.length\`. 0 when the swap capture has run and holds none for this key. NULL when no store is bound or the capture has not run.
   """
   hotkey_count: Int
 }

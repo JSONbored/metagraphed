@@ -19435,7 +19435,7 @@
       },
       "AccountColdkeySwapArtifact": {
         "additionalProperties": false,
-        "description": "One account's v2 coldkey-swap state and key successor lineage (#13166). Every block declines to null (and hotkey_count stays null over an empty list) until the engine's swap and lineage captures land. Mirrors GET /api/v1/accounts/{ss58}/coldkey-swap.",
+        "description": "One account's v2 coldkey-swap state and key successor lineage (#13166), from the swap capture's whole reads of the chain. An account it read and holds nothing for answers null blocks with hotkey_count 0 and captured_at dating that read; a null hotkey_count means no capture has run. Mirrors GET /api/v1/accounts/{ss58}/coldkey-swap.",
         "properties": {
           "announcement": {
             "anyOf": [
@@ -21623,14 +21623,14 @@
             "anyOf": [
               {
                 "maximum": 9007199254740991,
-                "minimum": 1,
+                "minimum": 0,
                 "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "How many per-subnet hotkey lineage rows the capture holds -- `hotkey.length`. NULL when there are none (store unbound, or the lineage capture has not run): a zero count is never a measurement and is not published."
+            "description": "How many per-subnet hotkey lineage rows the capture holds -- `hotkey.length`. 0 when the swap capture has run and holds none for this key. NULL when no store is bound or the capture has not run."
           }
         },
         "required": [
@@ -21642,7 +21642,7 @@
       },
       "AccountLocksArtifact": {
         "additionalProperties": false,
-        "description": "One account's conviction-lock state (#13163). Empty with a null lock_count until the engine's lock capture lands. Mirrors GET /api/v1/accounts/{ss58}/locks.",
+        "description": "One account's conviction-lock state (#13163), from the lock census's whole reads of the chain. An account it read and found no locks for answers lock_count 0, dated by that read; a null lock_count means no census has run. Mirrors GET /api/v1/accounts/{ss58}/locks.",
         "properties": {
           "captured_at": {
             "type": [
@@ -21654,14 +21654,14 @@
             "anyOf": [
               {
                 "maximum": 9007199254740991,
-                "minimum": 1,
+                "minimum": 0,
                 "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "How many locks this account holds here -- `locks.length`. NULL when the state holds no rows for this account (store unbound, or the lock capture has not run): a zero count is never a measurement and is not published."
+            "description": "How many locks this account holds -- `locks.length`. 0 when the lock census has read the chain's locks whole and this account holds none (captured_at dates that read). NULL when no store is bound or the census has not run, so an empty list is not a measurement."
           },
           "locks": {
             "description": "The account's locks, ordered by (netuid, hotkey, kind).",
