@@ -6,6 +6,10 @@ import {
   loadEvmTransactionFeed,
 } from "../../src/evm-transactions.ts";
 import { EVM_TRANSACTIONS_LIMIT_DEFAULT } from "../../src/route-limits.ts";
+import {
+  buildChainTransfersDaily,
+  loadChainTransferDays,
+} from "../../src/chain-core-transfer-days.ts";
 import { decodeCursor } from "../../src/cursor.ts";
 import { metagraphMeta } from "../responses.ts";
 export {
@@ -140,6 +144,7 @@ import {
   buildSubnetWeightSimilarity,
   loadSubnetWeightVectors,
 } from "../../src/subnet-weight-similarity.ts";
+import { buildSubnetWeightMatrix } from "../../src/subnet-weight-matrix.ts";
 import {
   buildAccountLocks,
   loadAccountLocks,
@@ -3333,6 +3338,38 @@ export async function handleSubnetWeightSimilarity(
         env,
         `/metagraph/subnets/${netuid}/weights/similarity.json`,
         data.captured_at,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/subnets/{netuid}/weight-matrix: one subnet's weight matrix,
+// read through the same native weight-vector store seam as the similarity
+// card (bounded at 256 rows). `setter` was parsed against the route's u16
+// bound before dispatch. No store bound, a failed read, or an unobserved
+// weights family is the same schema-stable decline -- setter_count null,
+// never 0 -- marked as a tier fallback.
+export async function handleSubnetWeightMatrix(
+  request: Request,
+  env: Env,
+  netuid: number,
+  url: URL,
+) {
+  const setter = routeQuery(url).setter as number | undefined;
+  const read = await loadSubnetWeightVectors(env, netuid);
+  const data = buildSubnetWeightMatrix(read, netuid, {
+    setter: setter ?? null,
+  });
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/weight-matrix.json`,
+        data.observed_at,
       ),
     },
     "short",
@@ -9117,6 +9154,36 @@ export async function handleEvmTransactions(request: Request, env: Env) {
     { data, meta: { contract_version: contractVersion(env) } },
     "short",
   );
+}
+
+// GET /api/v1/chain/transfers/daily: native-TAO transfers across the whole
+// chain per UTC day, from the chain core's transfer spans
+// (src/chain-core-transfer-days.ts). `days` was parsed against the route's
+// schema before dispatch, so an out-of-range value never reaches here. No
+// chain store bound, a failed read, or no coverage is the schema-stable
+// decline -- rows empty, every count null -- marked as a tier fallback.
+export async function handleChainTransfersDaily(
+  request: Request,
+  env: Env,
+  url: URL,
+) {
+  const days = routeValue<number>(url, "days");
+  const nowMs = Date.now();
+  const read = await loadChainTransferDays(env, days, nowMs);
+  const data = buildChainTransfersDaily(read, days, nowMs);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        "/metagraph/chain/transfers/daily.json",
+        data.observed_at,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
 }
 
 // GET /api/v1/evm/transactions/{hash}: one EVM transaction with its logs and

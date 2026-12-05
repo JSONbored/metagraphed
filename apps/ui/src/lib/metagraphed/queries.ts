@@ -109,6 +109,8 @@ import type {
   ChainTransferPairs,
   ChainTransferEntry,
   ChainTransfers,
+  ChainTransferDay,
+  ChainTransfersDaily,
   ChainStakeTransfers,
   ChainStakeTransferSubnet,
   ChainAxonRemovals,
@@ -388,6 +390,12 @@ import type {
   SubnetWeightSimilarity,
   WeightDelegate,
   WeightSimilarityPair,
+  SubnetWeightMatrix,
+  WeightMatrixReceived,
+  WeightMatrixSetter,
+  WeightMatrixShare,
+  WeightMatrixVector,
+  WeightMatrixVectorTarget,
   GammaSpend,
   GammaSpends,
   SwapQuote,
@@ -4518,6 +4526,55 @@ export const chainTransfersQuery = (window: ChainWindow = "7d") =>
         meta: res.meta,
         url: res.url,
       } as ApiResult<ChainTransfers>;
+    },
+    staleTime: STALE_SHORT,
+  });
+
+/** Native-TAO transfers per UTC day, oldest first, for `days` whole days
+ * ending yesterday (the route's 1-90, default 30). Rows only for the days
+ * the chain core holds whole: a missing day is unmeasured, not zero. */
+export const chainTransfersDailyQuery = (days = 30) =>
+  queryOptions({
+    queryKey: k("chain-transfers-daily", days),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<unknown>("/api/v1/chain/transfers/daily", {
+        params: { days },
+        signal,
+      });
+      const d = isRecord(res.data) ? res.data : {};
+      const rows = (Array.isArray(d.rows) ? d.rows : [])
+        .map((raw): ChainTransferDay | null => {
+          if (!isRecord(raw)) return null;
+          const date = firstString(raw.date);
+          const transferCount = nonNegativeInteger(raw.transfer_count);
+          const volume = firstFiniteNumber(raw.volume_tao);
+          const senders = nonNegativeInteger(raw.unique_senders);
+          const receivers = nonNegativeInteger(raw.unique_receivers);
+          if (!date || transferCount === null || volume === undefined) return null;
+          if (senders === null || receivers === null) return null;
+          return {
+            date,
+            transfer_count: transferCount,
+            volume_tao: volume,
+            unique_senders: senders,
+            unique_receivers: receivers,
+          };
+        })
+        .filter((row): row is ChainTransferDay => row !== null);
+      return {
+        data: {
+          days: firstFiniteNumber(d.days) ?? days,
+          first_day: firstString(d.first_day) ?? null,
+          last_day: firstString(d.last_day) ?? null,
+          observed_at: firstString(d.observed_at) ?? null,
+          coverage_from_block: nonNegativeInteger(d.coverage_from_block),
+          coverage_complete: typeof d.coverage_complete === "boolean" ? d.coverage_complete : null,
+          degraded: isRecord(d.degraded),
+          rows,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<ChainTransfersDaily>;
     },
     staleTime: STALE_SHORT,
   });
@@ -10778,6 +10835,113 @@ export const subnetWeightSimilarityQuery = (netuid: number) =>
         meta: res.meta,
         url: res.url,
       } as ApiResult<SubnetWeightSimilarity>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** A share in [0, 1], or null. */
+function shareOf(value: unknown): number | null {
+  const share = firstFiniteNumber(value);
+  return share !== undefined && share >= 0 && share <= 1 ? share : null;
+}
+
+function normalizeWeightMatrixShare(raw: unknown): WeightMatrixShare | null {
+  if (!isRecord(raw)) return null;
+  const uid = nonNegativeInteger(raw.uid);
+  const share = shareOf(raw.share);
+  return uid === null || share === null ? null : { uid, share };
+}
+
+function normalizeWeightMatrixSetter(raw: unknown): WeightMatrixSetter | null {
+  if (!isRecord(raw)) return null;
+  const uid = nonNegativeInteger(raw.uid);
+  const targetCount = nonNegativeInteger(raw.target_count);
+  if (uid === null || targetCount === null) return null;
+  return {
+    uid,
+    hotkey: firstString(raw.hotkey) ?? null,
+    target_count: targetCount,
+    self_share: shareOf(raw.self_share),
+    max_share: shareOf(raw.max_share),
+    entropy: shareOf(raw.entropy),
+    top_targets: (Array.isArray(raw.top_targets) ? raw.top_targets : [])
+      .map(normalizeWeightMatrixShare)
+      .filter((row): row is WeightMatrixShare => row !== null),
+  };
+}
+
+function normalizeWeightMatrixReceived(raw: unknown): WeightMatrixReceived | null {
+  if (!isRecord(raw)) return null;
+  const uid = nonNegativeInteger(raw.uid);
+  const setterCount = nonNegativeInteger(raw.setter_count);
+  const shareSum = firstFiniteNumber(raw.share_sum);
+  const meanShare = shareOf(raw.mean_share);
+  const maxShare = shareOf(raw.max_share);
+  if (uid === null || setterCount === null || shareSum === undefined || shareSum < 0) return null;
+  if (meanShare === null || maxShare === null) return null;
+  return {
+    uid,
+    setter_count: setterCount,
+    share_sum: shareSum,
+    mean_share: meanShare,
+    max_share: maxShare,
+  };
+}
+
+function normalizeWeightMatrixVector(raw: unknown): WeightMatrixVector | null {
+  if (!isRecord(raw)) return null;
+  const setterUid = nonNegativeInteger(raw.setter_uid);
+  if (setterUid === null) return null;
+  const targets = (Array.isArray(raw.targets) ? raw.targets : [])
+    .map((entry): WeightMatrixVectorTarget | null => {
+      if (!isRecord(entry)) return null;
+      const uid = nonNegativeInteger(entry.uid);
+      const weight = nonNegativeInteger(entry.weight);
+      const share = shareOf(entry.share);
+      if (uid === null || weight === null || share === null) return null;
+      return { uid, weight, share, self: entry.self === true };
+    })
+    .filter((row): row is WeightMatrixVectorTarget => row !== null);
+  return { setter_uid: setterUid, hotkey: firstString(raw.hotkey) ?? null, targets };
+}
+
+/** One subnet's weight matrix: every validator's current mechanism-0 weights
+ * as shares, and what each UID receives across them. `setter` adds that UID's
+ * whole vector. A null setter_count is the decline, read as `degraded`. */
+export const subnetWeightMatrixQuery = (netuid: number, setter?: number) =>
+  queryOptions({
+    queryKey: k("subnet-weight-matrix", netuid, setter ?? null),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<unknown>(`/api/v1/subnets/${netuid}/weight-matrix`, {
+        params: { setter },
+        signal,
+      });
+      const d = isRecord(res.data) ? res.data : {};
+      const setterCount = nonNegativeInteger(d.setter_count);
+      const degraded = setterCount === null || isRecord(d.degraded);
+      return {
+        data: {
+          netuid: nonNegativeInteger(d.netuid) ?? netuid,
+          observed_at: firstString(d.observed_at) ?? null,
+          setter_count: setterCount,
+          target_count: nonNegativeInteger(d.target_count),
+          truncated: d.truncated === true,
+          degraded,
+          setters: degraded
+            ? []
+            : (Array.isArray(d.setters) ? d.setters : [])
+                .map(normalizeWeightMatrixSetter)
+                .filter((row): row is WeightMatrixSetter => row !== null),
+          received: degraded
+            ? []
+            : (Array.isArray(d.received) ? d.received : [])
+                .map(normalizeWeightMatrixReceived)
+                .filter((row): row is WeightMatrixReceived => row !== null),
+          vector: degraded ? null : normalizeWeightMatrixVector(d.vector),
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetWeightMatrix>;
     },
     staleTime: STALE_MED,
   });

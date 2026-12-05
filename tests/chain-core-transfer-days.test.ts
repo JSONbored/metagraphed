@@ -1,0 +1,772 @@
+// Native-TAO transfers per UTC day (src/chain-core-transfer-days.ts) on real
+// SQL: PGlite with the chain core's migrations and 0105's transfer spans,
+// filled for the rows held before them and kept by the trigger after, then
+// read day by day and held to an independent fold of the fixture itself.
+//
+// The fixture's days are cut so each read path is exercised: day A starts on
+// a span boundary and ends inside a span, day B lies wholly inside one span,
+// day C starts and ends inside spans with a whole span between, day D holds
+// blocks but no transfer, and the day before A is only partly covered.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { afterAll, afterEach, beforeAll, describe, test, vi } from "vitest";
+import { createPgChainCore } from "../src/chain-core-pg.ts";
+import type { ChainCoreRows } from "../src/chain-core-pg.ts";
+import {
+  buildChainTransfersDaily,
+  chainTransfersDailyDays,
+  chainTransfersDailyWindow,
+  loadChainTransferDays,
+  planTransferDays,
+  readChainTransferDays,
+  transferDayFloor,
+  transferDaysStatement,
+  type ChainTransferDaysRead,
+  type TransferDayCoverage,
+  type TransferDayPlan,
+  type TransferDayRange,
+  type TransferDayTotals,
+} from "../src/chain-core-transfer-days.ts";
+import {
+  CHAIN_TRANSFERS_DAILY_DAYS_DEFAULT,
+  CHAIN_TRANSFERS_DAILY_DAYS_MAX,
+} from "../src/route-limits.ts";
+import { ChainTransfersDailyArtifactSchema } from "../schemas-src/routes/chain-transfers-daily.ts";
+import { resetModuleState } from "../src/module-state-registry.ts";
+import { toPositionalPlaceholders } from "../src/pg-sql.ts";
+import { parseRouteQuery, routeValue } from "../src/route-query.ts";
+import { encodeAccountId32 } from "../src/ss58.ts";
+import { raoBigToTao } from "../src/lib/rao.ts";
+import { handleRequest } from "../workers/api.ts";
+import { handleMcpRequest } from "../src/mcp-server.ts";
+import { handleGraphQLRequest } from "../src/graphql.ts";
+import { createLocalArtifactEnv } from "../scripts/lib.ts";
+import type { Row } from "./row-type.ts";
+
+const sql = (name: string) =>
+  readFileSync(
+    new URL(`../migrations/postgres/${name}`, import.meta.url),
+    "utf8",
+  );
+const BEFORE = [
+  "0057_chain_core.sql",
+  "0058_chain_core_reads.sql",
+  "0059_chain_core_block_time.sql",
+  "0064_chain_core_extrinsic_keys.sql",
+  "0067_chain_core_block_headers.sql",
+];
+const PAIRS = "0105_chain_core_transfer_pairs.sql";
+
+const DAY = 86_400_000;
+/** Midnights: day A (2026-10-02) through "today" (2026-10-06). */
+const M1 = Date.parse("2026-10-02T00:00:00Z");
+const M2 = M1 + DAY;
+const M3 = M2 + DAY;
+const M4 = M3 + DAY;
+const M5 = M4 + DAY;
+const NOW = M5 + 4 * 3_600_000;
+
+/** Each day's first block. A's is a span boundary; B's and C's are not. */
+const BASE = 9_700_990;
+const A0 = 9_701_000;
+const B0 = 9_702_200;
+const C0 = 9_702_800;
+const D0 = 9_704_960;
+const E0 = 9_704_984;
+const LAST = 9_704_986;
+
+/** A block's own time: ten blocks of 2026-10-01 before A, then each day's
+ * blocks spread evenly over its 86,400 s (1,200, 600, 2,160 and 24), then
+ * three blocks of today. */
+function timeOf(n: number): number {
+  if (n < A0) return M1 - (A0 - n) * 360_000;
+  if (n < B0) return M1 + (n - A0) * 72_000;
+  if (n < C0) return M2 + (n - B0) * 144_000;
+  if (n < D0) return M3 + (n - C0) * 40_000;
+  if (n < E0) return M4 + (n - D0) * 3_600_000;
+  return M5 + (n - E0) * 3_600_000;
+}
+
+const hash = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
+const key = (fill: number) => encodeAccountId32(new Uint8Array(32).fill(fill))!;
+const SENDERS = [1, 2, 3, 4, 5].map(key);
+const RECIPIENTS = [11, 12, 13, 14].map(key);
+
+type Transfer = {
+  sender: string | null;
+  recipient: string;
+  rao: bigint | null;
+};
+
+/** Block n's transfers: n % 3 of them (none on day D); every 11th has no
+ * amount and every 29th no sender; amounts are halves of a TAO. */
+function transfersOf(n: number): Transfer[] {
+  if (n >= D0 && n < E0) return [];
+  const out: Transfer[] = [];
+  for (let j = 0; j < n % 3; j += 1) {
+    const m = n + j;
+    out.push({
+      sender: m % 29 === 0 ? null : SENDERS[m % SENDERS.length]!,
+      recipient: RECIPIENTS[(n + 2 * j) % RECIPIENTS.length]!,
+      rao: m % 11 === 0 ? null : BigInt(((m % 7) + 1) * 500_000_000),
+    });
+  }
+  return out;
+}
+
+/** Block n's rows: its Timestamp.set, its transfers and a stake that is not
+ * a transfer. */
+function block(n: number): ChainCoreRows {
+  const at = timeOf(n);
+  const events: [string, string, Row][] = transfersOf(n).map((t) => [
+    "Balances",
+    "Transfer",
+    {
+      hotkey: t.sender,
+      coldkey: t.recipient,
+      amount_tao: t.rao === null ? null : String(Number(t.rao) / 1e9),
+    },
+  ]);
+  events.push([
+    "SubtensorModule",
+    "StakeAdded",
+    { hotkey: SENDERS[0], coldkey: RECIPIENTS[0], netuid: 1, amount_tao: "4" },
+  ]);
+  return {
+    blockRows: [
+      {
+        block_number: n,
+        block_hash: hash(n),
+        spec_version: 497,
+        observed_at: at + 900,
+      },
+    ],
+    extrinsicRows: [
+      {
+        block_number: n,
+        extrinsic_index: 0,
+        extrinsic_hash: hash(n * 10),
+        signer: null,
+        call_module: "Timestamp",
+        call_function: "set",
+        success: true,
+        fee_tao: "0",
+        tip_tao: "0",
+        call_args: JSON.stringify([{ name: "now", value: at }]),
+        observed_at: at,
+      },
+    ],
+    chainEventRows: events.map(([pallet, method], e) => ({
+      block_number: n,
+      event_index: e,
+      pallet,
+      method,
+      args: "[]",
+      phase: "ApplyExtrinsic",
+      extrinsic_index: 0,
+      observed_at: at,
+    })),
+    accountEventRows: events.map(([, method, fields], e) => ({
+      block_number: n,
+      event_index: e,
+      extrinsic_index: 0,
+      event_kind: method,
+      hotkey: null,
+      coldkey: null,
+      netuid: null,
+      uid: null,
+      amount_tao: null,
+      alpha_amount: null,
+      observed_at: at,
+      ...fields,
+    })),
+  };
+}
+
+/** Blocks [from, to). */
+function range(from: number, to: number): ChainCoreRows {
+  const merged: ChainCoreRows = {
+    blockRows: [],
+    extrinsicRows: [],
+    chainEventRows: [],
+    accountEventRows: [],
+  };
+  for (let n = from; n < to; n += 1) {
+    const one = block(n);
+    merged.blockRows.push(...one.blockRows);
+    merged.extrinsicRows.push(...one.extrinsicRows);
+    merged.chainEventRows.push(...one.chainEventRows);
+    merged.accountEventRows.push(...one.accountEventRows);
+  }
+  return merged;
+}
+
+/** The expected row for one UTC day, folded from the fixture in JS. */
+function expectedDay(midnight: number) {
+  let count = 0;
+  let rao = 0n;
+  const senders = new Set<string>();
+  const receivers = new Set<string>();
+  for (let n = BASE; n <= LAST; n += 1) {
+    const at = timeOf(n);
+    if (at < midnight || at >= midnight + DAY) continue;
+    for (const t of transfersOf(n)) {
+      count += 1;
+      if (t.rao !== null) rao += t.rao;
+      if (t.sender !== null) senders.add(t.sender);
+      receivers.add(t.recipient);
+    }
+  }
+  return {
+    date: new Date(midnight).toISOString().slice(0, 10),
+    transfer_count: count,
+    volume_tao: raoBigToTao(rao),
+    unique_senders: senders.size,
+    unique_receivers: receivers.size,
+  };
+}
+
+let db: PGlite;
+const statements: string[] = [];
+let env: Row;
+
+async function fillRecord() {
+  return (
+    await db.query<Row>(
+      "SELECT first_block::text, pending_through::text FROM chain.transfer_pair_fill",
+    )
+  ).rows;
+}
+
+async function coverWhole() {
+  await db.exec(`
+    DELETE FROM chain.coverage;
+    INSERT INTO chain.coverage (network_id, family, complete_from, complete_through)
+    SELECT 'finney', f, ${BASE}, ${LAST}
+    FROM unnest(ARRAY['blocks', 'extrinsics', 'events', 'account_events']) f;`);
+}
+
+beforeAll(async () => {
+  db = new PGlite();
+  for (const file of BEFORE) await db.exec(sql(file));
+  const core = createPgChainCore({
+    transaction: (callback) =>
+      db.transaction((tx) =>
+        callback({
+          query: async (text, values = []) =>
+            (await tx.query(toPositionalPlaceholders(text), values))
+              .rows as never,
+        }),
+      ),
+  });
+  // Blocks held before the spans exist are the fill's to fold.
+  for (let at = BASE; at < 9_702_500; at += 100)
+    await core.write("finney", range(at, Math.min(at + 100, 9_702_500)));
+  await db.exec(sql(PAIRS));
+  for (let at = 9_702_500; at <= LAST; at += 100)
+    await core.write("finney", range(at, Math.min(at + 100, LAST + 1)));
+  for (let slices = 0; ; slices += 1) {
+    const [record] = await fillRecord();
+    if (!record || Number(record.pending_through) < Number(record.first_block))
+      break;
+    assert.ok(slices < 40, "the fill does not finish");
+    await db.query("SELECT chain.fill_transfer_pairs()");
+  }
+  await coverWhole();
+  const store = {
+    query: async (text: string, values: unknown[] = []) => {
+      statements.push(text);
+      return (await db.query(toPositionalPlaceholders(text), values)).rows;
+    },
+  };
+  env = { NATIVE_CHAIN_READ_STORE: { tables: [], store } };
+}, 300_000);
+
+afterAll(async () => {
+  await db?.close();
+});
+
+afterEach(() => resetModuleState());
+
+const loadAt = (days: number) => loadChainTransferDays(env, days, NOW);
+
+describe("transfers per UTC day over the transfer spans", () => {
+  test("a multi-day fixture gives each day's exact totals, a covered day without transfers a zero row", async () => {
+    statements.length = 0;
+    const read: ChainTransferDaysRead | null = await loadAt(4);
+    assert.ok(read);
+    const built = buildChainTransfersDaily(read, 4, NOW);
+    ChainTransfersDailyArtifactSchema.parse(built);
+    assert.equal(built.first_day, "2026-10-02");
+    assert.equal(built.last_day, "2026-10-05");
+    assert.deepEqual(built.rows, [M1, M2, M3, M4].map(expectedDay));
+    // Every day but D moved TAO, so the fold is not vacuous.
+    for (const row of built.rows.slice(0, 3)) {
+      assert.ok(row.transfer_count > 100, row.date);
+      assert.ok(row.unique_senders === SENDERS.length, row.date);
+      assert.ok(row.unique_receivers === RECIPIENTS.length, row.date);
+    }
+    assert.deepEqual(built.rows[3], {
+      date: "2026-10-05",
+      transfer_count: 0,
+      volume_tao: 0,
+      unique_senders: 0,
+      unique_receivers: 0,
+    });
+    assert.equal(built.coverage_complete, true);
+    assert.equal(built.day_count, 4);
+    assert.equal(built.coverage_from_block, BASE);
+    assert.equal(built.observed_at, new Date(timeOf(LAST)).toISOString());
+    assert.equal(built.degraded, undefined);
+    // Two statements: the midnights, then the days.
+    assert.equal(statements.length, 2);
+  });
+
+  test("a day boundary inside a span is split by the account index, and no span row is counted twice", async () => {
+    // Span 9702 holds groups that transferred on both sides of A's end.
+    const straddling = await db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM chain.transfer_pair_spans
+       WHERE network_id = 'finney' AND span = 9702 AND first_block < ${B0} AND last_block >= ${B0}`,
+    );
+    assert.ok(straddling.rows[0]!.n > 0);
+
+    const plan = planTransferDays([A0, B0, C0, D0, E0], {
+      floor: BASE,
+      head: LAST,
+      pending: null,
+    });
+    assert.deepEqual(
+      plan.days.map((day) => [day.index, day.firstSpan, day.endSpan]),
+      [
+        [0, 9701, 9702],
+        [1, 9703, 9703],
+        [2, 9703, 9704],
+        [3, 9705, 9705],
+      ],
+    );
+    // A's tail, all of B and C's head are the one span A's midnight falls
+    // in; C's tail and D are the span C's falls in. Nothing else is read
+    // per event.
+    assert.deepEqual(plan.edges, [
+      { from: 9_702_000, to: 9_703_000 },
+      { from: 9_704_000, to: E0 },
+    ]);
+    assert.deepEqual(plan.spans, { from: 9701, to: 9704 });
+    const statement = transferDaysStatement(plan);
+    assert.equal(
+      statement.text.split("FROM chain.account_events e").length - 1,
+      2,
+    );
+    assert.ok(
+      statement.text.includes(
+        "t.network_id = ? AND t.span >= ? AND t.span < ?",
+      ),
+    );
+
+    // The read gives what the rows fold to, day by day, in SQL too.
+    const read = await loadAt(4);
+    const folded = await db.query<Row>(
+      `SELECT (COALESCE(b.produced_at, b.observed_at) AT TIME ZONE 'UTC')::date::text AS date,
+         count(*)::int AS transfer_count, COALESCE(sum(e.amount_rao), 0)::text AS rao,
+         count(DISTINCT e.hotkey)::int AS unique_senders, count(DISTINCT e.coldkey)::int AS unique_receivers
+       FROM chain.account_events e JOIN chain.blocks b
+         ON b.network_id = e.network_id AND b.block_number = e.block_number
+       WHERE e.network_id = 'finney' AND e.kind = ANY(chain.transfer_kinds())
+         AND e.block_number >= ${A0} AND e.block_number < ${D0}
+       GROUP BY 1 ORDER BY 1`,
+    );
+    const built = buildChainTransfersDaily(read, 4, NOW);
+    assert.deepEqual(
+      built.rows.slice(0, 3).map((row) => ({
+        date: row.date,
+        transfer_count: row.transfer_count,
+        unique_senders: row.unique_senders,
+        unique_receivers: row.unique_receivers,
+      })),
+      folded.rows.map((row) => ({
+        date: row.date,
+        transfer_count: row.transfer_count,
+        unique_senders: row.unique_senders,
+        unique_receivers: row.unique_receivers,
+      })),
+    );
+    const totals: TransferDayTotals[] = read!.rows;
+    assert.deepEqual(
+      totals.slice(0, 3).map((row) => row.volume_rao.toString()),
+      folded.rows.map((row) => row.rao),
+    );
+  });
+
+  test("partial coverage omits the days it does not hold and says so, never zeroing them", async () => {
+    // Asking for five days reaches 2026-10-01, whose blocks the core holds
+    // only from 23:00.
+    const five = buildChainTransfersDaily(await loadAt(5), 5, NOW);
+    assert.equal(five.first_day, "2026-10-01");
+    assert.equal(five.coverage_complete, false);
+    assert.deepEqual(
+      five.rows.map((row) => row.date),
+      ["2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05"],
+    );
+
+    try {
+      // The account index's floor inside day B: A and B are not measured.
+      await db.exec(
+        "UPDATE chain.coverage SET complete_from = 9702500 WHERE family = 'account_events'",
+      );
+      const floor = buildChainTransfersDaily(await loadAt(4), 4, NOW);
+      assert.equal(floor.coverage_complete, false);
+      assert.equal(floor.coverage_from_block, 9_702_500);
+      assert.deepEqual(floor.rows, [M3, M4].map(expectedDay));
+
+      // The account index whole again, but the spans' fill still pending
+      // inside day B: the spans do not hold A or B yet, so the floor is the
+      // fill's and neither day is measured.
+      await coverWhole();
+      await db.exec(
+        "UPDATE chain.transfer_pair_fill SET pending_through = 9702400",
+      );
+      const pending = buildChainTransfersDaily(await loadAt(4), 4, NOW);
+      assert.equal(pending.coverage_complete, false);
+      assert.equal(pending.coverage_from_block, 9_702_401);
+      assert.deepEqual(
+        pending.rows.map((row) => row.date),
+        ["2026-10-04", "2026-10-05"],
+      );
+      await db.exec(
+        "UPDATE chain.transfer_pair_fill SET pending_through = first_block - 1",
+      );
+
+      // The head short of D's last block: D is left out, not zeroed.
+      await coverWhole();
+      await db.exec(
+        "UPDATE chain.coverage SET complete_through = 9704970 WHERE family = 'account_events'",
+      );
+      const head = buildChainTransfersDaily(await loadAt(4), 4, NOW);
+      assert.equal(head.coverage_complete, false);
+      assert.deepEqual(
+        head.rows.map((row) => row.date),
+        ["2026-10-02", "2026-10-03", "2026-10-04"],
+      );
+    } finally {
+      await db.exec(
+        "UPDATE chain.transfer_pair_fill SET pending_through = first_block - 1",
+      );
+      await coverWhole();
+    }
+  });
+
+  test("no coverage at all reads nothing: the decline, not an empty measurement", async () => {
+    try {
+      await db.exec(
+        "DELETE FROM chain.coverage WHERE family = 'account_events'",
+      );
+      assert.equal(await loadAt(4), null);
+    } finally {
+      await coverWhole();
+    }
+  });
+});
+
+describe("the plan's coverage rules", () => {
+  const coverage: TransferDayCoverage = {
+    floor: 1000,
+    head: 9999,
+    pending: null,
+  };
+
+  test("a day starting at the floor is not known to be whole; genesis is", () => {
+    assert.deepEqual(
+      planTransferDays([1000, 2000, 3000], coverage).days.map((d) => d.index),
+      [1],
+    );
+    const genesis = { floor: 0, head: 9999, pending: null };
+    assert.deepEqual(
+      planTransferDays([0, 1500], genesis).days.map((d) => d.index),
+      [0],
+    );
+  });
+
+  test("a midnight past the newest block, or a day whose blocks are not indexed, is no row", () => {
+    const plan = planTransferDays([2000, 4000, null], coverage);
+    assert.deepEqual(
+      plan.days.map((d) => d.index),
+      [0],
+    );
+    const lagging = planTransferDays([2000, 4000, 10_500], coverage);
+    assert.deepEqual(
+      lagging.days.map((d) => d.index),
+      [0],
+    );
+  });
+
+  test("a day with no blocks is a covered zero day and adds no edge of its own", () => {
+    const plan: TransferDayPlan = planTransferDays(
+      [2500, 2500, 2600],
+      coverage,
+    );
+    const [empty]: TransferDayRange[] = plan.days;
+    assert.deepEqual(empty, {
+      index: 0,
+      from: 2500,
+      to: 2500,
+      firstSpan: 3,
+      endSpan: 3,
+    });
+    // The one edge is the next day's, which holds no whole span.
+    assert.deepEqual(plan.edges, [{ from: 2500, to: 2600 }]);
+  });
+
+  test("the floor rises above a pending fill", () => {
+    assert.equal(transferDayFloor({ ...coverage, pending: 4321 }), 4322);
+    assert.equal(transferDayFloor({ ...coverage, pending: 10 }), 1000);
+    assert.equal(transferDayFloor(coverage), 1000);
+  });
+
+  test("the edges read at most 1,000 blocks a midnight", () => {
+    // 30 days of 7,200 blocks, each midnight 437 blocks into a span.
+    const bounds = Array.from({ length: 31 }, (_, i) => 5_000_437 + i * 7200);
+    const plan = planTransferDays(bounds, {
+      floor: 0,
+      head: 10_000_000,
+      pending: null,
+    });
+    assert.equal(plan.days.length, 30);
+    const read = plan.edges.reduce((sum, e) => sum + (e.to - e.from), 0);
+    assert.ok(read <= 1000 * 31, String(read));
+    for (const edge of plan.edges) assert.ok(edge.to - edge.from <= 1000);
+  });
+});
+
+describe("the decline and days", () => {
+  test("no chain store, or a store that fails, declines cleanly", async () => {
+    assert.equal(await loadChainTransferDays({}, 30, NOW), null);
+    const failing = {
+      NATIVE_CHAIN_READ_STORE: {
+        store: {
+          query: async () => {
+            throw new Error("connection refused");
+          },
+        },
+      },
+    };
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      assert.equal(await loadChainTransferDays(failing, 30, NOW), null);
+    } finally {
+      errors.mockRestore();
+    }
+    const declined = buildChainTransfersDaily(null, 30, NOW);
+    ChainTransfersDailyArtifactSchema.parse(declined);
+    assert.deepEqual(declined, {
+      schema_version: 1,
+      days: 30,
+      first_day: "2026-09-06",
+      last_day: "2026-10-05",
+      observed_at: null,
+      coverage_from_block: null,
+      coverage_complete: null,
+      day_count: null,
+      rows: [],
+      degraded: { reason: "unavailable" },
+    });
+  });
+
+  test("a malformed row fails the read rather than inventing a number", async () => {
+    const store = {
+      query: async (text: string) =>
+        text.includes("generate_series(0,")
+          ? [
+              {
+                i: 0,
+                first_block: "2000",
+                floor: "0",
+                head: "9999",
+                pending: null,
+                head_ms: "1",
+              },
+              {
+                i: 1,
+                first_block: "4000",
+                floor: "0",
+                head: "9999",
+                pending: null,
+                head_ms: "1",
+              },
+            ]
+          : [
+              {
+                day: 0,
+                transfer_count: "x",
+                volume_rao: "0",
+                unique_senders: "0",
+                unique_receivers: "0",
+              },
+            ],
+    };
+    await assert.rejects(
+      readChainTransferDays(store as never, 1, NOW),
+      TypeError,
+    );
+  });
+
+  test("days clamps into 1-90, the default for anything that is not a number of at least one", () => {
+    assert.equal(CHAIN_TRANSFERS_DAILY_DAYS_DEFAULT, 30);
+    assert.equal(CHAIN_TRANSFERS_DAILY_DAYS_MAX, 90);
+    assert.equal(chainTransfersDailyDays(undefined), 30);
+    assert.equal(chainTransfersDailyDays(null), 30);
+    assert.equal(chainTransfersDailyDays(0), 30);
+    assert.equal(chainTransfersDailyDays(-5), 30);
+    assert.equal(chainTransfersDailyDays(Number.NaN), 30);
+    assert.equal(chainTransfersDailyDays("10"), 30);
+    assert.equal(chainTransfersDailyDays(1.7), 1);
+    assert.equal(chainTransfersDailyDays(45), 45);
+    assert.equal(chainTransfersDailyDays(91), 90);
+    assert.equal(chainTransfersDailyDays(1e9), 90);
+    assert.deepEqual(chainTransfersDailyWindow(1, NOW), {
+      firstMs: M4,
+      firstDay: "2026-10-05",
+      lastDay: "2026-10-05",
+    });
+  });
+
+  test("REST validates days against the published bound", () => {
+    const parse = (query: string) =>
+      parseRouteQuery(
+        new URL(
+          `https://api.metagraph.sh/api/v1/chain/transfers/daily${query}`,
+        ),
+      );
+    for (const bad of ["?days=0", "?days=91", "?days=abc", "?days=1.5"])
+      assert.ok("error" in parse(bad), bad);
+    const ok = parse("?days=45");
+    assert.ok("query" in ok && ok.query.days === 45);
+    assert.equal(
+      routeValue<number>(
+        new URL("https://api.metagraph.sh/api/v1/chain/transfers/daily"),
+        "days",
+      ),
+      30,
+    );
+  });
+});
+
+describe("the REST route, MCP tool and GraphQL field", () => {
+  const ctx = {
+    waitUntil() {},
+    passThroughOnException() {},
+  } as unknown as ExecutionContext;
+  const get = (path: string, bound: Row = {}) =>
+    handleRequest(
+      new Request(`https://api.metagraph.sh${path}`),
+      { ...createLocalArtifactEnv(), ...bound } as unknown as Env,
+      ctx,
+    );
+
+  test("no chain store is the schema-stable decline", async () => {
+    const res = await get("/api/v1/chain/transfers/daily");
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as Row;
+    const data = body.data as Row;
+    assert.deepEqual(data.degraded, { reason: "unavailable" });
+    assert.equal(data.days, 30);
+    assert.equal(data.day_count, null);
+    assert.equal(
+      (body.meta as Row).artifact_path,
+      "/metagraph/chain/transfers/daily.json",
+    );
+  });
+
+  test("the router serves the chain core's days", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    try {
+      const res = await get("/api/v1/chain/transfers/daily?days=4", env);
+      assert.equal(res.status, 200);
+      const data = ((await res.json()) as Row).data as Row;
+      assert.equal(data.coverage_complete, true);
+      assert.deepEqual(data.rows, [M1, M2, M3, M4].map(expectedDay));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("days outside 1-90 is a 400, and testnet has no variant", async () => {
+    for (const query of ["?days=0", "?days=91", "?days=x"])
+      assert.equal(
+        (await get(`/api/v1/chain/transfers/daily${query}`)).status,
+        400,
+        query,
+      );
+    assert.equal(
+      (await get("/api/v1/testnet/chain/transfers/daily")).status,
+      404,
+    );
+  });
+
+  test("a spent data budget is a 429 before any read", async () => {
+    let reads = 0;
+    const res = await get("/api/v1/chain/transfers/daily", {
+      NATIVE_CHAIN_READ_STORE: {
+        store: {
+          query: async () => {
+            reads += 1;
+            return [];
+          },
+        },
+      },
+      DATA_RATE_LIMITER: {
+        limit: () => Promise.resolve({ success: false }),
+      },
+    });
+    assert.equal(res.status, 429);
+    assert.equal(reads, 0);
+  });
+
+  test("get_chain_transfers_daily clamps an over-ceiling days and declines without a store", async () => {
+    const res = await handleMcpRequest(
+      new Request("https://api.metagraph.sh/mcp?catalog=full", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: {
+            name: "get_chain_transfers_daily",
+            arguments: { days: 500 },
+          },
+        }),
+      }),
+      {} as unknown as Env,
+      {},
+    );
+    const body = (await res.json()) as Row;
+    const data = (body.result as Row).structuredContent as Row;
+    assert.equal(data.days, 90);
+    assert.equal(data.day_count, null);
+    assert.deepEqual(data.rows, []);
+  });
+
+  test("chain_transfers_daily resolves the decline, never a GraphQL error", async () => {
+    const res = await handleGraphQLRequest(
+      new Request("https://api.metagraph.sh/api/v1/graphql", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          query:
+            "{ chain_transfers_daily(days: 7) { days day_count coverage_complete rows { date transfer_count } } }",
+        }),
+      }),
+      createLocalArtifactEnv() as unknown as Env,
+    );
+    const body = (await res.json()) as Row;
+    assert.equal(body.errors, undefined);
+    assert.deepEqual((body.data as Row).chain_transfers_daily, {
+      days: 7,
+      day_count: null,
+      coverage_complete: null,
+      rows: [],
+    });
+  });
+});

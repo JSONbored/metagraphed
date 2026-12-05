@@ -5981,6 +5981,61 @@
           "schema_version": 1
         }
       },
+      "ChainTransfersDailyArtifactResponse": {
+        "value": {
+          "data": {
+            "coverage_complete": false,
+            "coverage_from_block": 5000000,
+            "day_count": 1,
+            "days": 1,
+            "degraded": {
+              "reason": "unavailable"
+            },
+            "first_day": "2026-06-01",
+            "last_day": "2026-06-01",
+            "observed_at": "2026-06-01T00:00:00.000Z",
+            "rows": [
+              {
+                "date": "2026-06-01",
+                "transfer_count": 1,
+                "unique_receivers": 1,
+                "unique_senders": 1,
+                "volume_tao": 0.5
+              }
+            ],
+            "schema_version": 1
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "ChainTurnoverArtifactResponse": {
         "value": {
           "data": {
@@ -17205,6 +17260,85 @@
             "netuid": 7,
             "observed_block": 5000000,
             "schema_version": 1
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
+      "SubnetWeightMatrixArtifactResponse": {
+        "value": {
+          "data": {
+            "mechanism": 1,
+            "netuid": 7,
+            "observed_at": "2026-06-01T00:00:00.000Z",
+            "received": [
+              {
+                "max_share": 0.5,
+                "mean_share": 0.5,
+                "setter_count": 1,
+                "share_sum": 0.5,
+                "uid": 1
+              }
+            ],
+            "schema_version": 1,
+            "setter_count": 1,
+            "setters": [
+              {
+                "entropy": 0.5,
+                "hotkey": "example",
+                "max_share": 0.5,
+                "self_share": 0.5,
+                "target_count": 1,
+                "top_targets": [
+                  {
+                    "share": 0.5,
+                    "uid": 1
+                  }
+                ],
+                "uid": 1
+              }
+            ],
+            "target_count": 1,
+            "truncated": false,
+            "vector": {
+              "hotkey": "example",
+              "setter_uid": 1,
+              "targets": [
+                {
+                  "self": false,
+                  "share": 0.5,
+                  "uid": 1,
+                  "weight": 1
+                }
+              ]
+            }
           },
           "meta": {
             "artifact_path": "example",
@@ -35482,6 +35616,47 @@
         ],
         "type": "object"
       },
+      "ChainTransferDay": {
+        "additionalProperties": false,
+        "description": "One UTC day the chain core holds whole, and its native-TAO transfers.",
+        "properties": {
+          "date": {
+            "description": "The UTC day, YYYY-MM-DD.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "transfer_count": {
+            "description": "Transfer events in the day's blocks, every pallet's event named Transfer, as /chain/transfers counts them; 0 on a covered day with none.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unique_receivers": {
+            "description": "Distinct receiving accounts that day; a transfer with no recipient is counted in transfer_count and not here.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unique_senders": {
+            "description": "Distinct sending accounts that day; a transfer with no sender is counted in transfer_count and not here.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "volume_tao": {
+            "description": "The day's transfer amounts summed in rao, then read as TAO (rao / 1e9) once. A transfer the account index holds no amount for adds nothing.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "transfer_count",
+          "volume_tao",
+          "unique_senders",
+          "unique_receivers"
+        ],
+        "type": "object"
+      },
       "ChainTransferPairsArtifact": {
         "additionalProperties": false,
         "description": "Network-wide directed native-TAO transfer-corridor leaderboard over a lookback window. Mirrors GET /api/v1/chain/transfer-pairs's data envelope.",
@@ -35713,6 +35888,97 @@
           "top_sender_share",
           "top_senders",
           "top_receivers"
+        ],
+        "type": "object"
+      },
+      "ChainTransfersDailyArtifact": {
+        "additionalProperties": false,
+        "description": "Native-TAO transfers across the whole chain per UTC day: transfer count, volume and distinct senders and receivers, from the chain core's transfer spans. Mirrors GET /api/v1/chain/transfers/daily.",
+        "properties": {
+          "coverage_complete": {
+            "description": "True when every requested day is a row. False when the chain core's coverage does not reach the first requested day (or its head has not yet passed the last one), and the days it does not hold are omitted rather than zeroed. Null on a decline.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "coverage_from_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The lowest block the transfer read can answer from: the account index's complete floor, raised above any block the transfer spans' fill has still to fold. A day is measured only when the block before its first lies at or above it (or the day starts at genesis). Null on a decline."
+          },
+          "day_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Rows returned: the requested days the chain core holds whole. Null on a decline, never 0."
+          },
+          "days": {
+            "description": "Whole UTC days requested, ending yesterday: today is still being produced, so it is never a row.",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "degraded": {
+            "$ref": "#/components/schemas/UnavailableDegraded",
+            "description": "Present only when no chain store is bound or its read failed: then rows is empty and every count null."
+          },
+          "first_day": {
+            "description": "The first requested UTC day, YYYY-MM-DD.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "last_day": {
+            "description": "The last requested UTC day (yesterday), YYYY-MM-DD.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "observed_at": {
+            "description": "The time of the newest block whose account events the chain core holds whole; null on a decline.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rows": {
+            "description": "One row per covered UTC day, oldest first. A covered day with no transfers is a zero row; an uncovered day is absent.",
+            "items": {
+              "$ref": "#/components/schemas/ChainTransferDay"
+            },
+            "type": "array"
+          },
+          "schema_version": {
+            "description": "The artifact's schema version.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "days",
+          "first_day",
+          "last_day",
+          "observed_at",
+          "coverage_from_block",
+          "coverage_complete",
+          "day_count",
+          "rows"
         ],
         "type": "object"
       },
@@ -72063,6 +72329,105 @@
         ],
         "type": "object"
       },
+      "SubnetWeightMatrixArtifact": {
+        "additionalProperties": false,
+        "description": "A subnet's weight matrix: every validator's current mechanism-0 weights as shares, and what each UID receives across them. Mirrors GET /api/v1/subnets/{netuid}/weight-matrix.",
+        "properties": {
+          "mechanism": {
+            "description": "The mechanism whose weights are read; mechanism 0's storage index is the netuid.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "netuid": {
+            "description": "The subnet.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "observed_at": {
+            "description": "When the producer last observed the weights family whole; null on the decline.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "received": {
+            "description": "Every UID some setter weights, largest share_sum first, ties by UID ascending.",
+            "items": {
+              "$ref": "#/components/schemas/WeightMatrixReceived"
+            },
+            "type": "array"
+          },
+          "schema_version": {
+            "description": "The artifact's schema version.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "setter_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Setters read -- the subnet's well-formed current weight rows. NULL when no store answered or the weights family has not been observed."
+          },
+          "setters": {
+            "description": "Every setter read, ordered by UID.",
+            "items": {
+              "$ref": "#/components/schemas/WeightMatrixSetter"
+            },
+            "type": "array"
+          },
+          "target_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Distinct UIDs any setter puts a positive weight on, self-weights excluded; null on the decline."
+          },
+          "truncated": {
+            "description": "True when the subnet held more weight rows than the 256 one reading takes; the lowest UIDs are read.",
+            "type": "boolean"
+          },
+          "vector": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeightMatrixVector"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ?setter= UID's whole vector; null when no setter was asked for or that UID holds no weight row read."
+          }
+        },
+        "required": [
+          "schema_version",
+          "netuid",
+          "mechanism",
+          "observed_at",
+          "setter_count",
+          "target_count",
+          "truncated",
+          "setters",
+          "received",
+          "vector"
+        ],
+        "type": "object"
+      },
       "SubnetWeightsArtifact": {
         "additionalProperties": false,
         "properties": {
@@ -76999,6 +77364,221 @@
           "hotkey",
           "delegate",
           "since_block"
+        ],
+        "type": "object"
+      },
+      "WeightMatrixReceived": {
+        "additionalProperties": false,
+        "description": "One UID and what the subnet's setters give it, self-weights excluded.",
+        "properties": {
+          "max_share": {
+            "description": "The largest share any one setter gives it.",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "mean_share": {
+            "description": "share_sum over setter_count of the whole matrix, so a UID one setter weights reads lower than a UID all of them weight.",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "setter_count": {
+            "description": "How many setters other than itself give it a positive share.",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "share_sum": {
+            "description": "The sum of every setter's share on this UID.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "uid": {
+            "description": "The receiving UID.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "uid",
+          "setter_count",
+          "share_sum",
+          "mean_share",
+          "max_share"
+        ],
+        "type": "object"
+      },
+      "WeightMatrixSetter": {
+        "additionalProperties": false,
+        "description": "One validator's current weights, summarized as shares.",
+        "properties": {
+          "entropy": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Normalized Shannon entropy of its shares on other UIDs, from 0 (one target dominates) to 1 (spread evenly); null with fewer than two such targets."
+          },
+          "hotkey": {
+            "description": "The UID's current hotkey (SS58), or null when its registration is not held.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "max_share": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its largest share on another UID; null when it has none."
+          },
+          "self_share": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The share of its weight on its own UID; null when it puts none there."
+          },
+          "target_count": {
+            "description": "How many UIDs other than its own this setter puts a positive weight on; 0 when its weights sum to zero.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "top_targets": {
+            "description": "Its 10 largest shares on other UIDs, largest first, ties by UID ascending.",
+            "items": {
+              "$ref": "#/components/schemas/WeightMatrixShare"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "uid": {
+            "description": "The setter's UID.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "uid",
+          "hotkey",
+          "target_count",
+          "self_share",
+          "max_share",
+          "entropy",
+          "top_targets"
+        ],
+        "type": "object"
+      },
+      "WeightMatrixShare": {
+        "additionalProperties": false,
+        "description": "One target and the share of a setter's weight it holds.",
+        "properties": {
+          "share": {
+            "description": "The setter's weight on this UID over its whole weight, self-weight included.",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "uid": {
+            "description": "The target UID.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "uid",
+          "share"
+        ],
+        "type": "object"
+      },
+      "WeightMatrixVector": {
+        "additionalProperties": false,
+        "description": "One setter's whole current weight vector.",
+        "properties": {
+          "hotkey": {
+            "description": "The setter's current hotkey (SS58), or null when its registration is not held.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "setter_uid": {
+            "description": "The requested setter's UID.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "targets": {
+            "description": "Every positive entry of its vector, its self-weight included, ordered by UID.",
+            "items": {
+              "$ref": "#/components/schemas/WeightMatrixVectorTarget"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "setter_uid",
+          "hotkey",
+          "targets"
+        ],
+        "type": "object"
+      },
+      "WeightMatrixVectorTarget": {
+        "additionalProperties": false,
+        "description": "One entry of a setter's weight vector.",
+        "properties": {
+          "self": {
+            "description": "True on the entry for the setter's own UID.",
+            "type": "boolean"
+          },
+          "share": {
+            "description": "weight over the setter's whole weight, self-weight included.",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "uid": {
+            "description": "The target UID.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "weight": {
+            "description": "The raw u16 weight the setter put on it.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "uid",
+          "weight",
+          "share",
+          "self"
         ],
         "type": "object"
       },
@@ -96640,6 +97220,119 @@
           "mainnet",
           "test",
           "testnet"
+        ]
+      }
+    },
+    "/api/v1/chain/transfers/daily": {
+      "get": {
+        "description": "Fetch native-TAO transfers per UTC day. Native-TAO transfers across the whole chain per UTC day: each day's Balances.Transfer count, volume in TAO (rao summed exactly, read as TAO once) and distinct senders and receivers, one row per day, oldest first, from the chain core's transfer spans (migration 0105) and the account index's blocks at each midnight. ?days= is 1-90 whole UTC days ending yesterday (default 30); today is never a row. A day the chain core holds whole with no transfer is a measured zero row; a day outside its coverage is left out, never zeroed, and coverage_complete is false. coverage_from_block is the lowest block the read answers from and observed_at the newest block it holds whole. With no chain store, or a read that fails, the response is the schema-stable decline: rows empty, every count null, degraded set. Mainnet only: the chain core holds finney's chain alone. Returns 400 on a days outside 1-90.",
+        "operationId": "chainTransfersDaily",
+        "parameters": [
+          {
+            "description": "Whole UTC days to answer, ending yesterday (1-90). Defaults to 30 when omitted.",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 90,
+              "minimum": 1,
+              "type": "integer",
+              "x-serving-bound": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "ChainTransfersDailyArtifactResponse": {
+                    "$ref": "#/components/examples/ChainTransfersDailyArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ChainTransfersDailyArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch native TAO transfers per UTC day",
+        "tags": [
+          "chain",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
         ]
       }
     },
@@ -124329,6 +125022,128 @@
         "summary": "Fetch one subnet's mechanism weight delegates",
         "tags": [
           "subnets"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/subnets/{netuid}/weight-matrix": {
+      "get": {
+        "description": "Fetch one subnet's weight matrix: every validator's current mechanism-0 weights (SubtensorModule.Weights) as shares of its whole weight, self-weight included, with its self-share, largest share, the normalized entropy of its shares on other UIDs and its 10 largest targets; and the matrix folded the other way, what each UID receives across every setter (how many weight it, the share sum, the mean over all setters and the largest share; self-weights excluded), largest share sum first. ?setter=<uid> adds that setter's whole vector, raw u16 weights and shares, its self-weight flagged; a UID with no weight row answers vector null. Computed per request from state.weights, bounded at 256 rows. Until the producer has observed the weights family the response is the schema-stable decline: setter_count null, never 0.",
+        "operationId": "subnetWeightMatrix",
+        "parameters": [
+          {
+            "description": "The subnet's numeric id on the Bittensor network, as used by the chain itself.",
+            "example": 1,
+            "in": "path",
+            "name": "netuid",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "A setter UID whose whole current weight vector the response carries as `vector`. Omit it for the matrix alone; a UID with no weight row read answers `vector: null`.",
+            "in": "query",
+            "name": "setter",
+            "required": false,
+            "schema": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "SubnetWeightMatrixArtifactResponse": {
+                    "$ref": "#/components/examples/SubnetWeightMatrixArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/SubnetWeightMatrixArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch one subnet's validator weight matrix",
+        "tags": [
+          "subnets",
+          "analytics"
         ],
         "x-metagraphed-mainnet-only": true,
         "x-metagraphed-networks": [

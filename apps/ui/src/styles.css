@@ -158,3 +158,21 @@
 .mg-candles-hit:focus-visible {
   box-shadow: inset 0 0 0 1px var(--focus);
 }
+/* The weight-matrix heatmap: one column per receiving UID after the validator
+   column, each cell's fill the validator's share relative to the darkest cell
+   (--mg-wm-level, 0..1); a cell with no reading is the layer colour. */
+.mg-wm-grid {
+  display: grid;
+  grid-template-columns: max-content repeat(var(--mg-wm-cols, 1), minmax(10px, 1fr));
+  gap: 1px;
+}
+.mg-wm-cell {
+  background: var(--color-canvas);
+}
+.mg-wm-cell[data-weight-state="unknown"] {
+  background: var(--color-layer);
+}
+.mg-wm-fill {
+  background-color: var(--color-accent);
+  opacity: var(--mg-wm-level, 0);
+}

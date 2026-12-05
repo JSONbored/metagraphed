@@ -1390,6 +1390,20 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     { expect_status: 503 },
   ],
   [
+    "/api/v1/chain/transfers/daily",
+    (body) => {
+      // No chain store is bound in this harness, so the one honest body is
+      // the decline: no rows and every count NULL (never 0 or false: an
+      // unreadable store is not a measured empty series).
+      assert.deepEqual(body.data.degraded, { reason: "unavailable" });
+      assert.equal(body.data.days, 30);
+      assert.equal(body.data.day_count, null);
+      assert.equal(body.data.coverage_complete, null);
+      assert.equal(body.data.coverage_from_block, null);
+      assert.deepEqual(body.data.rows, []);
+    },
+  ],
+  [
     "/api/v1/network/randomness",
     (body) => {
       assert.equal("last_stored_round" in body.data, true);
@@ -1795,6 +1809,21 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
       assert.equal(body.data.pair_count, null);
       assert.equal(body.data.summary, null);
       assert.deepEqual(body.data.pairs, []);
+      assert.equal(body.data.netuid, 64);
+    },
+  ],
+  [
+    "/api/v1/subnets/64/weight-matrix?setter=3",
+    (body) => {
+      // No weight-vector store is bound in this harness, so the one honest
+      // body is the decline -- a NULL setter_count, never 0, and no vector
+      // even when a setter is asked for.
+      assert.equal(body.data.setter_count, null);
+      assert.equal(body.data.target_count, null);
+      assert.equal(body.data.observed_at, null);
+      assert.deepEqual(body.data.setters, []);
+      assert.deepEqual(body.data.received, []);
+      assert.equal(body.data.vector, null);
       assert.equal(body.data.netuid, 64);
     },
   ],
@@ -4031,6 +4060,7 @@ for (const route of [
   "/api/v1/subnets?order=sideways",
   "/api/v1/subnets?sort=unknown_field",
   "/api/v1/subnets?netuid=not-a-number",
+  "/api/v1/subnets/64/weight-matrix?setter=65536",
   "/api/v1/review/enrichment-targets?target_type=unknown",
 ]) {
   const response = await handleRequest(

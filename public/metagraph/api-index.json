@@ -644,6 +644,15 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "subnet-weight-matrix",
+      "path": "/metagraph/subnets/{netuid}/weight-matrix.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetWeightMatrixArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "subnet-gamma",
       "path": "/metagraph/subnets/{netuid}/gamma.json",
       "retirement": null,
@@ -2120,6 +2129,15 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "chain-transfers-daily",
+      "path": "/metagraph/chain/transfers/daily.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/ChainTransfersDailyArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "chain-transfer-pairs",
       "path": "/metagraph/chain/transfer-pairs.json",
       "retirement": null,
@@ -3056,7 +3074,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 234,
+    "mainnet_only_route_count": 236,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },
@@ -8454,6 +8472,32 @@
       "query_parameters": []
     },
     {
+      "artifact_path": "/metagraph/subnets/{netuid}/weight-matrix.json",
+      "cache": "short",
+      "description": "Fetch one subnet's weight matrix: every validator's current mechanism-0 weights (SubtensorModule.Weights) as shares of its whole weight, self-weight included, with its self-share, largest share, the normalized entropy of its shares on other UIDs and its 10 largest targets; and the matrix folded the other way, what each UID receives across every setter (how many weight it, the share sum, the mean over all setters and the largest share; self-weights excluded), largest share sum first. ?setter=<uid> adds that setter's whole vector, raw u16 weights and shares, its self-weight flagged; a UID with no weight row answers vector null. Computed per request from state.weights, bounded at 256 rows. Until the producer has observed the weights family the response is the schema-stable decline: setter_count null, never 0.",
+      "id": "subnet-weight-matrix",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/subnets/{netuid}/weight-matrix",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": [
+        {
+          "description": "A setter UID whose whole current weight vector the response carries as `vector`. Omit it for the matrix alone; a UID with no weight row read answers `vector: null`.",
+          "name": "setter",
+          "schema": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        }
+      ]
+    },
+    {
       "artifact_path": "/metagraph/subnets/{netuid}/serving.json",
       "cache": "short",
       "description": "Fetch axon-serving announcement activity for one subnet over a 7d or 30d window: the distinct servers (hotkeys), the AxonServed event count, and the average announcements per server, computed live from the account_events AxonServed stream. The per-subnet drill-in of GET /api/v1/chain/serving (which ranks only the top-N subnets and cannot be queried by netuid). Schema-stable zeroed card when the subnet has no AxonServed events in the window.",
@@ -13651,6 +13695,34 @@
               "csv"
             ],
             "type": "string"
+          }
+        }
+      ]
+    },
+    {
+      "artifact_path": "/metagraph/chain/transfers/daily.json",
+      "cache": "short",
+      "description": "Fetch native-TAO transfers per UTC day. Native-TAO transfers across the whole chain per UTC day: each day's Balances.Transfer count, volume in TAO (rao summed exactly, read as TAO once) and distinct senders and receivers, one row per day, oldest first, from the chain core's transfer spans (migration 0105) and the account index's blocks at each midnight. ?days= is 1-90 whole UTC days ending yesterday (default 30); today is never a row. A day the chain core holds whole with no transfer is a measured zero row; a day outside its coverage is left out, never zeroed, and coverage_complete is false. coverage_from_block is the lowest block the read answers from and observed_at the newest block it holds whole. With no chain store, or a read that fails, the response is the schema-stable decline: rows empty, every count null, degraded set. Mainnet only: the chain core holds finney's chain alone. Returns 400 on a days outside 1-90.",
+      "id": "chain-transfers-daily",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/chain/transfers/daily",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": [
+        {
+          "description": "Whole UTC days to answer, ending yesterday (1-90). Defaults to 30 when omitted.",
+          "name": "days",
+          "schema": {
+            "default": 30,
+            "maximum": 90,
+            "minimum": 1,
+            "type": "integer",
+            "x-serving-bound": true
           }
         }
       ]

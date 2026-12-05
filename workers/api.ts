@@ -427,6 +427,7 @@ import {
   handleSubnetMechanisms,
   handleSubnetAlphaDividends,
   handleSubnetWeightSimilarity,
+  handleSubnetWeightMatrix,
   handleAccountLocks,
   handleAccountBalanceHistory,
   handleAccountAutostake,
@@ -550,6 +551,7 @@ import {
   handleEvmAddressMapping,
   handleEvmTransaction,
   handleEvmTransactions,
+  handleChainTransfersDaily,
   handleNetworkParameters,
   handleRandomnessStatus,
   handleGovernanceConfigChanges,
@@ -918,6 +920,7 @@ import {
   SUBNET_MECHANISMS_PATH_PATTERN,
   SUBNET_ALPHA_DIVIDENDS_PATH_PATTERN,
   SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN,
+  SUBNET_WEIGHT_MATRIX_PATH_PATTERN,
   ACCOUNT_LOCKS_PATH_PATTERN,
   ACCOUNT_AUTOSTAKE_PATH_PATTERN,
   ACCOUNT_BALANCE_HISTORY_PATH_PATTERN,
@@ -979,6 +982,7 @@ import {
   EVM_ADDRESS_MAPPING_PATH_PATTERN,
   EVM_TRANSACTIONS_PATH,
   EVM_TRANSACTION_PATH_PATTERN,
+  CHAIN_TRANSFERS_DAILY_PATH,
   NETWORK_PARAMETERS_PATH_PATTERN,
   RANDOMNESS_PATH_PATTERN,
   TRENDS_PATH_PATTERN,
@@ -7416,6 +7420,20 @@ async function dispatchRequest(
         Number(weightSimilarityMatch[1]),
       );
     }
+    const weightMatrixMatch = SUBNET_WEIGHT_MATRIX_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (weightMatrixMatch) {
+      // One subnet's weight matrix -- the same bounded read of state.weights
+      // as the similarity card, dispatched directly like it (no edge-cache
+      // wrapper).
+      return handleSubnetWeightMatrix(
+        request,
+        env,
+        Number(weightMatrixMatch[1]),
+        resolved.url,
+      );
+    }
     const accountLocksMatch = ACCOUNT_LOCKS_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
@@ -8983,6 +9001,8 @@ export function isMainnetOnlyApiPath(pathname: string) {
     SUBNET_ALPHA_DIVIDENDS_PATH_PATTERN.test(pathname) ||
     // #9391: state.weights carries no network dimension.
     SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN.test(pathname) ||
+    // state.weights carries no network dimension.
+    SUBNET_WEIGHT_MATRIX_PATH_PATTERN.test(pathname) ||
     ACCOUNT_LOCKS_PATH_PATTERN.test(pathname) ||
     // state.storage_values and the chain-detail event stream carry no network
     // dimension.
@@ -8992,6 +9012,7 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // The chain core holds finney's chain alone.
     pathname === EVM_TRANSACTIONS_PATH ||
     EVM_TRANSACTION_PATH_PATTERN.test(pathname) ||
+    pathname === CHAIN_TRANSFERS_DAILY_PATH ||
     // #13166: app.coldkey_swap_announcements / app.coldkey_swap_policy /
     // app.key_successors carry no network dimension.
     pathname === PENDING_COLDKEY_SWAPS_PATH ||
@@ -9461,6 +9482,19 @@ async function dispatchLiveChainRoute(
     );
     if (limited) return limited;
     return handleEvmTransaction(request, env, evmTransactionMatch[1]);
+  }
+  // Transfers per UTC day read the chain core's spans and its account index
+  // at each midnight, so they spend the caller's data budget before the read,
+  // as the EVM transaction route above does.
+  if (pathname === CHAIN_TRANSFERS_DAILY_PATH) {
+    const limited = await dataRouteRateLimit(
+      request,
+      env,
+      ctx,
+      "chain-transfers-daily",
+    );
+    if (limited) return limited;
+    return handleChainTransfersDaily(request, env, url);
   }
   if (NETWORK_PARAMETERS_PATH_PATTERN.test(pathname)) {
     return handleNetworkParameters(request, env, chain);

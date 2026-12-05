@@ -3699,6 +3699,63 @@ export interface SubnetWeightSimilarity {
   pairs: WeightSimilarityPair[];
 }
 
+/** One target and the share of a setter's weight it holds. */
+export interface WeightMatrixShare {
+  uid: number;
+  share: number;
+}
+
+/** One validator's current weights, summarized as shares of its whole weight
+ * (self-weight included). `top_targets` holds its 10 largest shares on other
+ * UIDs only, so a UID it does not list is unknown here, not zero. */
+export interface WeightMatrixSetter {
+  uid: number;
+  hotkey: string | null;
+  target_count: number;
+  self_share: number | null;
+  max_share: number | null;
+  entropy: number | null;
+  top_targets: WeightMatrixShare[];
+}
+
+/** One UID and what the subnet's setters give it, self-weights excluded. */
+export interface WeightMatrixReceived {
+  uid: number;
+  setter_count: number;
+  share_sum: number;
+  mean_share: number;
+  max_share: number;
+}
+
+export interface WeightMatrixVectorTarget {
+  uid: number;
+  weight: number;
+  share: number;
+  self: boolean;
+}
+
+/** One setter's whole current weight vector (the `setter` parameter). */
+export interface WeightMatrixVector {
+  setter_uid: number;
+  hotkey: string | null;
+  targets: WeightMatrixVectorTarget[];
+}
+
+/** A subnet's weight matrix (/subnets/{netuid}/weight-matrix). `degraded` is
+ * the decline: the weights family has not been observed, so no setters is not
+ * an empty matrix. */
+export interface SubnetWeightMatrix {
+  netuid: number;
+  observed_at: string | null;
+  setter_count: number | null;
+  target_count: number | null;
+  truncated: boolean;
+  degraded: boolean;
+  setters: WeightMatrixSetter[];
+  received: WeightMatrixReceived[];
+  vector: WeightMatrixVector | null;
+}
+
 /** A subnet's balancer pool. Reservoirs are rao and raw alpha. */
 export interface SubnetSwapState {
   tao_reservoir: string | null;
@@ -4172,6 +4229,29 @@ export interface ChainTransfers {
   top_sender_share: number | null;
   top_senders: ChainTransferEntry[];
   top_receivers: ChainTransferEntry[];
+}
+/** One UTC day the chain core holds whole, and its native-TAO transfers. A
+ * covered day with no transfer is a zero row; an uncovered day is absent. */
+export interface ChainTransferDay {
+  date: string;
+  transfer_count: number;
+  volume_tao: number;
+  unique_senders: number;
+  unique_receivers: number;
+}
+/** Native-TAO transfers per UTC day (/chain/transfers/daily). `degraded` is
+ * the decline: the read could not be made, so no rows is not an empty
+ * series. `coverage_complete` false means some requested days are absent
+ * because the chain core does not hold them, not because they had none. */
+export interface ChainTransfersDaily {
+  days: number;
+  first_day: string | null;
+  last_day: string | null;
+  observed_at: string | null;
+  coverage_from_block: number | null;
+  coverage_complete: boolean | null;
+  degraded: boolean;
+  rows: ChainTransferDay[];
 }
 export interface ChainFeeDay {
   day: string;

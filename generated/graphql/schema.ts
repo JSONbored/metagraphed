@@ -276,6 +276,11 @@ type Query {
   subnet_weight_similarity(netuid: Int!): SubnetWeightSimilarity!
 
   """
+  One subnet's weight matrix: every validator's current mechanism-0 weights as shares of its whole weight (self-share, largest share, normalized entropy and its 10 largest targets), and what each UID receives across every setter, self-weights excluded, largest share sum first. \`setter\` adds that UID's whole vector, or vector NULL when it holds no weight row. Until the producer has observed the weights family this resolves to the schema-stable decline -- setter_count NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/weight-matrix.
+  """
+  subnet_weight_matrix(netuid: Int!, setter: Int): SubnetWeightMatrix!
+
+  """
   One subnet's current Gamma state (#13164): the SubnetGammaEnabled / SubnetGammaEmissionWhitelisted flags, the raw SubnetGammaPrice as a canonical decimal string, and the SubnetGammaEmission / PendingGammaEmission / UnconvertedGammaEmission counters (u64 atomic units as decimal strings) with their capture stamp. Until a Gamma capture is observed, the store holds no rows and this resolves to the schema-stable decline -- gamma NULL, never a zeroed state, because an absent capture is not a measured Gamma-off subnet. Mirrors GET /api/v1/subnets/{netuid}/gamma.
   """
   subnet_gamma(netuid: Int!): SubnetGamma!
@@ -1084,6 +1089,11 @@ type Query {
   Network-wide native-TAO transfer analytics over a 7d/30d window (default 7d): total Balances.Transfer volume and count, distinct senders/receivers, top senders and receivers ranked by volume, and the top senders' share of total volume. limit caps each leaderboard (default 25, max 100). A cold store yields a schema-stable zeroed card, never a GraphQL error. Mirrors GET /api/v1/chain/transfers.
   """
   chain_transfers(window: String, limit: Int, network: Network): ChainTransfers!
+
+  """
+  Native-TAO transfers across the whole chain per UTC day: each day's Balances.Transfer count, volume in TAO and distinct senders and receivers, one row per day, oldest first, from the chain core's transfer spans. days is 1-90 whole UTC days ending yesterday (default 30; a larger value answers 90). A covered day with no transfer is a zero row; a day outside the chain core's coverage is left out, never zeroed, and coverage_complete is false. With no chain store this resolves to the schema-stable decline -- rows empty, every count NULL, degraded set -- never a GraphQL error. Mainnet only. Mirrors GET /api/v1/chain/transfers/daily.
+  """
+  chain_transfers_daily(days: Int): ChainTransfersDaily!
 
   """
   Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC (not the Postgres tier). recycled_tao is null on RPC failure, schema-stable, never a GraphQL error. Mirrors GET /api/v1/subnets/{netuid}/recycled.
@@ -2794,6 +2804,149 @@ type WeightSimilarityPair {
   uid_b: Int!
   hotkey_b: String
   cosine: Float!
+}
+
+"""
+A subnet's weight matrix: every validator's current mechanism-0 weights as shares, and what each UID receives across them. Mirrors GET /api/v1/subnets/{netuid}/weight-matrix.
+"""
+type SubnetWeightMatrix {
+  """The artifact's schema version."""
+  schema_version: Int!
+
+  """The subnet."""
+  netuid: Int!
+
+  """
+  The mechanism whose weights are read; mechanism 0's storage index is the netuid.
+  """
+  mechanism: Int!
+
+  """
+  When the producer last observed the weights family whole; null on the decline.
+  """
+  observed_at: String
+
+  """
+  Setters read -- the subnet's well-formed current weight rows. NULL when no store answered or the weights family has not been observed.
+  """
+  setter_count: Int
+
+  """
+  Distinct UIDs any setter puts a positive weight on, self-weights excluded; null on the decline.
+  """
+  target_count: Int
+
+  """
+  True when the subnet held more weight rows than the 256 one reading takes; the lowest UIDs are read.
+  """
+  truncated: Boolean!
+
+  """Every setter read, ordered by UID."""
+  setters: [WeightMatrixSetter!]!
+
+  """
+  Every UID some setter weights, largest share_sum first, ties by UID ascending.
+  """
+  received: [WeightMatrixReceived!]!
+
+  """
+  The ?setter= UID's whole vector; null when no setter was asked for or that UID holds no weight row read.
+  """
+  vector: WeightMatrixVector
+}
+
+"""One validator's current weights, summarized as shares."""
+type WeightMatrixSetter {
+  """The setter's UID."""
+  uid: Int!
+
+  """
+  The UID's current hotkey (SS58), or null when its registration is not held.
+  """
+  hotkey: String
+
+  """
+  How many UIDs other than its own this setter puts a positive weight on; 0 when its weights sum to zero.
+  """
+  target_count: Int!
+
+  """The share of its weight on its own UID; null when it puts none there."""
+  self_share: Float
+
+  """Its largest share on another UID; null when it has none."""
+  max_share: Float
+
+  """
+  Normalized Shannon entropy of its shares on other UIDs, from 0 (one target dominates) to 1 (spread evenly); null with fewer than two such targets.
+  """
+  entropy: Float
+
+  """
+  Its 10 largest shares on other UIDs, largest first, ties by UID ascending.
+  """
+  top_targets: [WeightMatrixShare!]!
+}
+
+"""One target and the share of a setter's weight it holds."""
+type WeightMatrixShare {
+  """The target UID."""
+  uid: Int!
+
+  """
+  The setter's weight on this UID over its whole weight, self-weight included.
+  """
+  share: Float!
+}
+
+"""One UID and what the subnet's setters give it, self-weights excluded."""
+type WeightMatrixReceived {
+  """The receiving UID."""
+  uid: Int!
+
+  """How many setters other than itself give it a positive share."""
+  setter_count: Int!
+
+  """The sum of every setter's share on this UID."""
+  share_sum: Float!
+
+  """
+  share_sum over setter_count of the whole matrix, so a UID one setter weights reads lower than a UID all of them weight.
+  """
+  mean_share: Float!
+
+  """The largest share any one setter gives it."""
+  max_share: Float!
+}
+
+"""One setter's whole current weight vector."""
+type WeightMatrixVector {
+  """The requested setter's UID."""
+  setter_uid: Int!
+
+  """
+  The setter's current hotkey (SS58), or null when its registration is not held.
+  """
+  hotkey: String
+
+  """
+  Every positive entry of its vector, its self-weight included, ordered by UID.
+  """
+  targets: [WeightMatrixVectorTarget!]!
+}
+
+"""One entry of a setter's weight vector."""
+type WeightMatrixVectorTarget {
+  """The target UID."""
+  uid: Int!
+
+  """The raw u16 weight the setter put on it."""
+  weight: Int!
+
+  """weight over the setter's whole weight, self-weight included."""
+  share: Float!
+
+  """True on the entry for the setter's own UID."""
+  self: Boolean!
 }
 
 """
@@ -10971,6 +11124,81 @@ type ChainTransferParty {
   address: String!
   volume_tao: Float!
   transfer_count: Int!
+}
+
+"""
+Native-TAO transfers across the whole chain per UTC day: transfer count, volume and distinct senders and receivers, from the chain core's transfer spans. Mirrors GET /api/v1/chain/transfers/daily.
+"""
+type ChainTransfersDaily {
+  """The artifact's schema version."""
+  schema_version: Int!
+
+  """
+  Whole UTC days requested, ending yesterday: today is still being produced, so it is never a row.
+  """
+  days: Int!
+
+  """The first requested UTC day, YYYY-MM-DD."""
+  first_day: String!
+
+  """The last requested UTC day (yesterday), YYYY-MM-DD."""
+  last_day: String!
+
+  """
+  The time of the newest block whose account events the chain core holds whole; null on a decline.
+  """
+  observed_at: String
+
+  """
+  The lowest block the transfer read can answer from: the account index's complete floor, raised above any block the transfer spans' fill has still to fold. A day is measured only when the block before its first lies at or above it (or the day starts at genesis). Null on a decline.
+  """
+  coverage_from_block: Int
+
+  """
+  True when every requested day is a row. False when the chain core's coverage does not reach the first requested day (or its head has not yet passed the last one), and the days it does not hold are omitted rather than zeroed. Null on a decline.
+  """
+  coverage_complete: Boolean
+
+  """
+  Rows returned: the requested days the chain core holds whole. Null on a decline, never 0.
+  """
+  day_count: Int
+
+  """
+  One row per covered UTC day, oldest first. A covered day with no transfers is a zero row; an uncovered day is absent.
+  """
+  rows: [ChainTransferDay!]!
+
+  """
+  Present only when no chain store is bound or its read failed: then rows is empty and every count null.
+  """
+  degraded: UnavailableDegraded
+}
+
+"""One UTC day the chain core holds whole, and its native-TAO transfers."""
+type ChainTransferDay {
+  """The UTC day, YYYY-MM-DD."""
+  date: String!
+
+  """
+  Transfer events in the day's blocks, every pallet's event named Transfer, as /chain/transfers counts them; 0 on a covered day with none.
+  """
+  transfer_count: Int!
+
+  """
+  The day's transfer amounts summed in rao, then read as TAO (rao / 1e9) once. A transfer the account index holds no amount for adds nothing.
+  """
+  volume_tao: Float!
+
+  """
+  Distinct sending accounts that day; a transfer with no sender is counted in transfer_count and not here.
+  """
+  unique_senders: Int!
+
+  """
+  Distinct receiving accounts that day; a transfer with no recipient is counted in transfer_count and not here.
+  """
+  unique_receivers: Int!
 }
 
 """

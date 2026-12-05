@@ -54,6 +54,7 @@ import {
   buildSubnetWeightSimilarity,
   loadSubnetWeightVectors,
 } from "./subnet-weight-similarity.ts";
+import { buildSubnetWeightMatrix } from "./subnet-weight-matrix.ts";
 import { buildAccountLocks, loadAccountLocks } from "./account-locks.ts";
 import {
   buildAccountAutostake,
@@ -860,6 +861,10 @@ import {
   CHAIN_TRANSFER_WINDOWS,
   DEFAULT_CHAIN_TRANSFER_WINDOW,
 } from "./chain-transfers.ts";
+import {
+  buildChainTransfersDaily,
+  loadChainTransferDays,
+} from "./chain-core-transfer-days.ts";
 import {
   buildChainTransferPairs,
   CHAIN_TRANSFER_PAIR_LIMIT_DEFAULT,
@@ -3874,6 +3879,22 @@ const rootValue = {
     return buildSubnetWeightSimilarity(
       await loadSubnetWeightVectors(context.env, netuid),
       netuid,
+    );
+  },
+
+  async subnet_weight_matrix(
+    { netuid, setter }: { netuid: number; setter?: number | null },
+    context: GqlContext,
+  ) {
+    assertNetuidArgument(netuid);
+    // setter is parsed against the route's own published bound by the
+    // dispatch-level argument parse (route-query). Same
+    // loadSubnetWeightVectors -> buildSubnetWeightMatrix decline contract the
+    // REST handler and the MCP tool share.
+    return buildSubnetWeightMatrix(
+      await loadSubnetWeightVectors(context.env, netuid),
+      netuid,
+      { setter: setter ?? null },
     );
   },
 
@@ -9178,6 +9199,22 @@ const rootValue = {
       top_pair_share: data.top_pair_share ?? null,
       pairs: data.pairs || [],
     };
+  },
+
+  async chain_transfers_daily(
+    { days }: { days?: number | null },
+    context: GqlContext,
+  ) {
+    // The dispatch parse has already applied the published default and
+    // clamped an over-ceiling days (SERVING_BOUND). Same
+    // loadChainTransferDays -> buildChainTransfersDaily decline contract the
+    // REST handler and the MCP tool share.
+    const nowMs = Date.now();
+    return buildChainTransfersDaily(
+      await loadChainTransferDays(context.env, days, nowMs),
+      days,
+      nowMs,
+    );
   },
 
   async chain_transfers(

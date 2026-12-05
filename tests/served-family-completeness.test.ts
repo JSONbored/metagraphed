@@ -652,6 +652,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/db/state-sync-census.ts", symbol: "writeSubnetValues" },
       { file: "src/db/state-sync-census.ts", symbol: "writeStakeLocks" },
       // #9391: /subnets/{netuid}/weights/similarity reads state.weights.
+      // /subnets/{netuid}/weight-matrix reads it through the same store.
       {
         file: "src/db/state-weight-vectors.ts",
         symbol: "createStateWeightVectorsStore",
@@ -979,6 +980,15 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       {
         file: "src/chain-core-transfers.ts",
         symbol: "FROM chain.transfer_pair_fill",
+      },
+      // /chain/transfers/daily reads a day's whole spans and the fill's edge.
+      {
+        file: "src/chain-core-transfer-days.ts",
+        symbol: "FROM chain.transfer_pair_spans t JOIN s ON s.span = t.span",
+      },
+      {
+        file: "src/chain-core-transfer-days.ts",
+        symbol: "FROM chain.transfer_pair_fill f",
       },
     ],
   },
