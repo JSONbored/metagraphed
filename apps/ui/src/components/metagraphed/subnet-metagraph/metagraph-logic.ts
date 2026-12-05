@@ -1,11 +1,5 @@
 import type { MetagraphNeuron } from "@/lib/metagraphed/types";
-
-/**
- * The views a reader picks from. A validator is a UID holding a validator
- * permit; a miner is every other UID. Immune and inactive cut across both.
- */
-export const NEURON_ROLES = ["all", "validators", "miners", "immune", "inactive"] as const;
-export type NeuronRole = (typeof NEURON_ROLES)[number];
+import type { NeuronRole } from "./neuron-roles";
 
 export const ROLE_LABELS: Record<NeuronRole, string> = {
   all: "All UIDs",

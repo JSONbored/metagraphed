@@ -21,13 +21,15 @@ import { RouterLink } from "@/components/metagraphed/router-link";
 import { EmptyState } from "@/components/metagraphed/states";
 import { scoreStr, taoCompact } from "@/components/metagraphed/neuron-format";
 import {
-  NEURON_ROLES,
   ROLE_LABELS,
   coldkeyConcentration,
   filterNeurons,
   summarizeMetagraph,
-  type NeuronRole,
 } from "@/components/metagraphed/subnet-metagraph/metagraph-logic";
+import {
+  NEURON_ROLES,
+  type NeuronRole,
+} from "@/components/metagraphed/subnet-metagraph/neuron-roles";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { subnetMetagraphQuery } from "@/lib/metagraphed/queries";
 import { formatNumber, formatPct } from "@/lib/metagraphed/format";

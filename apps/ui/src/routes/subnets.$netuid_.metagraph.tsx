@@ -9,7 +9,7 @@ import {
 import { AppShell } from "@/components/metagraphed/app-shell";
 import { EmptyState, PageHeading } from "@/components/metagraphed/states";
 import { entityNotFoundMeta, isNotFoundMatch } from "@/lib/metagraphed/entity-not-found-meta";
-import { NEURON_ROLES } from "@/components/metagraphed/subnet-metagraph/metagraph-logic";
+import { NEURON_ROLES } from "@/components/metagraphed/subnet-metagraph/neuron-roles";
 import { SubnetMetagraphPage } from "./-subnets-metagraph-page";
 
 /**
