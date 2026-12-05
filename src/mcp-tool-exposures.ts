@@ -454,6 +454,7 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_chain_deregistrations: { operation: "chain-deregistrations" },
   get_chain_transfers: { operation: "chain-transfers" },
   get_chain_transfer_pairs: { operation: "chain-transfer-pairs" },
+  get_chain_transfers_daily: { operation: "chain-transfers-daily" },
   get_network_activity: { operation: "chain-activity" },
   list_subnet_apis: { operation: "agent-catalog-subnet" },
   get_api_schema: { operation: "schemas" },

@@ -1073,6 +1073,10 @@ import {
   GetChainTransferPairsOutputSchema,
 } from "../schemas-src/mcp-tools/chain-transfers.ts";
 import {
+  GetChainTransfersDailyInputSchema,
+  GetChainTransfersDailyOutputSchema,
+} from "../schemas-src/mcp-tools/get-chain-transfers-daily.ts";
+import {
   GetSubnetCandidatesInputSchema,
   GetSubnetCandidatesOutputSchema,
   ListSubnetCandidatesInputSchema,
@@ -1724,6 +1728,10 @@ import {
   buildAccountFunding,
   loadAccountFunding,
 } from "./chain-core-account-funding.ts";
+import {
+  buildChainTransfersDaily,
+  loadChainTransferDays,
+} from "./chain-core-transfer-days.ts";
 import {
   buildSubnetInsiderScore,
   loadSubnetInsiderScore,
@@ -15235,6 +15243,33 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_chain_transfers_daily",
+    title: "Get native-TAO transfers per UTC day",
+    description:
+      "Fetch native-TAO transfers across the whole chain per UTC day: each " +
+      "day's Balances.Transfer count, volume in TAO and distinct senders and " +
+      "receivers, one row per day, oldest first, from the chain core's " +
+      "transfer spans. days is 1-90 whole UTC days ending yesterday " +
+      "(default 30; a larger value answers 90); today is never a row. A day " +
+      "the chain core holds whole with no transfer is a measured zero row; " +
+      "a day outside its coverage is left out, never zeroed, and " +
+      "coverage_complete is false. With no chain store the response is the " +
+      "schema-stable decline: rows empty, every count null, degraded set. " +
+      "The per-day companion of get_chain_transfers. Mainnet only. Mirrors " +
+      "GET /api/v1/chain/transfers/daily.",
+    inputSchema: inputJsonSchema(GetChainTransfersDailyInputSchema),
+    async handler(
+      args: z.infer<typeof GetChainTransfersDailyInputSchema>,
+      ctx: McpCtx,
+    ) {
+      // An over-ceiling days was clamped at dispatch (SERVING_BOUND); the
+      // loader and builder bound it again, so no caller's value reaches SQL.
+      const nowMs = Date.now();
+      const read = await loadChainTransferDays(ctx.env, args?.days, nowMs);
+      return buildChainTransfersDaily(read, args?.days, nowMs);
+    },
+  },
+  {
     name: "get_chain_transfer_pairs",
     title: "Get top native-TAO transfer corridors",
     description:
@@ -17619,6 +17654,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
   get_chain_transfers: () => outputJsonSchema(GetChainTransfersOutputSchema),
   get_chain_transfer_pairs: () =>
     outputJsonSchema(GetChainTransferPairsOutputSchema),
+  get_chain_transfers_daily: () =>
+    outputJsonSchema(GetChainTransfersDailyOutputSchema),
   get_network_activity: () => outputJsonSchema(GetNetworkActivityOutputSchema),
   get_rpc_usage: () => outputJsonSchema(GetRpcUsageOutputSchema),
   list_subnet_apis: () => outputJsonSchema(ListSubnetApisOutputSchema),

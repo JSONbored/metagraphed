@@ -1390,6 +1390,20 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     { expect_status: 503 },
   ],
   [
+    "/api/v1/chain/transfers/daily",
+    (body) => {
+      // No chain store is bound in this harness, so the one honest body is
+      // the decline: no rows and every count NULL (never 0 or false: an
+      // unreadable store is not a measured empty series).
+      assert.deepEqual(body.data.degraded, { reason: "unavailable" });
+      assert.equal(body.data.days, 30);
+      assert.equal(body.data.day_count, null);
+      assert.equal(body.data.coverage_complete, null);
+      assert.equal(body.data.coverage_from_block, null);
+      assert.deepEqual(body.data.rows, []);
+    },
+  ],
+  [
     "/api/v1/network/randomness",
     (body) => {
       assert.equal("last_stored_round" in body.data, true);

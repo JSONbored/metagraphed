@@ -511,6 +511,28 @@ export const EVM_TRANSACTIONS_LIMIT_DEFAULT = 25;
 export const EVM_TRANSACTIONS_LIMIT_MAX = 100;
 
 /**
+ * /chain/transfers/daily: how many whole UTC days, ending yesterday, one
+ * request asks for (src/chain-core-transfer-days.ts).
+ *
+ * The default is 30 days, the longest window /chain/transfers publishes, so
+ * the series and the card beside it cover the same month.
+ *
+ * The ceiling is 90 days because of what a day costs to read. A day's whole
+ * 1,000-block transfer spans are read from chain.transfer_pair_spans, and the
+ * blocks of the span its UTC midnight falls in are read from the account
+ * index itself, at most 1,000 blocks a boundary. So a request reads every
+ * span row of its days (about one per transfer, since a (sender, recipient)
+ * pair seldom repeats inside a span) and at most 1,000 x (days + 1) blocks of
+ * account events, decompressed. 90 days keeps the edges under 91,000 blocks,
+ * each a range of at most 1,000 read on its own, and the span rows at three
+ * times what the 30-day /chain/transfers card already folds. A year would
+ * need a per-day transfer rollup beside the spans (as migration 0119 keeps
+ * for extrinsics), not a wider read of these.
+ */
+export const CHAIN_TRANSFERS_DAILY_DAYS_DEFAULT = 30;
+export const CHAIN_TRANSFERS_DAILY_DAYS_MAX = 90;
+
+/**
  * The export tier's ceiling on the same feed (#11600).
  *
  * 25,000 rows against the free tier's 100. That ratio IS the product: one

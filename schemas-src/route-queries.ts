@@ -81,6 +81,8 @@ import {
   CHAIN_EVENT_NAME_MAX_LENGTH,
   EVM_TRANSACTIONS_LIMIT_DEFAULT,
   EVM_TRANSACTIONS_LIMIT_MAX,
+  CHAIN_TRANSFERS_DAILY_DAYS_DEFAULT,
+  CHAIN_TRANSFERS_DAILY_DAYS_MAX,
   EXPORT_CHAIN_EVENTS_LIMIT_DEFAULT,
   EXPORT_CHAIN_EVENTS_LIMIT_MAX,
   CHAIN_HOLDERS_LIMIT_DEFAULT,
@@ -1782,6 +1784,27 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         CHAIN_TRANSFER_LIMIT_DEFAULT,
       ).optional(),
       format: formatSchema().optional(),
+    }),
+  "/api/v1/chain/transfers/daily": () =>
+    z.object({
+      // A WINDOW SIZE, so its ceiling is a serving policy like `limit`'s and
+      // bends the same way on the lenient surfaces: MCP and GraphQL answer an
+      // over-ceiling `days` with the newest 90, REST refuses it. Why 90 is
+      // in src/route-limits.ts beside the number.
+      days: z
+        .int()
+        .min(1)
+        .max(CHAIN_TRANSFERS_DAILY_DAYS_MAX)
+        .describe(
+          `Whole UTC days to answer, ending yesterday (1-${CHAIN_TRANSFERS_DAILY_DAYS_MAX}). ` +
+            `Defaults to ${CHAIN_TRANSFERS_DAILY_DAYS_DEFAULT} when omitted.`,
+        )
+        .meta({
+          [SERVING_BOUND]: true,
+          default: CHAIN_TRANSFERS_DAILY_DAYS_DEFAULT,
+          examples: [CHAIN_TRANSFERS_DAILY_DAYS_DEFAULT],
+        })
+        .optional(),
     }),
   "/api/v1/chain/transfer-pairs": () =>
     z.object({

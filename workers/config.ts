@@ -1137,6 +1137,9 @@ export const EVM_ADDRESS_MAPPING_PATH_PATTERN =
 export const EVM_TRANSACTIONS_PATH = "/api/v1/evm/transactions";
 export const EVM_TRANSACTION_PATH_PATTERN =
   /^\/api\/v1\/evm\/transactions\/([^/]+)$/;
+// Native-TAO transfers per UTC day (src/chain-core-transfer-days.ts), read
+// live from the chain core's transfer spans, no static file.
+export const CHAIN_TRANSFERS_DAILY_PATH = "/api/v1/chain/transfers/daily";
 // AdminUtils config-change feed (#4310/2.3, re-scoped from the original
 // Council/Senate framing — see #4310's audit): the extrinsics feed hardcoded
 // to call_module='AdminUtils', subtensor's own root-origin hyperparameter/

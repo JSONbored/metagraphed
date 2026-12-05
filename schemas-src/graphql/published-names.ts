@@ -276,6 +276,8 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   ChainTransfersArtifact: "ChainTransfers",
   ChainTransfersArtifactTopReceivers: "ChainTransferParty",
   ChainTransfersArtifactTopSenders: "ChainTransferParty",
+  ChainTransfersDailyArtifact: "ChainTransfersDaily",
+  ChainTransferDay: "ChainTransferDay",
   ChainTurnoverArtifact: "ChainTurnover",
   ChainTurnoverArtifactNetwork: "ChainTurnoverNetwork",
   ChainTurnoverArtifactStabilityDistribution:
