@@ -86,8 +86,29 @@ describe("normalizeSubnetOhlc", () => {
       interval: "1h",
       candles: [RAW_CANDLE],
       root_excluded: false,
+      candle_count: 1,
+      window_truncated: false,
+      declined: false,
     };
     expect(normalizeSubnetOhlc(7, "1h", raw)).toEqual(raw);
+  });
+
+  it("carries the window's truncation and a declined read", () => {
+    const capped = normalizeSubnetOhlc(7, "1h", {
+      candles: [RAW_CANDLE],
+      candle_count: 2000,
+      window_truncated: true,
+    });
+    expect(capped.window_truncated).toBe(true);
+    expect(capped.candle_count).toBe(2000);
+    expect(capped.declined).toBe(false);
+    const declined = normalizeSubnetOhlc(7, "1h", {
+      candles: [],
+      candle_count: null,
+      degraded: { reason: "unavailable" },
+    });
+    expect(declined.declined).toBe(true);
+    expect(declined.candle_count).toBeNull();
   });
 
   it("degrades cold / junk input to a schema-stable empty series", () => {
@@ -108,8 +129,10 @@ describe("normalizeSubnetOhlc", () => {
     expect(data.candles).toHaveLength(2);
   });
 
-  it("normalizes interval to '1h' or '1d', never anything else", () => {
+  it("normalizes interval to one the route serves, never anything else", () => {
     expect(normalizeSubnetOhlc(7, "1h", { interval: "1d" }).interval).toBe("1d");
+    expect(normalizeSubnetOhlc(7, "1h", { interval: "4h" }).interval).toBe("4h");
+    expect(normalizeSubnetOhlc(7, "1h", { interval: "1w" }).interval).toBe("1w");
     expect(normalizeSubnetOhlc(7, "1h", { interval: "5m" }).interval).toBe("1h");
     expect(normalizeSubnetOhlc(7, "1h", { interval: undefined }).interval).toBe("1h");
   });

@@ -153,6 +153,59 @@ for (const route of targets) {
       // check itself carries for this one route).
       await page.waitForTimeout(5000);
     }
+    // Sections that fetch only once they near the viewport (useNearViewport)
+    // never load on a page that is not scrolled, so a navigation-only
+    // recording silently drops every one below the fold: /chain recorded its
+    // first three panels and none of the rest. Walk the page down a viewport
+    // at a time, letting each step's fetches settle, so the fixture holds what
+    // a reader who scrolls the whole page would request.
+    // The wheel, not window.scrollBy: it scrolls whichever element scrolls
+    // under the pointer, and a shell whose content scrolls inside a container
+    // leaves window.scrollY at 0 however far the reader goes.
+    const scrolled = () =>
+      page.evaluate(() => {
+        let total = window.scrollY;
+        for (const el of document.querySelectorAll<HTMLElement>("*")) total += el.scrollTop;
+        return total;
+      });
+    await page.mouse.move(viewport.width / 2, viewport.height / 2);
+    for (let step = 0; step < 40; step++) {
+      const before = await scrolled();
+      await page.mouse.wheel(0, viewport.height);
+      await page.waitForTimeout(250);
+      const done = (await scrolled()) === before;
+      try {
+        await page.waitForLoadState("networkidle", { timeout: 5_000 });
+      } catch {
+        await page.waitForTimeout(1000);
+      }
+      if (done) break;
+    }
+    // The wheel can stall short of the end (an inner scroller under the
+    // pointer takes the remaining delta), so also bring every anchored section
+    // into view in document order: the last panels of /chain were the ones a
+    // wheel-only walk still missed.
+    const anchors = await page.evaluate(() =>
+      [...document.querySelectorAll("main [id]")].map((el) => el.id).filter(Boolean),
+    );
+    for (const id of anchors) {
+      await page.evaluate((target) => {
+        document.getElementById(target)?.scrollIntoView({ block: "center" });
+      }, id);
+      try {
+        await page.waitForLoadState("networkidle", { timeout: 3_000 });
+      } catch {
+        await page.waitForTimeout(500);
+      }
+    }
+    // Let the last section's reads finish before the page closes: closing it
+    // mid-request records the entry with status -1, which the sweep then
+    // replays as a failed request (/chain's sudo read, 2026-12-05).
+    try {
+      await page.waitForLoadState("networkidle", { timeout: 15_000 });
+    } catch {
+      await page.waitForTimeout(5000);
+    }
     // The block detail keeps its substantial decoded-event reads behind an
     // explicit disclosure so the primary ledger stays fast. A navigation-only
     // recording would therefore omit the very endpoints the deterministic

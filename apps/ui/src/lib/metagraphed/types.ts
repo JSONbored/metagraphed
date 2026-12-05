@@ -2436,6 +2436,13 @@ export interface SubnetOhlc {
   interval: "1h" | "4h" | "1d" | "1w";
   candles: SubnetOhlcCandle[];
   root_excluded: boolean;
+  /** Candles the window holds: a floor when `window_truncated`, null when unread. */
+  candle_count?: number | null;
+  /** The window holds more candles than one read carries; `candles` is its newest part. */
+  window_truncated?: boolean;
+  /** The server declined the read (its `degraded` block): an empty series here is unknown,
+   * not untraded. */
+  declined?: boolean;
   /** Where USD coverage begins, published rather than left to be inferred from
    * where the nulls stop. The TAO series runs the full window; the USD series
    * starts when the TAO/USD index does. */
