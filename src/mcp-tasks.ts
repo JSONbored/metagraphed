@@ -291,5 +291,3 @@ function rowOrEmpty(value: unknown): Row {
     ? (value as Row)
     : {};
 }
-
-export type McpTaskStore = ReturnType<typeof createMcpTaskStore>;
