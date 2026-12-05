@@ -8,6 +8,10 @@
 export interface AccountLocksStore {
   /** One coldkey's conviction-lock rows, ordered by (netuid, hotkey, kind). */
   rows(coldkey: string): Promise<Record<string, unknown>[]>;
+  /** When the lock census was last read whole (epoch ms text), or null before
+   * its first pass. A store that cannot say omits it, and an empty answer
+   * from it stays the decline. */
+  capturedAt?(): Promise<string | null>;
 }
 
 export function selectedAccountLocksStore(

@@ -47,10 +47,22 @@ function formatLock(row: Row): Row | null {
   };
 }
 
+/** One account's lock rows with the census read they came from: its stamp
+ * is what makes an empty list a measured "no locks". */
+export interface AccountLocksRead {
+  rows: Row[];
+  captured_at: string | null;
+}
+
 export function buildAccountLocks(
-  rows: readonly Row[] | null,
+  read: readonly Row[] | AccountLocksRead | null,
   ss58: unknown,
 ): Row {
+  const rows = read === null || Array.isArray(read) ? read : read.rows;
+  const capture =
+    read !== null && !Array.isArray(read)
+      ? toIso((read as AccountLocksRead).captured_at)
+      : null;
   const locks = (rows ?? [])
     .map((row) => formatLock(row))
     .filter((row): row is Row => row !== null);
@@ -61,11 +73,13 @@ export function buildAccountLocks(
     const stamp = lock.captured_at as string | null;
     if (stamp !== null && (newest === null || stamp > newest)) newest = stamp;
   }
+  // A census that has run read this account whole: no rows is a measured
+  // zero, dated by that read. Without one, an empty list stays the decline.
   return {
     schema_version: 1,
     ss58,
-    lock_count: locks.length > 0 ? locks.length : null,
-    captured_at: newest,
+    lock_count: locks.length > 0 ? locks.length : capture !== null ? 0 : null,
+    captured_at: newest ?? capture,
     locks,
   };
 }
@@ -81,11 +95,15 @@ export function buildAccountLocks(
 export async function loadAccountLocks(
   env: unknown,
   ss58: string,
-): Promise<Row[] | null> {
+): Promise<AccountLocksRead | null> {
   const store = selectedAccountLocksStore(env);
   if (!store) return null;
   try {
-    return await store.rows(ss58);
+    const [rows, capturedAt] = await Promise.all([
+      store.rows(ss58),
+      store.capturedAt ? store.capturedAt() : Promise.resolve(null),
+    ]);
+    return { rows, captured_at: capturedAt };
   } catch (error) {
     console.error("account locks store read failed:", error);
     return null;
