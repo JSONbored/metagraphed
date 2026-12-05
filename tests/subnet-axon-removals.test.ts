@@ -95,6 +95,16 @@ describe("buildSubnetAxonRemovals honesty marker (#9307)", () => {
     });
   });
 
+  test("a derivation row with no removals is a measured zero, unmarked", () => {
+    const d = buildSubnetAxonRemovals(
+      { distinct_removers: 0, removals: 0, newest_observed: null },
+      7,
+      { window: "7d" },
+    );
+    assert.equal(d.removals, 0);
+    assert.equal(d.degraded, undefined);
+  });
+
   test("a card with removals carries NO marker", () => {
     const d = buildSubnetAxonRemovals(
       { distinct_removers: 2, removals: 5, newest_observed: 1750000000000 },
