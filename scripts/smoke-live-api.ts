@@ -959,14 +959,72 @@ export function listMcpCatalog(
   );
 }
 
+// A 429 IS "SLOW DOWN", NOT A WRONG ANSWER. The smoke walks every route from
+// one anonymous address, so it can spend the anonymous per-minute budget part
+// way through and read every later route as a failure. Each attempt then
+// failed on a different set of 429s and the run passed only once a retry
+// happened to stay under the budget. A 429 now waits the time the API names
+// and repeats the identical request, a bounded number of times. Any other
+// status, including a 429 after the last retry, is still the route's answer.
+export const RATE_LIMIT_RETRIES = 3;
+export const RATE_LIMIT_MAX_WAIT_MS = 60_000;
+const RATE_LIMIT_DEFAULT_WAIT_MS = 10_000;
+
+/** How long a 429 asks the caller to wait: Retry-After (seconds or an HTTP
+ * date), else x-ratelimit-reset (seconds, or an epoch in seconds), else ten
+ * seconds. Floored at one second and capped at RATE_LIMIT_MAX_WAIT_MS, so a
+ * daily reset at UTC midnight never stalls a run for hours. */
+export function rateLimitWaitMs(headers: Headers, now = Date.now()): number {
+  const clamp = (ms: number) =>
+    Math.min(RATE_LIMIT_MAX_WAIT_MS, Math.max(1_000, Math.ceil(ms)));
+  const retryAfter = headers.get("retry-after")?.trim();
+  if (retryAfter) {
+    if (/^\d+(\.\d+)?$/.test(retryAfter))
+      return clamp(Number(retryAfter) * 1000);
+    const at = Date.parse(retryAfter);
+    if (Number.isFinite(at)) return clamp(at - now);
+  }
+  const reset = headers.get("x-ratelimit-reset")?.trim();
+  if (reset && /^\d+(\.\d+)?$/.test(reset)) {
+    const value = Number(reset);
+    // Anything past 2001 in epoch seconds is a moment, not a duration.
+    return clamp(value > 1e9 ? value * 1000 - now : value * 1000);
+  }
+  return RATE_LIMIT_DEFAULT_WAIT_MS;
+}
+
+/** One request, repeated after each 429 for the time it names, at most
+ * RATE_LIMIT_RETRIES times. Each attempt has its own timeout. */
+export async function fetchHonouringRateLimit(
+  url: string,
+  options: RequestInit = {},
+  deps: {
+    fetchImpl?: typeof fetch;
+    sleep?: (ms: number) => Promise<void>;
+  } = {},
+): Promise<Response> {
+  const fetchImpl = deps.fetchImpl ?? fetch;
+  const sleep =
+    deps.sleep ??
+    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  for (let attempt = 0; ; attempt += 1) {
+    const response = await fetchImpl(url, {
+      ...options,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (response.status !== 429 || attempt >= RATE_LIMIT_RETRIES)
+      return response;
+    // Drain the refused body so its connection is released before the wait.
+    await response.arrayBuffer().catch(() => undefined);
+    await sleep(rateLimitWaitMs(response.headers));
+  }
+}
+
 async function fetchJson(
   url: string,
   options: RequestInit = {},
 ): Promise<{ body: Row; headers: Headers; status: number }> {
-  const response = await fetch(url, {
-    ...options,
-    signal: AbortSignal.timeout(timeoutMs),
-  });
+  const response = await fetchHonouringRateLimit(url, options);
   const contentType = response.headers.get("content-type") || "";
   assert.match(
     contentType,
