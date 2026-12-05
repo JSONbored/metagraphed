@@ -82716,13 +82716,13 @@
             }
           },
           {
-            "description": "Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 128 ids, each 0-65535. Unknown ids match nothing rather than erroring.",
+            "description": "Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 1024 ids, each 0-65535. Unknown ids match nothing rather than erroring.",
             "in": "query",
             "name": "netuids",
             "required": false,
             "schema": {
-              "maxLength": 767,
-              "pattern": "^\\d{1,5}(,\\d{1,5}){0,127}$",
+              "maxLength": 6143,
+              "pattern": "^\\d{1,5}(,\\d{1,5}){0,1023}$",
               "type": "string"
             }
           },
@@ -97993,17 +97993,17 @@
     },
     "/api/v1/compare": {
       "get": {
-        "description": "Compare several subnets side by side across the registry structure (completeness + surface counts), the live economics tier, and the live per-subnet health rollup — one call, requested order. `netuids` is a required comma-separated list of 1-128 subnet ids; `dimensions` selects a subset of structure,economics,health (default all). Composed live (no static file); for choosing between subnets without N separate detail/economics/health fetches.",
+        "description": "Compare several subnets side by side across the registry structure (completeness + surface counts), the live economics tier, and the live per-subnet health rollup — one call, requested order. `netuids` is a required comma-separated list of 1-1024 subnet ids; `dimensions` selects a subset of structure,economics,health (default all). Composed live (no static file); for choosing between subnets without N separate detail/economics/health fetches.",
         "operationId": "compare",
         "parameters": [
           {
-            "description": "Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 128 ids, each 0-65535. Unknown ids match nothing rather than erroring.",
+            "description": "Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 1024 ids, each 0-65535. Unknown ids match nothing rather than erroring.",
             "in": "query",
             "name": "netuids",
             "required": false,
             "schema": {
-              "maxLength": 767,
-              "pattern": "^\\d{1,5}(,\\d{1,5}){0,127}$",
+              "maxLength": 6143,
+              "pattern": "^\\d{1,5}(,\\d{1,5}){0,1023}$",
               "type": "string"
             }
           },
@@ -112707,13 +112707,13 @@
             }
           },
           {
-            "description": "Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 128 ids, each 0-65535. Unknown ids match nothing rather than erroring.",
+            "description": "Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 1024 ids, each 0-65535. Unknown ids match nothing rather than erroring.",
             "in": "query",
             "name": "netuids",
             "required": false,
             "schema": {
-              "maxLength": 767,
-              "pattern": "^\\d{1,5}(,\\d{1,5}){0,127}$",
+              "maxLength": 6143,
+              "pattern": "^\\d{1,5}(,\\d{1,5}){0,1023}$",
               "type": "string"
             }
           },

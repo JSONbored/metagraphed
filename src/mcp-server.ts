@@ -2015,6 +2015,7 @@ import {
   CHAIN_CONCENTRATION_HISTORY_WINDOWS,
 } from "./chain-concentration-history.ts";
 import { DEFAULT_CHAIN_CONCENTRATION_HISTORY_WINDOW } from "./route-limits.ts";
+import { NETUID_LIST_MAX_IDS } from "./route-limits.ts";
 import {
   EVM_TRANSACTIONS_LIMIT_DEFAULT,
   EVM_TRANSACTIONS_LIMIT_MAX,
@@ -9785,7 +9786,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       if (!netuids) {
         throw toolError(
           "invalid_params",
-          "netuids must be a non-empty array of 1-128 distinct subnet ids.",
+          `netuids must be a non-empty array of 1-${NETUID_LIST_MAX_IDS} distinct subnet ids.`,
         );
       }
       const dimensions = parseCompareDimensionList(args?.dimensions)!;

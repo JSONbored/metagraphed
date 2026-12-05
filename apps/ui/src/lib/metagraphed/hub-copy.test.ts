@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { SUBNET_SLOT_CAP } from "./bittensor";
 import { HUB_COPY, HUB_DESCRIPTION_MAX, HUB_TITLE_MAX, hubMeta, type HubPath } from "./hub-copy";
 
 const PATHS = Object.keys(HUB_COPY) as HubPath[];
@@ -41,15 +40,15 @@ describe("hub copy targets the query, not the brand", () => {
     expect(HUB_COPY[path].title.endsWith("· Metagraphed")).toBe(true);
   });
 
-  it("states the subnet count from the protocol cap, never a literal", () => {
-    // A registration changes WHICH project holds a netuid, not how many exist,
-    // so this is a constant rather than a fetch — and 128 rather than 129,
-    // because root is governance rather than an application subnet. The title
-    // names both groups because the directory intentionally renders both.
-    // scripts/validate-subnet-slot-cap.ts fails CI if the registry stops matching.
-    expect(HUB_COPY["/subnets"].title).toContain(String(SUBNET_SLOT_CAP));
-    expect(HUB_COPY["/subnets"].title).toContain("application subnets + root");
-    expect(HUB_COPY["/subnets"].title).not.toContain("129");
+  it("names the subnet groups and states no count", () => {
+    // The chain raised its subnet limit past 128, so any number in this copy
+    // goes stale when a subnet registers. The title names both groups because
+    // the directory renders both.
+    const copy = HUB_COPY["/subnets"];
+    expect(copy.title).toContain("application subnets + root");
+    for (const text of [copy.title, copy.description, copy.intro.lede.body]) {
+      expect(text).not.toMatch(/\b1[23]\d\b/);
+    }
   });
 });
 
