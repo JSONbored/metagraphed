@@ -88,6 +88,7 @@
     "subnet-validators",
     "subnet-wallets",
     "subnet-weight-delegates",
+    "subnet-weight-matrix",
     "subnet-weight-setters",
     "subnet-weight-similarity",
     "subnet-weights",

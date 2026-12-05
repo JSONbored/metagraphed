@@ -254,6 +254,7 @@ import {
   sortSchema,
   stakeActionSchema,
   ss58Schema,
+  uidSchema,
   windowSchema,
 } from "./query-params.ts";
 
@@ -846,6 +847,18 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         ANALYTICS_WINDOWS as [string, ...string[]],
         "7d",
       ).optional(),
+    }),
+  // The weight matrix reads one bounded store read whole; `setter` only picks
+  // which row's full vector rides along, bounded to the u16 a UID is.
+  "/api/v1/subnets/{netuid}/weight-matrix": () =>
+    z.object({
+      setter: uidSchema()
+        .max(65535)
+        .describe(
+          "A setter UID whose whole current weight vector the response carries as `vector`. Omit it for the matrix alone; a UID with no weight row read answers `vector: null`.",
+        )
+        .meta({ examples: [0, 128] })
+        .optional(),
     }),
   "/api/v1/subnets/{netuid}/serving": () =>
     z.object({

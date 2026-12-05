@@ -92,6 +92,7 @@ import {
   FEED_LIMIT_MAX,
   RELATIONS_PAGE_DEFAULT,
   RELATIONS_PAGE_MAX,
+  NETUID_LIST_MAX_IDS,
 } from "./route-limits.ts";
 import { EMISSION_PIPELINE_SORT_FIELDS } from "./emission-pipeline-surface.ts";
 import {
@@ -1367,6 +1368,13 @@ export const PUBLIC_ARTIFACTS = [
     "/metagraph/subnets/{netuid}/weights/similarity.json",
     "Validator weight-vector similarity for one subnet (#9391) — the cosine of every pair of validators' current mechanism-0 weight vectors (self-weight excluded), its mean, median and near-identical share, each validator's nearest neighbour and the 100 most similar pairs — computed live from state.weights at /api/v1/subnets/{netuid}/weights/similarity (no static file). validator_count is null until the producer has observed the weights family.",
     "SubnetWeightSimilarityArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
+    "subnet-weight-matrix",
+    "/metagraph/subnets/{netuid}/weight-matrix.json",
+    "One subnet's weight matrix — every validator's current mechanism-0 weights as shares of what it assigns (self-share, largest share, normalized entropy and its 10 largest targets), and what each UID receives across them (setters weighting it, share sum, mean and largest share; self-weights excluded) — computed live from state.weights at /api/v1/subnets/{netuid}/weight-matrix (no static file). ?setter= adds that UID's whole vector. setter_count is null until the producer has observed the weights family.",
+    "SubnetWeightMatrixArtifact",
     COMPUTED_LIVE,
   ),
   artifact(
@@ -3644,6 +3652,17 @@ export const API_ROUTES = [
     [{ name: "netuid", schema: { type: "integer", minimum: 0 } }],
   ),
   route(
+    "subnet-weight-matrix",
+    "GET",
+    "/api/v1/subnets/{netuid}/weight-matrix",
+    "/metagraph/subnets/{netuid}/weight-matrix.json",
+    "Fetch one subnet's weight matrix: every validator's current mechanism-0 weights (SubtensorModule.Weights) as shares of its whole weight, self-weight included, with its self-share, largest share, the normalized entropy of its shares on other UIDs and its 10 largest targets; and the matrix folded the other way, what each UID receives across every setter (how many weight it, the share sum, the mean over all setters and the largest share; self-weights excluded), largest share sum first. ?setter=<uid> adds that setter's whole vector, raw u16 weights and shares, its self-weight flagged; a UID with no weight row answers vector null. Computed per request from state.weights, bounded at 256 rows. Until the producer has observed the weights family the response is the schema-stable decline: setter_count null, never 0.",
+    "short",
+    ["subnets", "analytics"],
+    [],
+    [{ name: "netuid", schema: { type: "integer", minimum: 0 } }],
+  ),
+  route(
     "subnet-serving",
     "GET",
     "/api/v1/subnets/{netuid}/serving",
@@ -5872,7 +5891,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/compare",
     "/metagraph/compare.json",
-    "Compare several subnets side by side across the registry structure (completeness + surface counts), the live economics tier, and the live per-subnet health rollup — one call, requested order. `netuids` is a required comma-separated list of 1-128 subnet ids; `dimensions` selects a subset of structure,economics,health (default all). Composed live (no static file); for choosing between subnets without N separate detail/economics/health fetches.",
+    `Compare several subnets side by side across the registry structure (completeness + surface counts), the live economics tier, and the live per-subnet health rollup — one call, requested order. \`netuids\` is a required comma-separated list of 1-${NETUID_LIST_MAX_IDS} subnet ids; \`dimensions\` selects a subset of structure,economics,health (default all). Composed live (no static file); for choosing between subnets without N separate detail/economics/health fetches.`,
     "standard",
     ["registry", "subnets", "analytics"],
     [],
@@ -6712,6 +6731,8 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   "/api/v1/subnets/{netuid}/weights/setters",
   // #9391: state.weights has no network column.
   "/api/v1/subnets/{netuid}/weights/similarity",
+  // state.weights has no network column.
+  "/api/v1/subnets/{netuid}/weight-matrix",
   "/api/v1/subnets/{netuid}/serving",
   "/api/v1/subnets/{netuid}/prometheus",
   "/api/v1/subnets/{netuid}/stake-transfers",
@@ -7435,6 +7456,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "subnet-mechanisms": "Fetch one subnet's mechanism registry",
   "subnet-alpha-dividends": "Fetch one subnet's pending alpha dividends",
   "subnet-weight-similarity": "Fetch one subnet's validator weight similarity",
+  "subnet-weight-matrix": "Fetch one subnet's validator weight matrix",
   "subnet-gamma": "Fetch one subnet's current Gamma state",
   "subnet-gamma-history": "Fetch one subnet's Gamma capture series",
   "subnet-services": "Fetch one subnet's on-chain service URLs",

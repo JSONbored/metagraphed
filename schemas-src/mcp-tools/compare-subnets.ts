@@ -14,6 +14,7 @@
 // this file was called live and its response validated against the schema it
 // now publishes.
 import { z } from "zod";
+import { NETUID_LIST_MAX_IDS } from "../../src/route-limits.ts";
 import { CompareArtifactSchema } from "../routes/compare.ts";
 import { COMPARE_DIMENSIONS as LIVE_COMPARE_DIMENSIONS } from "../../src/analytics-live.ts";
 
@@ -27,7 +28,7 @@ export const CompareSubnetsInputSchema = z
     netuids: z
       .array(z.int().min(0))
       .min(1)
-      .max(128)
+      .max(NETUID_LIST_MAX_IDS)
       .describe(
         "Subnet ids to include, as an array of integers. Omit for every subnet.",
       )

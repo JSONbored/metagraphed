@@ -19,6 +19,7 @@ import { pgMockEnv } from "./helpers/pg-mock.ts";
 import addFormatsPlugin from "ajv-formats";
 import { composeCompareData, handleRequest } from "../workers/api.ts";
 import { buildOpenApiArtifact } from "../src/contracts.ts";
+import { NETUID_LIST_MAX_IDS } from "../src/route-limits.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import { loadOpenApiComponentSchemas } from "../scripts/openapi-components.ts";
 import { Ajv2020 } from "ajv/dist/2020.js";
@@ -456,8 +457,24 @@ describe("GET /api/v1/compare", () => {
     }
   });
 
-  test("rejects more than 128 netuids", async () => {
-    const many = Array.from({ length: 129 }, (_, i) => i + 1).join(",");
+  test("accepts subnets past the 128 application slots", async () => {
+    // The chain raised its subnet limit past 128, so a list naming SN129..
+    // must reach the comparator rather than fail the bound sized on the old
+    // census.
+    const past = Array.from({ length: 140 }, (_, i) => i).join(",");
+    const { status, body } = await get(
+      `/api/v1/compare?netuids=${past}`,
+      successEnvelopeSchema(CompareArtifactSchema),
+    );
+    assert.equal(status, 200);
+    assert.equal(body.data.subnets.length, 140);
+  });
+
+  test("rejects more than NETUID_LIST_MAX_IDS netuids", async () => {
+    const many = Array.from(
+      { length: NETUID_LIST_MAX_IDS + 1 },
+      (_, i) => i + 1,
+    ).join(",");
     const { status, body } = await get(
       `/api/v1/compare?netuids=${many}`,
       ErrorEnvelopeSchema,
