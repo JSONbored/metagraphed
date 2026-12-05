@@ -14597,6 +14597,7 @@ export interface components {
             schema_version: number;
         };
         SubnetBurnHistoryArtifact: {
+            /** @description change_tao as a percentage of the window's oldest price (5 is 5%); null from a zero base. */
             change_pct: number | null;
             change_tao: number | null;
             current_burn_tao: number | null;
@@ -15183,7 +15184,7 @@ export interface components {
             alpha_out_pool: number | null;
             /** @description Signed %-change in alpha_price_tao over ~1 day from subnet_snapshots (#7227). */
             alpha_price_change_1d?: number | null;
-            /** @description Signed %-change in alpha_price_tao over ~1h. Always null from daily snapshots (#7227). */
+            /** @description Signed %-change in the subnet's moving price over ~1h: its newest fifteen-minute pool sample against the newest one at least an hour earlier. Null when either is missing. */
             alpha_price_change_1h?: number | null;
             /** @description Signed %-change in alpha_price_tao over ~30 days from subnet_snapshots (#7227). */
             alpha_price_change_1m?: number | null;
@@ -17882,6 +17883,7 @@ export interface components {
         TaoUsdArtifact: {
             /** @description How old the newest reading is, so a caller can render 'N minutes ago' without re-deriving it. Null when there is no reading. */
             age_ms: components["schemas"]["DurationMillis"] | null;
+            /** @description change_usd as a percentage of the window's oldest priced point (5 is 5%); null from a zero base. */
             change_pct: number | null;
             change_usd: number | null;
             latest: components["schemas"]["TaoUsdLatest"] | null;

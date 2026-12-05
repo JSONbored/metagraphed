@@ -7907,6 +7907,7 @@ export type SubnetBurn = {
 
 export type SubnetBurnHistory = {
   __typename?: 'SubnetBurnHistory';
+  /** change_tao as a percentage of the window's oldest price (5 is 5%); null from a zero base. */
   change_pct?: Maybe<Scalars['Float']['output']>;
   change_tao?: Maybe<Scalars['Float']['output']>;
   current_burn_tao?: Maybe<Scalars['Float']['output']>;
@@ -8175,7 +8176,7 @@ export type SubnetEconomics = {
   alpha_out_pool?: Maybe<Scalars['Float']['output']>;
   /** Signed %-change in alpha_price_tao over ~1 day from subnet_snapshots (#7227). */
   alpha_price_change_1d?: Maybe<Scalars['Float']['output']>;
-  /** Signed %-change in alpha_price_tao over ~1h. Always null from daily snapshots (#7227). */
+  /** Signed %-change in the subnet's moving price over ~1h: its newest fifteen-minute pool sample against the newest one at least an hour earlier. Null when either is missing. */
   alpha_price_change_1h?: Maybe<Scalars['Float']['output']>;
   /** Signed %-change in alpha_price_tao over ~30 days from subnet_snapshots (#7227). */
   alpha_price_change_1m?: Maybe<Scalars['Float']['output']>;
@@ -10153,6 +10154,7 @@ export type TaoUsd = {
   __typename?: 'TaoUsd';
   /** How old the newest reading is, so a caller can render 'N minutes ago' without re-deriving it. Null when there is no reading. */
   age_ms?: Maybe<Scalars['Float']['output']>;
+  /** change_usd as a percentage of the window's oldest priced point (5 is 5%); null from a zero base. */
   change_pct?: Maybe<Scalars['Float']['output']>;
   change_usd?: Maybe<Scalars['Float']['output']>;
   latest?: Maybe<TaoUsdLatest>;

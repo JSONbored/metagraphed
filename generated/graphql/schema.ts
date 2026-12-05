@@ -1336,7 +1336,7 @@ type SubnetEconomics {
   alpha_price_change_1d: Float
 
   """
-  Signed %-change in alpha_price_tao over ~1h. Always null from daily snapshots (#7227).
+  Signed %-change in the subnet's moving price over ~1h: its newest fifteen-minute pool sample against the newest one at least an hour earlier. Null when either is missing.
   """
   alpha_price_change_1h: Float
 
@@ -5840,6 +5840,10 @@ type TaoUsd {
   """
   oldest_observed_at: String
   change_usd: Float
+
+  """
+  change_usd as a percentage of the window's oldest priced point (5 is 5%); null from a zero base.
+  """
   change_pct: Float
   points: [TaoUsdPoint!]!
 }
@@ -11035,6 +11039,10 @@ type SubnetBurnHistory {
   point_count: Int!
   current_burn_tao: Float
   change_tao: Float
+
+  """
+  change_tao as a percentage of the window's oldest price (5 is 5%); null from a zero base.
+  """
   change_pct: Float
   points: [SubnetBurnHistoryPoint!]!
 }
