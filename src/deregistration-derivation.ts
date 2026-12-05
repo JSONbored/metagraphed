@@ -41,6 +41,22 @@
 // from 66% to 21% and more than doubles the events found, which is exactly why
 // the lane pulls the widest window once and slices the narrower ones out of it
 // rather than issuing one query per window.
+//
+// THE SLOT'S HOLDER BEFORE THE STREAM BEGINS. A wider pull only helps while
+// the stream reaches back that far, and the chain core holds days, not the
+// thirty the lane asks for: on 2026-12-04 the core began on 2026-12-02, so a
+// subnet whose slots each turned over once in those days (SN1: 56
+// registrations in 7d) derived no deregistration at all. The state schema
+// knows who held every slot before that: state.neuron_registrations keeps one
+// row per holder, with the chain's own BlockAtRegistration, and closes it
+// when the slot changes hands. So the lane asks it, for each slot's FIRST
+// registration in the pull, for the newest holder row opened before that
+// block (src/slot-holder-store.ts), and a seed found that way stands in for
+// the missing predecessor: same different-hotkey test, and the tenure is the
+// distance from the holder's own registration block. A slot the state never
+// saw before the registration (a new UID, or one older than the state's
+// first walk) has no seed and stays unattributed, so the bound still says
+// what it cannot name.
 
 /** How the deregistration feeds are derived, echoed on every payload. */
 export const DEREGISTRATION_DERIVATION_METHOD = "uid-reuse";
@@ -123,8 +139,23 @@ export interface DerivedDeregistration {
    */
   tenure_blocks: number | null;
   /** The predecessor's own registration timestamp, so a consumer can express
-   * the same span in time without needing the block schedule. */
-  predecessor_observed_at: number;
+   * the same span in time without needing the block schedule. Null when the
+   * predecessor came from the state's holder record rather than the stream,
+   * which keeps the block it registered at but not when it was observed. */
+  predecessor_observed_at: number | null;
+}
+
+/** The holder of a slot before its first registration in the pull, read from
+ * the state's holder record (src/slot-holder-store.ts). */
+export interface SlotPredecessor {
+  hotkey: string;
+  /** The chain's BlockAtRegistration for that holder. */
+  registered_at_block: number;
+}
+
+/** The key a slot's predecessor is looked up by. */
+export function slotKey(netuid: number, uid: number): string {
+  return `${netuid}:${uid}`;
 }
 
 export interface DerivedDeregistrations {
@@ -193,7 +224,7 @@ function normalize(row: RegistrationEventRow): NormalizedRegistration | null {
     return null;
   }
   return {
-    slot: `${netuid}:${uid}`,
+    slot: slotKey(netuid, uid),
     netuid,
     uid,
     hotkey,
@@ -221,32 +252,43 @@ function normalize(row: RegistrationEventRow): NormalizedRegistration | null {
  */
 export function deriveDeregistrations(
   rows: RegistrationEventRow[] | null | undefined,
-  { since }: { since: number },
+  {
+    since,
+    predecessors,
+  }: {
+    since: number;
+    /** Each slot's holder before its first registration in `rows`, keyed by
+     * slotKey. A slot without one is unattributed, as before. */
+    predecessors?: ReadonlyMap<string, SlotPredecessor>;
+  },
 ): DerivedDeregistrations {
-  const bySlot = new Map<string, NormalizedRegistration[]>();
-  for (const row of Array.isArray(rows) ? rows : []) {
-    const normalized = normalize(row);
-    if (normalized === null) continue;
-    const bucket = bySlot.get(normalized.slot);
-    if (bucket) bucket.push(normalized);
-    else bySlot.set(normalized.slot, [normalized]);
-  }
-
   const events: DerivedDeregistration[] = [];
   let unattributed = 0;
   let registrations = 0;
-  for (const bucket of bySlot.values()) {
-    bucket.sort(
-      (a, b) =>
-        a.block_number - b.block_number || a.event_index - b.event_index,
-    );
+  for (const bucket of slotBuckets(rows).values()) {
     for (let i = 0; i < bucket.length; i += 1) {
       const current = bucket[i]!;
       if (current.observed_at < since) continue;
       registrations += 1;
       const previous = i === 0 ? null : bucket[i - 1]!;
       if (previous === null) {
-        unattributed += 1;
+        const seed = predecessors?.get(current.slot);
+        if (seed === undefined) {
+          unattributed += 1;
+          continue;
+        }
+        if (seed.hotkey === current.hotkey) continue;
+        const seededTenure = current.block_number - seed.registered_at_block;
+        events.push({
+          netuid: current.netuid,
+          uid: current.uid,
+          hotkey: seed.hotkey,
+          successor: current.hotkey,
+          block_number: current.block_number,
+          observed_at: current.observed_at,
+          tenure_blocks: seededTenure > 0 ? seededTenure : null,
+          predecessor_observed_at: null,
+        });
         continue;
       }
       if (previous.hotkey === current.hotkey) continue;
@@ -268,6 +310,44 @@ export function deriveDeregistrations(
     }
   }
   return { events, unattributed, registrations };
+}
+
+/** The pull's registrations grouped by slot, each slot's in chain order. */
+function slotBuckets(
+  rows: RegistrationEventRow[] | null | undefined,
+): Map<string, NormalizedRegistration[]> {
+  const bySlot = new Map<string, NormalizedRegistration[]>();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const normalized = normalize(row);
+    if (normalized === null) continue;
+    const bucket = bySlot.get(normalized.slot);
+    if (bucket) bucket.push(normalized);
+    else bySlot.set(normalized.slot, [normalized]);
+  }
+  for (const bucket of bySlot.values())
+    bucket.sort(
+      (a, b) =>
+        a.block_number - b.block_number || a.event_index - b.event_index,
+    );
+  return bySlot;
+}
+
+/** Each slot's first registration in the pull: the ones whose predecessor
+ * the stream cannot name, and so the ones the state's holder record is asked
+ * about. */
+export function firstRegistrationSlots(
+  rows: RegistrationEventRow[] | null | undefined,
+): { netuid: number; uid: number; block_number: number }[] {
+  const out: { netuid: number; uid: number; block_number: number }[] = [];
+  for (const bucket of slotBuckets(rows).values()) {
+    const first = bucket[0]!;
+    out.push({
+      netuid: first.netuid,
+      uid: first.uid,
+      block_number: first.block_number,
+    });
+  }
+  return out;
 }
 
 /** One per-subnet leaderboard row, in the exact shape

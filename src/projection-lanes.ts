@@ -141,6 +141,7 @@ import {
 } from "./chain-registrations.ts";
 import { CHAIN_REGISTRATIONS_PROJECTION_KEY } from "./chain-registrations-artifact.ts";
 import { CHAIN_DEREGISTRATIONS_WINDOWS } from "./chain-deregistrations.ts";
+import { selectedSlotHolderStore } from "./slot-holder-store.ts";
 import {
   CHAIN_DEREGISTRATIONS_HOTKEY_PROJECTION_KEY,
   CHAIN_DEREGISTRATIONS_UID_PROJECTION_KEY,
@@ -152,6 +153,9 @@ import {
   deregistrationsByNetuidUid,
   deregistrationsNetworkRollup,
   deriveDeregistrations,
+  firstRegistrationSlots,
+  slotKey,
+  type SlotPredecessor,
   DEREGISTRATION_DERIVATION_METHOD,
 } from "./deregistration-derivation.ts";
 
@@ -1716,6 +1720,7 @@ async function computeChainDeregistrations(
       `AND observed_at >= ${generatedAt - lookbackDays * DAY_MS}`,
   );
   if (rows === null || rows.length === 0) return null;
+  const predecessors = await slotPredecessors(env, rows);
 
   const windows: Record<string, unknown> = {};
   const hotkeyWindows: Record<string, unknown> = {};
@@ -1723,6 +1728,7 @@ async function computeChainDeregistrations(
   for (const [label, days] of held) {
     const derived = deriveDeregistrations(rows, {
       since: generatedAt - days * DAY_MS,
+      predecessors,
     });
     const derivation = {
       method: DEREGISTRATION_DERIVATION_METHOD,
@@ -1759,6 +1765,7 @@ async function computeChainDeregistrations(
   // slicing, one level up.
   const widest = deriveDeregistrations(rows, {
     since: generatedAt - lookbackDays * DAY_MS,
+    predecessors,
   });
   return {
     schema_version: 1,
@@ -1778,6 +1785,42 @@ async function computeChainDeregistrations(
       by_netuid: deregistrationsByNetuidUid(widest.events),
     },
   };
+}
+
+/**
+ * Each pulled slot's holder before its first registration in the pull, from
+ * the state's holder record (src/slot-holder-store.ts), or undefined without
+ * that store.
+ *
+ * WHY. The pull reaches back only as far as the chain core does, and a slot
+ * that turned over once in that span has no earlier registration to name the
+ * holder it displaced (src/deregistration-derivation.ts's header). The state
+ * schema recorded that holder when it walked the subnet.
+ *
+ * A failed read derives from the stream alone, as before this seam existed:
+ * the published bound then counts those registrations as unattributed, which
+ * is a floor the payload already says it is, never a wrong number.
+ */
+async function slotPredecessors(
+  env: Env,
+  rows: Parameters<typeof firstRegistrationSlots>[0],
+): Promise<Map<string, SlotPredecessor> | undefined> {
+  const store = selectedSlotHolderStore(env);
+  if (store === null) return undefined;
+  try {
+    const holders = await store.predecessors(firstRegistrationSlots(rows));
+    return new Map(
+      holders.map((holder) => [slotKey(holder.netuid, holder.uid), holder]),
+    );
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: "chain-deregistrations-slot-holders-failed",
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+    return undefined;
+  }
 }
 
 /** Fan computeChainDeregistrations' one body across its two objects: the

@@ -23,6 +23,9 @@ import {
   deregistrationsByNetuid,
   deregistrationsNetworkRollup,
   deriveDeregistrations,
+  firstRegistrationSlots,
+  slotKey,
+  type SlotPredecessor,
 } from "../src/deregistration-derivation.ts";
 
 const T0 = Date.UTC(2026, 7, 1, 0, 0, 0);
@@ -485,5 +488,111 @@ describe("deregistrationRowsForHotkey", () => {
     assert.deepEqual(deregistrationRowsForHotkey(undefined), []);
     assert.deepEqual(deregistrationRowsForHotkey("nope"), []);
     assert.deepEqual(deregistrationRowsForHotkey([[5, 2, 100], 7, null]), []);
+  });
+});
+
+// The stream starts days back, not thirty: a slot that turned over once in
+// that span has no earlier registration to name the holder it displaced. The
+// state's holder record names it, and these pin how that seed is used.
+describe("seeded predecessors", () => {
+  const seeds = (entries: [number, number, SlotPredecessor][]) =>
+    new Map(entries.map(([netuid, uid, seed]) => [slotKey(netuid, uid), seed]));
+
+  test("a slot's first registration deregisters the state's holder", () => {
+    const derived = deriveDeregistrations([reg(1, 7, "B", 500)], {
+      since: T0,
+      predecessors: seeds([[1, 7, { hotkey: "A", registered_at_block: 120 }]]),
+    });
+    assert.equal(derived.unattributed, 0);
+    assert.equal(derived.registrations, 1);
+    assert.deepEqual(derived.events, [
+      {
+        netuid: 1,
+        uid: 7,
+        hotkey: "A",
+        successor: "B",
+        block_number: 500,
+        observed_at: T0 + 500 * 1000,
+        // From the holder's own BlockAtRegistration, not the stream.
+        tenure_blocks: 380,
+        predecessor_observed_at: null,
+      },
+    ]);
+  });
+
+  test("without a seed the first registration stays unattributed", () => {
+    const derived = deriveDeregistrations([reg(1, 7, "B", 500)], {
+      since: T0,
+      predecessors: seeds([[1, 8, { hotkey: "A", registered_at_block: 1 }]]),
+    });
+    assert.equal(derived.unattributed, 1);
+    assert.deepEqual(derived.events, []);
+  });
+
+  test("a seed naming the arriving hotkey is no deregistration and no gap", () => {
+    const derived = deriveDeregistrations([reg(1, 7, "B", 500)], {
+      since: T0,
+      predecessors: seeds([[1, 7, { hotkey: "B", registered_at_block: 90 }]]),
+    });
+    assert.equal(derived.unattributed, 0);
+    assert.deepEqual(derived.events, []);
+  });
+
+  test("a seed never replaces a predecessor the stream observed", () => {
+    const derived = deriveDeregistrations(
+      [reg(1, 7, "B", 500), reg(1, 7, "C", 900)],
+      {
+        since: T0,
+        predecessors: seeds([[1, 7, { hotkey: "A", registered_at_block: 10 }]]),
+      },
+    );
+    assert.deepEqual(
+      derived.events.map((event) => [event.hotkey, event.successor]),
+      [
+        ["A", "B"],
+        ["B", "C"],
+      ],
+    );
+    assert.equal(derived.events[1]!.tenure_blocks, 400);
+  });
+
+  test("a seed registered at or after the registration has no tenure", () => {
+    const derived = deriveDeregistrations([reg(1, 7, "B", 500)], {
+      since: T0,
+      predecessors: seeds([[1, 7, { hotkey: "A", registered_at_block: 500 }]]),
+    });
+    assert.equal(derived.events[0]!.tenure_blocks, null);
+  });
+
+  test("a seed for a slot whose first registration is before the window counts nothing", () => {
+    const derived = deriveDeregistrations([reg(1, 7, "B", 500)], {
+      since: T0 + 600 * 1000,
+      predecessors: seeds([[1, 7, { hotkey: "A", registered_at_block: 10 }]]),
+    });
+    assert.equal(derived.registrations, 0);
+    assert.deepEqual(derived.events, []);
+  });
+});
+
+describe("firstRegistrationSlots", () => {
+  test("names each slot once, at its first registration in chain order", () => {
+    assert.deepEqual(
+      firstRegistrationSlots([
+        reg(1, 7, "C", 900),
+        reg(1, 7, "B", 500, { eventIndex: 4 }),
+        reg(1, 7, "A", 500, { eventIndex: 2 }),
+        reg(2, 3, "D", 40),
+        { netuid: 2, uid: null, hotkey: "E", block_number: 1, observed_at: T0 },
+      ]),
+      [
+        { netuid: 1, uid: 7, block_number: 500 },
+        { netuid: 2, uid: 3, block_number: 40 },
+      ],
+    );
+  });
+
+  test("an empty or absent pull asks about nothing", () => {
+    assert.deepEqual(firstRegistrationSlots([]), []);
+    assert.deepEqual(firstRegistrationSlots(null), []);
   });
 });

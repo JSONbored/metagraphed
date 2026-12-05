@@ -61,6 +61,7 @@ import {
 } from "./db/state-neuron-stores.ts";
 import { createStateAutostakeStore } from "./db/state-autostake.ts";
 import { createStateBalanceDaysStore } from "./db/state-balance-days.ts";
+import { createStateSlotHoldersStore } from "./db/state-slot-holders.ts";
 import {
   createStateAccountLocksStore,
   createStateEmissionChangesStore,
@@ -234,6 +235,9 @@ export function createNativeStateBindings(
     AUTOSTAKE_STORE: createStateAutostakeStore(state.read),
     // One account's balance by UTC day (src/db/state-balance-days.ts).
     BALANCE_HISTORY_STORE: createStateBalanceDaysStore(state.read),
+    // Each slot's holder before a block, the deregistration lane's
+    // predecessor for a slot the stream starts on (src/db/state-slot-holders.ts).
+    SLOT_HOLDER_STORE: createStateSlotHoldersStore(state.read),
     SUBNET_WEIGHT_VECTORS_STORE: createStateWeightVectorsStore(state.read),
     ALPHA_POOLS_STORE: createStateAlphaPoolsStore(state.read),
     // A subnet owner's keys and the accounts one on-chain step from the
