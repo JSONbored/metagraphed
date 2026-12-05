@@ -427,6 +427,7 @@ import {
   handleSubnetMechanisms,
   handleSubnetAlphaDividends,
   handleSubnetWeightSimilarity,
+  handleSubnetWeightMatrix,
   handleAccountLocks,
   handleAccountBalanceHistory,
   handleAccountAutostake,
@@ -918,6 +919,7 @@ import {
   SUBNET_MECHANISMS_PATH_PATTERN,
   SUBNET_ALPHA_DIVIDENDS_PATH_PATTERN,
   SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN,
+  SUBNET_WEIGHT_MATRIX_PATH_PATTERN,
   ACCOUNT_LOCKS_PATH_PATTERN,
   ACCOUNT_AUTOSTAKE_PATH_PATTERN,
   ACCOUNT_BALANCE_HISTORY_PATH_PATTERN,
@@ -7416,6 +7418,20 @@ async function dispatchRequest(
         Number(weightSimilarityMatch[1]),
       );
     }
+    const weightMatrixMatch = SUBNET_WEIGHT_MATRIX_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (weightMatrixMatch) {
+      // One subnet's weight matrix -- the same bounded read of state.weights
+      // as the similarity card, dispatched directly like it (no edge-cache
+      // wrapper).
+      return handleSubnetWeightMatrix(
+        request,
+        env,
+        Number(weightMatrixMatch[1]),
+        resolved.url,
+      );
+    }
     const accountLocksMatch = ACCOUNT_LOCKS_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
@@ -8983,6 +8999,8 @@ export function isMainnetOnlyApiPath(pathname: string) {
     SUBNET_ALPHA_DIVIDENDS_PATH_PATTERN.test(pathname) ||
     // #9391: state.weights carries no network dimension.
     SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN.test(pathname) ||
+    // state.weights carries no network dimension.
+    SUBNET_WEIGHT_MATRIX_PATH_PATTERN.test(pathname) ||
     ACCOUNT_LOCKS_PATH_PATTERN.test(pathname) ||
     // state.storage_values and the chain-detail event stream carry no network
     // dimension.

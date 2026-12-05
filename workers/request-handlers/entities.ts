@@ -140,6 +140,7 @@ import {
   buildSubnetWeightSimilarity,
   loadSubnetWeightVectors,
 } from "../../src/subnet-weight-similarity.ts";
+import { buildSubnetWeightMatrix } from "../../src/subnet-weight-matrix.ts";
 import {
   buildAccountLocks,
   loadAccountLocks,
@@ -3333,6 +3334,38 @@ export async function handleSubnetWeightSimilarity(
         env,
         `/metagraph/subnets/${netuid}/weights/similarity.json`,
         data.captured_at,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/subnets/{netuid}/weight-matrix: one subnet's weight matrix,
+// read through the same native weight-vector store seam as the similarity
+// card (bounded at 256 rows). `setter` was parsed against the route's u16
+// bound before dispatch. No store bound, a failed read, or an unobserved
+// weights family is the same schema-stable decline -- setter_count null,
+// never 0 -- marked as a tier fallback.
+export async function handleSubnetWeightMatrix(
+  request: Request,
+  env: Env,
+  netuid: number,
+  url: URL,
+) {
+  const setter = routeQuery(url).setter as number | undefined;
+  const read = await loadSubnetWeightVectors(env, netuid);
+  const data = buildSubnetWeightMatrix(read, netuid, {
+    setter: setter ?? null,
+  });
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/weight-matrix.json`,
+        data.observed_at,
       ),
     },
     "short",

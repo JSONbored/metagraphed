@@ -252,6 +252,9 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_subnet_weight_similarity: {
     operation: "subnet-weight-similarity",
   },
+  get_subnet_weight_matrix: {
+    operation: "subnet-weight-matrix",
+  },
   get_account_locks: {
     operation: "account-locks",
   },

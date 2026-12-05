@@ -1475,6 +1475,10 @@ import {
   GetSubnetWeightSimilarityOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-weight-similarity.ts";
 import {
+  GetSubnetWeightMatrixInputSchema,
+  GetSubnetWeightMatrixOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-weight-matrix.ts";
+import {
   GetAccountLocksInputSchema,
   GetAccountLocksOutputSchema,
 } from "../schemas-src/mcp-tools/get-account-locks.ts";
@@ -1701,6 +1705,7 @@ import {
   buildSubnetWeightSimilarity,
   loadSubnetWeightVectors,
 } from "./subnet-weight-similarity.ts";
+import { buildSubnetWeightMatrix } from "./subnet-weight-matrix.ts";
 import { buildAccountLocks, loadAccountLocks } from "./account-locks.ts";
 import {
   buildAccountAutostake,
@@ -9922,6 +9927,45 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_subnet_weight_matrix",
+    title: "Get a subnet's validator weight matrix",
+    description:
+      "Fetch one subnet's weight matrix: every validator's current " +
+      "mechanism-0 weights as shares of its whole weight, with its " +
+      "self-share, largest share, normalized entropy and 10 largest " +
+      "targets, and what each UID receives across every setter (setters " +
+      "weighting it, share sum, mean and largest share; self-weights " +
+      "excluded). Pass `setter` for that UID's whole vector (raw u16 " +
+      "weights and shares, its self-weight flagged); a UID with no weight " +
+      "row answers vector NULL. Until the producer has observed the " +
+      "weights family the response is the schema-stable decline: " +
+      "setter_count NULL, never 0. Mirrors GET " +
+      "/api/v1/subnets/{netuid}/weight-matrix.",
+    inputSchema: inputJsonSchema(GetSubnetWeightMatrixInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetWeightMatrixInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      // SAME REASON AS requireNetuid: dispatch does not validate against the
+      // Zod input schema, so the route's u16 bound is enforced here.
+      const setter = optionalNonNegativeInt(args, "setter");
+      if (setter !== null && setter > 65535) {
+        throw toolError(
+          "invalid_params",
+          "Argument `setter` must be an integer in the u16 range 0..65535.",
+        );
+      }
+      // Same loadSubnetWeightVectors -> buildSubnetWeightMatrix decline
+      // contract the REST handler and the GraphQL resolver share.
+      return buildSubnetWeightMatrix(
+        await loadSubnetWeightVectors(ctx.env, netuid),
+        netuid,
+        { setter },
+      );
+    },
+  },
+  {
     name: "get_account_locks",
     title: "Get an account's conviction-lock state",
     description:
@@ -17455,6 +17499,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetSubnetAlphaDividendsOutputSchema),
   get_subnet_weight_similarity: () =>
     outputJsonSchema(GetSubnetWeightSimilarityOutputSchema),
+  get_subnet_weight_matrix: () =>
+    outputJsonSchema(GetSubnetWeightMatrixOutputSchema),
   get_account_locks: () => outputJsonSchema(GetAccountLocksOutputSchema),
   get_account_autostake: () =>
     outputJsonSchema(GetAccountAutostakeOutputSchema),
