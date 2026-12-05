@@ -256,8 +256,8 @@ export const ListSubnetsInputSchema = z
     // A CSV membership filter on the route (csv_filters: { netuids: "netuid" }),
     // so a STRING on the wire -- "1,7,64" -- not an array. Without it, asking
     // for three subnets is three calls or a full scan.
-    // netuidListSchema() carries the bounds the route enforces: at most 128
-    // ids, each at most 5 digits (a netuid is a u16). The `^\d+(,\d+)*$` this
+    // netuidListSchema() carries the bounds the route enforces: at most
+    // NETUID_LIST_MAX_IDS ids, each at most 5 digits (a netuid is a u16). The `^\d+(,\d+)*$` this
     // declared was unbounded in count and accepted 9-digit "netuids", so the
     // tool advertised a list its own route rejects (#10115).
     netuids: API_QUERY_COLLECTIONS.subnets.filter_schemas.netuids.optional(),

@@ -34,11 +34,11 @@ import {
 } from "../workers/config.ts";
 import { composeCompareData } from "../workers/request-handlers/analytics-routes.ts";
 import { isFinneySs58Address } from "./finney-ss58.ts";
+import { NETUID_LIST_MAX_IDS, NETUID_LIST_PATTERN } from "./route-limits.ts";
 import { createRequestCounter } from "./request-counters.ts";
 
 export { composeCompareData };
 export const COMPARE_DIMENSIONS = ["structure", "economics", "health"];
-const COMPARE_NETUIDS_PATTERN = /^\d{1,5}(,\d{1,5}){0,127}$/;
 
 // --- store read tier (box decommission, the read half of #9036's dual-write) ----
 //
@@ -179,7 +179,7 @@ export function parseCompareNetuids(netuidsRaw: unknown): number[] | null {
   if (
     typeof netuidsRaw !== "string" ||
     !netuidsRaw ||
-    !COMPARE_NETUIDS_PATTERN.test(netuidsRaw)
+    !NETUID_LIST_PATTERN.test(netuidsRaw)
   ) {
     return null;
   }
@@ -204,7 +204,7 @@ export function parseCompareNetuidList(netuids: unknown): number[] | null {
     seenNetuids.add(value);
     requestedNetuids.push(value);
   }
-  if (requestedNetuids.length > 128) return null;
+  if (requestedNetuids.length > NETUID_LIST_MAX_IDS) return null;
   return requestedNetuids;
 }
 

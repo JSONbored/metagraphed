@@ -29,7 +29,10 @@ import {
   routeText,
   uptimeWindow,
 } from "../../src/route-query.ts";
-import { EMISSION_PIPELINE_LIMIT_MAX } from "../../src/route-limits.ts";
+import {
+  EMISSION_PIPELINE_LIMIT_MAX,
+  NETUID_LIST_MAX_IDS,
+} from "../../src/route-limits.ts";
 import { loadEconomicsTrends } from "../../src/economics-trends.ts";
 import {
   EMISSION_PIPELINE_UNAVAILABLE_CODE,
@@ -839,7 +842,7 @@ export async function handleCompare(
   if (!requestedNetuids) {
     return errorResponse(
       "invalid_query",
-      "netuids is required: a comma-separated list of 1-128 subnet ids.",
+      `netuids is required: a comma-separated list of 1-${NETUID_LIST_MAX_IDS} subnet ids.`,
       400,
       { parameter: "netuids" },
     );

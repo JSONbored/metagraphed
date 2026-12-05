@@ -472,6 +472,7 @@ import {
   loadChainConcentrationHistory,
 } from "./chain-concentration-history.ts";
 import { DEFAULT_CHAIN_CONCENTRATION_HISTORY_WINDOW } from "./route-limits.ts";
+import { NETUID_LIST_MAX_IDS } from "./route-limits.ts";
 import {
   buildPipelineHistory,
   declinePipelineHistory,
@@ -4971,7 +4972,7 @@ const rootValue = {
     const parsedNetuids = parseCompareNetuidList(netuids);
     if (!parsedNetuids) {
       throw new GraphQLError(
-        "netuids must be a non-empty array of 1-128 distinct non-negative subnet ids.",
+        `netuids must be a non-empty array of 1-${NETUID_LIST_MAX_IDS} distinct non-negative subnet ids.`,
         { extensions: { code: "BAD_USER_INPUT" } },
       );
     }

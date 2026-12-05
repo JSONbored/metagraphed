@@ -1,6 +1,24 @@
 // Per-route `limit` page-size ceilings, in one place (#9127).
 import { QUERY_ENUMS } from "../schemas-src/query-enums.ts";
 
+/**
+ * The most subnet ids one netuid list may name: the CSV `netuids` filter, the
+ * `/api/v1/compare` list, the compare_subnets tool and GraphQL `compare`.
+ *
+ * Sized on the netuid's own type, not on today's subnet count: the chain
+ * raised its subnet limit past the 128 application slots that every list was
+ * once sized on, so a bound pinned to the census refuses a real request the
+ * day the census grows. 1024 ids of at most five digits each is a 6,143-
+ * character list, under every proxy's URL ceiling.
+ */
+export const NETUID_LIST_MAX_IDS = 1024;
+/** Every id at five digits plus the commas between them. */
+export const NETUID_LIST_MAX_LENGTH = NETUID_LIST_MAX_IDS * 6 - 1;
+/** The list's spelling, derived from the same count as its length. */
+export const NETUID_LIST_PATTERN = new RegExp(
+  `^\\d{1,5}(,\\d{1,5}){0,${NETUID_LIST_MAX_IDS - 1}}$`,
+);
+
 /** Checked catalog work, not page-size or silent truncation limits. */
 export const CATALOG_MATCHED_ROWS_MAX = 5_000;
 export const CATALOG_HASH_BYTES_MAX = 16 * 1024 * 1024;

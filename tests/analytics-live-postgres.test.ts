@@ -575,7 +575,7 @@ describe("registry leaderboards and compare", () => {
       db: spy,
     })) as { subnets?: Array<Record<string, unknown>> };
 
-    // No bound parameters at all. /api/v1/compare accepts up to 128 netuids
+    // No bound parameters at all. /api/v1/compare accepts up to NETUID_LIST_MAX_IDS netuids
     // and the binding caps a statement at 100, so the netuid list must never
     // become `IN (?, ?, ...)`.
     assert.deepEqual(bound, [[]]);

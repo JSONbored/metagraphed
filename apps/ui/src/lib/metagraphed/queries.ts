@@ -437,7 +437,9 @@ const MAX_EXTRINSIC_COLLECTION_ENTRIES = 64;
 const MAX_EXTRINSIC_STRING_LENGTH = 2_000;
 const MAX_ACCOUNT_REGISTRATIONS = 100;
 const MAX_ACCOUNT_POSITIONS = 256;
-const MAX_ACCOUNT_STAKE_MOVES_SUBNETS = 128;
+// One row per subnet the account moved stake on; sized past the subnet count
+// (the chain registers netuids beyond 128), so it bounds memory, never rows.
+const MAX_ACCOUNT_STAKE_MOVES_SUBNETS = 1024;
 const MAX_ACCOUNT_HISTORY_DAYS = 180;
 const MAX_ACCOUNT_DAY_EVENT_KINDS = 32;
 const MAX_CHAIN_ACTIVITY_DAYS = 31;
@@ -11291,7 +11293,7 @@ export function normalizeCompare(raw: unknown): Compare {
 }
 
 /**
- * Composed side-by-side comparison for up to 128 netuids in one request. Fuses
+ * Composed side-by-side comparison for up to 1024 netuids in one request. Fuses
  * registry structure + on-chain economics + live probe health per subnet, so the
  * compare drawer can render its grid from a single call instead of fanning out a
  * profile + health request per selected netuid.
