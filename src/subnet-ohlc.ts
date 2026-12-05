@@ -58,12 +58,16 @@ const WEEK_MS = 7 * DAY_MS;
 // clear 400/invalid_params instead of a silent substitution (mirrors how
 // handleSubnetStakeFlow validates `direction` AND buildStakeFlow-adjacent
 // callers still guard defensively).
+// The widths' names are the one vocabulary every schema (the route's query,
+// its artifact and the MCP tool) imports; `satisfies` keeps the epoch-ms table
+// keyed by exactly these names.
+export const OHLC_INTERVAL_NAMES = ["1h", "4h", "1d", "1w"] as const;
 export const OHLC_INTERVALS: Record<string, number> = {
   "1h": HOUR_MS,
   "4h": 4 * HOUR_MS,
   "1d": DAY_MS,
   "1w": WEEK_MS,
-};
+} satisfies Record<(typeof OHLC_INTERVAL_NAMES)[number], number>;
 export const OHLC_INTERVAL_DEFAULT = "1h";
 
 export { ohlcBucketOrigin, ohlcBucketStart };

@@ -36,18 +36,16 @@ export const AccountLocksArtifactSchema = z
     schema_version: z.int(),
     ss58: z.string(),
     /**
-     * NULL IS THE DECLINE, and 0 is deliberately not expressible. An empty
-     * lock list is never a measured "no locks" -- it is what an unbound or
-     * unfilled store looks like (the engine dependency #13163 defers), and
-     * publishing it as a count would be the confident-zero failure the
-     * sibling subnet surfaces' own comments are about.
+     * NULL IS THE DECLINE: an unbound store, or a census that has not run.
+     * 0 is published only with the census read that measured it (its stamp
+     * in captured_at), so an empty list never passes for a measurement.
      */
     lock_count: z
       .int()
-      .min(1)
+      .min(0)
       .nullable()
       .describe(
-        "How many locks this account holds here -- `locks.length`. NULL when the state holds no rows for this account (store unbound, or the lock capture has not run): a zero count is never a measurement and is not published.",
+        "How many locks this account holds -- `locks.length`. 0 when the lock census has read the chain's locks whole and this account holds none (captured_at dates that read). NULL when no store is bound or the census has not run, so an empty list is not a measurement.",
       ),
     captured_at: z.string().nullable(),
     locks: z
@@ -56,5 +54,5 @@ export const AccountLocksArtifactSchema = z
   })
   .strict()
   .describe(
-    "One account's conviction-lock state (#13163). Empty with a null lock_count until the engine's lock capture lands. Mirrors GET /api/v1/accounts/{ss58}/locks.",
+    "One account's conviction-lock state (#13163), from the lock census's whole reads of the chain. An account it read and found no locks for answers lock_count 0, dated by that read; a null lock_count means no census has run. Mirrors GET /api/v1/accounts/{ss58}/locks.",
   );

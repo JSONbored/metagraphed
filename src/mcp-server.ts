@@ -13813,7 +13813,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         windowDays: AXON_REMOVAL_WINDOWS[window],
       });
       return buildAccountAxonRemovals(
-        accountAxonRemovalRows(rollup, ss58) ?? [],
+        accountAxonRemovalRows(rollup, ss58),
         ss58,
         { window },
       );

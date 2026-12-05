@@ -94,6 +94,9 @@ const ROUTE_OPEN_SITES: Record<string, string> = {
   "BlockChainEventsArtifact.events[].args": DECODED_CHAIN_PAYLOAD,
   "BlockExtrinsicsArtifact.extrinsics[].call_args": DECODED_CHAIN_PAYLOAD,
   "ChainEventsFeedArtifact.events[].args": DECODED_CHAIN_PAYLOAD,
+  // The extrinsic detail embeds its own pallet-level events: the same rows,
+  // and the same decoded-arguments blob, as the chain-events feed above.
+  "ExtrinsicDetailArtifact.chain_events[].args": DECODED_CHAIN_PAYLOAD,
   "ExtrinsicDetailArtifact.extrinsic.call_args": DECODED_CHAIN_PAYLOAD,
   "ExtrinsicsFeedArtifact.extrinsics[].call_args": DECODED_CHAIN_PAYLOAD,
   // #9967 documented three routes that were served but absent from this
@@ -139,6 +142,7 @@ const MCP_REASONED_OPEN_SITES: Record<string, string> = {
   "get_api_schema.document": EMBEDDED_THIRD_PARTY_DOCUMENT,
   // Surfaced by typing `extrinsic` from the route's ExtrinsicSchema (#9797):
   // the same decoded-arguments blob its two feed siblings already declare.
+  "get_extrinsic.chain_events[].args": DECODED_CHAIN_PAYLOAD,
   "get_extrinsic.extrinsic.call_args": DECODED_CHAIN_PAYLOAD,
   "get_governance_config_changes.extrinsics[].call_args": DECODED_CHAIN_PAYLOAD,
   "get_sudo.extrinsics[].call_args": DECODED_CHAIN_PAYLOAD,

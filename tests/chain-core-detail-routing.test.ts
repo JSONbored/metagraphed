@@ -37,6 +37,7 @@ import {
   DECODE_WATERMARK_KEY,
   resetDecodeWatermarkCache,
 } from "../src/decode-watermark.ts";
+import { buildExtrinsic } from "../src/extrinsics.ts";
 
 const SEAM = DEFAULT_BLOCKS_SEAM; // 8_759_336
 const ABOVE = SEAM + 1_000; // a recent block, above the decoded seam
@@ -423,12 +424,36 @@ describe("loadExtrinsicHotTier", () => {
       if (sql.includes("chain.extrinsic_rows")) return [extrinsicRow(ABOVE, 3)];
       if (sql.includes("chain.account_event_rows"))
         return [accountEventRow(ABOVE, 9)];
+      if (sql.includes("chain.chain_event_rows"))
+        return ["Commitments", "TransactionPayment", "System"].map(
+          (pallet, i) => ({
+            block_number: ABOVE,
+            event_index: 7 + i,
+            pallet,
+            method: ["Commitment", "TransactionFeePaid", "ExtrinsicSuccess"][i],
+            args: null,
+            phase: "ApplyExtrinsic",
+            extrinsic_index: 3,
+            observed_at: 1_785_800_000_000,
+          }),
+        );
       return [];
     });
     const detail = await loadExtrinsicHotTier(env, `${ABOVE}-3`);
     assert.equal(detail?.extrinsic?.extrinsic_index, 3);
     assert.equal(detail?.events.length, 1);
     assert.deepEqual(seen[0].params, ["finney", ABOVE, 3]);
+    // Every pallet-level event it emitted, not only the account-attributed
+    // one: a commitment carries no account event at all.
+    assert.deepEqual(
+      detail?.chain_events.map((e) => (e as { method: string }).method),
+      ["Commitment", "TransactionFeePaid", "ExtrinsicSuccess"],
+    );
+    assert.equal(detail?.chain_events_truncated, false);
+    const chainRead = seen.find((s) =>
+      s.sql.includes("chain.chain_event_rows"),
+    );
+    assert.deepEqual(chainRead?.params, ["finney", ABOVE, 3, 257]);
   });
 
   test("resolves the hash form case-insensitively", async () => {
@@ -683,12 +708,9 @@ describe("answerBlockDetail — the seam decides, and a gap DECLINES", () => {
 describe("answerExtrinsicDetail — a position declines, a hash does not", () => {
   test("the composite form follows the seam and gaps like a block read", async () => {
     const { env } = runner(registry([ABOVE + 900]));
-    const answer = await answerExtrinsicDetail(env, `${ABOVE}-2`, async () => ({
-      schema_version: 1,
-      ref: `${ABOVE}-2`,
-      extrinsic: null,
-      events: [],
-    }));
+    const answer = await answerExtrinsicDetail(env, `${ABOVE}-2`, async () =>
+      buildExtrinsic(undefined, `${ABOVE}-2`),
+    );
     assert.equal(answer.kind, "gap");
   });
 
@@ -726,12 +748,7 @@ describe("answerExtrinsicDetail — a position declines, a hash does not", () =>
     const coldAnswer = await answerExtrinsicDetail(
       cold.env,
       XT_HASH,
-      async () => ({
-        schema_version: 1,
-        ref: XT_HASH,
-        extrinsic: null,
-        events: [],
-      }),
+      async () => buildExtrinsic(undefined, XT_HASH),
     );
     assert.equal(coldAnswer.kind === "answer" && coldAnswer.tier, "cold");
 

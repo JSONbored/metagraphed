@@ -7935,6 +7935,15 @@
       "ExtrinsicDetailArtifactResponse": {
         "value": {
           "data": {
+            "chain_events": [
+              {
+                "block_number": 5000000,
+                "event_index": 1,
+                "method": "GET",
+                "pallet": "example"
+              }
+            ],
+            "chain_events_truncated": false,
             "events": [
               {
                 "block_number": 5000000,
@@ -19435,7 +19444,7 @@
       },
       "AccountColdkeySwapArtifact": {
         "additionalProperties": false,
-        "description": "One account's v2 coldkey-swap state and key successor lineage (#13166). Every block declines to null (and hotkey_count stays null over an empty list) until the engine's swap and lineage captures land. Mirrors GET /api/v1/accounts/{ss58}/coldkey-swap.",
+        "description": "One account's v2 coldkey-swap state and key successor lineage (#13166), from the swap capture's whole reads of the chain. An account it read and holds nothing for answers null blocks with hotkey_count 0 and captured_at dating that read; a null hotkey_count means no capture has run. Mirrors GET /api/v1/accounts/{ss58}/coldkey-swap.",
         "properties": {
           "announcement": {
             "anyOf": [
@@ -21623,14 +21632,14 @@
             "anyOf": [
               {
                 "maximum": 9007199254740991,
-                "minimum": 1,
+                "minimum": 0,
                 "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "How many per-subnet hotkey lineage rows the capture holds -- `hotkey.length`. NULL when there are none (store unbound, or the lineage capture has not run): a zero count is never a measurement and is not published."
+            "description": "How many per-subnet hotkey lineage rows the capture holds -- `hotkey.length`. 0 when the swap capture has run and holds none for this key. NULL when no store is bound or the capture has not run."
           }
         },
         "required": [
@@ -21642,7 +21651,7 @@
       },
       "AccountLocksArtifact": {
         "additionalProperties": false,
-        "description": "One account's conviction-lock state (#13163). Empty with a null lock_count until the engine's lock capture lands. Mirrors GET /api/v1/accounts/{ss58}/locks.",
+        "description": "One account's conviction-lock state (#13163), from the lock census's whole reads of the chain. An account it read and found no locks for answers lock_count 0, dated by that read; a null lock_count means no census has run. Mirrors GET /api/v1/accounts/{ss58}/locks.",
         "properties": {
           "captured_at": {
             "type": [
@@ -21654,14 +21663,14 @@
             "anyOf": [
               {
                 "maximum": 9007199254740991,
-                "minimum": 1,
+                "minimum": 0,
                 "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "How many locks this account holds here -- `locks.length`. NULL when the state holds no rows for this account (store unbound, or the lock capture has not run): a zero count is never a measurement and is not published."
+            "description": "How many locks this account holds -- `locks.length`. 0 when the lock census has read the chain's locks whole and this account holds none (captured_at dates that read). NULL when no store is bound or the census has not run, so an empty list is not a measurement."
           },
           "locks": {
             "description": "The account's locks, ordered by (netuid, hotkey, kind).",
@@ -43240,6 +43249,118 @@
       "ExtrinsicDetailArtifact": {
         "additionalProperties": false,
         "properties": {
+          "chain_events": {
+            "description": "Every pallet-level event this extrinsic emitted, event_index ascending, at most 256; `events` is the account-attributed subset of these.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "args": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {},
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        {
+                          "items": {},
+                          "type": "array"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "block_number": {
+                  "anyOf": [
+                    {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "event_index": {
+                  "anyOf": [
+                    {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "extrinsic_index": {
+                  "anyOf": [
+                    {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "method": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "observed_at": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EpochMillis"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "pallet": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "phase": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "summary": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "block_number",
+                "event_index",
+                "pallet",
+                "method"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "chain_events_truncated": {
+            "description": "True when the extrinsic emitted more chain events than `chain_events` carries; the block's /chain-events route holds them all.",
+            "type": "boolean"
+          },
           "events": {
             "items": {
               "$ref": "#/components/schemas/AccountEvent"
@@ -43389,7 +43510,9 @@
           "schema_version",
           "ref",
           "extrinsic",
-          "events"
+          "events",
+          "chain_events",
+          "chain_events_truncated"
         ],
         "type": "object"
       },

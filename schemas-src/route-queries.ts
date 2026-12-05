@@ -215,6 +215,7 @@ import {
   MAX_CANDLES,
   MAX_OHLC_WINDOW_DAYS,
   OHLC_INTERVAL_DEFAULT,
+  OHLC_INTERVAL_NAMES,
 } from "../src/subnet-ohlc.ts";
 import {
   DEFAULT_NOMINATOR_BASIS,
@@ -904,7 +905,7 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
   "/api/v1/subnets/{netuid}/ohlc": () =>
     z.object({
       interval: z
-        .enum(["1h", "4h", "1d", "1w"] as const)
+        .enum(OHLC_INTERVAL_NAMES)
         .meta({ default: OHLC_INTERVAL_DEFAULT })
         .optional(),
       days: z

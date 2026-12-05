@@ -22,6 +22,10 @@ export const ROUTES = [
   "/subnets/1/metagraph",
   // Its sibling: a cost series and two event tables under one window.
   "/subnets/1/registrations",
+  // And the holders: a ranked table, a lens table and a daily line.
+  "/subnets/1/holders",
+  "/subnets/1/weights",
+  "/subnets/1/statistics",
   "/subnets/1/chart",
   // #11611: the comparison is a route now, so it is swept like any other.
   "/compare?subnets=1,19",
