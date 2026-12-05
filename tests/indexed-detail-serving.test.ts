@@ -15,7 +15,12 @@ import {
 } from "../src/extrinsics-cold-tier.ts";
 import { loadBlockEventsColdTier } from "../src/events-cold-tier.ts";
 import { buildBlock, declineBlock } from "../src/blocks.ts";
-import { buildBlockExtrinsics, buildExtrinsic } from "../src/extrinsics.ts";
+import {
+  buildBlockExtrinsics,
+  buildExtrinsic,
+  MAX_EMBEDDED_CHAIN_EVENTS,
+} from "../src/extrinsics.ts";
+import { formatChainEvent } from "../src/chain-core-detail.ts";
 import { buildBlockEvents, formatAccountEvent } from "../src/account-events.ts";
 const env = { NATIVE_PROJECTIONS: "enabled", NATIVE_HISTORY_FIXTURE: "test" },
   hash = "0x" + "a".repeat(64);
@@ -44,6 +49,16 @@ const event = (event_index = 0, extrinsic_index: number | null = 0) => ({
   event_kind: "Transfer",
   netuid: null,
   amount_tao: 2.5,
+  observed_at: 1700000000000,
+});
+const chainEvent = (event_index = 0, extrinsic_index: number | null = 0) => ({
+  block_number: 7,
+  event_index,
+  pallet: "System",
+  method: "ExtrinsicSuccess",
+  args: "{}",
+  phase: extrinsic_index === null ? "Finalization" : "ApplyExtrinsic",
+  extrinsic_index,
   observed_at: 1700000000000,
 });
 beforeEach(() => {
@@ -183,20 +198,37 @@ test("selected extrinsic detail preserves embedded event order and cap without w
       event(71, null),
       ...Array.from({ length: 60 }, (_, i) => event(59 - i)),
     ];
+  // Every pallet-level event of the block: the extrinsic's own (out of order),
+  // another extrinsic's, and a finalization event that belongs to none.
+  const chainRows = [
+    chainEvent(9, 0),
+    chainEvent(4, 1),
+    chainEvent(2, 0),
+    chainEvent(12, null),
+  ];
   indexed.block.mockImplementation(async (_env, table) =>
     table === "extrinsics"
       ? [{ ...target, extrinsic_index: null }, extrinsic(1), target]
-      : events,
+      : table === "chain_events"
+        ? chainRows
+        : events,
   );
   indexed.hash.mockResolvedValue(target);
   const embedded = Array.from({ length: 50 }, (_, i) =>
     formatAccountEvent(event(i)),
   ).filter(Boolean);
-  for (const ref of ["7-0", hash])
+  const emitted = [chainEvent(2, 0), chainEvent(9, 0)].map(formatChainEvent);
+  for (const ref of ["7-0", hash]) {
+    const answer = await loadExtrinsicColdTier(env, ref, "testnet");
+    assert.deepEqual(answer, buildExtrinsic(target, ref, embedded, emitted));
     assert.deepEqual(
-      await loadExtrinsicColdTier(env, ref, "testnet"),
-      buildExtrinsic(target, ref, embedded),
+      answer?.chain_events.map(
+        (e) => (e as { event_index: number }).event_index,
+      ),
+      [2, 9],
     );
+    assert.equal(answer?.chain_events_truncated, false);
+  }
   indexed.block.mockResolvedValue([]);
   assert.deepEqual(
     await loadExtrinsicColdTier(env, "7-0"),
@@ -219,6 +251,29 @@ test("selected extrinsic detail preserves embedded event order and cap without w
     await loadExtrinsicColdTier(env, hash),
     buildExtrinsic(target, hash, []),
   );
+});
+test("an extrinsic's chain events stop at the embed cap and say they were cut", async () => {
+  const target = extrinsic(0);
+  const many = Array.from({ length: MAX_EMBEDDED_CHAIN_EVENTS + 40 }, (_, i) =>
+    chainEvent(i, 0),
+  );
+  indexed.block.mockImplementation(async (_env, table) =>
+    table === "extrinsics" ? [target] : table === "chain_events" ? many : [],
+  );
+  const answer = await loadExtrinsicColdTier(env, "7-0");
+  assert.equal(answer?.chain_events.length, MAX_EMBEDDED_CHAIN_EVENTS);
+  assert.equal(answer?.chain_events_truncated, true);
+  // Exactly the cap is the whole stream.
+  indexed.block.mockImplementation(async (_env, table) =>
+    table === "extrinsics"
+      ? [target]
+      : table === "chain_events"
+        ? many.slice(0, MAX_EMBEDDED_CHAIN_EVENTS)
+        : [],
+  );
+  const whole = await loadExtrinsicColdTier(env, "7-0");
+  assert.equal(whole?.chain_events.length, MAX_EMBEDDED_CHAIN_EVENTS);
+  assert.equal(whole?.chain_events_truncated, false);
 });
 test("curated block events keep the legacy page and total-count contract", async () => {
   const rows = [event(2), event(0), event(1)];
