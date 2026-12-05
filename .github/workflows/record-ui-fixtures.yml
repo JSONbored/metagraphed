@@ -39,6 +39,9 @@ jobs:
     timeout-minutes: 30
     env:
       RECORD_ROUTES: ${{ inputs.routes }}
+      # Both servers listen on the runner's own loopback; every URL below is
+      # built from this host.
+      LOOPBACK: 127.0.0.1
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,10 +74,10 @@ jobs:
           node tests/e2e/serve-e2e.ts 8080 > "$RUNNER_TEMP/serve-native.log" 2>&1 &
           server=$!
           for _ in $(seq 1 90); do
-            curl -sf -o /dev/null http://127.0.0.1:8080/ && break
+            curl -sf -o /dev/null http://${LOOPBACK}:8080/ && break
             sleep 2
           done
-          curl -sf -o /dev/null http://127.0.0.1:8080/
+          curl -sf -o /dev/null http://${LOOPBACK}:8080/
           npm run test:e2e:record-har
           kill "$server"
           wait "$server" || true
@@ -88,21 +91,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          VITE_METAGRAPH_API_BASE=http://127.0.0.1:8081 VITE_ICON_PROXY_URL=http://127.0.0.1:8081/api/v1/icon \
+          VITE_METAGRAPH_API_BASE=http://${LOOPBACK}:8081 VITE_ICON_PROXY_URL=http://${LOOPBACK}:8081/api/v1/icon \
             npm run build:native
           node tests/e2e/api-stub.ts 8081 --record > "$RUNNER_TEMP/stub.log" 2>&1 &
           stub=$!
           node tests/e2e/serve-e2e.ts 8080 > "$RUNNER_TEMP/serve-e2e.log" 2>&1 &
           server=$!
           for _ in $(seq 1 90); do
-            curl -sf -o /dev/null http://127.0.0.1:8080/ && break
+            curl -sf -o /dev/null http://${LOOPBACK}:8080/ && break
             sleep 2
           done
           IFS=';' read -ra routes <<< "$RECORD_ROUTES"
           for route in "${routes[@]}"; do
             route="$(echo "$route" | xargs)"
             [ -n "$route" ] || continue
-            status="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8080${route}")"
+            status="$(curl -s -o /dev/null -w '%{http_code}' "http://${LOOPBACK}:8080${route}")"
             echo "SSR ${route}: ${status}"
           done
           kill "$server" "$stub"
