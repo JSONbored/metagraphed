@@ -22,16 +22,17 @@ function cellState(cell: WeightMatrixCell): string {
 export function WeightMatrixHeatmap({ matrix }: { matrix: SubnetWeightMatrix | null | undefined }) {
   const heatmap = weightMatrixHeatmap(matrix);
   if (!heatmap) return null;
-  const grid: CSSProperties = {
-    display: "grid",
-    gridTemplateColumns: `max-content repeat(${heatmap.uids.length}, minmax(10px, 1fr))`,
-    gap: "1px",
-  };
+  const grid = { "--mg-wm-cols": heatmap.uids.length } as CSSProperties;
   return (
     <figure className="flex flex-col gap-2">
       <div className="overflow-x-auto">
-        <div role="table" aria-label={heatmap.ariaLabel} style={grid} className="text-10">
-          <div role="row" style={{ display: "contents" }}>
+        <div
+          role="table"
+          aria-label={heatmap.ariaLabel}
+          style={grid}
+          className="mg-wm-grid text-10"
+        >
+          <div role="row" className="contents">
             <span role="columnheader" className="text-ink-muted">
               Validator
             </span>
@@ -47,7 +48,7 @@ export function WeightMatrixHeatmap({ matrix }: { matrix: SubnetWeightMatrix | n
             ))}
           </div>
           {heatmap.rows.map((row) => (
-            <div key={row.uid} role="row" style={{ display: "contents" }}>
+            <div key={row.uid} role="row" className="contents">
               <span role="rowheader" className="pr-2 text-ink-muted">
                 {formatNumber(row.uid)}
               </span>
@@ -58,16 +59,13 @@ export function WeightMatrixHeatmap({ matrix }: { matrix: SubnetWeightMatrix | n
                   aria-label={cell.label}
                   title={cell.label}
                   data-weight-state={cellState(cell)}
-                  className="relative block min-h-3 overflow-hidden border border-rule"
-                  style={{
-                    background: cell.share === null ? "var(--layer)" : "var(--canvas)",
-                  }}
+                  className="mg-wm-cell relative block min-h-3 overflow-hidden border border-rule"
                 >
                   {cell.level ? (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-0 block"
-                      style={{ backgroundColor: "var(--accent)", opacity: cell.level }}
+                      className="mg-wm-fill absolute inset-0 block"
+                      style={{ "--mg-wm-level": cell.level } as CSSProperties}
                     />
                   ) : null}
                 </span>
