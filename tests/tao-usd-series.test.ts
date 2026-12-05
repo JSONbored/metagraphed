@@ -387,7 +387,8 @@ describe("buildTaoUsdSeries", () => {
     assert.equal(card.change_usd, 10);
     assert.equal(card.point_count, 4);
     assert.equal(card.priced_point_count, 2);
-    assert.equal(Math.round((card.change_pct as number) * 1e6) / 1e6, 0.052632);
+    // In percent: 10 on 190 is 5.2632%.
+    assert.equal(Math.round((card.change_pct as number) * 1e4) / 1e4, 5.2632);
   });
 
   test("a single priced point has no change", () => {
@@ -643,7 +644,7 @@ describe("buildTaoUsdSeries — include_points (#9720)", () => {
     assert.equal(without.point_count, 3);
     assert.equal(without.priced_point_count, 2);
     assert.equal(without.change_usd, 100);
-    assert.equal(without.change_pct, 1);
+    assert.equal(without.change_pct, 100);
     assert.equal((without.latest as Row).usd_per_tao, 200);
     assert.equal(without.oldest_observed_at, new Date(BASE).toISOString());
   });

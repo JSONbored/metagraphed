@@ -123,7 +123,12 @@ export const SubnetBurnHistoryArtifactSchema = z
     // and a change from a zero base has no percentage (Infinity would serialize to
     // null anyway, with nothing to say why).
     change_tao: z.number().nullable(),
-    change_pct: z.number().nullable(),
+    change_pct: z
+      .number()
+      .nullable()
+      .describe(
+        "change_tao as a percentage of the window's oldest price (5 is 5%); null from a zero base.",
+      ),
     points: z.array(SubnetBurnHistoryPointSchema),
   })
   .strict();

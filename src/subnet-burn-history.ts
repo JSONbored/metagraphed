@@ -233,10 +233,11 @@ export function buildSubnetBurnHistory(
     // Undefined from a zero base: a rise from 0 is not "infinitely more expensive",
     // it is a change with no meaningful ratio, and Infinity would serialize to null
     // anyway with nothing to say why.
+    // In percent, as every other `_pct` field is.
     change_pct:
       changeTao === null || oldest === null || oldest === 0
         ? null
-        : round9(changeTao / oldest),
+        : round9((changeTao / oldest) * 100),
     points,
   };
 }

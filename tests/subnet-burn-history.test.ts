@@ -343,7 +343,8 @@ describe("buildSubnetBurnHistory", () => {
     assert.equal(c.current_burn_tao, 0.5);
     // 0.5 - 0.1, across the RETURNED window.
     assert.equal(c.change_tao, 0.4);
-    assert.equal(c.change_pct, 4);
+    // In percent: 0.1 -> 0.5 is +400%.
+    assert.equal(c.change_pct, 400);
   });
 
   test("a single point has no change to report", () => {
@@ -376,7 +377,7 @@ describe("buildSubnetBurnHistory", () => {
       7,
     );
     assert.equal(c.change_tao, -0.4);
-    assert.equal(c.change_pct, -0.8);
+    assert.equal(c.change_pct, -80);
   });
 
   test("an empty series is a real answer, with nulls rather than zeroes", () => {
