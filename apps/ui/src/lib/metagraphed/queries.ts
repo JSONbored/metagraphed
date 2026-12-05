@@ -4562,8 +4562,7 @@ export const chainTransfersDailyQuery = (days = 30) =>
           last_day: firstString(d.last_day) ?? null,
           observed_at: firstString(d.observed_at) ?? null,
           coverage_from_block: nonNegativeInteger(d.coverage_from_block),
-          coverage_complete:
-            typeof d.coverage_complete === "boolean" ? d.coverage_complete : null,
+          coverage_complete: typeof d.coverage_complete === "boolean" ? d.coverage_complete : null,
           degraded: isRecord(d.degraded),
           rows,
         },
