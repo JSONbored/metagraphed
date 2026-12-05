@@ -787,7 +787,13 @@ export interface MarketStore {
   coverage(family: "candles" | "tao_usd_feeds"): Promise<MarketCoverage | null>;
   candles(
     netuid: number,
-    query: { bucketMs: number; sinceMs: number; limit?: number },
+    query: {
+      bucketMs: number;
+      /** Where the buckets count from (subnet-ohlc.ts ohlcBucketOrigin); the epoch by default. */
+      originMs?: number;
+      sinceMs: number;
+      limit?: number;
+    },
   ): Promise<CandleRow[]>;
   flow(
     netuid: number,
@@ -1406,9 +1412,15 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
       netuid: number,
       {
         bucketMs,
+        originMs = 0,
         sinceMs,
         limit = MARKET_CANDLE_READ_LIMIT,
-      }: { bucketMs: number; sinceMs: number; limit?: number },
+      }: {
+        bucketMs: number;
+        originMs?: number;
+        sinceMs: number;
+        limit?: number;
+      },
     ) {
       if (!Number.isInteger(netuid) || netuid < 0 || netuid > 65535)
         throw new TypeError("Invalid market subnet identity");
@@ -1418,6 +1430,15 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
         bucketMs % HOUR_MS
       )
         throw new TypeError("Invalid market candle interval");
+      // The stored candles are hourly, so an origin off the hour would split
+      // one of them across two buckets.
+      if (
+        !Number.isInteger(originMs) ||
+        originMs < 0 ||
+        originMs >= bucketMs ||
+        originMs % HOUR_MS
+      )
+        throw new TypeError("Invalid market candle origin");
       const rows = await database.read.query<{
         bucket_start: string;
         open: string;
@@ -1428,15 +1449,24 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
         volume_tao: string;
         event_count: number;
       }>(
-        `SELECT (extract(epoch FROM date_bin(make_interval(secs => ?), bucket, ${EPOCH})) * 1000)` +
+        "SELECT (extract(epoch FROM date_bin(make_interval(secs => ?), bucket, " +
+          "to_timestamp(?::double precision / 1000))) * 1000)" +
           "::bigint::text AS bucket_start, (array_agg(open ORDER BY bucket))[1]::text AS open, " +
           "max(high)::text AS high, min(low)::text AS low, " +
           "(array_agg(close ORDER BY bucket DESC))[1]::text AS close, " +
           "sum(buy_alpha + sell_alpha)::text AS volume_alpha, sum(buy_tao + sell_tao)::text AS volume_tao, " +
           "sum(buys + sells)::integer AS event_count FROM candles WHERE netuid = ? " +
-          `AND bucket >= date_bin(make_interval(secs => ?), to_timestamp(?::double precision / 1000), ${EPOCH}) ` +
-          "GROUP BY 1 ORDER BY 1 DESC LIMIT ?",
-        [bucketMs / 1000, netuid, bucketMs / 1000, sinceMs, limit],
+          "AND bucket >= date_bin(make_interval(secs => ?), to_timestamp(?::double precision / 1000), " +
+          "to_timestamp(?::double precision / 1000)) GROUP BY 1 ORDER BY 1 DESC LIMIT ?",
+        [
+          bucketMs / 1000,
+          originMs,
+          netuid,
+          bucketMs / 1000,
+          sinceMs,
+          originMs,
+          limit,
+        ],
       );
       return rows.map((row) => ({
         ...row,
