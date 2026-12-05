@@ -1605,6 +1605,13 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "Network-wide native-TAO transfer analytics over a 7d/30d window (default 7d): total Balances.Transfer volume and count, distinct senders/receivers, top senders and receivers ranked by volume, and the top senders' share of total volume. limit caps each leaderboard (default 25, max 100). A cold store yields a schema-stable zeroed card, never a GraphQL error. Mirrors GET /api/v1/chain/transfers.",
   },
   {
+    field: "chain_transfers_daily",
+    operation: "chain-transfers-daily",
+    returns: "ChainTransfersDaily!",
+    description:
+      "Native-TAO transfers across the whole chain per UTC day: each day's Balances.Transfer count, volume in TAO and distinct senders and receivers, one row per day, oldest first, from the chain core's transfer spans. days is 1-90 whole UTC days ending yesterday (default 30; a larger value answers 90). A covered day with no transfer is a zero row; a day outside the chain core's coverage is left out, never zeroed, and coverage_complete is false. With no chain store this resolves to the schema-stable decline -- rows empty, every count NULL, degraded set -- never a GraphQL error. Mainnet only. Mirrors GET /api/v1/chain/transfers/daily.",
+  },
+  {
     field: "subnet_recycled",
     operation: "subnet-recycled",
     returns: "SubnetRecycled",

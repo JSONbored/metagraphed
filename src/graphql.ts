@@ -861,6 +861,10 @@ import {
   DEFAULT_CHAIN_TRANSFER_WINDOW,
 } from "./chain-transfers.ts";
 import {
+  buildChainTransfersDaily,
+  loadChainTransferDays,
+} from "./chain-core-transfer-days.ts";
+import {
   buildChainTransferPairs,
   CHAIN_TRANSFER_PAIR_LIMIT_DEFAULT,
   CHAIN_TRANSFER_PAIR_LIMIT_MAX,
@@ -9178,6 +9182,22 @@ const rootValue = {
       top_pair_share: data.top_pair_share ?? null,
       pairs: data.pairs || [],
     };
+  },
+
+  async chain_transfers_daily(
+    { days }: { days?: number | null },
+    context: GqlContext,
+  ) {
+    // The dispatch parse has already applied the published default and
+    // clamped an over-ceiling days (SERVING_BOUND). Same
+    // loadChainTransferDays -> buildChainTransfersDaily decline contract the
+    // REST handler and the MCP tool share.
+    const nowMs = Date.now();
+    return buildChainTransfersDaily(
+      await loadChainTransferDays(context.env, days, nowMs),
+      days,
+      nowMs,
+    );
   },
 
   async chain_transfers(

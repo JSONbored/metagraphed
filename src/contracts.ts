@@ -2520,6 +2520,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "chain-transfers-daily",
+    "/metagraph/chain/transfers/daily.json",
+    "Native-TAO transfers across the whole chain per UTC day: each day's Balances.Transfer count, volume in TAO (rao summed exactly, read as TAO once) and distinct senders and receivers, one row per day, oldest first, from the chain core's transfer spans (migration 0105) and the account index's blocks at each midnight. ?days= is 1-90 whole UTC days ending yesterday (default 30); today is never a row. A day the chain core holds whole with no transfer is a measured zero row; a day outside its coverage is left out, never zeroed, and coverage_complete is false. coverage_from_block is the lowest block the read answers from and observed_at the newest block it holds whole. With no chain store, or a read that fails, the response is the schema-stable decline: rows empty, every count null, degraded set. Mainnet only: the chain core holds finney's chain alone. Served live at /api/v1/chain/transfers/daily (no static file).",
+    "ChainTransfersDailyArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "chain-transfer-pairs",
     "/metagraph/chain/transfer-pairs.json",
     "Network-wide directed native-TAO transfer-pair analytics over a 7d or 30d window: total pairable Balances.Transfer volume + count, unique sender/receiver pairs, returned pair count, top-pair share, and top sender -> receiver pairs ranked by volume or count, computed live from the account_events Transfer feed at /api/v1/chain/transfer-pairs; pass ?format=csv to download the ranked pairs as CSV (no static file).",
@@ -5566,6 +5573,17 @@ export const API_ROUTES = [
     [],
   ),
   route(
+    "chain-transfers-daily",
+    "GET",
+    "/api/v1/chain/transfers/daily",
+    "/metagraph/chain/transfers/daily.json",
+    "Fetch native-TAO transfers per UTC day. Native-TAO transfers across the whole chain per UTC day: each day's Balances.Transfer count, volume in TAO (rao summed exactly, read as TAO once) and distinct senders and receivers, one row per day, oldest first, from the chain core's transfer spans (migration 0105) and the account index's blocks at each midnight. ?days= is 1-90 whole UTC days ending yesterday (default 30); today is never a row. A day the chain core holds whole with no transfer is a measured zero row; a day outside its coverage is left out, never zeroed, and coverage_complete is false. coverage_from_block is the lowest block the read answers from and observed_at the newest block it holds whole. With no chain store, or a read that fails, the response is the schema-stable decline: rows empty, every count null, degraded set. Mainnet only: the chain core holds finney's chain alone. Returns 400 on a days outside 1-90.",
+    "short",
+    ["chain", "analytics"],
+    [],
+    [],
+  ),
+  route(
     "chain-transfer-pairs",
     "GET",
     "/api/v1/chain/transfer-pairs",
@@ -6395,6 +6413,7 @@ const DATA_NETWORK_ALIASES = ["finney", "mainnet", "test", "testnet"];
 export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // The chain core holds finney's chain alone.
   "/api/v1/evm/transactions",
+  "/api/v1/chain/transfers/daily",
   "/api/v1/evm/transactions/{hash}",
   // The AI-native layer (#9092). The embedded corpus and the retrieval index
   // are built from mainnet registry data, so a testnet-addressed question has
@@ -7672,6 +7691,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "chain-signers": "List the most active signing accounts",
   "chain-transfers": "Fetch network-wide native TAO transfer analytics",
   "chain-transfer-pairs": "Fetch network-wide TAO transfer-pair analytics",
+  "chain-transfers-daily": "Fetch native TAO transfers per UTC day",
   "chain-stake-flow": "Fetch network-wide cross-subnet stake flow",
   "chain-alpha-volume": "List subnets by rolling 24h alpha buy/sell volume",
   "chain-weights": "Fetch network-wide weight-setting activity",
