@@ -4,8 +4,9 @@
 // netuid, the UTC day and each amount in rao.
 //
 // A subnet's metagraph is one row of per-UID arrays (element 1 is UID 0):
-// `metagraph_current` as the newest pass observed it, `metagraph_epochs` one
-// row per epoch. The hotkey at a UID is the registration valid at the row's
+// `metagraph_current` as the newest pass observed it, `metagraph_history` one
+// row per epoch plus, for a day with no epoch, that day's first pass
+// (migration 0122: root runs none). The hotkey at a UID is the registration valid at the row's
 // block; a UID with no registration (the chain holds the zero account there)
 // is no neuron, as it was none to the producer that wrote the documents.
 //
@@ -230,7 +231,7 @@ function pickedDays(netuids: string, range: DayRange, values: unknown[]) {
   ];
   // The newest epoch row of one UTC day inside the bounds.
   const lastOf = (day: string) =>
-    "(SELECT e.block_number FROM metagraph_epochs e WHERE e.netuid = n.netuid " +
+    "(SELECT e.block_number FROM metagraph_history e WHERE e.netuid = n.netuid " +
     `AND e.block_time >= greatest(${day}, ?::timestamptz) ` +
     `AND e.block_time < least(${day} + interval '1 day', ?::timestamptz) ` +
     "ORDER BY e.block_time DESC LIMIT 1)";
@@ -248,10 +249,10 @@ function pickedDays(netuids: string, range: DayRange, values: unknown[]) {
   // direction; the walk stops at the cap.
   const step = (after: string) =>
     range.oldest
-      ? "date_trunc('day', (SELECT e.block_time FROM metagraph_epochs e WHERE e.netuid = n.netuid " +
+      ? "date_trunc('day', (SELECT e.block_time FROM metagraph_history e WHERE e.netuid = n.netuid " +
         `AND e.block_time >= greatest(${after}, ?::timestamptz) AND e.block_time < ?::timestamptz ` +
         "ORDER BY e.block_time LIMIT 1), 'UTC')"
-      : "date_trunc('day', (SELECT e.block_time FROM metagraph_epochs e WHERE e.netuid = n.netuid " +
+      : "date_trunc('day', (SELECT e.block_time FROM metagraph_history e WHERE e.netuid = n.netuid " +
         `AND e.block_time >= ?::timestamptz AND e.block_time < least(${after}, ?::timestamptz) ` +
         "ORDER BY e.block_time DESC LIMIT 1), 'UTC')";
   const cap = range.cap ?? 2_147_483_647;
@@ -309,7 +310,7 @@ function wholeSubnets(
   if (mechanism) values.push(selection.mechid);
   const netuids = selectedNetuids(
     selection,
-    current ? "metagraph_current" : "metagraph_epochs",
+    current ? "metagraph_current" : "metagraph_history",
     values,
   );
   const source = current
@@ -323,7 +324,7 @@ function wholeSubnets(
         : "") +
       `CROSS JOIN observations o WHERE o.family = 'metagraph' AND c.netuid IN (${netuids}))`
     : `WITH ${pickedDays(netuids, range, values)}, m AS (SELECT e.*, e.block_number AS as_of, ` +
-      "e.block_time AS as_of_time FROM picked p JOIN metagraph_epochs e USING (netuid, block_number))";
+      "e.block_time AS as_of_time FROM picked p JOIN metagraph_history e USING (netuid, block_number))";
   const rank =
     "CASE WHEN u.incentive > 0 THEN row_number() OVER (PARTITION BY m.netuid, m.as_of, " +
     "u.incentive > 0 ORDER BY u.incentive DESC, u.i) END";
@@ -379,7 +380,7 @@ function slotDays(
     "WITH r AS MATERIALIZED (SELECT * FROM neuron_registrations " +
     `WHERE ${held}), ${pickedDays("SELECT DISTINCT netuid FROM r", range, values)}, ` +
     "m AS (SELECT e.*, e.block_number AS as_of, e.block_time AS as_of_time FROM picked p " +
-    "JOIN metagraph_epochs e USING (netuid, block_number))";
+    "JOIN metagraph_history e USING (netuid, block_number))";
   const element = (name: string) => `m.${name}[r.uid + 1]`;
   // Before this neuron: more incentive, or as much at a lower UID, among the
   // UIDs registered at the block.
@@ -787,7 +788,7 @@ export async function epochDays(
   const values: unknown[] = [];
   const netuids = selectedNetuids(
     netuid === undefined ? {} : { netuid },
-    "metagraph_epochs",
+    "metagraph_history",
     values,
   );
   values.push(from === null ? "-infinity" : dayStart(from));
@@ -798,8 +799,8 @@ export async function epochDays(
     "SELECT to_char(max(x.newest) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS newest, " +
       "to_char(min(x.oldest) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS oldest " +
       `FROM (${netuids}) n CROSS JOIN LATERAL (SELECT ` +
-      "(SELECT max(block_time) FROM metagraph_epochs e WHERE e.netuid = n.netuid) AS newest, " +
-      "(SELECT min(block_time) FROM metagraph_epochs e WHERE e.netuid = n.netuid " +
+      "(SELECT max(block_time) FROM metagraph_history e WHERE e.netuid = n.netuid) AS newest, " +
+      "(SELECT min(block_time) FROM metagraph_history e WHERE e.netuid = n.netuid " +
       "AND e.block_time >= ?::timestamptz) AS oldest) x",
     values,
   );
@@ -815,11 +816,11 @@ export async function epochDaysBefore(
   limit: number,
 ): Promise<string[]> {
   const values: unknown[] = [];
-  const netuids = selectedNetuids({}, "metagraph_epochs", values);
+  const netuids = selectedNetuids({}, "metagraph_history", values);
   const rows = await state.query<{ day: string }>(
     `SELECT DISTINCT d.day FROM (${netuids}) n CROSS JOIN LATERAL (` +
       "SELECT DISTINCT to_char(e.block_time AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day " +
-      "FROM metagraph_epochs e WHERE e.netuid = n.netuid AND e.block_time < ?::timestamptz) d " +
+      "FROM metagraph_history e WHERE e.netuid = n.netuid AND e.block_time < ?::timestamptz) d " +
       "WHERE NOT (d.day = ANY(?::text[])) ORDER BY d.day DESC LIMIT ?",
     [...values, dayStart(beforeDay), [...skip], limit],
   );

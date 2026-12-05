@@ -168,6 +168,7 @@ async function engine() {
     "0073_state_chain_census.sql",
     "0089_state_param_scopes.sql",
     "0117_mechanism_neurons.sql",
+    "0122_metagraph_day_passes.sql",
   ])
     await db.exec(migration(name));
   // The two app tables the validator history and concentration stores read
