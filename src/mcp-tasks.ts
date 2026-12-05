@@ -23,10 +23,18 @@
 //
 // ## Bounds
 //
-// At most MAX_TASKS live at once and MAX_WORKING_PER_OWNER running per
-// identity; a creation past either is refused rather than evicting someone's
-// work. A finished task is kept for its ttl (default 15 minutes, at most an
-// hour) from its creation, the spec's definition, and swept on every access.
+// At most MAX_TASKS live at once, MAX_TASKS_PER_OWNER held and
+// MAX_WORKING_PER_OWNER running per identity; a creation past any of them is
+// refused rather than evicting someone's work. Every unbound caller shares one
+// identity for these bounds, so callers without a session cannot hold more
+// than one identity's share between them.
+//
+// "Running" is the tool call, not the status: cancelling a task settles its
+// status at once, but nothing can stop a tool call already under way, so the
+// call keeps counting against its identity, and its entry is kept, until it
+// returns. A finished task is kept for its ttl (default 15 minutes, at most an
+// hour) from its creation, the spec's definition, and swept on every access
+// once its call has returned.
 
 type Row = Record<string, unknown>;
 
@@ -50,6 +58,7 @@ export const MCP_TASK_TTL_MAX_MS = 60 * 60_000;
 export const MCP_TASK_POLL_INTERVAL_MS = 1_000;
 export const MCP_TASK_MAX_TASKS = 1_000;
 export const MCP_TASK_MAX_WORKING_PER_OWNER = 16;
+export const MCP_TASK_MAX_TASKS_PER_OWNER = 100;
 export const MCP_TASK_LIST_PAGE = 50;
 
 /** A failure the dispatcher answers as a JSON-RPC error with this code. */
@@ -68,6 +77,8 @@ interface Entry {
   task: McpTask;
   owner: string | null;
   expiresAt: number;
+  /** Whether the tool call is still under way, whatever the status says. */
+  running: boolean;
   settled: Promise<void>;
   result?: Row;
   error?: { code: number; message: string };
@@ -78,6 +89,7 @@ export interface McpTaskStoreOptions {
   newId?: () => string;
   maxTasks?: number;
   maxWorkingPerOwner?: number;
+  maxTasksPerOwner?: number;
 }
 
 /** Clamp a client's requested ttl into the store's range. */
@@ -103,6 +115,7 @@ export function createMcpTaskStore(options: McpTaskStoreOptions = {}) {
   const maxTasks = options.maxTasks ?? MCP_TASK_MAX_TASKS;
   const maxWorking =
     options.maxWorkingPerOwner ?? MCP_TASK_MAX_WORKING_PER_OWNER;
+  const maxPerOwner = options.maxTasksPerOwner ?? MCP_TASK_MAX_TASKS_PER_OWNER;
   const entries = new Map<string, Entry>();
 
   const iso = (ms: number) => new Date(ms).toISOString();
@@ -110,7 +123,7 @@ export function createMcpTaskStore(options: McpTaskStoreOptions = {}) {
   function sweep() {
     const at = now();
     for (const [id, entry] of entries) {
-      if (entry.task.status !== "working" && entry.expiresAt <= at) {
+      if (!entry.running && entry.expiresAt <= at) {
         entries.delete(id);
       }
     }
@@ -154,20 +167,27 @@ export function createMcpTaskStore(options: McpTaskStoreOptions = {}) {
             "once running tasks finish.",
         );
       }
-      if (owner !== null) {
-        let working = 0;
-        for (const entry of entries.values()) {
-          if (entry.owner === owner && entry.task.status === "working") {
-            working += 1;
-          }
-        }
-        if (working >= maxWorking) {
-          throw new McpTaskError(
-            INVALID_PARAMS,
-            `At most ${maxWorking} tasks may run at once per session; wait for ` +
-              "one to finish or cancel it.",
-          );
-        }
+      // Unbound callers (owner null) are one identity for the bounds.
+      let held = 0;
+      let running = 0;
+      for (const entry of entries.values()) {
+        if (entry.owner !== owner) continue;
+        held += 1;
+        if (entry.running) running += 1;
+      }
+      if (running >= maxWorking) {
+        throw new McpTaskError(
+          INVALID_PARAMS,
+          `At most ${maxWorking} tool calls may run as tasks at once per ` +
+            "session; wait for one to return.",
+        );
+      }
+      if (held >= maxPerOwner) {
+        throw new McpTaskError(
+          INVALID_PARAMS,
+          `At most ${maxPerOwner} tasks may be held per session; wait for ` +
+            "finished ones to expire.",
+        );
       }
       const created = now();
       const ttl = taskTtl(requestedTtl);
@@ -183,12 +203,14 @@ export function createMcpTaskStore(options: McpTaskStoreOptions = {}) {
         task,
         owner,
         expiresAt: created + ttl,
+        running: true,
         settled: Promise.resolve(),
       };
       entry.settled = Promise.resolve()
         .then(run)
         .then(
           (result) => {
+            entry.running = false;
             if (entry.task.status !== "working") return;
             entry.result = result;
             settle(
@@ -198,6 +220,7 @@ export function createMcpTaskStore(options: McpTaskStoreOptions = {}) {
             );
           },
           (error: unknown) => {
+            entry.running = false;
             if (entry.task.status !== "working") return;
             const code =
               error instanceof McpTaskError ||
@@ -227,7 +250,8 @@ export function createMcpTaskStore(options: McpTaskStoreOptions = {}) {
      */
     async result(taskId: unknown, owner: string | null): Promise<Row> {
       const entry = visible(taskId, owner);
-      await entry.settled;
+      // A cancelled task answers at once; its call may still be running.
+      if (entry.task.status !== "cancelled") await entry.settled;
       const related = {
         [RELATED_TASK_META_KEY]: { taskId: entry.task.taskId },
       };

@@ -133,6 +133,29 @@ describe("the task store", () => {
     assert.equal(tasks.get(created.taskId, "session:a").status, "cancelled");
   });
 
+  test("a cancelled call keeps its slot and its entry until it returns", async () => {
+    const now = { t: 0 };
+    const tasks = store(now, { n: 0 }, { maxWorkingPerOwner: 1 });
+    const run = deferred<Row>();
+    const created = tasks.create("session:a", 1_000, () => run.promise);
+    tasks.cancel(created.taskId, "session:a");
+    // The call is still under way: it holds the identity's only slot, and the
+    // cancelled entry survives its ttl rather than vanishing from the bounds.
+    throws(
+      () => tasks.create("session:a", undefined, () => run.promise),
+      -32602,
+    );
+    now.t = 5_000;
+    assert.equal(tasks.get(created.taskId, "session:a").status, "cancelled");
+    // tasks/result answers the cancellation without waiting for the call.
+    await rejects(tasks.result(created.taskId, "session:a"), -32602);
+
+    run.resolve({ content: [], isError: false });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    throws(() => tasks.get(created.taskId, "session:a"), -32602);
+    tasks.create("session:a", undefined, async () => ({}));
+  });
+
   test("a finished task expires after its ttl; a working one is never swept", async () => {
     const now = { t: 0 };
     const tasks = store(now);
@@ -156,6 +179,15 @@ describe("the task store", () => {
     perOwner.create("session:a", undefined, never);
     throws(() => perOwner.create("session:a", undefined, never), -32602);
     perOwner.create("session:b", undefined, never);
+
+    // Unbound callers share one identity's bounds.
+    const unbound = store({ t: 0 }, { n: 0 }, { maxWorkingPerOwner: 1 });
+    unbound.create(null, undefined, never);
+    throws(() => unbound.create(null, undefined, never), -32602);
+
+    const held = store({ t: 0 }, { n: 0 }, { maxTasksPerOwner: 1 });
+    held.create("session:a", undefined, async () => ({}));
+    throws(() => held.create("session:a", undefined, never), -32602);
 
     const full = store({ t: 0 }, { n: 0 }, { maxTasks: 1 });
     full.create(null, undefined, never);
