@@ -153,6 +153,25 @@ for (const route of targets) {
       // check itself carries for this one route).
       await page.waitForTimeout(5000);
     }
+    // Sections that fetch only once they near the viewport (useNearViewport)
+    // never load on a page that is not scrolled, so a navigation-only
+    // recording silently drops every one below the fold: /chain recorded its
+    // first three panels and none of the rest. Walk the page down a viewport
+    // at a time, letting each step's fetches settle, so the fixture holds what
+    // a reader who scrolls the whole page would request.
+    for (let step = 0; step < 40; step++) {
+      const done = await page.evaluate(() => {
+        const before = window.scrollY;
+        window.scrollBy(0, window.innerHeight);
+        return window.scrollY === before;
+      });
+      try {
+        await page.waitForLoadState("networkidle", { timeout: 5_000 });
+      } catch {
+        await page.waitForTimeout(1000);
+      }
+      if (done) break;
+    }
     // The block detail keeps its substantial decoded-event reads behind an
     // explicit disclosure so the primary ledger stays fast. A navigation-only
     // recording would therefore omit the very endpoints the deterministic
