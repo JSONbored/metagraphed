@@ -196,7 +196,7 @@ type Query {
   coverage_depth(netuid: Int, tier: String, agent_status: String, blocker_level: String, q: String, fields: String, limit: Int, cursor: Int, sort: String, order: String): JSON
 
   """
-  One subnet's alpha-price OHLC candles bucketed by interval (1h or 1d, default 1h) over the trailing days window (default 90, max 365), from the same executed-trade stream subnet_volume reads. A subnet with no trades resolves to a schema-stable empty candle list, never null. Mirrors GET /api/v1/subnets/{netuid}/ohlc.
+  One subnet's alpha-price OHLC candles bucketed by interval (1h, 4h, 1d or 1w from Monday, default 1h) over the trailing days window (default 90, max 365), from the same executed-trade stream subnet_volume reads. A subnet with no trades resolves to a schema-stable empty candle list, never null. Mirrors GET /api/v1/subnets/{netuid}/ohlc.
   """
   subnet_ohlc(netuid: Int!, interval: String, days: Int, limit: Int): SubnetOhlc!
 
@@ -2138,7 +2138,9 @@ type SubnetOhlc {
   schema_version: Int!
   netuid: Int!
 
-  """The resolved bucket interval (1h/1d)."""
+  """
+  The resolved bucket interval (1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch.
+  """
   interval: String!
   candles: [SubnetOhlcCandle!]!
 
