@@ -37,8 +37,24 @@ describe("normalizeSubnetWeightSetter", () => {
       share: 0.4,
       first_set_at: "2026-07-01T00:00:00Z",
       last_set_at: "2026-07-02T00:00:00Z",
+      seconds_since_last_set: 72,
+      tempos_since_last_set: 0.06,
+      overdue: false,
     };
     expect(normalizeSubnetWeightSetter(raw)).toEqual(raw);
+  });
+
+  it("reads a negative or junk gap as unknown, and only a boolean as overdue", () => {
+    const setter = normalizeSubnetWeightSetter({
+      uid: 4,
+      seconds_since_last_set: -5,
+      tempos_since_last_set: "soon",
+      overdue: "yes",
+    });
+    expect(setter?.seconds_since_last_set).toBeNull();
+    expect(setter?.tempos_since_last_set).toBeNull();
+    expect(setter?.overdue).toBeNull();
+    expect(normalizeSubnetWeightSetter({ uid: 4, overdue: true })?.overdue).toBe(true);
   });
 
   it("keeps a uid-only row and coerces junk cells to null / 0", () => {
@@ -96,5 +112,21 @@ describe("subnetWeightSettersQuery", () => {
     expect(res.data.setters).toEqual([]);
     expect(res.data.setter_count).toBe(0);
     expect(res.data.netuid).toBe(7);
+    expect(res.data.tempo).toBeNull();
+    expect(res.data.overdue_setter_count).toBeNull();
+  });
+
+  it("carries the tempo and the overdue rule the route judged by", async () => {
+    resolveWith({
+      netuid: 7,
+      tempo: 99,
+      overdue_tempo_multiple: 3,
+      overdue_setter_count: 1,
+      setters: [{ uid: 1, overdue: true }],
+    });
+    const res = await runQuery(7);
+    expect(res.data.tempo).toBe(99);
+    expect(res.data.overdue_tempo_multiple).toBe(3);
+    expect(res.data.overdue_setter_count).toBe(1);
   });
 });
