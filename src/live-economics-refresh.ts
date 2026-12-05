@@ -55,7 +55,9 @@ import { shouldPublishEconomics } from "../scripts/economics-floor.ts";
 import { alphaPriceHistoryCutoff } from "../scripts/lib/load-alpha-price-history.ts";
 import {
   ALPHA_PRICE_DAYS_SQL,
+  ALPHA_PRICE_HOUR_SQL,
   indexAlphaPriceHistoryByNetuid,
+  indexAlphaPriceHourByNetuid,
 } from "./alpha-price-change.ts";
 import { CONTRACT_VERSION } from "./contracts.ts";
 import { KV_ECONOMICS_CURRENT } from "./kv-keys.ts";
@@ -574,6 +576,9 @@ export async function refreshLiveEconomics(
       alphaPriceHistoryCutoff(undefined, now),
     ]);
     const priceHistoryByNetuid = indexAlphaPriceHistoryByNetuid(historyRows);
+    const priceHourByNetuid = indexAlphaPriceHourByNetuid(
+      await db.query(ALPHA_PRICE_HOUR_SQL, []),
+    );
 
     const economicsByNetuid = new Map<number, Row>();
     for (const netuid of netuids) {
@@ -599,6 +604,7 @@ export async function refreshLiveEconomics(
       network: typeof index.network === "string" ? index.network : null,
       capturedAt: stampedAt,
       priceHistoryByNetuid,
+      priceHourByNetuid,
       // ABSENT, not partial, when issuance could not be read. Every share in
       // the decomposition is checked against the issuance-derived block
       // emission, so a chain_state without it is a block number that looks

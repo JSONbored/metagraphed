@@ -4,7 +4,10 @@
 // the output is byte-identical to the in-lib.ts originals. Re-exported from
 // scripts/lib.ts so existing importers keep their import paths unchanged.
 
-import { withAlphaPriceChanges } from "../../src/alpha-price-change.ts";
+import {
+  type AlphaPriceHour,
+  withAlphaPriceChanges,
+} from "../../src/alpha-price-change.ts";
 
 // Chain economics/subnet records are untrusted dynamic JSON, read only for
 // artifact derivation -- never trusted for control flow. Mirrors the
@@ -154,6 +157,8 @@ interface BuildEconomicsArtifactOptions {
   capturedAt?: string | null;
   /** Optional Map<netuid, snapshot rows> for #7227 alpha_price_change_* fields. */
   priceHistoryByNetuid?: Map<number, Row[]> | null;
+  /** Optional Map<netuid, hour window> for alpha_price_change_1h. */
+  priceHourByNetuid?: Map<number, AlphaPriceHour> | null;
   /**
    * The block every v440 pipeline read was pinned to (#8744). Rides at the top
    * level because it is network-wide, and because a per-subnet copy would
@@ -175,6 +180,7 @@ export function buildEconomicsArtifact({
   network = null,
   capturedAt = null,
   priceHistoryByNetuid = null,
+  priceHourByNetuid = null,
   chainState = null,
 }: BuildEconomicsArtifactOptions): Row {
   const numericOrZero = (value: unknown): number =>
@@ -239,6 +245,9 @@ export function buildEconomicsArtifact({
         ),
       },
       history,
+      priceHourByNetuid instanceof Map
+        ? priceHourByNetuid.get(subnet.netuid)
+        : null,
     );
     return {
       netuid: subnet.netuid,

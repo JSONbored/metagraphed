@@ -47,7 +47,10 @@ import {
   subnetHasChainData,
 } from "../src/live-economics-refresh.ts";
 import { alphaPriceHistoryCutoff } from "../scripts/lib/load-alpha-price-history.ts";
-import { ALPHA_PRICE_DAYS_SQL } from "../src/alpha-price-change.ts";
+import {
+  ALPHA_PRICE_DAYS_SQL,
+  ALPHA_PRICE_HOUR_SQL,
+} from "../src/alpha-price-change.ts";
 import { buildEconomicsArtifact } from "../scripts/lib/economics-artifacts.ts";
 import { CONTRACT_VERSION } from "../src/contracts.ts";
 import { KV_ECONOMICS_CURRENT } from "../src/kv-keys.ts";
@@ -266,12 +269,15 @@ const HISTORY_ROWS = [
   { netuid: 64, snapshot_date: "2026-08-01", alpha_price_tao: 0.08 },
   { netuid: 64, snapshot_date: "2026-08-03", alpha_price_tao: 0.09 },
 ];
+// The hour window ALPHA_PRICE_HOUR_SQL answers from the pool samples.
+const HOUR_ROWS = [{ netuid: 64, latest_price: 0.0909, prior_price: 0.09 }];
 
 interface HarnessOptions {
   index?: unknown;
   indexOk?: boolean;
   neuronRows?: Row[] | null;
   historyRows?: Row[] | null;
+  hourRows?: Row[] | null;
   kv?: boolean;
   db?: boolean;
   /** false: the read store alone, with no native neuron aggregate bound. */
@@ -294,6 +300,10 @@ function harness(options: HarnessOptions = {}) {
       match: "FROM market.pool_days",
       rows:
         ("historyRows" in options ? options.historyRows : HISTORY_ROWS) ?? [],
+    },
+    {
+      match: "FROM market.pool_samples",
+      rows: ("hourRows" in options ? options.hourRows : HOUR_ROWS) ?? [],
     },
   ];
   pg.control.onQuery = (q) => {
@@ -676,6 +686,8 @@ describe("refreshLiveEconomics", () => {
     // #7227 change fields come from market.pool_days through the read store
     // (#9189 nulled all four when the read 403'd).
     assert.equal(chutes.alpha_price_change_1d, 12.5);
+    // The hour comes from the pool samples' moving price: 0.09 -> 0.0909.
+    assert.equal(chutes.alpha_price_change_1h, 1);
 
     // The sparse subnet takes every absent-value default.
     const sparse = (blob.subnets as Row[]).find((row) => row.netuid === 9)!;
@@ -691,6 +703,7 @@ describe("refreshLiveEconomics", () => {
     assert.equal(sparse.first_emission_block, null);
     assert.equal(sparse.miner_burned_fraction, null);
     assert.equal(sparse.alpha_price_change_1d, null);
+    assert.equal(sparse.alpha_price_change_1h, null);
 
     assert.deepEqual(blob.chain_state, {
       block: BLOCK_NUMBER,
@@ -726,7 +739,7 @@ describe("refreshLiveEconomics", () => {
     // tick, so no SQL date function may come back. The cutoff is bound, from
     // the shared builder on the tick's own clock, so the refresh rolls no
     // window of its own and the window shares the clock of the rows it bounds.
-    assert.equal(queries.length, 1);
+    assert.equal(queries.length, 2);
     // market.pool_days, never the app.subnet_snapshots view: the view holds a
     // day only where the registry measured the subnet (0087), which on the
     // fleet began 2026-11-27, so 7d and 1m found no prior point and every
@@ -742,6 +755,10 @@ describe("refreshLiveEconomics", () => {
     // The cutoff is bound, a YYYY-MM-DD computed on the tick's own clock, so
     // the window and the rows it bounds agree.
     assert.deepEqual(bound[0], [alphaPriceHistoryCutoff(undefined, NOW)]);
+    // The hour window's statement binds nothing: it is bounded by the newest
+    // sampled block, so it shares the samples' own clock.
+    assert.equal(queries[1], ALPHA_PRICE_HOUR_SQL);
+    assert.deepEqual(bound[1], []);
   });
 
   test("a set emission-gate exponent decodes to the small integer h", async () => {
@@ -1053,6 +1070,7 @@ test("native live economics reads the aggregate capability before relational own
   const queries: string[] = [];
   const query = async <Row>(text: string) => {
     queries.push(text);
+    if (text.includes("FROM market.pool_samples")) return HOUR_ROWS as Row[];
     assert(text.includes("FROM market.pool_days"));
     return HISTORY_ROWS as Row[];
   };
@@ -1075,5 +1093,5 @@ test("native live economics reads the aggregate capability before relational own
   assert.equal(result.ok, true);
   assert.equal(puts.length, 1);
   assert.equal(aggregateRows.mock.calls.length, 1);
-  assert.equal(queries.length, 1);
+  assert.equal(queries.length, 2);
 });

@@ -6,31 +6,19 @@ import { isIsoDay } from "./iso-date-window.ts";
  * `/api/v1/subnets/{netuid}/trajectory` already reads. Windows that lack a
  * prior finite price resolve to `null` (schema-stable) — never an error.
  *
- * `alpha_price_change_1h` is always `null` here: this series is daily, and a
- * daily series cannot answer an hour window.
- *
- * That is now a DELIBERATE gap rather than a pending one. The original note
- * called OHLC "a separate future source"; it has since shipped, with `1h` as
- * its default interval (OHLC_INTERVALS, src/subnet-ohlc.ts), so an intraday
- * price is available. It is still not wired in here, because OHLC is built
- * from stake add/remove EVENTS -- a traded price -- while these windows are
- * built from market.pool_days' `alpha_price` -- SubnetMovingPrice, the chain's
- * moving average (not the live `alpha_price_tao`, the runtime's price since
- * #13609). Filling 1h from
- * OHLC would make one member of a four-field family answer a different
- * question from its siblings, which is worse than a null: a reader comparing
- * 1h against 1d would be comparing two different prices without being told.
- *
- * Wiring it up is a real option, but it means either moving all four windows
- * onto the traded series or documenting the split explicitly -- a decision,
- * not an omission.
+ * `alpha_price_change_1h` cannot come from this daily series, so it comes
+ * from market.pool_samples, the same SubnetMovingPrice read every fifteen
+ * minutes: the newest sample against the newest one at least an hour before it
+ * (ALPHA_PRICE_HOUR_SQL). It is the same price as the three daily windows, so
+ * a reader comparing 1h against 1d compares one quantity. OHLC (built from
+ * stake add/remove events, a traded price) is deliberately not used: it
+ * answers a different question from its siblings.
  */
 
 export const ALPHA_PRICE_CHANGE_WINDOWS: Record<string, number | null> =
   Object.freeze({
-    // Null = this window is not answerable from a daily series. Kept as a key
-    // for a stable schema shape; see the header for why the now-shipped
-    // intraday OHLC source is deliberately not used to fill it.
+    // Null = not answerable from a daily series: the hour comes from the
+    // fifteen-minute pool samples instead (ALPHA_PRICE_HOUR_SQL).
     "1h": null,
     "1d": 1,
     "7d": 7,
@@ -55,6 +43,49 @@ export const ALPHA_PRICE_DAYS_SQL =
   " alpha_price AS alpha_price_tao," +
   " round(extract(epoch FROM observed_at) * 1000)::bigint AS captured_at" +
   " FROM market.pool_days WHERE day >= ?::date ORDER BY netuid ASC, day ASC";
+
+/**
+ * The hour window's two prices per subnet, from market.pool_samples.
+ *
+ * `latest` is the subnet's newest sample within the last 900 blocks (three
+ * hours) of the newest sampled block; `prior` its newest sample at least an
+ * hour before that one and at most 600 blocks (two hours) older, so a subnet
+ * whose samples stopped, or skipped the hour, answers null rather than a
+ * window it did not measure. Both are SubnetMovingPrice (I96F32, TAO per
+ * alpha). Every read is the block index or the (netuid, block_number) key.
+ */
+export const ALPHA_PRICE_HOUR_SQL =
+  "WITH head AS (SELECT max(block_number) AS b FROM market.pool_samples)," +
+  " latest AS (SELECT DISTINCT ON (s.netuid) s.netuid, s.block_number, s.observed_at, s.moving_price" +
+  " FROM market.pool_samples s, head WHERE s.block_number > head.b - 900 AND s.moving_price >= 0" +
+  " ORDER BY s.netuid, s.block_number DESC)" +
+  " SELECT l.netuid::bigint AS netuid, l.moving_price::float8 AS latest_price, p.moving_price::float8 AS prior_price" +
+  " FROM latest l LEFT JOIN LATERAL (SELECT q.moving_price FROM market.pool_samples q" +
+  " WHERE q.netuid = l.netuid AND q.block_number BETWEEN l.block_number - 600 AND l.block_number - 1" +
+  " AND q.observed_at <= l.observed_at - interval '1 hour' AND q.moving_price >= 0" +
+  " ORDER BY q.block_number DESC LIMIT 1) p ON true ORDER BY l.netuid";
+
+/** One subnet's hour window: its newest moving price and the one an hour before. */
+export interface AlphaPriceHour {
+  latest: number;
+  prior: number;
+}
+
+/** Index ALPHA_PRICE_HOUR_SQL's rows by netuid; a row missing either price is dropped. */
+export function indexAlphaPriceHourByNetuid(
+  rows: Array<Record<string, unknown>> | null | undefined,
+): Map<number, AlphaPriceHour> {
+  const map = new Map<number, AlphaPriceHour>();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const netuid = Number(row?.netuid);
+    const latest = toFiniteOrNull(row?.latest_price);
+    const prior = toFiniteOrNull(row?.prior_price);
+    if (!Number.isInteger(netuid) || netuid < 0) continue;
+    if (latest == null || prior == null) continue;
+    map.set(netuid, { latest, prior });
+  }
+  return map;
+}
 
 /** Signed percentage change start→end, rounded to 2dp. Null when undefined. */
 export function pctChange(start: number, end: number): number | null {
@@ -186,18 +217,20 @@ function changeOver(
 }
 
 export interface AlphaPriceChanges {
-  alpha_price_change_1h: null;
+  alpha_price_change_1h: number | null;
   alpha_price_change_1d: number | null;
   alpha_price_change_7d: number | null;
   alpha_price_change_1m: number | null;
 }
 
 /**
- * Compute the four schema fields from a daily alpha-price series.
- * Always returns all keys; missing history → null.
+ * Compute the four schema fields from a daily alpha-price series and, for the
+ * hour, the subnet's pool-sample window. Always returns all keys; missing
+ * history → null.
  */
 export function computeAlphaPriceChanges(
   rows: Array<Record<string, unknown>> | null | undefined,
+  hour: AlphaPriceHour | null | undefined = null,
 ): AlphaPriceChanges {
   const points = normalizeAlphaPricePoints(rows);
   let latest: AlphaPricePoint | null = null;
@@ -208,7 +241,7 @@ export function computeAlphaPriceChanges(
     }
   }
   return {
-    alpha_price_change_1h: null,
+    alpha_price_change_1h: hour ? pctChange(hour.prior, hour.latest) : null,
     alpha_price_change_1d: changeOver(
       points,
       latest,
@@ -270,7 +303,8 @@ export function indexAlphaPriceHistoryByNetuid(
 export function withAlphaPriceChanges(
   economicsRow: Record<string, unknown> | null | undefined,
   historyRows: Array<Record<string, unknown>> | null | undefined,
+  hour: AlphaPriceHour | null | undefined = null,
 ): Record<string, unknown> {
-  const changes = computeAlphaPriceChanges(historyRows);
+  const changes = computeAlphaPriceChanges(historyRows, hour);
   return { ...(economicsRow || {}), ...changes };
 }
