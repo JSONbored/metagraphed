@@ -100,7 +100,8 @@ export const MAX_UNREFERENCED_EXPORTS: number = 730;
  * 151 after checked catalog recovery; retain the native measured improvement.
  * 141 after the subnet statistics page reads its hyperparameter snapshots
  * through its own structural type instead of the generated entry export.
- * 139 measured once the UI dropped its hard-coded subnet count constants.
+ * 140 measured on the subnet distribution page's build.
+ * 139 once the UI dropped its hard-coded subnet count constants.
  */
 export const MAX_UNREFERENCED_EXPORTS_UI: number = 139;
 
