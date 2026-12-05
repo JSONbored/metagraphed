@@ -37,6 +37,7 @@ import {
   DECODE_WATERMARK_KEY,
   resetDecodeWatermarkCache,
 } from "../src/decode-watermark.ts";
+import { buildExtrinsic } from "../src/extrinsics.ts";
 
 const SEAM = DEFAULT_BLOCKS_SEAM; // 8_759_336
 const ABOVE = SEAM + 1_000; // a recent block, above the decoded seam
@@ -707,12 +708,9 @@ describe("answerBlockDetail — the seam decides, and a gap DECLINES", () => {
 describe("answerExtrinsicDetail — a position declines, a hash does not", () => {
   test("the composite form follows the seam and gaps like a block read", async () => {
     const { env } = runner(registry([ABOVE + 900]));
-    const answer = await answerExtrinsicDetail(env, `${ABOVE}-2`, async () => ({
-      schema_version: 1,
-      ref: `${ABOVE}-2`,
-      extrinsic: null,
-      events: [],
-    }));
+    const answer = await answerExtrinsicDetail(env, `${ABOVE}-2`, async () =>
+      buildExtrinsic(undefined, `${ABOVE}-2`),
+    );
     assert.equal(answer.kind, "gap");
   });
 
@@ -750,12 +748,7 @@ describe("answerExtrinsicDetail — a position declines, a hash does not", () =>
     const coldAnswer = await answerExtrinsicDetail(
       cold.env,
       XT_HASH,
-      async () => ({
-        schema_version: 1,
-        ref: XT_HASH,
-        extrinsic: null,
-        events: [],
-      }),
+      async () => buildExtrinsic(undefined, XT_HASH),
     );
     assert.equal(coldAnswer.kind === "answer" && coldAnswer.tier, "cold");
 
