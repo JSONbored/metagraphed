@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
   AnalyticsSection,
   DataTable,
@@ -146,7 +147,16 @@ export function ValidatorsSection({ netuid }: { netuid: number }) {
             Show all {formatNumber(validators.length)} validators
           </button>
         ) : (
-          `${formatNumber(validators.length)} with a permit · chain-direct`
+          <>
+            {formatNumber(validators.length)} with a permit · chain-direct ·{" "}
+            <Link
+              to="/subnets/$netuid/metagraph"
+              params={{ netuid }}
+              className="mg-section-more mg-tap-target"
+            >
+              Every UID in the metagraph
+            </Link>
+          </>
         )
       }
     >
