@@ -8,6 +8,7 @@ import {
 } from "@jsonbored/ui-kit";
 import { accountStakeFlowQuery } from "@/lib/metagraphed/queries";
 import { ErrorState } from "@/components/metagraphed/states";
+import { BalanceHistory } from "./balance";
 import { formatNumber } from "@/lib/metagraphed/format";
 import {
   FLOW_WINDOWS,
@@ -18,11 +19,13 @@ import {
 } from "./account-detail-logic";
 
 /**
- * Section 2 — stake moving in and out, per subnet.
+ * Section 2 — stake moving in and out, per subnet, and the balance by day.
  *
  * Rows are subnets, not weeks: `/stake-flow` publishes a per-subnet total for
  * the window and no series, so a time axis would be invented. The window
  * control changes what is totalled, which is the real dimension available.
+ * The balance series below the rails is the one time axis the account has:
+ * `/balance/history` publishes a point per day the balance changed.
  */
 export function FlowSection({
   ss58,
@@ -62,15 +65,7 @@ export function FlowSection({
     },
   ];
 
-  return (
-    <AnalyticsSection
-      id="flow"
-      name="Flow"
-      question="Stake moving in and out, by subnet."
-      controls={
-        <RangeControl label="Window" options={FLOW_WINDOWS} value={window} onChange={onWindow} />
-      }
-      visual={
+  const stakeVisual =
         query.isPending ? (
           <RankedRails
             items={[]}
@@ -110,7 +105,21 @@ export function FlowSection({
             ariaLabel="Stake moved per subnet"
             source="account-flow"
           />
-        ) : null
+        ) : null;
+
+  return (
+    <AnalyticsSection
+      id="flow"
+      name="Flow"
+      question="Stake moving in and out, by subnet, and the balance by day."
+      controls={
+        <RangeControl label="Window" options={FLOW_WINDOWS} value={window} onChange={onWindow} />
+      }
+      visual={
+        <div className="space-y-3">
+          {stakeVisual}
+          <BalanceHistory ss58={ss58} />
+        </div>
       }
       legend={query.isPending || (data && rails.length > 0) ? <FactStrip cells={cells} /> : null}
       footnote={

@@ -15,7 +15,6 @@ import { AppShell } from "@/components/metagraphed/app-shell";
 import { CopyLinkButton } from "@/components/metagraphed/copy-link-button";
 import { PositionsSection } from "@/components/metagraphed/account-detail/positions";
 import { FlowSection } from "@/components/metagraphed/account-detail/flow";
-import { BalanceSection } from "@/components/metagraphed/account-detail/balance";
 import { CounterpartiesSection } from "@/components/metagraphed/account-detail/counterparties";
 import { ActivitySection } from "@/components/metagraphed/account-detail/activity";
 import { KeysSection } from "@/components/metagraphed/account-detail/keys";
@@ -43,7 +42,7 @@ import { API_BASE } from "@/lib/metagraphed/config";
 import { Route } from "./accounts.$ss58";
 
 /**
- * Eight sections, and Counterparties stands where the issue drafted History.
+ * Seven sections, and Counterparties stands where the issue drafted History.
  *
  * `/accounts/{ss58}/history` answers `day_count: 0` for every account probed
  * (the fixture account, a whale and an active validator coldkey), and
@@ -54,7 +53,6 @@ import { Route } from "./accounts.$ss58";
 const SECTIONS = [
   { id: "positions", name: "Positions" },
   { id: "flow", name: "Flow" },
-  { id: "balance", name: "Balance" },
   { id: "counterparties", name: "Counterparties" },
   { id: "activity", name: "Activity" },
   { id: "keys", name: "Keys" },
@@ -247,7 +245,6 @@ export function AccountDetailPage() {
           }
           nameOf={nameOf}
         />
-        <BalanceSection ss58={ss58} />
         <CounterpartiesSection ss58={ss58} />
         <ActivitySection
           ss58={ss58}
