@@ -58,13 +58,14 @@ export function buildAccountLocks(
   read: readonly Row[] | AccountLocksRead | null,
   ss58: unknown,
 ): Row {
-  const rows = read === null || Array.isArray(read) ? read : read.rows;
-  const capture =
-    read !== null && !Array.isArray(read)
-      ? toIso((read as AccountLocksRead).captured_at)
-      : null;
-  const locks = (rows ?? [])
-    .map((row) => formatLock(row))
+  // Array.isArray does not narrow a readonly array, so the read is told
+  // apart by its own shape.
+  const isRead = (value: typeof read): value is AccountLocksRead =>
+    value !== null && !Array.isArray(value);
+  const rows: readonly Row[] = isRead(read) ? read.rows : (read ?? []);
+  const capture = isRead(read) ? toIso(read.captured_at) : null;
+  const locks = rows
+    .map((row: Row) => formatLock(row))
     .filter((row): row is Row => row !== null);
   // Newest stamp across the rows: the state is written per lock, so one
   // capture stamp per artifact is the honest summary of when it was read.
