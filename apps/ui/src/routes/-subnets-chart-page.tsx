@@ -228,7 +228,7 @@ export function SubnetChartPage() {
                   {loading
                     ? "loading candles"
                     : last
-                      ? `last close ${formatTao(last.close)}`
+                      ? `${formatNumber(candles.length)} ${interval} candles`
                       : "no candles in the window"}
                 </Fact>{" "}
                 <Fact>
