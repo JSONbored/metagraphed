@@ -30,6 +30,7 @@ import { encodeAccountId32 } from "../src/ss58.ts";
 import { NATIVE_SOURCE_RELATIONS } from "../src/native-source-manifest.ts";
 import { AccountBalanceHistoryArtifactSchema } from "../schemas-src/routes/account-balance-history.ts";
 import { handleRequest } from "../workers/api.ts";
+import { handleAccountBalanceHistory } from "../workers/request-handlers/entities.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import type { Row } from "./row-type.ts";
@@ -244,6 +245,29 @@ describe("the state store", () => {
     assert.equal(minReads, 2);
   });
 
+  test("the store orders what the database returns: the carried row, then by day", async () => {
+    const rows = [
+      row("2026-10-02", "2"),
+      row("2026-10-01", "1"),
+      row("2026-08-01", "0", { carried: true }),
+      row("2026-10-02", "3"),
+    ];
+    const store = createStateBalanceDaysStore({
+      query: async <T>(text: string) =>
+        (text.includes("min(day)") ? [{ day: "2026-08-01" }] : rows) as T[],
+    });
+    const got = await store.read(ACCOUNT, "2026-09-05", "2026-12-04");
+    assert.deepEqual(
+      got.rows.map((r) => [r.day, r.free]),
+      [
+        ["2026-08-01", "0"],
+        ["2026-10-01", "1"],
+        ["2026-10-02", "2"],
+        ["2026-10-02", "3"],
+      ],
+    );
+  });
+
   test("an address that is not one, or a malformed window, is refused before any read", async () => {
     let reads = 0;
     const store = createStateBalanceDaysStore({
@@ -374,6 +398,37 @@ describe("buildAccountBalanceHistory", () => {
     assert.deepEqual(
       data.points.map((p) => p.day),
       ["2026-10-04"],
+    );
+  });
+
+  test("what a store should never hand the builder is dropped, not trusted", () => {
+    // Rows that are not a list read as none, and a start that is not a day
+    // is no start.
+    const none = buildAccountBalanceHistory(
+      { ...read([], { captured_from: "soon" }), rows: null as never },
+      ACCOUNT,
+    );
+    assert.equal(none.point_count, 0);
+    assert.equal(none.captured_from, null);
+    assert.equal(none.window, null);
+    // A numeric cell converts as its text does; rows arriving out of order
+    // are sorted by day; a carried row that names no balance carries nothing.
+    const data = buildAccountBalanceHistory(
+      read([
+        { ...row("2026-11-02", "0"), free: 3_000_000_000 as never },
+        row("2026-10-01", "1000000000"),
+        row("2026-11-02", "2000000000"),
+        row("2026-09-01", "x", { carried: true }),
+      ]),
+      ACCOUNT,
+    );
+    assert.deepEqual(
+      data.points.map((p) => [p.day, p.free_tao, p.carried]),
+      [
+        ["2026-10-01", 1, false],
+        ["2026-11-02", 3, false],
+        ["2026-11-02", 2, false],
+      ],
     );
   });
 
@@ -571,6 +626,30 @@ describe("the route and MCP tool", () => {
         .status,
       404,
     );
+  });
+
+  test("the handler refuses a malformed address or format itself, before any read", async () => {
+    let reads = 0;
+    const env = {
+      BALANCE_HISTORY_STORE: {
+        read: async () => {
+          reads += 1;
+          return { rows: [], captured_from: null };
+        },
+      },
+    } as unknown as Env;
+    const call = (account: string, query = "") => {
+      const url = new URL(`https://api.metagraph.sh${path(account, query)}`);
+      return handleAccountBalanceHistory(new Request(url), env, account, url);
+    };
+    const badAddress = await call("not-an-address");
+    assert.equal(badAddress.status, 400);
+    assert.equal(
+      (((await badAddress.json()) as Row).error as Row).code,
+      "invalid_ss58",
+    );
+    assert.equal((await call(ACCOUNT, "?format=xml")).status, 400);
+    assert.equal(reads, 0);
   });
 
   test("a spent data budget is a 429 before any read", async () => {
