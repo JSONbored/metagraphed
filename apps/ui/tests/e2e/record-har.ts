@@ -40,6 +40,10 @@
 //   node tests/e2e/serve-e2e.ts 8080 &        # the port playwright.config uses
 //   npm run test:e2e:record-har --workspace=apps/ui
 //
+// Without that environment, dispatch .github/workflows/record-ui-fixtures.yml on
+// the branch that lists the route: it runs this recording and the SSR half
+// below on a runner and uploads the fixture diff as a patch.
+//
 // The PORT is the same either way, which is exactly why the mistake is easy:
 // `npm run dev` also listens on 8080, and a recording made against it looks
 // like it worked.
