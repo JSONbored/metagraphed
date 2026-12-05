@@ -181,6 +181,23 @@ for (const route of targets) {
       }
       if (done) break;
     }
+    // The wheel can stall short of the end (an inner scroller under the
+    // pointer takes the remaining delta), so also bring every anchored section
+    // into view in document order: the last panels of /chain were the ones a
+    // wheel-only walk still missed.
+    const anchors = await page.evaluate(() =>
+      [...document.querySelectorAll("main [id]")].map((el) => el.id).filter(Boolean),
+    );
+    for (const id of anchors) {
+      await page.evaluate((target) => {
+        document.getElementById(target)?.scrollIntoView({ block: "center" });
+      }, id);
+      try {
+        await page.waitForLoadState("networkidle", { timeout: 3_000 });
+      } catch {
+        await page.waitForTimeout(500);
+      }
+    }
     // The block detail keeps its substantial decoded-event reads behind an
     // explicit disclosure so the primary ledger stays fast. A navigation-only
     // recording would therefore omit the very endpoints the deterministic
