@@ -5,8 +5,11 @@ import { RouterLink } from "@/components/metagraphed/router-link";
 import { SubnetCompareBar } from "@/components/metagraphed/compare-bar";
 import { CompareToggle } from "@/components/metagraphed/compare-toggle";
 import { ShareBar } from "@/components/metagraphed/share-bar";
-import { formatDecimal, formatNumber, formatPct } from "@/lib/metagraphed/format";
+import { formatDecimal, formatNumber, formatPct, formatTao } from "@/lib/metagraphed/format";
 import { fmtAlpha, type DirectoryRow } from "./subnets-index-logic";
+
+const signedPct = (value: unknown) =>
+  typeof value === "number" ? `${value >= 0 ? "+" : ""}${formatPct(value, 1)}` : "—";
 
 export interface DirectoryFilters {
   domain: string;
@@ -111,13 +114,54 @@ export function DirectorySection({
         format: (value) => (typeof value === "number" ? `${formatDecimal(value, 4)}τ` : "—"),
       },
       {
+        key: "priceChange1h",
+        label: "Δ 1h",
+        kind: "delta",
+        demote: true,
+        sortable: true,
+        definition: "The alpha price against its last pool sample at least an hour before.",
+        value: (row) => row.alpha_price_change_1h ?? null,
+        format: signedPct,
+      },
+      {
+        key: "priceChange1d",
+        label: "Δ 24h",
+        kind: "delta",
+        sortable: true,
+        value: (row) => row.alpha_price_change_1d ?? null,
+        format: signedPct,
+      },
+      {
         key: "priceChange",
         label: "Δ 7d",
         kind: "delta",
         sortable: true,
         value: (row) => row.alpha_price_change_7d ?? null,
-        format: (value) =>
-          typeof value === "number" ? `${value >= 0 ? "+" : ""}${formatPct(value, 1)}` : "—",
+        format: signedPct,
+      },
+      {
+        key: "marketCap",
+        label: "Market cap",
+        kind: "number",
+        sortable: true,
+        definition: "Alpha price times the alpha staked on the subnet, in TAO.",
+        value: (row) => row.alpha_market_cap_tao ?? null,
+        format: (value) => (typeof value === "number" ? formatTao(value) : "—"),
+      },
+      {
+        key: "neurons",
+        label: "Validators / miners",
+        kind: "number",
+        demote: true,
+        sortable: true,
+        value: (row) =>
+          row.validator_count == null && row.miner_count == null
+            ? null
+            : (row.validator_count ?? 0) + (row.miner_count ?? 0),
+        format: (_, row) =>
+          row.validator_count == null && row.miner_count == null
+            ? "—"
+            : `${formatNumber(row.validator_count ?? null)} / ${formatNumber(row.miner_count ?? null)}`,
       },
       { key: "health", label: "Health", kind: "status", value: (row) => row.health ?? "unknown" },
       {

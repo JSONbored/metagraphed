@@ -1742,6 +1742,7 @@ export interface SubnetEconomics {
    * fraction, so the two units sit side by side and a renderer that assumes
    * one gets the other 100× wrong (#11613).
    */
+  alpha_price_change_1h?: number | null;
   alpha_price_change_1d?: number;
   alpha_price_change_7d?: number;
   alpha_price_change_1m?: number;

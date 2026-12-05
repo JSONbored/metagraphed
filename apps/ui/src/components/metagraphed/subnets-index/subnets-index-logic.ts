@@ -233,7 +233,13 @@ export interface DirectoryRow extends Subnet {
   api_spec?: "yes" | "no" | "unknown";
   emission_share?: number;
   alpha_price_tao?: number;
+  /** Fractions, normalised at the join: 0.012 is +1.2%. */
+  alpha_price_change_1h?: number;
+  alpha_price_change_1d?: number;
   alpha_price_change_7d?: number;
+  alpha_market_cap_tao?: number;
+  validator_count?: number;
+  miner_count?: number;
   subnet_volume_tao?: number;
   domain?: string;
 }
@@ -260,7 +266,12 @@ export function directoryRows(
       alpha_price_tao: econ?.alpha_price_tao,
       // Normalised at the join, so the column and the ranking cannot disagree
       // about whether this field is a percentage or a fraction.
+      alpha_price_change_1h: pctToFraction(econ?.alpha_price_change_1h),
+      alpha_price_change_1d: pctToFraction(econ?.alpha_price_change_1d),
       alpha_price_change_7d: pctToFraction(econ?.alpha_price_change_7d),
+      alpha_market_cap_tao: econ?.alpha_market_cap_tao,
+      validator_count: econ?.validator_count,
+      miner_count: econ?.miner_count,
       subnet_volume_tao: econ?.subnet_volume_tao,
       domain: domainOf(subnet.netuid),
     };

@@ -297,6 +297,33 @@ describe("directoryRows", () => {
     expect(rows[0]?.alpha_price_change_7d).toBeCloseTo(-0.023);
   });
 
+  it("normalises the hour and the day the same way, and an unread hour stays unread", () => {
+    const rows = directoryRows(
+      subnets,
+      [
+        { netuid: 1, alpha_price_change_1h: 3.7, alpha_price_change_1d: -12.5 },
+        { netuid: 2, alpha_price_change_1h: null },
+      ],
+      () => undefined,
+    );
+    expect(rows[0]?.alpha_price_change_1h).toBeCloseTo(0.037);
+    expect(rows[0]?.alpha_price_change_1d).toBeCloseTo(-0.125);
+    expect(rows[1]?.alpha_price_change_1h).toBeUndefined();
+  });
+
+  it("carries the market cap and the neuron counts the economics row publishes", () => {
+    const rows = directoryRows(
+      subnets,
+      [{ netuid: 1, alpha_market_cap_tao: 1234.5, validator_count: 64, miner_count: 192 }],
+      () => undefined,
+    );
+    expect(rows[0]).toMatchObject({
+      alpha_market_cap_tao: 1234.5,
+      validator_count: 64,
+      miner_count: 192,
+    });
+  });
+
   it("carries the domain in from the taxonomy", () => {
     const rows = directoryRows(subnets, econ, (n) => (n === 1 ? "inference" : undefined));
     expect(rows[0]?.domain).toBe("inference");
