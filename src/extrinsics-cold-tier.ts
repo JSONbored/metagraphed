@@ -9,12 +9,14 @@ import {
   buildBlockExtrinsics,
   buildExtrinsic,
   buildExtrinsicFeed,
+  MAX_EMBEDDED_CHAIN_EVENTS,
 } from "./extrinsics.ts";
 import { formatAccountEvent } from "./account-events.ts";
 import { decodeCursor, encodeCursor } from "./cursor.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import {
   chainDetailCoverage,
+  formatChainEvent,
   loadExtrinsicsHeadHotTier,
 } from "./chain-core-detail.ts";
 import { chainViewsStore } from "./chain-core-read.ts";
@@ -37,6 +39,7 @@ import { offsetBeyondEmulationCap } from "./cold-tier-offset.ts";
 // claim; these check it at the boundary.
 import {
   AccountEventsRowSchema,
+  ChainEventsRowSchema,
   ExtrinsicsRowSchema,
 } from "../schemas-src/lakehouse.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
@@ -443,11 +446,14 @@ export async function loadExtrinsicColdTier(
 
   const block = safeBlockNumber(row.block_number);
   const index = safeBlockNumber(row.extrinsic_index);
-  const events =
+  const [events, chainEvents] =
     block !== null && index !== null
-      ? await embeddedEvents(env, block, index, network, budget)
-      : [];
-  return buildExtrinsic(row, ref, events);
+      ? await Promise.all([
+          embeddedEvents(env, block, index, network, budget),
+          embeddedChainEvents(env, block, index, network, budget),
+        ])
+      : [[], []];
+  return buildExtrinsic(row, ref, events, chainEvents);
 }
 
 /**
@@ -483,4 +489,31 @@ async function embeddedEvents(
       .filter(Boolean);
   }
   return [];
+}
+
+/** Every chain event one extrinsic emitted, from the block's retained
+ * chain_events, one past the embed cap so buildExtrinsic can say it cut. */
+async function embeddedChainEvents(
+  env: HistoryReadEnv | null | undefined,
+  block: number,
+  index: number,
+  network: ChainNetworkId | undefined,
+  budget: ParquetReadBudget,
+): Promise<unknown[]> {
+  const selected = await readSelectedHistoryBlock(
+    env,
+    "chain_events",
+    block,
+    network,
+    budget,
+  );
+  if (selected == null) return [];
+  const parsed = ChainEventsRowSchema.array().safeParse(selected);
+  if (!parsed.success) return [];
+  return parsed.data
+    .filter((row) => safeBlockNumber(row.extrinsic_index) === index)
+    .sort((a, b) => Number(a.event_index) - Number(b.event_index))
+    .slice(0, MAX_EMBEDDED_CHAIN_EVENTS + 1)
+    .map(formatChainEvent)
+    .filter(Boolean);
 }

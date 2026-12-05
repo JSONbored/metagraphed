@@ -156,10 +156,10 @@ export function buildAccountAxonRemovals(
     dominant_netuid: dominantNetuid,
     subnets,
   };
-  // AxonInfoRemoved has zero occurrences in the complete pallet-level stream,
-  // ever, so an empty footprint here has never been a measurement of this
-  // account.
-  if (totalRemovals === 0) {
+  // Rows are the state derivation's answer (#10805), so an empty list is a
+  // measurement: the account removed no axon in the window. No rows at all
+  // (null) means no store answered, and that empty footprint is not one.
+  if (!Array.isArray(rows)) {
     card.degraded = { reason: AXON_REMOVALS_DEGRADED_NEVER_EMITTED };
   }
   return card;

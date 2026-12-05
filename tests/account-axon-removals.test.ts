@@ -152,11 +152,19 @@ describe("buildAccountAxonRemovals", () => {
 });
 
 describe("buildAccountAxonRemovals honesty marker (#9307)", () => {
-  test("an empty footprint says its zero is not a measurement", () => {
+  test("no rows (no store answered) says its zero is not a measurement", () => {
+    for (const rows of [null, undefined]) {
+      const d = buildAccountAxonRemovals(rows, "5A", { window: "30d" });
+      assert.deepEqual(d.degraded, {
+        reason: AXON_REMOVALS_DEGRADED_NEVER_EMITTED,
+      });
+    }
+  });
+
+  test("an empty list from the state derivation is a measured zero, unmarked", () => {
     const d = buildAccountAxonRemovals([], "5A", { window: "30d" });
-    assert.deepEqual(d.degraded, {
-      reason: AXON_REMOVALS_DEGRADED_NEVER_EMITTED,
-    });
+    assert.equal(d.total_removals, 0);
+    assert.equal(d.degraded, undefined);
   });
 
   test("a footprint with removals carries NO marker", () => {

@@ -2179,6 +2179,12 @@ export interface SubnetWeightSetter {
   share: number | null;
   first_set_at: string | null;
   last_set_at: string | null;
+  /** Seconds from the setter's newest WeightsSet to the window's observed_at. */
+  seconds_since_last_set?: number | null;
+  /** The same gap in tempos of the subnet. */
+  tempos_since_last_set?: number | null;
+  /** True once the gap passes the route's overdue multiple of the tempo. */
+  overdue?: boolean | null;
 }
 
 /** One validator's network-wide weight-setting activity over the window (#3470). */
@@ -2200,6 +2206,11 @@ export interface SubnetWeightSetters {
   distinct_setters: number;
   weight_sets: number;
   setter_count: number;
+  /** The subnet's tempo in blocks; null when the route did not read it. */
+  tempo?: number | null;
+  /** How many tempos without a set make a setter overdue. */
+  overdue_tempo_multiple?: number | null;
+  overdue_setter_count?: number | null;
   setters: SubnetWeightSetter[];
 }
 

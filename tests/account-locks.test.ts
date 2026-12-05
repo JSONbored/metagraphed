@@ -42,6 +42,20 @@ describe("buildAccountLocks", () => {
     }
   });
 
+  test("an empty list beside the census read that made it is a measured zero", () => {
+    const card = buildAccountLocks(
+      { rows: [], captured_at: String(Date.UTC(2026, 11, 5, 10)) },
+      COLDKEY,
+    );
+    assert.equal(card.lock_count, 0);
+    assert.equal(card.captured_at, "2026-12-05T10:00:00.000Z");
+    assert.deepEqual(card.locks, []);
+    // Before the census's first pass the same empty list stays the decline.
+    const before = buildAccountLocks({ rows: [], captured_at: null }, COLDKEY);
+    assert.equal(before.lock_count, null);
+    assert.equal(before.captured_at, null);
+  });
+
   test("formats rows and stamps the newest capture", () => {
     const card = buildAccountLocks(
       [
@@ -169,9 +183,22 @@ describe("selectedAccountLocksStore / loadAccountLocks", () => {
         rows: async (coldkey: string) => [lockRow({ hotkey: coldkey })],
       },
     };
-    assert.deepEqual(await loadAccountLocks(env, COLDKEY), [
-      lockRow({ hotkey: COLDKEY }),
-    ]);
+    assert.deepEqual(await loadAccountLocks(env, COLDKEY), {
+      rows: [lockRow({ hotkey: COLDKEY })],
+      captured_at: null,
+    });
+  });
+
+  test("a store that knows its census read hands the stamp through", async () => {
+    const env = {
+      ACCOUNT_LOCKS_STORE: {
+        rows: async () => [],
+        capturedAt: async () => "1796464800000",
+      },
+    };
+    const read = await loadAccountLocks(env, COLDKEY);
+    assert.deepEqual(read, { rows: [], captured_at: "1796464800000" });
+    assert.equal(buildAccountLocks(read, COLDKEY).lock_count, 0);
   });
 
   test("a failing store read declines rather than erroring the route", async () => {
