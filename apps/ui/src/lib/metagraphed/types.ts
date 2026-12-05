@@ -3692,6 +3692,63 @@ export interface SubnetWeightSimilarity {
   pairs: WeightSimilarityPair[];
 }
 
+/** One target and the share of a setter's weight it holds. */
+export interface WeightMatrixShare {
+  uid: number;
+  share: number;
+}
+
+/** One validator's current weights, summarized as shares of its whole weight
+ * (self-weight included). `top_targets` holds its 10 largest shares on other
+ * UIDs only, so a UID it does not list is unknown here, not zero. */
+export interface WeightMatrixSetter {
+  uid: number;
+  hotkey: string | null;
+  target_count: number;
+  self_share: number | null;
+  max_share: number | null;
+  entropy: number | null;
+  top_targets: WeightMatrixShare[];
+}
+
+/** One UID and what the subnet's setters give it, self-weights excluded. */
+export interface WeightMatrixReceived {
+  uid: number;
+  setter_count: number;
+  share_sum: number;
+  mean_share: number;
+  max_share: number;
+}
+
+export interface WeightMatrixVectorTarget {
+  uid: number;
+  weight: number;
+  share: number;
+  self: boolean;
+}
+
+/** One setter's whole current weight vector (the `setter` parameter). */
+export interface WeightMatrixVector {
+  setter_uid: number;
+  hotkey: string | null;
+  targets: WeightMatrixVectorTarget[];
+}
+
+/** A subnet's weight matrix (/subnets/{netuid}/weight-matrix). `degraded` is
+ * the decline: the weights family has not been observed, so no setters is not
+ * an empty matrix. */
+export interface SubnetWeightMatrix {
+  netuid: number;
+  observed_at: string | null;
+  setter_count: number | null;
+  target_count: number | null;
+  truncated: boolean;
+  degraded: boolean;
+  setters: WeightMatrixSetter[];
+  received: WeightMatrixReceived[];
+  vector: WeightMatrixVector | null;
+}
+
 /** A subnet's balancer pool. Reservoirs are rao and raw alpha. */
 export interface SubnetSwapState {
   tao_reservoir: string | null;

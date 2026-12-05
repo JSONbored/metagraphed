@@ -5247,6 +5247,8 @@ export type Query = {
   subnet_volume: SubnetVolume;
   /** Every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate, runtime spec 497): the validator, the hotkey that sets its weights on that mechanism, and the capture block the delegation was first observed at, at the block the gamma capture last read the map whole. Until that capture has run, observed_block and delegate_count are null over an empty list; after it, an empty list is a measurement. Mirrors GET /api/v1/subnets/{netuid}/weight-delegates. */
   subnet_weight_delegates: SubnetWeightDelegates;
+  /** One subnet's weight matrix: every validator's current mechanism-0 weights as shares of its whole weight (self-share, largest share, normalized entropy and its 10 largest targets), and what each UID receives across every setter, self-weights excluded, largest share sum first. `setter` adds that UID's whole vector, or vector NULL when it holds no weight row. Until the producer has observed the weights family this resolves to the schema-stable decline -- setter_count NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/weight-matrix. */
+  subnet_weight_matrix: SubnetWeightMatrix;
   /** Per-subnet weight-setter leaderboard over a 7d/30d window (default 7d): the individual validators behind /weights ranked by WeightsSet activity, each with count, share, and first/last set times; a subnet with no events resolves to a schema-stable empty leaderboard, never null. Mirrors GET /api/v1/subnets/{netuid}/weights/setters. */
   subnet_weight_setters: SubnetWeightSetters;
   /** Validator weight-vector similarity on one subnet (#9391): the cosine of every pair of validators' current mechanism-0 weight vectors (self-weight excluded), with the distribution's mean, median and near-identical share, each validator's nearest neighbour and the 100 most similar pairs. Until the producer has observed the weights family this resolves to the schema-stable decline -- validator_count NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/weights/similarity. */
@@ -6803,6 +6805,12 @@ export type QuerySubnet_VolumeArgs = {
 
 export type QuerySubnet_Weight_DelegatesArgs = {
   netuid: Scalars['Int']['input'];
+};
+
+
+export type QuerySubnet_Weight_MatrixArgs = {
+  netuid: Scalars['Int']['input'];
+  setter?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -9951,6 +9959,31 @@ export type SubnetWeightDelegates = {
   schema_version: Scalars['Int']['output'];
 };
 
+/** A subnet's weight matrix: every validator's current mechanism-0 weights as shares, and what each UID receives across them. Mirrors GET /api/v1/subnets/{netuid}/weight-matrix. */
+export type SubnetWeightMatrix = {
+  __typename?: 'SubnetWeightMatrix';
+  /** The mechanism whose weights are read; mechanism 0's storage index is the netuid. */
+  mechanism: Scalars['Int']['output'];
+  /** The subnet. */
+  netuid: Scalars['Int']['output'];
+  /** When the producer last observed the weights family whole; null on the decline. */
+  observed_at?: Maybe<Scalars['String']['output']>;
+  /** Every UID some setter weights, largest share_sum first, ties by UID ascending. */
+  received: Array<WeightMatrixReceived>;
+  /** The artifact's schema version. */
+  schema_version: Scalars['Int']['output'];
+  /** Setters read -- the subnet's well-formed current weight rows. NULL when no store answered or the weights family has not been observed. */
+  setter_count?: Maybe<Scalars['Int']['output']>;
+  /** Every setter read, ordered by UID. */
+  setters: Array<WeightMatrixSetter>;
+  /** Distinct UIDs any setter puts a positive weight on, self-weights excluded; null on the decline. */
+  target_count?: Maybe<Scalars['Int']['output']>;
+  /** True when the subnet held more weight rows than the 256 one reading takes; the lowest UIDs are read. */
+  truncated: Scalars['Boolean']['output'];
+  /** The ?setter= UID's whole vector; null when no setter was asked for or that UID holds no weight row read. */
+  vector?: Maybe<WeightMatrixVector>;
+};
+
 /** One validator's weight-setting activity within one subnet over the lookback window. */
 export type SubnetWeightSetter = {
   __typename?: 'SubnetWeightSetter';
@@ -10673,6 +10706,73 @@ export type WeightDelegate = {
   since_block: Scalars['Int']['output'];
 };
 
+/** One UID and what the subnet's setters give it, self-weights excluded. */
+export type WeightMatrixReceived = {
+  __typename?: 'WeightMatrixReceived';
+  /** The largest share any one setter gives it. */
+  max_share: Scalars['Float']['output'];
+  /** share_sum over setter_count of the whole matrix, so a UID one setter weights reads lower than a UID all of them weight. */
+  mean_share: Scalars['Float']['output'];
+  /** How many setters other than itself give it a positive share. */
+  setter_count: Scalars['Int']['output'];
+  /** The sum of every setter's share on this UID. */
+  share_sum: Scalars['Float']['output'];
+  /** The receiving UID. */
+  uid: Scalars['Int']['output'];
+};
+
+/** One validator's current weights, summarized as shares. */
+export type WeightMatrixSetter = {
+  __typename?: 'WeightMatrixSetter';
+  /** Normalized Shannon entropy of its shares on other UIDs, from 0 (one target dominates) to 1 (spread evenly); null with fewer than two such targets. */
+  entropy?: Maybe<Scalars['Float']['output']>;
+  /** The UID's current hotkey (SS58), or null when its registration is not held. */
+  hotkey?: Maybe<Scalars['String']['output']>;
+  /** Its largest share on another UID; null when it has none. */
+  max_share?: Maybe<Scalars['Float']['output']>;
+  /** The share of its weight on its own UID; null when it puts none there. */
+  self_share?: Maybe<Scalars['Float']['output']>;
+  /** How many UIDs other than its own this setter puts a positive weight on; 0 when its weights sum to zero. */
+  target_count: Scalars['Int']['output'];
+  /** Its 10 largest shares on other UIDs, largest first, ties by UID ascending. */
+  top_targets: Array<WeightMatrixShare>;
+  /** The setter's UID. */
+  uid: Scalars['Int']['output'];
+};
+
+/** One target and the share of a setter's weight it holds. */
+export type WeightMatrixShare = {
+  __typename?: 'WeightMatrixShare';
+  /** The setter's weight on this UID over its whole weight, self-weight included. */
+  share: Scalars['Float']['output'];
+  /** The target UID. */
+  uid: Scalars['Int']['output'];
+};
+
+/** One setter's whole current weight vector. */
+export type WeightMatrixVector = {
+  __typename?: 'WeightMatrixVector';
+  /** The setter's current hotkey (SS58), or null when its registration is not held. */
+  hotkey?: Maybe<Scalars['String']['output']>;
+  /** The requested setter's UID. */
+  setter_uid: Scalars['Int']['output'];
+  /** Every positive entry of its vector, its self-weight included, ordered by UID. */
+  targets: Array<WeightMatrixVectorTarget>;
+};
+
+/** One entry of a setter's weight vector. */
+export type WeightMatrixVectorTarget = {
+  __typename?: 'WeightMatrixVectorTarget';
+  /** True on the entry for the setter's own UID. */
+  self: Scalars['Boolean']['output'];
+  /** weight over the setter's whole weight, self-weight included. */
+  share: Scalars['Float']['output'];
+  /** The target UID. */
+  uid: Scalars['Int']['output'];
+  /** The raw u16 weight the setter put on it. */
+  weight: Scalars['Int']['output'];
+};
+
 /** Two validators and the cosine of their weight vectors. */
 export type WeightSimilarityPair = {
   __typename?: 'WeightSimilarityPair';
@@ -11336,6 +11436,7 @@ export type ResolversTypes = ResolversObject<{
   SubnetValidatorList: ResolverTypeWrapper<SubnetValidatorList>;
   SubnetVolume: ResolverTypeWrapper<SubnetVolume>;
   SubnetWeightDelegates: ResolverTypeWrapper<SubnetWeightDelegates>;
+  SubnetWeightMatrix: ResolverTypeWrapper<SubnetWeightMatrix>;
   SubnetWeightSetter: ResolverTypeWrapper<SubnetWeightSetter>;
   SubnetWeightSetters: ResolverTypeWrapper<SubnetWeightSetters>;
   SubnetWeightSimilarity: ResolverTypeWrapper<SubnetWeightSimilarity>;
@@ -11382,6 +11483,11 @@ export type ResolversTypes = ResolversObject<{
   ValidatorSubnet: ResolverTypeWrapper<ValidatorSubnet>;
   ValidatorTakeDistribution: ResolverTypeWrapper<ValidatorTakeDistribution>;
   WeightDelegate: ResolverTypeWrapper<WeightDelegate>;
+  WeightMatrixReceived: ResolverTypeWrapper<WeightMatrixReceived>;
+  WeightMatrixSetter: ResolverTypeWrapper<WeightMatrixSetter>;
+  WeightMatrixShare: ResolverTypeWrapper<WeightMatrixShare>;
+  WeightMatrixVector: ResolverTypeWrapper<WeightMatrixVector>;
+  WeightMatrixVectorTarget: ResolverTypeWrapper<WeightMatrixVectorTarget>;
   WeightSimilarityPair: ResolverTypeWrapper<WeightSimilarityPair>;
   WeightSimilaritySummary: ResolverTypeWrapper<WeightSimilaritySummary>;
   WeightSimilarityValidator: ResolverTypeWrapper<WeightSimilarityValidator>;
@@ -11926,6 +12032,7 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetValidatorList: SubnetValidatorList;
   SubnetVolume: SubnetVolume;
   SubnetWeightDelegates: SubnetWeightDelegates;
+  SubnetWeightMatrix: SubnetWeightMatrix;
   SubnetWeightSetter: SubnetWeightSetter;
   SubnetWeightSetters: SubnetWeightSetters;
   SubnetWeightSimilarity: SubnetWeightSimilarity;
@@ -11972,6 +12079,11 @@ export type ResolversParentTypes = ResolversObject<{
   ValidatorSubnet: ValidatorSubnet;
   ValidatorTakeDistribution: ValidatorTakeDistribution;
   WeightDelegate: WeightDelegate;
+  WeightMatrixReceived: WeightMatrixReceived;
+  WeightMatrixSetter: WeightMatrixSetter;
+  WeightMatrixShare: WeightMatrixShare;
+  WeightMatrixVector: WeightMatrixVector;
+  WeightMatrixVectorTarget: WeightMatrixVectorTarget;
   WeightSimilarityPair: WeightSimilarityPair;
   WeightSimilaritySummary: WeightSimilaritySummary;
   WeightSimilarityValidator: WeightSimilarityValidator;
@@ -15712,6 +15824,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   subnet_validators?: Resolver<ResolversTypes['SubnetValidatorList'], ParentType, ContextType, RequireFields<QuerySubnet_ValidatorsArgs, 'netuid'>>;
   subnet_volume?: Resolver<ResolversTypes['SubnetVolume'], ParentType, ContextType, RequireFields<QuerySubnet_VolumeArgs, 'netuid'>>;
   subnet_weight_delegates?: Resolver<ResolversTypes['SubnetWeightDelegates'], ParentType, ContextType, RequireFields<QuerySubnet_Weight_DelegatesArgs, 'netuid'>>;
+  subnet_weight_matrix?: Resolver<ResolversTypes['SubnetWeightMatrix'], ParentType, ContextType, RequireFields<QuerySubnet_Weight_MatrixArgs, 'netuid'>>;
   subnet_weight_setters?: Resolver<ResolversTypes['SubnetWeightSetters'], ParentType, ContextType, RequireFields<QuerySubnet_Weight_SettersArgs, 'netuid'>>;
   subnet_weight_similarity?: Resolver<ResolversTypes['SubnetWeightSimilarity'], ParentType, ContextType, RequireFields<QuerySubnet_Weight_SimilarityArgs, 'netuid'>>;
   subnet_weights?: Resolver<ResolversTypes['SubnetWeights'], ParentType, ContextType, RequireFields<QuerySubnet_WeightsArgs, 'netuid'>>;
@@ -17966,6 +18079,19 @@ export type SubnetWeightDelegatesResolvers<ContextType = GqlContext, ParentType 
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
+export type SubnetWeightMatrixResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetWeightMatrix'] = ResolversParentTypes['SubnetWeightMatrix']> = ResolversObject<{
+  mechanism?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  received?: Resolver<Array<ResolversTypes['WeightMatrixReceived']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  setter_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  setters?: Resolver<Array<ResolversTypes['WeightMatrixSetter']>, ParentType, ContextType>;
+  target_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  truncated?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  vector?: Resolver<Maybe<ResolversTypes['WeightMatrixVector']>, ParentType, ContextType>;
+}>;
+
 export type SubnetWeightSetterResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetWeightSetter'] = ResolversParentTypes['SubnetWeightSetter']> = ResolversObject<{
   first_set_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -18479,6 +18605,42 @@ export type WeightDelegateResolvers<ContextType = GqlContext, ParentType extends
   hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   mechanism?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   since_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type WeightMatrixReceivedResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WeightMatrixReceived'] = ResolversParentTypes['WeightMatrixReceived']> = ResolversObject<{
+  max_share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  mean_share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  setter_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  share_sum?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type WeightMatrixSetterResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WeightMatrixSetter'] = ResolversParentTypes['WeightMatrixSetter']> = ResolversObject<{
+  entropy?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  max_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  self_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  target_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  top_targets?: Resolver<Array<ResolversTypes['WeightMatrixShare']>, ParentType, ContextType>;
+  uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type WeightMatrixShareResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WeightMatrixShare'] = ResolversParentTypes['WeightMatrixShare']> = ResolversObject<{
+  share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type WeightMatrixVectorResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WeightMatrixVector'] = ResolversParentTypes['WeightMatrixVector']> = ResolversObject<{
+  hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  setter_uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  targets?: Resolver<Array<ResolversTypes['WeightMatrixVectorTarget']>, ParentType, ContextType>;
+}>;
+
+export type WeightMatrixVectorTargetResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WeightMatrixVectorTarget'] = ResolversParentTypes['WeightMatrixVectorTarget']> = ResolversObject<{
+  self?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  weight?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type WeightSimilarityPairResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WeightSimilarityPair'] = ResolversParentTypes['WeightSimilarityPair']> = ResolversObject<{
@@ -19050,6 +19212,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetValidatorList?: SubnetValidatorListResolvers<ContextType>;
   SubnetVolume?: SubnetVolumeResolvers<ContextType>;
   SubnetWeightDelegates?: SubnetWeightDelegatesResolvers<ContextType>;
+  SubnetWeightMatrix?: SubnetWeightMatrixResolvers<ContextType>;
   SubnetWeightSetter?: SubnetWeightSetterResolvers<ContextType>;
   SubnetWeightSetters?: SubnetWeightSettersResolvers<ContextType>;
   SubnetWeightSimilarity?: SubnetWeightSimilarityResolvers<ContextType>;
@@ -19096,6 +19259,11 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   ValidatorSubnet?: ValidatorSubnetResolvers<ContextType>;
   ValidatorTakeDistribution?: ValidatorTakeDistributionResolvers<ContextType>;
   WeightDelegate?: WeightDelegateResolvers<ContextType>;
+  WeightMatrixReceived?: WeightMatrixReceivedResolvers<ContextType>;
+  WeightMatrixSetter?: WeightMatrixSetterResolvers<ContextType>;
+  WeightMatrixShare?: WeightMatrixShareResolvers<ContextType>;
+  WeightMatrixVector?: WeightMatrixVectorResolvers<ContextType>;
+  WeightMatrixVectorTarget?: WeightMatrixVectorTargetResolvers<ContextType>;
   WeightSimilarityPair?: WeightSimilarityPairResolvers<ContextType>;
   WeightSimilaritySummary?: WeightSimilaritySummaryResolvers<ContextType>;
   WeightSimilarityValidator?: WeightSimilarityValidatorResolvers<ContextType>;
