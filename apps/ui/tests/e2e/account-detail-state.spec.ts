@@ -107,6 +107,9 @@ test.describe("account detail query states", () => {
     await expect(page.getByText("Couldn't load account events")).toHaveCount(0);
     await expect(page.getByText("Couldn't load related key relationships")).toHaveCount(0);
 
+    await page.locator("#balance").scrollIntoViewIfNeeded();
+    await expect(page.getByText("Couldn't load balance history")).toBeVisible();
+
     await page.locator("#counterparties").scrollIntoViewIfNeeded();
     await expect(page.getByText("Couldn't load transfer counterparties")).toBeVisible();
 
@@ -115,7 +118,20 @@ test.describe("account detail query states", () => {
 
     await page.locator("#keys").scrollIntoViewIfNeeded();
     await expect(page.getByText("Couldn't load related key relationships")).toBeVisible();
-    await expect(page.getByRole("alert")).toHaveCount(5);
+    // Each failed section shows its own alert, once. How many sections below
+    // the keys have loaded by now depends on the viewport's lookahead, so the
+    // sections are named rather than counted.
+    for (const subject of [
+      "position snapshots",
+      "stake movement",
+      "balance history",
+      "transfer counterparties",
+      "account events",
+      "related key relationships",
+    ]) {
+      await expect(page.getByRole("alert").filter({ hasText: subject })).toHaveCount(1);
+    }
+    await expect(page.getByText(/No balance (recorded|history has been captured)/)).toHaveCount(0);
     await expect(page.getByText("No positions recorded for this account.")).toHaveCount(0);
     await expect(page.getByText("No transfers recorded for this account.")).toHaveCount(0);
     await expect(page.getByText("No events match this filter.")).toHaveCount(0);
