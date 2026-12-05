@@ -5,7 +5,6 @@ import type {
   ChainFeeDay,
   ChainGammaSubnet,
   ChainStakeFlowSubnet,
-  ChainTransferDay,
   Extrinsic,
   GammaDeposit,
   RuntimeTransition,
@@ -25,8 +24,6 @@ import {
   feePoints,
   inProgressFeeDay,
   summarizeFeeWindow,
-  summarizeTransferWindow,
-  transferPoints,
   pipelineRails,
   pipelineTally,
   flowRails,
@@ -101,44 +98,6 @@ describe("feePoints", () => {
     expect(inProgressFeeDay(withToday, "2026-09-05")?.total_fee_tao).toBe(2);
     expect(inProgressFeeDay(withToday, "2026-09-06")).toBeNull();
     expect(inProgressFeeDay(withToday, undefined)).toBeNull();
-  });
-});
-
-describe("daily transfers", () => {
-  const day = (date: string, count: number, volume: number, senders: number): ChainTransferDay => ({
-    date,
-    transfer_count: count,
-    volume_tao: volume,
-    unique_senders: senders,
-    unique_receivers: senders + 1,
-  });
-  const rows = [
-    day("2026-12-03", 40, 1200.5, 12),
-    day("2026-12-02", 0, 0, 0),
-    day("2026-12-04", 10, 9.5, 30),
-  ];
-
-  it("charts one series oldest first, a measured zero kept as a point", () => {
-    expect(transferPoints(rows, "transfer_count")).toEqual([
-      { t: Date.parse("2026-12-02T00:00:00Z"), v: 0 },
-      { t: Date.parse("2026-12-03T00:00:00Z"), v: 40 },
-      { t: Date.parse("2026-12-04T00:00:00Z"), v: 10 },
-    ]);
-    expect(transferPoints(rows, "volume_tao").map((point) => point.v)).toEqual([0, 1200.5, 9.5]);
-  });
-
-  it("drops a row whose date does not parse", () => {
-    expect(transferPoints([day("not-a-day", 1, 1, 1)], "transfer_count")).toEqual([]);
-  });
-
-  it("sums counts and volume but reports the busiest day's senders, never a sum", () => {
-    expect(summarizeTransferWindow(rows)).toEqual({
-      transfers: 50,
-      volumeTao: 1210,
-      peakSenders: 30,
-      dayCount: 3,
-    });
-    expect(summarizeTransferWindow([])).toBeNull();
   });
 });
 

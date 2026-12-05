@@ -50,8 +50,6 @@ import {
   pipelineTally,
   type ChainWindowValue,
   type GovernanceRow,
-  summarizeTransferWindow,
-  transferPoints,
 } from "@/components/metagraphed/chain-hub/chain-hub-logic";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { useNearViewport } from "@/hooks/use-near-viewport";
@@ -61,7 +59,6 @@ import {
   chainCallsQuery,
   chainConcentrationQuery,
   chainFeesQuery,
-  chainTransfersDailyQuery,
   chainEmissionSplitsQuery,
   chainStakeFlowQuery,
   economicsQuery,
@@ -78,7 +75,6 @@ import { Route } from "./chain.index";
 const SECTIONS = [
   { id: "throughput", name: "Throughput" },
   { id: "fees", name: "Fees" },
-  { id: "transfers", name: "Transfers" },
   { id: "stake-flow", name: "Stake flow" },
   { id: "concentration", name: "Concentration" },
   { id: "emission", name: "Emission" },
@@ -90,7 +86,6 @@ const API_PATHS = [
   "/api/v1/chain/activity",
   "/api/v1/chain/calls",
   "/api/v1/chain/fees",
-  "/api/v1/chain/transfers/daily",
   "/api/v1/chain/stake-flow",
   "/api/v1/chain/concentration",
   "/api/v1/chain/emission-pipeline",
@@ -116,7 +111,6 @@ export function ExplorerPage() {
   const [govKind, setGovKind] = useState("");
   const { ref: throughputRef, nearViewport: throughputNearViewport } = useNearViewport("0px 0px");
   const { ref: feesRef, nearViewport: feesNearViewport } = useNearViewport("0px 0px");
-  const { ref: transfersRef, nearViewport: transfersNearViewport } = useNearViewport("0px 0px");
   const { ref: flowRef, nearViewport: flowNearViewport } = useNearViewport("0px 0px");
   const { ref: concentrationRef, nearViewport: concentrationNearViewport } =
     useNearViewport("0px 0px");
@@ -124,9 +118,6 @@ export function ExplorerPage() {
   const { ref: governanceRef, nearViewport: governanceNearViewport } = useNearViewport("0px 0px");
   const { ref: splitsRef, nearViewport: splitsNearViewport } = useNearViewport("0px 0px");
   const [splitScope, setSplitScope] = useState<"custom" | "all">("custom");
-  const [transferSeries, setTransferSeries] = useState<"volume_tao" | "transfer_count">(
-    "volume_tao",
-  );
 
   // Daily activity is one independently fallible rollup, not the route's
   // availability gate. If its projection declines, the blocks, calls, fees,
@@ -141,11 +132,6 @@ export function ExplorerPage() {
     retry: 0,
   });
   const fees = useQuery({ ...chainFeesQuery(window), enabled: feesNearViewport, retry: 0 });
-  const transfers = useQuery({
-    ...chainTransfersDailyQuery(window === "30d" ? 30 : 7),
-    enabled: transfersNearViewport,
-    retry: 0,
-  });
   const flow = useQuery({ ...chainStakeFlowQuery(window), enabled: flowNearViewport, retry: 0 });
   const concentration = useQuery({
     ...chainConcentrationQuery(),
@@ -292,35 +278,6 @@ export function ExplorerPage() {
       label: "Days measured",
       value: feeWindow ? formatNumber(fees.data?.data.day_count ?? feeWindow.dayCount) : "—",
       loading: fees.isPending,
-    },
-  ];
-
-  const transferRows = transfers.data?.data.degraded ? [] : (transfers.data?.data.rows ?? []);
-  const transferWindow = summarizeTransferWindow(transferRows);
-  const transferLine = transferPoints(transferRows, transferSeries);
-  const transferIsVolume = transferSeries === "volume_tao";
-  const formatTransferValue = (value: number) =>
-    transferIsVolume ? fmtTao(value, 2) : formatNumber(value);
-  const transferCells: FactCells = [
-    {
-      label: `Transfers ${window}`,
-      value: transferWindow ? fmtCount(transferWindow.transfers) : "—",
-      loading: transfers.isPending,
-    },
-    {
-      label: `Volume ${window}`,
-      value: transferWindow ? fmtTao(transferWindow.volumeTao, 2) : "—",
-      loading: transfers.isPending,
-    },
-    {
-      label: "Busiest day's senders",
-      value: transferWindow ? formatNumber(transferWindow.peakSenders) : "—",
-      loading: transfers.isPending,
-    },
-    {
-      label: "Days measured",
-      value: transferWindow ? formatNumber(transferWindow.dayCount) : "—",
-      loading: transfers.isPending,
     },
   ];
 
@@ -561,65 +518,6 @@ export function ExplorerPage() {
                         ? ` · ${feeToday.day} UTC in progress, ${fmtTao(feeToday.total_fee_tao, 4)} so far, not charted`
                         : ""
                     }`
-          }
-        />
-        <AnalyticsSection
-          id="transfers"
-          name="Transfers"
-          question="How much TAO moved between accounts."
-          visualRef={transfersRef}
-          controls={
-            <FilterField label="Series">
-              <FilterSelect
-                value={transferSeries}
-                onChange={(event) =>
-                  setTransferSeries(
-                    event.target.value === "transfer_count" ? "transfer_count" : "volume_tao",
-                  )
-                }
-              >
-                <option value="volume_tao">Volume</option>
-                <option value="transfer_count">Transfers</option>
-              </FilterSelect>
-            </FilterField>
-          }
-          visual={
-            transfers.isError ? (
-              <ErrorState
-                error={transfers.error}
-                context="daily transfers"
-                onRetry={() => void transfers.refetch()}
-              />
-            ) : !transfersNearViewport || transfers.isPending ? (
-              <LineWithWindow
-                id="chain-transfers"
-                points={[]}
-                window={{ from: 0, to: 0 }}
-                unit={transferIsVolume ? "τ" : "transfers"}
-                formatValue={formatTransferValue}
-                ariaLabel={`Daily transfers, ${window}`}
-                source="chain-transfers"
-                loading
-              />
-            ) : transferLine.length > 1 ? (
-              <LineWithWindow
-                id="chain-transfers"
-                points={transferLine}
-                window={{ from: transferLine[0]!.t, to: transferLine[transferLine.length - 1]!.t }}
-                unit={transferIsVolume ? "τ" : "transfers"}
-                formatValue={formatTransferValue}
-                ariaLabel={`Daily ${transferIsVolume ? "transfer volume" : "transfers"}, ${window}`}
-                source="chain-transfers"
-              />
-            ) : (
-              <p className="mg-section-empty">No whole day of transfers is covered yet.</p>
-            )
-          }
-          legend={<FactStrip cells={transferCells} />}
-          footnote={
-            transfers.data?.data.coverage_complete === false
-              ? `${window} · native TAO transfers, whole UTC days · chain-direct · the index does not reach every day yet`
-              : `${window} · native TAO transfers, whole UTC days · chain-direct`
           }
         />
         <AnalyticsSection
