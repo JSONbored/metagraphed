@@ -54,11 +54,10 @@ export const MCP_TASK_LIST_PAGE = 50;
 
 /** A failure the dispatcher answers as a JSON-RPC error with this code. */
 export class McpTaskError extends Error {
-  constructor(
-    readonly code: number,
-    message: string,
-  ) {
+  readonly code: number;
+  constructor(code: number, message: string) {
     super(message);
+    this.code = code;
   }
 }
 
