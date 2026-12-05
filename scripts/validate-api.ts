@@ -2227,6 +2227,28 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/accounts/5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5/balance/history",
+    (body) => {
+      // No balance history store is bound in this harness, so the one honest
+      // body is the decline: no points with a NULL count (never 0: an
+      // unreadable store is not a measured empty series).
+      assert.equal(
+        body.data.ss58,
+        "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+      );
+      assert.equal(body.data.window, "90d");
+      if (body.data.degraded) {
+        assert.deepEqual(body.data.degraded, { reason: "unavailable" });
+        assert.equal(body.data.point_count, null);
+        assert.deepEqual(body.data.points, []);
+        return;
+      }
+      assert.equal(body.data.point_count, body.data.points.length);
+      const days = body.data.points.map((p: { day: string }) => p.day);
+      assert.deepEqual(days, [...days].sort());
+    },
+  ],
+  [
     "/api/v1/accounts/5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5/autostake",
     (body) => {
       // No autostake store is bound in this harness, so the one honest body

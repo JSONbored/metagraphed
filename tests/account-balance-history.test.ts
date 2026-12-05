@@ -1,0 +1,605 @@
+// One account's balance by UTC day: migration 0070's state.balance_days read
+// on PGlite through the state store (src/db/state-balance-days.ts), the
+// window and the carried-in row, the pure builder's TAO conversion, the
+// decline when the store is unbound or failing, and the REST route and MCP
+// tool over a bound store.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { beforeEach, describe, test } from "vitest";
+import {
+  balanceHistoryWindow,
+  buildAccountBalanceHistory,
+  declineAccountBalanceHistory,
+  loadAccountBalanceHistory,
+  type AccountBalanceHistoryRead,
+} from "../src/account-balance-history.ts";
+import {
+  selectedBalanceHistoryStore,
+  type BalanceDayRow,
+  type BalanceHistoryStore,
+} from "../src/account-balance-history-store.ts";
+import {
+  BALANCE_HISTORY_ROW_CAP,
+  CAPTURED_FROM_TTL_MS,
+  createStateBalanceDaysStore,
+} from "../src/db/state-balance-days.ts";
+import { raoBigToTao } from "../src/lib/rao.ts";
+import { toPositionalPlaceholders } from "../src/pg-sql.ts";
+import { encodeAccountId32 } from "../src/ss58.ts";
+import { NATIVE_SOURCE_RELATIONS } from "../src/native-source-manifest.ts";
+import { AccountBalanceHistoryArtifactSchema } from "../schemas-src/routes/account-balance-history.ts";
+import { handleRequest } from "../workers/api.ts";
+import { handleMcpRequest } from "../src/mcp-server.ts";
+import { createLocalArtifactEnv } from "../scripts/lib.ts";
+import type { Row } from "./row-type.ts";
+
+const hex = (byte: string) => byte.repeat(32);
+const ss58 = (key: string) =>
+  encodeAccountId32(Uint8Array.from(Buffer.from(key, "hex"))) as string;
+const ACCOUNT_HEX = hex("0a");
+const OTHER_HEX = hex("0b");
+const ACCOUNT = ss58(ACCOUNT_HEX);
+const EMPTY = ss58(hex("0c"));
+const BAD = `${ACCOUNT.slice(0, -1)}${ACCOUNT.endsWith("a") ? "b" : "a"}`;
+
+const NOW = Date.UTC(2026, 11, 4, 15, 0, 0); // 2026-12-04T15:00:00Z
+const DAY_MS = 86_400_000;
+const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const daysAgo = (n: number, from = Date.now()) => dayOf(from - n * DAY_MS);
+
+const RAO = 1_000_000_000n;
+
+let db: PGlite;
+const run =
+  (runner: PGlite) =>
+  async <T>(text: string, values: unknown[] = []) =>
+    (await runner.query(toPositionalPlaceholders(text), values)).rows as T[];
+
+async function insert(
+  account: string,
+  day: string,
+  free: bigint,
+  { reserved = 0n, frozen = 0n, block = 1_000 } = {},
+) {
+  await db.query(
+    "INSERT INTO balance_days (account, day, free, reserved, frozen, block_number) " +
+      "VALUES (decode($1, 'hex'), $2::date, $3::bigint, $4::bigint, $5::bigint, $6)",
+    [account, day, String(free), String(reserved), String(frozen), block],
+  );
+}
+
+beforeEach(async () => {
+  db = new PGlite();
+  for (const name of [
+    "0060_subnet_emission_state.sql",
+    "0061_subnet_commitments.sql",
+    "0070_state_subnets_and_stake.sql",
+  ])
+    await db.exec(
+      readFileSync(
+        new URL(`../migrations/postgres/${name}`, import.meta.url),
+        "utf8",
+      ),
+    );
+  await db.exec("SET search_path TO state");
+});
+
+/** A read of fixed rows, for the builder. */
+const read = (
+  rows: BalanceDayRow[],
+  {
+    since = "2026-09-05",
+    through = "2026-12-04",
+    captured_from = "2026-08-01",
+  }: Partial<AccountBalanceHistoryRead> = {},
+): AccountBalanceHistoryRead => ({ rows, since, through, captured_from });
+
+const row = (
+  day: string,
+  free: string,
+  { carried = false, reserved = "0", frozen = "0", block = "100" } = {},
+): BalanceDayRow => ({
+  day,
+  free,
+  reserved,
+  frozen,
+  block_number: block,
+  carried,
+});
+
+describe("the state store", () => {
+  test("the table is a declared state relation", () => {
+    assert.ok(NATIVE_SOURCE_RELATIONS.state.includes("balance_days"));
+  });
+
+  test("the reads are keyed by the account and bounded", async () => {
+    const asked: [string, unknown[]][] = [];
+    const store = createStateBalanceDaysStore({
+      query: async <T>(text: string, values: unknown[] = []) => {
+        asked.push([text, values]);
+        return run(db)<T>(text, values);
+      },
+    });
+    await store.read(ACCOUNT, "2026-09-05", "2026-12-04");
+    const window = asked.find(([text]) => text.includes("UNION ALL"));
+    assert.ok(window, "one statement reads the window and the carried row");
+    const [text, values] = window;
+    assert.match(text, /day < \?::date ORDER BY day DESC LIMIT 1\)/);
+    assert.match(
+      text,
+      /day >= \?::date AND day <= \?::date ORDER BY day LIMIT \?\)/,
+    );
+    assert.equal(
+      text.match(/WHERE account = decode\(\?, 'hex'\)/g)?.length,
+      2,
+      "both arms read the (account, day) key",
+    );
+    assert.deepEqual(values, [
+      ACCOUNT_HEX,
+      "2026-09-05",
+      ACCOUNT_HEX,
+      "2026-09-05",
+      "2026-12-04",
+      BALANCE_HISTORY_ROW_CAP,
+    ]);
+    assert.equal(BALANCE_HISTORY_ROW_CAP, 366);
+    assert.ok(
+      asked.some(([sql]) =>
+        /SELECT min\(day\)::text AS day FROM balance_days/.test(sql),
+      ),
+    );
+  });
+
+  test("the window holds its own days and the newest one before it", async () => {
+    await insert(ACCOUNT_HEX, "2026-08-01", 1n * RAO);
+    await insert(ACCOUNT_HEX, "2026-09-01", 2n * RAO);
+    await insert(ACCOUNT_HEX, "2026-10-01", 3n * RAO);
+    await insert(ACCOUNT_HEX, "2026-11-01", 4n * RAO);
+    await insert(OTHER_HEX, "2026-10-15", 9n * RAO);
+    const got = await createStateBalanceDaysStore({ query: run(db) }).read(
+      ACCOUNT,
+      "2026-09-05",
+      "2026-12-04",
+    );
+    assert.deepEqual(
+      got.rows.map((r) => [r.day, r.free, r.carried]),
+      [
+        ["2026-09-01", "2000000000", true],
+        ["2026-10-01", "3000000000", false],
+        ["2026-11-01", "4000000000", false],
+      ],
+    );
+    // MIN(day) over every account, not this one.
+    assert.equal(got.captured_from, "2026-08-01");
+  });
+
+  test("an account with no rows reads none; an empty table has no start", async () => {
+    const store = createStateBalanceDaysStore({ query: run(db) });
+    assert.deepEqual(await store.read(EMPTY, "2026-09-05", "2026-12-04"), {
+      rows: [],
+      captured_from: null,
+    });
+    await insert(OTHER_HEX, "2026-10-15", 1n);
+    // Not cached while empty: the first row shows at once.
+    assert.deepEqual(await store.read(EMPTY, "2026-09-05", "2026-12-04"), {
+      rows: [],
+      captured_from: "2026-10-15",
+    });
+  });
+
+  test("the start of the series is read at most once an hour", async () => {
+    await insert(OTHER_HEX, "2026-10-15", 1n);
+    let clock = NOW;
+    let minReads = 0;
+    const store = createStateBalanceDaysStore(
+      {
+        query: async <T>(text: string, values: unknown[] = []) => {
+          if (text.includes("min(day)")) minReads += 1;
+          return run(db)<T>(text, values);
+        },
+      },
+      { now: () => clock },
+    );
+    await store.read(ACCOUNT, "2026-09-05", "2026-12-04");
+    await insert(OTHER_HEX, "2026-07-01", 1n);
+    clock += CAPTURED_FROM_TTL_MS - 1;
+    const cached = await store.read(ACCOUNT, "2026-09-05", "2026-12-04");
+    assert.equal(cached.captured_from, "2026-10-15");
+    assert.equal(minReads, 1);
+    clock += 1;
+    const fresh = await store.read(ACCOUNT, "2026-09-05", "2026-12-04");
+    assert.equal(fresh.captured_from, "2026-07-01");
+    assert.equal(minReads, 2);
+  });
+
+  test("an address that is not one, or a malformed window, is refused before any read", async () => {
+    let reads = 0;
+    const store = createStateBalanceDaysStore({
+      query: async <T>() => {
+        reads += 1;
+        return [] as T[];
+      },
+    });
+    await assert.rejects(
+      store.read(BAD, "2026-09-05", "2026-12-04"),
+      /Invalid native balance history identity/,
+    );
+    await assert.rejects(
+      store.read(ACCOUNT, "2026-12-05", "2026-12-04"),
+      /Invalid native balance history window/,
+    );
+    await assert.rejects(
+      store.read(ACCOUNT, "yesterday", "2026-12-04"),
+      /Invalid native balance history window/,
+    );
+    assert.equal(reads, 0);
+  });
+});
+
+describe("the window", () => {
+  test("each published window ends today UTC and starts that many days back", () => {
+    assert.deepEqual(balanceHistoryWindow("30d", NOW), {
+      since: "2026-11-04",
+      through: "2026-12-04",
+    });
+    assert.deepEqual(balanceHistoryWindow("365d", NOW), {
+      since: "2025-12-04",
+      through: "2026-12-04",
+    });
+    assert.equal(balanceHistoryWindow("7d", NOW), null);
+  });
+});
+
+describe("buildAccountBalanceHistory", () => {
+  test("the carried row opens the window at its first day", () => {
+    const data = buildAccountBalanceHistory(
+      read([
+        row("2026-08-20", "5000000000", { carried: true, block: "90" }),
+        row("2026-10-01", "6000000000"),
+      ]),
+      ACCOUNT,
+      { window: "90d" },
+    );
+    AccountBalanceHistoryArtifactSchema.parse(data);
+    assert.deepEqual(
+      data.points.map((p) => [p.day, p.free_tao, p.block_number, p.carried]),
+      [
+        ["2026-09-05", 5, 90, true],
+        ["2026-10-01", 6, 100, false],
+      ],
+    );
+    assert.equal(data.point_count, 2);
+    assert.equal(data.oldest_day, "2026-09-05");
+    assert.equal(data.newest_day, "2026-10-01");
+    assert.equal(data.captured_from, "2026-08-01");
+    assert.equal(data.degraded, undefined);
+  });
+
+  test("a row on the window's first day supersedes the carried one", () => {
+    const data = buildAccountBalanceHistory(
+      read([
+        row("2026-08-20", "5000000000", { carried: true }),
+        row("2026-09-05", "7000000000"),
+      ]),
+      ACCOUNT,
+    );
+    assert.deepEqual(
+      data.points.map((p) => [p.day, p.free_tao, p.carried]),
+      [["2026-09-05", 7, false]],
+    );
+  });
+
+  test("only the carried row: the balance held all window", () => {
+    const data = buildAccountBalanceHistory(
+      read([row("2026-01-02", "1", { carried: true })]),
+      ACCOUNT,
+    );
+    assert.equal(data.point_count, 1);
+    assert.equal(data.points[0].carried, true);
+    assert.equal(data.points[0].free_tao, 1e-9);
+  });
+
+  test("TAO is rao / 1e9, converted from exact rao, the total summed in rao", () => {
+    // 2^53 + 1 rao free, 1 rao reserved: a Number sum would lose the last
+    // rao, so the total is converted once from the bigint sum.
+    const data = buildAccountBalanceHistory(
+      read([
+        row("2026-10-01", "9007199254740993", {
+          reserved: "1",
+          frozen: "21000000000000000",
+        }),
+      ]),
+      ACCOUNT,
+    );
+    AccountBalanceHistoryArtifactSchema.parse(data);
+    const [p] = data.points;
+    assert.equal(p.free_tao, raoBigToTao(9_007_199_254_740_993n));
+    assert.equal(p.reserved_tao, 1e-9);
+    assert.equal(p.frozen_tao, 21_000_000);
+    assert.equal(p.total_tao, raoBigToTao(9_007_199_254_740_994n));
+    assert.ok(Math.abs(p.total_tao - 9_007_199.254740994) < 1e-9);
+    // The largest balance a bigint column holds still converts.
+    const max = buildAccountBalanceHistory(
+      read([row("2026-10-01", "9223372036854775807")]),
+      ACCOUNT,
+    ).points[0];
+    assert.equal(max.free_tao, raoBigToTao(9_223_372_036_854_775_807n));
+    assert.ok(Math.abs(max.free_tao - 9_223_372_036.854775807) < 1e-6);
+  });
+
+  test("a row that names no balance is dropped, not zeroed", () => {
+    const data = buildAccountBalanceHistory(
+      read([
+        row("2026-10-01", "-5"),
+        row("2026-10-02", "1.5"),
+        row("2026-10-03", "10", { block: "x" }),
+        row("2026-10-04", "10"),
+      ]),
+      ACCOUNT,
+    );
+    assert.deepEqual(
+      data.points.map((p) => p.day),
+      ["2026-10-04"],
+    );
+  });
+
+  test("an empty read is an empty series, a measurement", () => {
+    const data = buildAccountBalanceHistory(read([]), EMPTY, {
+      window: "30d",
+    });
+    AccountBalanceHistoryArtifactSchema.parse(data);
+    assert.equal(data.point_count, 0);
+    assert.deepEqual(data.points, []);
+    assert.equal(data.oldest_day, null);
+    assert.equal(data.captured_from, "2026-08-01");
+    assert.equal(data.degraded, undefined);
+  });
+
+  test("the decline says unavailable, with nothing counted", () => {
+    const data = declineAccountBalanceHistory(ACCOUNT, { window: "90d" });
+    AccountBalanceHistoryArtifactSchema.parse(data);
+    assert.deepEqual(data.degraded, { reason: "unavailable" });
+    assert.equal(data.point_count, null);
+    assert.equal(data.captured_from, null);
+    assert.deepEqual(data.points, []);
+  });
+
+  test("the schema is strict", () => {
+    assert.throws(() =>
+      AccountBalanceHistoryArtifactSchema.parse({
+        ...declineAccountBalanceHistory(ACCOUNT),
+        extra: 1,
+      }),
+    );
+  });
+});
+
+describe("loadAccountBalanceHistory", () => {
+  const ok: BalanceHistoryStore = {
+    read: async () => ({ rows: [], captured_from: "2026-08-01" }),
+  };
+
+  test("no store bound declines", async () => {
+    assert.equal(await loadAccountBalanceHistory({}, ACCOUNT), null);
+    assert.equal(await loadAccountBalanceHistory(undefined, ACCOUNT), null);
+  });
+
+  test("a failing store declines", async () => {
+    const failing: BalanceHistoryStore = {
+      read: async () => {
+        throw new Error("connection refused");
+      },
+    };
+    assert.equal(
+      await loadAccountBalanceHistory(
+        { BALANCE_HISTORY_STORE: failing },
+        ACCOUNT,
+      ),
+      null,
+    );
+  });
+
+  test("an unpublished window declines without a read", async () => {
+    let reads = 0;
+    const counting: BalanceHistoryStore = {
+      read: async (...args) => {
+        reads += 1;
+        return ok.read(...args);
+      },
+    };
+    assert.equal(
+      await loadAccountBalanceHistory(
+        { BALANCE_HISTORY_STORE: counting },
+        ACCOUNT,
+        { window: "7d" },
+      ),
+      null,
+    );
+    assert.equal(reads, 0);
+  });
+
+  test("a reachable store answers with the window it read", async () => {
+    let asked: string[] = [];
+    const store: BalanceHistoryStore = {
+      read: async (account, since, through) => {
+        asked = [account, since, through];
+        return ok.read(account, since, through);
+      },
+    };
+    const got = await loadAccountBalanceHistory(
+      { BALANCE_HISTORY_STORE: store },
+      ACCOUNT,
+      { window: "30d", nowMs: NOW },
+    );
+    assert.deepEqual(asked, [ACCOUNT, "2026-11-04", "2026-12-04"]);
+    assert.deepEqual(got, {
+      rows: [],
+      captured_from: "2026-08-01",
+      since: "2026-11-04",
+      through: "2026-12-04",
+    });
+  });
+
+  test("a store of the wrong shape is a configuration error", () => {
+    assert.equal(selectedBalanceHistoryStore({}), null);
+    assert.throws(
+      () => selectedBalanceHistoryStore({ BALANCE_HISTORY_STORE: {} }),
+      /Invalid native balance history store/,
+    );
+  });
+});
+
+describe("the route and MCP tool", () => {
+  const ctx = {
+    waitUntil() {},
+    passThroughOnException() {},
+  } as unknown as ExecutionContext;
+  const boundEnv = () => ({
+    BALANCE_HISTORY_STORE: createStateBalanceDaysStore({ query: run(db) }),
+  });
+  const get = (path: string, env: unknown = boundEnv()) =>
+    handleRequest(
+      new Request(`https://api.metagraph.sh${path}`),
+      env as Env,
+      ctx,
+    );
+  const path = (account: string, query = "") =>
+    `/api/v1/accounts/${account}/balance/history${query}`;
+
+  test("the route serves the days with the carried row first", async () => {
+    await insert(ACCOUNT_HEX, daysAgo(200), 3n * RAO, { reserved: RAO });
+    await insert(ACCOUNT_HEX, daysAgo(10), 5n * RAO, { block: 2_000 });
+    const res = await get(path(ACCOUNT));
+    assert.equal(res.status, 200);
+    const data = ((await res.json()) as Row).data as Row;
+    AccountBalanceHistoryArtifactSchema.parse(data);
+    assert.equal(data.window, "90d");
+    assert.equal(data.captured_from, daysAgo(200));
+    const points = data.points as Row[];
+    assert.deepEqual(
+      points.map((p) => [p.day, p.total_tao, p.carried]),
+      [
+        [daysAgo(90), 4, true],
+        [daysAgo(10), 5, false],
+      ],
+    );
+    const year = (
+      (await (await get(path(ACCOUNT, "?window=365d"))).json()) as Row
+    ).data as Row;
+    assert.deepEqual(
+      (year.points as Row[]).map((p) => [p.day, p.carried]),
+      [
+        [daysAgo(200), false],
+        [daysAgo(10), false],
+      ],
+    );
+  });
+
+  test("an account with no rows on a reachable store is an empty series", async () => {
+    await insert(OTHER_HEX, daysAgo(40), 1n);
+    const res = await get(path(EMPTY));
+    assert.equal(res.status, 200);
+    const data = ((await res.json()) as Row).data as Row;
+    assert.equal(data.point_count, 0);
+    assert.deepEqual(data.points, []);
+    assert.equal(data.captured_from, daysAgo(40));
+    assert.equal(data.degraded, undefined);
+  });
+
+  test("no store bound, or a failing one, is the decline", async () => {
+    const failing = {
+      BALANCE_HISTORY_STORE: {
+        read: async () => {
+          throw new Error("down");
+        },
+      },
+    };
+    for (const env of [{}, failing]) {
+      const res = await get(path(ACCOUNT), env);
+      assert.equal(res.status, 200);
+      const data = ((await res.json()) as Row).data as Row;
+      assert.deepEqual(data.degraded, { reason: "unavailable" });
+      assert.equal(data.point_count, null);
+      assert.deepEqual(data.points, []);
+    }
+  });
+
+  test("a bad checksum is a 400, a bad window is a 400, testnet has no variant", async () => {
+    const bad = await get(path(BAD));
+    assert.equal(bad.status, 400);
+    assert.equal(
+      (((await bad.json()) as Row).error as Row).code,
+      "invalid_ss58",
+    );
+    assert.equal((await get(path(ACCOUNT, "?window=7d"))).status, 400);
+    assert.equal(
+      (await get(`/api/v1/testnet/accounts/${ACCOUNT}/balance/history`, {}))
+        .status,
+      404,
+    );
+  });
+
+  test("a spent data budget is a 429 before any read", async () => {
+    let limited = 0;
+    let reads = 0;
+    const env = {
+      BALANCE_HISTORY_STORE: {
+        read: async () => {
+          reads += 1;
+          return { rows: [], captured_from: null };
+        },
+      },
+      DATA_RATE_LIMITER: {
+        limit() {
+          limited += 1;
+          return Promise.resolve({ success: false });
+        },
+      },
+    };
+    assert.equal((await get(path(ACCOUNT), env)).status, 429);
+    assert.equal(limited, 1);
+    assert.equal(reads, 0);
+    // A malformed address is refused without charging the budget.
+    assert.equal((await get(path(BAD), env)).status, 400);
+    assert.equal(limited, 1);
+  });
+
+  test("the MCP tool answers the same reading and refuses a bad address", async () => {
+    await insert(ACCOUNT_HEX, daysAgo(5), 2n * RAO);
+    const call = async (args: Row, env: unknown) => {
+      const res = await handleMcpRequest(
+        new Request("https://api.metagraph.sh/mcp", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: { name: "get_account_balance_history", arguments: args },
+          }),
+        }),
+        { ...createLocalArtifactEnv(), ...(env as object) } as never,
+        { waitUntil() {}, passThroughOnException() {} } as never,
+      );
+      return ((await res.json()) as Row).result as Row;
+    };
+    const served = (await call({ ss58: ACCOUNT, window: "30d" }, boundEnv()))
+      .structuredContent as Row;
+    assert.equal(served.window, "30d");
+    assert.deepEqual(
+      (served.points as Row[]).map((p) => [p.day, p.free_tao]),
+      [[daysAgo(5), 2]],
+    );
+    const declined = (await call({ ss58: ACCOUNT }, {}))
+      .structuredContent as Row;
+    assert.equal(declined.window, "90d");
+    assert.deepEqual(declined.degraded, { reason: "unavailable" });
+    const refused = await call({ ss58: BAD }, boundEnv());
+    assert.equal(refused.isError, true);
+    assert.equal(
+      ((refused.structuredContent as Row).error as Row).code,
+      "invalid_params",
+    );
+  });
+});

@@ -107,6 +107,7 @@ import {
   DEREGISTRATION_HISTORY_WINDOWS,
   PIPELINE_HISTORY_WINDOWS,
   INSIDER_SCORE_HISTORY_WINDOWS,
+  BALANCE_HISTORY_WINDOWS,
   SEMANTIC_LIMIT_DEFAULT,
   SEMANTIC_LIMIT_MAX,
   SEMANTIC_QUERY_MAX_LENGTH,
@@ -1561,6 +1562,13 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
     z.object({
       window: windowSchema(
         INSIDER_SCORE_HISTORY_WINDOWS as [string, ...string[]],
+        "90d",
+      ).optional(),
+    }),
+  "/api/v1/accounts/{ss58}/balance/history": () =>
+    z.object({
+      window: windowSchema(
+        BALANCE_HISTORY_WINDOWS as [string, ...string[]],
         "90d",
       ).optional(),
     }),

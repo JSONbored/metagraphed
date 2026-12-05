@@ -686,6 +686,11 @@ export const ACCOUNT_LOCKS_PATH_PATTERN =
 // The handler validates the ss58 itself, same as the sibling account routes.
 export const ACCOUNT_AUTOSTAKE_PATH_PATTERN =
   /^\/api\/v1\/accounts\/([^/]+)\/autostake$/;
+// One account's balance by UTC day, from the state schema's balance days, no
+// static file. Address-shaped, so it is dispatched below the account routes'
+// checksum guard and data budget (an unshaped segment stays a 404).
+export const ACCOUNT_BALANCE_HISTORY_PATH_PATTERN =
+  /^\/api\/v1\/accounts\/([1-9A-HJ-NP-Za-km-z]{47,48})\/balance\/history$/;
 // Every in-flight v2 coldkey-swap announcement (#13166), live from the
 // coldkey-swaps store, no static file. An exact path, dispatched BEFORE any
 // /accounts/([^/]+) pattern so the literal segment is never read as an ss58.

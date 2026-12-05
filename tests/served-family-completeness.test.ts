@@ -613,6 +613,11 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
         file: "src/db/state-insider-signals.ts",
         symbol: "createStateInsiderSignalsStore",
       },
+      // /accounts/{ss58}/balance/history reads state.balance_days.
+      {
+        file: "src/db/state-balance-days.ts",
+        symbol: "createStateBalanceDaysStore",
+      },
     ],
   },
   // Two app tables no reader or writer named, dropped while empty (ADR 0029

@@ -2084,6 +2084,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "account-balance-history",
+    "/metagraph/accounts/{ss58}/balance/history.json",
+    "One account's free, reserved and frozen TAO by UTC day, from the balance table the producer's balance pass writes (System.Account). The table holds a row only on a day the balance changed, so the series is sparse: the balance on a day without a point is the newest point before it. The newest row from before the window rides first, placed at the window's first day with carried true, so a chart starts at the right level; every other point is carried false. Amounts are rao / 1e9; total_tao is free_tao plus reserved_tao, the figure /accounts/{ss58}/balance reports live. captured_from is the earliest day the table holds for any account: the series begins there, so a day before it is unmeasured rather than a zero balance. ?window= is 30d, 90d (default), 180d or 365d, ending today UTC; oldest_day and newest_day are the depth found. An account with no rows is an empty series, a measurement; a read that cannot be made returns degraded. Returns 400 on invalid ss58. Mainnet only: the table carries no network dimension.",
+    "AccountBalanceHistoryArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "account-locks",
     "/metagraph/accounts/{ss58}/locks.json",
     "One account's conviction-lock state (#13163) — each lock's hotkey, subnet, variant, locked amount and maturity block with its capture stamp — served live from the locks store at /api/v1/accounts/{ss58}/locks (no static file). Empty with a null lock_count until the engine's lock capture lands: an empty list is not a measured lock-free account, so a zero count is never published.",
@@ -4708,6 +4715,17 @@ export const API_ROUTES = [
     [{ name: "ss58", schema: { type: "string" } }],
   ),
   route(
+    "account-balance-history",
+    "GET",
+    "/api/v1/accounts/{ss58}/balance/history",
+    "/metagraph/accounts/{ss58}/balance/history.json",
+    "Fetch one account's balance by day. One account's free, reserved and frozen TAO by UTC day, from the balance table the producer's balance pass writes (System.Account). The table holds a row only on a day the balance changed, so the series is sparse: the balance on a day without a point is the newest point before it. The newest row from before the window rides first, placed at the window's first day with carried true, so a chart starts at the right level; every other point is carried false. Amounts are rao / 1e9; total_tao is free_tao plus reserved_tao, the figure /accounts/{ss58}/balance reports live. captured_from is the earliest day the table holds for any account: the series begins there, so a day before it is unmeasured rather than a zero balance. ?window= is 30d, 90d (default), 180d or 365d, ending today UTC; oldest_day and newest_day are the depth found. An account with no rows is an empty series, a measurement; a read that cannot be made returns degraded. Returns 400 on invalid ss58. Mainnet only: the table carries no network dimension.",
+    "short",
+    ["accounts"],
+    [],
+    [{ name: "ss58", schema: { type: "string" } }],
+  ),
+  route(
     "account-root-claim",
     "GET",
     "/api/v1/accounts/{ss58}/root-claim",
@@ -6408,6 +6426,9 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // and locks the day the captures fill.
   "/api/v1/subnets/{netuid}/alpha-dividends",
   "/api/v1/accounts/{ss58}/locks",
+  // state.balance_days carries no network dimension: the balance pass reads
+  // finney's System.Account.
+  "/api/v1/accounts/{ss58}/balance/history",
   // state.storage_values and the chain-detail event stream are the finney
   // lane's: no network column.
   "/api/v1/accounts/{ss58}/autostake",
@@ -7428,6 +7449,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "gamma-deposits": "Fetch the chain's Gamma deposits",
   "gamma-spends": "Fetch the chain's gamma spend totals",
   "account-gamma": "Fetch one account's gamma deposits and spends",
+  "account-balance-history": "Fetch one account's balance by day",
   "account-locks": "Fetch one account's conviction-lock state",
   "account-autostake": "Fetch one account's autostake destinations and payouts",
   "pending-coldkey-swaps": "List every in-flight v2 coldkey-swap announcement",
