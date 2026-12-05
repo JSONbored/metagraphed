@@ -73,13 +73,13 @@ function formatterFor(format: MetricFormat, netuid: number): (value: number | nu
       case "alpha":
         return `${taoCompact(value)} ${alpha}`;
       case "tao":
-        return `${taoCompact(value)} τ`;
+        return `${taoCompact(value)}τ`;
       case "count":
         return formatNumber(value);
       case "share":
         return formatPct(value, 2);
       case "price":
-        return `${value.toPrecision(4)} τ`;
+        return `${value.toPrecision(4)}τ`;
       case "score":
         return Math.abs(value) >= 0.001 || value === 0 ? scoreStr(value) : value.toExponential(2);
     }
