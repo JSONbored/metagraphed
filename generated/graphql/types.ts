@@ -3696,24 +3696,11 @@ export type Extrinsic = {
 export type ExtrinsicDetail = {
   __typename?: 'ExtrinsicDetail';
   /** Every pallet-level event this extrinsic emitted, event_index ascending, at most 256; `events` is the account-attributed subset of these. */
-  chain_events: Array<ExtrinsicDetailArtifactChainEvents>;
+  chain_events: Array<ChainEventRow>;
   /** True when the extrinsic emitted more chain events than `chain_events` carries; the block's /chain-events route holds them all. */
   chain_events_truncated: Scalars['Boolean']['output'];
   extrinsic?: Maybe<Extrinsic>;
   ref?: Maybe<Scalars['String']['output']>;
-};
-
-export type ExtrinsicDetailArtifactChainEvents = {
-  __typename?: 'ExtrinsicDetailArtifactChainEvents';
-  args?: Maybe<Scalars['JSON']['output']>;
-  block_number?: Maybe<Scalars['Int']['output']>;
-  event_index?: Maybe<Scalars['Int']['output']>;
-  extrinsic_index?: Maybe<Scalars['Int']['output']>;
-  method?: Maybe<Scalars['String']['output']>;
-  observed_at?: Maybe<Scalars['Float']['output']>;
-  pallet?: Maybe<Scalars['String']['output']>;
-  phase?: Maybe<Scalars['String']['output']>;
-  summary?: Maybe<Scalars['String']['output']>;
 };
 
 export type ExtrinsicList = {
@@ -11031,7 +11018,6 @@ export type ResolversTypes = ResolversObject<{
   EvmTransactionSummary: ResolverTypeWrapper<EvmTransactionSummary>;
   Extrinsic: ResolverTypeWrapper<Extrinsic>;
   ExtrinsicDetail: ResolverTypeWrapper<ExtrinsicDetail>;
-  ExtrinsicDetailArtifactChainEvents: ResolverTypeWrapper<ExtrinsicDetailArtifactChainEvents>;
   ExtrinsicList: ResolverTypeWrapper<ExtrinsicList>;
   FailureReason: ResolverTypeWrapper<FailureReason>;
   FailureReasons: ResolverTypeWrapper<FailureReasons>;
@@ -11621,7 +11607,6 @@ export type ResolversParentTypes = ResolversObject<{
   EvmTransactionSummary: EvmTransactionSummary;
   Extrinsic: Extrinsic;
   ExtrinsicDetail: ExtrinsicDetail;
-  ExtrinsicDetailArtifactChainEvents: ExtrinsicDetailArtifactChainEvents;
   ExtrinsicList: ExtrinsicList;
   FailureReason: FailureReason;
   FailureReasons: FailureReasons;
@@ -14654,22 +14639,10 @@ export type ExtrinsicResolvers<ContextType = GqlContext, ParentType extends Reso
 }>;
 
 export type ExtrinsicDetailResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ExtrinsicDetail'] = ResolversParentTypes['ExtrinsicDetail']> = ResolversObject<{
-  chain_events?: Resolver<Array<ResolversTypes['ExtrinsicDetailArtifactChainEvents']>, ParentType, ContextType>;
+  chain_events?: Resolver<Array<ResolversTypes['ChainEventRow']>, ParentType, ContextType>;
   chain_events_truncated?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   extrinsic?: Resolver<Maybe<ResolversTypes['Extrinsic']>, ParentType, ContextType>;
   ref?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-}>;
-
-export type ExtrinsicDetailArtifactChainEventsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ExtrinsicDetailArtifactChainEvents'] = ResolversParentTypes['ExtrinsicDetailArtifactChainEvents']> = ResolversObject<{
-  args?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType>;
-  block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
-  event_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
-  extrinsic_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
-  method?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-  observed_at?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
-  pallet?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-  phase?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-  summary?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
 
 export type ExtrinsicListResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ExtrinsicList'] = ResolversParentTypes['ExtrinsicList']> = ResolversObject<{
@@ -18737,7 +18710,6 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   EvmTransactionSummary?: EvmTransactionSummaryResolvers<ContextType>;
   Extrinsic?: ExtrinsicResolvers<ContextType>;
   ExtrinsicDetail?: ExtrinsicDetailResolvers<ContextType>;
-  ExtrinsicDetailArtifactChainEvents?: ExtrinsicDetailArtifactChainEventsResolvers<ContextType>;
   ExtrinsicList?: ExtrinsicListResolvers<ContextType>;
   FailureReason?: FailureReasonResolvers<ContextType>;
   FailureReasons?: FailureReasonsResolvers<ContextType>;
