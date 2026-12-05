@@ -242,7 +242,6 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "metagraph_current",
     "metagraph_day_passes",
     "metagraph_epochs",
-    "metagraph_history",
     "neuron_certificates",
     "neuron_registrations",
     "observations",
@@ -290,10 +289,12 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "tao_usd_feeds",
   ]),
   // The relations in the shapes the routes read (migration 0095): each joined
-  // to the chain core's blocks, kinds and accounts as the views' owner.
+  // to the chain core's blocks, kinds and accounts as the views' owner; and
+  // the metagraph's daily series, its epoch rows and day passes (0122).
   state_views: Object.freeze([
     "admin_action_rows",
     "evm_association_rows",
+    "metagraph_history",
     "relation_coverage",
     "relation_event_rows",
   ]),
