@@ -873,6 +873,8 @@ export const QUERY_ENUM_ACCOUNTS_TOP_HOLDERS__FORMAT = ["json","csv"] as const;
 export const QUERY_ENUM_ACCOUNTS_TOP_HOLDERS__SORT = ["total_tao","free_tao","delegated_tao","net_flow_7d","net_flow_30d","net_flow_90d"] as const;
 /** /api/v1/accounts/{ss58}/axon-removals `window`. */
 export const QUERY_ENUM_ACCOUNTS_BY_SS58_AXON_REMOVALS__WINDOW = ["7d","30d","90d"] as const;
+/** /api/v1/accounts/{ss58}/balance/history `window`. */
+export const QUERY_ENUM_ACCOUNTS_BY_SS58_BALANCE_HISTORY__WINDOW = ["30d","90d","180d","365d"] as const;
 /** /api/v1/accounts/{ss58}/counterparties `format`. */
 export const QUERY_ENUM_ACCOUNTS_BY_SS58_COUNTERPARTIES__FORMAT = ["json","csv"] as const;
 /** /api/v1/accounts/{ss58}/deregistrations `window`. */
@@ -1751,6 +1753,9 @@ export const QUERY_PARAMETER_ENUMS = {
   },
   "/api/v1/accounts/{ss58}/axon-removals": {
     "window": QUERY_ENUM_ACCOUNTS_BY_SS58_AXON_REMOVALS__WINDOW,
+  },
+  "/api/v1/accounts/{ss58}/balance/history": {
+    "window": QUERY_ENUM_ACCOUNTS_BY_SS58_BALANCE_HISTORY__WINDOW,
   },
   "/api/v1/accounts/{ss58}/counterparties": {
     "format": QUERY_ENUM_ACCOUNTS_BY_SS58_COUNTERPARTIES__FORMAT,
