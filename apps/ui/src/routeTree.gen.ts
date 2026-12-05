@@ -81,6 +81,7 @@ import { Route as SubnetsNetuidHoldersRouteImport } from './routes/subnets.$netu
 import { Route as SubnetsNetuidWeightsRouteImport } from './routes/subnets.$netuid_.weights'
 import { Route as SubnetsNetuidDistributionRouteImport } from './routes/subnets.$netuid_.distribution'
 import { Route as SubnetsNetuidStatisticsRouteImport } from './routes/subnets.$netuid_.statistics'
+import { Route as SubnetsNetuidChartRouteImport } from './routes/subnets.$netuid_.chart'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -444,6 +445,12 @@ const SubnetsNetuidStatisticsRoute = SubnetsNetuidStatisticsRouteImport.update({
   path: '/subnets/$netuid/statistics',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SubnetsNetuidChartRoute =
+  SubnetsNetuidChartRouteImport.update({
+    id: '/subnets/$netuid_/chart',
+    path: '/subnets/$netuid/chart',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -517,6 +524,7 @@ export interface FileRoutesByFullPath {
   '/subnets/$netuid/weights': typeof SubnetsNetuidWeightsRoute
   '/subnets/$netuid/distribution': typeof SubnetsNetuidDistributionRoute
   '/subnets/$netuid/statistics': typeof SubnetsNetuidStatisticsRoute
+  '/subnets/$netuid/chart': typeof SubnetsNetuidChartRoute
   '/subnets/category/': typeof SubnetsCategoryIndexRoute
 }
 export interface FileRoutesByTo {
@@ -589,6 +597,7 @@ export interface FileRoutesByTo {
   '/subnets/$netuid/weights': typeof SubnetsNetuidWeightsRoute
   '/subnets/$netuid/distribution': typeof SubnetsNetuidDistributionRoute
   '/subnets/$netuid/statistics': typeof SubnetsNetuidStatisticsRoute
+  '/subnets/$netuid/chart': typeof SubnetsNetuidChartRoute
   '/subnets/category': typeof SubnetsCategoryIndexRoute
 }
 export interface FileRoutesById {
@@ -664,6 +673,7 @@ export interface FileRoutesById {
   '/subnets/$netuid_/weights': typeof SubnetsNetuidWeightsRoute
   '/subnets/$netuid_/distribution': typeof SubnetsNetuidDistributionRoute
   '/subnets/$netuid_/statistics': typeof SubnetsNetuidStatisticsRoute
+  '/subnets/$netuid_/chart': typeof SubnetsNetuidChartRoute
   '/subnets/category/': typeof SubnetsCategoryIndexRoute
 }
 export interface FileRouteTypes {
@@ -740,6 +750,7 @@ export interface FileRouteTypes {
     | '/subnets/$netuid/weights'
     | '/subnets/$netuid/distribution'
     | '/subnets/$netuid/statistics'
+    | '/subnets/$netuid/chart'
     | '/subnets/category/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -812,6 +823,7 @@ export interface FileRouteTypes {
     | '/subnets/$netuid/weights'
     | '/subnets/$netuid/distribution'
     | '/subnets/$netuid/statistics'
+    | '/subnets/$netuid/chart'
     | '/subnets/category'
   id:
     | '__root__'
@@ -886,6 +898,7 @@ export interface FileRouteTypes {
     | '/subnets/$netuid_/weights'
     | '/subnets/$netuid_/distribution'
     | '/subnets/$netuid_/statistics'
+    | '/subnets/$netuid_/chart'
     | '/subnets/category/'
   fileRoutesById: FileRoutesById
 }
@@ -949,6 +962,7 @@ export interface RootRouteChildren {
   SubnetsNetuidWeightsRoute: typeof SubnetsNetuidWeightsRoute
   SubnetsNetuidDistributionRoute: typeof SubnetsNetuidDistributionRoute
   SubnetsNetuidStatisticsRoute: typeof SubnetsNetuidStatisticsRoute
+  SubnetsNetuidChartRoute: typeof SubnetsNetuidChartRoute
   SubnetsCategoryIndexRoute: typeof SubnetsCategoryIndexRoute
 }
 
@@ -1458,6 +1472,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SubnetsNetuidStatisticsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/subnets/$netuid_/chart': {
+      id: '/subnets/$netuid_/chart'
+      path: '/subnets/$netuid/chart'
+      fullPath: '/subnets/$netuid/chart'
+      preLoaderRoute: typeof SubnetsNetuidChartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -1561,6 +1582,7 @@ const rootRouteChildren: RootRouteChildren = {
   SubnetsNetuidWeightsRoute: SubnetsNetuidWeightsRoute,
   SubnetsNetuidDistributionRoute: SubnetsNetuidDistributionRoute,
   SubnetsNetuidStatisticsRoute: SubnetsNetuidStatisticsRoute,
+  SubnetsNetuidChartRoute: SubnetsNetuidChartRoute,
   SubnetsCategoryIndexRoute: SubnetsCategoryIndexRoute,
 }
 export const routeTree = rootRouteImport

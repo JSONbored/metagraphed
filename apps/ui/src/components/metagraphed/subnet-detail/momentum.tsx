@@ -157,6 +157,14 @@ export function MomentumSection({
           <>
             {window} · daily close, chain-direct ·{" "}
             <Link
+              to="/subnets/$netuid/chart"
+              params={{ netuid }}
+              className="mg-section-more mg-tap-target"
+            >
+              Candles
+            </Link>{" "}
+            ·{" "}
+            <Link
               to="/subnets/$netuid/statistics"
               params={{ netuid }}
               className="mg-section-more mg-tap-target"
