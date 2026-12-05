@@ -43,11 +43,11 @@
 // body crossing the wire is bounded by the CANDLE count, not by the index's
 // cadence -- the same reason src/subnet-ohlc-cold-tier.ts buckets in SQL.
 //
-// Bucket alignment is `(observed_at / bucketMs) * bucketMs`, integer division
-// on a positive bigint, which is exactly the `Math.floor(observedAt /
-// intervalMs) * intervalMs` both OHLC tiers already use. The two must agree or
-// every rate lands one bucket off, so bucketMs comes from OHLC_INTERVALS rather
-// than from a caller.
+// Bucket alignment is `((observed_at - origin) / bucketMs) * bucketMs + origin`,
+// integer division on a positive bigint, which is exactly ohlc-buckets.ts's
+// ohlcBucketStart that every OHLC tier uses (origin is a Monday for the week,
+// 0 otherwise). The two must agree or every rate lands one bucket off, so
+// bucketMs comes from OHLC_INTERVALS rather than from a caller.
 //
 // ## A SERIES STATES ITS NULLS DIFFERENTLY FROM A SPOT SURFACE
 //
@@ -68,6 +68,7 @@ import {
   type TaoUsdReading,
 } from "./alpha-usd.ts";
 import { TAO_USD_TABLE } from "./tao-usd-series.ts";
+import { ohlcBucketOrigin } from "./ohlc-buckets.ts";
 import { recordOrNull, recordsOrEmpty } from "./read-store.ts";
 
 type Row = Record<string, unknown>;
@@ -122,11 +123,16 @@ export function taoUsdBucketSql(bucketMs: number): string {
       `bucketMs must be a positive integer, got ${bucketMs}`,
     );
   }
+  // A week counts from a Monday (ohlc-buckets.ts), so its readings shift by
+  // that origin before the division and back after it.
+  const origin = ohlcBucketOrigin(bucketMs);
+  const at = origin === 0 ? "observed_at" : `(observed_at - ${origin})`;
+  const back = origin === 0 ? "" : ` + ${origin}`;
   return (
     `SELECT bucket_start, observed_at, usd_per_tao, block_number, price_basis` +
-    ` FROM (SELECT (observed_at / ${bucketMs}) * ${bucketMs} AS bucket_start,` +
+    ` FROM (SELECT (${at} / ${bucketMs}) * ${bucketMs}${back} AS bucket_start,` +
     ` observed_at, usd_per_tao, block_number, price_basis,` +
-    ` ROW_NUMBER() OVER (PARTITION BY observed_at / ${bucketMs}` +
+    ` ROW_NUMBER() OVER (PARTITION BY ${at} / ${bucketMs}` +
     ` ORDER BY (usd_per_tao IS NOT NULL) DESC, observed_at DESC) AS price_rank` +
     ` FROM ${TAO_USD_TABLE} WHERE observed_at >= ?) AS ranked` +
     ` WHERE price_rank = 1 ORDER BY bucket_start` +

@@ -74,6 +74,8 @@ describe("the census-backed stores", () => {
     // served, and the identity bound it enforced still refuses first.
     const store = createStateAccountLocksStore(state());
     assert.deepEqual(await store.rows(ss58(1)), []);
+    // No census pass yet: nothing dates an empty answer.
+    assert.equal(await store.capturedAt!(), null);
     await assert.rejects(
       store.rows("not-an-address"),
       /Invalid native account locks identity/,
@@ -116,6 +118,10 @@ describe("the census-backed stores", () => {
         captured_at: at,
       })),
     ]);
+    // The pass read every lock: an account it found none for is measured,
+    // and the pass's block time dates it.
+    assert.equal(await store.capturedAt!(), at);
+    assert.deepEqual(await store.rows(ss58(3)), []);
     await assert.rejects(
       store.rows("not-an-address"),
       /Invalid native account locks identity/,

@@ -7249,7 +7249,7 @@ const rootValue = {
       windowDays: AXON_REMOVAL_WINDOWS[windowParam],
     });
     const data = buildAccountAxonRemovals(
-      accountAxonRemovalRows(removalsRollup, ss58) ?? [],
+      accountAxonRemovalRows(removalsRollup, ss58),
       ss58,
       { window: windowParam },
     );

@@ -41,7 +41,11 @@
 // never positive evidence, and absent or stale diagnostics keep the full
 // hot-then-cold path.
 
-import { buildBlockExtrinsics, buildExtrinsic } from "./extrinsics.ts";
+import {
+  buildBlockExtrinsics,
+  buildExtrinsic,
+  MAX_EMBEDDED_CHAIN_EVENTS,
+} from "./extrinsics.ts";
 import { buildBlockEvents, formatAccountEvent } from "./account-events.ts";
 import { decodeChainEventArgs } from "./chain-event-args.ts";
 import { parseJsonPreservingBigInts } from "./big-int-safe-json.ts";
@@ -881,16 +885,24 @@ export async function loadExtrinsicHotTier(
   const block = safeBlockNumber(row.block_number);
   const index = safeBlockNumber(row.extrinsic_index);
   let events: unknown[] = [];
+  let chainEvents: unknown[] = [];
   if (block !== null && index !== null) {
-    const found = await read(env, {
-      sql: CHAIN_CORE_DETAIL.extrinsicAccountEvents(ACCOUNT_EVENT_COLUMNS),
-      params: [CORE_NETWORK, block, index, MAX_EMBEDDED_EVENTS],
-    });
+    const [found, emitted] = await Promise.all([
+      read(env, {
+        sql: CHAIN_CORE_DETAIL.extrinsicAccountEvents(ACCOUNT_EVENT_COLUMNS),
+        params: [CORE_NETWORK, block, index, MAX_EMBEDDED_EVENTS],
+      }),
+      read(env, {
+        sql: CHAIN_CORE_DETAIL.extrinsicChainEvents(CHAIN_EVENT_COLUMNS),
+        params: [CORE_NETWORK, block, index, MAX_EMBEDDED_CHAIN_EVENTS + 1],
+      }),
+    ]);
     // Events failing is not a reason to withhold the extrinsic -- the cold
     // tier makes the same call for the same reason.
     events = (found ?? []).map(formatAccountEvent).filter(Boolean);
+    chainEvents = (emitted ?? []).map(formatChainEvent).filter(Boolean);
   }
-  return buildExtrinsic(row, ref, events);
+  return buildExtrinsic(row, ref, events, chainEvents);
 }
 
 /**

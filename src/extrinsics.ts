@@ -207,23 +207,34 @@ export interface ExtrinsicDetail {
   ref: unknown;
   extrinsic: ExtrinsicApi | null;
   events: unknown[];
+  chain_events: unknown[];
+  chain_events_truncated: boolean;
 }
+
+/** The most chain events one extrinsic-detail payload embeds. */
+export const MAX_EMBEDDED_CHAIN_EVENTS = 256;
 
 // Per-extrinsic detail artifact. `extrinsic` is null when the ref didn't resolve
 // (cold store or unknown extrinsic) — schema-stable, never throws (mirrors the
 // block detail route's `block:null`). `events` are the indexed account_events this
 // extrinsic emitted (#1849), already formatted + bounded by the handler; defaults
 // to [] (empty for pre-migration rows, non-ApplyExtrinsic events, or a cold store).
+// `chainEvents` is every pallet-level event it emitted, read one past the cap so
+// a longer stream says it was cut rather than passing for the whole of it.
 export function buildExtrinsic(
   row: Record<string, unknown> | null | undefined,
   ref: unknown,
   events: unknown[] = [],
+  chainEvents: unknown[] = [],
 ): ExtrinsicDetail {
+  const all = chainEvents || [];
   return {
     schema_version: 1,
     ref: ref ?? null,
     extrinsic: formatExtrinsic(row),
     events: events || [],
+    chain_events: all.slice(0, MAX_EMBEDDED_CHAIN_EVENTS),
+    chain_events_truncated: all.length > MAX_EMBEDDED_CHAIN_EVENTS,
   };
 }
 

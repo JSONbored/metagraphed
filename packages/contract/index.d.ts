@@ -5837,7 +5837,7 @@ export interface paths {
         };
         /**
          * Fetch one subnet's alpha price candles
-         * @description Fetch open/high/low/close/volume candles for one subnet's alpha price, bucketed by ?interval= (1h or 1d, default 1h) from the same account_events StakeAdded/StakeRemoved stream as GET /api/v1/subnets/{netuid}/volume — each row is one executed trade, price = amount_tao / alpha_amount. Open/high/low/close are the first/max/min/last trade price in the bucket; volume_alpha/volume_tao are summed amounts. ?days= bounds the lookback window (default 90, max 365). Empty buckets are omitted (a gap, not a synthesized flat candle). The root subnet (netuid 0) has no AMM pool — 1:1 TAO, no price impact — so it returns an empty candle array with root_excluded:true rather than a meaningless flat-line series.
+         * @description Fetch open/high/low/close/volume candles for one subnet's alpha price, bucketed by ?interval= (1h, 4h, 1d or 1w, default 1h; a week starts Monday 00:00 UTC) from the same account_events StakeAdded/StakeRemoved stream as GET /api/v1/subnets/{netuid}/volume — each row is one executed trade, price = amount_tao / alpha_amount. Open/high/low/close are the first/max/min/last trade price in the bucket; volume_alpha/volume_tao are summed amounts. ?days= bounds the lookback window (default 90, max 365). Empty buckets are omitted (a gap, not a synthesized flat candle). The root subnet (netuid 0) has no AMM pool — 1:1 TAO, no price impact — so it returns an empty candle array with root_excluded:true rather than a meaningless flat-line series.
          */
         get: operations["subnetOhlc"];
         put?: never;
@@ -7045,7 +7045,7 @@ export interface components {
                 netuid: number;
             }[] | null;
         };
-        /** @description One account's v2 coldkey-swap state and key successor lineage (#13166). Every block declines to null (and hotkey_count stays null over an empty list) until the engine's swap and lineage captures land. Mirrors GET /api/v1/accounts/{ss58}/coldkey-swap. */
+        /** @description One account's v2 coldkey-swap state and key successor lineage (#13166), from the swap capture's whole reads of the chain. An account it read and holds nothing for answers null blocks with hotkey_count 0 and captured_at dating that read; a null hotkey_count means no capture has run. Mirrors GET /api/v1/accounts/{ss58}/coldkey-swap. */
         AccountColdkeySwapArtifact: {
             /** @description The account's in-flight v2 swap announcement. Null when the capture holds none -- not announced, or the swap capture has not run. */
             announcement: components["schemas"]["ColdkeySwapAnnouncement"] | null;
@@ -7437,13 +7437,13 @@ export interface components {
             coldkey: components["schemas"]["ColdkeyLineage"] | null;
             /** @description The per-subnet hotkey lineage rows, ordered by netuid. */
             hotkey: components["schemas"]["HotkeyLineageEntry"][];
-            /** @description How many per-subnet hotkey lineage rows the capture holds -- `hotkey.length`. NULL when there are none (store unbound, or the lineage capture has not run): a zero count is never a measurement and is not published. */
+            /** @description How many per-subnet hotkey lineage rows the capture holds -- `hotkey.length`. 0 when the swap capture has run and holds none for this key. NULL when no store is bound or the capture has not run. */
             hotkey_count: number | null;
         };
-        /** @description One account's conviction-lock state (#13163). Empty with a null lock_count until the engine's lock capture lands. Mirrors GET /api/v1/accounts/{ss58}/locks. */
+        /** @description One account's conviction-lock state (#13163), from the lock census's whole reads of the chain. An account it read and found no locks for answers lock_count 0, dated by that read; a null lock_count means no census has run. Mirrors GET /api/v1/accounts/{ss58}/locks. */
         AccountLocksArtifact: {
             captured_at: string | null;
-            /** @description How many locks this account holds here -- `locks.length`. NULL when the state holds no rows for this account (store unbound, or the lock capture has not run): a zero count is never a measurement and is not published. */
+            /** @description How many locks this account holds -- `locks.length`. 0 when the lock census has read the chain's locks whole and this account holds none (captured_at dates that read). NULL when no store is bound or the census has not run, so an empty list is not a measurement. */
             lock_count: number | null;
             /** @description The account's locks, ordered by (netuid, hotkey, kind). */
             locks: components["schemas"]["StakeLock"][];
@@ -11721,6 +11721,22 @@ export interface components {
             to: string | null;
         };
         ExtrinsicDetailArtifact: {
+            /** @description Every pallet-level event this extrinsic emitted, event_index ascending, at most 256; `events` is the account-attributed subset of these. */
+            chain_events: {
+                args?: ({
+                    [key: string]: unknown;
+                } | unknown[]) | null;
+                block_number: number | null;
+                event_index: number | null;
+                extrinsic_index?: number | null;
+                method: string | null;
+                observed_at?: components["schemas"]["EpochMillis"] | null;
+                pallet: string | null;
+                phase?: string | null;
+                summary?: string | null;
+            }[];
+            /** @description True when the extrinsic emitted more chain events than `chain_events` carries; the block's /chain-events route holds them all. */
+            chain_events_truncated: boolean;
             events: components["schemas"]["AccountEvent"][];
             extrinsic: {
                 block_number: number | null;
@@ -16309,10 +16325,10 @@ export interface components {
                 storage: null;
             };
             /**
-             * @description The resolved bucket interval (1h/1d).
+             * @description The resolved bucket interval (1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch.
              * @enum {string}
              */
-            interval: "1h" | "1d";
+            interval: "1h" | "4h" | "1d" | "1w";
             netuid: number;
             /** @description How many candles carry USD. A gap against candle_count is the TAO series outrunning the TAO/USD index, not a defect. */
             priced_candle_count?: number;
@@ -42472,6 +42488,15 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "chain_events": [
+                     *           {
+                     *             "block_number": 5000000,
+                     *             "event_index": 1,
+                     *             "method": "GET",
+                     *             "pallet": "example"
+                     *           }
+                     *         ],
+                     *         "chain_events_truncated": false,
                      *         "events": [
                      *           {
                      *             "block_number": 5000000,
@@ -58575,7 +58600,7 @@ export interface operations {
     subnetOhlc: {
         parameters: {
             query?: {
-                interval?: "1h" | "1d";
+                interval?: "1h" | "4h" | "1d" | "1w";
                 /** @description How many days of history to return; defaults to 90. */
                 days?: number;
                 /** @description Maximum number of rows to return in one page (at most 2000). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 2000. */
