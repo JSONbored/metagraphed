@@ -330,7 +330,7 @@ describe("MCP tool registry", () => {
       // tests/mcp-tool-auth-declaration.test.ts.
       "_meta",
       // #9680: Tool.execution (MCP 2025-11-25), carrying taskSupport. Declared
-      // on every tool as "forbidden" -- this server registers no task store.
+      // on every tool as "optional" -- any call may run as a task.
       // The value is held to that by tests/mcp-contract-completeness.test.ts;
       // this list only governs which keys may appear at all.
       "execution",
@@ -500,7 +500,7 @@ describe("MCP JSON-RPC lifecycle", () => {
     assert.equal(res.body.result.tools.length, MCP_TOOLS.length);
   });
 
-  test("initialize advertises tools + resources + prompts + completions", async () => {
+  test("initialize advertises tools + resources + prompts + completions + tasks", async () => {
     const res = await rpc({
       jsonrpc: "2.0",
       id: 1,
@@ -517,6 +517,9 @@ describe("MCP JSON-RPC lifecycle", () => {
       // variables. An empty object is the spec's shape for a capability with
       // no sub-options -- it is a declaration, not a placeholder.
       completions: {},
+      // MCP 2025-11-25 tasks: any tools/call may run as a task, and
+      // tasks/list and tasks/cancel are served (tests/mcp-tasks.test.ts).
+      tasks: { list: {}, cancel: {}, requests: { tools: { call: {} } } },
     });
   });
 

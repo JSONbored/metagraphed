@@ -71,6 +71,7 @@ import { isMcpCorePath } from "./github-oauth.ts";
 import { loadSubnetWeightSetters } from "./subnet-weight-setters-loader.ts";
 import { clampToolLimit } from "../workers/request-params.ts";
 import { serveWithSdk } from "./mcp-sdk-adapter.ts";
+import { createMcpTaskStore, McpTaskError } from "./mcp-tasks.ts";
 import { z } from "zod";
 import {
   SearchSubnetsInputSchema,
@@ -2633,7 +2634,7 @@ export function toolResultContent(
 // - change or remove a tool's I/O       → MAJOR
 // - behavioral-only fix (no I/O change) → PATCH
 // Reported in serverInfo.version (initialize) + the generated server-card.json.
-export const MCP_SERVER_VERSION = "1.78.39";
+export const MCP_SERVER_VERSION = "2.0.0";
 // Price-impact thresholds for get_stake_action_preview's plan-shaped
 // `warnings`/`ok` advisory (#6894). There is no prior precedent for these in
 // this codebase, so they follow common AMM/DEX slippage conventions: ~1% is the
@@ -17927,17 +17928,15 @@ function buildToolDefinition(tool: McpToolDefinition) {
     // TOOL_ANNOTATIONS_BY_NAME, and a tool may still override inline.
     annotations: annotationsForTool(tool as { name: string }),
     // Tool.execution.taskSupport (MCP 2025-11-25). Declared on every tool
-    // because the honest answer is the same for all of them and silence is
-    // not that answer: absent, a client is left to discover by attempting a
-    // task-augmented call and having it fail. This server registers no task
-    // store, so a `task` parameter cannot be honoured -- "forbidden" says so
-    // once, at discovery time.
+    // because the answer is the same for all of them: any call may carry
+    // `task` and run in the background (src/mcp-tasks.ts), or run inline as
+    // it always has -- "optional".
     //
     // Emitted uniformly here rather than per tool for the reason #9642's
     // intent argument is: a field every tool must carry is a field the next
     // tool should carry without anyone remembering, and the gate in
     // tests/mcp-contract-completeness.test.ts asserts exactly that.
-    execution: { taskSupport: "forbidden" },
+    execution: { taskSupport: "optional" },
     // #9070: which tools need an authenticated caller. Published because
     // otherwise the ONLY way to discover it is to call one and be refused --
     // and an agent that has to fail to learn a precondition will usually
@@ -17972,10 +17971,27 @@ const TOOL_DEFINITION_CACHE = new Map<
   McpProfile,
   ReturnType<typeof buildToolDefinitions>
 >();
+// Task-augmented tools/call (MCP 2025-11-25): src/mcp-tasks.ts says why the
+// store lives in this process and who may read a task.
+let MCP_TASKS = createMcpTaskStore();
 registerModuleStateReset("src/mcp-server.ts", () => {
   TOOL_DEFINITION_CACHE.clear();
   NORMALIZED_TOOL_DEFINITIONS = new WeakMap();
+  MCP_TASKS = createMcpTaskStore();
 });
+
+/**
+ * The identity a task is bound to: the verified account, else the session,
+ * else none (an unbound task, readable by its id alone and never listed).
+ */
+function mcpTaskOwner(ctx: McpCtx): string | null {
+  const oauth = ctx.executionCtx?.props?.accountId;
+  if (typeof ctx.accountId === "string" && ctx.accountId) {
+    return `account:${ctx.accountId}`;
+  }
+  if (typeof oauth === "string" && oauth) return `account:${oauth}`;
+  return ctx.sessionId ? `session:${ctx.sessionId}` : null;
+}
 
 function freezeCatalogue<T>(value: T): T {
   if (value !== null && typeof value === "object") {
@@ -18033,6 +18049,9 @@ export const MCP_CAPABILITIES = {
   // artifact with no change signal to subscribe to.
   resources: { subscribe: true, listChanged: false },
   prompts: { listChanged: false },
+  // MCP 2025-11-25 tasks: any tools/call may carry `task` and be fetched later
+  // with tasks/result; tasks/list and tasks/cancel are served (src/mcp-tasks.ts).
+  tasks: { list: {}, cancel: {}, requests: { tools: { call: {} } } },
 };
 
 // Parameterized resource views; an agent fills in the id to read one entity.
@@ -19004,6 +19023,10 @@ const MCP_LABELLED_METHODS = new Set([
   "prompts/get",
   "notifications/initialized",
   "notifications/cancelled",
+  "tasks/get",
+  "tasks/result",
+  "tasks/list",
+  "tasks/cancel",
 ]);
 
 function mcpMethodLabel(method: string): string {
@@ -19761,9 +19784,45 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
         return isNotification ? null : rpcResult(id, { tools });
       }
       case "tools/call": {
+        // A task-augmented call (MCP 2025-11-25) answers with the task at once
+        // and runs the same callTool in the background; tasks/result returns
+        // what this response would have.
+        const taskRequest = rowOf(params?.task);
+        if (taskRequest && !isNotification) {
+          const { task: _task, ...inline } = params ?? {};
+          const running = MCP_TASKS.create(
+            mcpTaskOwner(ctx),
+            taskRequest.ttl,
+            () => callTool(inline, ctx),
+          );
+          return rpcResult(id, { task: running });
+        }
         const result = await callTool(params, ctx);
         return isNotification ? null : rpcResult(id, result);
       }
+      case "tasks/get":
+        return isNotification
+          ? null
+          : rpcResult(id, {
+              ...MCP_TASKS.get(params?.taskId, mcpTaskOwner(ctx)),
+            });
+      case "tasks/result":
+        return isNotification
+          ? null
+          : rpcResult(
+              id,
+              await MCP_TASKS.result(params?.taskId, mcpTaskOwner(ctx)),
+            );
+      case "tasks/list":
+        return isNotification
+          ? null
+          : rpcResult(id, MCP_TASKS.list(mcpTaskOwner(ctx), params?.cursor));
+      case "tasks/cancel":
+        return isNotification
+          ? null
+          : rpcResult(id, {
+              ...MCP_TASKS.cancel(params?.taskId, mcpTaskOwner(ctx)),
+            });
       // The four resource/prompt cases below each keep their original
       // "notification does no work" behaviour -- the early return replaces the
       // await-inside-the-ternary, it does not change when the handler runs (see
@@ -19851,6 +19910,19 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
   } catch (rawError) {
     const error = rowOf(rawError);
     dispatchOk = false;
+    // A task lookup, cancel or result that cannot be honoured (src/mcp-tasks.ts)
+    // carries its own JSON-RPC code: -32602 for an unknown, foreign or finished
+    // task, or the code the task's own request failed with.
+    if (rawError instanceof McpTaskError) {
+      protocolErrorCode =
+        rawError.code === RPC_INVALID_PARAMS
+          ? "invalid_params"
+          : "internal_error";
+      protocolErrorMessage = rawError.message;
+      return isNotification
+        ? null
+        : rpcError(id, rawError.code, rawError.message);
+    }
     protocolErrorCode = error?.toolError
       ? (stringOf(error.code) ?? "invalid_params")
       : "internal_error";
