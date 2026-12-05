@@ -166,10 +166,11 @@ export function SubnetRegistrationsPage() {
 
   const points = useMemo(
     () =>
-      (burn.data?.data.points ?? []).map((point) => ({
-        t: Date.parse(point.observed_at),
-        v: point.burn_tao,
-      })),
+      // Served newest first; the chart's window runs oldest to newest.
+      (burn.data?.data.points ?? [])
+        .map((point) => ({ t: Date.parse(point.observed_at), v: point.burn_tao }))
+        .filter((point) => Number.isFinite(point.t) && Number.isFinite(point.v))
+        .sort((a, b) => a.t - b.t),
     [burn.data],
   );
   const evictions = deregistrations.data?.data.events ?? [];
