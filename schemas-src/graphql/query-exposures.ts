@@ -453,6 +453,13 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "Validator weight-vector similarity on one subnet (#9391): the cosine of every pair of validators' current mechanism-0 weight vectors (self-weight excluded), with the distribution's mean, median and near-identical share, each validator's nearest neighbour and the 100 most similar pairs. Until the producer has observed the weights family this resolves to the schema-stable decline -- validator_count NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/weights/similarity.",
   },
   {
+    field: "subnet_weight_matrix",
+    operation: "subnet-weight-matrix",
+    returns: "SubnetWeightMatrix!",
+    description:
+      "One subnet's weight matrix: every validator's current mechanism-0 weights as shares of its whole weight (self-share, largest share, normalized entropy and its 10 largest targets), and what each UID receives across every setter, self-weights excluded, largest share sum first. `setter` adds that UID's whole vector, or vector NULL when it holds no weight row. Until the producer has observed the weights family this resolves to the schema-stable decline -- setter_count NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/weight-matrix.",
+  },
+  {
     field: "subnet_gamma",
     operation: "subnet-gamma",
     returns: "SubnetGamma!",

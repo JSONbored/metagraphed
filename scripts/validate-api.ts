@@ -1813,6 +1813,21 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/subnets/64/weight-matrix?setter=3",
+    (body) => {
+      // No weight-vector store is bound in this harness, so the one honest
+      // body is the decline -- a NULL setter_count, never 0, and no vector
+      // even when a setter is asked for.
+      assert.equal(body.data.setter_count, null);
+      assert.equal(body.data.target_count, null);
+      assert.equal(body.data.observed_at, null);
+      assert.deepEqual(body.data.setters, []);
+      assert.deepEqual(body.data.received, []);
+      assert.equal(body.data.vector, null);
+      assert.equal(body.data.netuid, 64);
+    },
+  ],
+  [
     "/api/v1/subnets/64/gamma",
     (body) => {
       // #13164: no Gamma store is bound in this harness, so the one honest
@@ -4045,6 +4060,7 @@ for (const route of [
   "/api/v1/subnets?order=sideways",
   "/api/v1/subnets?sort=unknown_field",
   "/api/v1/subnets?netuid=not-a-number",
+  "/api/v1/subnets/64/weight-matrix?setter=65536",
   "/api/v1/review/enrichment-targets?target_type=unknown",
 ]) {
   const response = await handleRequest(

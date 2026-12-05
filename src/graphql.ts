@@ -54,6 +54,7 @@ import {
   buildSubnetWeightSimilarity,
   loadSubnetWeightVectors,
 } from "./subnet-weight-similarity.ts";
+import { buildSubnetWeightMatrix } from "./subnet-weight-matrix.ts";
 import { buildAccountLocks, loadAccountLocks } from "./account-locks.ts";
 import {
   buildAccountAutostake,
@@ -3878,6 +3879,22 @@ const rootValue = {
     return buildSubnetWeightSimilarity(
       await loadSubnetWeightVectors(context.env, netuid),
       netuid,
+    );
+  },
+
+  async subnet_weight_matrix(
+    { netuid, setter }: { netuid: number; setter?: number | null },
+    context: GqlContext,
+  ) {
+    assertNetuidArgument(netuid);
+    // setter is parsed against the route's own published bound by the
+    // dispatch-level argument parse (route-query). Same
+    // loadSubnetWeightVectors -> buildSubnetWeightMatrix decline contract the
+    // REST handler and the MCP tool share.
+    return buildSubnetWeightMatrix(
+      await loadSubnetWeightVectors(context.env, netuid),
+      netuid,
+      { setter: setter ?? null },
     );
   },
 
