@@ -715,7 +715,9 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // 153 -> 154: the weight-similarity evidence section (#9391) is new
     // rendered information of the same shape: one section head and a source
     // note in the server markup, its pairs loaded near the viewport only.
-    "/subnets/19": 154,
+    // 154 -> 155: the validators footnote links the subnet's weights page, one
+    // more link beside the metagraph and holders ones; nothing is dehydrated.
+    "/subnets/19": 155,
     "/validators/5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u": 190,
     "/accounts/5GsbTgfvgCH4xdqSkiPb7EaBBFLHjWH5vfEALhJaewSFpZX9": 100,
     "/providers/lium": 80,
