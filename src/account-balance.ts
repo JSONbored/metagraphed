@@ -99,37 +99,63 @@ export function systemAccountStorageKey(accountId: Uint8Array): string {
 // reaches this function it is a validated `result` and nothing else. What is
 // left here is what this function was always really doing: decoding a SCALE
 // blob.
-export function accountInfoTotalRao(result: unknown): bigint | null {
+/**
+ * AccountData's three balances in rao, by the layout the blob's length names.
+ *
+ * `frozen` is null only for the minimal free+reserved pair, which carries no
+ * frozen field: a missing measurement, never a zero.
+ */
+export interface AccountInfoBalances {
+  free: bigint;
+  reserved: bigint;
+  frozen: bigint | null;
+}
+
+export function accountInfoBalances(
+  result: unknown,
+): AccountInfoBalances | null {
   // A never-seen account has no System::Account entry at all — that is a
   // successful read of a zero balance, not an RPC failure. `undefined` reaches
   // here for an envelope with no `result` key, which the schema allows.
-  if (result == null) return 0n;
+  if (result == null) return { free: 0n, reserved: 0n, frozen: 0n };
   if (typeof result !== "string") return null;
   const bytes = hexToBytes(result);
   if (!bytes) return null;
   // Pick the AccountData layout by blob length (see the constants above):
   // a full u128 AccountData first (>=80 bytes), then finney's u64 layout
   // (56..79 — the live-chain shape), then the minimal free+reserved u128
-  // pair (48..55) for compatibility. Anything shorter is undecodable.
+  // pair (48..55) for compatibility. Anything shorter is undecodable. The
+  // first two lay out free, reserved, frozen, flags; the pair has no frozen.
+  const at = (index: number, width: number): bigint =>
+    readUintLe(bytes, ACCOUNT_INFO_HEADER_BYTES + index * width, width);
   if (bytes.length >= ACCOUNT_INFO_U128_FULL_LENGTH) {
-    return (
-      readUintLe(bytes, ACCOUNT_INFO_HEADER_BYTES, U128_BYTES) +
-      readUintLe(bytes, ACCOUNT_INFO_HEADER_BYTES + U128_BYTES, U128_BYTES)
-    );
+    return {
+      free: at(0, U128_BYTES),
+      reserved: at(1, U128_BYTES),
+      frozen: at(2, U128_BYTES),
+    };
   }
   if (bytes.length >= ACCOUNT_INFO_U64_LENGTH) {
-    return (
-      readUintLe(bytes, ACCOUNT_INFO_HEADER_BYTES, U64_BYTES) +
-      readUintLe(bytes, ACCOUNT_INFO_HEADER_BYTES + U64_BYTES, U64_BYTES)
-    );
+    return {
+      free: at(0, U64_BYTES),
+      reserved: at(1, U64_BYTES),
+      frozen: at(2, U64_BYTES),
+    };
   }
   if (bytes.length >= ACCOUNT_INFO_U128_MIN_LENGTH) {
-    return (
-      readUintLe(bytes, ACCOUNT_INFO_HEADER_BYTES, U128_BYTES) +
-      readUintLe(bytes, ACCOUNT_INFO_HEADER_BYTES + U128_BYTES, U128_BYTES)
-    );
+    return {
+      free: at(0, U128_BYTES),
+      reserved: at(1, U128_BYTES),
+      frozen: null,
+    };
   }
   return null;
+}
+
+/** free + reserved in rao: what `balance_tao` reports. */
+export function accountInfoTotalRao(result: unknown): bigint | null {
+  const balances = accountInfoBalances(result);
+  return balances === null ? null : balances.free + balances.reserved;
 }
 
 /**
@@ -140,6 +166,14 @@ export interface AccountBalanceResultSnapshot {
   schema_version: 1;
   ss58: string;
   balance_tao: number | null;
+  /**
+   * AccountData's parts, from the same storage read. Optional because a body
+   * cached before they existed lacks them for its TTL; null where the read
+   * failed or the layout carries no frozen field.
+   */
+  free_tao?: number | null;
+  reserved_tao?: number | null;
+  frozen_tao?: number | null;
   queried_at: string;
 }
 
@@ -159,6 +193,9 @@ export interface AccountBalanceResult extends AccountBalanceResultSnapshot {
 
 export const ACCOUNT_BALANCE_FIELD_SOURCES = {
   balance_tao: { kind: "measured", storage: "System.Account" },
+  free_tao: { kind: "measured", storage: "System.Account" },
+  reserved_tao: { kind: "measured", storage: "System.Account" },
+  frozen_tao: { kind: "measured", storage: "System.Account" },
 } as const satisfies FieldSources;
 
 async function loadAccountBalanceSnapshot(
@@ -183,6 +220,7 @@ async function loadAccountBalanceSnapshot(
 
   const queriedAt = new Date().toISOString();
   let balanceTao: number | null = null;
+  let parts: AccountInfoBalances | null = null;
   let rpcOk = false;
 
   try {
@@ -210,11 +248,11 @@ async function loadAccountBalanceSnapshot(
       [systemAccountStorageKey(accountId)],
       { timeoutMs: BALANCE_RPC_TIMEOUT_MS },
     );
-    const totalRao = accountInfoTotalRao(result);
-    if (totalRao != null) {
+    parts = accountInfoBalances(result);
+    if (parts != null) {
       // Sum in BigInt rao space, then convert once -- avoids float precision
       // loss on large on-chain balances.
-      balanceTao = raoBigToTao(totalRao);
+      balanceTao = raoBigToTao(parts.free + parts.reserved);
       rpcOk = true;
     }
   } catch {
@@ -226,6 +264,12 @@ async function loadAccountBalanceSnapshot(
     schema_version: 1,
     ss58,
     balance_tao: balanceTao,
+    free_tao: parts === null ? null : raoBigToTao(parts.free),
+    reserved_tao: parts === null ? null : raoBigToTao(parts.reserved),
+    frozen_tao:
+      parts === null || parts.frozen === null
+        ? null
+        : raoBigToTao(parts.frozen),
     queried_at: queriedAt,
   };
 
