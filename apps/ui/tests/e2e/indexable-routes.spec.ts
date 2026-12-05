@@ -756,7 +756,9 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // in the page's split chunk; the definition alone carried the figure over.
     // 742 -> 743: the entry stood at 759.68 kB (741.88 KiB) on #13660's build,
     // and /subnets/$netuid/registrations' definition is one more.
-    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(743);
+    // 743 -> 744: the entry stood at 760.94 kB (743.10 KiB) on #13661's build,
+    // and /subnets/$netuid/holders' definition is one more.
+    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(744);
     expect(gzipKib, `global entry grew to ${gzipKib} KiB gzip`).toBeLessThanOrEqual(240);
     const source = entry.toString("utf8");
     expect(source, "the global entry contains the full query registry").not.toContain(
