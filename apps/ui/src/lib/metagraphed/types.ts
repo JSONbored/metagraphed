@@ -2433,7 +2433,7 @@ export interface SubnetOhlcCandle {
 export interface SubnetOhlc {
   schema_version: number;
   netuid: number;
-  interval: "1h" | "1d";
+  interval: "1h" | "4h" | "1d" | "1w";
   candles: SubnetOhlcCandle[];
   root_excluded: boolean;
   /** Where USD coverage begins, published rather than left to be inferred from
