@@ -6,6 +6,7 @@
  * sees -- a rank, a delta, a residual -- is testable without a DOM.
  */
 import type { FactCells } from "@jsonbored/ui-kit";
+import { ROOT_NETUID } from "@/lib/metagraphed/bittensor";
 import type {
   CommitmentField,
   CommitmentReveal,
@@ -62,6 +63,11 @@ export function emissionRank(rows: readonly SubnetEconomics[], netuid: number): 
     typeof row.emission_share === "number" && Number.isFinite(row.emission_share)
       ? row.emission_share
       : -1;
+  // Root (netuid 0) is not in the ranking: it is paid no emission share, so
+  // placing it below every application subnet ("Ranked #133") stated a
+  // measurement that does not exist. An application subnet with no share
+  // still ranks last (below), since leaving it out would promote the rest.
+  if (netuid === ROOT_NETUID) return null;
   const mine = rows.find((row) => row.netuid === netuid);
   if (!mine) return null;
   const ahead = rows.filter((row) => share(row) > share(mine)).length;

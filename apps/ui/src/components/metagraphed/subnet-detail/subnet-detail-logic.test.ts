@@ -72,6 +72,12 @@ describe("emissionRank", () => {
     expect(emissionRank(rows, 1)).toBe(2);
   });
 
+  it("leaves root out of the ranking: it is paid no emission share", () => {
+    const rows = [econ(0, undefined), econ(1, 0.1), econ(2, 0.3)];
+    expect(emissionRank(rows, 0)).toBeNull();
+    expect(emissionRank(rows, 1)).toBe(2);
+  });
+
   it("ties share the same rank", () => {
     expect(emissionRank([econ(1, 0.2), econ(2, 0.2)], 2)).toBe(1);
   });
