@@ -14,6 +14,8 @@ import {
   MAX_CANDLES,
   MAX_OHLC_WINDOW_DAYS,
   OHLC_INTERVALS,
+  ohlcBucketOrigin,
+  ohlcBucketStart,
   type OhlcBucket,
 } from "./subnet-ohlc.ts";
 
@@ -55,6 +57,7 @@ export async function loadSubnetOhlcFromMarket(
       return { kind: "gap" };
     const rows = await market.candles(netuid, {
       bucketMs,
+      originMs: ohlcBucketOrigin(bucketMs),
       sinceMs,
       limit: MAX_CANDLES + 1,
     });
@@ -70,7 +73,7 @@ export async function loadSubnetOhlcFromMarket(
         volumeTao: Number(row.volume_tao) / RAO_PER_TAO,
         eventCount: row.event_count,
       });
-    const windowStart = Math.floor(sinceMs / bucketMs) * bucketMs;
+    const windowStart = ohlcBucketStart(sinceMs, bucketMs);
     return {
       kind: "answer",
       data: buildSubnetOhlcFromBuckets(buckets, netuid, {

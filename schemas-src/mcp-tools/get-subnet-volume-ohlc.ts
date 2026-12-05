@@ -42,7 +42,7 @@ export type GetSubnetVolumeInput = z.infer<typeof GetSubnetVolumeInputSchema>;
 export const GetSubnetVolumeOutputSchema = SubnetAlphaVolumeArtifactSchema;
 export type GetSubnetVolumeOutput = z.infer<typeof GetSubnetVolumeOutputSchema>;
 
-const OHLC_INTERVALS = ["1h", "1d"] as const;
+const OHLC_INTERVALS = ["1h", "4h", "1d", "1w"] as const;
 
 export const GetSubnetOhlcInputSchema = z
   .object({

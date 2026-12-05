@@ -5651,7 +5651,8 @@ export function normalizeSubnetOhlc(netuid: number, _interval: string, raw: unkn
   const candles = Array.isArray(d.candles)
     ? d.candles.map(normalizeSubnetOhlcCandle).filter((c): c is SubnetOhlcCandle => c != null)
     : [];
-  const normalizedInterval = d.interval === "1d" ? "1d" : "1h";
+  const normalizedInterval =
+    d.interval === "4h" || d.interval === "1d" || d.interval === "1w" ? d.interval : "1h";
   return {
     schema_version: firstFiniteNumber(d.schema_version) ?? 1,
     netuid: firstFiniteNumber(d.netuid) ?? netuid,
@@ -5662,7 +5663,7 @@ export function normalizeSubnetOhlc(netuid: number, _interval: string, raw: unkn
 }
 
 export interface SubnetOhlcParams {
-  interval?: "1h" | "1d";
+  interval?: "1h" | "4h" | "1d" | "1w";
   /** Lookback window in days (server clamps to [1, 365], default 90). */
   days?: number;
 }

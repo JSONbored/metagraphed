@@ -904,7 +904,7 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
   "/api/v1/subnets/{netuid}/ohlc": () =>
     z.object({
       interval: z
-        .enum(["1h", "1d"] as const)
+        .enum(["1h", "4h", "1d", "1w"] as const)
         .meta({ default: OHLC_INTERVAL_DEFAULT })
         .optional(),
       days: z

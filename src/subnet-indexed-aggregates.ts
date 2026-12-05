@@ -3,6 +3,7 @@ import { loadIndexedAccountFeedAggregate } from "./indexed-account-feeds.ts";
 import { loadChainCoreSubnetEventSummary } from "./chain-core-subnet-event-summary.ts";
 import {
   MAX_CANDLES,
+  ohlcBucketStart,
   STAKE_ADDED_KIND,
   STAKE_REMOVED_KIND,
 } from "./subnet-ohlc.ts";
@@ -44,7 +45,7 @@ export async function foldSubnetOhlcRows(
     )
       continue;
     const stamp = row.observed_at!;
-    const key = Math.floor(stamp / intervalMs) * intervalMs;
+    const key = ohlcBucketStart(stamp, intervalMs);
     const price = row.amount_tao / row.alpha_amount;
     let bucket = buckets.get(key);
     if (!bucket) {

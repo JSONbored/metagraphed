@@ -48,8 +48,10 @@ export const SubnetOhlcArtifactSchema = z
     schema_version: z.int(),
     netuid: z.int().min(0),
     interval: z
-      .enum(["1h", "1d"])
-      .describe("The resolved bucket interval (1h/1d)."),
+      .enum(["1h", "4h", "1d", "1w"])
+      .describe(
+        "The resolved bucket interval (1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch.",
+      ),
     candles: z.array(SubnetOhlcCandleSchema),
     candle_count: z
       .int()

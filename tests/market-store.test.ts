@@ -299,6 +299,24 @@ describe("market.candles, built from the chain core's trades", () => {
       market.candles(7, { bucketMs: 1_800_000, sinceMs: T0 }),
       /interval/,
     );
+    // An origin off the hour, or not inside one bucket, is refused before SQL.
+    for (const originMs of [-HOUR, 1_800_000, 4 * HOUR])
+      await assert.rejects(
+        market.candles(7, { bucketMs: 4 * HOUR, originMs, sinceMs: T0 }),
+        /origin/,
+      );
+    // An origin shifts every bucket by it: counted from 01:00, the hourly
+    // candles at T0 + 1, 3 and 4 h all fall in the one 4 h bucket from
+    // T0 + 1 h, where from the epoch they split across T0 and T0 + 4 h.
+    const shifted = await market.candles(7, {
+      bucketMs: 4 * HOUR,
+      originMs: HOUR,
+      sinceMs: T0,
+    });
+    assert.deepEqual(
+      shifted.map((c) => [c.bucket_start, c.event_count]),
+      [[T0 + HOUR, 5]],
+    );
   });
 
   test("no chain coverage is a reason, never a guess", async () => {
