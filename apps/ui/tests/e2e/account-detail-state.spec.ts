@@ -82,6 +82,21 @@ test.describe("account detail query states", () => {
     page,
   }) => {
     let shouldFail = true;
+    // `*` stops at a slash, so the two-segment balance history path is named.
+    await page.route(`**/api/v1/accounts/${SS58}/balance/history`, async (route) => {
+      if (!shouldFail) {
+        await route.continue();
+        return;
+      }
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: false,
+          error: { code: "fixture_failure", message: "Account detail fixture failed" },
+        }),
+      });
+    });
     await page.route(`**/api/v1/accounts/${SS58}/*`, async (route) => {
       if (!shouldFail) {
         await route.continue();
@@ -100,9 +115,9 @@ test.describe("account detail query states", () => {
     await page.setViewportSize({ width: 375, height: 812 });
     await gotoThroughRestart(page, ROUTE);
 
-    await expect(page.getByRole("alert")).toHaveCount(2);
     await expect(page.getByText("Couldn't load position snapshots")).toBeVisible();
     await expect(page.getByText("Couldn't load stake movement")).toBeVisible();
+    await expect(page.getByText("Couldn't load balance history")).toBeVisible();
     await expect(page.getByText("Couldn't load transfer counterparties")).toHaveCount(0);
     await expect(page.getByText("Couldn't load account events")).toHaveCount(0);
     await expect(page.getByText("Couldn't load related key relationships")).toHaveCount(0);
@@ -115,7 +130,20 @@ test.describe("account detail query states", () => {
 
     await page.locator("#keys").scrollIntoViewIfNeeded();
     await expect(page.getByText("Couldn't load related key relationships")).toBeVisible();
-    await expect(page.getByRole("alert")).toHaveCount(5);
+    // Each failed section shows its own alert, once. How many sections below
+    // the keys have loaded by now depends on the viewport's lookahead, so the
+    // sections are named rather than counted.
+    for (const subject of [
+      "position snapshots",
+      "stake movement",
+      "balance history",
+      "transfer counterparties",
+      "account events",
+      "related key relationships",
+    ]) {
+      await expect(page.getByRole("alert").filter({ hasText: subject })).toHaveCount(1);
+    }
+    await expect(page.getByText(/no balance (recorded|history captured)/i)).toHaveCount(0);
     await expect(page.getByText("No positions recorded for this account.")).toHaveCount(0);
     await expect(page.getByText("No transfers recorded for this account.")).toHaveCount(0);
     await expect(page.getByText("No events match this filter.")).toHaveCount(0);

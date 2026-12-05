@@ -362,6 +362,22 @@ export const INSIDER_SCORE_HISTORY_WINDOWS = Object.keys(
 export const DEFAULT_INSIDER_SCORE_HISTORY_WINDOW = "90d";
 
 /**
+ * `/api/v1/accounts/{ss58}/balance/history` -- one account's balance by UTC
+ * day, from `state.balance_days`. The table holds a row only on a day the
+ * balance changed, so a window reads at most one row per day plus the one
+ * carried in from before it: a year is at most 366 rows (the window's first
+ * day through today) plus that one, on the `(account, day)` key.
+ */
+export const BALANCE_HISTORY_WINDOW_DAYS: Record<string, number> = {
+  "30d": 30,
+  "90d": 90,
+  "180d": 180,
+  "365d": 365,
+};
+export const BALANCE_HISTORY_WINDOWS = Object.keys(BALANCE_HISTORY_WINDOW_DAYS);
+export const DEFAULT_BALANCE_HISTORY_WINDOW = "90d";
+
+/**
  * `list_candidates` (MCP) -- the network-wide candidate-surface catalog.
  *
  * The DEFAULT that used to live here is MCP_LIST_LIMIT_DEFAULT below now: the

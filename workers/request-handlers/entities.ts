@@ -149,6 +149,11 @@ import {
   loadAccountAutostake,
 } from "../../src/account-autostake.ts";
 import {
+  buildAccountBalanceHistory,
+  declineAccountBalanceHistory,
+  loadAccountBalanceHistory,
+} from "../../src/account-balance-history.ts";
+import {
   buildPendingColdkeySwaps,
   loadPendingColdkeySwaps,
   buildAccountColdkeySwap,
@@ -3398,6 +3403,39 @@ export async function handleAccountAutostake(
         null,
       ),
     },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/accounts/{ss58}/balance/history: one account's balance by UTC
+// day from the state schema's balance days, with the balance carried in from
+// before the window. An empty series is a measurement; no store bound or a
+// failed read is the degraded decline, marked as a tier fallback.
+export async function handleAccountBalanceHistory(
+  request: Request,
+  env: Env,
+  ss58: string,
+  url: URL,
+) {
+  if (!isFinneySs58Address(ss58)) {
+    return errorResponse(
+      "invalid_ss58",
+      "ss58 address must be a valid finney SS58 account address.",
+      400,
+    );
+  }
+  const validationError = validateResponseFormat(url);
+  if (validationError) return analyticsQueryError(validationError);
+  const window = routeValue<string>(url, "window");
+  const read = await loadAccountBalanceHistory(env, ss58, { window });
+  const data =
+    read === null
+      ? declineAccountBalanceHistory(ss58, { window })
+      : buildAccountBalanceHistory(read, ss58, { window });
+  const response = await envelopeResponse(
+    request,
+    { data, meta: { contract_version: contractVersion(env) } },
     "short",
   );
   return read === null ? markDataApiTierFallbackResponse(response) : response;

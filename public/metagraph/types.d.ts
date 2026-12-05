@@ -864,6 +864,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{ss58}/balance/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch one account's balance by day
+         * @description Fetch one account's balance by day. One account's free, reserved and frozen TAO by UTC day, from the balance table the producer's balance pass writes (System.Account). The table holds a row only on a day the balance changed, so the series is sparse: the balance on a day without a point is the newest point before it. The newest row from before the window rides first, placed at the window's first day with carried true, so a chart starts at the right level; every other point is carried false. Amounts are rao / 1e9; total_tao is free_tao plus reserved_tao, the figure /accounts/{ss58}/balance reports live. captured_from is the earliest day the table holds for any account: the series begins there, so a day before it is unmeasured rather than a zero balance. ?window= is 30d, 90d (default), 180d or 365d, ending today UTC; oldest_day and newest_day are the depth found. An account with no rows is an empty series, a measurement; a read that cannot be made returns degraded. Returns 400 on invalid ss58. Mainnet only: the table carries no network dimension.
+         */
+        get: operations["accountBalanceHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{ss58}/baskets": {
         parameters: {
             query?: never;
@@ -6919,6 +6939,36 @@ export interface components {
             queried_at?: string | null;
             schema_version: number;
             ss58: string;
+        };
+        /** @description An account's free, reserved and frozen TAO by UTC day, one point per day the balance changed, with the balance carried in from before the window. */
+        AccountBalanceHistoryArtifact: {
+            /** @description The earliest UTC day the balance table holds for any account: when the series begins. A day before it is unmeasured, not a zero balance; null when the table holds no rows or the read declined. */
+            captured_from: string | null;
+            degraded?: components["schemas"]["UnavailableDegraded"];
+            newest_day: string | null;
+            oldest_day: string | null;
+            /** @description Points returned, the carried point included; null on a decline. */
+            point_count: number | null;
+            points: components["schemas"]["AccountBalanceHistoryPoint"][];
+            schema_version: number;
+            ss58: string;
+            window: string | null;
+        };
+        AccountBalanceHistoryPoint: {
+            /** @description The block the day's balance was observed at. */
+            block_number: number;
+            /** @description True only on the first point when it is the newest row from before the window, placed at the window's first day; every other point is false. */
+            carried: boolean;
+            /** @description The UTC day, YYYY-MM-DD. */
+            day: string;
+            /** @description Free balance in TAO (rao / 1e9), at rao precision. */
+            free_tao: number;
+            /** @description Frozen balance in TAO (rao / 1e9), at rao precision. */
+            frozen_tao: number;
+            /** @description Reserved balance in TAO (rao / 1e9), at rao precision. */
+            reserved_tao: number;
+            /** @description free_tao plus reserved_tao, summed in rao: the figure GET /api/v1/accounts/{ss58}/balance reports as balance_tao. */
+            total_tao: number;
         };
         /** @description One account's Root basket and beta positions, what it is owed and what claiming would do, from BetaBasketRuntimeApi at the finalized head (runtime spec 497). Read-only. Mainnet only. */
         AccountBasketsArtifact: {
@@ -25041,6 +25091,139 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["AccountBalanceArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    accountBalanceHistory: {
+        parameters: {
+            query?: {
+                /** @description Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `30d`, `90d`, `180d`, `365d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed. */
+                window?: "30d" | "90d" | "180d" | "365d";
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description An SS58-encoded account address -- a hotkey or coldkey.
+                 * @example 5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3
+                 */
+                ss58: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "captured_from": "2026-06-01T00:00:00.000Z",
+                     *         "degraded": {
+                     *           "reason": "unavailable"
+                     *         },
+                     *         "newest_day": "example",
+                     *         "oldest_day": "example",
+                     *         "point_count": 1,
+                     *         "points": [
+                     *           {
+                     *             "block_number": 5000000,
+                     *             "carried": false,
+                     *             "day": "2026-06-01",
+                     *             "free_tao": 0.5,
+                     *             "frozen_tao": 0.5,
+                     *             "reserved_tao": 0.5,
+                     *             "total_tao": 0.5
+                     *           }
+                     *         ],
+                     *         "schema_version": 1,
+                     *         "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+                     *         "window": "30d"
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["AccountBalanceHistoryArtifact"];
                     };
                 };
             };

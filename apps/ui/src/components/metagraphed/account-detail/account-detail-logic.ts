@@ -5,7 +5,11 @@
  * arithmetic that decides what a reader is told about someone's money is
  * testable without a DOM.
  */
+import type { LinePoint } from "@jsonbored/ui-kit";
+import { dayToMs } from "@/components/metagraphed/metric-history";
 import type {
+  AccountBalanceDay,
+  AccountBalanceHistory,
   AccountBasketClaims,
   AccountBasketPosition,
   AccountBaskets,
@@ -371,4 +375,43 @@ export function basketClaimsNote(data: AccountBasketClaims | null | undefined): 
   const count = data.claims.length;
   if (count === 0) return `No claim events ${since} · indexed`;
   return `Newest ${formatNumber(count)} claim event${count === 1 ? "" : "s"} ${since} · indexed`;
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * The balance series as line points that hold each value until the next
+ * change. The API returns a point only on a day the balance changed, so a
+ * straight line between two points would draw a balance that never existed;
+ * a point the day before each later change holds the previous level.
+ */
+export function balanceStepPoints(points: readonly AccountBalanceDay[]): LinePoint[] {
+  const ordered = points
+    .map((point) => ({ t: dayToMs(point.day), v: point.total_tao }))
+    .filter((point) => Number.isFinite(point.t) && Number.isFinite(point.v))
+    .sort((a, b) => a.t - b.t);
+  const out: LinePoint[] = [];
+  for (const point of ordered) {
+    const previous = out.at(-1);
+    if (previous && point.t - previous.t > DAY_MS) {
+      out.push({ t: point.t - DAY_MS, v: previous.v });
+    }
+    out.push(point);
+  }
+  return out;
+}
+
+/** The balance section's footnote: unavailable, empty with where the record
+ * begins, or the number of changes in the window. */
+export function balanceHistoryNote(data: AccountBalanceHistory | undefined): string {
+  if (!data || data.degraded) return "Balance history unavailable";
+  const window = data.window ?? "window";
+  const changes = data.points.filter((point) => !point.carried).length;
+  if (data.points.length === 0) {
+    return data.captured_from
+      ? `${window} · no balance recorded · history begins ${data.captured_from}`
+      : `${window} · no balance history captured yet`;
+  }
+  const begins = data.captured_from ? ` · history begins ${data.captured_from}` : "";
+  return `${window} · ${formatNumber(changes)} ${changes === 1 ? "change" : "changes"}${begins}`;
 }

@@ -60,6 +60,7 @@ import {
   createStateValidatorHistoryStore,
 } from "./db/state-neuron-stores.ts";
 import { createStateAutostakeStore } from "./db/state-autostake.ts";
+import { createStateBalanceDaysStore } from "./db/state-balance-days.ts";
 import {
   createStateAccountLocksStore,
   createStateEmissionChangesStore,
@@ -231,6 +232,8 @@ export function createNativeStateBindings(
     ),
     ACCOUNT_LOCKS_STORE: createStateAccountLocksStore(state.read),
     AUTOSTAKE_STORE: createStateAutostakeStore(state.read),
+    // One account's balance by UTC day (src/db/state-balance-days.ts).
+    BALANCE_HISTORY_STORE: createStateBalanceDaysStore(state.read),
     SUBNET_WEIGHT_VECTORS_STORE: createStateWeightVectorsStore(state.read),
     ALPHA_POOLS_STORE: createStateAlphaPoolsStore(state.read),
     // A subnet owner's keys and the accounts one on-chain step from the

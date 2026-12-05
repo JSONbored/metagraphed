@@ -8,6 +8,7 @@ import {
 } from "@jsonbored/ui-kit";
 import { accountStakeFlowQuery } from "@/lib/metagraphed/queries";
 import { ErrorState } from "@/components/metagraphed/states";
+import { BalanceHistory } from "./balance";
 import { formatNumber } from "@/lib/metagraphed/format";
 import {
   FLOW_WINDOWS,
@@ -18,11 +19,13 @@ import {
 } from "./account-detail-logic";
 
 /**
- * Section 2 — stake moving in and out, per subnet.
+ * Section 2 — stake moving in and out, per subnet, and the balance by day.
  *
  * Rows are subnets, not weeks: `/stake-flow` publishes a per-subnet total for
  * the window and no series, so a time axis would be invented. The window
  * control changes what is totalled, which is the real dimension available.
+ * The balance series below the rails is the one time axis the account has:
+ * `/balance/history` publishes a point per day the balance changed.
  */
 export function FlowSection({
   ss58,
@@ -62,55 +65,56 @@ export function FlowSection({
     },
   ];
 
+  const stakeVisual = query.isPending ? (
+    <RankedRails
+      items={[]}
+      formatValue={fmtCompactTao}
+      formatSecondary={fmtCompactTao}
+      scale="sqrt"
+      columns={{
+        value: "Staked in",
+        name: "Subnet",
+        track: "Against the largest inflow",
+        secondary: "Unstaked out",
+      }}
+      ariaLabel="Stake moved per subnet"
+      source="account-flow"
+      loading
+      loadingRows={4}
+      loadingSecondary
+    />
+  ) : query.isError && !data ? (
+    <ErrorState error={query.error} onRetry={() => void query.refetch()} context="stake movement" />
+  ) : rails.length > 0 ? (
+    <RankedRails
+      items={rails}
+      formatValue={(value) => fmtCompactTao(value)}
+      formatSecondary={(value) => fmtCompactTao(value)}
+      scale="sqrt"
+      columns={{
+        value: "Staked in",
+        name: "Subnet",
+        track: "Against the largest inflow",
+        secondary: "Unstaked out",
+      }}
+      ariaLabel="Stake moved per subnet"
+      source="account-flow"
+    />
+  ) : null;
+
   return (
     <AnalyticsSection
       id="flow"
       name="Flow"
-      question="Stake moving in and out, by subnet."
+      question="Stake moving in and out, by subnet, and the balance by day."
       controls={
         <RangeControl label="Window" options={FLOW_WINDOWS} value={window} onChange={onWindow} />
       }
       visual={
-        query.isPending ? (
-          <RankedRails
-            items={[]}
-            formatValue={fmtCompactTao}
-            formatSecondary={fmtCompactTao}
-            scale="sqrt"
-            columns={{
-              value: "Staked in",
-              name: "Subnet",
-              track: "Against the largest inflow",
-              secondary: "Unstaked out",
-            }}
-            ariaLabel="Stake moved per subnet"
-            source="account-flow"
-            loading
-            loadingRows={4}
-            loadingSecondary
-          />
-        ) : query.isError && !data ? (
-          <ErrorState
-            error={query.error}
-            onRetry={() => void query.refetch()}
-            context="stake movement"
-          />
-        ) : rails.length > 0 ? (
-          <RankedRails
-            items={rails}
-            formatValue={(value) => fmtCompactTao(value)}
-            formatSecondary={(value) => fmtCompactTao(value)}
-            scale="sqrt"
-            columns={{
-              value: "Staked in",
-              name: "Subnet",
-              track: "Against the largest inflow",
-              secondary: "Unstaked out",
-            }}
-            ariaLabel="Stake moved per subnet"
-            source="account-flow"
-          />
-        ) : null
+        <div className="space-y-3">
+          {stakeVisual}
+          <BalanceHistory ss58={ss58} />
+        </div>
       }
       legend={query.isPending || (data && rails.length > 0) ? <FactStrip cells={cells} /> : null}
       footnote={

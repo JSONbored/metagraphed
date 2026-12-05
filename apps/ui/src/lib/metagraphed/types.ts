@@ -5710,3 +5710,25 @@ export interface InsiderScoreStanding {
   scored_count: number | null;
   day: string | null;
 }
+
+/** One day an account's balance changed, in TAO. `carried` marks the
+ * balance carried in from before the window, placed at its first day. */
+export interface AccountBalanceDay {
+  day: string;
+  free_tao: number;
+  reserved_tao: number;
+  frozen_tao: number;
+  total_tao: number;
+  block_number: number;
+  carried: boolean;
+}
+
+/** An account's balance by UTC day. `degraded` is the decline: the read
+ * could not be made, so no points is not an empty series. `captured_from`
+ * is the earliest day the balance table holds for any account. */
+export interface AccountBalanceHistory {
+  window: string | null;
+  captured_from: string | null;
+  degraded: boolean;
+  points: AccountBalanceDay[];
+}

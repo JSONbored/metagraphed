@@ -395,6 +395,8 @@ import type {
   ValidatorBasketLive,
   ValidatorBasketReturns,
   ValidatorBasketTargets,
+  AccountBalanceDay,
+  AccountBalanceHistory,
   AccountGamma,
   AccountGammaDeposit,
   AccountGammaSpend,
@@ -10870,6 +10872,53 @@ export const accountGammaQuery = (ss58: string) =>
         meta: res.meta,
         url: res.url,
       } as ApiResult<AccountGamma>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** An account's balance by UTC day, one point per day it changed, the
+ * balance from before the window carried in at its first day. */
+export const accountBalanceHistoryQuery = (ss58: string) =>
+  queryOptions({
+    queryKey: k("account-balance-history", ss58),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/accounts/${encodeURIComponent(ss58)}/balance/history`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      const points = (Array.isArray(d.points) ? d.points : [])
+        .map((raw): AccountBalanceDay | null => {
+          if (!isRecord(raw)) return null;
+          const day = coerceString(raw.day);
+          const free = firstFiniteNumber(raw.free_tao);
+          const reserved = firstFiniteNumber(raw.reserved_tao);
+          const frozen = firstFiniteNumber(raw.frozen_tao);
+          const total = firstFiniteNumber(raw.total_tao);
+          const block = nonNegativeInteger(raw.block_number);
+          if (!day || free === undefined || reserved === undefined) return null;
+          if (frozen === undefined || total === undefined || block === null) return null;
+          return {
+            day,
+            free_tao: free,
+            reserved_tao: reserved,
+            frozen_tao: frozen,
+            total_tao: total,
+            block_number: block,
+            carried: raw.carried === true,
+          };
+        })
+        .filter((point): point is AccountBalanceDay => point !== null);
+      return {
+        data: {
+          window: coerceString(d.window) ?? null,
+          captured_from: coerceString(d.captured_from) ?? null,
+          degraded: isRecord(d.degraded),
+          points,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<AccountBalanceHistory>;
     },
     staleTime: STALE_MED,
   });

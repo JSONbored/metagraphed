@@ -459,6 +459,10 @@ import {
   AccountLocksArtifactSchema,
 } from "./routes/account-locks.ts";
 import {
+  AccountBalanceHistoryArtifactSchema,
+  AccountBalanceHistoryPointSchema,
+} from "./routes/account-balance-history.ts";
+import {
   AccountAutostakeArtifactSchema,
   AutostakeDestinationSchema,
   AutostakeHistorySchema,
@@ -1184,6 +1188,8 @@ register(SubnetLimitOrderSchema, "SubnetLimitOrder");
 register(SubnetLimitOrdersArtifactSchema, "SubnetLimitOrdersArtifact");
 register(StakeLockSchema, "StakeLock");
 register(AccountLocksArtifactSchema, "AccountLocksArtifact");
+register(AccountBalanceHistoryPointSchema, "AccountBalanceHistoryPoint");
+register(AccountBalanceHistoryArtifactSchema, "AccountBalanceHistoryArtifact");
 register(AutostakeDestinationSchema, "AutostakeDestination");
 register(AutostakeIncomingSchema, "AutostakeIncoming");
 register(AutostakeHistorySchema, "AutostakeHistory");

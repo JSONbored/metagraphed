@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type {
+  AccountBalanceDay,
   AccountCounterparty,
   AccountDelegationEdge,
   AccountPosition,
@@ -19,6 +20,8 @@ import {
   relatedKeys,
   accountGammaNote,
   accountGammaRows,
+  balanceHistoryNote,
+  balanceStepPoints,
   accountBasketsNote,
   basketClaimsNote,
   gammaRowAmount,
@@ -422,5 +425,50 @@ describe("basketClaimsNote", () => {
       /^Newest 2 claim events/,
     );
     expect(basketClaimsNote(null)).toBe("Claim events unavailable · indexed");
+  });
+});
+
+describe("balance history", () => {
+  const day = (d: string, total: number, carried = false): AccountBalanceDay => ({
+    day: d,
+    free_tao: total,
+    reserved_tao: 0,
+    frozen_tao: 0,
+    total_tao: total,
+    block_number: 1,
+    carried,
+  });
+  const ms = (d: string) => Date.parse(`${d}T00:00:00Z`);
+
+  it("holds each balance until the next change", () => {
+    expect(
+      balanceStepPoints([day("2026-10-05", 7), day("2026-10-01", 5, true), day("2026-10-06", 9)]),
+    ).toEqual([
+      { t: ms("2026-10-01"), v: 5 },
+      { t: ms("2026-10-04"), v: 5 },
+      { t: ms("2026-10-05"), v: 7 },
+      { t: ms("2026-10-06"), v: 9 },
+    ]);
+    expect(balanceStepPoints([])).toEqual([]);
+  });
+
+  it("says unavailable on a decline and where history begins when empty", () => {
+    const base = { window: "90d", captured_from: "2026-08-01", degraded: false };
+    expect(balanceHistoryNote(undefined)).toBe("Balance history unavailable");
+    expect(balanceHistoryNote({ ...base, degraded: true, points: [] })).toBe(
+      "Balance history unavailable",
+    );
+    expect(balanceHistoryNote({ ...base, points: [] })).toBe(
+      "90d · no balance recorded · history begins 2026-08-01",
+    );
+    expect(balanceHistoryNote({ ...base, captured_from: null, points: [] })).toBe(
+      "90d · no balance history captured yet",
+    );
+    expect(
+      balanceHistoryNote({
+        ...base,
+        points: [day("2026-09-05", 5, true), day("2026-10-01", 6)],
+      }),
+    ).toBe("90d · 1 change · history begins 2026-08-01");
   });
 });

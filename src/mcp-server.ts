@@ -1483,6 +1483,10 @@ import {
   GetAccountAutostakeOutputSchema,
 } from "../schemas-src/mcp-tools/get-account-autostake.ts";
 import {
+  GetAccountBalanceHistoryInputSchema,
+  GetAccountBalanceHistoryOutputSchema,
+} from "../schemas-src/mcp-tools/get-account-balance-history.ts";
+import {
   GetPendingColdkeySwapsInputSchema,
   GetPendingColdkeySwapsOutputSchema,
 } from "../schemas-src/mcp-tools/get-pending-coldkey-swaps.ts";
@@ -1702,6 +1706,11 @@ import {
   buildAccountAutostake,
   loadAccountAutostake,
 } from "./account-autostake.ts";
+import {
+  buildAccountBalanceHistory,
+  declineAccountBalanceHistory,
+  loadAccountBalanceHistory,
+} from "./account-balance-history.ts";
 import {
   buildAlphaPoolHistory,
   buildAlphaPoolHolders,
@@ -2029,6 +2038,10 @@ import {
 import {
   DEFAULT_INSIDER_SCORE_HISTORY_WINDOW,
   INSIDER_SCORE_HISTORY_WINDOWS,
+} from "./route-limits.ts";
+import {
+  BALANCE_HISTORY_WINDOWS,
+  DEFAULT_BALANCE_HISTORY_WINDOW,
 } from "./route-limits.ts";
 import {
   EMISSION_PIPELINE_LIMIT_MAX,
@@ -9961,6 +9974,37 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_account_balance_history",
+    title: "Get an account's balance by day",
+    description:
+      "Fetch one account's free, reserved and frozen TAO by UTC day, one " +
+      "point per day the balance changed: the balance on a day without a " +
+      "point is the newest point before it. The newest row from before the " +
+      "window rides first at the window's first day with carried true, so " +
+      "a chart starts at the right level. total_tao is free plus reserved. " +
+      "captured_from is when the series begins: a day before it is " +
+      "unmeasured, not a zero balance. window is 30d, 90d (default), 180d " +
+      "or 365d, ending today UTC. An account with no rows is an empty " +
+      "series, a measurement; degraded marks a read that could not be " +
+      "made. Mainnet only. Mirrors GET " +
+      "/api/v1/accounts/{ss58}/balance/history.",
+    inputSchema: inputJsonSchema(GetAccountBalanceHistoryInputSchema),
+    async handler(
+      args: z.infer<typeof GetAccountBalanceHistoryInputSchema>,
+      ctx: McpCtx,
+    ) {
+      // requireSs58 already checksum-checks the address (#10036).
+      const ss58 = requireSs58(args);
+      const window =
+        optionalEnum(args, "window", [...BALANCE_HISTORY_WINDOWS]) ??
+        DEFAULT_BALANCE_HISTORY_WINDOW;
+      const read = await loadAccountBalanceHistory(ctx.env, ss58, { window });
+      return read === null
+        ? declineAccountBalanceHistory(ss58, { window })
+        : buildAccountBalanceHistory(read, ss58, { window });
+    },
+  },
+  {
     name: "get_pending_coldkey_swaps",
     title: "List every in-flight coldkey-swap announcement",
     description:
@@ -17414,6 +17458,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
   get_account_locks: () => outputJsonSchema(GetAccountLocksOutputSchema),
   get_account_autostake: () =>
     outputJsonSchema(GetAccountAutostakeOutputSchema),
+  get_account_balance_history: () =>
+    outputJsonSchema(GetAccountBalanceHistoryOutputSchema),
   list_evm_transactions: () =>
     outputJsonSchema(ListEvmTransactionsOutputSchema),
   get_evm_transaction: () => outputJsonSchema(GetEvmTransactionOutputSchema),
