@@ -227,6 +227,11 @@ export const INGESTED_EVENT_KINDS = [
   "ArbitrationPeriodExtended",
   "SubnetIdentitySet",
   "SubnetIdentityRemoved",
+  // Spec 499's disassociate_hotkey: a coldkey releases a hotkey it no longer
+  // uses (SubtensorModule.HotkeyDisassociated { coldkey, hotkey }). The
+  // poller's account-events decode names both accounts, so ?kind= accepts it
+  // from the block the runtime first fires it.
+  "HotkeyDisassociated",
 ];
 
 export const SUBNET_EVENT_SUMMARY_WINDOWS: Record<string, number> = {
@@ -257,6 +262,7 @@ const EVENT_KIND_CATEGORIES: Record<string, string> = {
   TakeDecreased: "delegation",
   TakeIncreased: "delegation",
   HotkeySwapped: "identity",
+  HotkeyDisassociated: "identity",
   ColdkeySwapped: "identity",
   ColdkeySwapScheduled: "identity",
   SubnetOwnerHotkeySet: "governance",

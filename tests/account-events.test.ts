@@ -151,6 +151,19 @@ test("INGESTED_EVENT_KINDS accepts the lock and identity kinds", () => {
   }
 });
 
+test("INGESTED_EVENT_KINDS accepts spec 499's HotkeyDisassociated", () => {
+  // disassociate_hotkey's one event names the coldkey and the hotkey it
+  // released; the poller decodes both, so ?kind= must accept it and file it
+  // with the other key-ownership changes.
+  assert.ok(INGESTED_EVENT_KINDS.includes("HotkeyDisassociated"));
+  const out = buildSubnetEventSummary(
+    [{ event_kind: "HotkeyDisassociated", event_count: 1 }],
+    [],
+    7,
+  );
+  assert.equal(out.event_kinds[0]?.category, "identity");
+});
+
 test("INGESTED_EVENT_KINDS accepts FeeRateSet (#13165)", () => {
   // Same forward-compat footing as the Gamma kinds: the v490 Swap pallet's
   // one event lands raw-only today, and ?kind= must accept a kind the
