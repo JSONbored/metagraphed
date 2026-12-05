@@ -62,7 +62,7 @@ const ToolDefinitionSchema = z
         openWorldHint: z.boolean(),
       })
       .strict(),
-    execution: z.object({ taskSupport: z.literal("forbidden") }).strict(),
+    execution: z.object({ taskSupport: z.literal("optional") }).strict(),
     _meta: z
       .object({ "metagraph.sh/auth_required": z.boolean() })
       .strict()
