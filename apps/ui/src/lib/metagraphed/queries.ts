@@ -8129,7 +8129,17 @@ export function normalizeSubnetWeightSetter(raw: unknown): SubnetWeightSetter | 
     share: firstFiniteNumber(raw.share) ?? null,
     first_set_at: firstString(raw.first_set_at) ?? null,
     last_set_at: firstString(raw.last_set_at) ?? null,
+    seconds_since_last_set: nonNegativeOrNull(raw.seconds_since_last_set),
+    tempos_since_last_set: nonNegativeOrNull(raw.tempos_since_last_set),
+    overdue: typeof raw.overdue === "boolean" ? raw.overdue : null,
   };
+}
+
+// A gap or count the route computes is never negative: a negative or junk cell is
+// unknown, not a setter that set weights in the future.
+function nonNegativeOrNull(value: unknown): number | null {
+  const n = firstFiniteNumber(value);
+  return n != null && n >= 0 ? n : null;
 }
 
 const MAX_SUBNET_WEIGHT_SETTERS = 256;
@@ -8148,6 +8158,9 @@ function normalizeSubnetWeightSetters(netuid: number, raw: unknown): SubnetWeigh
     distinct_setters: firstFiniteNumber(rec.distinct_setters) ?? 0,
     weight_sets: firstFiniteNumber(rec.weight_sets) ?? 0,
     setter_count: firstFiniteNumber(rec.setter_count) ?? setters.length,
+    tempo: nonNegativeOrNull(rec.tempo),
+    overdue_tempo_multiple: nonNegativeOrNull(rec.overdue_tempo_multiple),
+    overdue_setter_count: nonNegativeOrNull(rec.overdue_setter_count),
     setters,
   };
 }

@@ -24,6 +24,7 @@ export const ROUTES = [
   "/subnets/1/registrations",
   // And the holders: a ranked table, a lens table and a daily line.
   "/subnets/1/holders",
+  "/subnets/1/weights",
   // #11611: the comparison is a route now, so it is swept like any other.
   "/compare?subnets=1,19",
   // #11628: the CANONICAL paths, not the retired aliases. /endpoints and
