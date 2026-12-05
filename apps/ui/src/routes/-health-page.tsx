@@ -32,6 +32,7 @@ import {
 } from "@/lib/metagraphed/queries";
 import {
   TREND_WINDOWS,
+  incidentWindow,
   healthFacts,
   humaniseDuration,
   incidentRows,
@@ -89,10 +90,11 @@ export function HealthPage() {
     enabled: trendsNearViewport,
     retry: 0,
   });
-  const incidents = useQuery({ ...globalIncidentsQuery(search.window), retry: 0 });
+  const window = search.window as TrendWindow;
+  const incidentsWindow = incidentWindow(window);
+  const incidents = useQuery({ ...globalIncidentsQuery(incidentsWindow), retry: 0 });
   const self = useQuery({ ...selfHealthQuery(), retry: 0 });
 
-  const window = search.window as TrendWindow;
   const rows = useMemo(
     () => incidentRows(incidents.data?.data.surfaces as Record<string, unknown>[] | undefined),
     [incidents.data],
@@ -272,7 +274,11 @@ export function HealthPage() {
         className="mg-health-incidents"
         id="incidents"
         name="Incidents"
-        question="Recorded outage events in this window."
+        question={
+          incidentsWindow === window
+            ? "Recorded outage events in this window."
+            : `Recorded outage events in the last ${incidentsWindow}, the longest window incidents are reconstructed over.`
+        }
         visual={
           <DataTable
             id="incidents"
