@@ -57,6 +57,10 @@ Every page in this directory obeys the design contract in
 A new route must also be reachable by the design gate: add it to
 `tests/e2e/overflow-check.config.ts` with a HAR fixture, or — if it renders no
 page of ours — name it in `NOT_SWEPT` with a reason.
+The fixture needs a native build, a browser and the network; the `Record UI
+fixtures` workflow (`.github/workflows/record-ui-fixtures.yml`) records both
+halves for the routes it is given on the branch that lists them, and returns
+them as a patch.
 `token-inventory-coverage.unit.ts` fails on a route that is neither. Both
 sweeps then measure it: `responsive-overflow` at four widths with **zero
 tolerance** (there is no baseline to record a violation into), and

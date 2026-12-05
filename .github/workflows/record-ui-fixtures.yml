@@ -1,0 +1,131 @@
+name: Record UI fixtures
+
+# Records the design gate's fixtures for named routes, in CI, and returns them
+# as a patch for review. Never writes to the repository.
+#
+# A swept route's fixture has two halves (apps/ui/tests/e2e/record-har.ts):
+# the browser's requests, recorded as a HAR against a production-pointed native
+# build served by serve-e2e.ts, and the requests the server makes during SSR,
+# which never pass through a browser and are filled from production into
+# har/ssr-supplement.json by api-stub.ts --record. Both need the native build,
+# a browser and the network, so a contributor without that environment could
+# not add a route to the sweep at all. This runs the documented recording on a
+# runner and uploads the diff it leaves under apps/ui/tests/e2e/har.
+#
+# Dispatch it on the branch that adds the route to ROUTES
+# (tests/e2e/overflow-check.config.ts): record-har.ts refuses a route ROUTES
+# does not list, so a typo fails the run instead of recording nothing.
+#
+#   gh workflow run record-ui-fixtures.yml --ref <branch> -f routes='/subnets/1/metagraph'
+on:
+  workflow_dispatch:
+    inputs:
+      routes:
+        description: Semicolon-separated routes to record, each listed in ROUTES
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: record-ui-fixtures-${{ github.run_id }}-${{ github.run_attempt }}
+  cancel-in-progress: false
+
+jobs:
+  record:
+    name: record
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RECORD_ROUTES: ${{ inputs.routes }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.23.4
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install
+        uses: ./.github/actions/install-deps
+
+      - name: Install Playwright Chromium
+        working-directory: apps/ui
+        run: npx playwright install --with-deps chromium
+
+      # The browser half: a production-pointed build, because the recorder's
+      # filter matches api.metagraph.sh and a stub-pointed build would record
+      # an empty HAR (record-har.ts, #10938).
+      - name: Record the browser's requests
+        working-directory: apps/ui
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run build:native
+          node tests/e2e/serve-e2e.ts 8080 > "$RUNNER_TEMP/serve-native.log" 2>&1 &
+          server=$!
+          for _ in $(seq 1 90); do
+            curl -sf -o /dev/null http://127.0.0.1:8080/ && break
+            sleep 2
+          done
+          curl -sf -o /dev/null http://127.0.0.1:8080/
+          npm run test:e2e:record-har
+          kill "$server"
+          wait "$server" || true
+
+      # The SSR half: the stub-pointed build the sweep replays against, with
+      # the stub recording every gap from production into the supplement. One
+      # server-rendered request per route is what makes the server issue its
+      # SSR reads.
+      - name: Record the server's requests
+        working-directory: apps/ui
+        shell: bash
+        run: |
+          set -euo pipefail
+          VITE_METAGRAPH_API_BASE=http://127.0.0.1:8081 VITE_ICON_PROXY_URL=http://127.0.0.1:8081/api/v1/icon \
+            npm run build:native
+          node tests/e2e/api-stub.ts 8081 --record > "$RUNNER_TEMP/stub.log" 2>&1 &
+          stub=$!
+          node tests/e2e/serve-e2e.ts 8080 > "$RUNNER_TEMP/serve-e2e.log" 2>&1 &
+          server=$!
+          for _ in $(seq 1 90); do
+            curl -sf -o /dev/null http://127.0.0.1:8080/ && break
+            sleep 2
+          done
+          IFS=';' read -ra routes <<< "$RECORD_ROUTES"
+          for route in "${routes[@]}"; do
+            route="$(echo "$route" | xargs)"
+            [ -n "$route" ] || continue
+            status="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8080${route}")"
+            echo "SSR ${route}: ${status}"
+          done
+          kill "$server" "$stub"
+          wait "$server" "$stub" || true
+
+      - name: Collect the fixture diff
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -N apps/ui/tests/e2e/har
+          git diff --binary -- apps/ui/tests/e2e/har > "$RUNNER_TEMP/ui-fixtures.patch"
+          git diff --stat -- apps/ui/tests/e2e/har | tee "$RUNNER_TEMP/ui-fixtures-diffstat.txt"
+          if [ ! -s "$RUNNER_TEMP/ui-fixtures.patch" ]; then
+            echo "::error::The recording changed no fixture under apps/ui/tests/e2e/har."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/ui-fixtures"
+          mv "$RUNNER_TEMP/ui-fixtures.patch" "$RUNNER_TEMP/ui-fixtures-diffstat.txt" "$RUNNER_TEMP/ui-fixtures/"
+
+      - name: Upload the fixtures
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ui-fixtures-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/ui-fixtures
+          if-no-files-found: error
+          retention-days: 7
