@@ -3342,16 +3342,19 @@ export interface EmissionSplitPoint {
   owner_share?: number | null;
   validator_share?: number | null;
   miner_share?: number | null;
+  burned_share_of_uid?: number | null;
+  /** The day's alpha: `alpha_out_emission` x blocks per day. */
   total_alpha?: number | null;
-  /**
-   * The measured alpha each recipient class received that day. The shares
-   * above are ratios of `total_alpha`; a stacked view needs the absolute
-   * amounts, and deriving them by multiplication reintroduces the rounding
-   * the API already did for us. `burned_alpha` is a first-class member here,
-   * not `1 - the others`: a residual cannot tell "burned nothing" from
-   * "the day is missing a class".
-   */
+  /** The owner's cut of the day, and the declared burn/recycle and gamma legs. */
   owner_alpha?: number | null;
+  removed_alpha?: number | null;
+  gamma_alpha?: number | null;
+  /**
+   * What the UID set was paid, summed from each UID's chain `Emission`: ONE
+   * TEMPO's payout, not a day's. Their ratios are the `*_share_of_uid` above;
+   * a day's UID legs are those shares of the day's distributable alpha
+   * (emissionColumns), never these sums.
+   */
   validator_alpha?: number | null;
   miner_alpha?: number | null;
   burned_alpha?: number | null;
