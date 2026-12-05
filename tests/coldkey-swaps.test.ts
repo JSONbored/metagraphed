@@ -266,6 +266,31 @@ describe("buildAccountColdkeySwap", () => {
     assert.equal(card.captured_at, new Date(CAPTURED_MS + 1000).toISOString());
   });
 
+  test("an account the capture read and holds nothing for is a measured absence", () => {
+    const card = buildAccountColdkeySwap(
+      { announcement: [], lineage: [], policy: [policyRow()] },
+      COLDKEY,
+    );
+    assert.equal(card.announcement, null);
+    assert.deepEqual(card.lineage, {
+      coldkey: null,
+      hotkey: [],
+      hotkey_count: 0,
+    });
+    assert.equal(card.captured_at, CAPTURED_ISO);
+  });
+
+  test("rows without a capture stamp stay the decline", () => {
+    for (const policy of [undefined, [], [policyRow({ captured_at: null })]]) {
+      const card = buildAccountColdkeySwap(
+        { announcement: [], lineage: [], policy },
+        COLDKEY,
+      );
+      assert.equal((card.lineage as Row).hotkey_count, null);
+      assert.equal(card.captured_at, null);
+    }
+  });
+
   test("a coldkey-swap lineage row naming neither side declines to null", () => {
     const card = buildAccountColdkeySwap(
       {
@@ -312,6 +337,7 @@ describe("selectedColdkeySwapsStore / the loaders", () => {
     assert.deepEqual(await loadAccountColdkeySwap(env, COLDKEY), {
       announcement: [announcementRow()],
       lineage: [],
+      policy: [policyRow()],
     });
   });
 
