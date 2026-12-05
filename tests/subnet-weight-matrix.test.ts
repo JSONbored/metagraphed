@@ -447,9 +447,9 @@ describe("the /subnets/{netuid}/weight-matrix route through the router", () => {
 
 describe("the GraphQL and MCP mirrors", () => {
   test("subnet_weight_matrix resolves the decline and a reading", async () => {
-    const query =
+    const withSetter =
       "{ subnet_weight_matrix(netuid: 7, setter: 1) { netuid setter_count target_count received { uid share_sum } vector { setter_uid targets { uid weight self } } } }";
-    const run = async (env: unknown) => {
+    const run = async (env: unknown, query = withSetter) => {
       const res = await handleGraphQLRequest(
         new Request("https://api.metagraph.sh/api/v1/graphql", {
           method: "POST",
@@ -488,6 +488,17 @@ describe("the GraphQL and MCP mirrors", () => {
           { uid: 3, weight: 5, self: false },
         ],
       },
+    });
+    // Without a setter the same reading carries no vector.
+    const bare = (
+      await run(
+        boundEnv(),
+        "{ subnet_weight_matrix(netuid: 7) { setter_count vector { setter_uid } } }",
+      )
+    ).data as Row;
+    assert.deepEqual(bare.subnet_weight_matrix, {
+      setter_count: 3,
+      vector: null,
     });
   });
 
