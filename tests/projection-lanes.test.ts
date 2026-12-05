@@ -2090,6 +2090,80 @@ describe("chain-deregistrations lane compute", () => {
     assert.equal((uids as Row).windows, undefined);
     assert.ok(uids.by_netuid, "the per-uid index must be keyed by netuid");
   });
+
+  test("names a slot's first displaced holder from the state's holder record", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    lakeFetch(REGS);
+    const asked: unknown[] = [];
+    const body = (await laneNamed("chain-deregistrations").compute(
+      {
+        ...LAKE_ENV,
+        SLOT_HOLDER_STORE: {
+          async predecessors(slots: unknown[]) {
+            asked.push(...slots);
+            // Z held slot 217 from block 25 until A took it at 30.
+            return [
+              { netuid: 5, uid: 217, hotkey: "Z", registered_at_block: 25 },
+            ];
+          },
+        },
+      } as unknown as Env,
+      "mainnet",
+    )) as Row;
+    // One ask, each slot at its first registration in the pull.
+    assert.deepEqual(asked, [
+      { netuid: 5, uid: 216, block_number: 10 },
+      { netuid: 5, uid: 217, block_number: 30 },
+    ]);
+    const win = (body.windows as Row)["7d"] as Row;
+    const derivation = win.derivation as Row;
+    assert.equal(derivation.window_registrations, 2);
+    assert.equal(derivation.unattributed_registrations, 0);
+    assert.equal(derivation.is_lower_bound, false);
+    const [row] = win.rows as Row[];
+    assert.equal(row!.netuid, 5);
+    assert.equal(row!.deregistrations, 2);
+    assert.equal(row!.distinct_deregistered_hotkeys, 2);
+    const index = ((body.hotkey_windows as Row)["7d"] as Row).hotkeys as Row;
+    assert.deepEqual(Object.keys(index).sort(), ["A", "Z"]);
+    const evictions = ((body.uid_events as Row).by_netuid as Row)[
+      "5"
+    ] as unknown[][];
+    // Z's tenure is 30 - 25 blocks, read from its own BlockAtRegistration.
+    assert.ok(
+      evictions.some(
+        (tuple) => tuple[0] === 217 && tuple[1] === "Z" && tuple[5] === 5,
+      ),
+    );
+  });
+
+  test("a failed holder read derives from the stream alone and says so", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    lakeFetch(REGS);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const body = (await laneNamed("chain-deregistrations").compute(
+      {
+        ...LAKE_ENV,
+        SLOT_HOLDER_STORE: {
+          async predecessors() {
+            throw new Error("state unavailable");
+          },
+        },
+      } as unknown as Env,
+      "mainnet",
+    )) as Row;
+    const derivation = ((body.windows as Row)["7d"] as Row).derivation as Row;
+    assert.equal(derivation.unattributed_registrations, 1);
+    assert.equal(derivation.is_lower_bound, true);
+    assert.ok(
+      logged.mock.calls.some((call) =>
+        String(call[0]).includes("chain-deregistrations-slot-holders-failed"),
+      ),
+    );
+    logged.mockRestore();
+  });
 });
 
 describe("lane registry", () => {
