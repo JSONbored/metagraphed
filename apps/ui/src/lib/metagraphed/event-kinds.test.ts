@@ -12,7 +12,7 @@ describe("eventKindCategory", () => {
     expect(eventKindCategory("StakeAdded")).toBe("stake");
     expect(eventKindCategory("AxonServed")).toBe("serving");
     expect(eventKindCategory("Transfer")).toBe("transfer");
-    expect(Object.keys(EVENT_KIND_CATEGORIES)).toHaveLength(38);
+    expect(Object.keys(EVENT_KIND_CATEGORIES)).toHaveLength(111);
   });
 
   it("maps the kinds found by the 2026-07-14/15 exhaustive decode audit (previously unfiled, dumped into 'other')", () => {

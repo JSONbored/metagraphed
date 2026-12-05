@@ -119,6 +119,17 @@ page only when the current definitions do not cover what you need. API schemas a
 remain complete, so select supported filters and bounded pagination instead of asking for every
 record at once.
 
+## Long calls as tasks
+
+The server speaks MCP 2025-11-25 and declares the `tasks` capability. A client may add
+`"task": {"ttl": 60000}` to any `tools/call`: the server answers at once with a task
+(`status: "working"`), runs the call in the background, and `tasks/result` returns exactly
+what the inline call would have. `tasks/get` reports the status, `tasks/list` lists the
+tasks of the current session or account, and `tasks/cancel` stops one that is still running.
+
+A finished task is kept for its `ttl` (15 minutes by default, at most an hour). A task belongs
+to the account or `Mcp-Session-Id` that created it; another caller reads it as not found.
+
 Every tool mirrors a documented REST route — the [API reference](/docs/api-reference) covers the request/response shapes behind them, and [For agents](/agents) has the rest of the machine surface: playbooks, `llms.txt`, the served skill, and prompt-ready links.
 
 <ApiSources paths={["/mcp", "/mcp/core"]} />
