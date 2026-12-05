@@ -20,6 +20,8 @@ export const ROUTES = [
   // widest table a subnet has, and the first route whose path nests under a
   // netuid without rendering inside the subnet page.
   "/subnets/1/metagraph",
+  // Its sibling: a cost series and two event tables under one window.
+  "/subnets/1/registrations",
   // #11611: the comparison is a route now, so it is swept like any other.
   "/compare?subnets=1,19",
   // #11628: the CANONICAL paths, not the retired aliases. /endpoints and
