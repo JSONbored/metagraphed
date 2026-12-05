@@ -187,8 +187,19 @@ export function AccountDetailPage() {
     },
   ];
 
+  const parts = balance.data?.data;
   const rawRows: RawRow[] = [
     { label: "ss58", value: ss58 },
+    // The hero's one balance, split as the chain holds it. Frozen overlaps the
+    // other two (locks hold part of free and reserved), so the three never sum.
+    ...(parts && parts.free_tao != null && parts.reserved_tao != null
+      ? [
+          {
+            label: "Free / reserved / frozen",
+            value: `${fmtTao(parts.free_tao, 4)} / ${fmtTao(parts.reserved_tao, 4)} / ${fmtTao(parts.frozen_tao ?? null, 4)}`,
+          },
+        ]
+      : []),
     ...(identity.data?.data.name ? [{ label: "Identity", value: identity.data.data.name }] : []),
     ...(identity.data?.data.url
       ? [{ label: "Identity URL", value: identity.data.data.url, href: identity.data.data.url }]

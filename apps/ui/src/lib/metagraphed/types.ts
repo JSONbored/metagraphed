@@ -1673,6 +1673,11 @@ export interface AccountBalance {
   ss58: string;
   /** Free + reserved balance in TAO; null when the RPC lookup failed. */
   balance_tao: number | null;
+  /** AccountData's parts from the same read; null when it failed. */
+  free_tao?: number | null;
+  reserved_tao?: number | null;
+  /** Held by locks and freezes, overlapping free and reserved. */
+  frozen_tao?: number | null;
   queried_at?: string | null;
 }
 

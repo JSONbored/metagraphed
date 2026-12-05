@@ -272,6 +272,11 @@ test("GET /accounts/{ss58}/balance decodes the live finney u64 AccountInfo layou
         successEnvelopeSchema(AccountBalanceArtifactSchema),
       );
       assert.equal(body.data.balance_tao, 1.976761846);
+      // Whole plus fraction, as raoBigToTao converts: within a ULP of the
+      // decimal, not equal to its literal.
+      assert.ok(Math.abs(body.data.free_tao! - 1.850761846) < 1e-12);
+      assert.equal(body.data.reserved_tao, 0.126);
+      assert.equal(body.data.frozen_tao, 0);
     },
   );
 });

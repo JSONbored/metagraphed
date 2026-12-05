@@ -16,6 +16,25 @@ export const AccountBalanceArtifactSchema = z
     schema_version: z.int(),
     ss58: z.string(),
     balance_tao: z.number().nullable().optional(),
+    // AccountData's parts from the same System.Account read. Optional because
+    // a body cached before they existed lacks them for its 60s TTL.
+    free_tao: z
+      .number()
+      .nullable()
+      .optional()
+      .describe("Free balance in TAO (rao / 1e9), at rao precision."),
+    reserved_tao: z
+      .number()
+      .nullable()
+      .optional()
+      .describe("Reserved balance in TAO (rao / 1e9), at rao precision."),
+    frozen_tao: z
+      .number()
+      .nullable()
+      .optional()
+      .describe(
+        "Frozen balance in TAO (rao / 1e9): the amount locks and freezes hold, which overlaps free and reserved rather than adding to them. Null when the storage layout carries no frozen field.",
+      ),
     queried_at: z.string().nullable().optional(),
     // #9108. Required: attached outside the KV cache on every read, so no
     // response shape legitimately lacks it.
@@ -23,7 +42,7 @@ export const AccountBalanceArtifactSchema = z
   })
   .strict()
   .describe(
-    "Live free+reserved balance in TAO for one Finney ss58 account, read directly from chain via RPC (KV-cached). balance_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/accounts/{ss58}/balance.",
+    "Live free+reserved balance in TAO for one Finney ss58 account, with its free, reserved and frozen parts, read directly from chain via RPC (KV-cached). balance_tao and the parts are null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/accounts/{ss58}/balance.",
   );
 export type AccountBalanceArtifact = z.infer<
   typeof AccountBalanceArtifactSchema

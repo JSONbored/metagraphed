@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
+  accountInfoBalances,
   accountInfoTotalRao,
   BALANCE_NEGATIVE_KV_TTL,
   BALANCE_RPC_TIMEOUT_MS,
@@ -200,6 +201,49 @@ describe("accountInfoTotalRao", () => {
   });
 });
 
+describe("accountInfoBalances", () => {
+  test("splits the live finney u64 blob into free, reserved and frozen", () => {
+    assert.deepEqual(accountInfoBalances(REAL_FINNEY_BLOB), {
+      free: 1_850_761_846n,
+      reserved: 126_000_000n,
+      frozen: 0n,
+    });
+    assert.deepEqual(
+      accountInfoBalances(
+        accountInfoU64Hex(5_000_000_000n, 250_000_000n, 111n),
+      ),
+      { free: 5_000_000_000n, reserved: 250_000_000n, frozen: 111n },
+    );
+  });
+
+  test("reads frozen at the u128 offset of a full AccountData", () => {
+    assert.deepEqual(
+      accountInfoBalances(
+        accountInfoU128FullHex(2_000_000_000n, 500_000_000n, 42n, 1n),
+      ),
+      { free: 2_000_000_000n, reserved: 500_000_000n, frozen: 42n },
+    );
+  });
+
+  test("the free+reserved pair carries no frozen field, so frozen is null", () => {
+    assert.deepEqual(accountInfoBalances(accountInfoHex(7n, 3n)), {
+      free: 7n,
+      reserved: 3n,
+      frozen: null,
+    });
+  });
+
+  test("an absent entry is all zero and an undecodable blob is null", () => {
+    assert.deepEqual(accountInfoBalances(null), {
+      free: 0n,
+      reserved: 0n,
+      frozen: 0n,
+    });
+    assert.equal(accountInfoBalances("0xdeadbeef"), null);
+    assert.equal(accountInfoBalances(42), null);
+  });
+});
+
 describe("loadAccountBalance", () => {
   test("reads System::Account storage and sums free + reserved into TAO", async () => {
     const orig = globalThis.fetch;
@@ -219,6 +263,10 @@ describe("loadAccountBalance", () => {
       const data = await loadAccountBalance(mockEnv(), SS58);
       assert.equal(data.ss58, SS58);
       assert.equal(data.balance_tao, 2.5);
+      assert.equal(data.free_tao, 2);
+      assert.equal(data.reserved_tao, 0.5);
+      // The compatibility pair has no frozen field: unmeasured, not zero.
+      assert.equal(data.frozen_tao, null);
       // #6506: system_account is not a real RPC method — the loader must do a
       // raw System::Account storage read instead.
       assert.equal(sentBody!.method, "state_getStorage");
@@ -277,6 +325,9 @@ describe("loadAccountBalance", () => {
     try {
       const data = await loadAccountBalance(mockEnv(), SS58);
       assert.equal(data.balance_tao, null);
+      assert.equal(data.free_tao, null);
+      assert.equal(data.reserved_tao, null);
+      assert.equal(data.frozen_tao, null);
     } finally {
       globalThis.fetch = orig;
     }

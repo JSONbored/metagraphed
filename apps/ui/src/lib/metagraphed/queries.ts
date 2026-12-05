@@ -3136,6 +3136,9 @@ export const accountBalanceQuery = (ss58: string) =>
         data: {
           ss58: firstString(d.ss58) ?? ss58,
           balance_tao: firstFiniteNumber(d.balance_tao) ?? null,
+          free_tao: firstFiniteNumber(d.free_tao) ?? null,
+          reserved_tao: firstFiniteNumber(d.reserved_tao) ?? null,
+          frozen_tao: firstFiniteNumber(d.frozen_tao) ?? null,
           queried_at: firstString(d.queried_at) ?? null,
         } as AccountBalance,
         meta: res.meta,
