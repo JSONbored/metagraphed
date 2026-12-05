@@ -10,7 +10,8 @@
 // captured_from is MIN(day) over the whole table. No index leads with `day`,
 // so that read walks the table; the earliest day only ever moves back (a
 // backfill) and never forward, so it is read at most once an hour per store
-// and served from memory between.
+// and served from memory between. Requests that arrive while the read is
+// running share it, so an expiry under load still costs one walk.
 
 import type {
   BalanceDayRow,
@@ -43,11 +44,9 @@ export function createStateBalanceDaysStore(
   { now = Date.now }: { now?: () => number } = {},
 ): BalanceHistoryStore {
   let earliest: { day: string; readAt: number } | null = null;
+  let reading: Promise<string | null> | null = null;
 
-  async function capturedFrom(): Promise<string | null> {
-    const at = now();
-    if (earliest && at - earliest.readAt < CAPTURED_FROM_TTL_MS)
-      return earliest.day;
+  async function readEarliest(at: number): Promise<string | null> {
     const [row] = await state.query<{ day: string | null }>(
       "SELECT min(day)::text AS day FROM balance_days",
     );
@@ -56,6 +55,18 @@ export function createStateBalanceDaysStore(
     // as soon as it lands.
     earliest = day === null ? null : { day, readAt: at };
     return day;
+  }
+
+  function capturedFrom(): Promise<string | null> {
+    const at = now();
+    if (earliest && at - earliest.readAt < CAPTURED_FROM_TTL_MS)
+      return Promise.resolve(earliest.day);
+    // One read in flight at a time: a failed read clears it, so the next
+    // request asks again rather than inheriting the failure.
+    reading ??= readEarliest(at).finally(() => {
+      reading = null;
+    });
+    return reading;
   }
 
   return Object.freeze({

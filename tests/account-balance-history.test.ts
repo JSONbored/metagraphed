@@ -213,6 +213,37 @@ describe("the state store", () => {
     assert.equal(minReads, 2);
   });
 
+  test("requests at an expiry share one read of the start, and a failed one is asked again", async () => {
+    await insert(OTHER_HEX, "2026-10-15", 1n);
+    let minReads = 0;
+    let fail = true;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const store = createStateBalanceDaysStore({
+      query: async <T>(text: string, values: unknown[] = []) => {
+        if (text.includes("min(day)")) {
+          minReads += 1;
+          await gate;
+          if (fail) throw new Error("state read failed");
+        }
+        return run(db)<T>(text, values);
+      },
+    });
+    const overlapping = Array.from({ length: 5 }, () =>
+      store.read(ACCOUNT, "2026-09-05", "2026-12-04"),
+    );
+    release();
+    for (const result of await Promise.allSettled(overlapping))
+      assert.equal(result.status, "rejected");
+    assert.equal(minReads, 1);
+    fail = false;
+    const again = await store.read(ACCOUNT, "2026-09-05", "2026-12-04");
+    assert.equal(again.captured_from, "2026-10-15");
+    assert.equal(minReads, 2);
+  });
+
   test("an address that is not one, or a malformed window, is refused before any read", async () => {
     let reads = 0;
     const store = createStateBalanceDaysStore({
@@ -325,7 +356,9 @@ describe("buildAccountBalanceHistory", () => {
       ACCOUNT,
     ).points[0];
     assert.equal(max.free_tao, raoBigToTao(9_223_372_036_854_775_807n));
-    assert.ok(Math.abs(max.free_tao - 9_223_372_036.854775807) < 1e-6);
+    // A double near 9.2e9 resolves about 2e-6, so the literal and the
+    // tolerance stay within what a number can say.
+    assert.ok(Math.abs(max.free_tao - 9_223_372_036.854776) < 1e-5);
   });
 
   test("a row that names no balance is dropped, not zeroed", () => {
