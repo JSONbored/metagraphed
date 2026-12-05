@@ -62,6 +62,7 @@ function env(
   return {
     asked,
     coreAsked,
+    // The stores a native env binds, and nothing else of HistoryReadEnv.
     env: {
       RELATIONS_STORE: {
         coverage: async () => options.coverage ?? COVERED,
@@ -84,7 +85,7 @@ function env(
           },
         },
       },
-    },
+    } as never,
   };
 }
 

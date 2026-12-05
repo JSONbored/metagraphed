@@ -446,6 +446,8 @@ describe("createPgRelationsStore", () => {
       2,
       25,
     ]);
+    // The page and its coverage: refusals read neither.
+    const read = asked.length;
     const base = { netuid: null, before: null, limit: 10, root: true };
     for (const [bad, pattern] of [
       [{ call: "x; DROP" }, /admin actions call/],
@@ -454,7 +456,7 @@ describe("createPgRelationsStore", () => {
       [{ toMs: 1.5 }, /admin actions range/],
     ] as const)
       await assert.rejects(s.adminActions({ ...base, ...bad }), pattern);
-    assert.equal(asked.length, 1);
+    assert.equal(asked.length, read);
   });
 });
 
