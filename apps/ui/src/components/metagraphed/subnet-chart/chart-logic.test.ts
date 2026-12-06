@@ -39,7 +39,7 @@ describe("the windows each interval offers", () => {
   });
 
   it("stay within one read's 2000 candles", () => {
-    const perDay = { "1h": 24, "4h": 6, "1d": 1, "1w": 1 / 7 } as const;
+    const perDay = { "5m": 288, "15m": 96, "1h": 24, "4h": 6, "1d": 1, "1w": 1 / 7 } as const;
     for (const interval of CHART_INTERVALS) {
       for (const range of RANGES_FOR[interval]) {
         expect(rangeDays(range) * perDay[interval]).toBeLessThanOrEqual(2000);
@@ -49,6 +49,31 @@ describe("the windows each interval offers", () => {
 });
 
 describe("chartCandles", () => {
+  it("in USD draws each candle's own dollar twin, and leaves out one with no rate", () => {
+    const priced = {
+      ...candle(2_000, 1, 2, 0.5, 1.5),
+      open_usd: 100,
+      high_usd: 200,
+      low_usd: 50,
+      close_usd: 150,
+      volume_usd: 99,
+      usd_per_tao: 100,
+    };
+    const unpriced = {
+      ...candle(1_000, 1, 1.2, 0.9, 1.1),
+      open_usd: null,
+      high_usd: null,
+      low_usd: null,
+      close_usd: null,
+      volume_usd: null,
+      usd_per_tao: null,
+    };
+    const usd = chartCandles([priced, unpriced], "usd");
+    expect(usd).toEqual([{ t: 2_000, open: 100, high: 200, low: 50, close: 150, volume: 99 }]);
+    // The same series in TAO keeps both.
+    expect(chartCandles([priced, unpriced]).map((c) => c.t)).toEqual([1_000, 2_000]);
+  });
+
   it("sorts oldest first and drops a candle whose prices are out of order", () => {
     const out = chartCandles([
       candle(2_000, 1, 2, 0.5, 1.5),

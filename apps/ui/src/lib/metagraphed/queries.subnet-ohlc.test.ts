@@ -133,7 +133,9 @@ describe("normalizeSubnetOhlc", () => {
     expect(normalizeSubnetOhlc(7, "1h", { interval: "1d" }).interval).toBe("1d");
     expect(normalizeSubnetOhlc(7, "1h", { interval: "4h" }).interval).toBe("4h");
     expect(normalizeSubnetOhlc(7, "1h", { interval: "1w" }).interval).toBe("1w");
-    expect(normalizeSubnetOhlc(7, "1h", { interval: "5m" }).interval).toBe("1h");
+    expect(normalizeSubnetOhlc(7, "1h", { interval: "5m" }).interval).toBe("5m");
+    expect(normalizeSubnetOhlc(7, "1h", { interval: "15m" }).interval).toBe("15m");
+    expect(normalizeSubnetOhlc(7, "1h", { interval: "2m" }).interval).toBe("1h");
     expect(normalizeSubnetOhlc(7, "1h", { interval: undefined }).interval).toBe("1h");
   });
 

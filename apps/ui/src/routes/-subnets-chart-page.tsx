@@ -22,6 +22,7 @@ import {
   CHART_INTERVALS,
   type ChartInterval,
   type ChartRange,
+  type ChartUnit,
 } from "@/components/metagraphed/subnet-chart/chart-intervals";
 import {
   RANGES_FOR,
@@ -33,7 +34,13 @@ import {
 } from "@/components/metagraphed/subnet-chart/chart-logic";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { subnetOhlcQuery } from "@/lib/metagraphed/queries";
-import { formatAmount, formatNumber, formatPct, formatTao } from "@/lib/metagraphed/format";
+import {
+  formatAmount,
+  formatNumber,
+  formatPct,
+  formatTao,
+  formatUsd,
+} from "@/lib/metagraphed/format";
 import { API_BASE } from "@/lib/metagraphed/config";
 import type { SubnetOhlcCandle } from "@/lib/metagraphed/types";
 import { Route } from "./subnets.$netuid_.chart";
@@ -44,12 +51,28 @@ const SECTIONS = [
 ] as const;
 
 const INTERVAL_OPTIONS = CHART_INTERVALS.map((value) => ({ value, label: value }));
+const UNIT_OPTIONS: { value: ChartUnit; label: string }[] = [
+  { value: "tao", label: "TAO" },
+  { value: "usd", label: "USD" },
+];
+
+/** A price or volume in the chart's unit. */
+const formatIn = (unit: ChartUnit) => (value: number | null | undefined) =>
+  unit === "usd" ? formatUsd(value) : formatTao(value ?? undefined);
+
+/** A served candle's own figure in the unit: its `_usd` twin in dollars. */
+const inUnit = (
+  row: SubnetOhlcCandle,
+  unit: ChartUnit,
+  field: "open" | "high" | "low" | "close",
+): number | null => (unit === "usd" ? (row[`${field}_usd`] ?? null) : row[field]);
 
 const signedPct = (ratio: number | null | undefined) =>
   typeof ratio === "number" && Number.isFinite(ratio)
     ? `${ratio > 0 ? "+" : ""}${formatPct(ratio, 1)}`
     : "—";
 
+// A ratio, so the same in either unit: one rate prices a candle's every field.
 const candleChange = (row: SubnetOhlcCandle) =>
   row.open > 0 ? (row.close - row.open) / row.open : null;
 
@@ -58,11 +81,12 @@ function ApiSources({ paths }: { paths: string[] }) {
   return null;
 }
 
-function columns(interval: ChartInterval): DataTableColumn<SubnetOhlcCandle>[] {
+function columns(interval: ChartInterval, unit: ChartUnit): DataTableColumn<SubnetOhlcCandle>[] {
+  const price = formatIn(unit);
   return [
     {
       key: "bucket",
-      label: interval === "1d" || interval === "1w" ? "Day" : "Hour (UTC)",
+      label: interval === "1d" || interval === "1w" ? "Day" : "Time (UTC)",
       kind: "text",
       lead: true,
       sortable: true,
@@ -73,30 +97,30 @@ function columns(interval: ChartInterval): DataTableColumn<SubnetOhlcCandle>[] {
       key: "open",
       label: "Open",
       kind: "number",
-      value: (row) => row.open,
-      format: (v) => formatTao(Number(v)),
+      value: (row) => inUnit(row, unit, "open"),
+      format: (v) => price(v == null ? null : Number(v)),
     },
     {
       key: "high",
       label: "High",
       kind: "number",
-      value: (row) => row.high,
-      format: (v) => formatTao(Number(v)),
+      value: (row) => inUnit(row, unit, "high"),
+      format: (v) => price(v == null ? null : Number(v)),
     },
     {
       key: "low",
       label: "Low",
       kind: "number",
-      value: (row) => row.low,
-      format: (v) => formatTao(Number(v)),
+      value: (row) => inUnit(row, unit, "low"),
+      format: (v) => price(v == null ? null : Number(v)),
     },
     {
       key: "close",
       label: "Close",
       kind: "number",
       sortable: true,
-      value: (row) => row.close,
-      format: (v) => formatTao(Number(v)),
+      value: (row) => inUnit(row, unit, "close"),
+      format: (v) => price(v == null ? null : Number(v)),
     },
     {
       key: "change",
@@ -109,12 +133,15 @@ function columns(interval: ChartInterval): DataTableColumn<SubnetOhlcCandle>[] {
     },
     {
       key: "volume_tao",
-      label: "Volume τ",
+      label: unit === "usd" ? "Volume $" : "Volume τ",
       kind: "number",
       sortable: true,
-      definition: "TAO staked into and unstaked out of the subnet's pool in the bucket.",
-      value: (row) => row.volume_tao,
-      format: (v) => formatTao(Number(v)),
+      definition:
+        unit === "usd"
+          ? "TAO staked into and unstaked out of the subnet's pool in the bucket, at the bucket's own TAO/USD rate."
+          : "TAO staked into and unstaked out of the subnet's pool in the bucket.",
+      value: (row) => (unit === "usd" ? (row.volume_usd ?? null) : row.volume_tao),
+      format: (v) => price(v == null ? null : Number(v)),
     },
     {
       key: "volume_alpha",
@@ -142,6 +169,7 @@ export function SubnetChartPage() {
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
   const interval = search.interval;
+  const unit = search.unit;
   const range = resolveRange(interval, search.range);
   const days = rangeDays(range);
   const ohlc = useQuery({ ...subnetOhlcQuery(netuid, { interval, days }), retry: 0 });
@@ -152,7 +180,10 @@ export function SubnetChartPage() {
   );
   const answer = ohlc.data?.data;
   const served = useMemo(() => answer?.candles ?? [], [answer]);
-  const candles = useMemo(() => chartCandles(served), [served]);
+  const candles = useMemo(() => chartCandles(served, unit), [served, unit]);
+  const price = formatIn(unit);
+  // In USD, a candle older than the TAO/USD index has no price and is left out.
+  const unpriced = unit === "usd" ? chartCandles(served).length - candles.length : 0;
   const newestFirst = useMemo(
     () => [...served].sort((a, b) => b.bucket_start - a.bucket_start),
     [served],
@@ -163,18 +194,20 @@ export function SubnetChartPage() {
   const root = answer?.root_excluded === true;
 
   const setInterval = (next: ChartInterval) =>
-    void navigate({ search: { interval: next, range: defaultRange(next) }, replace: true });
+    void navigate({ search: { interval: next, range: defaultRange(next), unit }, replace: true });
   const setRange = (next: ChartRange) =>
-    void navigate({ search: { interval, range: next }, replace: true });
+    void navigate({ search: { interval, range: next, unit }, replace: true });
+  const setUnit = (next: ChartUnit) =>
+    void navigate({ search: { interval, range, unit: next }, replace: true });
   const rangeOptions = RANGES_FOR[interval].map((value) => ({ value, label: value }));
 
   const last = candles.length > 0 ? candles[candles.length - 1]! : null;
   const cells: FactCells = [
-    { label: "Last close", value: last ? formatTao(last.close) : "—", loading },
+    { label: "Last close", value: last ? price(last.close) : "—", loading },
     { label: `Change (${range})`, value: signedPct(summary?.change), loading },
-    { label: `High (${range})`, value: summary ? formatTao(summary.high) : "—", loading },
-    { label: `Low (${range})`, value: summary ? formatTao(summary.low) : "—", loading },
-    { label: `Volume (${range})`, value: summary ? formatTao(summary.volume) : "—", loading },
+    { label: `High (${range})`, value: summary ? price(summary.high) : "—", loading },
+    { label: `Low (${range})`, value: summary ? price(summary.low) : "—", loading },
+    { label: `Volume (${range})`, value: summary ? price(summary.volume) : "—", loading },
     { label: "Trades", value: formatNumber(trades), loading },
   ];
 
@@ -200,7 +233,10 @@ export function SubnetChartPage() {
 
   const footnote = [
     `${interval} candles over ${range}`,
-    answer?.window_truncated ? "the newest 2000 of a longer window" : null,
+    answer?.window_truncated ? "the window reaches past what is held" : null,
+    unpriced > 0
+      ? `${formatNumber(unpriced)} older candles have no TAO/USD reading in their bucket and are not drawn`
+      : null,
     "a bucket with no trade is no candle",
     "chain-direct stake events",
   ]
@@ -223,7 +259,8 @@ export function SubnetChartPage() {
             name={`SN${netuid} price chart`}
             sentence={
               <FactSentence>
-                The subnet&apos;s alpha price in TAO, candle by candle, with what traded.{" "}
+                The subnet&apos;s alpha price in {unit === "usd" ? "US dollars" : "TAO"}, candle by
+                candle, with what traded.{" "}
                 <Fact>
                   {loading
                     ? "loading candles"
@@ -264,6 +301,7 @@ export function SubnetChartPage() {
                 value={range}
                 onChange={setRange}
               />
+              <RangeControl label="Unit" options={UNIT_OPTIONS} value={unit} onChange={setUnit} />
             </>
           }
           visual={
@@ -272,10 +310,10 @@ export function SubnetChartPage() {
               <CandleChart
                 id={`sn-${netuid}-candles`}
                 candles={candles}
-                formatPrice={(value) => formatTao(value)}
-                formatVolume={(value) => formatTao(value)}
+                formatPrice={(value) => price(value)}
+                formatVolume={(value) => price(value)}
                 formatTime={(t) => candleTime(t, interval)}
-                ariaLabel={`Subnet ${netuid} alpha price, ${interval} candles over ${range}`}
+                ariaLabel={`Subnet ${netuid} alpha price in ${unit === "usd" ? "US dollars" : "TAO"}, ${interval} candles over ${range}`}
                 source={`sn-${netuid}-candle`}
                 loading={loading}
               />
@@ -293,7 +331,7 @@ export function SubnetChartPage() {
           visual={
             <DataTable
               rows={newestFirst}
-              columns={columns(interval)}
+              columns={columns(interval, unit)}
               rowKey={(row) => String(row.bucket_start)}
               caption={`SN${netuid} ${interval} candles, ${range}`}
               captionCount={newestFirst.length}
@@ -304,7 +342,11 @@ export function SubnetChartPage() {
               source={`sn-${netuid}-candle-row`}
             />
           }
-          footnote="prices in TAO per alpha · volume counts both directions"
+          footnote={
+            unit === "usd"
+              ? "prices in US dollars per alpha at each candle's own TAO/USD rate · volume counts both directions"
+              : "prices in TAO per alpha · volume counts both directions"
+          }
         />
         <Raw rows={rawRows} title={`SN${netuid} candles API`} />
       </AnalyticsPage>

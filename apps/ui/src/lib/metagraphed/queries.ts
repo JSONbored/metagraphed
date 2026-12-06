@@ -5706,13 +5706,15 @@ export function normalizeSubnetOhlcCandle(raw: unknown): SubnetOhlcCandle | null
 // Cold/absent store, an empty window, or root (netuid 0) all yield a
 // schema-stable empty candles array -- never throws. A malformed individual
 // candle row is dropped rather than poisoning the whole series.
+/** The candle widths /ohlc serves. */
+const OHLC_INTERVALS = ["5m", "15m", "1h", "4h", "1d", "1w"] as const;
+
 export function normalizeSubnetOhlc(netuid: number, _interval: string, raw: unknown): SubnetOhlc {
   const d = isRecord(raw) ? raw : {};
   const candles = Array.isArray(d.candles)
     ? d.candles.map(normalizeSubnetOhlcCandle).filter((c): c is SubnetOhlcCandle => c != null)
     : [];
-  const normalizedInterval =
-    d.interval === "4h" || d.interval === "1d" || d.interval === "1w" ? d.interval : "1h";
+  const normalizedInterval = OHLC_INTERVALS.find((name) => name === d.interval) ?? "1h";
   return {
     schema_version: firstFiniteNumber(d.schema_version) ?? 1,
     netuid: firstFiniteNumber(d.netuid) ?? netuid,
@@ -5726,7 +5728,7 @@ export function normalizeSubnetOhlc(netuid: number, _interval: string, raw: unkn
 }
 
 export interface SubnetOhlcParams {
-  interval?: "1h" | "4h" | "1d" | "1w";
+  interval?: SubnetOhlc["interval"];
   /** Lookback window in days (server clamps to [1, 365], default 90). */
   days?: number;
 }
