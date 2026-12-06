@@ -116,7 +116,7 @@ description: Every Subnets endpoint in the metagraphed API, with its method and 
 - [Subnet Neuron History](/docs/api-reference/subnets/subnet-neuron-history) — `GET /api/v1/subnets/{netuid}/neurons/{uid}/history`\
   Fetch a UID's per-day metagraph history (stake, trust, consensus, incentive, dividends, emission, rank over time), computed live from the neuron_daily rollup tier.
 - [Subnet OHLC](/docs/api-reference/subnets/subnet-ohlc) — `GET /api/v1/subnets/{netuid}/ohlc`\
-  Fetch open/high/low/close/volume candles for one subnet's alpha price, bucketed by ?interval= (1h, 4h, 1d or 1w, default 1h; a week starts Monday 00:00 UTC) from the same account_events StakeAdded/StakeRemoved stream as GET /api/v1/subnets/\{netuid}/volume — each row is one executed trade, price = amount_tao / alpha_amount.
+  Fetch open/high/low/close/volume candles for one subnet's alpha price, bucketed by ?interval= (5m, 15m, 1h, 4h, 1d or 1w, default 1h; a week starts Monday 00:00 UTC; 5m and 15m over the last 30 days) from the same account_events StakeAdded/StakeRemoved stream as GET /api/v1/subnets/\{netuid}/volume — each row is one executed trade, price = amount_tao / alpha_amount.
 - [Subnet Overview](/docs/api-reference/subnets/subnet-overview) — `GET /api/v1/subnets/{netuid}/overview`\
   Fetch a composed overview (profile + health + curation + gaps + counts) for one subnet.
 - [Subnet Owner Capture](/docs/api-reference/subnets/subnet-owner-capture) — `GET /api/v1/subnets/{netuid}/owner-capture`\

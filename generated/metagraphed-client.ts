@@ -1472,7 +1472,7 @@ export const QUERY_ENUM_SUBNETS_BY_NETUID_MINER_FAIRNESS__WINDOW = ["7d","30d","
 /** /api/v1/subnets/{netuid}/neurons/{uid}/history `window`. */
 export const QUERY_ENUM_SUBNETS_BY_NETUID_NEURONS_BY_UID_HISTORY__WINDOW = ["7d","30d","90d","1y","all"] as const;
 /** /api/v1/subnets/{netuid}/ohlc `interval`. */
-export const QUERY_ENUM_SUBNETS_BY_NETUID_OHLC__INTERVAL = ["1h","4h","1d","1w"] as const;
+export const QUERY_ENUM_SUBNETS_BY_NETUID_OHLC__INTERVAL = ["5m","15m","1h","4h","1d","1w"] as const;
 /** /api/v1/subnets/{netuid}/owner-capture `window`. */
 export const QUERY_ENUM_SUBNETS_BY_NETUID_OWNER_CAPTURE__WINDOW = ["7d","30d","90d"] as const;
 /** /api/v1/subnets/{netuid}/performance/history `format`. */
