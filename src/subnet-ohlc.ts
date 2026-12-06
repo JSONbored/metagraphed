@@ -46,7 +46,8 @@ export { STAKE_ADDED_KIND, STAKE_REMOVED_KIND };
 
 type Row = Record<string, unknown>;
 
-const HOUR_MS = 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 const WEEK_MS = 7 * DAY_MS;
 
@@ -61,8 +62,17 @@ const WEEK_MS = 7 * DAY_MS;
 // The widths' names are the one vocabulary every schema (the route's query,
 // its artifact and the MCP tool) imports; `satisfies` keeps the epoch-ms table
 // keyed by exactly these names.
-export const OHLC_INTERVAL_NAMES = ["1h", "4h", "1d", "1w"] as const;
+export const OHLC_INTERVAL_NAMES = [
+  "5m",
+  "15m",
+  "1h",
+  "4h",
+  "1d",
+  "1w",
+] as const;
 export const OHLC_INTERVALS: Record<string, number> = {
+  "5m": 5 * MINUTE_MS,
+  "15m": 15 * MINUTE_MS,
   "1h": HOUR_MS,
   "4h": 4 * HOUR_MS,
   "1d": DAY_MS,

@@ -1,6 +1,7 @@
 // GET /api/v1/subnets/{netuid}/ohlc from market.candles (migration 0074, ADR
 // 0029 phase 4): the hourly candles the market build makes from the chain
-// core's StakeAdded and StakeRemoved rows, rolled up to the interval in SQL.
+// core's StakeAdded and StakeRemoved rows, rolled up to the interval in SQL;
+// and the 5m and 15m widths from market.candles_5m (migration 0125).
 // A leaf of its own, so the answer's other tier and its dependencies stay out
 // of whatever imports this one.
 
@@ -19,6 +20,7 @@ import {
   type OhlcBucket,
 } from "./subnet-ohlc.ts";
 
+const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 const RAO_PER_TAO = 1e9;
 
@@ -52,7 +54,12 @@ export async function loadSubnetOhlcFromMarket(
   const bucketMs = OHLC_INTERVALS[interval];
   const sinceMs = now() - days * DAY_MS;
   try {
-    const coverage = await market.coverage("candles");
+    // A width under an hour is built from the five-minute table (migration
+    // 0125), which keeps a recent window: a window reaching past its coverage
+    // is a floor, as for the hourly table's.
+    const coverage = await market.coverage(
+      bucketMs < HOUR_MS ? "candles_5m" : "candles",
+    );
     if (!coverage || coverage.from_ms === null || coverage.until_ms === null)
       return { kind: "gap" };
     const rows = await market.candles(netuid, {

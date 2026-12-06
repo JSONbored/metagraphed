@@ -181,6 +181,7 @@ beforeEach(async () => {
     "0088_market_chain_params.sql",
     "0103_basket_holdings_subnet_index.sql",
     "0104_basket_capture_receipts.sql",
+    "0125_market_candles_5m.sql",
   ])
     await db.exec(migration(file));
 });
@@ -849,6 +850,90 @@ describe("the store contracts answered from the typed tables", () => {
     assert.equal(newest.price_raw, "187500000000");
     assert.equal(newest.oracle, hot);
     assert.equal(newest.observed_at, String(T0 + 4 * 12_000));
+  });
+});
+
+describe("market.candles_5m, the recent five-minute candles (migration 0125)", () => {
+  test("built at five minutes from the same trades, rolled to 15 m, and kept to its window", async () => {
+    await chainCore(1650);
+    await coverChain("blocks", FIRST, FIRST + 1649);
+    await coverChain("account_events", FIRST, FIRST + 1349);
+    // 01:02 a buy at 0.5, 01:06 a sale at 0.4, 01:20 a buy at 0.6.
+    await trade(FIRST + 310, 1, "StakeAdded", 7, 50e9, 100e9);
+    await trade(FIRST + 330, 0, "StakeRemoved", 7, 20e9, 50e9);
+    await trade(FIRST + 400, 2, "StakeAdded", 7, 30e9, 50e9);
+    const market = createPgMarketStore(source(db, "market"));
+
+    const outcome = await market.buildCandles5m({
+      now: () => T0 + 5 * HOUR,
+    });
+    assert.equal(outcome.reason, undefined);
+    assert.equal(outcome.built, 3);
+    const coverage = await market.coverage("candles_5m");
+    assert.equal(coverage?.from_ms, T0 + HOUR);
+    assert.equal(coverage?.until_ms, T0 + 4 * HOUR);
+    // Its own family: the hourly table's coverage is untouched.
+    assert.equal(await market.coverage("candles"), null);
+
+    const five = await market.candles(7, { bucketMs: 5 * 60_000, sinceMs: T0 });
+    assert.deepEqual(
+      five.map((row) => [
+        row.bucket_start,
+        Number(row.open),
+        Number(row.close),
+      ]),
+      [
+        [T0 + HOUR + 20 * 60_000, 0.6, 0.6],
+        [T0 + HOUR + 5 * 60_000, 0.4, 0.4],
+        [T0 + HOUR, 0.5, 0.5],
+      ],
+    );
+    const fifteen = await market.candles(7, {
+      bucketMs: 15 * 60_000,
+      sinceMs: T0,
+    });
+    assert.deepEqual(
+      fifteen.map((row) => [
+        row.bucket_start,
+        Number(row.open),
+        Number(row.high),
+        Number(row.low),
+        Number(row.close),
+        row.event_count,
+      ]),
+      [
+        [T0 + HOUR + 15 * 60_000, 0.6, 0.6, 0.6, 0.6, 1],
+        [T0 + HOUR, 0.5, 0.5, 0.4, 0.4, 2],
+      ],
+    );
+    // A width that is not whole five-minute candles, or an origin off them,
+    // is refused before any SQL.
+    await assert.rejects(
+      market.candles(7, { bucketMs: 7 * 60_000, sinceMs: T0 }),
+      /Invalid market candle interval/,
+    );
+    await assert.rejects(
+      market.candles(7, {
+        bucketMs: 15 * 60_000,
+        originMs: 60_000,
+        sinceMs: T0,
+      }),
+      /Invalid market candle origin/,
+    );
+
+    // Thirty days on, the window starts at 02:00: what fell below it is
+    // dropped and the coverage starts there, with nothing rebuilt.
+    const later = await market.buildCandles5m({
+      now: () => T0 + 30 * 24 * HOUR + 2 * HOUR,
+    });
+    assert.equal(later.built, 0);
+    const kept = await market.coverage("candles_5m");
+    assert.equal(kept?.from_ms, T0 + 2 * HOUR);
+    assert.equal(kept?.until_ms, T0 + 4 * HOUR);
+    const left = await db.query<{ n: number }>(
+      "SELECT count(*)::integer AS n FROM market.candles_5m",
+    );
+    assert.equal(left.rows[0].n, 0);
   });
 });
 

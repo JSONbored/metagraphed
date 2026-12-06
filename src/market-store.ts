@@ -42,6 +42,7 @@ export function selectedMarketStore(env: unknown): MarketStore | null {
     "basketBenchmark",
     "basketCoverage",
     "buildCandles",
+    "buildCandles5m",
     "buildTaoUsdFeeds",
     "coverage",
     "candles",

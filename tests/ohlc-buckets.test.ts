@@ -20,15 +20,22 @@ describe("candle bucket alignment", () => {
 
   test("every width that divides a day counts from the epoch", () => {
     const at = Date.UTC(2026, 11, 5, 9, 30);
+    assert.equal(ohlcBucketStart(at, HOUR / 12), at);
+    assert.equal(
+      ohlcBucketStart(at + 7 * 60_000, HOUR / 4),
+      Date.UTC(2026, 11, 5, 9, 30),
+    );
     assert.equal(ohlcBucketStart(at, HOUR), Date.UTC(2026, 11, 5, 9));
     assert.equal(ohlcBucketStart(at, 4 * HOUR), Date.UTC(2026, 11, 5, 8));
     assert.equal(ohlcBucketStart(at, DAY), Date.UTC(2026, 11, 5));
-    for (const ms of [HOUR, 4 * HOUR, DAY])
+    for (const ms of [HOUR / 12, HOUR / 4, HOUR, 4 * HOUR, DAY])
       assert.equal(ohlcBucketOrigin(ms), 0);
   });
 
   test("the route serves exactly these widths", () => {
     assert.deepEqual(OHLC_INTERVALS, {
+      "5m": HOUR / 12,
+      "15m": HOUR / 4,
       "1h": HOUR,
       "4h": 4 * HOUR,
       "1d": DAY,

@@ -51,7 +51,7 @@ export const SubnetOhlcArtifactSchema = z
     interval: z
       .enum(OHLC_INTERVAL_NAMES)
       .describe(
-        "The resolved bucket interval (1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch.",
+        "The resolved bucket interval (5m/15m/1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch.",
       ),
     candles: z.array(SubnetOhlcCandleSchema),
     candle_count: z
