@@ -7827,10 +7827,12 @@ export interface components {
             limit: number;
             schema_version: number;
             /**
-             * @description total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey.
+             * @description The sort the page is ranked by. total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey. When the stake could not be read, a stake sort ranks by total_emission instead, this names total_emission, and sort_unavailable_reason says so.
              * @enum {string}
              */
             sort: "total_stake" | "total_emission" | "subnet_count" | "uid_count" | "validator_count" | "stake_dominance" | "last_active";
+            /** @description Present only when sort is not the sort asked for: a stake sort whose stake could not be read, ranked by total_emission instead. */
+            sort_unavailable_reason?: string;
             /** @description The newest hotkey-alpha epoch the pools rest on. */
             stake_captured_at?: string | null;
             /** @description The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO). */
@@ -24689,6 +24691,7 @@ export interface operations {
                      *         "limit": 1,
                      *         "schema_version": 1,
                      *         "sort": "total_stake",
+                     *         "sort_unavailable_reason": "example",
                      *         "stake_captured_at": "2026-06-01T00:00:00.000Z",
                      *         "stake_priced_at": "2026-06-01T00:00:00.000Z"
                      *       },

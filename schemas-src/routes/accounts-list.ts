@@ -94,7 +94,13 @@ export const AccountsListArtifactSchema = z
     sort: z
       .enum(ACCOUNTS_LIST_LIST_SORTS_VALUES)
       .describe(
-        "total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey.",
+        "The sort the page is ranked by. total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey. When the stake could not be read, a stake sort ranks by total_emission instead, this names total_emission, and sort_unavailable_reason says so.",
+      ),
+    sort_unavailable_reason: z
+      .string()
+      .optional()
+      .describe(
+        "Present only when sort is not the sort asked for: a stake sort whose stake could not be read, ranked by total_emission instead.",
       ),
     limit: z.int().min(1).max(100),
     captured_at: z.string().nullable().optional(),
