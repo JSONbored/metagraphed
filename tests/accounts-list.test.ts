@@ -166,7 +166,13 @@ describe("buildAccountsList", () => {
 
   test("an unsupported sort falls back to the default", () => {
     const data = buildAccountsList([ROW], { sort: "not-a-real-sort" });
-    assert.equal(data.sort, DEFAULT_ACCOUNTS_LIST_SORT);
+    // The default is a stake sort, which with no stake read ranks by
+    // emission and names the default it could not honour.
+    assert.equal(data.sort, "total_emission");
+    assert.match(
+      data.sort_unavailable_reason ?? "",
+      new RegExp(`^${DEFAULT_ACCOUNTS_LIST_SORT} needs`),
+    );
   });
 
   test("skips malformed rows (missing hotkey/netuid/uid), not a throw", () => {
@@ -301,7 +307,10 @@ describe("buildAccountsList", () => {
         ],
         { sort, limit: 1 },
       );
-      assert.equal(data.sort, sort);
+      // No stake read: voting weight never stands in for it, so the page
+      // ranks by emission (equal here) and says which sort it could not honour.
+      assert.equal(data.sort, "total_emission");
+      assert.match(data.sort_unavailable_reason ?? "", new RegExp(`^${sort} `));
       assert.equal(data.account_count, 2);
       assert.deepEqual(
         data.accounts.map((entry) => entry.hotkey),
@@ -435,9 +444,22 @@ describe("buildAccountsList", () => {
           },
           { ...ROW, hotkey: "hk-b", netuid: 3, emission_tao: 0 },
         ],
-        { sort },
+        // The stake sorts rank by the stake read's own totals.
+        {
+          sort,
+          capital: {
+            byColdkey: new Map(),
+            networkTao: 100,
+            capturedAt: Date.parse("2026-01-01T00:00:00Z"),
+            totals: new Map([
+              ["hk-a", 10],
+              ["hk-b", 5],
+            ]),
+          },
+        },
       );
       assert.equal(data.sort, sort, sort);
+      assert.equal(data.sort_unavailable_reason, undefined, sort);
       assert.deepEqual(
         data.accounts.map((entry) => entry.hotkey),
         hotkeys,
