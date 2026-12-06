@@ -54,6 +54,7 @@ const KINDS = [
   ["SubtensorModule", "StakeSwapped"],
   ["Swap", "LiquidityModified"],
   ["SubtensorModule", "ColdkeySwapped"],
+  ["SubtensorModule", "HotkeyDisassociated"],
   ["Balances", "Transfer"],
   ["Sudo", "Sudid"],
   ["Multisig", "MultisigExecuted"],
@@ -779,6 +780,38 @@ describe("migration 0095: relations derived from the chain core", () => {
         .rows,
       [{ n: 0 }],
     );
+  });
+
+  test("migration 0124: a spec 499 hotkey release is a key_swap relation of its coldkey and hotkey", async () => {
+    await db.exec(migration("0095_state_relations.sql"));
+    const released = (index: number, coldkey: number, hotkey: number) => ({
+      index,
+      kind: "HotkeyDisassociated",
+      args: { coldkey: account(coldkey), hotkey: account(hotkey) },
+    });
+    await block(102, [], [released(0, 21, 22)]);
+    assert.equal((await relations()).length, 0, "0095 does not know the kind");
+    await db.exec(migration("0124_hotkey_disassociated_relations.sql"));
+    await block(103, [], [released(0, 21, 23)]);
+    assert.deepEqual(
+      (await relations()).map((r) => [
+        r.block,
+        r.idx,
+        r.family,
+        r.account,
+        r.counterparty,
+        r.netuid,
+        r.amount,
+      ]),
+      [
+        [102, 0, "key_swap", hex(21), hex(22), null, null],
+        [103, 0, "key_swap", hex(21), hex(23), null, null],
+      ],
+      "the held event once by the file, the later one by the trigger",
+    );
+    // Applied again, the file adds nothing.
+    await db.exec(migration("0124_hotkey_disassociated_relations.sql"));
+    assert.equal((await relations()).length, 2);
   });
 
   test("migration 0115: derives spec 498's Gamma balance events held before it, and every later one", async () => {

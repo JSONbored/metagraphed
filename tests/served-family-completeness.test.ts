@@ -1305,6 +1305,15 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/root-calls.ts", symbol: "root: true" },
     ],
   },
+  // Spec 499's HotkeyDisassociated as a key_swap relation kind, and its events
+  // held before the file derived once: no table, read by the account
+  // relations feed with every other kind.
+  "0124_hotkey_disassociated_relations.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/pg-relations.ts", symbol: "FROM relation_event_rows" },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:
