@@ -518,7 +518,31 @@ test("public artifacts are internally consistent", () => {
   const profileCompleteness = readArtifact("review/profile-completeness.json");
   const adapterCandidates = readArtifact("review/adapter-candidates.json");
   const genericAdapter = readArtifact("adapters/numinous.json");
-  const schemaOnlyGenericAdapter = readArtifact("adapters/sn-46.json");
+  // Derived, not pinned: whether a subnet's adapter is schema-only follows its
+  // provider (sn-46 published 40 public API surfaces by the 2026-12-06
+  // refresh), so the exemplar is any generic-OpenAPI adapter with none.
+  const schemaOnlySlug = readdirSync(
+    path.join(sandbox.root, "registry/adapters/latest"),
+  )
+    .filter((file) => file.endsWith(".json"))
+    .map((file) => file.slice(0, -".json".length))
+    .sort()
+    .find((slug) => {
+      const snapshot = JSON.parse(
+        readFileSync(
+          path.join(sandbox.root, `registry/adapters/latest/${slug}.json`),
+          "utf8",
+        ),
+      );
+      return (
+        snapshot.adapter_kind === "generic-openapi" &&
+        snapshot.dimensions?.public_api_surfaces?.surface_count === 0
+      );
+    });
+  assert.ok(schemaOnlySlug, "expected a schema-only generic-OpenAPI adapter");
+  const schemaOnlyGenericAdapter = readArtifact(
+    `adapters/${schemaOnlySlug}.json`,
+  );
   const enrichmentQueue = readArtifact("review/enrichment-queue.json");
   const enrichmentEvidence = readArtifact("review/enrichment-evidence.json");
   const enrichmentTargets = readArtifact("review/enrichment-targets.json");
@@ -2147,10 +2171,9 @@ test("public artifacts are internally consistent", () => {
       0,
     true,
   );
-  // Its status follows the provider's live schema endpoints (sn-46's answered
-  // HTTP 402 on the 2026-12-06 refresh, so one usable dimension is
-  // "degraded"); what is fixed is that a schema-only adapter is a usable
-  // snapshot that publishes no public API surfaces.
+  // Its status follows the provider's live schema endpoints (a 402 or 5xx
+  // makes a usable snapshot "degraded"); what is fixed is that a schema-only
+  // adapter is a usable snapshot that publishes no public API surfaces.
   assert.ok(
     ["captured", "degraded"].includes(schemaOnlyGenericAdapter.snapshot.status),
     `schema-only adapter status ${schemaOnlyGenericAdapter.snapshot.status}`,
