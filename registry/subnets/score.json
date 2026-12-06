@@ -23,10 +23,7 @@
   "netuid": 44,
   "notes": "First maintainer-reviewed pass for SN44 (previously candidate-discovered/unreviewed, categories empty, no website surface despite website_url already being set). Added the missing website surface and a second source-repo surface for turbovision (matching the top-level source_repo field and on-chain data, already set by a prior pass but never backed by a tracked surface). Corrected the existing score-vision surface's notes, which incorrectly characterized turbovision as \"legacy\" -- the opposite of what the evidence shows (turbovision is the actively-developed, on-chain-declared repo; score-vision has not been pushed to since December 2025). Left as needs-review since the operator's own website still points to score-vision, an unresolved discrepancy. Fixed 3 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. Diffed the score-vision-hosted OpenAPI schema (14 paths): all documented endpoints beyond the tracked /health require an API key (APIKeyHeader/APIKeyQuery) or are otherwise gated, so none are promoted as additional surfaces.",
   "revenue_search": {
-    "checked": [
-      "openapi",
-      "website"
-    ],
+    "checked": ["openapi", "website"],
     "outcome": "none-found",
     "searched_at": "2026-08-10T00:00:00Z"
   },
@@ -53,9 +50,7 @@
       },
       "provider": "score",
       "public_safe": true,
-      "source_urls": [
-        "https://github.com/score-technologies/turbovision"
-      ],
+      "source_urls": ["https://github.com/score-technologies/turbovision"],
       "url": "https://www.wearescore.com/"
     },
     {
@@ -73,9 +68,7 @@
       },
       "provider": "score",
       "public_safe": true,
-      "source_urls": [
-        "https://www.wearescore.com/"
-      ],
+      "source_urls": ["https://www.wearescore.com/"],
       "url": "https://github.com/score-technologies/turbovision"
     },
     {
@@ -97,9 +90,7 @@
         "state": "community-submitted",
         "submitted_by": "glorydavid03023"
       },
-      "source_urls": [
-        "https://www.wearescore.com/"
-      ],
+      "source_urls": ["https://www.wearescore.com/"],
       "url": "https://github.com/score-technologies/score-vision"
     },
     {
@@ -205,9 +196,7 @@
         "state": "community-submitted",
         "submitted_by": "oktofeesh1"
       },
-      "source_urls": [
-        "https://api.scorevision.io/openapi.json"
-      ],
+      "source_urls": ["https://api.scorevision.io/openapi.json"],
       "url": "https://api.scorevision.io/api/challenge-types"
     },
     {
@@ -235,9 +224,7 @@
         "state": "community-submitted",
         "submitted_by": "oktofeesh1"
       },
-      "source_urls": [
-        "https://api.scorevision.io/openapi.json"
-      ],
+      "source_urls": ["https://api.scorevision.io/openapi.json"],
       "url": "https://api.scorevision.io/api/challenge-types/%7Bchallenge_type_id%7D"
     },
     {
@@ -265,9 +252,7 @@
         "state": "community-submitted",
         "submitted_by": "oktofeesh1"
       },
-      "source_urls": [
-        "https://api.scorevision.io/openapi.json"
-      ],
+      "source_urls": ["https://api.scorevision.io/openapi.json"],
       "url": "https://api.scorevision.io/api/challenge-types/%7Bchallenge_type_id%7D/progress"
     },
     {
@@ -295,9 +280,7 @@
         "state": "community-submitted",
         "submitted_by": "oktofeesh1"
       },
-      "source_urls": [
-        "https://api.scorevision.io/openapi.json"
-      ],
+      "source_urls": ["https://api.scorevision.io/openapi.json"],
       "url": "https://api.scorevision.io/api/tasks"
     },
     {
@@ -325,9 +308,7 @@
         "state": "community-submitted",
         "submitted_by": "oktofeesh1"
       },
-      "source_urls": [
-        "https://api.scorevision.io/openapi.json"
-      ],
+      "source_urls": ["https://api.scorevision.io/openapi.json"],
       "url": "https://api.scorevision.io/api/challenges"
     },
     {
@@ -355,9 +336,7 @@
         "state": "community-submitted",
         "submitted_by": "oktofeesh1"
       },
-      "source_urls": [
-        "https://api.scorevision.io/openapi.json"
-      ],
+      "source_urls": ["https://api.scorevision.io/openapi.json"],
       "url": "https://api.scorevision.io/api/tasks/%7Bchallenge_id%7D/ground-truth"
     },
     {
@@ -385,9 +364,7 @@
         "state": "community-submitted",
         "submitted_by": "oktofeesh1"
       },
-      "source_urls": [
-        "https://api.scorevision.io/openapi.json"
-      ],
+      "source_urls": ["https://api.scorevision.io/openapi.json"],
       "url": "https://api.scorevision.io/api/blacklist"
     },
     {
@@ -415,9 +392,7 @@
         "state": "community-submitted",
         "submitted_by": "oktofeesh1"
       },
-      "source_urls": [
-        "https://api.scorevision.io/openapi.json"
-      ],
+      "source_urls": ["https://api.scorevision.io/openapi.json"],
       "url": "https://api.scorevision.io/api/blacklist/%7Bhotkey%7D"
     },
     {
@@ -445,9 +420,7 @@
         "state": "community-submitted",
         "submitted_by": "oktofeesh1"
       },
-      "source_urls": [
-        "https://api.scorevision.io/openapi.json"
-      ],
+      "source_urls": ["https://api.scorevision.io/openapi.json"],
       "url": "https://api.scorevision.io/api/spotchecks/pending"
     },
     {
@@ -475,9 +448,7 @@
         "state": "community-submitted",
         "submitted_by": "oktofeesh1"
       },
-      "source_urls": [
-        "https://api.scorevision.io/openapi.json"
-      ],
+      "source_urls": ["https://api.scorevision.io/openapi.json"],
       "url": "https://api.scorevision.io/api/spotchecks/pending/%7Bchallenge_id%7D"
     },
     {
@@ -505,9 +476,7 @@
         "state": "community-submitted",
         "submitted_by": "oktofeesh1"
       },
-      "source_urls": [
-        "https://api.scorevision.io/openapi.json"
-      ],
+      "source_urls": ["https://api.scorevision.io/openapi.json"],
       "url": "https://api.scorevision.io/api/tasks/next"
     },
     {
@@ -535,9 +504,7 @@
         "state": "community-submitted",
         "submitted_by": "oktofeesh1"
       },
-      "source_urls": [
-        "https://api.scorevision.io/openapi.json"
-      ],
+      "source_urls": ["https://api.scorevision.io/openapi.json"],
       "url": "https://api.scorevision.io/api/tasks/complete"
     },
     {
@@ -565,9 +532,7 @@
         "state": "community-submitted",
         "submitted_by": "oktofeesh1"
       },
-      "source_urls": [
-        "https://api.scorevision.io/openapi.json"
-      ],
+      "source_urls": ["https://api.scorevision.io/openapi.json"],
       "url": "https://api.scorevision.io/api/tasks/score"
     }
   ],

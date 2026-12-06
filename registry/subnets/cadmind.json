@@ -28,10 +28,7 @@
   "netuid": 42,
   "notes": "Reviewed overlay for SN42 using the live Gopher developer portal, subnet documentation, miner documentation, and source repository. Native chain identity currently reports a placeholder name (re-confirmed live this pass, native_name_quality: placeholder), so this remains an explicit identity-drift entry rather than a silent rename. This pass fixed 3 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. All 8 surfaces re-verified live.",
   "revenue_search": {
-    "checked": [
-      "docs",
-      "website"
-    ],
+    "checked": ["docs", "website"],
     "notes": "Commerce is visible but no revenue FIGURE is published: pricing/billing signals found on this subnet's own site or docs (docs:billing, website:billing). \"No observable external revenue\" means no published amount, not no revenue.",
     "outcome": "none-found",
     "searched_at": "2026-08-10T00:00:00Z"

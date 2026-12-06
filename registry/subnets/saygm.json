@@ -27,10 +27,7 @@
   "netuid": 28,
   "notes": "Reviewed overlay for SN28 gm. Public news/directory sources describe a TEE-enabled LLM inference marketplace. This pass added the missing website and source-repo surfaces (both already set as top-level website_url/source_repo fields, live-verified, but previously untracked as surfaces) and fixed all 4 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. The 4 documented gm Gateway API paths (chat/completions, responses, messages, v1beta model actions) all require bearer auth per the OpenAPI schema's global security requirement and are write/inference-call endpoints, so none are promoted as additional surfaces. No dedicated docs subdomain found (docs.saygm.com unresolvable, saygm.com/docs 404s).",
   "revenue_search": {
-    "checked": [
-      "openapi",
-      "website"
-    ],
+    "checked": ["openapi", "website"],
     "notes": "Commerce is visible but no revenue FIGURE is published: pricing/billing signals found on this subnet's own site or docs (website:pricing, website:subscription). \"No observable external revenue\" means no published amount, not no revenue.",
     "outcome": "none-found",
     "searched_at": "2026-08-10T00:00:00Z"
@@ -58,9 +55,7 @@
       },
       "provider": "gm",
       "public_safe": true,
-      "source_urls": [
-        "https://github.com/taostat/gm-miner"
-      ],
+      "source_urls": ["https://github.com/taostat/gm-miner"],
       "url": "https://saygm.com/"
     },
     {
@@ -78,9 +73,7 @@
       },
       "provider": "gm",
       "public_safe": true,
-      "source_urls": [
-        "https://saygm.com/"
-      ],
+      "source_urls": ["https://saygm.com/"],
       "url": "https://github.com/taostat/gm-miner"
     },
     {
@@ -103,10 +96,7 @@
       },
       "schema_status": "machine-readable",
       "schema_url": "https://saygm.com/openapi.json",
-      "source_urls": [
-        "https://saygm.com/",
-        "https://saygm.com/openapi.json"
-      ],
+      "source_urls": ["https://saygm.com/", "https://saygm.com/openapi.json"],
       "url": "https://saygm.com/openapi.json"
     },
     {
@@ -127,10 +117,7 @@
         "state": "community-submitted",
         "submitted_by": "dhgoal"
       },
-      "source_urls": [
-        "https://saygm.com/",
-        "https://saygm.com/openapi.json"
-      ],
+      "source_urls": ["https://saygm.com/", "https://saygm.com/openapi.json"],
       "url": "https://api.saygm.com/v1/models"
     },
     {
@@ -152,10 +139,7 @@
         "state": "community-submitted",
         "submitted_by": "jimcody1995"
       },
-      "source_urls": [
-        "https://saygm.com/",
-        "https://saygm.com/openapi.json"
-      ],
+      "source_urls": ["https://saygm.com/", "https://saygm.com/openapi.json"],
       "url": "https://saygm.com/healthz"
     },
     {
@@ -206,9 +190,7 @@
         "state": "community-submitted",
         "submitted_by": "rsnetworkinginc"
       },
-      "source_urls": [
-        "https://saygm.com/openapi.json"
-      ],
+      "source_urls": ["https://saygm.com/openapi.json"],
       "url": "https://api.saygm.com/v1/chat/completions"
     },
     {
@@ -234,9 +216,7 @@
         "state": "community-submitted",
         "submitted_by": "rsnetworkinginc"
       },
-      "source_urls": [
-        "https://saygm.com/openapi.json"
-      ],
+      "source_urls": ["https://saygm.com/openapi.json"],
       "url": "https://api.saygm.com/v1/messages"
     },
     {
@@ -262,9 +242,7 @@
         "state": "community-submitted",
         "submitted_by": "rsnetworkinginc"
       },
-      "source_urls": [
-        "https://saygm.com/openapi.json"
-      ],
+      "source_urls": ["https://saygm.com/openapi.json"],
       "url": "https://api.saygm.com/v1/responses"
     },
     {
@@ -290,9 +268,7 @@
         "state": "community-submitted",
         "submitted_by": "rsnetworkinginc"
       },
-      "source_urls": [
-        "https://saygm.com/openapi.json"
-      ],
+      "source_urls": ["https://saygm.com/openapi.json"],
       "url": "https://api.saygm.com/v1beta/models/%7BmodelAndAction%7D"
     }
   ],

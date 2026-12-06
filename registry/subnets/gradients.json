@@ -29,13 +29,7 @@
   "netuid": 56,
   "notes": "Reviewed overlay for SN56 Gradients. The website describes decentralized AI training on Bittensor and exposes a public API host with machine-readable OpenAPI. Only read-only public performance endpoints are promoted; credentialed/write task and account flows are intentionally excluded. This pass removed a duplicate surface (sn-56-gradients-data-artifact and sn-56-gradients-subnet-api pointed to the identical /v1/network/status URL; kept the correctly-classified subnet-api one) and fixed 4 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. Diffed the full 56-path OpenAPI schema and added one new no-auth no-param surface, /tournament/latest/details; the schema's other undiscovered no-param route, /v1/tasks/organic/completed, 404s live and was not promoted. On-chain identity re-confirmed unchanged.",
   "revenue_search": {
-    "checked": [
-      "website",
-      "docs",
-      "openapi",
-      "dashboard",
-      "source-repo"
-    ],
+    "checked": ["website", "docs", "openapi", "dashboard", "source-repo"],
     "outcome": "none-found",
     "searched_at": "2026-08-10T00:00:00Z"
   },
@@ -59,9 +53,7 @@
       },
       "provider": "gradients",
       "public_safe": true,
-      "source_urls": [
-        "https://www.gradients.io/"
-      ],
+      "source_urls": ["https://www.gradients.io/"],
       "url": "https://www.gradients.io/"
     },
     {
@@ -132,9 +124,7 @@
       "public_safe": true,
       "schema_status": "machine-readable",
       "schema_url": "https://api.gradients.io/openapi.json",
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/performance/latest-tournament-weights"
     },
     {
@@ -154,9 +144,7 @@
       "public_safe": true,
       "schema_status": "machine-readable",
       "schema_url": "https://api.gradients.io/openapi.json",
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/performance/weight-projection-static"
     },
     {
@@ -176,9 +164,7 @@
       "public_safe": true,
       "schema_status": "machine-readable",
       "schema_url": "https://api.gradients.io/openapi.json",
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/performance/last-boss-battle"
     },
     {
@@ -196,9 +182,7 @@
       },
       "provider": "gradients",
       "public_safe": true,
-      "source_urls": [
-        "https://www.gradients.io/"
-      ],
+      "source_urls": ["https://www.gradients.io/"],
       "url": "https://www.gradients.io/app/my-models"
     },
     {
@@ -215,9 +199,7 @@
       },
       "provider": "gradients",
       "public_safe": true,
-      "source_urls": [
-        "https://github.com/gradients-ai/G.O.D"
-      ],
+      "source_urls": ["https://github.com/gradients-ai/G.O.D"],
       "url": "https://github.com/gradients-ai/G.O.D/tree/main/examples"
     },
     {
@@ -314,9 +296,7 @@
         "state": "community-submitted",
         "submitted_by": "real-venus"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/auditing/tasks"
     },
     {
@@ -363,9 +343,7 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": [
-        "https://api.gradients.io/auditing/scores-url"
-      ],
+      "source_urls": ["https://api.gradients.io/auditing/scores-url"],
       "url": "https://api.gradients.io/auditing/scores-url"
     },
     {
@@ -383,9 +361,7 @@
       },
       "provider": "gradients",
       "public_safe": true,
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/tournament/latest/details"
     },
     {
@@ -407,9 +383,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/account-balance-check"
     },
     {
@@ -431,9 +405,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/account-create"
     },
     {
@@ -461,9 +433,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/account-get-info"
     },
     {
@@ -491,9 +461,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/account-get-logs"
     },
     {
@@ -521,9 +489,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/account-get-public-key"
     },
     {
@@ -545,9 +511,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/account-recovery-challenge"
     },
     {
@@ -569,9 +533,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/account-recovery-verify"
     },
     {
@@ -599,9 +561,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/account-set-data"
     },
     {
@@ -623,9 +583,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/account-transactions"
     },
     {
@@ -647,9 +605,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/account-username-check"
     },
     {
@@ -671,9 +627,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/add-balance"
     },
     {
@@ -701,9 +655,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/api-key-create"
     },
     {
@@ -731,9 +683,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/apply-voucher"
     },
     {
@@ -755,9 +705,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/auditing/tasks/hotkey/%7Bhotkey%7D"
     },
     {
@@ -779,9 +727,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/auditing/tasks/%7Btask_id%7D"
     },
     {
@@ -803,9 +749,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/auth-with-fingerprint"
     },
     {
@@ -833,9 +777,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/signing-challenge-generate"
     },
     {
@@ -857,9 +799,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/signing-challenge-verify"
     },
     {
@@ -881,9 +821,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/tournament/balance/%7Bcoldkey%7D"
     },
     {
@@ -905,9 +843,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/tournament/%7Btournament_id%7D/details"
     },
     {
@@ -935,9 +871,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/chutes/deploy"
     },
     {
@@ -965,9 +899,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/chutes/status/%7Bchute_id%7D"
     },
     {
@@ -989,9 +921,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/performance/weight-projection"
     },
     {
@@ -1019,9 +949,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/prices"
     },
     {
@@ -1049,9 +977,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/scheduler/health"
     },
     {
@@ -1084,9 +1010,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/scheduler/jobs"
     },
     {
@@ -1114,9 +1038,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/scheduler/jobs/create"
     },
     {
@@ -1144,9 +1066,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/scheduler/jobs/%7Bjob_id%7D"
     },
     {
@@ -1174,9 +1094,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/scheduler/jobs/%7Bjob_id%7D/results"
     },
     {
@@ -1204,9 +1122,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/tasks"
     },
     {
@@ -1234,9 +1150,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/tasks/account/%7Baccount_id%7D"
     },
     {
@@ -1262,9 +1176,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/tasks/breakdown/%7Btask_id%7D"
     },
     {
@@ -1292,9 +1204,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/tasks/create"
     },
     {
@@ -1322,9 +1232,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/tasks/create_chat"
     },
     {
@@ -1352,9 +1260,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/tasks/create_custom_dataset_chat"
     },
     {
@@ -1382,9 +1288,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/tasks/create_custom_dataset_text"
     },
     {
@@ -1412,9 +1316,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/tasks/create_dpo"
     },
     {
@@ -1442,9 +1344,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/tasks/create_grpo"
     },
     {
@@ -1472,9 +1372,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/tasks/create_image"
     },
     {
@@ -1502,9 +1400,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/tasks/create_image_zip"
     },
     {
@@ -1532,9 +1428,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/tasks/delete/%7Btask_id%7D"
     },
     {
@@ -1562,9 +1456,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/tasks/image/check_price"
     },
     {
@@ -1586,9 +1478,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/tasks/organic/completed"
     },
     {
@@ -1614,9 +1504,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/tasks/%7Btask_id%7D"
     },
     {
@@ -1638,9 +1526,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/tasks/%7Btask_id%7D/result_model_name"
     },
     {
@@ -1662,9 +1548,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/tasks/%7Btask_id%7D/training_repo_backup"
     },
     {
@@ -1692,9 +1576,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/v1/tasks/text/check_price"
     },
     {
@@ -1716,9 +1598,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.gradients.io/openapi.json"
-      ],
+      "source_urls": ["https://api.gradients.io/openapi.json"],
       "url": "https://api.gradients.io/validator-signup"
     }
   ],

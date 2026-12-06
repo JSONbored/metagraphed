@@ -10,9 +10,7 @@
     "payments"
   ],
   "curation": {
-    "gap_notes": [
-      "No verified SSE/event stream yet."
-    ],
+    "gap_notes": ["No verified SSE/event stream yet."],
     "level": "maintainer-reviewed",
     "review_state": "maintainer-reviewed",
     "reviewed_at": "2026-06-08T07:12:52.000Z",
@@ -37,11 +35,7 @@
   "netuid": 58,
   "notes": "Reviewed identity overlay because the official repositories and website identify Bittensor SN58 as Handshake58 while native chain metadata previously displayed Pending. On-chain SubnetIdentitiesV3 has since resolved from Pending to native_name \"greevils\", consistent with the team's already-tracked social.x handle (x.com/greevils_ai) -- Handshake58 is the product/marketplace brand, Greevils is the operating team; not a discrepancy. This re-review pass removed a duplicate surface (the placeholder-named \"Pending community data-artifact\" and the properly-named skills-api surface both hit /api/skills with identical results, total=63 either way; kept the skills-api one) and gave the other placeholder-named surface (\"Pending community subnet-api\", /api/agent) a proper name and description. Diffed the current 4-path OpenAPI schema: all routes were already tracked.",
   "revenue_search": {
-    "checked": [
-      "docs",
-      "openapi",
-      "website"
-    ],
+    "checked": ["docs", "openapi", "website"],
     "outcome": "none-found",
     "searched_at": "2026-08-10T00:00:00Z"
   },
@@ -68,9 +62,7 @@
       },
       "provider": "handshake58",
       "public_safe": true,
-      "source_urls": [
-        "https://handshake58.com"
-      ],
+      "source_urls": ["https://handshake58.com"],
       "url": "https://handshake58.com"
     },
     {
@@ -197,9 +189,7 @@
       },
       "provider": "handshake58",
       "public_safe": true,
-      "source_urls": [
-        "https://handshake58.com"
-      ],
+      "source_urls": ["https://handshake58.com"],
       "url": "https://handshake58.com/api/skills?status=published"
     },
     {
@@ -257,9 +247,7 @@
       },
       "provider": "taomarketcap",
       "public_safe": true,
-      "source_urls": [
-        "https://api.taomarketcap.com/public/v1/subnets/58"
-      ],
+      "source_urls": ["https://api.taomarketcap.com/public/v1/subnets/58"],
       "url": "https://taomarketcap.com/subnets/58"
     },
     {
@@ -282,9 +270,7 @@
         "state": "community-submitted",
         "submitted_by": "kiannidev"
       },
-      "source_urls": [
-        "https://handshake58.com/openapi.json"
-      ],
+      "source_urls": ["https://handshake58.com/openapi.json"],
       "url": "https://handshake58.com/api/agent"
     },
     {
@@ -331,9 +317,7 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": [
-        "https://handshake58.com/api/directory/providers"
-      ],
+      "source_urls": ["https://handshake58.com/api/directory/providers"],
       "url": "https://handshake58.com/api/directory/providers"
     }
   ],

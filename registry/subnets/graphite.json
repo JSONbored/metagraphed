@@ -94,9 +94,7 @@
       },
       "schema_status": "machine-readable",
       "schema_url": "https://api.graphite-ai.net/openapi.json",
-      "source_urls": [
-        "https://api.graphite-ai.net/docs"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/docs"],
       "url": "https://api.graphite-ai.net/openapi.json"
     },
     {
@@ -274,9 +272,7 @@
       },
       "provider": "graphite-ai",
       "public_safe": true,
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/graph/data"
     },
     {
@@ -298,9 +294,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/signup"
     },
     {
@@ -322,9 +316,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/graph/subgraph"
     },
     {
@@ -346,9 +338,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/admin/check"
     },
     {
@@ -375,9 +365,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/billing/checkout"
     },
     {
@@ -404,9 +392,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/billing/webhook"
     },
     {
@@ -434,9 +420,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/deltas/score"
     },
     {
@@ -464,9 +448,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/deltas/merge"
     },
     {
@@ -494,9 +476,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/miners/contributions"
     },
     {
@@ -524,9 +504,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/tasks/contribute"
     },
     {
@@ -554,9 +532,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/tasks/verify"
     },
     {
@@ -587,9 +563,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/graph/stats"
     },
     {
@@ -615,9 +589,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/graph/underserved"
     },
     {
@@ -643,9 +615,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/graph/query"
     },
     {
@@ -671,9 +641,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/entities/%7Bentity_id%7D"
     },
     {
@@ -699,9 +667,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/entities/%7Bentity_id%7D/relationships"
     },
     {
@@ -727,9 +693,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/entities/%7Bentity_id%7D/facts"
     },
     {
@@ -755,9 +719,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/search"
     },
     {
@@ -783,9 +745,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/graph/path"
     },
     {
@@ -811,9 +771,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/graph/exposure"
     },
     {
@@ -839,9 +797,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/graph/compare"
     },
     {
@@ -867,9 +823,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/chat"
     },
     {
@@ -895,9 +849,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/admin/keys"
     },
     {
@@ -923,9 +875,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/admin/keys/%7Bkey%7D"
     },
     {
@@ -951,9 +901,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/admin/usage/%7Bkey%7D"
     },
     {
@@ -979,9 +927,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.graphite-ai.net/openapi.json"
-      ],
+      "source_urls": ["https://api.graphite-ai.net/openapi.json"],
       "url": "https://api.graphite-ai.net/api/v1/admin/validator/revoke"
     }
   ]

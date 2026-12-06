@@ -811,10 +811,22 @@ test("public artifacts are internally consistent", () => {
     ),
     "callable agent-catalog entries must carry callable readiness status",
   );
+  // The exemplar is derived, not pinned: a pinned netuid (SN31 until it
+  // gained a candidate surface on the 2026-12-06 refresh) stops being blocked
+  // as the chain and the registry move. Any blocked subnet with no surfaces
+  // at all must explain the missing callable service.
   const blockedRecall = agentCatalog.blocked_subnets.find(
-    (entry: Row) => entry.netuid === 31,
+    (entry: Row) =>
+      entry.agent_readiness?.status === "blocked" &&
+      readArtifact(
+        `agent-catalog/${entry.netuid}.json`,
+      ).agent_readiness.missing_fields.includes("surfaces"),
   );
-  assert.ok(blockedRecall, "SN31 should be represented as a blocked subnet");
+  assert.ok(
+    blockedRecall,
+    "a subnet with no surfaces should be represented as a blocked subnet",
+  );
+  const blockedNetuid: number = blockedRecall.netuid;
   assert.equal(blockedRecall.agent_readiness.status, "blocked");
   assert.ok(
     blockedRecall.agent_readiness.blockers.some(
@@ -900,12 +912,12 @@ test("public artifacts are internally consistent", () => {
     "SN7 coverage-depth row must expose deterministic fixture absence",
   );
   const coverageDepthRecall = coverageDepth.rows.find(
-    (entry: Row) => entry.netuid === 31,
+    (entry: Row) => entry.netuid === blockedNetuid,
   );
   assert.equal(coverageDepthRecall.agent_status, "blocked");
   assert.ok(
     coverageDepthRecall.top_gap_codes.includes("missing-callable-service"),
-    "SN31 coverage-depth row must carry missing callable-service blocker",
+    `SN${blockedNetuid} coverage-depth row must carry missing callable-service blocker`,
   );
   assert.ok(
     coverageDepth.ranked_queue.some(
@@ -916,10 +928,10 @@ test("public artifacts are internally consistent", () => {
     ),
     "coverage-depth queue must contain actionable enrichment gaps",
   );
-  const catalog31 = readArtifact("agent-catalog/31.json");
-  assert.equal(catalog31.agent_readiness.status, "blocked");
+  const blockedCatalog = readArtifact(`agent-catalog/${blockedNetuid}.json`);
+  assert.equal(blockedCatalog.agent_readiness.status, "blocked");
   assert.ok(
-    catalog31.agent_readiness.missing_fields.includes("surfaces"),
+    blockedCatalog.agent_readiness.missing_fields.includes("surfaces"),
     "per-subnet detail must expose blocker missing_fields",
   );
   const callableAgentServices = agentCatalog.subnets.flatMap((subnet: Row) =>

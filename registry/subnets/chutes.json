@@ -60,9 +60,7 @@
       },
       "provider": "chutes",
       "public_safe": true,
-      "source_urls": [
-        "https://chutes.ai/"
-      ],
+      "source_urls": ["https://chutes.ai/"],
       "url": "https://chutes.ai/"
     },
     {
@@ -80,9 +78,7 @@
       },
       "provider": "chutes",
       "public_safe": true,
-      "source_urls": [
-        "https://chutes.ai/docs"
-      ],
+      "source_urls": ["https://chutes.ai/docs"],
       "url": "https://chutes.ai/docs"
     },
     {
@@ -163,9 +159,7 @@
       },
       "provider": "chutes",
       "public_safe": true,
-      "source_urls": [
-        "https://chutes.ai/"
-      ],
+      "source_urls": ["https://chutes.ai/"],
       "url": "https://chutes.ai/app?type=llm"
     },
     {
@@ -183,9 +177,7 @@
       },
       "provider": "chutes",
       "public_safe": true,
-      "source_urls": [
-        "https://chutes.ai/"
-      ],
+      "source_urls": ["https://chutes.ai/"],
       "url": "https://chutes.ai/app?type=diffusion"
     },
     {
@@ -288,9 +280,7 @@
       },
       "provider": "taomarketcap",
       "public_safe": true,
-      "source_urls": [
-        "https://api.taomarketcap.com/public/v1/subnets/64"
-      ],
+      "source_urls": ["https://api.taomarketcap.com/public/v1/subnets/64"],
       "url": "https://taomarketcap.com/subnets/64"
     },
     {
@@ -307,9 +297,7 @@
       },
       "provider": "chutes",
       "public_safe": true,
-      "source_urls": [
-        "https://github.com/chutesai/chutes"
-      ],
+      "source_urls": ["https://github.com/chutesai/chutes"],
       "url": "https://github.com/chutesai/chutes/tree/main/examples"
     },
     {
@@ -332,9 +320,7 @@
         "state": "community-submitted",
         "submitted_by": "kiannidev"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/chutes/gpu_count_history"
     },
     {
@@ -357,9 +343,7 @@
         "state": "community-submitted",
         "submitted_by": "jaso0n0818"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/chutes/boosted"
     },
     {
@@ -382,9 +366,7 @@
         "state": "community-submitted",
         "submitted_by": "jaso0n0818"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/chutes/utilization"
     },
     {
@@ -407,9 +389,7 @@
         "submitted_by": "dexterity104"
       },
       "schema_status": "not-captured",
-      "source_urls": [
-        "https://chutes.ai/llms.txt"
-      ],
+      "source_urls": ["https://chutes.ai/llms.txt"],
       "url": "https://llm.chutes.ai/v1/models"
     },
     {
@@ -463,9 +443,7 @@
         "state": "community-submitted",
         "submitted_by": "davion-knight"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/users/growth"
     },
     {
@@ -492,10 +470,7 @@
       "revenue": {
         "circularity": "external",
         "currency": "USD",
-        "excludes": [
-          "sponsored_inference",
-          "pending_instance_revenue"
-        ],
+        "excludes": ["sponsored_inference", "pending_instance_revenue"],
         "fields": {
           "amount": "total_revenue",
           "date": "date"
@@ -514,9 +489,7 @@
         "state": "community-submitted",
         "submitted_by": "davion-knight"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/daily_revenue_summary"
     },
     {
@@ -551,9 +524,7 @@
         "state": "community-submitted",
         "submitted_by": "davion-knight"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/invocations/usage"
     },
     {
@@ -575,9 +546,7 @@
         "state": "community-submitted",
         "submitted_by": "davion-knight"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/nodes/supported"
     },
     {
@@ -599,9 +568,7 @@
         "state": "community-submitted",
         "submitted_by": "davion-knight"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/nodes/"
     },
     {
@@ -627,9 +594,7 @@
         "state": "community-submitted",
         "submitted_by": "davion-knight"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/invocations/stats/diffusion"
     },
     {
@@ -730,10 +695,7 @@
         "state": "community-submitted",
         "submitted_by": "jimcody1995"
       },
-      "source_urls": [
-        "https://chutes.ai/",
-        "https://chutes.ai/docs"
-      ],
+      "source_urls": ["https://chutes.ai/", "https://chutes.ai/docs"],
       "url": "https://chutes.ai/api/health"
     },
     {
@@ -823,9 +785,7 @@
         "state": "community-submitted",
         "submitted_by": "real-venus"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/miner/scores"
     },
     {
@@ -847,9 +807,7 @@
         "state": "community-submitted",
         "submitted_by": "real-venus"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/miner/stats"
     },
     {
@@ -867,9 +825,7 @@
       },
       "provider": "chutes",
       "public_safe": true,
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/chutes/affine_available"
     },
     {
@@ -887,9 +843,7 @@
       },
       "provider": "chutes",
       "public_safe": true,
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/chutes/rolling_updates"
     },
     {
@@ -907,9 +861,7 @@
       },
       "provider": "chutes",
       "public_safe": true,
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/instances/compute_history_csv"
     },
     {
@@ -927,9 +879,7 @@
       },
       "provider": "chutes",
       "public_safe": true,
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/instances/reconciliation_csv"
     },
     {
@@ -947,9 +897,7 @@
       },
       "provider": "chutes",
       "public_safe": true,
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/miner/metagraph"
     },
     {
@@ -967,9 +915,7 @@
       },
       "provider": "chutes",
       "public_safe": true,
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/miner/metrics/"
     },
     {
@@ -1007,9 +953,7 @@
         "shape": "flat-array",
         "source_url": "https://api.chutes.ai/openapi.json"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/payments"
     },
     {
@@ -1027,9 +971,7 @@
       },
       "provider": "chutes",
       "public_safe": true,
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/servers/tee/measurements"
     },
     {
@@ -1047,9 +989,7 @@
       },
       "provider": "chutes",
       "public_safe": true,
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/audit/"
     },
     {
@@ -1071,9 +1011,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/chutes/miner_means"
     },
     {
@@ -1095,9 +1033,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/guess/vllm_config"
     },
     {
@@ -1123,9 +1059,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/invocations/exports/recent"
     },
     {
@@ -1147,9 +1081,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/misc/hf_repo_info"
     },
     {
@@ -1171,9 +1103,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/audit/download"
     },
     {
@@ -1195,9 +1125,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/misc/proxy"
     },
     {
@@ -1219,9 +1147,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/chutes/miner_means/%7Bchute_id%7D"
     },
     {
@@ -1243,9 +1169,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/chutes/miner_means/%7Bchute_id%7D.%7Bext%7D"
     },
     {
@@ -1271,9 +1195,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/invocations/exports/%7Byear%7D/%7Bmonth%7D/%7Bday%7D/%7Bhour_format%7D"
     },
     {
@@ -1295,9 +1217,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/miner/unique_chute_history/%7Bhotkey%7D"
     },
     {
@@ -1319,9 +1239,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/logos/%7Blogo_id%7D.%7Bextension%7D"
     },
     {
@@ -1347,9 +1265,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/miner/chutes/"
     },
     {
@@ -1375,9 +1291,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/miner/nodes/"
     },
     {
@@ -1403,9 +1317,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/miner/servers/"
     },
     {
@@ -1431,9 +1343,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/miner/instances/"
     },
     {
@@ -1459,9 +1369,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/miner/jobs/"
     },
     {
@@ -1487,9 +1395,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/miner/inventory"
     },
     {
@@ -1515,9 +1421,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/miner/active_instances/"
     },
     {
@@ -1543,9 +1447,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/miner/thrash_cooldowns"
     },
     {
@@ -1573,9 +1475,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/miner/instance_logs"
     },
     {
@@ -1601,9 +1501,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/chutes/%7Bchute_id_or_name%7D"
     },
     {
@@ -1629,9 +1527,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/chutes/%7Bchute_id_or_name%7D/evidence"
     },
     {
@@ -1657,9 +1553,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/users/%7Buser_id_or_username%7D/balance"
     },
     {
@@ -1685,9 +1579,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/users/%7Buser_id%7D/usage"
     },
     {
@@ -1713,9 +1605,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/instances/%7Binstance_id%7D/evidence"
     },
     {
@@ -1741,9 +1631,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/instances/%7Binstance_id%7D/logs"
     },
     {
@@ -1769,9 +1657,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/servers/%7Bserver_id%7D"
     },
     {
@@ -1797,9 +1683,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/servers/maintenance/policy"
     },
     {
@@ -1825,9 +1709,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://api.chutes.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/jobs/%7Bjob_id%7D"
     }
   ],

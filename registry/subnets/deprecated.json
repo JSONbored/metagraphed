@@ -24,10 +24,7 @@
   "netuid": 39,
   "notes": "Reviewed overlay for SN39 using the live One Covenant Basilica repository and website. Native chain identity currently reports a deprecated placeholder (re-confirmed live this pass, native_name_quality: chain -- a genuine on-chain read, not a fallback), so this remains an explicit identity-drift entry rather than a silent rename. This pass fixed 3 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. Re-checked for an OpenAPI schema on api.basilica.ai (/openapi.json, /docs both still 404) -- gap_notes remain accurate. All 7 surfaces re-verified live.",
   "revenue_search": {
-    "checked": [
-      "docs",
-      "website"
-    ],
+    "checked": ["docs", "website"],
     "notes": "Commerce is visible but no revenue FIGURE is published: pricing/billing signals found on this subnet's own site or docs (docs:pricing). \"No observable external revenue\" means no published amount, not no revenue.",
     "outcome": "none-found",
     "searched_at": "2026-08-10T00:00:00Z"
@@ -92,9 +89,7 @@
       },
       "provider": "one-covenant",
       "public_safe": true,
-      "source_urls": [
-        "https://github.com/one-covenant/basilica"
-      ],
+      "source_urls": ["https://github.com/one-covenant/basilica"],
       "url": "https://github.com/one-covenant/basilica/tree/main/examples"
     },
     {
@@ -116,9 +111,7 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": [
-        "https://www.basilica.ai/"
-      ],
+      "source_urls": ["https://www.basilica.ai/"],
       "url": "https://docs.basilica.ai/miners"
     },
     {

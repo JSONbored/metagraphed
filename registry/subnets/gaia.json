@@ -26,9 +26,7 @@
   "netuid": 57,
   "notes": "Reviewed overlay for SN57 using the official Sparket website and source repository. No official docs/API/OpenAPI surface is verified yet. This re-review pass re-verified all 5 surfaces live (no missing-probe gap found); confirmed sparket.ai/openapi.json is not a real schema (SPA HTML fallback). Observed the backend health endpoint reporting a real degraded/stale sync state and a single-source on-chain identity discrepancy (\"gaia\") uncorroborated by any live infrastructure -- see gap_notes.",
   "revenue_search": {
-    "checked": [
-      "website"
-    ],
+    "checked": ["website"],
     "outcome": "none-found",
     "searched_at": "2026-08-10T00:00:00Z"
   },
@@ -52,9 +50,7 @@
       },
       "provider": "sparket",
       "public_safe": true,
-      "source_urls": [
-        "https://sparket.ai/"
-      ],
+      "source_urls": ["https://sparket.ai/"],
       "url": "https://sparket.ai/"
     },
     {
@@ -97,9 +93,7 @@
         "state": "community-submitted",
         "submitted_by": "nickmopen"
       },
-      "source_urls": [
-        "https://sparket.ai/"
-      ],
+      "source_urls": ["https://sparket.ai/"],
       "url": "https://sparket.ai/api/v1/health"
     },
     {
@@ -121,9 +115,7 @@
         "state": "community-submitted",
         "submitted_by": "nickmopen"
       },
-      "source_urls": [
-        "https://sparket.ai/"
-      ],
+      "source_urls": ["https://sparket.ai/"],
       "url": "https://sparket.ai/api/v1/leaderboard"
     },
     {

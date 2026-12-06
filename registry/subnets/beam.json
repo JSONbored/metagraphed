@@ -23,13 +23,7 @@
   "netuid": 105,
   "notes": "First maintainer review for SN105. Corrected source_repo from a generic Beam-Network org repositories-listing page to the specific Beam-Network/beam repo already cited throughout the file's existing surfaces. Added website + source-repo surfaces. Diffed the 53-path BeamCore OpenAPI schema and live-tested every no-param candidate: most declare no security but are actually 401-gated in practice; only 2 genuinely public routes were promoted.",
   "revenue_search": {
-    "checked": [
-      "website",
-      "docs",
-      "openapi",
-      "dashboard",
-      "source-repo"
-    ],
+    "checked": ["website", "docs", "openapi", "dashboard", "source-repo"],
     "outcome": "none-found",
     "searched_at": "2026-08-10T00:00:00Z"
   },
@@ -112,9 +106,7 @@
         "state": "community-submitted",
         "submitted_by": "philluiz2323"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/config/uid-ranges"
     },
     {
@@ -136,9 +128,7 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/routing/orchestrators"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/routing/orchestrators"],
       "url": "https://beamcore.b1m.ai/routing/orchestrators"
     },
     {
@@ -160,9 +150,7 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/routing/worker-capacity"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/routing/worker-capacity"],
       "url": "https://beamcore.b1m.ai/routing/worker-capacity"
     },
     {
@@ -180,9 +168,7 @@
       },
       "provider": "beam",
       "public_safe": true,
-      "source_urls": [
-        "https://github.com/Beam-Network/beam"
-      ],
+      "source_urls": ["https://github.com/Beam-Network/beam"],
       "url": "https://b1m.ai/"
     },
     {
@@ -200,9 +186,7 @@
       },
       "provider": "beam",
       "public_safe": true,
-      "source_urls": [
-        "https://github.com/Beam-Network/beam"
-      ],
+      "source_urls": ["https://github.com/Beam-Network/beam"],
       "url": "https://github.com/Beam-Network/beam"
     },
     {
@@ -224,9 +208,7 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/validators/orchestrators"
     },
     {
@@ -248,9 +230,7 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/status/orchestrator-relays"
     },
     {
@@ -276,9 +256,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/auth/me"
     },
     {
@@ -304,9 +282,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/auth/keys"
     },
     {
@@ -332,9 +308,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/clients"
     },
     {
@@ -360,9 +334,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/destinations"
     },
     {
@@ -388,9 +360,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/transfers"
     },
     {
@@ -416,9 +386,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/orchestrators/pending-transfers"
     },
     {
@@ -444,9 +412,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/orchestrators/workers"
     },
     {
@@ -480,9 +446,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/Validator/epoch-summary/latest-epoch"
     },
     {
@@ -513,9 +477,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/jobs"
     },
     {
@@ -541,9 +503,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/internal/routing/live"
     },
     {
@@ -569,9 +529,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/clients/%7Bclient_id%7D"
     },
     {
@@ -597,9 +555,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/destinations/%7Bdestination_id%7D"
     },
     {
@@ -625,9 +581,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/orchestrators/%7Borchestrator_id%7D"
     },
     {
@@ -653,9 +607,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/orchestrators/%7Borchestrator_id%7D/workers"
     },
     {
@@ -681,9 +633,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/orchestrators/%7Borchestrator_id%7D/pending-transfers"
     },
     {
@@ -709,9 +659,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/orchestrators/%7Borchestrator_id%7D/assignments"
     },
     {
@@ -737,9 +685,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/orchestrators/%7Borchestrator_id%7D/tasks"
     },
     {
@@ -765,9 +711,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/orchestrators/prism-scores/%7Borch_uid%7D"
     },
     {
@@ -793,9 +737,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/workers/%7Bworker_id%7D"
     },
     {
@@ -821,9 +763,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/validators/weights/%7Bepoch%7D"
     },
     {
@@ -849,9 +789,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/jobs/%7Bjob_id%7D"
     },
     {
@@ -877,9 +815,7 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/logs/stream/%7Bsource%7D"
     },
     {
@@ -946,9 +882,7 @@
       "review": {
         "state": "maintainer-reviewed"
       },
-      "source_urls": [
-        "https://data.b1m.ai/guide/api-reference"
-      ],
+      "source_urls": ["https://data.b1m.ai/guide/api-reference"],
       "url": "https://beamcore.b1m.ai/redoc"
     },
     {
@@ -963,9 +897,7 @@
       "review": {
         "state": "maintainer-reviewed"
       },
-      "source_urls": [
-        "https://github.com/Beam-Network"
-      ],
+      "source_urls": ["https://github.com/Beam-Network"],
       "url": "https://github.com/Beam-Network/beam-core-public"
     },
     {
@@ -992,9 +924,7 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": [
-        "https://beamcore.b1m.ai/openapi.json"
-      ],
+      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
       "url": "https://beamcore.b1m.ai/orchestrators/register"
     }
   ],

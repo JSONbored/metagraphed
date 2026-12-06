@@ -12,9 +12,7 @@
   ],
   "contact": "contact@nepher.ai",
   "curation": {
-    "gap_notes": [
-      "No verified SSE/event stream yet."
-    ],
+    "gap_notes": ["No verified SSE/event stream yet."],
     "level": "maintainer-reviewed",
     "review_state": "maintainer-reviewed",
     "reviewed_at": "2026-06-08T07:12:52.000Z",
@@ -103,9 +101,7 @@
       },
       "provider": "nepher-robotics",
       "public_safe": true,
-      "source_urls": [
-        "https://github.com/nepher-ai/nepher-subnet"
-      ],
+      "source_urls": ["https://github.com/nepher-ai/nepher-subnet"],
       "url": "https://github.com/nepher-ai/nepher-subnet"
     },
     {
@@ -123,9 +119,7 @@
       },
       "provider": "nepher-robotics",
       "public_safe": true,
-      "source_urls": [
-        "https://nepher.ai"
-      ],
+      "source_urls": ["https://nepher.ai"],
       "url": "https://tournament.nepher.ai"
     },
     {
@@ -236,9 +230,7 @@
       },
       "provider": "taomarketcap",
       "public_safe": true,
-      "source_urls": [
-        "https://api.taomarketcap.com/public/v1/subnets/49"
-      ],
+      "source_urls": ["https://api.taomarketcap.com/public/v1/subnets/49"],
       "url": "https://taomarketcap.com/subnets/49"
     },
     {
@@ -261,9 +253,7 @@
         "state": "community-submitted",
         "submitted_by": "kiannidev"
       },
-      "source_urls": [
-        "https://tournament-api.nepher.ai/openapi.json"
-      ],
+      "source_urls": ["https://tournament-api.nepher.ai/openapi.json"],
       "url": "https://tournament-api.nepher.ai/api/v1/tournaments/active/list"
     },
     {
@@ -435,9 +425,7 @@
         "state": "community-submitted",
         "submitted_by": "real-venus"
       },
-      "source_urls": [
-        "https://tournament-api.nepher.ai/openapi.json"
-      ],
+      "source_urls": ["https://tournament-api.nepher.ai/openapi.json"],
       "url": "https://tournament-api.nepher.ai/api/v1/evaluations"
     },
     {
@@ -480,9 +468,7 @@
       },
       "provider": "nepher-robotics",
       "public_safe": true,
-      "source_urls": [
-        "https://tournament-api.nepher.ai/openapi.json"
-      ],
+      "source_urls": ["https://tournament-api.nepher.ai/openapi.json"],
       "url": "https://tournament-api.nepher.ai/ready"
     },
     {
@@ -505,9 +491,7 @@
         "role": "not-revenue",
         "searched_at": "2026-11-15T00:00:00Z"
       },
-      "source_urls": [
-        "https://tournament-api.nepher.ai/openapi.json"
-      ],
+      "source_urls": ["https://tournament-api.nepher.ai/openapi.json"],
       "url": "https://tournament-api.nepher.ai/api/v1/tournaments/pricing?subnet_uid=49"
     },
     {

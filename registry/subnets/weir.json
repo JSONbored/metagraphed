@@ -20,13 +20,7 @@
   "netuid": 36,
   "notes": "Re-keyed from netuid 99 to netuid 36 on 2026-08-13. Leoma moved netuids: SubnetIdentitiesV3 at block 8823651 names netuid 36 \"Leoma\", and RendixNetwork/leoma's own docker-compose.yml defaults NETUID to 36. Netuid 99 is now Thirty Spokes, which states in its docs that it is \"registered on Bittensor as Subnet 99\" -- see registry/subnets/thirty-spokes.json. The previous netuid-36 overlay (Eirel, RendixNetwork/eirel-ai, also RendixNetwork) is retired: eirel.ai, leaderboard.eirel.ai and eirel.ai/whitepaper.pdf all return 404 and api.eirel.ai returns 521, and no Eirel source declares a netuid. Prior review notes for this manifest: First maintainer review for SN99. Added website + source-repo surfaces, fixed 2 missing probe blocks. Diffed the 28-path OpenAPI schema for undiscovered public GET endpoints -- added 6 new surfaces (scores, scores/rank, blacklist, blacklist/miners, tasks/latest, weights); 2 candidates (miners/valid, miners/all) turned out to require validator-signed headers despite the schema saying no auth.",
   "revenue_search": {
-    "checked": [
-      "website",
-      "docs",
-      "openapi",
-      "dashboard",
-      "source-repo"
-    ],
+    "checked": ["website", "docs", "openapi", "dashboard", "source-repo"],
     "outcome": "none-found",
     "searched_at": "2026-08-10T00:00:00Z"
   },
@@ -87,9 +81,7 @@
         "state": "community-submitted",
         "submitted_by": "philluiz2323"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/scores/stats"
     },
     {
@@ -139,9 +131,7 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": [
-        "https://api.leoma.ai/miners/list"
-      ],
+      "source_urls": ["https://api.leoma.ai/miners/list"],
       "url": "https://api.leoma.ai/miners/list"
     },
     {
@@ -163,9 +153,7 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": [
-        "https://api.leoma.ai/samples/list"
-      ],
+      "source_urls": ["https://api.leoma.ai/samples/list"],
       "url": "https://api.leoma.ai/samples/list"
     },
     {
@@ -187,9 +175,7 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": [
-        "https://api.leoma.ai/scores/validators"
-      ],
+      "source_urls": ["https://api.leoma.ai/scores/validators"],
       "url": "https://api.leoma.ai/scores/validators"
     },
     {
@@ -207,9 +193,7 @@
       },
       "provider": "leoma",
       "public_safe": true,
-      "source_urls": [
-        "https://github.com/RendixNetwork/leoma"
-      ],
+      "source_urls": ["https://github.com/RendixNetwork/leoma"],
       "url": "https://leoma.ai/"
     },
     {
@@ -227,9 +211,7 @@
       },
       "provider": "leoma",
       "public_safe": true,
-      "source_urls": [
-        "https://github.com/RendixNetwork/leoma"
-      ],
+      "source_urls": ["https://github.com/RendixNetwork/leoma"],
       "url": "https://github.com/RendixNetwork/leoma"
     },
     {
@@ -251,9 +233,7 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/scores"
     },
     {
@@ -275,9 +255,7 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/scores/rank"
     },
     {
@@ -299,9 +277,7 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/blacklist"
     },
     {
@@ -323,9 +299,7 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/blacklist/miners"
     },
     {
@@ -347,9 +321,7 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/tasks/latest"
     },
     {
@@ -371,9 +343,7 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/weights"
     },
     {
@@ -395,9 +365,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/blacklist/%7Bhotkey%7D"
     },
     {
@@ -419,9 +387,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/miners/all"
     },
     {
@@ -443,9 +409,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/miners/info/%7Bminer_hotkey%7D"
     },
     {
@@ -467,9 +431,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/miners/%7Bminer_hotkey%7D"
     },
     {
@@ -491,9 +453,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/miners/%7Bminer_hotkey%7D/tasks"
     },
     {
@@ -515,9 +475,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/miners/uid/%7Buid%7D"
     },
     {
@@ -539,9 +497,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/miners/valid"
     },
     {
@@ -563,9 +519,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/samples"
     },
     {
@@ -587,9 +541,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/samples/batch"
     },
     {
@@ -611,9 +563,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/samples/miner/%7Bminer_hotkey%7D"
     },
     {
@@ -635,9 +585,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/samples/task"
     },
     {
@@ -659,9 +607,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/samples/validator/%7Bvalidator_hotkey%7D"
     },
     {
@@ -683,9 +629,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/scores/miner/%7Bminer_hotkey%7D"
     },
     {
@@ -707,9 +651,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/scores/validator/%7Bvalidator_hotkey%7D"
     },
     {
@@ -731,9 +673,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/tasks"
     },
     {
@@ -755,9 +695,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/tasks/%7Btask_id%7D"
     },
     {
@@ -779,9 +717,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.leoma.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.leoma.ai/openapi.json"],
       "url": "https://api.leoma.ai/tasks/%7Btask_id%7D/miner/%7Bminer_hotkey%7D"
     }
   ],

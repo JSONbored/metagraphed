@@ -10,9 +10,7 @@
   ],
   "contact": "david@readyai.ai",
   "curation": {
-    "gap_notes": [
-      "No verified SSE/event stream yet."
-    ],
+    "gap_notes": ["No verified SSE/event stream yet."],
     "level": "maintainer-reviewed",
     "review_state": "maintainer-reviewed",
     "reviewed_at": "2026-06-08T08:35:00.000Z",
@@ -24,11 +22,7 @@
   "netuid": 33,
   "notes": "Reviewed overlay for SN33 using the official ReadyAI website, Conversation Genome source repository, README, public Hugging Face dataset, and llms.txt data repository. This pass fixed 2 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. Diffed the full OpenAPI schema (10 paths): all remaining paths are either HTTPBearer-authenticated, the already-tracked no-auth health/priorityqueue-request endpoints, or a parameterized PUT with no stable canonical value ({c_guid}), so none are promoted as additional surfaces (same reasoning as #5914/#5934). All 9 surfaces re-verified live.",
   "revenue_search": {
-    "checked": [
-      "docs",
-      "openapi",
-      "website"
-    ],
+    "checked": ["docs", "openapi", "website"],
     "notes": "Commerce is visible but no revenue FIGURE is published: pricing/billing signals found on this subnet's own site or docs (docs:billing, docs:checkout, docs:pricing, docs:subscription, website:billing, website:pricing). \"No observable external revenue\" means no published amount, not no revenue.",
     "outcome": "none-found",
     "searched_at": "2026-08-10T00:00:00Z"
@@ -162,9 +156,7 @@
       },
       "schema_status": "machine-readable",
       "schema_url": "https://api.readyai.ai/openapi.json",
-      "source_urls": [
-        "https://readyai.ai/docs"
-      ],
+      "source_urls": ["https://readyai.ai/docs"],
       "url": "https://api.readyai.ai/openapi.json"
     },
     {
@@ -186,9 +178,7 @@
         "state": "community-submitted",
         "submitted_by": "oktofeesh1"
       },
-      "source_urls": [
-        "https://api.readyai.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.readyai.ai/openapi.json"],
       "url": "https://api.readyai.ai/health"
     },
     {
@@ -271,9 +261,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.readyai.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.readyai.ai/openapi.json"],
       "url": "https://api.readyai.ai/api/v1/admin/task/wallets/%7Bwallet_id%7D"
     },
     {
@@ -302,9 +290,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.readyai.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.readyai.ai/openapi.json"],
       "url": "https://api.readyai.ai/api/v1/admin/task/wallets"
     },
     {
@@ -333,9 +319,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.readyai.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.readyai.ai/openapi.json"],
       "url": "https://api.readyai.ai/api/v1/admin/task/weights"
     },
     {
@@ -364,9 +348,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.readyai.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.readyai.ai/openapi.json"],
       "url": "https://api.readyai.ai/api/v1/analytics/task-records"
     },
     {
@@ -388,9 +370,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.readyai.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.readyai.ai/openapi.json"],
       "url": "https://api.readyai.ai/api/v1/conversation/record/%7Bc_guid%7D"
     },
     {
@@ -419,9 +399,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.readyai.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.readyai.ai/openapi.json"],
       "url": "https://api.readyai.ai/api/v1/conversation/reserve"
     },
     {
@@ -450,9 +428,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.readyai.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.readyai.ai/openapi.json"],
       "url": "https://api.readyai.ai/metrics"
     },
     {
@@ -481,9 +457,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://api.readyai.ai/openapi.json"
-      ],
+      "source_urls": ["https://api.readyai.ai/openapi.json"],
       "url": "https://api.readyai.ai/api/v1/priorityqueue/reserve"
     }
   ]

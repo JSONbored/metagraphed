@@ -44,9 +44,7 @@
       },
       "provider": "ridges",
       "public_safe": true,
-      "source_urls": [
-        "https://github.com/ridgesai/ridges"
-      ],
+      "source_urls": ["https://github.com/ridgesai/ridges"],
       "url": "https://github.com/ridgesai/ridges"
     },
     {
@@ -128,9 +126,7 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/upload/eval-pricing"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/upload/eval-pricing"],
       "url": "https://agent-upload.ridges.ai/upload/eval-pricing"
     },
     {
@@ -172,9 +168,7 @@
       },
       "provider": "ridges",
       "public_safe": true,
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/evaluation-sets/"
     },
     {
@@ -192,9 +186,7 @@
       },
       "provider": "ridges",
       "public_safe": true,
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/evaluation-sets/all-latest-set-problems"
     },
     {
@@ -212,9 +204,7 @@
       },
       "provider": "ridges",
       "public_safe": true,
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/retrieval/network-statistics"
     },
     {
@@ -232,9 +222,7 @@
       },
       "provider": "ridges",
       "public_safe": true,
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/retrieval/perfectly-solved-over-time"
     },
     {
@@ -252,9 +240,7 @@
       },
       "provider": "ridges",
       "public_safe": true,
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/retrieval/top-scores-over-time"
     },
     {
@@ -272,9 +258,7 @@
       },
       "provider": "ridges",
       "public_safe": true,
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/scoring/latest-set-info"
     },
     {
@@ -292,9 +276,7 @@
       },
       "provider": "ridges",
       "public_safe": true,
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/statistics/problem-statistics"
     },
     {
@@ -312,9 +294,7 @@
       },
       "provider": "ridges",
       "public_safe": true,
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/validator/connected-validators-info"
     },
     {
@@ -343,9 +323,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/admin/banned-coldkeys/%7Bminer_coldkey%7D"
     },
     {
@@ -367,9 +345,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/agent/get-by-evaluation-run-id"
     },
     {
@@ -395,9 +371,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/debug/lock-info"
     },
     {
@@ -423,9 +397,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/debug/query-info"
     },
     {
@@ -447,9 +419,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/evaluation/get-by-evaluation-run-id"
     },
     {
@@ -471,9 +441,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/evaluation-run/get-by-id"
     },
     {
@@ -495,9 +463,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/evaluation-run/get-logs-by-id"
     },
     {
@@ -519,9 +485,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/evaluation-sets/%7Bset_id%7D"
     },
     {
@@ -543,9 +507,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/evaluation-sets/%7Bset_id%7D/approved-agents"
     },
     {
@@ -567,9 +529,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/evaluation-sets/%7Bset_id%7D/leaderboard"
     },
     {
@@ -591,9 +551,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/retrieval/agent-by-hotkey"
     },
     {
@@ -615,9 +573,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/retrieval/agent-by-id"
     },
     {
@@ -639,9 +595,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/retrieval/agent-code"
     },
     {
@@ -663,9 +617,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/retrieval/all-agents-by-hotkey"
     },
     {
@@ -687,9 +639,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/retrieval/evaluations-for-agent"
     },
     {
@@ -711,9 +661,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/retrieval/queue"
     },
     {
@@ -735,9 +683,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/scaling/pending-work"
     },
     {
@@ -759,9 +705,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/scoring/screener-info"
     },
     {
@@ -783,9 +727,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/scoring/weights"
     },
     {
@@ -807,9 +749,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/upload/agent"
     },
     {
@@ -831,9 +771,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/upload/agent/check"
     },
     {
@@ -862,9 +800,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/validator/cancel-current-evaluation"
     },
     {
@@ -893,9 +829,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/validator/check-cancellation"
     },
     {
@@ -924,9 +858,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/validator/disconnect"
     },
     {
@@ -955,9 +887,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/validator/finish-evaluation"
     },
     {
@@ -986,9 +916,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/validator/heartbeat"
     },
     {
@@ -1010,9 +938,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/validator/register-as-screener"
     },
     {
@@ -1034,9 +960,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/validator/register-as-validator"
     },
     {
@@ -1065,9 +989,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/validator/request-evaluation"
     },
     {
@@ -1096,9 +1018,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/validator/task-download-url"
     },
     {
@@ -1127,9 +1047,7 @@
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
       },
-      "source_urls": [
-        "https://agent-upload.ridges.ai/openapi.json"
-      ],
+      "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
       "url": "https://agent-upload.ridges.ai/validator/update-evaluation-run"
     }
   ],
