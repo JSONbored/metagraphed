@@ -1242,4 +1242,17 @@ describe("decodePostgresCallArgs", () => {
       code: "0x07",
     });
   });
+
+  test("a byte-typed field whose value is no byte array is walked, not hex-encoded", () => {
+    const out = decodePostgresCallArgs([
+      { name: "commit_hash", type: "H256", value: [] },
+      {
+        name: "commit_hash",
+        type: "H256",
+        value: { name: "Some", values: [] },
+      },
+    ]) as Row;
+    assert.deepEqual(out[0].value, []);
+    assert.deepEqual(out[1].value, { name: "Some", values: [] });
+  });
 });
