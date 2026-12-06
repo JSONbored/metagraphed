@@ -784,7 +784,11 @@ describe("migration 0095: relations derived from the chain core", () => {
 
   test("migration 0124: a spec 499 hotkey release is a key_swap relation of its coldkey and hotkey", async () => {
     await db.exec(migration("0095_state_relations.sql"));
-    const released = (index: number, coldkey: number, hotkey: number) => ({
+    const released = (
+      index: number,
+      coldkey: number,
+      hotkey: number,
+    ): Event => ({
       index,
       kind: "HotkeyDisassociated",
       args: { coldkey: account(coldkey), hotkey: account(hotkey) },
