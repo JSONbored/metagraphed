@@ -210,6 +210,18 @@ describe("the builders", () => {
     );
   });
 
+  test("an action's raw args decode as the extrinsic feed decodes the call nested", () => {
+    const page = buildAdminActions(
+      {
+        coverage: null,
+        rows: [action({ args: { netuid: [110], tempo: 360 } }), action()],
+      },
+      { netuid: null, limit: 2 },
+    );
+    assert.deepEqual(page.actions[0]!.args, { netuid: 110, tempo: 360 });
+    assert.equal(page.actions[1]!.args, null);
+  });
+
   test("a full page of admin actions names the cursor of its last action", () => {
     const page = buildAdminActions(
       {

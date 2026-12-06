@@ -202,6 +202,29 @@ export function formatExtrinsic(
   };
 }
 
+/** A dispatched call's own arguments (an admin action's `args`: what a Sudo
+ * call or a wrapper dispatched, untyped), decoded exactly as the extrinsic
+ * feed decodes that call nested inside its wrapper: accounts to SS58, a
+ * newtype scalar to its number, a byte field to hex or text. */
+export function decodeDispatchedCallArgs(
+  pallet: string,
+  call: string,
+  args: unknown,
+): unknown {
+  if (args == null) return null;
+  const node = normalizePostgresValue(
+    decodePostgresCallArgs({
+      name: pallet,
+      values: [{ name: call, values: args }],
+    }),
+  ) as { call_args: unknown };
+  return decodeBTreeSetFields(
+    pallet,
+    call,
+    decodeEthereumEvmCallArgs(pallet, call, node.call_args),
+  );
+}
+
 export interface ExtrinsicDetail {
   schema_version: 1;
   ref: unknown;
