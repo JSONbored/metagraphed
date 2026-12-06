@@ -75,10 +75,14 @@ jobs:
           # contract and publish paths: built here they carry the refresh's own
           # timestamp, which validate's fresh build (scripts/
           # ci-verify-submitted-artifacts.ts) never reproduces. Restore them so
-          # the refresh commits data only.
-          git checkout -- public/metagraph packages/contract/index.d.ts
+          # the refresh commits data only. The schema index is the exception:
+          # it is registry data (one entry per OpenAPI surface), and the build
+          # preserves the committed copy, so it moves with the registry
+          # (tests/artifacts-build-schema-index.test.ts).
+          git checkout -- ':(exclude)public/metagraph/schemas/index.json' public/metagraph packages/contract/index.d.ts
           git clean -fdq -- public/metagraph
           allowed_paths=(
+            public/metagraph/schemas/index.json
             public/.well-known
             public/skills
             public/robots.txt
@@ -97,7 +101,7 @@ jobs:
           while IFS= read -r file; do
             [ -n "$file" ] || continue
             case "$file" in
-              public/.well-known/*|public/skills/*|public/robots.txt|public/sitemap.xml|registry/adapters/latest/*|registry/candidates/generated/*|registry/generated/*|registry/native/*|registry/reviews/review-queue.json|registry/subnets/*|registry/verification/*) ;;
+              public/metagraph/schemas/index.json|public/.well-known/*|public/skills/*|public/robots.txt|public/sitemap.xml|registry/adapters/latest/*|registry/candidates/generated/*|registry/generated/*|registry/native/*|registry/reviews/review-queue.json|registry/subnets/*|registry/verification/*) ;;
               *)
                 echo "Unexpected untracked file outside the sync allowlist: $file" >&2
                 refused=1
@@ -110,7 +114,7 @@ jobs:
           while IFS= read -r file; do
             [ -n "$file" ] || continue
             case "$file" in
-              public/.well-known/*|public/skills/*|public/robots.txt|public/sitemap.xml|registry/adapters/latest/*|registry/candidates/generated/*|registry/generated/*|registry/native/*|registry/reviews/review-queue.json|registry/subnets/*|registry/verification/*) ;;
+              public/metagraph/schemas/index.json|public/.well-known/*|public/skills/*|public/robots.txt|public/sitemap.xml|registry/adapters/latest/*|registry/candidates/generated/*|registry/generated/*|registry/native/*|registry/reviews/review-queue.json|registry/subnets/*|registry/verification/*) ;;
               *)
                 echo "Unexpected generated change outside the sync allowlist: $file" >&2
                 refused=1
