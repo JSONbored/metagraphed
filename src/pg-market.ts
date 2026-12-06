@@ -182,19 +182,37 @@ async function sourceRange(
 
 /**
  * The hours [from, until) whose every block lies in the chain core's whole
- * account index: the first hour starting after the range's first block's own
- * hour began, up to the hour holding its last block, which may still fill.
+ * account index: the first hour starting after the range's first timed block's
+ * own hour began, up to the hour holding its last block, which may still fill.
+ *
+ * The first block is timed by the first block of the range that carries a
+ * time, because genesis carries none: the timestamp is an inherent of every
+ * block after it. Once the core held the chain from block 0, a first block read
+ * by its number alone had no time, and the build stopped at the hour it had
+ * reached (2026-12-05 11:00Z) while every block after it kept arriving. The
+ * range's first block must still be held: a range whose first block the core
+ * has no row for is not timed from a later one.
  */
 async function wholeHours(
   tx: Transaction,
   range: { from: number; through: number },
 ): Promise<{ from: number; until: number } | null> {
   const [row] = await tx.query<{ first: string | null; last: string | null }>(
-    "SELECT (extract(epoch FROM (SELECT produced_at FROM chain.blocks WHERE network_id = ? " +
-      "AND block_number = ?)) * 1000)::bigint::text AS first, " +
+    "SELECT CASE WHEN EXISTS (SELECT FROM chain.blocks WHERE network_id = ? AND block_number = ?) " +
+      "THEN (extract(epoch FROM (SELECT produced_at FROM chain.blocks WHERE network_id = ? " +
+      "AND block_number BETWEEN ? AND ? AND produced_at IS NOT NULL ORDER BY block_number LIMIT 1)) " +
+      "* 1000)::bigint::text END AS first, " +
       "(extract(epoch FROM (SELECT produced_at FROM chain.blocks WHERE network_id = ? " +
       "AND block_number = ?)) * 1000)::bigint::text AS last",
-    [NETWORK, range.from, NETWORK, range.through],
+    [
+      NETWORK,
+      range.from,
+      NETWORK,
+      range.from,
+      range.through,
+      NETWORK,
+      range.through,
+    ],
   );
   if (!row.first || !row.last) return null;
   const from = (Math.floor(Number(row.first) / HOUR_MS) + 1) * HOUR_MS;
