@@ -7,13 +7,13 @@ reference, not a per-change checklist); the channel policy and rationale live in
 
 ## Automatic — no action needed
 
-| Surface                                                       | Trigger                                | Mechanism                                                                                                                                    |
-| ------------------------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Application code + bundled assets                             | a pinned source revision               | the native application image, built and deployed outside this repository                                                                     |
-| The `metagraphed-wss-lb` Worker (wss.metagraph.sh)            | push to `main` changing its sources    | `deploy-wss-lb.yml` (the paths it watches are the bundle's own sources)                                                                      |
-| Data artifacts (R2 / KV)                                      | push to `registry/**` + daily schedule | `publish-cloudflare.yml`                                                                                                                     |
-| Health                                                        | scheduled crons                        | Worker-native cron (`HEALTH_PRUNE_CRON`, `workers/api.ts`), …                                                                                |
-| Economics / metagraph / account-identity / subnet-hyperparams | scheduled systemd timers               | indexer-box `data-refresh-cron` / `data-refresh-economics` (JSONbored/metagraphed-infra) -- moved off GitHub Actions 2026-07-13 / 2026-07-15 |
+| Surface                                                       | Trigger                                | Mechanism                                                                                         |
+| ------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Application code + bundled assets                             | a pinned source revision               | the native application image, built and deployed outside this repository                          |
+| The `metagraphed-wss-lb` Worker (wss.metagraph.sh)            | push to `main` changing its sources    | `deploy-wss-lb.yml` (the paths it watches are the bundle's own sources)                           |
+| Data artifacts (R2 / KV)                                      | push to `registry/**` + daily schedule | `publish-cloudflare.yml`                                                                          |
+| Health                                                        | scheduled crons                        | Worker-native cron (`HEALTH_PRUNE_CRON`, `workers/api.ts`), …                                     |
+| Economics / metagraph / account-identity / subnet-hyperparams | continuous chain polling               | the chain poller, run outside this repository, posting each lane to the application's sync routes |
 
 Data is probe- and chain-derived and rebuilt on schedule — it is never
 hand-edited (health/uptime/latency especially). See
