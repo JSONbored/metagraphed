@@ -1,0 +1,186 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:33.407Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:33.407Z",
+          "content_type": "application/json",
+          "hash": "d9b4501f2b7e6e1f91965c0e1b992d8b5cac766fd8e9ed1fd51a5e854a16730c",
+          "latency_ms": 346,
+          "name": "BitMind community openapi",
+          "provider": "bitmind",
+          "schema_url": "https://api.bitmind.ai/openapi.json",
+          "shape": {
+            "component_schema_count": 15,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 2,
+              "head": 2,
+              "post": 8
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 12,
+            "path_count": 10,
+            "sample_paths": [
+              "/",
+              "/detect-document",
+              "/detect-image",
+              "/detect-text",
+              "/detect-video",
+              "/get-video-upload-url",
+              "/health",
+              "/liveness/verify",
+              "/preprocess-video",
+              "/v1/detect"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 4,
+            "title": "BitMind Detection API",
+            "version": "1.0.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-34-bitmind-openapi",
+          "url": "https://api.bitmind.ai/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 12,
+      "total_path_count": 10
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:33.407Z",
+      "status": "captured",
+      "surface_count": 11,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-34-bitmind-bm-real-dataset",
+          "kind": "data-artifact",
+          "name": "BitMind bm-real image dataset",
+          "probe_enabled": true,
+          "provider": "bitmind",
+          "schema_url": null,
+          "url": "https://huggingface.co/datasets/bitmind/bm-real"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-34-bitmind-detect-document",
+          "kind": "subnet-api",
+          "name": "BitMind document forgery detection",
+          "probe_enabled": false,
+          "provider": "bitmind",
+          "schema_url": null,
+          "url": "https://api.bitmind.ai/detect-document"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-34-bitmind-detect-image",
+          "kind": "subnet-api",
+          "name": "BitMind AI image detection",
+          "probe_enabled": false,
+          "provider": "bitmind",
+          "schema_url": null,
+          "url": "https://api.bitmind.ai/detect-image"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-34-bitmind-detect-text",
+          "kind": "subnet-api",
+          "name": "BitMind AI text detection",
+          "probe_enabled": false,
+          "provider": "bitmind",
+          "schema_url": null,
+          "url": "https://api.bitmind.ai/detect-text"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-34-bitmind-detect-v1",
+          "kind": "subnet-api",
+          "name": "BitMind auto-detecting detection front door",
+          "probe_enabled": false,
+          "provider": "bitmind",
+          "schema_url": null,
+          "url": "https://api.bitmind.ai/v1/detect"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-34-bitmind-detect-video",
+          "kind": "subnet-api",
+          "name": "BitMind AI video detection",
+          "probe_enabled": false,
+          "provider": "bitmind",
+          "schema_url": null,
+          "url": "https://api.bitmind.ai/detect-video"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-34-bitmind-get-video-upload-url",
+          "kind": "subnet-api",
+          "name": "BitMind video upload URL",
+          "probe_enabled": false,
+          "provider": "bitmind",
+          "schema_url": null,
+          "url": "https://api.bitmind.ai/get-video-upload-url"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-34-bitmind-liveness-verify",
+          "kind": "subnet-api",
+          "name": "BitMind liveness verification",
+          "probe_enabled": false,
+          "provider": "bitmind",
+          "schema_url": null,
+          "url": "https://api.bitmind.ai/liveness/verify"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-34-bitmind-preprocess-video",
+          "kind": "subnet-api",
+          "name": "BitMind video preprocessing",
+          "probe_enabled": false,
+          "provider": "bitmind",
+          "schema_url": null,
+          "url": "https://api.bitmind.ai/preprocess-video"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-34-bitmind-subnet-api",
+          "kind": "subnet-api",
+          "name": "BitMind community subnet-api",
+          "probe_enabled": true,
+          "provider": "bitmind",
+          "schema_url": null,
+          "url": "https://api.bitmind.ai/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-34-gasstation-datasets",
+          "kind": "data-artifact",
+          "name": "GAS-Station datasets (Hugging Face)",
+          "probe_enabled": true,
+          "provider": "bitmind",
+          "schema_url": null,
+          "url": "https://huggingface.co/gasstation"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 34,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-34",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

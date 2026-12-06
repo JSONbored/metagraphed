@@ -19,7 +19,7 @@
     ],
     "level": "maintainer-reviewed",
     "review_state": "maintainer-reviewed",
-    "reviewed_at": "2026-07-16T04:50:00.000Z",
+    "reviewed_at": "2026-06-08T18:12:00.000Z",
     "source_count": 7,
     "verified_at": "2026-07-16T04:50:00.000Z"
   },
@@ -29,9 +29,9 @@
   "netuid": 56,
   "notes": "Reviewed overlay for SN56 Gradients. The website describes decentralized AI training on Bittensor and exposes a public API host with machine-readable OpenAPI. Only read-only public performance endpoints are promoted; credentialed/write task and account flows are intentionally excluded. This pass removed a duplicate surface (sn-56-gradients-data-artifact and sn-56-gradients-subnet-api pointed to the identical /v1/network/status URL; kept the correctly-classified subnet-api one) and fixed 4 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. Diffed the full 56-path OpenAPI schema and added one new no-auth no-param surface, /tournament/latest/details; the schema's other undiscovered no-param route, /v1/tasks/organic/completed, 404s live and was not promoted. On-chain identity re-confirmed unchanged.",
   "revenue_search": {
-    "searched_at": "2026-08-10T00:00:00Z",
+    "checked": ["website", "docs", "openapi", "dashboard", "source-repo"],
     "outcome": "none-found",
-    "checked": ["website", "docs", "openapi", "dashboard", "source-repo"]
+    "searched_at": "2026-08-10T00:00:00Z"
   },
   "schema_version": 1,
   "slug": "gradients",
@@ -410,9 +410,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -438,9 +438,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -466,9 +466,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -538,9 +538,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -632,9 +632,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -660,9 +660,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -754,9 +754,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -848,9 +848,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -876,9 +876,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -926,9 +926,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -954,9 +954,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -982,9 +982,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -992,11 +992,6 @@
       "id": "sn-56-gradients-v1-scheduler-jobs",
       "kind": "subnet-api",
       "name": "Gradients v1 scheduler jobs",
-      "revenue": {
-        "role": "not-revenue",
-        "provenance": "operator-attested",
-        "source_url": "https://api.gradients.io/openapi.json"
-      },
       "notes": "Scheduler List Jobs operation on the Gradients API (GET /v1/scheduler/jobs), declared in the subnet's own OpenAPI 3.1.0 spec at https://api.gradients.io/openapi.json. The spec declares the APIKeyHeader security scheme on it, so it is registered auth_required:true with probe.enabled:false (Phase 3).",
       "probe": {
         "enabled": false,
@@ -1006,6 +1001,11 @@
       },
       "provider": "gradients",
       "public_safe": true,
+      "revenue": {
+        "provenance": "operator-attested",
+        "role": "not-revenue",
+        "source_url": "https://api.gradients.io/openapi.json"
+      },
       "review": {
         "state": "community-submitted",
         "submitted_by": "joaovictor91123"
@@ -1015,9 +1015,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -1043,9 +1043,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -1071,9 +1071,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -1099,9 +1099,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -1127,9 +1127,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -1154,6 +1154,10 @@
       "url": "https://api.gradients.io/v1/tasks/account/%7Baccount_id%7D"
     },
     {
+      "auth": {
+        "scheme": "custom",
+        "scopes_note": "Mechanism not publicly documented; observed as a 401 flip on a previously open route (infra#873 p3b). Curate the real scheme at credentialed re-review."
+      },
       "auth_required": true,
       "authority": "community",
       "id": "sn-56-gradients-v1-tasks-breakdown-task-id",
@@ -1173,17 +1177,13 @@
         "submitted_by": "joaovictor91123"
       },
       "source_urls": ["https://api.gradients.io/openapi.json"],
-      "url": "https://api.gradients.io/v1/tasks/breakdown/%7Btask_id%7D",
-      "auth": {
-        "scheme": "custom",
-        "scopes_note": "Mechanism not publicly documented; observed as a 401 flip on a previously open route (infra#873 p3b). Curate the real scheme at credentialed re-review."
-      }
+      "url": "https://api.gradients.io/v1/tasks/breakdown/%7Btask_id%7D"
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -1209,9 +1209,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -1237,9 +1237,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -1265,9 +1265,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -1293,9 +1293,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -1321,9 +1321,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -1349,9 +1349,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -1377,9 +1377,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -1405,9 +1405,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -1433,9 +1433,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,
@@ -1482,6 +1482,10 @@
       "url": "https://api.gradients.io/v1/tasks/organic/completed"
     },
     {
+      "auth": {
+        "scheme": "custom",
+        "scopes_note": "Mechanism not publicly documented; observed as a 401 flip on a previously open route (infra#873 p3b). Curate the real scheme at credentialed re-review."
+      },
       "auth_required": true,
       "authority": "community",
       "id": "sn-56-gradients-v1-tasks-task-id",
@@ -1501,11 +1505,7 @@
         "submitted_by": "joaovictor91123"
       },
       "source_urls": ["https://api.gradients.io/openapi.json"],
-      "url": "https://api.gradients.io/v1/tasks/%7Btask_id%7D",
-      "auth": {
-        "scheme": "custom",
-        "scopes_note": "Mechanism not publicly documented; observed as a 401 flip on a previously open route (infra#873 p3b). Curate the real scheme at credentialed re-review."
-      }
+      "url": "https://api.gradients.io/v1/tasks/%7Btask_id%7D"
     },
     {
       "auth_required": false,
@@ -1553,9 +1553,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (APIKeyHeader); the live 401 response names the Authorization header explicitly."
       },
       "auth_required": true,

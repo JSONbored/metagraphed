@@ -1,0 +1,482 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:37.057Z",
+      "captured_count": 1,
+      "schema_count": 2,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:36.879Z",
+          "content_type": null,
+          "error": "host does not resolve",
+          "latency_ms": null,
+          "name": "Bitsota AutoResearch coordinator OpenAPI spec",
+          "provider": "alveus-labs",
+          "schema_url": "https://autoresearch.bitsota.com/openapi.json",
+          "status": "unresolvable",
+          "status_code": null,
+          "surface_id": "sn-94-alveus-labs-openapi",
+          "url": "https://autoresearch.bitsota.com/openapi.json"
+        },
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:37.057Z",
+          "content_type": "application/json",
+          "hash": "92ef6ab35ed8f055ab3d869820bc3389e8b4b6ac3a95d88b5512909c97d89c1e",
+          "latency_ms": 360,
+          "name": "Cathedral OpenAPI JSON",
+          "provider": "alveus-labs",
+          "schema_url": "https://cathedral.computer/openapi.json",
+          "shape": {
+            "component_schema_count": 170,
+            "has_global_security": true,
+            "method_counts": {
+              "delete": 17,
+              "get": 43,
+              "patch": 3,
+              "post": 26,
+              "put": 8
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 97,
+            "path_count": 72,
+            "sample_paths": [
+              "/v1/account/reserved-capacity",
+              "/v1/account/reserved-capacity/estimate",
+              "/v1/boxes",
+              "/v1/boxes/{box_id}",
+              "/v1/connections",
+              "/v1/connections/clients",
+              "/v1/connections/clients/{connector_id}",
+              "/v1/connections/oauth/complete",
+              "/v1/connections/oauth/start",
+              "/v1/connections/{connection_id}",
+              "/v1/connectors",
+              "/v1/experiments",
+              "/v1/experiments/{experiment_id}",
+              "/v1/experiments/{experiment_id}/share",
+              "/v1/gamma/binding",
+              "/v1/hosts",
+              "/v1/images/build",
+              "/v1/images/import",
+              "/v1/images/operations/{operation_id}",
+              "/v1/images/prefetch"
+            ],
+            "security_scheme_count": 1,
+            "server_count": 1,
+            "tag_count": 0,
+            "title": "Cathedral sandbox API",
+            "version": "1"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-94-website-common-openapi-json",
+          "url": "https://cathedral.computer/openapi.json"
+        }
+      ],
+      "status": "degraded",
+      "total_operation_count": 97,
+      "total_path_count": 72
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:37.057Z",
+      "status": "captured",
+      "surface_count": 38,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-94-alveus-labs-subnet-api",
+          "kind": "subnet-api",
+          "name": "Bitsota AutoResearch coordinator API",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/tasks"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-capacitor-abi",
+          "kind": "data-artifact",
+          "name": "Bitsota Capacitor contract ABI",
+          "probe_enabled": true,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/AlveusLabs/SN94-BitSota/9a91af33b69a42ea9c124ea8a7ea4f05203fde04/capacitor_abi.json"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-claims-api",
+          "kind": "subnet-api",
+          "name": "Bitsota research claims API",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/claims"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-claims-claim-id-cancel",
+          "kind": "subnet-api",
+          "name": "Bitsota claims claim id cancel",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/claims/%7Bclaim_id%7D/cancel"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-dashboard-api",
+          "kind": "subnet-api",
+          "name": "Bitsota dashboard snapshot API",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/dashboard"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-disclaimer-api",
+          "kind": "subnet-api",
+          "name": "Bitsota disclaimer API",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/disclaimer"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-healthz",
+          "kind": "subnet-api",
+          "name": "Bitsota AutoResearch coordinator healthz",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/healthz"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-idea-rewards",
+          "kind": "data-artifact",
+          "name": "Bitsota idea rewards",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/idea-rewards"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-onchain-status",
+          "kind": "subnet-api",
+          "name": "Bitsota on-chain status",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/onchain/status"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-peer-evaluations",
+          "kind": "subnet-api",
+          "name": "Bitsota peer evaluations",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/peer-evaluations"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-planner-run",
+          "kind": "subnet-api",
+          "name": "Bitsota planner run",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/planner/run"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-planner-run-agentic",
+          "kind": "subnet-api",
+          "name": "Bitsota planner run agentic",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/planner/run-agentic"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-problem-config",
+          "kind": "data-artifact",
+          "name": "Bitsota problem config",
+          "probe_enabled": true,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/AlveusLabs/SN94-BitSota/61f81b32054a7ed502faa319b97b90b80b897c13/problem_config.json"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-readyz",
+          "kind": "subnet-api",
+          "name": "Bitsota AutoResearch coordinator readyz",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/readyz"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-94-bitsota-reward-policy",
+          "kind": "subnet-api",
+          "name": "Bitsota reward policy",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/reward-policy"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-reward-snapshot",
+          "kind": "data-artifact",
+          "name": "Bitsota reward snapshot",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/reward-snapshot"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-94-bitsota-submissions",
+          "kind": "subnet-api",
+          "name": "Bitsota submissions",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/submissions"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-submissions-submission-id",
+          "kind": "subnet-api",
+          "name": "Bitsota submissions submission id",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/submissions/%7Bsubmission_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-submissions-submission-id-artifact",
+          "kind": "subnet-api",
+          "name": "Bitsota submissions submission id artifact",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/submissions/%7Bsubmission_id%7D/artifact"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-submissions-submission-id-detail",
+          "kind": "subnet-api",
+          "name": "Bitsota submissions submission id detail",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/submissions/%7Bsubmission_id%7D/detail"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-submissions-submission-id-execution-log",
+          "kind": "subnet-api",
+          "name": "Bitsota submissions submission id execution log",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/submissions/%7Bsubmission_id%7D/execution.log"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-submissions-submission-id-peer-consensus",
+          "kind": "subnet-api",
+          "name": "Bitsota submissions submission id peer consensus",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/submissions/%7Bsubmission_id%7D/peer-consensus"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-submissions-submission-id-peer-evaluate",
+          "kind": "subnet-api",
+          "name": "Bitsota submissions submission id peer evaluate",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/submissions/%7Bsubmission_id%7D/peer-evaluate"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-submissions-submission-id-replay-log",
+          "kind": "subnet-api",
+          "name": "Bitsota submissions submission id replay log",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/submissions/%7Bsubmission_id%7D/replay.log"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-submissions-submission-id-verify",
+          "kind": "subnet-api",
+          "name": "Bitsota submissions submission id verify",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/submissions/%7Bsubmission_id%7D/verify"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-tasks-task-id",
+          "kind": "subnet-api",
+          "name": "Bitsota tasks task id",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/tasks/%7Btask_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-tasks-task-id-best",
+          "kind": "subnet-api",
+          "name": "Bitsota tasks task id best",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/tasks/%7Btask_id%7D/best"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-tasks-task-id-claim",
+          "kind": "subnet-api",
+          "name": "Bitsota tasks task id claim",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/tasks/%7Btask_id%7D/claim"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-tasks-task-id-close",
+          "kind": "subnet-api",
+          "name": "Bitsota tasks task id close",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/tasks/%7Btask_id%7D/close"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-tasks-task-id-onboard-md",
+          "kind": "subnet-api",
+          "name": "Bitsota tasks task id onboard md",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/tasks/%7Btask_id%7D/onboard.md"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-tasks-task-id-pause",
+          "kind": "subnet-api",
+          "name": "Bitsota tasks task id pause",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/tasks/%7Btask_id%7D/pause"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-tasks-task-id-resume",
+          "kind": "subnet-api",
+          "name": "Bitsota tasks task id resume",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/tasks/%7Btask_id%7D/resume"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-validator-jobs-claim",
+          "kind": "subnet-api",
+          "name": "Bitsota validator jobs claim",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/validator/jobs/claim"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-validator-jobs-job-id-result",
+          "kind": "subnet-api",
+          "name": "Bitsota validator jobs job id result",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/validator/jobs/%7Bjob_id%7D/result"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-validator-submissions-scan",
+          "kind": "subnet-api",
+          "name": "Bitsota validator submissions scan",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/validator/submissions/scan"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-verifications",
+          "kind": "subnet-api",
+          "name": "Bitsota verifications",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/verifications"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-work-items",
+          "kind": "subnet-api",
+          "name": "Bitsota work items",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/work-items"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-94-bitsota-work-items-work-item-id-claim",
+          "kind": "subnet-api",
+          "name": "Bitsota work items work item id claim",
+          "probe_enabled": false,
+          "provider": "alveus-labs",
+          "schema_url": null,
+          "url": "https://autoresearch.bitsota.com/api/v1/work-items/%7Bwork_item_id%7D/claim"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 94,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-94",
+  "source": "adapter-snapshot",
+  "status": "degraded"
+}

@@ -865,6 +865,32 @@ describe("the market build's edges", () => {
     assert.equal((await market.buildCandles()).reason, "no_whole_hour");
   });
 
+  test("a first block the protocol gives no time, as genesis, is timed from the first block after it", async () => {
+    // The core holds a block before 00:00Z with no time, the way it holds
+    // block 0, then 1,650 timed blocks from 00:00Z.
+    await chainCore(1650);
+    await db.query(
+      `INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version, produced_at,
+         extrinsic_count, event_count, fee_rao, tip_rao, observed_at)
+       VALUES ('finney', $1, sha256('genesis'::bytea), 497, NULL, 0, 0, 0, 0, now())`,
+      [FIRST - 1],
+    );
+    await coverChain("blocks", FIRST - 1, FIRST + 1649);
+    await coverChain("account_events", FIRST - 1, FIRST + 1349);
+    await trade(FIRST + 310, 1, "StakeAdded", 7, 50e9, 100e9);
+    const market = createPgMarketStore(source(db, "market"));
+    const outcome = await market.buildCandles();
+    // 00:00Z's block begins the first timed hour, so 01:00 to 04:00 are whole.
+    assert.equal(outcome.reason, undefined);
+    assert.equal(outcome.built, 3);
+    const coverage = await market.coverage("candles");
+    assert.equal(coverage?.from_ms, T0 + HOUR);
+    assert.equal(coverage?.until_ms, T0 + 4 * HOUR);
+    const rows = await market.candles(7, { bucketMs: HOUR, sinceMs: T0 });
+    assert.equal(rows.length, 1);
+    assert.equal(Number(rows[0].bucket_start), T0 + HOUR);
+  });
+
   test("hours a stalled chain made no block in are covered, and the build moves on", async () => {
     await chainCore(1);
     // One block at 00:00 and the next at 04:30: three whole empty hours.

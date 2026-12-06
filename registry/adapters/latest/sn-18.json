@@ -1,0 +1,153 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:32.641Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:32.641Z",
+          "content_type": "application/json",
+          "hash": "f196f0b4de4e82dbc8a6600aab62fb97b1a053da64a9103241d3ca3f2e1aafff",
+          "latency_ms": 479,
+          "name": "Zeus BOREAS Edge API (public)",
+          "provider": "zeus",
+          "schema_url": "https://api.zeussubnet.com/openapi.json",
+          "shape": {
+            "component_schema_count": 4,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 6,
+              "post": 2
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 8,
+            "path_count": 8,
+            "sample_paths": [
+              "/metrics",
+              "/v1/billing/checkout-session/public",
+              "/v1/billing/webhook",
+              "/v1/forecast/area",
+              "/v1/forecast/point",
+              "/v1/health",
+              "/v1/meta",
+              "/v1/ready"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "BOREAS Edge API (public)",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-18-zeus-openapi",
+          "url": "https://api.zeussubnet.com/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 8,
+      "total_path_count": 8
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:32.641Z",
+      "status": "captured",
+      "surface_count": 8,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-18-github-readme-orpheus-ai-zeus-data-artifact-1",
+          "kind": "data-artifact",
+          "name": "Zeus data artifact",
+          "probe_enabled": true,
+          "provider": "zeus",
+          "schema_url": null,
+          "url": "https://huggingface.co/orpheus-zeus"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-18-zeus-data-artifact",
+          "kind": "data-artifact",
+          "name": "Zeus latitude-weighting array for RMSE scoring",
+          "probe_enabled": true,
+          "provider": "zeus",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/Orpheus-AI/Zeus/8b79e8ea117d085f959decd6fea9ae17da1b1494/zeus/data/weights/latitude_weights_for_rmse.npy"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-18-zeus-forecast-area",
+          "kind": "subnet-api",
+          "name": "Zeus area forecast",
+          "probe_enabled": false,
+          "provider": "zeus",
+          "schema_url": null,
+          "url": "https://api.zeussubnet.com/v1/forecast/area"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-18-zeus-forecast-point",
+          "kind": "subnet-api",
+          "name": "Zeus point forecast",
+          "probe_enabled": false,
+          "provider": "zeus",
+          "schema_url": null,
+          "url": "https://api.zeussubnet.com/v1/forecast/point"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-18-zeus-health",
+          "kind": "subnet-api",
+          "name": "Zeus BOREAS Edge API health",
+          "probe_enabled": true,
+          "provider": "zeus",
+          "schema_url": null,
+          "url": "https://api.zeussubnet.com/v1/health"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-18-zeus-metrics",
+          "kind": "subnet-api",
+          "name": "Zeus Prometheus metrics",
+          "probe_enabled": false,
+          "provider": "zeus",
+          "schema_url": null,
+          "url": "https://api.zeussubnet.com/metrics"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-18-zeus-ready",
+          "kind": "subnet-api",
+          "name": "Zeus readiness check",
+          "probe_enabled": true,
+          "provider": "zeus",
+          "schema_url": null,
+          "url": "https://api.zeussubnet.com/v1/ready"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-18-zeus-subnet-api",
+          "kind": "subnet-api",
+          "name": "Zeus subnet-api",
+          "probe_enabled": true,
+          "provider": "zeus",
+          "schema_url": null,
+          "url": "https://api.zeussubnet.com/v1/meta"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 18,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-18",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

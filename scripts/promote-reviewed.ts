@@ -7,7 +7,7 @@ import {
   buildSubnetOverlaysByNetuid,
   promoteCurationLevel,
   stableStringify,
-  writeJson,
+  writeRepositoryJson,
 } from "./lib.ts";
 
 type Row = Record<string, unknown>;
@@ -76,7 +76,8 @@ for (const decision of (decisionsDocument.decisions as Row[] | undefined) ||
   });
 
   if (!dryRun && changed) {
-    await writeJson(entry.filePath as string, nextOverlay);
+    // A committed overlay is Prettier-formatted, as `validate` requires.
+    await writeRepositoryJson(entry.filePath as string, nextOverlay);
   }
 }
 

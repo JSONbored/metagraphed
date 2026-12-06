@@ -1,0 +1,98 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:40.677Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:40.677Z",
+          "content_type": "application/json",
+          "hash": "b0eeb90ec14106b8ecc9fb69948d7213d8d512eae89d865efcdf04d61ea02702",
+          "latency_ms": 369,
+          "name": "Unidroid OpenAPI schema",
+          "provider": "opentensor",
+          "schema_url": "https://api.unidroid.ai/openapi.json",
+          "shape": {
+            "component_schema_count": 75,
+            "has_global_security": false,
+            "method_counts": {
+              "delete": 19,
+              "get": 69,
+              "patch": 9,
+              "post": 76,
+              "put": 6
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 179,
+            "path_count": 156,
+            "sample_paths": [
+              "/v1/account/api-keys",
+              "/v1/account/api-keys/{key_id}",
+              "/v1/account/api-keys/{key_id}/revoke",
+              "/v1/account/avatar",
+              "/v1/account/balance",
+              "/v1/account/benchmark-uploads",
+              "/v1/account/dataset-uploads",
+              "/v1/account/datasets",
+              "/v1/account/deposits/claim",
+              "/v1/account/email/cancel",
+              "/v1/account/email/confirm",
+              "/v1/account/email/request",
+              "/v1/account/ledger",
+              "/v1/account/password",
+              "/v1/account/profile",
+              "/v1/account/submissions",
+              "/v1/admin/audit-log",
+              "/v1/admin/benchmarks",
+              "/v1/admin/benchmarks/downloads",
+              "/v1/admin/benchmarks/queue"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Unidroid API",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-131-openapi-probe-api-unidroid-ai",
+          "url": "https://api.unidroid.ai/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 179,
+      "total_path_count": 156
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:40.677Z",
+      "status": "captured",
+      "surface_count": 1,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-131-website-link-unidroid-ai-data-artifact-1",
+          "kind": "data-artifact",
+          "name": "Unidroid data artifact",
+          "probe_enabled": true,
+          "provider": "opentensor",
+          "schema_url": null,
+          "url": "https://unidroid.ai/datasets"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 131,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-131",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

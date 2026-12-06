@@ -1,0 +1,115 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:38.211Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:38.211Z",
+          "content_type": "application/json",
+          "hash": "c12ece606df9ab0705092108314c6d2bc786483977faa8a951a1e4f18dec2365",
+          "latency_ms": 590,
+          "name": "NeverPlayAlone OpenAPI schema",
+          "provider": "forevermoney",
+          "schema_url": "https://api.neverplayalone.ai/openapi.json",
+          "shape": {
+            "component_schema_count": 26,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 24,
+              "post": 6
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 30,
+            "path_count": 30,
+            "sample_paths": [
+              "/api/v1/agent-runs",
+              "/api/v1/agent-runs/{run_id}",
+              "/api/v1/agents",
+              "/api/v1/agents/{uid}",
+              "/api/v1/agents/{uid}/code",
+              "/api/v1/overview/leaderboard",
+              "/api/v1/overview/metrics",
+              "/api/v1/overview/recent-activity",
+              "/api/v1/overview/statistics",
+              "/api/v1/prices",
+              "/api/v1/rounds",
+              "/api/v1/rounds/current",
+              "/api/v1/rounds/{round_id}",
+              "/health",
+              "/miner/rounds/current",
+              "/miner/submissions/finalize",
+              "/miner/submissions/slot",
+              "/public/rounds/{round_id}",
+              "/public/rounds/{round_id}/consensus-results",
+              "/public/rounds/{round_id}/roster"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Never Play Alone Backend",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-98-openapi-probe-api-neverplayalone-ai",
+          "url": "https://api.neverplayalone.ai/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 30,
+      "total_path_count": 30
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:38.211Z",
+      "status": "captured",
+      "surface_count": 3,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-98-forevermoney-liquidity-manager-abi",
+          "kind": "data-artifact",
+          "name": "ForeverMoney LiquidityManager contract ABI",
+          "probe_enabled": true,
+          "provider": "forevermoney",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/SN98-ForeverMoney/forever-money/7acfc5422a4e1714670275bf8dc2b32c1f815756/validator/utils/abis/LiquidityManager.json"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-98-forevermoney-min-compute-spec",
+          "kind": "data-artifact",
+          "name": "ForeverMoney minimum compute requirements",
+          "probe_enabled": true,
+          "provider": "forevermoney",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/SN98-ForeverMoney/forever-money/main/min_compute.yml"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-98-forevermoney-vaults-tvl-api",
+          "kind": "subnet-api",
+          "name": "ForeverMoney vault TVL API",
+          "probe_enabled": true,
+          "provider": "forevermoney",
+          "schema_url": null,
+          "url": "https://dashboard.forevermoney.ai/api/vaults/tvl"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 98,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-98",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

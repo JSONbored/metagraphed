@@ -1,0 +1,205 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:33.153Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:33.153Z",
+          "content_type": "application/json",
+          "hash": "728a2b9ccdf5ef81dfd02effde240e72eed8bff1abfb52f4509f10dee2245ba3",
+          "latency_ms": 153,
+          "name": "ReadyAI community openapi",
+          "provider": "readyai",
+          "schema_url": "https://api.readyai.ai/openapi.json",
+          "shape": {
+            "component_schema_count": 17,
+            "has_global_security": false,
+            "method_counts": {
+              "delete": 1,
+              "get": 7,
+              "post": 2,
+              "put": 5
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 15,
+            "path_count": 10,
+            "sample_paths": [
+              "/api/v1/admin/task/weights",
+              "/api/v1/analytics/task-records",
+              "/api/v1/conversation/record/{c_guid}",
+              "/api/v1/conversation/reserve",
+              "/api/v1/priorityqueue/request",
+              "/api/v1/priorityqueue/reserve",
+              "/health",
+              "/metrics"
+            ],
+            "security_scheme_count": 1,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "sn33api",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-33-readyai-openapi",
+          "url": "https://api.readyai.ai/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 15,
+      "total_path_count": 10
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:33.153Z",
+      "status": "captured",
+      "surface_count": 13,
+      "surfaces": [
+        {
+          "auth_required": true,
+          "id": "sn-33-readyai-admin-task-account-by-id",
+          "kind": "subnet-api",
+          "name": "ReadyAI admin task account by id",
+          "probe_enabled": false,
+          "provider": "readyai",
+          "schema_url": null,
+          "url": "https://api.readyai.ai/api/v1/admin/task/wallets/%7Bwallet_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-33-readyai-admin-task-accounts",
+          "kind": "subnet-api",
+          "name": "ReadyAI admin task accounts",
+          "probe_enabled": false,
+          "provider": "readyai",
+          "schema_url": null,
+          "url": "https://api.readyai.ai/api/v1/admin/task/wallets"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-33-readyai-admin-task-weights",
+          "kind": "subnet-api",
+          "name": "ReadyAI admin task weights",
+          "probe_enabled": false,
+          "provider": "readyai",
+          "schema_url": null,
+          "url": "https://api.readyai.ai/api/v1/admin/task/weights"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-33-readyai-analytics-task-records",
+          "kind": "subnet-api",
+          "name": "ReadyAI analytics task records",
+          "probe_enabled": false,
+          "provider": "readyai",
+          "schema_url": null,
+          "url": "https://api.readyai.ai/api/v1/analytics/task-records"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-33-readyai-conversation-record",
+          "kind": "subnet-api",
+          "name": "ReadyAI conversation record by guid",
+          "probe_enabled": false,
+          "provider": "readyai",
+          "schema_url": null,
+          "url": "https://api.readyai.ai/api/v1/conversation/record/%7Bc_guid%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-33-readyai-conversation-reserve",
+          "kind": "subnet-api",
+          "name": "ReadyAI conversation reservation",
+          "probe_enabled": false,
+          "provider": "readyai",
+          "schema_url": null,
+          "url": "https://api.readyai.ai/api/v1/conversation/reserve"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-33-readyai-hf-dataset",
+          "kind": "data-artifact",
+          "name": "ReadyAI conversation dataset",
+          "probe_enabled": true,
+          "provider": "readyai",
+          "schema_url": null,
+          "url": "https://huggingface.co/datasets/ReadyAi/5000-podcast-conversations-with-metadata-and-embedding-dataset"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-33-readyai-llms-data-repo",
+          "kind": "data-artifact",
+          "name": "ReadyAI llms.txt data repository",
+          "probe_enabled": true,
+          "provider": "readyai",
+          "schema_url": null,
+          "url": "https://github.com/afterpartyai/llms_txt_store"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-33-readyai-metrics",
+          "kind": "subnet-api",
+          "name": "ReadyAI service metrics",
+          "probe_enabled": false,
+          "provider": "readyai",
+          "schema_url": null,
+          "url": "https://api.readyai.ai/metrics"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-33-readyai-organic-query-results",
+          "kind": "data-artifact",
+          "name": "ReadyAI organic query results dataset",
+          "probe_enabled": true,
+          "provider": "readyai",
+          "schema_url": null,
+          "url": "https://huggingface.co/datasets/ReadyAi/organic_query_results_dataset"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-33-readyai-priorityqueue-request-api",
+          "kind": "subnet-api",
+          "name": "ReadyAI priority queue domain request API",
+          "probe_enabled": false,
+          "provider": "readyai",
+          "schema_url": null,
+          "url": "https://api.readyai.ai/api/v1/priorityqueue/request"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-33-readyai-priorityqueue-reserve",
+          "kind": "subnet-api",
+          "name": "ReadyAI priority-queue reservation",
+          "probe_enabled": false,
+          "provider": "readyai",
+          "schema_url": null,
+          "url": "https://api.readyai.ai/api/v1/priorityqueue/reserve"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-33-readyai-subnet-api",
+          "kind": "subnet-api",
+          "name": "ReadyAI health API",
+          "probe_enabled": true,
+          "provider": "readyai",
+          "schema_url": null,
+          "url": "https://api.readyai.ai/health"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 33,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-33",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

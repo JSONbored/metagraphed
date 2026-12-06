@@ -1,0 +1,128 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:31.998Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:31.998Z",
+          "content_type": "application/json",
+          "hash": "0a504a4aa6a5fdf62811f0903b4b0b284265b8a8c0ded0a289ca957b007dc47f",
+          "latency_ms": 152,
+          "name": "Compute Horde Grafana HTTP API OpenAPI",
+          "provider": "compute-horde",
+          "schema_url": "https://grafana.bittensor.church/public/openapi3.json",
+          "shape": {
+            "component_schema_count": 458,
+            "has_global_security": true,
+            "method_counts": {
+              "delete": 45,
+              "get": 145,
+              "patch": 11,
+              "post": 85,
+              "put": 37
+            },
+            "openapi_version": "3.0.3",
+            "operation_count": 323,
+            "path_count": 215,
+            "sample_paths": [
+              "/access-control/assignments/search",
+              "/access-control/roles",
+              "/access-control/roles/{roleUID}",
+              "/access-control/roles/{roleUID}/assignments",
+              "/access-control/status",
+              "/access-control/teams/roles/search",
+              "/access-control/teams/{teamId}/roles",
+              "/access-control/teams/{teamId}/roles/{roleUID}",
+              "/access-control/users/roles/search",
+              "/access-control/users/{userId}/roles",
+              "/access-control/users/{userId}/roles/{roleUID}",
+              "/access-control/{resource}/description",
+              "/access-control/{resource}/{resourceID}",
+              "/access-control/{resource}/{resourceID}/builtInRoles/{builtInRole}",
+              "/access-control/{resource}/{resourceID}/teams/{teamID}",
+              "/access-control/{resource}/{resourceID}/users/{userID}",
+              "/admin/ldap-sync-status",
+              "/admin/ldap/reload",
+              "/admin/ldap/status",
+              "/admin/ldap/sync/{user_id}"
+            ],
+            "security_scheme_count": 2,
+            "server_count": 1,
+            "tag_count": 22,
+            "title": "Grafana HTTP API.",
+            "version": "0.0.1"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-12-compute-horde-grafana-openapi",
+          "url": "https://grafana.bittensor.church/public/openapi3.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 323,
+      "total_path_count": 215
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:31.998Z",
+      "status": "captured",
+      "surface_count": 4,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-12-compute-horde-grafana-dashboard-subnet",
+          "kind": "subnet-api",
+          "name": "Compute Horde Grafana subnet dashboard by uid",
+          "probe_enabled": true,
+          "provider": "compute-horde",
+          "schema_url": null,
+          "url": "https://grafana.bittensor.church/api/dashboards/uid/subnet"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-12-compute-horde-grafana-org",
+          "kind": "subnet-api",
+          "name": "Compute Horde Grafana current org",
+          "probe_enabled": true,
+          "provider": "compute-horde",
+          "schema_url": null,
+          "url": "https://grafana.bittensor.church/api/org"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-12-compute-horde-grafana-search",
+          "kind": "subnet-api",
+          "name": "Compute Horde Grafana dashboard search",
+          "probe_enabled": true,
+          "provider": "compute-horde",
+          "schema_url": null,
+          "url": "https://grafana.bittensor.church/api/search"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-12-computehorde-collateral-abi",
+          "kind": "data-artifact",
+          "name": "ComputeHorde collateral contract ABI",
+          "probe_enabled": true,
+          "provider": "compute-horde",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/backend-developers-ltd/ComputeHorde/master/validator/app/src/compute_horde_validator/validator/collateral_abi.json"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 12,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-12",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}
