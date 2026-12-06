@@ -494,8 +494,10 @@ export type AccountList = {
   capital_source?: Maybe<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   items: Array<AccountEntry>;
-  /** total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey. */
+  /** The sort the page is ranked by. total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey. When the stake could not be read, a stake sort ranks by total_emission instead, this names total_emission, and sort_unavailable_reason says so. */
   sort: Scalars['String']['output'];
+  /** Present only when sort is not the sort asked for: a stake sort whose stake could not be read, ranked by total_emission instead. */
+  sort_unavailable_reason?: Maybe<Scalars['String']['output']>;
   /** The newest hotkey-alpha epoch the pools rest on. */
   stake_captured_at?: Maybe<Scalars['String']['output']>;
   /** The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO). */
@@ -12449,6 +12451,7 @@ export type AccountListResolvers<ContextType = GqlContext, ParentType extends Re
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   items?: Resolver<Array<ResolversTypes['AccountEntry']>, ParentType, ContextType>;
   sort?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  sort_unavailable_reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   stake_captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   stake_priced_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   total?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
