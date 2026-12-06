@@ -10,10 +10,12 @@
   ],
   "contact": "intern@bitmind.ai",
   "curation": {
-    "gap_notes": ["No verified SSE/event stream yet."],
+    "gap_notes": [
+      "No verified SSE/event stream yet."
+    ],
     "level": "maintainer-reviewed",
     "review_state": "maintainer-reviewed",
-    "reviewed_at": "2026-07-16T00:40:00.000Z",
+    "reviewed_at": "2026-06-08T10:35:00.000Z",
     "source_count": 5,
     "verified_at": "2026-07-16T00:40:00.000Z"
   },
@@ -22,16 +24,20 @@
   "name": "Yugos",
   "netuid": 34,
   "notes": "Reviewed overlay for SN34 using BitMind's official website, docs, app, and subnet source repository. This pass removed sn-34-bitmind-data-artifact, a straight duplicate of sn-34-bitmind-subnet-api (identical url api.bitmind.ai/health, same submitter, mis-classified as kind data-artifact instead of subnet-api). Fixed 2 remaining surfaces having no probe config at all -- the registry-wide gap tracked in #5932. Diffed the full OpenAPI schema (10 paths): all remaining paths beyond the tracked /health are write-action detection/upload POST endpoints, so none are promoted as additional surfaces. All 9 surfaces re-verified live.",
+  "revenue_search": {
+    "checked": [
+      "docs",
+      "openapi",
+      "website"
+    ],
+    "notes": "Commerce is visible but no revenue FIGURE is published: pricing/billing signals found on this subnet's own site or docs (docs:pricing, website:per month, website:pricing). \"No observable external revenue\" means no published amount, not no revenue.",
+    "outcome": "none-found",
+    "searched_at": "2026-08-10T00:00:00Z"
+  },
   "schema_version": 1,
   "slug": "sn-34",
   "source_repo": "https://github.com/BitMind-AI/yugos",
   "status": "active",
-  "revenue_search": {
-    "searched_at": "2026-08-10T00:00:00Z",
-    "outcome": "none-found",
-    "checked": ["docs", "openapi", "website"],
-    "notes": "Commerce is visible but no revenue FIGURE is published: pricing/billing signals found on this subnet's own site or docs (docs:pricing, website:per month, website:pricing). \"No observable external revenue\" means no published amount, not no revenue."
-  },
   "surfaces": [
     {
       "auth_required": false,
@@ -48,7 +54,9 @@
       },
       "provider": "bitmind",
       "public_safe": true,
-      "source_urls": ["https://docs.bitmind.ai/"],
+      "source_urls": [
+        "https://docs.bitmind.ai/"
+      ],
       "url": "https://bitmind.ai/"
     },
     {
@@ -66,7 +74,9 @@
       },
       "provider": "bitmind",
       "public_safe": true,
-      "source_urls": ["https://docs.bitmind.ai/"],
+      "source_urls": [
+        "https://docs.bitmind.ai/"
+      ],
       "url": "https://docs.bitmind.ai/"
     },
     {
@@ -105,7 +115,9 @@
       },
       "provider": "bitmind",
       "public_safe": true,
-      "source_urls": ["https://docs.bitmind.ai/"],
+      "source_urls": [
+        "https://docs.bitmind.ai/"
+      ],
       "url": "https://app.bitmind.ai/"
     },
     {
@@ -129,7 +141,9 @@
       },
       "schema_status": "machine-readable",
       "schema_url": "https://api.bitmind.ai/openapi.json",
-      "source_urls": ["https://api.bitmind.ai/openapi.json"],
+      "source_urls": [
+        "https://api.bitmind.ai/openapi.json"
+      ],
       "url": "https://api.bitmind.ai/openapi.json"
     },
     {
@@ -151,7 +165,9 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": ["https://github.com/BitMind-AI/bitmind-subnet"],
+      "source_urls": [
+        "https://github.com/BitMind-AI/bitmind-subnet"
+      ],
       "url": "https://github.com/BitMind-AI/gasbench"
     },
     {
@@ -173,7 +189,9 @@
         "state": "community-submitted",
         "submitted_by": "kiannidev"
       },
-      "source_urls": ["https://bitmind.ai/"],
+      "source_urls": [
+        "https://bitmind.ai/"
+      ],
       "url": "https://api.bitmind.ai/health"
     },
     {
@@ -227,11 +245,11 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
-        "value_format": "Bearer <token>",
-        "scopes_note": "Supabase JWT or API key per BitMind Detection API OpenAPI info.description."
+        "scheme": "bearer",
+        "scopes_note": "Supabase JWT or API key per BitMind Detection API OpenAPI info.description.",
+        "value_format": "Bearer <token>"
       },
       "auth_required": true,
       "authority": "community",
@@ -258,11 +276,11 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
-        "value_format": "Bearer <token>",
-        "scopes_note": "Supabase JWT or API key per BitMind Detection API OpenAPI info.description."
+        "scheme": "bearer",
+        "scopes_note": "Supabase JWT or API key per BitMind Detection API OpenAPI info.description.",
+        "value_format": "Bearer <token>"
       },
       "auth_required": true,
       "authority": "community",
@@ -289,11 +307,11 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
-        "value_format": "Bearer <token>",
-        "scopes_note": "Supabase JWT or API key per BitMind Detection API OpenAPI info.description."
+        "scheme": "bearer",
+        "scopes_note": "Supabase JWT or API key per BitMind Detection API OpenAPI info.description.",
+        "value_format": "Bearer <token>"
       },
       "auth_required": true,
       "authority": "community",
@@ -320,11 +338,11 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
-        "value_format": "Bearer <token>",
-        "scopes_note": "Supabase JWT or API key per BitMind Detection API OpenAPI info.description."
+        "scheme": "bearer",
+        "scopes_note": "Supabase JWT or API key per BitMind Detection API OpenAPI info.description.",
+        "value_format": "Bearer <token>"
       },
       "auth_required": true,
       "authority": "community",
@@ -351,11 +369,11 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
-        "value_format": "Bearer <token>",
-        "scopes_note": "Supabase JWT or API key per BitMind Detection API OpenAPI info.description."
+        "scheme": "bearer",
+        "scopes_note": "Supabase JWT or API key per BitMind Detection API OpenAPI info.description.",
+        "value_format": "Bearer <token>"
       },
       "auth_required": true,
       "authority": "community",
@@ -382,11 +400,11 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
-        "value_format": "Bearer <token>",
-        "scopes_note": "Supabase JWT or API key per BitMind Detection API OpenAPI info.description."
+        "scheme": "bearer",
+        "scopes_note": "Supabase JWT or API key per BitMind Detection API OpenAPI info.description.",
+        "value_format": "Bearer <token>"
       },
       "auth_required": true,
       "authority": "community",
@@ -413,11 +431,11 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
-        "value_format": "Bearer <token>",
-        "scopes_note": "Supabase JWT or API key per BitMind Detection API OpenAPI info.description."
+        "scheme": "bearer",
+        "scopes_note": "Supabase JWT or API key per BitMind Detection API OpenAPI info.description.",
+        "value_format": "Bearer <token>"
       },
       "auth_required": true,
       "authority": "community",
@@ -444,11 +462,11 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
-        "value_format": "Bearer <token>",
-        "scopes_note": "Supabase JWT or API key per BitMind Detection API OpenAPI info.description."
+        "scheme": "bearer",
+        "scopes_note": "Supabase JWT or API key per BitMind Detection API OpenAPI info.description.",
+        "value_format": "Bearer <token>"
       },
       "auth_required": true,
       "authority": "community",

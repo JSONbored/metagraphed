@@ -17,7 +17,7 @@
     ],
     "level": "maintainer-reviewed",
     "review_state": "maintainer-reviewed",
-    "reviewed_at": "2026-07-16T06:20:00.000Z",
+    "reviewed_at": "2026-06-08T07:45:00.000Z",
     "source_count": 7,
     "verified_at": "2026-07-16T06:20:00.000Z"
   },
@@ -33,16 +33,19 @@
   "name": "conjectures",
   "netuid": 66,
   "notes": "Reviewed overlay for SN66. Migrated from the unarbos/ninja.arbos.life identity to the ninja-subnet org / ninja66.ai domain -- verified live 2026-07-15 (ninja.arbos.life now 404s site-wide; ninja66.ai's own page links to github.com/ninja-subnet/ninja and ninja-validator, both actively pushed the same day). Official website, source repositories, and health endpoint verified live under the new identity. The obvious OpenAPI JSON paths currently serve HTML or 404, so schema-backed status remains a gap. This re-review pass fixed 1 surface having no probe config at all -- the registry-wide gap tracked in #5932 -- and re-confirmed the migrated identity, on-chain identity match, and OpenAPI gap all still hold as of 2026-07-16.",
+  "revenue_search": {
+    "checked": [
+      "docs",
+      "website"
+    ],
+    "notes": "Commerce is visible but no revenue FIGURE is published: pricing/billing signals found on this subnet's own site or docs (docs:billing, docs:pricing, docs:subscription). \"No observable external revenue\" means no published amount, not no revenue.",
+    "outcome": "none-found",
+    "searched_at": "2026-08-10T00:00:00Z"
+  },
   "schema_version": 1,
   "slug": "sn-66",
   "source_repo": "https://github.com/conjectures-io/conjectures-validator",
   "status": "active",
-  "revenue_search": {
-    "searched_at": "2026-08-10T00:00:00Z",
-    "outcome": "none-found",
-    "checked": ["docs", "website"],
-    "notes": "Commerce is visible but no revenue FIGURE is published: pricing/billing signals found on this subnet's own site or docs (docs:billing, docs:pricing, docs:subscription). \"No observable external revenue\" means no published amount, not no revenue."
-  },
   "surfaces": [
     {
       "auth_required": false,
@@ -59,7 +62,9 @@
       },
       "provider": "unarbos",
       "public_safe": true,
-      "source_urls": ["https://ninja66.ai/"],
+      "source_urls": [
+        "https://ninja66.ai/"
+      ],
       "url": "https://ninja66.ai/"
     },
     {
@@ -140,7 +145,9 @@
       },
       "provider": "unarbos",
       "public_safe": true,
-      "source_urls": ["https://ninja66.ai/"],
+      "source_urls": [
+        "https://ninja66.ai/"
+      ],
       "url": "https://ninja66.ai/health"
     },
     {
@@ -158,7 +165,9 @@
       },
       "provider": "unarbos",
       "public_safe": true,
-      "source_urls": ["https://github.com/ninja-subnet/ninja"],
+      "source_urls": [
+        "https://github.com/ninja-subnet/ninja"
+      ],
       "url": "https://github.com/ninja-subnet/ninja-validator"
     },
     {

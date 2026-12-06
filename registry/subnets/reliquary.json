@@ -15,7 +15,7 @@
       "No verified SSE/event stream yet."
     ],
     "level": "maintainer-reviewed",
-    "review_state": "needs-review",
+    "review_state": "maintainer-reviewed",
     "reviewed_at": "2026-06-08T11:05:00.000Z",
     "source_count": 6,
     "verified_at": "2026-06-08T11:05:00.000Z"
@@ -25,16 +25,19 @@
   "name": "Reliquary",
   "netuid": 81,
   "notes": "Reviewed overlay for SN81 using the live One Covenant Grail repository, repository documentation, and public dashboards. Native chain identity currently reports a deprecated placeholder, so this remains an explicit identity-drift entry rather than a silent rename.",
+  "revenue_search": {
+    "checked": [
+      "docs",
+      "openapi"
+    ],
+    "notes": "Commerce is visible but no revenue FIGURE is published: pricing/billing signals found on this subnet's own site or docs (docs:billing, docs:pricing, docs:subscription). \"No observable external revenue\" means no published amount, not no revenue.",
+    "outcome": "none-found",
+    "searched_at": "2026-08-10T00:00:00Z"
+  },
   "schema_version": 1,
   "slug": "sn-81",
   "source_repo": "https://github.com/reliquadotai/reliquary",
   "status": "active",
-  "revenue_search": {
-    "searched_at": "2026-08-10T00:00:00Z",
-    "outcome": "none-found",
-    "checked": ["docs", "openapi"],
-    "notes": "Commerce is visible but no revenue FIGURE is published: pricing/billing signals found on this subnet's own site or docs (docs:billing, docs:pricing, docs:subscription). \"No observable external revenue\" means no published amount, not no revenue."
-  },
   "surfaces": [
     {
       "auth_required": false,
@@ -93,7 +96,9 @@
       },
       "provider": "one-covenant",
       "public_safe": true,
-      "source_urls": ["https://github.com/one-covenant/grail"],
+      "source_urls": [
+        "https://github.com/one-covenant/grail"
+      ],
       "url": "https://grail-grafana.tplr.ai/"
     },
     {
@@ -130,7 +135,9 @@
       },
       "provider": "one-covenant",
       "public_safe": true,
-      "source_urls": ["https://github.com/one-covenant/grail"],
+      "source_urls": [
+        "https://github.com/one-covenant/grail"
+      ],
       "url": "https://wandb.ai/tplr/grail"
     },
     {

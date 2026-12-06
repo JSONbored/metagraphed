@@ -1,0 +1,85 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:41.039Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:41.039Z",
+          "content_type": "application/json",
+          "hash": "b3c210668800fbbc36e63224861595ecc7363db99808cd312a71e4fa0f4d152d",
+          "latency_ms": 204,
+          "name": "signet OpenAPI schema",
+          "provider": "opentensor",
+          "schema_url": "https://signtech.ai/api/openapi.json",
+          "shape": {
+            "component_schema_count": 3,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 24,
+              "head": 8,
+              "post": 8
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 40,
+            "path_count": 32,
+            "sample_paths": [
+              "/api/chain",
+              "/api/health",
+              "/api/leaderboard",
+              "/api/models",
+              "/api/rounds",
+              "/api/rounds/{round_id}",
+              "/api/spec",
+              "/api/translate",
+              "/api/v1/admin/eval-settings",
+              "/api/v1/admin/rounds/{round_id}/eval-bundle",
+              "/api/v1/admin/rounds/{round_id}/eval-bundle/complete",
+              "/api/v1/admin/rounds/{round_id}/eval-commitment",
+              "/api/v1/admin/rounds/{round_id}/eval-settings",
+              "/api/v1/admin/settings",
+              "/api/v1/architectures",
+              "/api/v1/architectures/{arch_id}",
+              "/api/v1/info",
+              "/api/v1/me/eligibility",
+              "/api/v1/me/submissions/{round_id}",
+              "/api/v1/rounds/current"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Signet website API",
+            "version": "0.2.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-133-openapi-probe-signtech-ai",
+          "url": "https://signtech.ai/api/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 40,
+      "total_path_count": 32
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:41.039Z",
+      "status": "captured",
+      "surface_count": 0,
+      "surfaces": []
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 133,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-133",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

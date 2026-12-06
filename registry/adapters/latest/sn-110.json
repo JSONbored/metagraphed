@@ -1,60 +1,60 @@
 {
   "adapter_kind": "generic-openapi",
-  "contract_version": "2026-06-06.1",
+  "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-06-14T09:09:42.493Z",
+      "captured_at": "2026-12-06T21:34:39.806Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-06-14T09:09:42.493Z",
+          "captured_at": "2026-12-06T21:34:39.806Z",
           "content_type": "application/json",
-          "hash": "345670d60dc27b3e8b4d86d394b3ff9912302d934e7e27efbf516706ebe8dcd5",
-          "latency_ms": 894,
+          "hash": "a4cfe4eb20385aa740edd03ad4113b3ef835b6bb6f2be0922eaf685cbd7cf8da",
+          "latency_ms": 669,
           "name": "Green Compute Gateway OpenAPI schema",
           "provider": "green-compute",
           "schema_url": "https://api.green-compute.com/openapi.json",
           "shape": {
-            "component_schema_count": 24,
-            "has_global_security": false,
+            "component_schema_count": 84,
+            "has_global_security": true,
             "method_counts": {
-              "delete": 7,
-              "get": 69,
-              "patch": 5,
-              "post": 34,
-              "put": 1
+              "delete": 10,
+              "get": 52,
+              "patch": 7,
+              "post": 30,
+              "put": 2
             },
             "openapi_version": "3.1.0",
-            "operation_count": 116,
-            "path_count": 98,
+            "operation_count": 101,
+            "path_count": 75,
             "sample_paths": [
-              "/_metrics",
-              "/audit/",
-              "/audit/download",
-              "/audit/miner_data",
-              "/bounties",
-              "/e2e/instances/{workload_id}",
-              "/e2e/invoke",
+              "/",
+              "/gamma/balance",
+              "/gamma/services.json",
+              "/gamma/spent",
               "/guess/vllm_config",
               "/healthz",
-              "/idp/authorize",
-              "/idp/scopes",
-              "/logos",
-              "/logos/{logo_id}.{ext}",
-              "/misc/hf_repo_info",
-              "/misc/proxy",
-              "/platform/admin/analytics/active-rentals",
-              "/platform/admin/analytics/gross-revenue",
-              "/platform/admin/analytics/revenue-by-miner",
-              "/platform/admin/analytics/top-renters",
-              "/platform/admin/capacity-overrides"
+              "/platform/account/limits",
+              "/platform/api-keys",
+              "/platform/api-keys/{key_id}",
+              "/platform/billing/balance",
+              "/platform/billing/bonus-rates",
+              "/platform/billing/crypto/deposits",
+              "/platform/billing/crypto/invoices",
+              "/platform/billing/crypto/{invoice_id}/report-tx",
+              "/platform/billing/crypto/{invoice_id}/review",
+              "/platform/billing/forecast",
+              "/platform/billing/ledger",
+              "/platform/billing/spending",
+              "/platform/billing/statement",
+              "/platform/billing/topup/crypto"
             ],
-            "security_scheme_count": 0,
+            "security_scheme_count": 3,
             "server_count": 0,
             "tag_count": 0,
-            "title": "GreenCompute Gateway",
+            "title": "Green Compute API",
             "version": "0.1.0"
           },
           "status": "captured",
@@ -64,14 +64,24 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 116,
-      "total_path_count": 98
+      "total_operation_count": 101,
+      "total_path_count": 75
     },
     "public_api_surfaces": {
-      "captured_at": "2026-06-14T09:09:42.493Z",
+      "captured_at": "2026-12-06T21:34:39.806Z",
       "status": "captured",
-      "surface_count": 4,
+      "surface_count": 100,
       "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-110-green-compute-billing-bonus-rates-api",
+          "kind": "subnet-api",
+          "name": "Green Compute billing bonus rates API",
+          "probe_enabled": true,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/billing/bonus-rates"
+        },
         {
           "auth_required": true,
           "id": "sn-110-green-compute-chat-completions-api",
@@ -81,6 +91,616 @@
           "provider": "green-compute",
           "schema_url": null,
           "url": "https://api.green-compute.com/v1/chat/completions"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-delete-platform-model-aliases-alias",
+          "kind": "subnet-api",
+          "name": "Green Compute Delete Model Alias",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/model-aliases/%7Balias%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-delete-platform-secrets-secret-id",
+          "kind": "subnet-api",
+          "name": "Green Compute Delete Secret",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/secrets/%7Bsecret_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-audit",
+          "kind": "subnet-api",
+          "name": "Green Compute List Audit",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/audit/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-audit-download",
+          "kind": "subnet-api",
+          "name": "Green Compute Audit Download",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/audit/download"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-bounties",
+          "kind": "subnet-api",
+          "name": "Green Compute List Bounties",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/bounties"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-e2e-instances-workload-id",
+          "kind": "subnet-api",
+          "name": "Green Compute E2E Instances",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/e2e/instances/%7Bworkload_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-guess-vllm-config",
+          "kind": "subnet-api",
+          "name": "Green Compute Guess Vllm Config",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/guess/vllm_config"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-idp-authorize",
+          "kind": "subnet-api",
+          "name": "Green Compute Idp Authorize",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/idp/authorize"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-idp-scopes",
+          "kind": "subnet-api",
+          "name": "Green Compute Idp Scopes",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/idp/scopes"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-logos-logo-id-ext",
+          "kind": "subnet-api",
+          "name": "Green Compute Get Logo",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/logos/%7Blogo_id%7D.%7Bext%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-misc-hf-repo-info",
+          "kind": "subnet-api",
+          "name": "Green Compute Misc Hf Repo Info",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/misc/hf_repo_info"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-misc-proxy",
+          "kind": "subnet-api",
+          "name": "Green Compute Misc Proxy",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/misc/proxy"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-admin-analytics-active-rentals",
+          "kind": "subnet-api",
+          "name": "Green Compute Analytics Active Rentals",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/admin/analytics/active-rentals"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-admin-analytics-gross-revenue",
+          "kind": "subnet-api",
+          "name": "Green Compute Analytics Gross Revenue",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/admin/analytics/gross-revenue"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-admin-analytics-revenue-by-miner",
+          "kind": "subnet-api",
+          "name": "Green Compute Analytics Revenue By Miner",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/admin/analytics/revenue-by-miner"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-admin-analytics-top-renters",
+          "kind": "subnet-api",
+          "name": "Green Compute Analytics Top Renters",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/admin/analytics/top-renters"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-admin-capacity-overrides",
+          "kind": "subnet-api",
+          "name": "Green Compute List Capacity Overrides",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/admin/capacity-overrides"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-api-keys-key-id",
+          "kind": "subnet-api",
+          "name": "Green Compute Get Api Key",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/api-keys/%7Bkey_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-billing-admin-crypto-invoices",
+          "kind": "subnet-api",
+          "name": "Green Compute Billing Admin List Crypto Invoices",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/billing/admin/crypto/invoices"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-billing-admin-miner-revenue",
+          "kind": "subnet-api",
+          "name": "Green Compute Billing Admin Miner Revenue",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/billing/admin/miner-revenue"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-billing-balance",
+          "kind": "subnet-api",
+          "name": "Green Compute Billing Balance",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/billing/balance"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-billing-crypto-invoices",
+          "kind": "subnet-api",
+          "name": "Green Compute Billing List Crypto Invoices",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/billing/crypto/invoices"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-billing-ledger",
+          "kind": "subnet-api",
+          "name": "Green Compute Billing Ledger",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/billing/ledger"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-builds",
+          "kind": "subnet-api",
+          "name": "Green Compute List Build Attempts",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/builds"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-builds-build-id",
+          "kind": "subnet-api",
+          "name": "Green Compute Get Build",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/builds/%7Bbuild_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-builds-build-id-attempts",
+          "kind": "subnet-api",
+          "name": "Green Compute Get Build Attempts",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/builds/%7Bbuild_id%7D/attempts"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-builds-build-id-attempts-attempt",
+          "kind": "subnet-api",
+          "name": "Green Compute Get Build Attempt",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/builds/%7Bbuild_id%7D/attempts/%7Battempt%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-builds-build-id-context",
+          "kind": "subnet-api",
+          "name": "Green Compute Get Build Context",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/builds/%7Bbuild_id%7D/context"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-builds-build-id-events",
+          "kind": "subnet-api",
+          "name": "Green Compute Get Build Events",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/builds/%7Bbuild_id%7D/events"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-builds-build-id-jobs",
+          "kind": "subnet-api",
+          "name": "Green Compute Get Build Jobs",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/builds/%7Bbuild_id%7D/jobs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-builds-build-id-jobs-latest",
+          "kind": "subnet-api",
+          "name": "Green Compute Get Latest Build Job",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/builds/%7Bbuild_id%7D/jobs/latest"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-builds-build-id-jobs-latest-timeline",
+          "kind": "subnet-api",
+          "name": "Green Compute Get Latest Build Job Timeline",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/builds/%7Bbuild_id%7D/jobs/latest/timeline"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-builds-build-id-logs",
+          "kind": "subnet-api",
+          "name": "Green Compute Get Build Logs",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/builds/%7Bbuild_id%7D/logs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-builds-build-id-logs-stream",
+          "kind": "subnet-api",
+          "name": "Green Compute Stream Build Logs",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/builds/%7Bbuild_id%7D/logs/stream"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-builds-build-id-recovery-summary",
+          "kind": "subnet-api",
+          "name": "Green Compute Build Recovery Summary",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/builds/%7Bbuild_id%7D/recovery-summary"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-builds-recovery-status",
+          "kind": "subnet-api",
+          "name": "Green Compute Build Recovery Status",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/builds/recovery/status"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-deployments-deployment-id",
+          "kind": "subnet-api",
+          "name": "Green Compute Get Deployment",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/deployments/%7Bdeployment_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-deployments-deployment-id-ssh",
+          "kind": "subnet-api",
+          "name": "Green Compute Get Deployment Ssh",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/deployments/%7Bdeployment_id%7D/ssh"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-deployments-deployment-id-stats",
+          "kind": "subnet-api",
+          "name": "Green Compute Get Deployment Stats",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/deployments/%7Bdeployment_id%7D/stats"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-images-image-history",
+          "kind": "subnet-api",
+          "name": "Green Compute Image History",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/images/%7Bimage%7D/history"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-model-aliases",
+          "kind": "subnet-api",
+          "name": "Green Compute List Model Aliases",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/model-aliases"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-nodes-supported",
+          "kind": "subnet-api",
+          "name": "Green Compute List Supported Gpus",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/nodes/supported"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-provider-servers-server-id",
+          "kind": "subnet-api",
+          "name": "Green Compute Get Provider Server",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/provider/servers/%7Bserver_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-users",
+          "kind": "subnet-api",
+          "name": "Green Compute List Users",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/users"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-users-user-id",
+          "kind": "subnet-api",
+          "name": "Green Compute Get User",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/users/%7Buser_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-users-user-id-balance",
+          "kind": "subnet-api",
+          "name": "Green Compute Get User Balance",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/users/%7Buser_id%7D/balance"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-v1-debug-build-failures",
+          "kind": "subnet-api",
+          "name": "Green Compute Debug Build Failures",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/v1/debug/build-failures"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-v1-debug-invocation-failures",
+          "kind": "subnet-api",
+          "name": "Green Compute Debug Invocation Failures",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/v1/debug/invocation-failures"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-v1-debug-route-model",
+          "kind": "subnet-api",
+          "name": "Green Compute Debug Route",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/v1/debug/route/%7Bmodel%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-v1-debug-routing-decisions",
+          "kind": "subnet-api",
+          "name": "Green Compute Debug Routing Decisions",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/v1/debug/routing-decisions"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-v1-invocations",
+          "kind": "subnet-api",
+          "name": "Green Compute List Invocations",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/v1/invocations"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-v1-invocations-exports-recent",
+          "kind": "subnet-api",
+          "name": "Green Compute Export Recent Invocations",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/v1/invocations/exports/recent"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-v1-invocations-invocation-id",
+          "kind": "subnet-api",
+          "name": "Green Compute Get Invocation",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/v1/invocations/%7Binvocation_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-v1-metrics",
+          "kind": "subnet-api",
+          "name": "Green Compute Platform Metrics",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/v1/metrics"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-v1-payment-summary",
+          "kind": "subnet-api",
+          "name": "Green Compute Payment Summary",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/v1/payment/summary"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-workloads-workload-id",
+          "kind": "subnet-api",
+          "name": "Green Compute Get Workload",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/workloads/%7Bworkload_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-workloads-workload-id-utilization",
+          "kind": "subnet-api",
+          "name": "Green Compute Get Workload Utilization",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/workloads/%7Bworkload_id%7D/utilization"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-platform-workloads-workload-id-warmup",
+          "kind": "subnet-api",
+          "name": "Green Compute Workload Warmup",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/workloads/%7Bworkload_id%7D/warmup"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-get-registry-auth",
+          "kind": "subnet-api",
+          "name": "Green Compute Registry Auth",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/registry/auth"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-110-green-compute-healthz",
+          "kind": "subnet-api",
+          "name": "Green Compute gateway healthz",
+          "probe_enabled": true,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/healthz"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-110-green-compute-metrics",
+          "kind": "data-artifact",
+          "name": "Green Compute gateway Prometheus metrics",
+          "probe_enabled": true,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/_metrics"
         },
         {
           "auth_required": false,
@@ -93,29 +713,369 @@
           "url": "https://www.green-compute.com/models"
         },
         {
-          "auth_required": false,
-          "id": "sn-110-website-link-www-green-compute-com-data-artifact-10",
-          "kind": "data-artifact",
-          "name": "Green Compute data artifact",
-          "probe_enabled": true,
+          "auth_required": true,
+          "id": "sn-110-green-compute-patch-platform-sales-bare-metal-inquiries-inquiry-id",
+          "kind": "subnet-api",
+          "name": "Green Compute Update Bare Metal Inquiry",
+          "probe_enabled": false,
           "provider": "green-compute",
           "schema_url": null,
-          "url": "https://www.green-compute.com/models?prefill=Qwen%2FQwen2.5-7B-Instruct"
+          "url": "https://api.green-compute.com/platform/sales/bare-metal-inquiries/%7Binquiry_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-patch-platform-sales-inquiries-inquiry-id",
+          "kind": "subnet-api",
+          "name": "Green Compute Update Commercial Inquiry",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/sales/inquiries/%7Binquiry_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-audit-miner-data",
+          "kind": "subnet-api",
+          "name": "Green Compute Audit Miner Data",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/audit/miner_data"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-e2e-invoke",
+          "kind": "subnet-api",
+          "name": "Green Compute E2E Invoke",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/e2e/invoke"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-idp-token",
+          "kind": "subnet-api",
+          "name": "Green Compute Idp Token",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/idp/token"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-logos",
+          "kind": "subnet-api",
+          "name": "Green Compute Upload Logo",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/logos"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-api-keys",
+          "kind": "subnet-api",
+          "name": "Green Compute Create Api Key",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/api-keys"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-billing-admin-credit",
+          "kind": "subnet-api",
+          "name": "Green Compute Billing Admin Credit",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/billing/admin/credit"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-billing-admin-debit",
+          "kind": "subnet-api",
+          "name": "Green Compute Billing Admin Debit",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/billing/admin/debit"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-billing-crypto-invoice-id-confirm",
+          "kind": "subnet-api",
+          "name": "Green Compute Billing Confirm Crypto",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/billing/crypto/%7Binvoice_id%7D/confirm"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-billing-crypto-invoice-id-reject",
+          "kind": "subnet-api",
+          "name": "Green Compute Billing Reject Crypto",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/billing/crypto/%7Binvoice_id%7D/reject"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-billing-crypto-invoice-id-report-tx",
+          "kind": "subnet-api",
+          "name": "Green Compute Billing Report Crypto Tx",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/billing/crypto/%7Binvoice_id%7D/report-tx"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-billing-topup-crypto",
+          "kind": "subnet-api",
+          "name": "Green Compute Billing Topup Crypto",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/billing/topup/crypto"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-billing-topup-stripe",
+          "kind": "subnet-api",
+          "name": "Green Compute Billing Topup Stripe",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/billing/topup/stripe"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-billing-webhook-stripe",
+          "kind": "subnet-api",
+          "name": "Green Compute Billing Stripe Webhook",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/billing/webhook/stripe"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-builds-build-id-cancel",
+          "kind": "subnet-api",
+          "name": "Green Compute Cancel Build",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/builds/%7Bbuild_id%7D/cancel"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-builds-build-id-cleanup",
+          "kind": "subnet-api",
+          "name": "Green Compute Cleanup Build",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/builds/%7Bbuild_id%7D/cleanup"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-builds-build-id-jobs-latest-cancel",
+          "kind": "subnet-api",
+          "name": "Green Compute Cancel Latest Build Job",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/builds/%7Bbuild_id%7D/jobs/latest/cancel"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-builds-build-id-jobs-latest-restart",
+          "kind": "subnet-api",
+          "name": "Green Compute Restart Latest Build Job",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/builds/%7Bbuild_id%7D/jobs/latest/restart"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-builds-build-id-retry",
+          "kind": "subnet-api",
+          "name": "Green Compute Retry Build",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/builds/%7Bbuild_id%7D/retry"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-builds-recovery",
+          "kind": "subnet-api",
+          "name": "Green Compute Recover Build Jobs",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/builds/recovery"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-deployments",
+          "kind": "subnet-api",
+          "name": "Green Compute Create Deployment",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/deployments"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-deployments-deployment-id-resume",
+          "kind": "subnet-api",
+          "name": "Green Compute Resume Deployment",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/deployments/%7Bdeployment_id%7D/resume"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-images",
+          "kind": "subnet-api",
+          "name": "Green Compute Build Image",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/images"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-images-contexts",
+          "kind": "subnet-api",
+          "name": "Green Compute Upload Build Context",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/images/contexts"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-provider-servers",
+          "kind": "subnet-api",
+          "name": "Green Compute Create Provider Server",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/provider/servers"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-register",
+          "kind": "subnet-api",
+          "name": "Green Compute Register User",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/register"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-sales-bare-metal-inquiries",
+          "kind": "subnet-api",
+          "name": "Green Compute Create Bare Metal Inquiry",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/sales/bare-metal-inquiries"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-sales-inquiries",
+          "kind": "subnet-api",
+          "name": "Green Compute Create Commercial Inquiry",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/sales/inquiries"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-secrets",
+          "kind": "subnet-api",
+          "name": "Green Compute Create Secret",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/secrets"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-workloads",
+          "kind": "subnet-api",
+          "name": "Green Compute Create Workload",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/workloads"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-platform-workloads-workload-id-shares",
+          "kind": "subnet-api",
+          "name": "Green Compute Share Workload",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/workloads/%7Bworkload_id%7D/shares"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-v1-completions",
+          "kind": "subnet-api",
+          "name": "Green Compute Completions",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/v1/completions"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-post-v1-embeddings",
+          "kind": "subnet-api",
+          "name": "Green Compute Embeddings",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/v1/embeddings"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-110-green-compute-put-platform-admin-capacity-overrides-gpu-model",
+          "kind": "subnet-api",
+          "name": "Green Compute Upsert Capacity Override",
+          "probe_enabled": false,
+          "provider": "green-compute",
+          "schema_url": null,
+          "url": "https://api.green-compute.com/platform/admin/capacity-overrides/%7Bgpu_model%7D"
         },
         {
           "auth_required": false,
-          "id": "sn-110-website-link-www-green-compute-com-data-artifact-9",
-          "kind": "data-artifact",
-          "name": "Green Compute data artifact",
+          "id": "sn-110-green-compute-readyz",
+          "kind": "subnet-api",
+          "name": "Green Compute gateway readiness",
           "probe_enabled": true,
           "provider": "green-compute",
           "schema_url": null,
-          "url": "https://www.green-compute.com/models?prefill=meta-llama%2FMeta-Llama-3.1-8B-Instruct"
+          "url": "https://api.green-compute.com/readyz"
         }
       ]
     }
   },
-  "generated_at": "2026-06-14T09:03:05.163Z",
+  "generated_at": "2026-12-06T21:22:48.133Z",
   "netuid": 110,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

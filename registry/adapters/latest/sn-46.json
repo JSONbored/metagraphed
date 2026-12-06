@@ -1,80 +1,454 @@
 {
   "adapter_kind": "generic-openapi",
-  "contract_version": "2026-06-06.1",
+  "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-06-14T09:09:40.843Z",
-      "captured_count": 1,
-      "schema_count": 1,
+      "captured_at": "2026-12-06T21:34:34.235Z",
+      "captured_count": 0,
+      "schema_count": 2,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-06-14T09:09:40.843Z",
-          "content_type": "application/json; charset=utf-8",
-          "hash": "7ac38e88eaafa60fd41edce90d2d1774cd50647d71e85ef3be36f0779808068b",
-          "latency_ms": 176,
-          "name": "Zipcode OpenAPI JSON",
-          "provider": "opentensor",
+          "captured_at": "2026-12-06T21:34:34.215Z",
+          "content_type": "application/json",
+          "error": "HTTP 402",
+          "latency_ms": 175,
+          "name": "RESI Dashboard OpenAPI schema",
+          "provider": "zipcode",
+          "schema_url": "https://zipcode.ai/api/dashboard/docs",
+          "status": "failed",
+          "status_code": 402,
+          "surface_id": "sn-46-zipcode-dashboard-openapi",
+          "url": "https://zipcode.ai/api/dashboard/docs"
+        },
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:34.235Z",
+          "content_type": "application/json",
+          "error": "HTTP 402",
+          "latency_ms": 143,
+          "name": "Zipcode Portal OpenAPI",
+          "provider": "zipcode",
           "schema_url": "https://zipcode.ai/openapi.json",
-          "shape": {
-            "component_schema_count": 3,
-            "has_global_security": false,
-            "method_counts": {
-              "delete": 8,
-              "get": 24,
-              "patch": 2,
-              "post": 18,
-              "put": 5
-            },
-            "openapi_version": "3.0.0",
-            "operation_count": 57,
-            "path_count": 41,
-            "sample_paths": [
-              "/api/billing/checkout",
-              "/api/billing/portal",
-              "/api/billing/summary",
-              "/api/dashboard/auth/validation-set",
-              "/api/dashboard/docs",
-              "/api/dashboard/models",
-              "/api/dashboard/models/{uid}",
-              "/api/dashboard/models/{uid}/validations",
-              "/api/dashboard/models/{uid}/validations/{date}",
-              "/api/dashboard/stats",
-              "/api/dashboard/stats/emissions",
-              "/api/dashboard/validation-set/real_estate/download",
-              "/api/docs",
-              "/api/geocode",
-              "/api/portal/acs/{zipCode}",
-              "/api/portal/projects",
-              "/api/portal/projects/{projectId}",
-              "/api/portal/projects/{projectId}/api-keys/{keyId}/reveal",
-              "/api/portal/projects/{projectId}/api-keys/{keyId}/revoke",
-              "/api/portal/projects/{projectId}/chats"
-            ],
-            "security_scheme_count": 3,
-            "server_count": 1,
-            "tag_count": 5,
-            "title": "Zip Code Portal API",
-            "version": "1.0.0"
-          },
-          "status": "captured",
-          "status_code": 200,
-          "surface_id": "sn-46-website-common-openapi-json",
+          "status": "failed",
+          "status_code": 402,
+          "surface_id": "sn-46-zipcode-openapi",
           "url": "https://zipcode.ai/openapi.json"
         }
       ],
-      "status": "captured",
-      "total_operation_count": 57,
-      "total_path_count": 41
+      "status": "failed",
+      "total_operation_count": 0,
+      "total_path_count": 0
     },
     "public_api_surfaces": {
-      "captured_at": "2026-06-14T09:09:40.843Z",
+      "captured_at": "2026-12-06T21:34:34.235Z",
       "status": "captured",
-      "surface_count": 0,
-      "surfaces": []
+      "surface_count": 40,
+      "surfaces": [
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-billing-checkout",
+          "kind": "subnet-api",
+          "name": "Zipcode POST api billing checkout",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/billing/checkout"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-billing-portal",
+          "kind": "subnet-api",
+          "name": "Zipcode POST api billing portal",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/billing/portal"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-billing-summary",
+          "kind": "subnet-api",
+          "name": "Zipcode GET api billing summary",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/billing/summary"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-46-zipcode-api-dashboard-auth-validation-set",
+          "kind": "subnet-api",
+          "name": "Zipcode GET api dashboard auth validation set",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/dashboard/auth/validation-set"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-46-zipcode-api-dashboard-models-uid",
+          "kind": "subnet-api",
+          "name": "Zipcode GET api dashboard models by uid",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/dashboard/models/%7Buid%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-46-zipcode-api-dashboard-models-uid-validations",
+          "kind": "subnet-api",
+          "name": "Zipcode GET api dashboard models by uid validations",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/dashboard/models/%7Buid%7D/validations"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-46-zipcode-api-dashboard-models-uid-validations-date",
+          "kind": "subnet-api",
+          "name": "Zipcode GET api dashboard models by uid validations by date",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/dashboard/models/%7Buid%7D/validations/%7Bdate%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-46-zipcode-api-docs",
+          "kind": "subnet-api",
+          "name": "Zipcode combined OpenAPI docs",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/docs"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-46-zipcode-api-geocode",
+          "kind": "subnet-api",
+          "name": "Zipcode GET api geocode",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/geocode"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-portal-acs-zipcode",
+          "kind": "subnet-api",
+          "name": "Zipcode GET api portal acs by zipCode",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/portal/acs/%7BzipCode%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-portal-projects",
+          "kind": "subnet-api",
+          "name": "Zipcode GET api portal projects",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/portal/projects"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-portal-projects-projectid",
+          "kind": "subnet-api",
+          "name": "Zipcode PATCH api portal projects by projectId",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/portal/projects/%7BprojectId%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-portal-projects-projectid-api-keys-keyid-reveal",
+          "kind": "subnet-api",
+          "name": "Zipcode POST api portal projects by projectId api keys by keyId reveal",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/portal/projects/%7BprojectId%7D/api-keys/%7BkeyId%7D/reveal"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-portal-projects-projectid-api-keys-keyid-revoke",
+          "kind": "subnet-api",
+          "name": "Zipcode POST api portal projects by projectId api keys by keyId revoke",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/portal/projects/%7BprojectId%7D/api-keys/%7BkeyId%7D/revoke"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-portal-projects-projectid-chats",
+          "kind": "subnet-api",
+          "name": "Zipcode GET api portal projects by projectId chats",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/portal/projects/%7BprojectId%7D/chats"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-portal-projects-projectid-chats-chatid",
+          "kind": "subnet-api",
+          "name": "Zipcode PATCH api portal projects by projectId chats by chatId",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/portal/projects/%7BprojectId%7D/chats/%7BchatId%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-portal-projects-projectid-chats-chatid-assets",
+          "kind": "subnet-api",
+          "name": "Zipcode GET api portal projects by projectId chats by chatId assets",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/portal/projects/%7BprojectId%7D/chats/%7BchatId%7D/assets"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-portal-projects-projectid-chats-chatid-assets-assetid",
+          "kind": "subnet-api",
+          "name": "Zipcode DELETE api portal projects by projectId chats by chatId assets by assetId",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/portal/projects/%7BprojectId%7D/chats/%7BchatId%7D/assets/%7BassetId%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-portal-projects-projectid-chats-chatid-assets-bulk-upload",
+          "kind": "subnet-api",
+          "name": "Zipcode POST api portal projects by projectId chats by chatId assets bulk upload",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/portal/projects/%7BprojectId%7D/chats/%7BchatId%7D/assets/bulk-upload"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-portal-projects-projectid-chats-chatid-assets-features",
+          "kind": "subnet-api",
+          "name": "Zipcode GET api portal projects by projectId chats by chatId assets features",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/portal/projects/%7BprojectId%7D/chats/%7BchatId%7D/assets/features"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-portal-projects-projectid-chats-chatid-assets-from-address",
+          "kind": "subnet-api",
+          "name": "Zipcode POST api portal projects by projectId chats by chatId assets from address",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/portal/projects/%7BprojectId%7D/chats/%7BchatId%7D/assets/from-address"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-portal-projects-projectid-chats-chatid-assets-stats",
+          "kind": "subnet-api",
+          "name": "Zipcode GET api portal projects by projectId chats by chatId assets stats",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/portal/projects/%7BprojectId%7D/chats/%7BchatId%7D/assets/stats"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-portal-projects-projectid-chats-chatid-scrape-batch",
+          "kind": "subnet-api",
+          "name": "Zipcode POST api portal projects by projectId chats by chatId scrape batch",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/portal/projects/%7BprojectId%7D/chats/%7BchatId%7D/scrape-batch"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-portal-projects-projectid-chats-chatid-scrape-batch-jobid",
+          "kind": "subnet-api",
+          "name": "Zipcode GET api portal projects by projectId chats by chatId scrape batch by jobId",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/portal/projects/%7BprojectId%7D/chats/%7BchatId%7D/scrape-batch/%7BjobId%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-v1-real-estate-asset",
+          "kind": "subnet-api",
+          "name": "Zipcode POST api v1 real estate asset",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/v1/real_estate/asset"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-v1-real-estate-asset-assetid",
+          "kind": "subnet-api",
+          "name": "Zipcode PUT api v1 real estate asset by assetId",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/v1/real_estate/asset/%7BassetId%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-v1-real-estate-asset-assetid-bathrooms",
+          "kind": "subnet-api",
+          "name": "Zipcode GET api v1 real estate asset by assetId bathrooms",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/v1/real_estate/asset/%7BassetId%7D/bathrooms"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-v1-real-estate-asset-assetid-bathrooms-id",
+          "kind": "subnet-api",
+          "name": "Zipcode PUT api v1 real estate asset by assetId bathrooms by id",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/v1/real_estate/asset/%7BassetId%7D/bathrooms/%7Bid%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-v1-real-estate-asset-assetid-bedrooms",
+          "kind": "subnet-api",
+          "name": "Zipcode GET api v1 real estate asset by assetId bedrooms",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/v1/real_estate/asset/%7BassetId%7D/bedrooms"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-v1-real-estate-asset-assetid-bedrooms-id",
+          "kind": "subnet-api",
+          "name": "Zipcode PUT api v1 real estate asset by assetId bedrooms by id",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/v1/real_estate/asset/%7BassetId%7D/bedrooms/%7Bid%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-v1-real-estate-asset-assetid-kitchens",
+          "kind": "subnet-api",
+          "name": "Zipcode GET api v1 real estate asset by assetId kitchens",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/v1/real_estate/asset/%7BassetId%7D/kitchens"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-v1-real-estate-asset-assetid-kitchens-id",
+          "kind": "subnet-api",
+          "name": "Zipcode PUT api v1 real estate asset by assetId kitchens by id",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/v1/real_estate/asset/%7BassetId%7D/kitchens/%7Bid%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-v1-real-estate-asset-assetid-living-rooms",
+          "kind": "subnet-api",
+          "name": "Zipcode GET api v1 real estate asset by assetId living rooms",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/v1/real_estate/asset/%7BassetId%7D/living-rooms"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-v1-real-estate-asset-assetid-living-rooms-id",
+          "kind": "subnet-api",
+          "name": "Zipcode PUT api v1 real estate asset by assetId living rooms by id",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/v1/real_estate/asset/%7BassetId%7D/living-rooms/%7Bid%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-v1-real-estate-evaluate-features",
+          "kind": "subnet-api",
+          "name": "Zipcode POST api v1 real estate evaluate features",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/v1/real_estate/evaluate/features"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-46-zipcode-api-v1-real-estate-evaluate-results-id",
+          "kind": "subnet-api",
+          "name": "Zipcode GET api v1 real estate evaluate results by id",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/v1/real_estate/evaluate/results/%7Bid%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-46-zipcode-data-artifact",
+          "kind": "data-artifact",
+          "name": "Zipcode model leaderboard data",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/dashboard/models"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-46-zipcode-emissions-api",
+          "kind": "subnet-api",
+          "name": "Zipcode daily emissions API",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/dashboard/stats/emissions"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-46-zipcode-real-estate-validation-set",
+          "kind": "data-artifact",
+          "name": "Zipcode real estate validation dataset",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/dashboard/validation-set/real_estate/download"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-46-zipcode-subnet-api",
+          "kind": "subnet-api",
+          "name": "Zipcode dashboard stats API",
+          "probe_enabled": false,
+          "provider": "zipcode",
+          "schema_url": null,
+          "url": "https://zipcode.ai/api/dashboard/stats"
+        }
+      ]
     }
   },
-  "generated_at": "2026-06-14T09:03:05.163Z",
+  "generated_at": "2026-12-06T21:22:48.133Z",
   "netuid": 46,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
@@ -83,5 +457,5 @@
   "schema_version": 1,
   "slug": "sn-46",
   "source": "adapter-snapshot",
-  "status": "captured"
+  "status": "degraded"
 }

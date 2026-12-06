@@ -1,0 +1,147 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:40.752Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:40.752Z",
+          "content_type": "application/json; charset=utf-8",
+          "hash": "cd8218c562ff5bef17f3b11ac3752ac70b93fc1884d6e8ba01a7649fae0911a7",
+          "latency_ms": 582,
+          "name": "Attelier OpenAPI schema",
+          "provider": "poker44",
+          "schema_url": "https://api.attelier.ai/openapi.json",
+          "shape": {
+            "component_schema_count": 16,
+            "has_global_security": true,
+            "method_counts": {
+              "delete": 2,
+              "get": 36,
+              "post": 34,
+              "put": 2
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 74,
+            "path_count": 67,
+            "sample_paths": [
+              "/v1/agent-harness",
+              "/v1/agent-skills",
+              "/v1/agent-skills/{skillId}",
+              "/v1/agent/manifest",
+              "/v1/capabilities",
+              "/v1/capabilities/{capability}/jobs",
+              "/v1/capabilities/{capability}/quote",
+              "/v1/capability-batches",
+              "/v1/capability-batches/{id}",
+              "/v1/capability-batches/{id}/cancel",
+              "/v1/capability-batches/{id}/start",
+              "/v1/capability-jobs",
+              "/v1/capability-jobs/{jobId}",
+              "/v1/capability-jobs/{jobId}/cancel",
+              "/v1/capability-quotes/{quoteId}/approve",
+              "/v1/capability-quotes/{quoteId}/reserve",
+              "/v1/credits",
+              "/v1/delivery-packs",
+              "/v1/delivery-packs/{id}",
+              "/v1/delivery-packs/{id}/artifacts"
+            ],
+            "security_scheme_count": 2,
+            "server_count": 1,
+            "tag_count": 0,
+            "title": "Attelier API",
+            "version": "1.3.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-126-openapi-probe-api-attelier-ai",
+          "url": "https://api.attelier.ai/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 74,
+      "total_path_count": 67
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:40.752Z",
+      "status": "captured",
+      "surface_count": 6,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-126-poker44-benchmark-chunk-item",
+          "kind": "data-artifact",
+          "name": "Poker44 single benchmark chunk by ID",
+          "probe_enabled": false,
+          "provider": "poker44",
+          "schema_url": null,
+          "url": "https://api.poker44.net/api/v1/benchmark/chunks/%7BchunkId%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-126-poker44-benchmark-chunks",
+          "kind": "data-artifact",
+          "name": "Poker44 benchmark chunks for a source date",
+          "probe_enabled": false,
+          "provider": "poker44",
+          "schema_url": null,
+          "url": "https://api.poker44.net/api/v1/benchmark/chunks"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-126-poker44-benchmark-releases",
+          "kind": "data-artifact",
+          "name": "Poker44 benchmark release history",
+          "probe_enabled": false,
+          "provider": "poker44",
+          "schema_url": null,
+          "url": "https://api.poker44.net/api/v1/benchmark/releases"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-126-poker44-data-artifact",
+          "kind": "data-artifact",
+          "name": "Poker44 shadow-training benchmark dataset",
+          "probe_enabled": false,
+          "provider": "poker44",
+          "schema_url": null,
+          "url": "https://api.poker44.net/api/v1/benchmark"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-126-poker44-health",
+          "kind": "subnet-api",
+          "name": "Poker44 platform health API",
+          "probe_enabled": true,
+          "provider": "poker44",
+          "schema_url": null,
+          "url": "https://api.poker44.net/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-126-website-link-attelier-ai-data-artifact-9",
+          "kind": "data-artifact",
+          "name": "Attelier data artifact",
+          "probe_enabled": true,
+          "provider": "poker44",
+          "schema_url": null,
+          "url": "https://attelier.ai/pricing"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 126,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-126",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

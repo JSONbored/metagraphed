@@ -1,25 +1,34 @@
 {
-  "generated_at": "2026-06-14T09:03:05.163Z",
+  "generated_at": "2026-12-06T21:22:48.133Z",
   "generated_by": "metagraphed-review-queue",
   "notes": "Suggested maintainer-review elevations: provenance-strong, live callable APIs on each subnet's own on-chain-asserted domain that are not yet at the top trust tier. Machine-proposed; promote by moving an entry into maintainer-reviewed.json. Regenerate with `npm run review:queue`.",
   "queue": [
     {
       "current_level": "machine-verified",
-      "domain": "babelbit.ai",
-      "kinds": ["subnet-api"],
-      "netuid": 59,
-      "rationale": "Live subnet-api on the subnet's on-chain-asserted domain (babelbit.ai). Strong provenance — elevate by adding a decision to maintainer-reviewed.json after a quick confirm.",
-      "slug": "sn-59",
-      "source_urls": ["https://api.babelbit.ai/"]
+      "domain": "unidroid.ai",
+      "kinds": ["openapi"],
+      "netuid": 131,
+      "rationale": "Live openapi on the subnet's on-chain-asserted domain (unidroid.ai). Strong provenance — elevate by adding a decision to maintainer-reviewed.json after a quick confirm.",
+      "slug": "sn-131",
+      "source_urls": ["https://api.unidroid.ai/openapi.json"]
     },
     {
       "current_level": "machine-verified",
-      "domain": "theminos.ai",
-      "kinds": ["subnet-api"],
-      "netuid": 107,
-      "rationale": "Live subnet-api on the subnet's on-chain-asserted domain (theminos.ai). Strong provenance — elevate by adding a decision to maintainer-reviewed.json after a quick confirm.",
-      "slug": "sn-107",
-      "source_urls": ["https://api.theminos.ai/"]
+      "domain": "kitani.ai",
+      "kinds": ["openapi"],
+      "netuid": 132,
+      "rationale": "Live openapi on the subnet's on-chain-asserted domain (kitani.ai). Strong provenance — elevate by adding a decision to maintainer-reviewed.json after a quick confirm.",
+      "slug": "sn-132",
+      "source_urls": ["https://kitani.ai/openapi.json"]
+    },
+    {
+      "current_level": "machine-verified",
+      "domain": "signtech.ai",
+      "kinds": ["openapi"],
+      "netuid": 133,
+      "rationale": "Live openapi on the subnet's on-chain-asserted domain (signtech.ai). Strong provenance — elevate by adding a decision to maintainer-reviewed.json after a quick confirm.",
+      "slug": "sn-133",
+      "source_urls": ["https://signtech.ai/api/openapi.json"]
     }
   ],
   "schema_version": 1

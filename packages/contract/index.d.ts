@@ -12049,7 +12049,7 @@ export interface components {
         };
         GeneratedOpenApiMarker: {
             /** @constant */
-            generated_at?: "1970-01-01T00:00:00.000Z";
+            generated_at?: "2026-12-06T21:22:48.133Z";
         };
         GenericArtifact: components["schemas"]["ArtifactBase"];
         /** @description Global endpoint-incident ledger (#5660). Mirrors GET /api/v1/incidents' data envelope. */
