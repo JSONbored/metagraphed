@@ -565,22 +565,23 @@ function walk(
   // sudo key's AdminUtils.sudo_set_subnet_emission_enabled (Multisig.as_multi
   // -> Sudo.sudo) served `netuid: "0x6e"` for subnet 110. A textual field
   // keeps its text.
-  const isScalarNewtype =
-    Array.isArray(value) &&
-    value.length === 1 &&
-    typeof value[0] === "number" &&
-    !isTextualBytesField(
-      nestedCall?.call_module,
-      nestedCall?.call_function,
-      keyHint ?? "",
-    );
-  if (nestedCall && !isNestedBTreeSetField && !isScalarNewtype) {
-    const bytes = unwrapByteArray(value);
+  if (nestedCall && !isNestedBTreeSetField) {
+    const field = keyHint ?? "";
+    const isScalarNewtype =
+      Array.isArray(value) &&
+      value.length === 1 &&
+      typeof value[0] === "number" &&
+      !isTextualBytesField(
+        nestedCall.call_module,
+        nestedCall.call_function,
+        field,
+      );
+    const bytes = isScalarNewtype ? null : unwrapByteArray(value);
     if (bytes && bytes.length > 0) {
       return decodeBytesField(
         nestedCall.call_module,
         nestedCall.call_function,
-        keyHint ?? "",
+        field,
         bytes,
       );
     }
