@@ -2183,9 +2183,21 @@ test("public artifacts are internally consistent", () => {
       .surface_count,
     0,
   );
-  assert.equal(
-    profileCompleteness.summary.by_profile_level["identity-partial"] > 0,
-    true,
+  // Which levels are populated is the registry's state, not the build's (no
+  // subnet was identity-partial after the 2026-12-06 refresh); what is fixed
+  // is that every profile lands on one of the levels the build assigns.
+  const profileLevels = new Set([
+    "adapter-backed",
+    "operational",
+    "identity-complete",
+    "identity-partial",
+    "directory-only",
+  ]);
+  assert.deepEqual(
+    Object.keys(profileCompleteness.summary.by_profile_level).filter(
+      (level) => !profileLevels.has(level),
+    ),
+    [],
   );
   assert.equal(
     profileCompleteness.summary.by_profile_level.operational > 0,
