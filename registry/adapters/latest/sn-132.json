@@ -1,0 +1,117 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:40.874Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:40.874Z",
+          "content_type": "application/json",
+          "hash": "59117b98fa4dea75a4eed378ccccd8a913bf008583fdef2c815b4f6392edc67f",
+          "latency_ms": 191,
+          "name": "kitani OpenAPI schema",
+          "provider": "opentensor",
+          "schema_url": "https://kitani.ai/openapi.json",
+          "shape": {
+            "component_schema_count": 4,
+            "has_global_security": true,
+            "method_counts": {
+              "delete": 2,
+              "get": 14,
+              "patch": 2,
+              "post": 9
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 27,
+            "path_count": 25,
+            "sample_paths": [
+              "/account/api-keys/{id}/rotate",
+              "/account/api-keys/{id}/usage-limit",
+              "/account/reports/keys",
+              "/account/reports/payments",
+              "/account/reports/requests",
+              "/account/reports/usage",
+              "/chat/completions",
+              "/cli/account",
+              "/cli/keys",
+              "/cli/keys/{id}",
+              "/cli/keys/{id}/rotate",
+              "/cli/keys/{id}/usage-limit",
+              "/cli/payments",
+              "/cli/payments/{id}",
+              "/cli/recovery/email",
+              "/cli/recovery/email/start",
+              "/cli/recovery/email/verify",
+              "/cli/recovery/start",
+              "/cli/recovery/verify",
+              "/cli/requests"
+            ],
+            "security_scheme_count": 3,
+            "server_count": 1,
+            "tag_count": 0,
+            "title": "Kitani API",
+            "version": "1.0.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-132-openapi-probe-kitani-ai",
+          "url": "https://kitani.ai/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 27,
+      "total_path_count": 25
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:40.874Z",
+      "status": "captured",
+      "surface_count": 3,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-132-website-link-kitani-ai-data-artifact-10",
+          "kind": "data-artifact",
+          "name": "kitani data artifact",
+          "probe_enabled": true,
+          "provider": "opentensor",
+          "schema_url": null,
+          "url": "https://kitani.ai/models/qwen/qwen4-35b-a3b-abliterated"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-132-website-link-kitani-ai-data-artifact-8",
+          "kind": "data-artifact",
+          "name": "kitani data artifact",
+          "probe_enabled": true,
+          "provider": "opentensor",
+          "schema_url": null,
+          "url": "https://kitani.ai/models/qwen/qwen4-35b-a3b-uncensored"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-132-website-link-kitani-ai-data-artifact-9",
+          "kind": "data-artifact",
+          "name": "kitani data artifact",
+          "probe_enabled": true,
+          "provider": "opentensor",
+          "schema_url": null,
+          "url": "https://kitani.ai/models/qwen/qwen4-35b-a3b"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 132,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-132",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

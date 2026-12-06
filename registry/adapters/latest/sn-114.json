@@ -1,0 +1,555 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:40.124Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:40.124Z",
+          "content_type": "application/json",
+          "hash": "2be1dcf104a4038190f9d768139401f6fb281937c01cf9bc319b84e98da88b06",
+          "latency_ms": 504,
+          "name": "SOMA platform OpenAPI schema",
+          "provider": "soma",
+          "schema_url": "https://platform.thesoma.ai/openapi.json",
+          "shape": {
+            "component_schema_count": 35,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 4,
+              "patch": 1,
+              "post": 11
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 16,
+            "path_count": 16,
+            "sample_paths": [
+              "/miner/openrouter-key/add",
+              "/miner/openrouter-key/delete",
+              "/miner/openrouter-key/update",
+              "/miner/run-logs",
+              "/miner/upload",
+              "/validator/get_best_miners",
+              "/validator/get_swebench_validation",
+              "/validator/register",
+              "/validator/submit_swebench_validation_score"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "MCP-subnet",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-114-soma-openapi",
+          "url": "https://platform.thesoma.ai/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 16,
+      "total_path_count": 16
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:40.124Z",
+      "status": "captured",
+      "surface_count": 48,
+      "surfaces": [
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-frontend-competition-competition-id-aggregate",
+          "kind": "subnet-api",
+          "name": "SOMA api private frontend competition competition id aggregate",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/frontend/competition/%7Bcompetition_id%7D/aggregate"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-frontend-competition-timeframe-current",
+          "kind": "subnet-api",
+          "name": "SOMA api private frontend competition timeframe current",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/frontend/competition/timeframe/current"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-frontend-competitions-list",
+          "kind": "subnet-api",
+          "name": "SOMA api private frontend competitions-list",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/frontend/competitions-list"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-frontend-miners-comp-id",
+          "kind": "subnet-api",
+          "name": "SOMA api private frontend miners comp id",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/frontend/miners/%7Bcomp_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-frontend-miners-comp-id-hotkey",
+          "kind": "subnet-api",
+          "name": "SOMA api private frontend miners comp id hotkey",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/frontend/miners/%7Bcomp_id%7D/%7Bhotkey%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-frontend-miners-comp-id-hotkey-competition",
+          "kind": "subnet-api",
+          "name": "SOMA api private frontend miners comp id hotkey competition",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/frontend/miners/%7Bcomp_id%7D/%7Bhotkey%7D/competition"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-frontend-miners-comp-id-hotkey-competition-challenges",
+          "kind": "subnet-api",
+          "name": "SOMA api private frontend miners comp id hotkey competition challenges",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/frontend/miners/%7Bcomp_id%7D/%7Bhotkey%7D/competition/challenges"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-frontend-miners-comp-id-hotkey-screener",
+          "kind": "subnet-api",
+          "name": "SOMA api private frontend miners comp id hotkey screener",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/frontend/miners/%7Bcomp_id%7D/%7Bhotkey%7D/screener"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-frontend-miners-comp-id-hotkey-screener-challenges",
+          "kind": "subnet-api",
+          "name": "SOMA api private frontend miners comp id hotkey screener challenges",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/frontend/miners/%7Bcomp_id%7D/%7Bhotkey%7D/screener/challenges"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-frontend-miners-hotkey-competition-challenges-batch-challenge-id",
+          "kind": "subnet-api",
+          "name": "SOMA api private frontend miners hotkey competition challenges batch challenge id",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/frontend/miners/%7Bhotkey%7D/competition/challenges/%7Bbatch_challenge_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-frontend-summary",
+          "kind": "subnet-api",
+          "name": "SOMA api private frontend summary",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/frontend/summary"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-frontend-swe-miners-comp-id",
+          "kind": "subnet-api",
+          "name": "SOMA api private frontend swe miners comp id",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/frontend/swe/miners/%7Bcomp_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-frontend-swe-miners-comp-id-hotkey",
+          "kind": "subnet-api",
+          "name": "SOMA api private frontend swe miners comp id hotkey",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/frontend/swe/miners/%7Bcomp_id%7D/%7Bhotkey%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-frontend-swe-miners-comp-id-hotkey-penalties",
+          "kind": "subnet-api",
+          "name": "SOMA api private frontend swe miners comp id hotkey penalties",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/frontend/swe/miners/%7Bcomp_id%7D/%7Bhotkey%7D/penalties"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-frontend-swe-miners-comp-id-hotkey-tasks",
+          "kind": "subnet-api",
+          "name": "SOMA api private frontend swe miners comp id hotkey tasks",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/frontend/swe/miners/%7Bcomp_id%7D/%7Bhotkey%7D/tasks"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-frontend-swe-miners-comp-id-hotkey-tasks-task-name",
+          "kind": "subnet-api",
+          "name": "SOMA api private frontend swe miners comp id hotkey tasks task name",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/frontend/swe/miners/%7Bcomp_id%7D/%7Bhotkey%7D/tasks/%7Btask_name%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-frontend-swe-miners-comp-id-hotkey-tasks-task-name-runs",
+          "kind": "subnet-api",
+          "name": "SOMA api private frontend swe miners comp id hotkey tasks task name runs",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/frontend/swe/miners/%7Bcomp_id%7D/%7Bhotkey%7D/tasks/%7Btask_name%7D/runs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-frontend-validators",
+          "kind": "subnet-api",
+          "name": "SOMA api private frontend validators",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/frontend/validators"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-incentives-competitions-competition-id-candidates",
+          "kind": "subnet-api",
+          "name": "SOMA api private incentives competitions competition id candidates",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/incentives/competitions/%7Bcompetition_id%7D/candidates"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-incentives-top-miners-top-miner-id-approval",
+          "kind": "subnet-api",
+          "name": "SOMA api private incentives top-miners top miner id approval",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/incentives/top-miners/%7Btop_miner_id%7D/approval"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-private-sandbox-compact-bench-report",
+          "kind": "subnet-api",
+          "name": "SOMA api private sandbox compact-bench report",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/private/sandbox/compact-bench/report"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-public-frontend-key-competition-timeframe-current",
+          "kind": "subnet-api",
+          "name": "SOMA api public frontend-key competition timeframe current",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/public/frontend-key/competition/timeframe/current"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-public-frontend-key-competitions-list",
+          "kind": "subnet-api",
+          "name": "SOMA api public frontend-key competitions-list",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/public/frontend-key/competitions-list"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-public-frontend-key-miners-comp-id",
+          "kind": "subnet-api",
+          "name": "SOMA api public frontend-key miners comp id",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/public/frontend-key/miners/%7Bcomp_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-public-frontend-key-miners-comp-id-hotkey",
+          "kind": "subnet-api",
+          "name": "SOMA api public frontend-key miners comp id hotkey",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/public/frontend-key/miners/%7Bcomp_id%7D/%7Bhotkey%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-public-frontend-key-miners-comp-id-hotkey-competition",
+          "kind": "subnet-api",
+          "name": "SOMA api public frontend-key miners comp id hotkey competition",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/public/frontend-key/miners/%7Bcomp_id%7D/%7Bhotkey%7D/competition"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-public-frontend-key-miners-comp-id-hotkey-competition-challenges",
+          "kind": "subnet-api",
+          "name": "SOMA api public frontend-key miners comp id hotkey competition challenges",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/public/frontend-key/miners/%7Bcomp_id%7D/%7Bhotkey%7D/competition/challenges"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-public-frontend-key-miners-comp-id-hotkey-screener",
+          "kind": "subnet-api",
+          "name": "SOMA api public frontend-key miners comp id hotkey screener",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/public/frontend-key/miners/%7Bcomp_id%7D/%7Bhotkey%7D/screener"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-public-frontend-key-miners-comp-id-hotkey-screener-challenges",
+          "kind": "subnet-api",
+          "name": "SOMA api public frontend-key miners comp id hotkey screener challenges",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/public/frontend-key/miners/%7Bcomp_id%7D/%7Bhotkey%7D/screener/challenges"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-public-frontend-key-miners-hotkey-competition-challenges-batch-challenge-id",
+          "kind": "subnet-api",
+          "name": "SOMA api public frontend-key miners hotkey competition challenges batch challenge id",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/public/frontend-key/miners/%7Bhotkey%7D/competition/challenges/%7Bbatch_challenge_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-public-frontend-key-summary",
+          "kind": "subnet-api",
+          "name": "SOMA api public frontend-key summary",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/public/frontend-key/summary"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-public-frontend-key-swe-miners-comp-id",
+          "kind": "subnet-api",
+          "name": "SOMA api public frontend-key swe miners comp id",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/public/frontend-key/swe/miners/%7Bcomp_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-public-frontend-key-swe-miners-comp-id-hotkey",
+          "kind": "subnet-api",
+          "name": "SOMA api public frontend-key swe miners comp id hotkey",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/public/frontend-key/swe/miners/%7Bcomp_id%7D/%7Bhotkey%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-public-frontend-key-swe-miners-comp-id-hotkey-penalties",
+          "kind": "subnet-api",
+          "name": "SOMA api public frontend-key swe miners comp id hotkey penalties",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/public/frontend-key/swe/miners/%7Bcomp_id%7D/%7Bhotkey%7D/penalties"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-public-frontend-key-swe-miners-comp-id-hotkey-tasks",
+          "kind": "subnet-api",
+          "name": "SOMA api public frontend-key swe miners comp id hotkey tasks",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/public/frontend-key/swe/miners/%7Bcomp_id%7D/%7Bhotkey%7D/tasks"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-public-frontend-key-swe-miners-comp-id-hotkey-tasks-task-name",
+          "kind": "subnet-api",
+          "name": "SOMA api public frontend-key swe miners comp id hotkey tasks task name",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/public/frontend-key/swe/miners/%7Bcomp_id%7D/%7Bhotkey%7D/tasks/%7Btask_name%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-public-frontend-key-swe-miners-comp-id-hotkey-tasks-task-name-runs",
+          "kind": "subnet-api",
+          "name": "SOMA api public frontend-key swe miners comp id hotkey tasks task name runs",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/public/frontend-key/swe/miners/%7Bcomp_id%7D/%7Bhotkey%7D/tasks/%7Btask_name%7D/runs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-api-public-frontend-key-validators",
+          "kind": "subnet-api",
+          "name": "SOMA api public frontend-key validators",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/api/public/frontend-key/validators"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-114-soma-health",
+          "kind": "subnet-api",
+          "name": "SOMA API health",
+          "probe_enabled": true,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://thesoma.ai/api/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-114-soma-mcp",
+          "kind": "data-artifact",
+          "name": "SOMA MCP surface",
+          "probe_enabled": true,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://thesoma.ai/mcp"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-miner-openrouter-key-add",
+          "kind": "subnet-api",
+          "name": "SOMA miner openrouter-key add",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/miner/openrouter-key/add"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-miner-openrouter-key-delete",
+          "kind": "subnet-api",
+          "name": "SOMA miner openrouter-key delete",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/miner/openrouter-key/delete"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-miner-openrouter-key-update",
+          "kind": "subnet-api",
+          "name": "SOMA miner openrouter-key update",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/miner/openrouter-key/update"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-miner-upload",
+          "kind": "subnet-api",
+          "name": "SOMA miner upload",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/miner/upload"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-validator-get-best-miners",
+          "kind": "subnet-api",
+          "name": "SOMA validator get best miners",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/validator/get_best_miners"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-validator-get-swebench-validation",
+          "kind": "subnet-api",
+          "name": "SOMA validator get swebench validation",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/validator/get_swebench_validation"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-validator-register",
+          "kind": "subnet-api",
+          "name": "SOMA validator register",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/validator/register"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-114-soma-validator-submit-swebench-validation-score",
+          "kind": "subnet-api",
+          "name": "SOMA validator submit swebench validation score",
+          "probe_enabled": false,
+          "provider": "soma",
+          "schema_url": null,
+          "url": "https://platform.thesoma.ai/validator/submit_swebench_validation_score"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 114,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-114",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

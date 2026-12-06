@@ -1,0 +1,507 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:35.777Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:35.777Z",
+          "content_type": "application/json",
+          "hash": "a3cfd576777012e73a7431d6cb41c4f60b4b5d179dd32563bd38134877bf6694",
+          "latency_ms": 304,
+          "name": "Ridges agent API OpenAPI spec",
+          "provider": "ridges",
+          "schema_url": "https://agent-upload.ridges.ai/openapi.json",
+          "shape": {
+            "component_schema_count": 120,
+            "has_global_security": false,
+            "method_counts": {
+              "delete": 5,
+              "get": 33,
+              "post": 24,
+              "put": 11
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 73,
+            "path_count": 67,
+            "sample_paths": [
+              "/admin/competition-allocations",
+              "/admin/competitions/{set_id}",
+              "/admin/competitions/{set_id}/benchmark-phase",
+              "/admin/competitions/{set_id}/benchmark-phase/end",
+              "/admin/competitions/{set_id}/benchmark-phase/start",
+              "/admin/competitions/{set_id}/policy",
+              "/admin/competitions/{set_id}/state",
+              "/admin/competitions/{set_id}/upload-pricing",
+              "/admin/competitions/{set_id}/validator-concurrency",
+              "/admin/competitions/{set_id}/validator-scheduling",
+              "/admin/upload-credits",
+              "/admin/validators-paused",
+              "/agent/get-by-evaluation-run-id",
+              "/competitions",
+              "/competitions/{set_id}",
+              "/debug/lock-info",
+              "/debug/query-info",
+              "/evaluation-run/get-by-id",
+              "/evaluation-sets/",
+              "/evaluation-sets/{set_id}"
+            ],
+            "security_scheme_count": 2,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "FastAPI",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-62-ridges-openapi",
+          "url": "https://agent-upload.ridges.ai/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 73,
+      "total_path_count": 67
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:35.777Z",
+      "status": "captured",
+      "surface_count": 42,
+      "surfaces": [
+        {
+          "auth_required": true,
+          "id": "sn-62-ridges-admin-banned-coldkeys-miner-coldkey",
+          "kind": "subnet-api",
+          "name": "Ridges admin banned on-chain accounts miner on-chain accounts",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/admin/banned-coldkeys/%7Bminer_coldkey%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-agent-get-by-evaluation-run-id",
+          "kind": "subnet-api",
+          "name": "Ridges agent get by evaluation run id",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/agent/get-by-evaluation-run-id"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-benchmark-agents",
+          "kind": "subnet-api",
+          "name": "Ridges benchmark agents",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/retrieval/benchmark-agents"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-connected-validators",
+          "kind": "subnet-api",
+          "name": "Ridges connected validators info",
+          "probe_enabled": true,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/validator/connected-validators-info"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-62-ridges-debug-lock-info",
+          "kind": "subnet-api",
+          "name": "Ridges debug lock info",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/debug/lock-info"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-62-ridges-debug-query-info",
+          "kind": "subnet-api",
+          "name": "Ridges debug query info",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/debug/query-info"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-eval-pricing",
+          "kind": "subnet-api",
+          "name": "Ridges eval pricing",
+          "probe_enabled": true,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/upload/eval-pricing"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-evaluation-get-by-evaluation-run-id",
+          "kind": "subnet-api",
+          "name": "Ridges evaluation get by evaluation run id",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/evaluation/get-by-evaluation-run-id"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-evaluation-run-get-by-id",
+          "kind": "subnet-api",
+          "name": "Ridges evaluation run get by id",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/evaluation-run/get-by-id"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-evaluation-run-get-logs-by-id",
+          "kind": "subnet-api",
+          "name": "Ridges evaluation run get logs by id",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/evaluation-run/get-logs-by-id"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-evaluation-sets",
+          "kind": "data-artifact",
+          "name": "Ridges evaluation sets",
+          "probe_enabled": true,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/evaluation-sets/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-evaluation-sets-problems",
+          "kind": "data-artifact",
+          "name": "Ridges latest evaluation set problems",
+          "probe_enabled": true,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/evaluation-sets/all-latest-set-problems"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-evaluation-sets-set-id",
+          "kind": "subnet-api",
+          "name": "Ridges evaluation sets set id",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/evaluation-sets/%7Bset_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-evaluation-sets-set-id-approved-agents",
+          "kind": "subnet-api",
+          "name": "Ridges evaluation sets set id approved agents",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/evaluation-sets/%7Bset_id%7D/approved-agents"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-evaluation-sets-set-id-leaderboard",
+          "kind": "subnet-api",
+          "name": "Ridges evaluation sets set id leaderboard",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/evaluation-sets/%7Bset_id%7D/leaderboard"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-latest-set-info",
+          "kind": "subnet-api",
+          "name": "Ridges latest set info",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/scoring/latest-set-info"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-network-statistics",
+          "kind": "subnet-api",
+          "name": "Ridges network statistics",
+          "probe_enabled": true,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/retrieval/network-statistics"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-perfectly-solved-over-time",
+          "kind": "subnet-api",
+          "name": "Ridges perfectly-solved-over-time",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/retrieval/perfectly-solved-over-time"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-problem-statistics",
+          "kind": "data-artifact",
+          "name": "Ridges problem statistics",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/statistics/problem-statistics"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-retrieval-agent-by-hotkey",
+          "kind": "subnet-api",
+          "name": "Ridges retrieval agent by operator accounts",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/retrieval/agent-by-hotkey"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-retrieval-agent-by-id",
+          "kind": "subnet-api",
+          "name": "Ridges retrieval agent by id",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/retrieval/agent-by-id"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-retrieval-agent-code",
+          "kind": "subnet-api",
+          "name": "Ridges retrieval agent code",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/retrieval/agent-code"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-retrieval-all-agents-by-hotkey",
+          "kind": "subnet-api",
+          "name": "Ridges retrieval all agents by operator accounts",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/retrieval/all-agents-by-hotkey"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-retrieval-evaluations-for-agent",
+          "kind": "subnet-api",
+          "name": "Ridges retrieval evaluations for agent",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/retrieval/evaluations-for-agent"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-retrieval-queue",
+          "kind": "subnet-api",
+          "name": "Ridges retrieval queue",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/retrieval/queue"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-scaling-pending-work",
+          "kind": "subnet-api",
+          "name": "Ridges scaling pending work",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/scaling/pending-work"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-scoring-screener-info",
+          "kind": "subnet-api",
+          "name": "Ridges scoring screener info",
+          "probe_enabled": true,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/scoring/screener-info"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-scoring-weights",
+          "kind": "subnet-api",
+          "name": "Ridges scoring weights",
+          "probe_enabled": true,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/scoring/weights"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-subnet-api",
+          "kind": "subnet-api",
+          "name": "Ridges API — top agents leaderboard (retrieval)",
+          "probe_enabled": true,
+          "provider": "ridges",
+          "schema_url": "https://agent-upload.ridges.ai/openapi.json",
+          "url": "https://agent-upload.ridges.ai/retrieval/top-agents"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-top-scores-over-time",
+          "kind": "subnet-api",
+          "name": "Ridges top-scores-over-time",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/retrieval/top-scores-over-time"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-upload-agent",
+          "kind": "subnet-api",
+          "name": "Ridges upload agent",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/upload/agent"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-upload-agent-check",
+          "kind": "subnet-api",
+          "name": "Ridges upload agent check",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/upload/agent/check"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-62-ridges-validator-cancel-current-evaluation",
+          "kind": "subnet-api",
+          "name": "Ridges validator cancel current evaluation",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/validator/cancel-current-evaluation"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-62-ridges-validator-check-cancellation",
+          "kind": "subnet-api",
+          "name": "Ridges validator check cancellation",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/validator/check-cancellation"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-62-ridges-validator-disconnect",
+          "kind": "subnet-api",
+          "name": "Ridges validator disconnect",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/validator/disconnect"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-62-ridges-validator-finish-evaluation",
+          "kind": "subnet-api",
+          "name": "Ridges validator finish evaluation",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/validator/finish-evaluation"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-62-ridges-validator-heartbeat",
+          "kind": "subnet-api",
+          "name": "Ridges validator heartbeat",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/validator/heartbeat"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-validator-register-as-screener",
+          "kind": "subnet-api",
+          "name": "Ridges validator register as screener",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/validator/register-as-screener"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-62-ridges-validator-register-as-validator",
+          "kind": "subnet-api",
+          "name": "Ridges validator register as validator",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/validator/register-as-validator"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-62-ridges-validator-request-evaluation",
+          "kind": "subnet-api",
+          "name": "Ridges validator request evaluation",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/validator/request-evaluation"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-62-ridges-validator-task-download-url",
+          "kind": "subnet-api",
+          "name": "Ridges validator task download url",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/validator/task-download-url"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-62-ridges-validator-update-evaluation-run",
+          "kind": "subnet-api",
+          "name": "Ridges validator update evaluation run",
+          "probe_enabled": false,
+          "provider": "ridges",
+          "schema_url": null,
+          "url": "https://agent-upload.ridges.ai/validator/update-evaluation-run"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 62,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-62",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

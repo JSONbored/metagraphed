@@ -15,7 +15,7 @@
     ],
     "level": "maintainer-reviewed",
     "review_state": "maintainer-reviewed",
-    "reviewed_at": "2026-08-14T00:00:00.000Z",
+    "reviewed_at": "2026-07-16T00:00:00.000Z",
     "source_count": 5,
     "verified_at": "2026-07-16T00:00:00.000Z"
   },
@@ -23,9 +23,15 @@
   "netuid": 105,
   "notes": "First maintainer review for SN105. Corrected source_repo from a generic Beam-Network org repositories-listing page to the specific Beam-Network/beam repo already cited throughout the file's existing surfaces. Added website + source-repo surfaces. Diffed the 53-path BeamCore OpenAPI schema and live-tested every no-param candidate: most declare no security but are actually 401-gated in practice; only 2 genuinely public routes were promoted.",
   "revenue_search": {
-    "searched_at": "2026-08-10T00:00:00Z",
+    "checked": [
+      "website",
+      "docs",
+      "openapi",
+      "dashboard",
+      "source-repo"
+    ],
     "outcome": "none-found",
-    "checked": ["website", "docs", "openapi", "dashboard", "source-repo"]
+    "searched_at": "2026-08-10T00:00:00Z"
   },
   "schema_version": 1,
   "slug": "sn-105",
@@ -94,20 +100,22 @@
       "kind": "data-artifact",
       "name": "BeamCore orchestrator UID range config",
       "notes": "Public no-auth GET /config/uid-ranges on beamcore.b1m.ai returning the public orchestrator UID window (public_orchestrator_uid_start, public_orchestrator_uid_end, max_orchestrators). Documented as a route in the subnet's own OpenAPI schema (already-registered sn-105-beam-openapi surface); same beamcore.b1m.ai host as the existing health surface.",
+      "probe": {
+        "enabled": true,
+        "expect": "json",
+        "method": "GET",
+        "timeout_ms": 10000
+      },
       "provider": "beam",
       "public_safe": true,
       "review": {
         "state": "community-submitted",
         "submitted_by": "philluiz2323"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
-      "url": "https://beamcore.b1m.ai/config/uid-ranges",
-      "probe": {
-        "enabled": true,
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      }
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
+      "url": "https://beamcore.b1m.ai/config/uid-ranges"
     },
     {
       "auth_required": false,
@@ -128,7 +136,9 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": ["https://beamcore.b1m.ai/routing/orchestrators"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/routing/orchestrators"
+      ],
       "url": "https://beamcore.b1m.ai/routing/orchestrators"
     },
     {
@@ -150,7 +160,9 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": ["https://beamcore.b1m.ai/routing/worker-capacity"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/routing/worker-capacity"
+      ],
       "url": "https://beamcore.b1m.ai/routing/worker-capacity"
     },
     {
@@ -168,7 +180,9 @@
       },
       "provider": "beam",
       "public_safe": true,
-      "source_urls": ["https://github.com/Beam-Network/beam"],
+      "source_urls": [
+        "https://github.com/Beam-Network/beam"
+      ],
       "url": "https://b1m.ai/"
     },
     {
@@ -186,7 +200,9 @@
       },
       "provider": "beam",
       "public_safe": true,
-      "source_urls": ["https://github.com/Beam-Network/beam"],
+      "source_urls": [
+        "https://github.com/Beam-Network/beam"
+      ],
       "url": "https://github.com/Beam-Network/beam"
     },
     {
@@ -208,7 +224,9 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/validators/orchestrators"
     },
     {
@@ -230,7 +248,9 @@
         "state": "community-submitted",
         "submitted_by": "jsonbored"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/status/orchestrator-relays"
     },
     {
@@ -256,7 +276,9 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/auth/me"
     },
     {
@@ -282,7 +304,9 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/auth/keys"
     },
     {
@@ -308,7 +332,9 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/clients"
     },
     {
@@ -334,7 +360,9 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/destinations"
     },
     {
@@ -360,7 +388,9 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/transfers"
     },
     {
@@ -386,7 +416,9 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/orchestrators/pending-transfers"
     },
     {
@@ -412,13 +444,13 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/orchestrators/workers"
     },
     {
       "auth": {
-        "scheme": "signature",
-        "scopes_note": "Requires a hotkey-signed request: the X-Validator-Hotkey, X-Validator-Signature, X-Validator-Timestamp, X-Validator-Nonce, and X-Validator-Action headers proving control of a registered hotkey -- X-Validator-Action must be the exact literal string \"epoch_summary\" for this route, since it's part of the signed message. Confirmed live 2026-07-22: supplying all five moves the error from \"missing validator signature headers\" to a signature-byte-length check. No bearer token or API key is accepted, despite this API's own OpenAPI spec declaring an unused x-api-key scheme.",
         "location": "header",
         "names": [
           "X-Validator-Hotkey",
@@ -426,7 +458,9 @@
           "X-Validator-Timestamp",
           "X-Validator-Nonce",
           "X-Validator-Action"
-        ]
+        ],
+        "scheme": "signature",
+        "scopes_note": "Requires a hotkey-signed request: the X-Validator-Hotkey, X-Validator-Signature, X-Validator-Timestamp, X-Validator-Nonce, and X-Validator-Action headers proving control of a registered hotkey -- X-Validator-Action must be the exact literal string \"epoch_summary\" for this route, since it's part of the signed message. Confirmed live 2026-07-22: supplying all five moves the error from \"missing validator signature headers\" to a signature-byte-length check. No bearer token or API key is accepted, despite this API's own OpenAPI spec declaring an unused x-api-key scheme."
       },
       "auth_required": true,
       "authority": "community",
@@ -446,7 +480,9 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/Validator/epoch-summary/latest-epoch"
     },
     {
@@ -459,11 +495,6 @@
       "id": "sn-105-beam-jobs",
       "kind": "subnet-api",
       "name": "Beam GET jobs",
-      "revenue": {
-        "role": "not-revenue",
-        "provenance": "operator-attested",
-        "source_url": "https://beamcore.b1m.ai/openapi.json"
-      },
       "notes": "Auth-gated (Phase 3 credential passthrough, not built yet) GET /jobs on beamcore.b1m.ai. The OpenAPI schema declares no security on this operation, but the route is gated in practice — live-verified 2026-07-21: an unauthenticated request returns HTTP 401 {\"error\":\"authentication required\"}. Already flagged as auth-gated by this file's own gap_notes; Registered per the registry's full-API-parity policy (metagraphed#7116) with auth_required:true. [2026-11-15 infra#873 p3b] declared route answers 404 on an alive host: url needs re-verification or removal at review.",
       "probe": {
         "enabled": false,
@@ -473,11 +504,18 @@
       },
       "provider": "beam",
       "public_safe": true,
+      "revenue": {
+        "provenance": "operator-attested",
+        "role": "not-revenue",
+        "source_url": "https://beamcore.b1m.ai/openapi.json"
+      },
       "review": {
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/jobs"
     },
     {
@@ -503,7 +541,9 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/internal/routing/live"
     },
     {
@@ -529,7 +569,9 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/clients/%7Bclient_id%7D"
     },
     {
@@ -555,7 +597,9 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/destinations/%7Bdestination_id%7D"
     },
     {
@@ -581,7 +625,9 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/orchestrators/%7Borchestrator_id%7D"
     },
     {
@@ -607,7 +653,9 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/orchestrators/%7Borchestrator_id%7D/workers"
     },
     {
@@ -633,7 +681,9 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/orchestrators/%7Borchestrator_id%7D/pending-transfers"
     },
     {
@@ -659,7 +709,9 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/orchestrators/%7Borchestrator_id%7D/assignments"
     },
     {
@@ -685,7 +737,9 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/orchestrators/%7Borchestrator_id%7D/tasks"
     },
     {
@@ -711,7 +765,9 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/orchestrators/prism-scores/%7Borch_uid%7D"
     },
     {
@@ -737,7 +793,9 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/workers/%7Bworker_id%7D"
     },
     {
@@ -763,7 +821,9 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/validators/weights/%7Bepoch%7D"
     },
     {
@@ -789,7 +849,9 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/jobs/%7Bjob_id%7D"
     },
     {
@@ -815,21 +877,17 @@
         "state": "community-submitted",
         "submitted_by": "tryeverything24"
       },
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
       "url": "https://beamcore.b1m.ai/logs/stream/%7Bsource%7D"
     },
     {
-      "id": "sn-105-beam-dashboard",
-      "name": "Beam orchestrator dashboard",
-      "kind": "dashboard",
-      "url": "https://data.b1m.ai/",
-      "provider": "beam",
-      "authority": "community",
       "auth_required": false,
-      "public_safe": true,
-      "source_urls": [
-        "https://github.com/Beam-Network/beam/blob/main/README.md"
-      ],
+      "authority": "community",
+      "id": "sn-105-beam-dashboard",
+      "kind": "dashboard",
+      "name": "Beam orchestrator dashboard",
       "notes": "The subnet's own operator dashboard, listed as \"Dashboard\" under Links in the Beam-Network/beam README. Serves the orchestrator view at /orchestrators; a Next.js app, not an API -- the callable API is beamcore.b1m.ai, which the same README names as CORE_SERVER_URL.",
       "probe": {
         "enabled": true,
@@ -837,22 +895,22 @@
         "method": "GET",
         "timeout_ms": 10000
       },
+      "provider": "beam",
+      "public_safe": true,
       "review": {
         "state": "maintainer-reviewed"
-      }
-    },
-    {
-      "id": "sn-105-beam-docs-api-reference",
-      "name": "Beam API reference",
-      "kind": "docs",
-      "url": "https://data.b1m.ai/guide/api-reference",
-      "provider": "beam",
-      "authority": "community",
-      "auth_required": false,
-      "public_safe": true,
+      },
       "source_urls": [
         "https://github.com/Beam-Network/beam/blob/main/README.md"
       ],
+      "url": "https://data.b1m.ai/"
+    },
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-105-beam-docs-api-reference",
+      "kind": "docs",
+      "name": "Beam API reference",
       "notes": "The subnet's own API reference, on the docs site served from the dashboard host the Beam-Network/beam README links. States the auth model the captured spec does not: every non-public route needs an x-api-key header, and keys are scoped by role (client, orchestrator, worker, validator) so a role only reaches its own routes.",
       "probe": {
         "enabled": true,
@@ -860,20 +918,22 @@
         "method": "GET",
         "timeout_ms": 10000
       },
+      "provider": "beam",
+      "public_safe": true,
       "review": {
         "state": "maintainer-reviewed"
-      }
+      },
+      "source_urls": [
+        "https://github.com/Beam-Network/beam/blob/main/README.md"
+      ],
+      "url": "https://data.b1m.ai/guide/api-reference"
     },
     {
-      "id": "sn-105-beam-redoc",
-      "name": "BeamCore ReDoc",
-      "kind": "docs",
-      "url": "https://beamcore.b1m.ai/redoc",
-      "provider": "beam",
-      "authority": "community",
       "auth_required": false,
-      "public_safe": true,
-      "source_urls": ["https://data.b1m.ai/guide/api-reference"],
+      "authority": "community",
+      "id": "sn-105-beam-redoc",
+      "kind": "docs",
+      "name": "BeamCore ReDoc",
       "notes": "ReDoc rendering of the same /openapi.json this subnet already registers, named as one of the two interactive docs surfaces on the subnet's own API reference page. Human-readable companion to the machine-readable spec, not a second source of truth.",
       "probe": {
         "enabled": true,
@@ -881,51 +941,61 @@
         "method": "GET",
         "timeout_ms": 10000
       },
+      "provider": "beam",
+      "public_safe": true,
       "review": {
         "state": "maintainer-reviewed"
-      }
+      },
+      "source_urls": [
+        "https://data.b1m.ai/guide/api-reference"
+      ],
+      "url": "https://beamcore.b1m.ai/redoc"
     },
     {
-      "id": "sn-105-beam-core-public-source-repo",
-      "name": "BeamCore transparency reference code",
-      "kind": "source-repo",
-      "url": "https://github.com/Beam-Network/beam-core-public",
-      "provider": "beam",
-      "authority": "community",
       "auth_required": false,
-      "public_safe": true,
-      "source_urls": ["https://github.com/Beam-Network"],
+      "authority": "community",
+      "id": "sn-105-beam-core-public-source-repo",
+      "kind": "source-repo",
+      "name": "BeamCore transparency reference code",
       "notes": "The subnet's second public repository, distinct from the registered Beam-Network/beam: self-contained public copies of the BeamCore logic that decides transfer assignment, PRISM scoring, and the validator weights materialized each epoch. Reference code, not a runnable service, per its own README.",
+      "provider": "beam",
+      "public_safe": true,
       "review": {
         "state": "maintainer-reviewed"
-      }
+      },
+      "source_urls": [
+        "https://github.com/Beam-Network"
+      ],
+      "url": "https://github.com/Beam-Network/beam-core-public"
     },
     {
       "auth": {
         "scheme": "custom",
         "scopes_note": "The credential is the request body itself: registration requires the orchestrator's hotkey plus a wallet signature over the payload (verified against the live OpenAPI schema 2026-08-14). No header/apiKey applies; the spec declares no per-operation security."
       },
-      "id": "sn-105-beam-orchestrators-register",
-      "name": "Beam POST orchestrators register",
-      "kind": "subnet-api",
-      "method": "POST",
-      "url": "https://beamcore.b1m.ai/orchestrators/register",
-      "provider": "beam",
       "auth_required": true,
       "authority": "community",
-      "public_safe": true,
-      "source_urls": ["https://beamcore.b1m.ai/openapi.json"],
-      "review": {
-        "state": "community-submitted",
-        "submitted_by": "jsonbored"
-      },
+      "id": "sn-105-beam-orchestrators-register",
+      "kind": "subnet-api",
+      "method": "POST",
+      "name": "Beam POST orchestrators register",
       "notes": "Declared mutation (#11146 phase 3): POST /orchestrators/register on beamcore.b1m.ai, the mandatory registration step before an orchestrator can connect (the missing route named by the SN105 field report). Verified against the subnet's live OpenAPI schema 2026-08-14: POST-only, JSON body requiring `hotkey` with a wallet `signature` (the body IS the credential; the spec declares no per-operation security). Never probed -- the manifest schema forbids an enabled probe on a non-GET surface -- so it carries no probe-derived health; reach it through call_subnet_surface's schema-gated execution. [2026-11-15 infra#873 p3b] declared route answers 404 on an alive host: url needs re-verification or removal at review.",
       "probe": {
         "enabled": false,
         "expect": "json",
         "method": "GET",
         "timeout_ms": 10000
-      }
+      },
+      "provider": "beam",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://beamcore.b1m.ai/openapi.json"
+      ],
+      "url": "https://beamcore.b1m.ai/orchestrators/register"
     }
   ],
   "website_url": "https://b1m.ai"

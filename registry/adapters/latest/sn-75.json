@@ -1,0 +1,468 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:38.432Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:38.432Z",
+          "content_type": "application/json; charset=utf-8",
+          "hash": "c58f7390a5f43ebffcf2732418ad3b757896cad0597d2b5f5d85aa80ba22e3a3",
+          "latency_ms": 2392,
+          "name": "Hippius API (OpenAPI)",
+          "provider": "hippius",
+          "schema_url": "https://api.hippius.com/swagger.json",
+          "shape": {
+            "component_schema_count": 0,
+            "has_global_security": true,
+            "method_counts": {
+              "delete": 48,
+              "get": 245,
+              "patch": 22,
+              "post": 175,
+              "put": 19
+            },
+            "openapi_version": "2.0",
+            "operation_count": 509,
+            "path_count": 402,
+            "sample_paths": [
+              "/account/deletion/",
+              "/account/deletion/preview/",
+              "/accounts/",
+              "/accounts/audit/",
+              "/accounts/billing-accounts/",
+              "/accounts/billing-accounts/{public_id}/",
+              "/accounts/billing-accounts/{public_id}/costs/",
+              "/accounts/invites/",
+              "/accounts/invites/accept/",
+              "/accounts/invites/preview/",
+              "/accounts/invites/{id}/",
+              "/accounts/members/",
+              "/accounts/members/{id}/",
+              "/accounts/project-transfers/",
+              "/accounts/project-transfers/{id}/",
+              "/accounts/project-transfers/{id}/accept/",
+              "/accounts/project-transfers/{id}/decline/",
+              "/accounts/projects/",
+              "/accounts/projects/{public_id}/",
+              "/accounts/projects/{public_id}/budget/"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Hippius API",
+            "version": "v1"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-75-hippius-openapi",
+          "url": "https://api.hippius.com/swagger.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 509,
+      "total_path_count": 402
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:38.432Z",
+      "status": "captured",
+      "surface_count": 38,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-75-hippius-health",
+          "kind": "subnet-api",
+          "name": "Hippius registry health",
+          "probe_enabled": true,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/registry/health/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-75-hippius-model-formats-data-artifact",
+          "kind": "data-artifact",
+          "name": "Hippius model formats metadata",
+          "probe_enabled": true,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/models/formats/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-75-hippius-models-subnet-api",
+          "kind": "subnet-api",
+          "name": "Hippius model registry API",
+          "probe_enabled": true,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/models/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-75-hippius-registry-plans",
+          "kind": "data-artifact",
+          "name": "Hippius registry subscription plans",
+          "probe_enabled": true,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/registry/plans/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-75-hippius-storage-control-health",
+          "kind": "subnet-api",
+          "name": "Hippius storage-control health",
+          "probe_enabled": true,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/storage-control/health/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api",
+          "kind": "subnet-api",
+          "name": "Hippius billing subscriptions",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/billing/subscriptions/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com",
+          "kind": "subnet-api",
+          "name": "Hippius billing transactions",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/billing/transactions/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-10",
+          "kind": "subnet-api",
+          "name": "Hippius VM applications",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/infrastructure/vm/applications/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-11",
+          "kind": "subnet-api",
+          "name": "Hippius certificates",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/infrastructure/certificates/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-12",
+          "kind": "subnet-api",
+          "name": "Hippius object-store buckets",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/objectstore/buckets/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-13",
+          "kind": "subnet-api",
+          "name": "Hippius bucket objects",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/objectstore/buckets/%7Bname%7D/objects/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-14",
+          "kind": "subnet-api",
+          "name": "Hippius object-store ACL",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/objectstore/acl/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-15",
+          "kind": "subnet-api",
+          "name": "Hippius object-store master tokens",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/objectstore/master-tokens/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-16",
+          "kind": "subnet-api",
+          "name": "Hippius object-store sub tokens",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/objectstore/sub-tokens/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-17",
+          "kind": "subnet-api",
+          "name": "Hippius container-registry repositories",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/registry/repositories/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-18",
+          "kind": "subnet-api",
+          "name": "Hippius container-registry account",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/registry/me/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-19",
+          "kind": "subnet-api",
+          "name": "Hippius container-registry keys",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/registry/keys/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-2",
+          "kind": "subnet-api",
+          "name": "Hippius Stripe subscription plans",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/billing/stripe/subscription-plans/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-20",
+          "kind": "subnet-api",
+          "name": "Hippius container-registry usage",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/registry/usage/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-21",
+          "kind": "subnet-api",
+          "name": "Hippius container-registry events",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/registry/events/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-22",
+          "kind": "subnet-api",
+          "name": "Hippius storage-control files",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/storage-control/files/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-23",
+          "kind": "subnet-api",
+          "name": "Hippius storage-control uploads",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/storage-control/uploads/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-24",
+          "kind": "subnet-api",
+          "name": "Hippius storage-control profile summary",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/storage-control/profile-summary/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-25",
+          "kind": "subnet-api",
+          "name": "Hippius network topology",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/network/topology/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-26",
+          "kind": "subnet-api",
+          "name": "Hippius network account",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/network/me/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-27",
+          "kind": "subnet-api",
+          "name": "Hippius network peers",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/network/peers/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-28",
+          "kind": "subnet-api",
+          "name": "Hippius user account",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/users/me/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-29",
+          "kind": "subnet-api",
+          "name": "Hippius user profile",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/user-profile/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-3",
+          "kind": "subnet-api",
+          "name": "Hippius Stripe active subscription",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/billing/stripe/active-subscription/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-30",
+          "kind": "subnet-api",
+          "name": "Hippius container-registry namespace check",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/registry/namespaces/check/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-4",
+          "kind": "subnet-api",
+          "name": "Hippius credits balance",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/billing/credits/balance/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-5",
+          "kind": "subnet-api",
+          "name": "Hippius billing substrate address",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/billing/substrate-address/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-6",
+          "kind": "subnet-api",
+          "name": "Hippius billing subscription detail",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/billing/subscriptions/%7Bid%7D/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-7",
+          "kind": "subnet-api",
+          "name": "Hippius VM instances",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/infrastructure/vm/instances/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-8",
+          "kind": "subnet-api",
+          "name": "Hippius VM instance detail",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/infrastructure/vm/instances/%7Binstance_id%7D/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-75-hippius-subnet-api-api-hippius-com-9",
+          "kind": "subnet-api",
+          "name": "Hippius VM images",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/infrastructure/vm/images/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-75-hippius-tao-price",
+          "kind": "data-artifact",
+          "name": "Hippius TAO price feed",
+          "probe_enabled": true,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/billing/latest-tao-price/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-75-hippius-vm-flavors",
+          "kind": "data-artifact",
+          "name": "Hippius VM flavor catalog",
+          "probe_enabled": false,
+          "provider": "hippius",
+          "schema_url": null,
+          "url": "https://api.hippius.com/api/infrastructure/vm/flavors/"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 75,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-75",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

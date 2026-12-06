@@ -1,0 +1,92 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:31.783Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:31.783Z",
+          "content_type": "text/yaml; charset=utf-8",
+          "hash": "875fa4fa146b1a69a020a91829716942f9b1fa3b8e77f1766602d303c93e6e96",
+          "latency_ms": 165,
+          "name": "TaoFi API OpenAPI schema",
+          "provider": "taofi",
+          "schema_url": "https://taofi-doc.web.app/openapi.yaml",
+          "shape": {
+            "component_schema_count": 16,
+            "has_global_security": false,
+            "method_counts": {
+              "post": 8
+            },
+            "openapi_version": "3.0.4",
+            "operation_count": 8,
+            "path_count": 8,
+            "sample_paths": [
+              "/getBalance",
+              "/getBuyCall",
+              "/getBuyQuote",
+              "/getNativeTaoCall",
+              "/getNativeTaoQuote",
+              "/getRefundCall",
+              "/getSellCall",
+              "/getSellQuote"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 1,
+            "tag_count": 0,
+            "title": "TaoFi - OpenAPI 3.0",
+            "version": "1.0.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-10-taofi-openapi",
+          "url": "https://taofi-doc.web.app/openapi.yaml"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 8,
+      "total_path_count": 8
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:31.783Z",
+      "status": "captured",
+      "surface_count": 2,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-10-swap-nfpm-abi",
+          "kind": "data-artifact",
+          "name": "Swap NonfungiblePositionManager contract ABI",
+          "probe_enabled": false,
+          "provider": "taofi",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/Swap-Subnet/swap-subnet/main/swap/abi/NonfungiblePositionManager.json"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-10-taofi-api",
+          "kind": "subnet-api",
+          "name": "TaoFi swap API",
+          "probe_enabled": false,
+          "provider": "taofi",
+          "schema_url": "https://taofi-doc.web.app/openapi.yaml",
+          "url": "https://taofi-api.web.app/"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 10,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-10",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

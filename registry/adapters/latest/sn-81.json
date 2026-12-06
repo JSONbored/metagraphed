@@ -1,0 +1,118 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:36.626Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:36.626Z",
+          "content_type": "application/json",
+          "hash": "27f1ca941f8cdb56eddf3b09d32559c78a0186d038dc96413bb7eaf148ca8edb",
+          "latency_ms": 402,
+          "name": "Grail Grafana HTTP API OpenAPI",
+          "provider": "one-covenant",
+          "schema_url": "https://grail-grafana.tplr.ai/public/openapi3.json",
+          "shape": {
+            "component_schema_count": 450,
+            "has_global_security": true,
+            "method_counts": {
+              "delete": 45,
+              "get": 140,
+              "patch": 11,
+              "post": 82,
+              "put": 37
+            },
+            "openapi_version": "3.0.3",
+            "operation_count": 315,
+            "path_count": 207,
+            "sample_paths": [
+              "/access-control/assignments/search",
+              "/access-control/roles",
+              "/access-control/roles/{roleUID}",
+              "/access-control/roles/{roleUID}/assignments",
+              "/access-control/status",
+              "/access-control/teams/roles/search",
+              "/access-control/teams/{teamId}/roles",
+              "/access-control/teams/{teamId}/roles/{roleUID}",
+              "/access-control/users/roles/search",
+              "/access-control/users/{userId}/roles",
+              "/access-control/users/{userId}/roles/{roleUID}",
+              "/access-control/{resource}/description",
+              "/access-control/{resource}/{resourceID}",
+              "/access-control/{resource}/{resourceID}/builtInRoles/{builtInRole}",
+              "/access-control/{resource}/{resourceID}/teams/{teamID}",
+              "/access-control/{resource}/{resourceID}/users/{userID}",
+              "/admin/ldap-sync-status",
+              "/admin/ldap/reload",
+              "/admin/ldap/status",
+              "/admin/ldap/sync/{user_id}"
+            ],
+            "security_scheme_count": 2,
+            "server_count": 1,
+            "tag_count": 22,
+            "title": "Grafana HTTP API.",
+            "version": "0.0.1"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-81-grail-grafana-openapi",
+          "url": "https://grail-grafana.tplr.ai/public/openapi3.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 315,
+      "total_path_count": 207
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:36.626Z",
+      "status": "captured",
+      "surface_count": 3,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-81-github-readme-reliquadotai-reliquary-data-artifact-1",
+          "kind": "data-artifact",
+          "name": "Reliquary data artifact",
+          "probe_enabled": true,
+          "provider": "one-covenant",
+          "schema_url": null,
+          "url": "https://huggingface.co/ReliquaryForge/Teutonic-I-Reliquary"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-81-grail-health",
+          "kind": "subnet-api",
+          "name": "Grail Grafana health",
+          "probe_enabled": false,
+          "provider": "one-covenant",
+          "schema_url": null,
+          "url": "https://grail-grafana.tplr.ai/api/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-81-grail-min-compute-spec",
+          "kind": "data-artifact",
+          "name": "Grail minimum compute requirements",
+          "probe_enabled": false,
+          "provider": "one-covenant",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/one-covenant/grail/main/compute.min.yaml"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 81,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-81",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

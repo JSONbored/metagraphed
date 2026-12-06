@@ -13,7 +13,7 @@
     ],
     "level": "maintainer-reviewed",
     "review_state": "maintainer-reviewed",
-    "reviewed_at": "2026-07-16T00:20:00.000Z",
+    "reviewed_at": "2026-06-08T10:10:00.000Z",
     "source_count": 4,
     "verified_at": "2026-07-16T00:20:00.000Z"
   },
@@ -21,6 +21,14 @@
   "name": "ItsAI",
   "netuid": 32,
   "notes": "Reviewed overlay for SN32 using the official ItsAI website and LLM-detection source repository. This pass fixed 5 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. All 8 surfaces re-verified live.",
+  "revenue_search": {
+    "checked": [
+      "website"
+    ],
+    "notes": "Commerce is visible but no revenue FIGURE is published: pricing/billing signals found on this subnet's own site or docs (website:pricing). \"No observable external revenue\" means no published amount, not no revenue.",
+    "outcome": "none-found",
+    "searched_at": "2026-08-10T00:00:00Z"
+  },
   "schema_version": 1,
   "slug": "sn-32",
   "social": {
@@ -28,12 +36,6 @@
   },
   "source_repo": "https://github.com/It-s-AI/llm-detection",
   "status": "active",
-  "revenue_search": {
-    "searched_at": "2026-08-10T00:00:00Z",
-    "outcome": "none-found",
-    "checked": ["website"],
-    "notes": "Commerce is visible but no revenue FIGURE is published: pricing/billing signals found on this subnet's own site or docs (website:pricing). \"No observable external revenue\" means no published amount, not no revenue."
-  },
   "surfaces": [
     {
       "auth_required": false,
@@ -50,7 +52,9 @@
       },
       "provider": "its-ai",
       "public_safe": true,
-      "source_urls": ["https://github.com/It-s-AI/llm-detection"],
+      "source_urls": [
+        "https://github.com/It-s-AI/llm-detection"
+      ],
       "url": "https://its-ai.org/en"
     },
     {
@@ -68,7 +72,9 @@
       },
       "provider": "its-ai",
       "public_safe": true,
-      "source_urls": ["https://github.com/It-s-AI/llm-detection"],
+      "source_urls": [
+        "https://github.com/It-s-AI/llm-detection"
+      ],
       "url": "https://github.com/It-s-AI/llm-detection"
     },
     {
@@ -90,7 +96,9 @@
         "state": "community-submitted",
         "submitted_by": "glorydavid03023"
       },
-      "source_urls": ["https://its-ai.org/en"],
+      "source_urls": [
+        "https://its-ai.org/en"
+      ],
       "url": "https://pypi.org/project/its-ai/"
     },
     {
@@ -112,7 +120,9 @@
         "state": "community-submitted",
         "submitted_by": "glorydavid03023"
       },
-      "source_urls": ["https://its-ai.org/en"],
+      "source_urls": [
+        "https://its-ai.org/en"
+      ],
       "url": "https://docs.its-ai.org/"
     },
     {
@@ -134,7 +144,9 @@
         "state": "community-submitted",
         "submitted_by": "glorydavid03023"
       },
-      "source_urls": ["https://github.com/It-s-AI/api"],
+      "source_urls": [
+        "https://github.com/It-s-AI/api"
+      ],
       "url": "https://github.com/It-s-AI/api"
     },
     {
@@ -156,7 +168,10 @@
         "state": "community-submitted",
         "submitted_by": "nickmopen"
       },
-      "source_urls": ["https://its-ai.org/en", "https://docs.its-ai.org/"],
+      "source_urls": [
+        "https://its-ai.org/en",
+        "https://docs.its-ai.org/"
+      ],
       "url": "https://api.its-ai.org/api/health"
     },
     {
@@ -189,7 +204,7 @@
       "id": "sn-32-itsai-wandb",
       "kind": "dashboard",
       "name": "ItsAI validator W&B dashboard",
-      "notes": "Public Weights & Biases project for SN32 ItsAI (It's AI / LLM-detection) validator runs (entity itsai-dev, project subnet32; 119,000+ logged runs). Declared as the subnet's public W&B dashboard in the official It-s-AI/llm-detection repo \u2014 docs/FAQ.md (\"Yes, https://wandb.ai/itsai-dev/subnet32\") and detection/__init__.py (WANDB_ENTITY = 'itsai-dev', WANDB_PROJECT = 'subnet32', netuid default 32). Publicly readable, no auth; on a distinct host (wandb.ai) from the subnet's site and API.",
+      "notes": "Public Weights & Biases project for SN32 ItsAI (It's AI / LLM-detection) validator runs (entity itsai-dev, project subnet32; 119,000+ logged runs). Declared as the subnet's public W&B dashboard in the official It-s-AI/llm-detection repo — docs/FAQ.md (\"Yes, https://wandb.ai/itsai-dev/subnet32\") and detection/__init__.py (WANDB_ENTITY = 'itsai-dev', WANDB_PROJECT = 'subnet32', netuid default 32). Publicly readable, no auth; on a distinct host (wandb.ai) from the subnet's site and API.",
       "probe": {
         "enabled": true,
         "expect": "html",

@@ -1,34 +1,35 @@
 {
   "adapter_kind": "generic-openapi",
-  "contract_version": "2026-06-06.1",
+  "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-06-14T09:09:41.266Z",
+      "captured_at": "2026-12-06T21:34:35.735Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-06-14T09:09:41.266Z",
+          "captured_at": "2026-12-06T21:34:35.735Z",
           "content_type": "application/json",
-          "hash": "dcdf2ff24fb46cebfcd7f4fdaf01ffaec6ec05f4910a6586308c4af685d643fe",
-          "latency_ms": 200,
+          "hash": "d54583b113551423aa47a77b0015c055121b0eb64a3b093439c0dd58506e7463",
+          "latency_ms": 236,
           "name": "Chutes OpenAPI schema",
           "provider": "chutes",
           "schema_url": "https://api.chutes.ai/openapi.json",
           "shape": {
-            "component_schema_count": 95,
+            "component_schema_count": 140,
             "has_global_security": false,
             "method_counts": {
-              "delete": 14,
-              "get": 114,
-              "patch": 2,
-              "post": 52,
-              "put": 9
+              "delete": 22,
+              "get": 138,
+              "head": 1,
+              "patch": 5,
+              "post": 62,
+              "put": 12
             },
             "openapi_version": "3.1.0",
-            "operation_count": 191,
-            "path_count": 166,
+            "operation_count": 240,
+            "path_count": 197,
             "sample_paths": [
               "/.well-known/openid-configuration",
               "/_metrics",
@@ -45,11 +46,11 @@
               "/chutes/code/{chute_id}",
               "/chutes/diffusion",
               "/chutes/gpu_count_history",
+              "/chutes/image_digests",
               "/chutes/make_public",
               "/chutes/miner_means",
               "/chutes/miner_means/{chute_id}",
-              "/chutes/miner_means/{chute_id}.{ext}",
-              "/chutes/rolling_updates"
+              "/chutes/miner_means/{chute_id}.{ext}"
             ],
             "security_scheme_count": 1,
             "server_count": 0,
@@ -64,14 +65,474 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 191,
-      "total_path_count": 166
+      "total_operation_count": 240,
+      "total_path_count": 197
     },
     "public_api_surfaces": {
-      "captured_at": "2026-06-14T09:09:41.266Z",
+      "captured_at": "2026-12-06T21:34:35.735Z",
       "status": "captured",
-      "surface_count": 3,
+      "surface_count": 62,
       "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-affine-available",
+          "kind": "data-artifact",
+          "name": "Chutes affine-available agents",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/chutes/affine_available"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-audit-download",
+          "kind": "subnet-api",
+          "name": "Chutes GET audit download",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/audit/download"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-audit-log",
+          "kind": "data-artifact",
+          "name": "Chutes audit log listing",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/audit/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-bounties-api",
+          "kind": "subnet-api",
+          "name": "Chutes bounty list API",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/bounties/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-chutes-chuteidorname",
+          "kind": "subnet-api",
+          "name": "Chutes GET chutes by chute_id_or_name",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/chutes/%7Bchute_id_or_name%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-chutes-chuteidorname-evidence",
+          "kind": "subnet-api",
+          "name": "Chutes GET chutes by chute_id_or_name evidence",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/chutes/%7Bchute_id_or_name%7D/evidence"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-chutes-miner-means",
+          "kind": "subnet-api",
+          "name": "Chutes GET chutes miner means",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/chutes/miner_means"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-chutes-miner-means-chuteid",
+          "kind": "subnet-api",
+          "name": "Chutes GET chutes miner means by chute_id",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/chutes/miner_means/%7Bchute_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-chutes-miner-means-chuteid-ext",
+          "kind": "subnet-api",
+          "name": "Chutes GET chutes miner means by chute_id by ext",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/chutes/miner_means/%7Bchute_id%7D.%7Bext%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-daily-revenue-summary",
+          "kind": "data-artifact",
+          "name": "Chutes daily revenue summary",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/daily_revenue_summary"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-data-artifact",
+          "kind": "data-artifact",
+          "name": "Chutes GPU count history",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/chutes/gpu_count_history"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-data-artifact-api-chutes-ai",
+          "kind": "data-artifact",
+          "name": "Chutes boosted models list",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/chutes/boosted"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-data-artifact-api-chutes-ai-2",
+          "kind": "data-artifact",
+          "name": "Chutes per-chute utilization",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/chutes/utilization"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-diffusion-stats",
+          "kind": "data-artifact",
+          "name": "Chutes per-chute diffusion invocation stats",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/invocations/stats/diffusion"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-fmv-api",
+          "kind": "subnet-api",
+          "name": "Chutes TAO fair market value API",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/fmv"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-guess-vllm-config",
+          "kind": "subnet-api",
+          "name": "Chutes GET guess vllm config",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/guess/vllm_config"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-health",
+          "kind": "subnet-api",
+          "name": "Chutes website health",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://chutes.ai/api/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-instances-compute-history-csv",
+          "kind": "data-artifact",
+          "name": "Chutes instance compute history (CSV)",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/instances/compute_history_csv"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-instances-instanceid-evidence",
+          "kind": "subnet-api",
+          "name": "Chutes GET instances by instance_id evidence",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/instances/%7Binstance_id%7D/evidence"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-instances-instanceid-logs",
+          "kind": "subnet-api",
+          "name": "Chutes GET instances by instance_id logs",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/instances/%7Binstance_id%7D/logs"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-instances-reconciliation-csv",
+          "kind": "data-artifact",
+          "name": "Chutes instance reconciliation history (CSV)",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/instances/reconciliation_csv"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-invocations-exports-dated",
+          "kind": "subnet-api",
+          "name": "Chutes GET invocations exports by year month day hour",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/invocations/exports/%7Byear%7D/%7Bmonth%7D/%7Bday%7D/%7Bhour_format%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-invocations-exports-recent",
+          "kind": "subnet-api",
+          "name": "Chutes GET invocations exports recent",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/invocations/exports/recent"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-invocations-usage",
+          "kind": "data-artifact",
+          "name": "Chutes per-chute invocation usage",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/invocations/usage"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-jobs-jobid",
+          "kind": "subnet-api",
+          "name": "Chutes GET jobs by job_id",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/jobs/%7Bjob_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-llm-stats-api",
+          "kind": "subnet-api",
+          "name": "Chutes LLM invocation stats API",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/invocations/stats/llm"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-logos-logoid-extension",
+          "kind": "subnet-api",
+          "name": "Chutes GET logos by logo_id by extension",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/logos/%7Blogo_id%7D.%7Bextension%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-miner-active-instances",
+          "kind": "subnet-api",
+          "name": "Chutes GET miner active instances",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/miner/active_instances/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-miner-chutes",
+          "kind": "subnet-api",
+          "name": "Chutes GET miner chutes",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/miner/chutes/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-miner-instance-logs",
+          "kind": "subnet-api",
+          "name": "Chutes GET miner instance logs",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/miner/instance_logs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-miner-instances",
+          "kind": "subnet-api",
+          "name": "Chutes GET miner instances",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/miner/instances/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-miner-inventory",
+          "kind": "subnet-api",
+          "name": "Chutes GET miner inventory",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/miner/inventory"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-miner-jobs",
+          "kind": "subnet-api",
+          "name": "Chutes GET miner jobs",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/miner/jobs/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-miner-metagraph",
+          "kind": "data-artifact",
+          "name": "Chutes miner metagraph",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/miner/metagraph"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-miner-metrics",
+          "kind": "subnet-api",
+          "name": "Chutes miner metrics",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/miner/metrics/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-miner-nodes",
+          "kind": "subnet-api",
+          "name": "Chutes GET miner nodes",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/miner/nodes/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-miner-scores-api",
+          "kind": "subnet-api",
+          "name": "Chutes miner scores API",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/miner/scores"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-miner-servers",
+          "kind": "subnet-api",
+          "name": "Chutes GET miner servers",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/miner/servers/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-miner-stats-api",
+          "kind": "subnet-api",
+          "name": "Chutes miner stats API",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/miner/stats"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-miner-thrash-cooldowns",
+          "kind": "subnet-api",
+          "name": "Chutes GET miner thrash cooldowns",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/miner/thrash_cooldowns"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-miner-unique-chute-history-byhotkey",
+          "kind": "subnet-api",
+          "name": "Chutes GET miner unique chute history",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/miner/unique_chute_history/%7Bhotkey%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-misc-hf-repo-info",
+          "kind": "subnet-api",
+          "name": "Chutes GET misc hf repo info",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/misc/hf_repo_info"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-misc-proxy",
+          "kind": "subnet-api",
+          "name": "Chutes GET misc proxy",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/misc/proxy"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-node-availability",
+          "kind": "data-artifact",
+          "name": "Chutes GPU node availability",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/nodes/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-payments-list",
+          "kind": "data-artifact",
+          "name": "Chutes payments list",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/payments"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-ping",
+          "kind": "subnet-api",
+          "name": "Chutes API ping",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/ping"
+        },
         {
           "auth_required": false,
           "id": "sn-64-chutes-pricing-api",
@@ -84,28 +545,158 @@
         },
         {
           "auth_required": false,
-          "id": "sn-64-website-link-chutes-ai-data-artifact-5",
+          "id": "sn-64-chutes-rolling-updates",
           "kind": "data-artifact",
-          "name": "Chutes data artifact",
+          "name": "Chutes rolling updates",
           "probe_enabled": true,
           "provider": "chutes",
           "schema_url": null,
-          "url": "https://chutes.ai/app?type=llm"
+          "url": "https://api.chutes.ai/chutes/rolling_updates"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-servers-maintenance-policy",
+          "kind": "subnet-api",
+          "name": "Chutes GET servers maintenance policy",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/servers/maintenance/policy"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-servers-serverid",
+          "kind": "subnet-api",
+          "name": "Chutes GET servers by server_id",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/servers/%7Bserver_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-sse",
+          "kind": "sse",
+          "name": "Chutes streaming chat completions",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://llm.chutes.ai/v1/chat/completions"
         },
         {
           "auth_required": false,
-          "id": "sn-64-website-link-chutes-ai-data-artifact-6",
+          "id": "sn-64-chutes-subnet-api",
+          "kind": "subnet-api",
+          "name": "Chutes LLM inference API (OpenAI-compatible)",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://llm.chutes.ai/v1/models"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-supported-gpus",
+          "kind": "data-artifact",
+          "name": "Chutes supported GPU catalog",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/nodes/supported"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-tao-payment-totals-api",
+          "kind": "subnet-api",
+          "name": "Chutes TAO payment totals API",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/payments/summary/tao"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-tee-measurements",
+          "kind": "data-artifact",
+          "name": "Chutes TEE attestation measurements",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/servers/tee/measurements"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-chutes-user-growth",
+          "kind": "data-artifact",
+          "name": "Chutes user growth history",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/users/growth"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-users-userid-usage",
+          "kind": "subnet-api",
+          "name": "Chutes GET users by user_id usage",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/users/%7Buser_id%7D/usage"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-64-chutes-users-useridorusername-balance",
+          "kind": "subnet-api",
+          "name": "Chutes GET users by user_id_or_username balance",
+          "probe_enabled": false,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://api.chutes.ai/users/%7Buser_id_or_username%7D/balance"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-website-link-chutes-ai-data-artifact-10",
           "kind": "data-artifact",
           "name": "Chutes data artifact",
           "probe_enabled": true,
           "provider": "chutes",
           "schema_url": null,
-          "url": "https://chutes.ai/app?type=diffusion"
+          "url": "https://chutes.ai/models?q=DeepSeek"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-website-link-chutes-ai-data-artifact-2",
+          "kind": "data-artifact",
+          "name": "Chutes data artifact",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://chutes.ai/models"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-website-link-chutes-ai-data-artifact-8",
+          "kind": "data-artifact",
+          "name": "Chutes data artifact",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://chutes.ai/models?q=Kimi"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-64-website-link-chutes-ai-data-artifact-9",
+          "kind": "data-artifact",
+          "name": "Chutes data artifact",
+          "probe_enabled": true,
+          "provider": "chutes",
+          "schema_url": null,
+          "url": "https://chutes.ai/models?q=GLM"
         }
       ]
     }
   },
-  "generated_at": "2026-06-14T09:03:05.163Z",
+  "generated_at": "2026-12-06T21:22:48.133Z",
   "netuid": 64,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

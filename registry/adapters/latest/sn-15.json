@@ -1,0 +1,878 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:32.382Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:32.382Z",
+          "content_type": "application/json",
+          "hash": "b411b3b8a289631139dc9194c525875fad74cabf66da2e6e829ee2d3e5d9f32e",
+          "latency_ms": 251,
+          "name": "ORO community openapi",
+          "provider": "oro",
+          "schema_url": "https://api.oroagents.com/openapi.json",
+          "shape": {
+            "component_schema_count": 133,
+            "has_global_security": false,
+            "method_counts": {
+              "delete": 2,
+              "get": 33,
+              "patch": 1,
+              "post": 13,
+              "put": 1
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 50,
+            "path_count": 47,
+            "sample_paths": [
+              "/health",
+              "/health/deep",
+              "/v1/auth/challenge",
+              "/v1/auth/logout",
+              "/v1/auth/session",
+              "/v1/miner/agent-versions/{agent_version_id}",
+              "/v1/miner/agents",
+              "/v1/miner/agents/{agent_id}/versions",
+              "/v1/miner/inference-auth",
+              "/v1/miner/inference-auth/default",
+              "/v1/miner/inference-auth/{provider}",
+              "/v1/miner/race-selection",
+              "/v1/miner/submit",
+              "/v1/public/agent-versions/{agent_version_id}",
+              "/v1/public/agent-versions/{agent_version_id}/problems",
+              "/v1/public/agent-versions/{agent_version_id}/runs",
+              "/v1/public/agent-versions/{agent_version_id}/status",
+              "/v1/public/artifacts/download-url",
+              "/v1/public/episode-results/{episode_result_id}/feedback",
+              "/v1/public/evaluation-runs/{eval_run_id}"
+            ],
+            "security_scheme_count": 5,
+            "server_count": 1,
+            "tag_count": 0,
+            "title": "ORO API",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-15-oro-openapi",
+          "url": "https://api.oroagents.com/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 50,
+      "total_path_count": 47
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:32.382Z",
+      "status": "captured",
+      "surface_count": 79,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-current-suite-api",
+          "kind": "subnet-api",
+          "name": "ORO current active suite API",
+          "probe_enabled": true,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/suites/current"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-data-artifact",
+          "kind": "data-artifact",
+          "name": "ORO top-miner snapshot",
+          "probe_enabled": true,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/top"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-evaluations-pending",
+          "kind": "subnet-api",
+          "name": "Oro pending evaluations",
+          "probe_enabled": true,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/evaluations/pending"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-evaluations-running",
+          "kind": "subnet-api",
+          "name": "Oro running evaluations",
+          "probe_enabled": true,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/evaluations/running"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-health",
+          "kind": "subnet-api",
+          "name": "ORO API health",
+          "probe_enabled": true,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-health-deep",
+          "kind": "subnet-api",
+          "name": "ORO API deep health",
+          "probe_enabled": true,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/health/deep"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-public-inference-models",
+          "kind": "subnet-api",
+          "name": "ORO public inference models API",
+          "probe_enabled": true,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/inference/models"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-public-top-history",
+          "kind": "subnet-api",
+          "name": "ORO public leaderboard history API",
+          "probe_enabled": true,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/top/history"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-races-current-api",
+          "kind": "subnet-api",
+          "name": "ORO current race API",
+          "probe_enabled": true,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/races/current"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-races-history-api",
+          "kind": "subnet-api",
+          "name": "ORO race history API",
+          "probe_enabled": true,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/races/history"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-shoppingbench-sft",
+          "kind": "data-artifact",
+          "name": "ORO SN15 ShoppingBench SFT dataset",
+          "probe_enabled": true,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://huggingface.co/datasets/oro-ai/sn15-shoppingbench-sft-15k"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-shoppingbench-traces",
+          "kind": "data-artifact",
+          "name": "ORO SN15 ShoppingBench traces dataset",
+          "probe_enabled": true,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://huggingface.co/datasets/oro-ai/sn15-shoppingbench-traces-18k"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-subnet-api",
+          "kind": "subnet-api",
+          "name": "ORO public leaderboard API",
+          "probe_enabled": true,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/leaderboard"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-subnet-api-api-oroagents-com",
+          "kind": "subnet-api",
+          "name": "ORO public evaluation-suites API",
+          "probe_enabled": true,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/suites"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-top-miner-payout",
+          "kind": "subnet-api",
+          "name": "Oro top miner payout",
+          "probe_enabled": true,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/top-miner-payout"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-agent-versions",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin agent versions",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/agent-versions"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-agent-versions-agent-version-id-cancel",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin agent versions agent version id cancel",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/agent-versions/%7Bagent_version_id%7D/cancel"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-agent-versions-agent-version-id-code",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin agent versions agent version id code",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/agent-versions/%7Bagent_version_id%7D/code"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-agent-versions-agent-version-id-discard",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin agent versions agent version id discard",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/agent-versions/%7Bagent_version_id%7D/discard"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-agent-versions-agent-version-id-eliminate",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin agent versions agent version id eliminate",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/agent-versions/%7Bagent_version_id%7D/eliminate"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-agent-versions-agent-version-id-reevaluate",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin agent versions agent version id reevaluate",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/agent-versions/%7Bagent_version_id%7D/reevaluate"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-agent-versions-agent-version-id-reinstate",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin agent versions agent version id reinstate",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/agent-versions/%7Bagent_version_id%7D/reinstate"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-agent-versions-agent-version-id-reinstate-elimina",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin agent versions agent version id reinstate elimina",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/agent-versions/%7Bagent_version_id%7D/reinstate-elimination"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-agent-versions-agent-version-id-set-top",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin agent versions agent version id set top",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/agent-versions/%7Bagent_version_id%7D/set-top"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-analytics-agent-version-variance",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin analytics agent version variance",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/analytics/agent-version-variance"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-analytics-validator-failures-validator-account-id",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin analytics validator failures validator operator account",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/analytics/validator-failures/%7Bvalidator_hotkey%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-analytics-validator-resources",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin analytics validator resources",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/analytics/validator-resources"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-analytics-validator-scores",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin analytics validator scores",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/analytics/validator-scores"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-audit-events",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin audit events",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/audit-events"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-evaluation-runs",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin evaluation runs",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/evaluation-runs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-evaluation-runs-eval-run-id-invalidate",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin evaluation runs eval run id invalidate",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/evaluation-runs/%7Beval_run_id%7D/invalidate"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-miners",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin miners",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/miners"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-miners-miner-account-id-ban",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin miners miner operator account ban",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/miners/%7Bminer_hotkey%7D/ban"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-miners-miner-account-id-unban",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin miners miner operator account unban",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/miners/%7Bminer_hotkey%7D/unban"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-miners-operator-account-clear-cooldown",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin miners operator account clear cooldown",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/miners/%7Bhotkey%7D/clear-cooldown"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-races-close-qualifying",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin races close qualifying",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/races/close-qualifying"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-races-current",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin races current",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/races/current"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-races-race-id-diagnostics",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin races race id diagnostics",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/races/%7Brace_id%7D/diagnostics"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-reaper-stats",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin reaper stats",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/reaper/stats"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-suites",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin suites",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/suites"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-suites-suite-id-activate",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin suites suite id activate",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/suites/%7Bsuite_id%7D/activate"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-validator-pause",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin validator pause",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/validator-pause"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-validator-resume",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin validator resume",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/validator-resume"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-validators",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin validators",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/validators"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-validators-validator-account-id",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin validators validator operator account",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/validators/%7Bvalidator_hotkey%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-validators-validator-account-id-ban",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin validators validator operator account ban",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/validators/%7Bvalidator_hotkey%7D/ban"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-admin-validators-validator-account-id-unban",
+          "kind": "subnet-api",
+          "name": "ORO v1 admin validators validator operator account unban",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/admin/validators/%7Bvalidator_hotkey%7D/unban"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-v1-auth-challenge",
+          "kind": "subnet-api",
+          "name": "ORO v1 auth challenge",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/auth/challenge"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-auth-logout",
+          "kind": "subnet-api",
+          "name": "ORO v1 auth logout",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/auth/logout"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-v1-auth-session",
+          "kind": "subnet-api",
+          "name": "ORO v1 auth session",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/auth/session"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-miner-agent-versions-agent-version-id",
+          "kind": "subnet-api",
+          "name": "ORO v1 miner agent versions agent version id",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/miner/agent-versions/%7Bagent_version_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-miner-agents",
+          "kind": "subnet-api",
+          "name": "ORO v1 miner agents",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/miner/agents"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-miner-agents-agent-id-versions",
+          "kind": "subnet-api",
+          "name": "ORO v1 miner agents agent id versions",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/miner/agents/%7Bagent_id%7D/versions"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-miner-chutes-auth",
+          "kind": "subnet-api",
+          "name": "ORO v1 miner chutes auth",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/miner/chutes-auth"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-miner-chutes-auth-status",
+          "kind": "subnet-api",
+          "name": "ORO v1 miner chutes auth status",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/miner/chutes-auth/status"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-miner-chutes-exchange-code",
+          "kind": "subnet-api",
+          "name": "ORO v1 miner chutes exchange code",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/miner/chutes/exchange-code"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-miner-inference-auth",
+          "kind": "subnet-api",
+          "name": "ORO v1 miner inference auth",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/miner/inference-auth"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-miner-inference-auth-default",
+          "kind": "subnet-api",
+          "name": "ORO v1 miner inference auth default",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/miner/inference-auth/default"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-miner-inference-auth-provider",
+          "kind": "subnet-api",
+          "name": "ORO v1 miner inference auth provider",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/miner/inference-auth/%7Bprovider%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-miner-race-selection",
+          "kind": "subnet-api",
+          "name": "ORO v1 miner race selection",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/miner/race-selection"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-miner-submit",
+          "kind": "subnet-api",
+          "name": "ORO v1 miner submit",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/miner/submit"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-v1-public-agent-versions-agent-version-id",
+          "kind": "subnet-api",
+          "name": "ORO v1 public agent versions agent version id",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/agent-versions/%7Bagent_version_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-v1-public-agent-versions-agent-version-id-problems",
+          "kind": "subnet-api",
+          "name": "ORO v1 public agent versions agent version id problems",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/agent-versions/%7Bagent_version_id%7D/problems"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-v1-public-agent-versions-agent-version-id-runs",
+          "kind": "subnet-api",
+          "name": "ORO v1 public agent versions agent version id runs",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/agent-versions/%7Bagent_version_id%7D/runs"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-v1-public-agent-versions-agent-version-id-status",
+          "kind": "subnet-api",
+          "name": "ORO v1 public agent versions agent version id status",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/agent-versions/%7Bagent_version_id%7D/status"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-v1-public-artifacts-download-url",
+          "kind": "subnet-api",
+          "name": "ORO v1 public artifacts download url",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/artifacts/download-url"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-v1-public-evaluation-runs-eval-run-id",
+          "kind": "subnet-api",
+          "name": "ORO v1 public evaluation runs eval run id",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/evaluation-runs/%7Beval_run_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-v1-public-races-race-id",
+          "kind": "subnet-api",
+          "name": "ORO v1 public races race id",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/races/%7Brace_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-v1-public-races-race-id-validator-variance",
+          "kind": "subnet-api",
+          "name": "ORO v1 public races race id validator variance",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/races/%7Brace_id%7D/validator-variance"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-v1-public-suites-suite-id-problems",
+          "kind": "subnet-api",
+          "name": "ORO v1 public suites suite id problems",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/suites/%7Bsuite_id%7D/problems"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-v1-public-waitlist",
+          "kind": "subnet-api",
+          "name": "ORO v1 public waitlist",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/waitlist"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-validator-evaluation-runs-eval-run-id-complete",
+          "kind": "subnet-api",
+          "name": "ORO v1 validator evaluation runs eval run id complete",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/validator/evaluation-runs/%7Beval_run_id%7D/complete"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-validator-evaluation-runs-eval-run-id-heartbeat",
+          "kind": "subnet-api",
+          "name": "ORO v1 validator evaluation runs eval run id heartbeat",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/validator/evaluation-runs/%7Beval_run_id%7D/heartbeat"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-validator-evaluation-runs-eval-run-id-problems",
+          "kind": "subnet-api",
+          "name": "ORO v1 validator evaluation runs eval run id problems",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/validator/evaluation-runs/%7Beval_run_id%7D/problems"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-validator-evaluation-runs-eval-run-id-progress",
+          "kind": "subnet-api",
+          "name": "ORO v1 validator evaluation runs eval run id progress",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/validator/evaluation-runs/%7Beval_run_id%7D/progress"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-validator-uploads-presign",
+          "kind": "subnet-api",
+          "name": "ORO v1 validator uploads presign",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/validator/uploads/presign"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-validator-weight-salt",
+          "kind": "subnet-api",
+          "name": "ORO v1 validator weight salt",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/validator/weight-salt"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-15-oro-v1-validator-work-claim",
+          "kind": "subnet-api",
+          "name": "ORO v1 validator work claim",
+          "probe_enabled": false,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/validator/work/claim"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-15-oro-validators",
+          "kind": "subnet-api",
+          "name": "Oro validators",
+          "probe_enabled": true,
+          "provider": "oro",
+          "schema_url": null,
+          "url": "https://api.oroagents.com/v1/public/validators"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 15,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-15",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

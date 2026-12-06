@@ -1,0 +1,96 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:35.335Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:35.335Z",
+          "content_type": "application/json; charset=utf-8",
+          "hash": "739b50806c38a6124a809703621acfde7411306b205b5ebe7a6f8acac2c412ff",
+          "latency_ms": 19,
+          "name": "RedTeam Device Fingerprinter Gate OpenAPI spec",
+          "provider": "redteam",
+          "schema_url": "https://cdn.jsdelivr.net/gh/RedTeamSubnet/rest-dfp-proxy@main/docs/pages/api-docs/openapi.json",
+          "shape": {
+            "component_schema_count": 11,
+            "has_global_security": false,
+            "method_counts": {
+              "delete": 1,
+              "get": 9,
+              "post": 1,
+              "put": 1
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 12,
+            "path_count": 9,
+            "sample_paths": [
+              "/",
+              "/api/v1/",
+              "/api/v1/health",
+              "/api/v1/ping",
+              "/api/v1/tasks/",
+              "/api/v1/tasks/{task_id}",
+              "/docs",
+              "/openapi.json",
+              "/redoc"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 3,
+            "title": "Device Fingerprinter Gate",
+            "version": "0.0.0-250101"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-61-redteam-openapi",
+          "url": "https://cdn.jsdelivr.net/gh/RedTeamSubnet/rest-dfp-proxy@main/docs/pages/api-docs/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 12,
+      "total_path_count": 9
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:35.335Z",
+      "status": "captured",
+      "surface_count": 2,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-61-redteam-active-challenges",
+          "kind": "data-artifact",
+          "name": "RedTeam active challenges registry",
+          "probe_enabled": true,
+          "provider": "redteam",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/RedTeamSubnet/RedTeam/main/src/redteam_core/challenge_pool/active_challenges.yaml"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-61-redteam-health",
+          "kind": "subnet-api",
+          "name": "RedTeam dashboard health",
+          "probe_enabled": false,
+          "provider": "redteam",
+          "schema_url": null,
+          "url": "https://dashboard.theredteam.io/healthz"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 61,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-61",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

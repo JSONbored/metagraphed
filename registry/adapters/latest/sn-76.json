@@ -1,0 +1,117 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:36.309Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:36.309Z",
+          "content_type": "application/json",
+          "hash": "318bb03e9a08bf2b436adafb0e90b472f371a76bddcbfdb1ffafd0857ea11aa9",
+          "latency_ms": 236,
+          "name": "Ormas OpenAPI schema",
+          "provider": "byzantium",
+          "schema_url": "https://api.ormas.ai/openapi.json",
+          "shape": {
+            "component_schema_count": 12,
+            "has_global_security": false,
+            "method_counts": {
+              "delete": 2,
+              "get": 83,
+              "patch": 2,
+              "post": 84
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 171,
+            "path_count": 162,
+            "sample_paths": [
+              "/api/runner/v1/graded-rounds",
+              "/api/runner/v1/graded-rounds/{request_id}",
+              "/api/runner/v1/leases",
+              "/api/runner/v1/leases/{task_id}/attestation-challenge",
+              "/api/runner/v1/leases/{task_id}/complete",
+              "/api/runner/v1/leases/{task_id}/graded-artifact",
+              "/api/runner/v1/leases/{task_id}/graded-custody-authority",
+              "/api/runner/v1/leases/{task_id}/heartbeat",
+              "/api/runner/v1/leases/{task_id}/publication",
+              "/api/runner/v1/leases/{task_id}/repo-credential",
+              "/api/runner/v1/offers",
+              "/api/runner/v1/offers/{bid_id}",
+              "/api/runner/v1/queue",
+              "/api/runner/v1/receipts",
+              "/api/runner/v1/receipts/lookup",
+              "/api/runner/v1/registrations",
+              "/api/runner/v1/repositories",
+              "/api/runner/v1/runners/me",
+              "/api/runner/v1/tasks/{task_id}/failure-evidence",
+              "/api/runner/v1/tasks/{task_id}/retention"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "tensorbox-spec-customer-api",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-76-openapi-probe-api-ormas-ai",
+          "url": "https://api.ormas.ai/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 171,
+      "total_path_count": 162
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:36.309Z",
+      "status": "captured",
+      "surface_count": 3,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-76-byzantium-agent-config",
+          "kind": "data-artifact",
+          "name": "Byzantium miner agent configuration",
+          "probe_enabled": false,
+          "provider": "byzantium",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/byzantiumaitao-arch/byzantium/main/ai-agent-kit/byzantium.config.json"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-76-byzantium-validator-weights",
+          "kind": "subnet-api",
+          "name": "Byzantium validator weights API",
+          "probe_enabled": false,
+          "provider": "byzantium",
+          "schema_url": null,
+          "url": "https://link.byzantiumai.net/api/validator/weights"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-76-taomarketcap-subnet-api",
+          "kind": "subnet-api",
+          "name": "Byzantium TaoMarketCap subnet snapshot API",
+          "probe_enabled": true,
+          "provider": "taomarketcap",
+          "schema_url": null,
+          "url": "https://api.taomarketcap.com/public/v1/subnets/76/"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 76,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-76",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

@@ -15,7 +15,7 @@
     ],
     "level": "maintainer-reviewed",
     "review_state": "maintainer-reviewed",
-    "reviewed_at": "2026-07-16T02:50:00.000Z",
+    "reviewed_at": "2026-06-08T10:10:00.000Z",
     "source_count": 4,
     "verified_at": "2026-07-16T02:50:00.000Z"
   },
@@ -23,6 +23,15 @@
   "name": "Quantum Compute",
   "netuid": 48,
   "notes": "Reviewed overlay for SN48 using the official qBittensor Labs website and Quantum Compute source repository. This pass fixed 3 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. Re-checked for an OpenAPI schema (qbittensorlabs.com and openquantum.com both without one) -- gap_notes remain accurate. All 4 surfaces re-verified live. Dropped the qbittensorlabs.com/api/health surface (#6328): it's a generic site-liveness ping (byte-identical {\"status\":\"ok\"} response, same ETag, served on both www.qbittensorlabs.com and www.openquantum.com) carrying no subnet-specific data, and the quantum-compute repository never references qbittensorlabs.com as SN48's own domain -- kept exclusively on enigma.json (SN63), whose repository does.",
+  "revenue_search": {
+    "checked": [
+      "docs",
+      "website"
+    ],
+    "notes": "Commerce is visible but no revenue FIGURE is published: pricing/billing signals found on this subnet's own site or docs (docs:billing, docs:pricing). \"No observable external revenue\" means no published amount, not no revenue.",
+    "outcome": "none-found",
+    "searched_at": "2026-08-10T00:00:00Z"
+  },
   "schema_version": 1,
   "slug": "sn-48",
   "social": {
@@ -30,12 +39,6 @@
   },
   "source_repo": "https://github.com/qbittensor-labs/quantum-compute",
   "status": "active",
-  "revenue_search": {
-    "searched_at": "2026-08-10T00:00:00Z",
-    "outcome": "none-found",
-    "checked": ["docs", "website"],
-    "notes": "Commerce is visible but no revenue FIGURE is published: pricing/billing signals found on this subnet's own site or docs (docs:billing, docs:pricing). \"No observable external revenue\" means no published amount, not no revenue."
-  },
   "surfaces": [
     {
       "auth_required": false,
@@ -52,7 +55,9 @@
       },
       "provider": "qbittensor-labs",
       "public_safe": true,
-      "source_urls": ["https://github.com/qbittensor-labs/quantum-compute"],
+      "source_urls": [
+        "https://github.com/qbittensor-labs/quantum-compute"
+      ],
       "url": "https://www.qbittensorlabs.com/"
     },
     {
@@ -70,7 +75,9 @@
       },
       "provider": "qbittensor-labs",
       "public_safe": true,
-      "source_urls": ["https://github.com/qbittensor-labs/quantum-compute"],
+      "source_urls": [
+        "https://github.com/qbittensor-labs/quantum-compute"
+      ],
       "url": "https://github.com/qbittensor-labs/quantum-compute"
     },
     {

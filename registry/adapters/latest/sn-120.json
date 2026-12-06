@@ -1,0 +1,190 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:40.251Z",
+      "captured_count": 1,
+      "schema_count": 2,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:40.247Z",
+          "content_type": "application/json; charset=utf-8",
+          "error": "HTTP 521",
+          "latency_ms": 74,
+          "name": "Affine API OpenAPI schema",
+          "provider": "affine",
+          "schema_url": "https://api.affine.io/openapi.json",
+          "status": "transient",
+          "status_code": 521,
+          "surface_id": "sn-120-affine-openapi",
+          "url": "https://api.affine.io/openapi.json"
+        },
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:40.251Z",
+          "content_type": "application/json",
+          "hash": "d5965532c7bcd96f5b5efb19ee96f404144961065e16c08d4f60077ff5421cd3",
+          "latency_ms": 65,
+          "name": "Affine OpenAPI JSON",
+          "provider": "affine",
+          "schema_url": "https://www.affine.io/openapi.json",
+          "shape": {
+            "component_schema_count": 2,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 27,
+              "head": 1,
+              "post": 2
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 30,
+            "path_count": 29,
+            "sample_paths": [
+              "/api/v1/audits",
+              "/api/v1/audits/{reign}",
+              "/api/v1/benches",
+              "/api/v1/benches/{job_id}",
+              "/api/v1/benches/{job_id}/trajectory",
+              "/api/v1/benchmarks",
+              "/api/v1/chat",
+              "/api/v1/chat/status",
+              "/api/v1/contract",
+              "/api/v1/dataset",
+              "/api/v1/dataset/turn",
+              "/api/v1/dataset/turns",
+              "/api/v1/dataset_table",
+              "/api/v1/duels/{challenge_id}",
+              "/api/v1/duels/{challenge_id}/log",
+              "/api/v1/duels/{challenge_id}/series",
+              "/api/v1/duels/{challenge_id}/turn",
+              "/api/v1/health",
+              "/api/v1/history",
+              "/api/v1/market"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Affine dashboard",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-120-website-common-openapi-json",
+          "url": "https://www.affine.io/openapi.json"
+        }
+      ],
+      "status": "degraded",
+      "total_operation_count": 30,
+      "total_path_count": 29
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:40.251Z",
+      "status": "captured",
+      "surface_count": 9,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-120-affine-config",
+          "kind": "data-artifact",
+          "name": "Affine validator scoring config",
+          "probe_enabled": false,
+          "provider": "affine",
+          "schema_url": null,
+          "url": "https://api.affine.io/api/v1/config"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-120-affine-config-param",
+          "kind": "subnet-api",
+          "name": "Affine config parameter detail",
+          "probe_enabled": false,
+          "provider": "affine",
+          "schema_url": null,
+          "url": "https://api.affine.io/api/v1/config/%7Bkey%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-120-affine-data-artifact",
+          "kind": "data-artifact",
+          "name": "Affine current champion rank",
+          "probe_enabled": false,
+          "provider": "affine",
+          "schema_url": null,
+          "url": "https://api.affine.io/api/v1/rank/current"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-120-affine-health",
+          "kind": "subnet-api",
+          "name": "Affine API health",
+          "probe_enabled": false,
+          "provider": "affine",
+          "schema_url": null,
+          "url": "https://api.affine.io/api/v1/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-120-affine-miner-by-hotkey",
+          "kind": "subnet-api",
+          "name": "Affine miner detail by hotkey",
+          "probe_enabled": false,
+          "provider": "affine",
+          "schema_url": null,
+          "url": "https://api.affine.io/api/v1/miners/hotkey/%7Bhotkey%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-120-affine-miner-by-uid",
+          "kind": "subnet-api",
+          "name": "Affine miner detail by uid",
+          "probe_enabled": false,
+          "provider": "affine",
+          "schema_url": null,
+          "url": "https://api.affine.io/api/v1/miners/uid/%7Buid%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-120-affine-score-by-uid",
+          "kind": "subnet-api",
+          "name": "Affine score detail by uid",
+          "probe_enabled": false,
+          "provider": "affine",
+          "schema_url": null,
+          "url": "https://api.affine.io/api/v1/scores/uid/%7Buid%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-120-affine-scores-latest",
+          "kind": "subnet-api",
+          "name": "Affine latest scores",
+          "probe_enabled": false,
+          "provider": "affine",
+          "schema_url": null,
+          "url": "https://api.affine.io/api/v1/scores/latest"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-120-affine-scores-weights-latest",
+          "kind": "subnet-api",
+          "name": "Affine latest weights",
+          "probe_enabled": false,
+          "provider": "affine",
+          "schema_url": null,
+          "url": "https://api.affine.io/api/v1/scores/weights/latest"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 120,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-120",
+  "source": "adapter-snapshot",
+  "status": "degraded"
+}

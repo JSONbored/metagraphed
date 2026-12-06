@@ -1,46 +1,49 @@
 {
   "adapter_kind": "generic-openapi",
-  "contract_version": "2026-06-06.1",
+  "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-06-14T09:09:41.532Z",
+      "captured_at": "2026-12-06T21:34:32.097Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-06-14T09:09:41.532Z",
+          "captured_at": "2026-12-06T21:34:32.097Z",
           "content_type": "application/json",
-          "hash": "adbe238958cc0ff5c5b690ac008240c04fa0bd8e67f2864ca872d4dc93a8e8a9",
-          "latency_ms": 933,
+          "hash": "d1334dad6af0d14e53558d102c3145a67a552151d87088d8de7f7cf45108674a",
+          "latency_ms": 927,
           "name": "Numinous OpenAPI schema",
           "provider": "numinous",
           "schema_url": "https://api.numinouslabs.io/api/openapi.json",
           "shape": {
-            "component_schema_count": 42,
+            "component_schema_count": 69,
             "has_global_security": false,
             "method_counts": {
-              "get": 18,
-              "post": 2
+              "get": 22
             },
             "openapi_version": "3.1.0",
-            "operation_count": 20,
-            "path_count": 20,
+            "operation_count": 22,
+            "path_count": 22,
             "sample_paths": [
               "/api/health",
-              "/api/v1/agents/{version_id}/code",
-              "/api/v1/aggregated-scores",
-              "/api/v1/benchmarks/baseline",
               "/api/v1/causal-drivers/",
               "/api/v1/deep-research/",
-              "/api/v1/forecasters/prediction-jobs",
-              "/api/v1/forecasters/prediction-jobs/{prediction_id}",
               "/api/v1/forecasters/predictions",
-              "/api/v1/internal/forecasters/prediction-jobs",
               "/api/v1/internal/liveuamap/events",
               "/api/v1/internal/liveuamap/regions",
-              "/api/v1/leaderboard",
-              "/api/v1/miner-reasonings"
+              "/api/v3/dkg/board",
+              "/api/v3/dkg/board/history",
+              "/api/v3/dkg/calls",
+              "/api/v3/dkg/events/{event_id}",
+              "/api/v3/dkg/graph/companies",
+              "/api/v3/dkg/graph/companies/{entity_id}",
+              "/api/v3/dkg/graph/growth",
+              "/api/v3/dkg/graph/relationships/{relationship_id}",
+              "/api/v3/dkg/judging",
+              "/api/v3/dkg/rounds",
+              "/api/v3/dkg/rounds/{round_id}",
+              "/api/v3/dkg/rounds/{round_id}/forecasts"
             ],
             "security_scheme_count": 1,
             "server_count": 0,
@@ -55,13 +58,13 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 20,
-      "total_path_count": 20
+      "total_operation_count": 22,
+      "total_path_count": 22
     },
     "public_api_surfaces": {
-      "captured_at": "2026-06-14T09:09:41.532Z",
+      "captured_at": "2026-12-06T21:34:32.097Z",
       "status": "captured",
-      "surface_count": 2,
+      "surface_count": 18,
       "surfaces": [
         {
           "auth_required": false,
@@ -75,10 +78,170 @@
         },
         {
           "auth_required": false,
+          "id": "sn-6-numinous-api-v1-agents-versionid-code",
+          "kind": "subnet-api",
+          "name": "Numinous GET api v1 agents by version_id code",
+          "probe_enabled": false,
+          "provider": "numinous",
+          "schema_url": null,
+          "url": "https://api.numinouslabs.io/api/v1/agents/%7Bversion_id%7D/code"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-6-numinous-api-v1-aggregated-scores",
+          "kind": "subnet-api",
+          "name": "Numinous GET api v1 aggregated scores",
+          "probe_enabled": false,
+          "provider": "numinous",
+          "schema_url": null,
+          "url": "https://api.numinouslabs.io/api/v1/aggregated-scores"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-6-numinous-api-v1-causal-drivers",
+          "kind": "subnet-api",
+          "name": "Numinous GET api v1 causal drivers",
+          "probe_enabled": false,
+          "provider": "numinous",
+          "schema_url": null,
+          "url": "https://api.numinouslabs.io/api/v1/causal-drivers/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-6-numinous-api-v1-deep-research",
+          "kind": "subnet-api",
+          "name": "Numinous GET api v1 deep research",
+          "probe_enabled": false,
+          "provider": "numinous",
+          "schema_url": null,
+          "url": "https://api.numinouslabs.io/api/v1/deep-research/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-6-numinous-api-v1-forecasters-prediction-jobs-predictionid",
+          "kind": "subnet-api",
+          "name": "Numinous GET api v1 forecasters prediction jobs by prediction_id",
+          "probe_enabled": false,
+          "provider": "numinous",
+          "schema_url": null,
+          "url": "https://api.numinouslabs.io/api/v1/forecasters/prediction-jobs/%7Bprediction_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-6-numinous-api-v1-forecasters-predictions",
+          "kind": "subnet-api",
+          "name": "Numinous GET api v1 forecasters predictions",
+          "probe_enabled": false,
+          "provider": "numinous",
+          "schema_url": null,
+          "url": "https://api.numinouslabs.io/api/v1/forecasters/predictions"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-6-numinous-api-v1-internal-liveuamap-events",
+          "kind": "subnet-api",
+          "name": "Numinous GET api v1 internal liveuamap events",
+          "probe_enabled": false,
+          "provider": "numinous",
+          "schema_url": null,
+          "url": "https://api.numinouslabs.io/api/v1/internal/liveuamap/events"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-6-numinous-api-v1-internal-liveuamap-regions",
+          "kind": "subnet-api",
+          "name": "Numinous GET api v1 internal liveuamap regions",
+          "probe_enabled": false,
+          "provider": "numinous",
+          "schema_url": null,
+          "url": "https://api.numinouslabs.io/api/v1/internal/liveuamap/regions"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-6-numinous-api-v1-miner-reasonings",
+          "kind": "subnet-api",
+          "name": "Numinous GET api v1 miner reasonings",
+          "probe_enabled": false,
+          "provider": "numinous",
+          "schema_url": null,
+          "url": "https://api.numinouslabs.io/api/v1/miner-reasonings"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-6-numinous-api-v1-miners-mineruid-minerhotkey-agents",
+          "kind": "subnet-api",
+          "name": "Numinous GET api v1 miners by miner_uid by miner_hotkey agents",
+          "probe_enabled": false,
+          "provider": "numinous",
+          "schema_url": null,
+          "url": "https://api.numinouslabs.io/api/v1/miners/%7Bminer_uid%7D/%7Bminer_hotkey%7D/agents"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-6-numinous-api-v1-miners-mineruid-minerhotkey-agents-versionid-code",
+          "kind": "subnet-api",
+          "name": "Numinous GET api v1 miners by miner_uid by miner_hotkey agents by version_id code",
+          "probe_enabled": false,
+          "provider": "numinous",
+          "schema_url": null,
+          "url": "https://api.numinouslabs.io/api/v1/miners/%7Bminer_uid%7D/%7Bminer_hotkey%7D/agents/%7Bversion_id%7D/code"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-6-numinous-api-v1-miners-mineruid-minerhotkey-historical-ranking",
+          "kind": "subnet-api",
+          "name": "Numinous GET api v1 miners by miner_uid by miner_hotkey historical ranking",
+          "probe_enabled": false,
+          "provider": "numinous",
+          "schema_url": null,
+          "url": "https://api.numinouslabs.io/api/v1/miners/%7Bminer_uid%7D/%7Bminer_hotkey%7D/historical-ranking"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-6-numinous-api-v1-miners-mineruid-minerhotkey-predictions-active",
+          "kind": "subnet-api",
+          "name": "Numinous GET api v1 miners by miner_uid by miner_hotkey predictions active",
+          "probe_enabled": false,
+          "provider": "numinous",
+          "schema_url": null,
+          "url": "https://api.numinouslabs.io/api/v1/miners/%7Bminer_uid%7D/%7Bminer_hotkey%7D/predictions/active"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-6-numinous-api-v1-miners-mineruid-minerhotkey-runs-eventid",
+          "kind": "subnet-api",
+          "name": "Numinous GET api v1 miners by miner_uid by miner_hotkey runs by event_id",
+          "probe_enabled": false,
+          "provider": "numinous",
+          "schema_url": null,
+          "url": "https://api.numinouslabs.io/api/v1/miners/%7Bminer_uid%7D/%7Bminer_hotkey%7D/runs/%7Bevent_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-6-numinous-api-v1-miners-mineruid-minerhotkey-runs-runid-logs",
+          "kind": "subnet-api",
+          "name": "Numinous GET api v1 miners by miner_uid by miner_hotkey runs by run_id logs",
+          "probe_enabled": false,
+          "provider": "numinous",
+          "schema_url": null,
+          "url": "https://api.numinouslabs.io/api/v1/miners/%7Bminer_uid%7D/%7Bminer_hotkey%7D/runs/%7Brun_id%7D/logs"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-6-numinous-data-artifact",
+          "kind": "data-artifact",
+          "name": "Numinous community data-artifact",
+          "probe_enabled": false,
+          "provider": "numinous",
+          "schema_url": null,
+          "url": "https://api.numinouslabs.io/api/v1/benchmarks/baseline"
+        },
+        {
+          "auth_required": false,
           "id": "sn-6-numinous-leaderboard",
           "kind": "subnet-api",
           "name": "Numinous leaderboard API",
-          "probe_enabled": true,
+          "probe_enabled": false,
           "provider": "numinous",
           "schema_url": null,
           "url": "https://api.numinouslabs.io/api/v1/leaderboard"
@@ -86,7 +249,7 @@
       ]
     }
   },
-  "generated_at": "2026-06-14T09:03:05.163Z",
+  "generated_at": "2026-12-06T21:22:48.133Z",
   "netuid": 6,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

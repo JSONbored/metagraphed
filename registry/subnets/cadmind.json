@@ -18,7 +18,7 @@
     ],
     "level": "maintainer-reviewed",
     "review_state": "maintainer-reviewed",
-    "reviewed_at": "2026-07-16T01:50:00.000Z",
+    "reviewed_at": "2026-06-08T20:15:00.000Z",
     "source_count": 7,
     "verified_at": "2026-07-16T01:50:00.000Z"
   },
@@ -27,16 +27,19 @@
   "name": "CADmind",
   "netuid": 42,
   "notes": "Reviewed overlay for SN42 using the live Gopher developer portal, subnet documentation, miner documentation, and source repository. Native chain identity currently reports a placeholder name (re-confirmed live this pass, native_name_quality: placeholder), so this remains an explicit identity-drift entry rather than a silent rename. This pass fixed 3 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. All 8 surfaces re-verified live.",
+  "revenue_search": {
+    "checked": [
+      "docs",
+      "website"
+    ],
+    "notes": "Commerce is visible but no revenue FIGURE is published: pricing/billing signals found on this subnet's own site or docs (docs:billing, website:billing). \"No observable external revenue\" means no published amount, not no revenue.",
+    "outcome": "none-found",
+    "searched_at": "2026-08-10T00:00:00Z"
+  },
   "schema_version": 1,
   "slug": "sn-42",
   "source_repo": "https://github.com/cadmindai/cadmind-einstein",
   "status": "active",
-  "revenue_search": {
-    "searched_at": "2026-08-10T00:00:00Z",
-    "outcome": "none-found",
-    "checked": ["docs", "website"],
-    "notes": "Commerce is visible but no revenue FIGURE is published: pricing/billing signals found on this subnet's own site or docs (docs:billing, website:billing). \"No observable external revenue\" means no published amount, not no revenue."
-  },
   "surfaces": [
     {
       "auth_required": false,
@@ -125,11 +128,11 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
-        "value_format": "Bearer <token>",
-        "scopes_note": "gopher-client's own convention names this credential GOPHER_CLIENT_TOKEN."
+        "scheme": "bearer",
+        "scopes_note": "gopher-client's own convention names this credential GOPHER_CLIENT_TOKEN.",
+        "value_format": "Bearer <token>"
       },
       "auth_required": true,
       "authority": "community",

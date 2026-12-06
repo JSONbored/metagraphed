@@ -1,5 +1,7 @@
 {
-  "baseline_excluded_surface_ids": ["sn-53-taomarketcap-source-repo"],
+  "baseline_excluded_surface_ids": [
+    "sn-53-taomarketcap-source-repo"
+  ],
   "categories": [
     "baseline-curated",
     "identity-reviewed",
@@ -19,7 +21,7 @@
     ],
     "level": "maintainer-reviewed",
     "review_state": "maintainer-reviewed",
-    "reviewed_at": "2026-07-16T04:20:00.000Z",
+    "reviewed_at": "2026-06-08T14:15:00.000Z",
     "source_count": 5,
     "verified_at": "2026-07-16T04:20:00.000Z"
   },
@@ -27,15 +29,17 @@
   "name": "engy",
   "netuid": 53,
   "notes": "Maintainer pass renaming SN53 from EfficientFrontier/SignalPlus to engy, and repointing it at the operator's own infrastructure. Every identity field changed here is one the chain already declares: SubnetIdentitiesV3 gives subnet_name, github_repo, subnet_url and logo_url, and the registry disagreed with all four. The rename was held back on 2026-07-16 for want of corroborating infrastructure; that corroboration now exists (hanlinai/engy, engy.ai, hanlin.ai, and a live first-party API). Four first-party provider.engy.ai endpoints added, each verified 200 with a JSON body naming netuid 53. The superseded SignalPlus and oxylok surfaces are removed rather than left serving: with zero SubnetOwnerChanged events this is one team's rebrand, and continuing to answer \"what does SN53 expose?\" with the old brand's website is the stale-but-served failure the surface-history trail exists to make recoverable.",
+  "revenue_search": {
+    "checked": [
+      "source-repo"
+    ],
+    "outcome": "none-found",
+    "searched_at": "2026-08-10T00:00:00Z"
+  },
   "schema_version": 1,
   "slug": "engy",
   "source_repo": "https://github.com/hanlinai/engy",
   "status": "active",
-  "revenue_search": {
-    "searched_at": "2026-08-10T00:00:00Z",
-    "outcome": "none-found",
-    "checked": ["source-repo"]
-  },
   "surfaces": [
     {
       "auth_required": false,
@@ -94,7 +98,9 @@
       },
       "provider": "hanlinai",
       "public_safe": true,
-      "source_urls": ["https://github.com/hanlinai/engy/blob/HEAD/README.md"],
+      "source_urls": [
+        "https://github.com/hanlinai/engy/blob/HEAD/README.md"
+      ],
       "url": "https://api.engy.ai/gw/meta"
     },
     {

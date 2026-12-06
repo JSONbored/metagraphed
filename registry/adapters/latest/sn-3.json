@@ -1,0 +1,188 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:31.541Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:31.541Z",
+          "content_type": "application/json",
+          "hash": "14a9d508824a8e2d04a885258cd7298956b829daf28ae0993b4aafa7313bdecf",
+          "latency_ms": 373,
+          "name": "Templar Grafana HTTP API OpenAPI",
+          "provider": "one-covenant",
+          "schema_url": "https://grafana.tplr.ai/public/openapi3.json",
+          "shape": {
+            "component_schema_count": 454,
+            "has_global_security": true,
+            "method_counts": {
+              "delete": 43,
+              "get": 141,
+              "patch": 10,
+              "post": 81,
+              "put": 37
+            },
+            "openapi_version": "3.0.3",
+            "operation_count": 312,
+            "path_count": 208,
+            "sample_paths": [
+              "/access-control/assignments/search",
+              "/access-control/roles",
+              "/access-control/roles/{roleUID}",
+              "/access-control/roles/{roleUID}/assignments",
+              "/access-control/status",
+              "/access-control/teams/roles/search",
+              "/access-control/teams/{teamId}/roles",
+              "/access-control/teams/{teamId}/roles/{roleUID}",
+              "/access-control/users/roles/search",
+              "/access-control/users/{userId}/roles",
+              "/access-control/users/{userId}/roles/{roleUID}",
+              "/access-control/{resource}/description",
+              "/access-control/{resource}/{resourceID}",
+              "/access-control/{resource}/{resourceID}/builtInRoles/{builtInRole}",
+              "/access-control/{resource}/{resourceID}/teams/{teamID}",
+              "/access-control/{resource}/{resourceID}/users/{userID}",
+              "/admin/ldap-sync-status",
+              "/admin/ldap/reload",
+              "/admin/ldap/status",
+              "/admin/ldap/sync/{user_id}"
+            ],
+            "security_scheme_count": 2,
+            "server_count": 1,
+            "tag_count": 22,
+            "title": "Grafana HTTP API.",
+            "version": "0.0.1"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-3-templar-grafana-openapi",
+          "url": "https://grafana.tplr.ai/public/openapi3.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 312,
+      "total_path_count": 208
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:31.541Z",
+      "status": "captured",
+      "surface_count": 10,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-3-github-readme-unarbos-teutonic-data-artifact-1",
+          "kind": "data-artifact",
+          "name": "Teutonic data artifact",
+          "probe_enabled": true,
+          "provider": "one-covenant",
+          "schema_url": null,
+          "url": "https://pub-41c7413282854bc5816ba78e1e21eec8.r2.dev/teutonic-text/manifest.json"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-3-templar-grafana-dashboard-by-uid",
+          "kind": "subnet-api",
+          "name": "Templar Grafana eval-metrics dashboard model",
+          "probe_enabled": false,
+          "provider": "one-covenant",
+          "schema_url": null,
+          "url": "https://grafana.tplr.ai/api/dashboards/uid/ceia6bwlwn8qof"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-3-templar-grafana-datasources",
+          "kind": "subnet-api",
+          "name": "Templar Grafana datasource list",
+          "probe_enabled": true,
+          "provider": "one-covenant",
+          "schema_url": null,
+          "url": "https://grafana.tplr.ai/api/datasources"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-3-templar-grafana-frontend-settings",
+          "kind": "subnet-api",
+          "name": "Templar Grafana frontend settings",
+          "probe_enabled": true,
+          "provider": "one-covenant",
+          "schema_url": null,
+          "url": "https://grafana.tplr.ai/api/frontend/settings"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-3-templar-grafana-org",
+          "kind": "subnet-api",
+          "name": "Templar Grafana current org",
+          "probe_enabled": true,
+          "provider": "one-covenant",
+          "schema_url": null,
+          "url": "https://grafana.tplr.ai/api/org"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-3-templar-grafana-plugins",
+          "kind": "subnet-api",
+          "name": "Templar Grafana plugin list",
+          "probe_enabled": true,
+          "provider": "one-covenant",
+          "schema_url": null,
+          "url": "https://grafana.tplr.ai/api/plugins"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-3-templar-grafana-search",
+          "kind": "subnet-api",
+          "name": "Templar Grafana dashboard search",
+          "probe_enabled": true,
+          "provider": "one-covenant",
+          "schema_url": null,
+          "url": "https://grafana.tplr.ai/api/search"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-3-templar-health",
+          "kind": "subnet-api",
+          "name": "Templar Grafana health",
+          "probe_enabled": true,
+          "provider": "one-covenant",
+          "schema_url": null,
+          "url": "https://grafana.tplr.ai/api/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-3-templar-min-compute-spec",
+          "kind": "data-artifact",
+          "name": "Templar minimum compute requirements",
+          "probe_enabled": true,
+          "provider": "one-covenant",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/one-covenant/templar/main/min_compute.yml"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-3-website-link-www-teutonic-ai-data-artifact-3",
+          "kind": "data-artifact",
+          "name": "Teutonic data artifact",
+          "probe_enabled": true,
+          "provider": "one-covenant",
+          "schema_url": null,
+          "url": "https://www.teutonic.ai/datasets/inventory.json"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 3,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-3",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

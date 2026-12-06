@@ -1,0 +1,386 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:34.862Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:34.862Z",
+          "content_type": "application/json",
+          "hash": "9fec3525c09cefa0845c8beb0ebba3b66b035c08269e5d2ceb110a324deaa153",
+          "latency_ms": 464,
+          "name": "Synth API OpenAPI spec",
+          "provider": "synth",
+          "schema_url": "https://api.synthdata.co/swagger.json",
+          "shape": {
+            "component_schema_count": 0,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 12
+            },
+            "openapi_version": "2.0",
+            "operation_count": 12,
+            "path_count": 12,
+            "sample_paths": [
+              "/miners/registrations/historical",
+              "/rewards/scores",
+              "/v2/leaderboard/historical",
+              "/v2/leaderboard/latest",
+              "/v2/meta-leaderboard/historical",
+              "/v2/meta-leaderboard/latest",
+              "/validation/miner",
+              "/validation/prompts",
+              "/validation/realized-path",
+              "/validation/scores/historical",
+              "/validation/scores/latest",
+              "/validation/scores/save-order"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Synth",
+            "version": "1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-50-synth-openapi",
+          "url": "https://api.synthdata.co/swagger.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 12,
+      "total_path_count": 12
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:34.862Z",
+      "status": "captured",
+      "surface_count": 31,
+      "surfaces": [
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-insights-limitless-15min",
+          "kind": "subnet-api",
+          "name": "Synth GET insights limitless 15min",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/insights/limitless/15min"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-insights-limitless-daily",
+          "kind": "subnet-api",
+          "name": "Synth GET insights limitless daily",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/insights/limitless/daily"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-insights-limitless-hourly",
+          "kind": "subnet-api",
+          "name": "Synth GET insights limitless hourly",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/insights/limitless/hourly"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-insights-liquidation",
+          "kind": "subnet-api",
+          "name": "Synth GET insights liquidation",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/insights/liquidation"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-insights-lp-bounds",
+          "kind": "subnet-api",
+          "name": "Synth GET insights lp bounds",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/insights/lp-bounds"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-insights-lp-probabilities",
+          "kind": "subnet-api",
+          "name": "Synth GET insights lp probabilities",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/insights/lp-probabilities"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-insights-option-pricing",
+          "kind": "subnet-api",
+          "name": "Synth GET insights option pricing",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/insights/option-pricing"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-insights-polymarket-above-daily",
+          "kind": "subnet-api",
+          "name": "Synth GET insights polymarket above daily",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/insights/polymarket/above/daily"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-insights-polymarket-hit-daily",
+          "kind": "subnet-api",
+          "name": "Synth GET insights polymarket hit daily",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/insights/polymarket/hit/daily"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-insights-polymarket-range",
+          "kind": "subnet-api",
+          "name": "Synth GET insights polymarket range",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/insights/polymarket/range"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-insights-polymarket-range-daily",
+          "kind": "subnet-api",
+          "name": "Synth GET insights polymarket range daily",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/insights/polymarket/range/daily"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-insights-polymarket-up-down-15min",
+          "kind": "subnet-api",
+          "name": "Synth GET insights polymarket up down 15min",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/insights/polymarket/up-down/15min"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-insights-polymarket-up-down-5min",
+          "kind": "subnet-api",
+          "name": "Synth GET insights polymarket up down 5min",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/insights/polymarket/up-down/5min"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-insights-polymarket-up-down-daily",
+          "kind": "subnet-api",
+          "name": "Synth GET insights polymarket up down daily",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/insights/polymarket/up-down/daily"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-insights-polymarket-up-down-hourly",
+          "kind": "subnet-api",
+          "name": "Synth GET insights polymarket up down hourly",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/insights/polymarket/up-down/hourly"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-insights-prediction-percentiles",
+          "kind": "subnet-api",
+          "name": "Synth GET insights prediction percentiles",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/insights/prediction-percentiles"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-insights-volatility",
+          "kind": "subnet-api",
+          "name": "Synth GET insights volatility",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/insights/volatility"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-50-synth-meta-leaderboard",
+          "kind": "subnet-api",
+          "name": "Synth meta-leaderboard API",
+          "probe_enabled": true,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/v2/meta-leaderboard/latest"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-50-synth-rewards-scores",
+          "kind": "subnet-api",
+          "name": "Synth GET rewards scores",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/rewards/scores"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-50-synth-subnet-api",
+          "kind": "subnet-api",
+          "name": "Synth API",
+          "probe_enabled": true,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/v2/leaderboard/latest"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-50-synth-v2-leaderboard-historical",
+          "kind": "subnet-api",
+          "name": "Synth GET v2 leaderboard historical",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/v2/leaderboard/historical"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-50-synth-v2-meta-leaderboard-historical",
+          "kind": "subnet-api",
+          "name": "Synth GET v2 meta leaderboard historical",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/v2/meta-leaderboard/historical"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-v2-prediction-best",
+          "kind": "subnet-api",
+          "name": "Synth GET v2 prediction best",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/v2/prediction/best"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-v2-prediction-historical",
+          "kind": "subnet-api",
+          "name": "Synth GET v2 prediction historical",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/v2/prediction/historical"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-v2-prediction-latest",
+          "kind": "subnet-api",
+          "name": "Synth GET v2 prediction latest",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/v2/prediction/latest"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-50-synth-v2-prediction-metamodel-historical",
+          "kind": "subnet-api",
+          "name": "Synth GET v2 prediction metamodel historical",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/v2/prediction/metamodel/historical"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-50-synth-validation-miner",
+          "kind": "subnet-api",
+          "name": "Synth GET validation miner",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/validation/miner"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-50-synth-validation-prompts",
+          "kind": "subnet-api",
+          "name": "Synth GET validation prompts",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/validation/prompts"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-50-synth-validation-realized-path",
+          "kind": "subnet-api",
+          "name": "Synth GET validation realized path",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/validation/realized-path"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-50-synth-validation-scores",
+          "kind": "data-artifact",
+          "name": "Synth latest validation scores dataset",
+          "probe_enabled": true,
+          "provider": "synth",
+          "schema_url": "https://api.synthdata.co/swagger.json",
+          "url": "https://api.synthdata.co/validation/scores/latest"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-50-synth-validation-scores-historical",
+          "kind": "subnet-api",
+          "name": "Synth GET validation scores historical",
+          "probe_enabled": false,
+          "provider": "synth",
+          "schema_url": null,
+          "url": "https://api.synthdata.co/validation/scores/historical"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 50,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-50",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}
