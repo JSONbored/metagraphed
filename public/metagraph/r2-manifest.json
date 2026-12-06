@@ -1,70 +1,70 @@
 {
   "artifact_count": 6,
-  "artifact_size_bytes": 9233597,
+  "artifact_size_bytes": 2270482,
   "artifacts": [
     {
       "content_type": "application/json",
-      "key": "by-hash/b41d1ec80df3de12ee46e9c13baf69316a429ab0a469438b60d5d3b729764f84",
+      "key": "runs/2026-06-18T00-00-00-000Z/api-index.json",
       "latest_key": "latest/api-index.json",
       "path": "/metagraph/api-index.json",
-      "sha256": "b41d1ec80df3de12ee46e9c13baf69316a429ab0a469438b60d5d3b729764f84",
-      "size_bytes": 645008,
+      "sha256": "45a992dc196f54d20b6f5b7cfd36ee158d6379fb08427c9181d8bccd741e3157",
+      "size_bytes": 183186,
       "storage_tier": "dual"
     },
     {
       "content_type": "application/json",
-      "key": "by-hash/a541cefd924439a84953ad3a8c7a67890ef712b22b6fef3824bc2b92608dbe21",
+      "key": "runs/2026-06-18T00-00-00-000Z/contracts.json",
       "latest_key": "latest/contracts.json",
       "path": "/metagraph/contracts.json",
-      "sha256": "a541cefd924439a84953ad3a8c7a67890ef712b22b6fef3824bc2b92608dbe21",
-      "size_bytes": 264935,
+      "sha256": "d4b69053570b4c30ea60c044c520e0523dc9a7836708d39fa9fb3ee4f4725553",
+      "size_bytes": 50635,
       "storage_tier": "dual"
     },
     {
       "content_type": "application/json",
-      "key": "by-hash/3a94330560edb32267c51ab3b15ca9aeabd5286204396d11c3a571ab7c4e3806",
+      "key": "runs/2026-06-18T00-00-00-000Z/openapi.json",
       "latest_key": "latest/openapi.json",
       "path": "/metagraph/openapi.json",
-      "sha256": "3a94330560edb32267c51ab3b15ca9aeabd5286204396d11c3a571ab7c4e3806",
-      "size_bytes": 4435666,
+      "sha256": "7b778e72d03fcf60844c3e80eed0543943e234be1d7a31a495f47aa3cd9ffc6e",
+      "size_bytes": 1109408,
       "storage_tier": "dual"
     },
     {
       "content_type": "application/json",
-      "key": "by-hash/193b2bb691a557fbc8b0be024a55c5c1521f384b3ee904057e3f5199c752e901",
+      "key": "runs/2026-06-18T00-00-00-000Z/operational-surfaces.json",
       "latest_key": "latest/operational-surfaces.json",
       "path": "/metagraph/operational-surfaces.json",
-      "sha256": "193b2bb691a557fbc8b0be024a55c5c1521f384b3ee904057e3f5199c752e901",
-      "size_bytes": 334320,
+      "sha256": "65eb2e227996d1b5f2394bd58a3b4c5088d2694cb77322bdc2ddaf6204e5719d",
+      "size_bytes": 40619,
       "storage_tier": "dual"
     },
     {
       "content_type": "application/json",
-      "key": "by-hash/d30d8246219fdffe9d1f8072d3cdcfaa16baf4469eb39173e2b1c0ab21c3a6cb",
+      "key": "runs/2026-06-18T00-00-00-000Z/schemas/index.json",
       "latest_key": "latest/schemas/index.json",
       "path": "/metagraph/schemas/index.json",
-      "sha256": "d30d8246219fdffe9d1f8072d3cdcfaa16baf4469eb39173e2b1c0ab21c3a6cb",
-      "size_bytes": 120170,
+      "sha256": "cf46bb7bae1b832a07b9937f4bf4b839a870275b835fe0fd5eaf49b4e1b0da26",
+      "size_bytes": 37277,
       "storage_tier": "dual"
     },
     {
       "content_type": "text/plain; charset=utf-8",
-      "key": "by-hash/07d6d42cbc17f0e30f9a30a9e6695a92e1241bf587708c290d1cbdbc08924c60",
+      "key": "runs/2026-06-18T00-00-00-000Z/types.d.ts",
       "latest_key": "latest/types.d.ts",
       "path": "/metagraph/types.d.ts",
-      "sha256": "07d6d42cbc17f0e30f9a30a9e6695a92e1241bf587708c290d1cbdbc08924c60",
-      "size_bytes": 3433498,
+      "sha256": "364e6a05e6ba3983da7f628647b61c61f1cc92f6fce873171a1c105db347f4c7",
+      "size_bytes": 849357,
       "storage_tier": "dual"
     }
   ],
   "bucket_binding": "METAGRAPH_ARCHIVE",
   "bucket_name": "metagraphed-artifacts",
-  "contract_version": "2026-07-03.2",
-  "full_artifact_count": 2931,
-  "full_artifact_size_bytes": 143236588,
+  "contract_version": "2026-06-30.14",
+  "full_artifact_count": 2261,
+  "full_artifact_size_bytes": 40449679,
   "full_manifest_key": "latest/r2-manifest.json",
-  "full_manifest_run_key": "runs/2026-12-06T21-22-48-133Z/r2-manifest.json",
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "full_manifest_run_key": "runs/2026-06-18T00-00-00-000Z/r2-manifest.json",
+  "generated_at": "2026-06-18T00:00:00.000Z",
   "latest_prefix": "latest/",
   "manifest_kind": "compact",
   "required_artifact_paths": [
@@ -76,14 +76,14 @@
     "/metagraph/types.d.ts",
     "/metagraph/verification/latest.json"
   ],
-  "run_prefix": "runs/2026-12-06T21-22-48-133Z/",
+  "run_prefix": "runs/2026-06-18T00-00-00-000Z/",
   "schema_version": 1,
   "storage_tier_counts": {
     "dual": 6,
-    "r2": 2925
+    "r2": 2255
   },
   "storage_tier_size_bytes": {
-    "dual": 9233597,
-    "r2": 134002991
+    "dual": 2270482,
+    "r2": 38179197
   }
 }

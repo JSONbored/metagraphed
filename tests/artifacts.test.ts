@@ -2147,7 +2147,14 @@ test("public artifacts are internally consistent", () => {
       0,
     true,
   );
-  assert.equal(schemaOnlyGenericAdapter.snapshot.status, "captured");
+  // Its status follows the provider's live schema endpoints (sn-46's answered
+  // HTTP 402 on the 2026-12-06 refresh, so one usable dimension is
+  // "degraded"); what is fixed is that a schema-only adapter is a usable
+  // snapshot that publishes no public API surfaces.
+  assert.ok(
+    ["captured", "degraded"].includes(schemaOnlyGenericAdapter.snapshot.status),
+    `schema-only adapter status ${schemaOnlyGenericAdapter.snapshot.status}`,
+  );
   assert.equal(
     schemaOnlyGenericAdapter.snapshot.dimensions.public_api_surfaces
       .surface_count,
