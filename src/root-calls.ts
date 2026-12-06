@@ -62,7 +62,8 @@ function bound(value: unknown): number | null | undefined {
 export function rootCallExtrinsic(
   action: AdminActionRow,
   core: Record<string, unknown> | undefined,
-): ExtrinsicApi | null {
+): ExtrinsicApi {
+  // An object row always formats; formatExtrinsic declines only a non-object.
   const base = formatExtrinsic({
     block_number: action.block_number,
     extrinsic_index: action.extrinsic_index,
@@ -76,8 +77,7 @@ export function rootCallExtrinsic(
     tip_tao: core?.tip_tao ?? null,
     observed_at:
       action.produced_at_ms === null ? null : Number(action.produced_at_ms),
-  });
-  if (base === null) return null;
+  })!;
   const callArgs = decodeChainEventArgs(action.args, {
     pallet: action.pallet,
     method: action.call,
@@ -169,11 +169,9 @@ export async function loadRootCallFeed(
     }
   }
 
-  const extrinsics = actions
-    .map((a) =>
-      rootCallExtrinsic(a, core.get(`${a.block_number}-${a.extrinsic_index}`)),
-    )
-    .filter((e): e is ExtrinsicApi => e !== null);
+  const extrinsics = actions.map((a) =>
+    rootCallExtrinsic(a, core.get(`${a.block_number}-${a.extrinsic_index}`)),
+  );
   const tail = actions.length === limit ? actions.at(-1)! : null;
   if (tail === null && page.coverage.derived !== true)
     recordChainCoreWindowAnswer();

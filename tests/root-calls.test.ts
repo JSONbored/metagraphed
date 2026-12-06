@@ -98,7 +98,7 @@ describe("the root call table", () => {
         "0xfe8b8e86b284f1dbec2d33c10baa05869d6004b8398b2d3bb359003391b1f1ff",
       fee_tao: "0.000237009",
       tip_tao: "0",
-    })!;
+    });
     assert.equal(row.block_number, 9657135);
     assert.equal(row.extrinsic_index, 25);
     assert.equal(
@@ -116,7 +116,7 @@ describe("the root call table", () => {
   });
 
   test("a non-key Sudo.sudo attempt is a failed row, and a missing chain core row leaves hash and fee null", () => {
-    const row = rootCallExtrinsic(attempt, undefined)!;
+    const row = rootCallExtrinsic(attempt, undefined);
     assert.equal(row.success, false);
     assert.equal(row.extrinsic_hash, null);
     assert.equal(row.fee_tao, null);
@@ -196,6 +196,8 @@ describe("the root call table", () => {
       [env([]).env, { limit: 10, callFunction: "x; y" }],
       [env([]).env, { limit: 10, blockStart: -1 }],
       [env([]).env, { limit: 0 }],
+      [env([]).env, { limit: 10, success: "yes" as never }],
+      [env([]).env, { limit: 10, from: "soon" as never }],
       [{ RELATIONS_STORE: { adminActions: 1 } }, { limit: 10 }],
     ];
     for (const [where, query] of declines)
@@ -210,5 +212,59 @@ describe("the root call table", () => {
     );
     // A short page over a complete derivation is the whole answer.
     assert.equal(feed.next_cursor, null);
+  });
+
+  test("an action with no outcome or time keeps them null, and an unknown call has no summary", () => {
+    const row = rootCallExtrinsic(
+      {
+        ...attempt,
+        pallet: "Zzz",
+        call: "zzz",
+        success: null,
+        produced_at_ms: null,
+      },
+      undefined,
+    );
+    assert.equal(row.success, null);
+    assert.equal(row.observed_at, null);
+    assert.equal(row.summary, null);
+  });
+
+  test("a chain core that is unbound or fails leaves hash and fee null; the rows stand", async () => {
+    const unbound = env([executed]);
+    delete (unbound.env as { NATIVE_CHAIN_READ_STORE?: unknown })
+      .NATIVE_CHAIN_READ_STORE;
+    const failing = env([executed]);
+    (
+      failing.env as {
+        NATIVE_CHAIN_READ_STORE: { store: { query: () => Promise<never> } };
+      }
+    ).NATIVE_CHAIN_READ_STORE.store.query = async () => {
+      throw new Error("down");
+    };
+    for (const { env: e } of [unbound, failing]) {
+      const feed = (await loadRootCallFeed(e, { limit: 10 }))!;
+      assert.equal(feed.extrinsic_count, 1);
+      assert.equal(feed.extrinsics[0]!.extrinsic_hash, null);
+      assert.equal(feed.extrinsics[0]!.fee_tao, null);
+    }
+  });
+
+  test("a time window passes through, a short page over a partial derivation is a window answer, and a full page with no time cursors from zero", async () => {
+    const partial = env([executed], {
+      coverage: { ...COVERED, derived: false },
+    });
+    const feed = (await loadRootCallFeed(partial.env, {
+      limit: 10,
+      from: 1_796_000_000_000,
+      to: 1_797_000_000_000,
+    }))!;
+    assert.equal(partial.asked[0]!.fromMs, 1_796_000_000_000);
+    assert.equal(partial.asked[0]!.toMs, 1_797_000_000_000);
+    assert.equal(feed.next_cursor, null);
+
+    const untimed = env([{ ...executed, produced_at_ms: null }]);
+    const page = (await loadRootCallFeed(untimed.env, { limit: 1 }))!;
+    assert.equal(page.next_cursor, "0.9657135.25");
   });
 });
