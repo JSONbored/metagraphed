@@ -1246,7 +1246,7 @@ type Query {
   evm_transaction(hash: String!): EvmTransaction
 
   """
-  Recent Sudo-pallet extrinsic feed (newest first): the chain's superuser governance calls, the same shape as the extrinsics feed with call_module fixed to Sudo (so no signer/call_module args). Optionally narrow by block (exact height), block_start/block_end (inclusive height range), or from/to (observed_at epoch-ms range — String args because epoch-ms exceeds GraphQL Int's 32-bit range, matching account_history) — the same block/time filters GET /api/v1/sudo and the get_sudo MCP tool accept. Mirrors GET /api/v1/sudo.
+  The root-origin call table (newest first): every call the sudo key dispatched, however it reached the chain (its calls arrive wrapped in Multisig.as_multi), and the Sudo pallet's own calls, in the extrinsics feed's shape with the root call as each row's headline (call_module/call_function/call_args the dispatched call, success its own result), so no signer/call_module args. Optionally narrow by block (exact height), block_start/block_end (inclusive height range), or from/to (observed_at epoch-ms range — String args because epoch-ms exceeds GraphQL Int's 32-bit range, matching account_history) — the same block/time filters GET /api/v1/sudo and the get_sudo MCP tool accept. Mirrors GET /api/v1/sudo.
   """
   sudo(limit: Int, offset: Int, cursor: String, block: Int, call_function: String, success: Boolean, block_start: Int, block_end: Int, from: String, to: String): ExtrinsicList!
 }

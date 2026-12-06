@@ -56,6 +56,8 @@ const KINDS = [
   ["SubtensorModule", "ColdkeySwapped"],
   ["Balances", "Transfer"],
   ["Sudo", "Sudid"],
+  ["Multisig", "MultisigExecuted"],
+  ["Proxy", "ProxyExecuted"],
   ["System", "ExtrinsicSuccess"],
 ] as const;
 const CALLS = [
@@ -65,6 +67,7 @@ const CALLS = [
   ["Sudo", "sudo"],
   ["Sudo", "set_key"],
   ["Balances", "transfer_keep_alive"],
+  ["Multisig", "as_multi"],
 ] as const;
 
 interface Event {
@@ -1091,5 +1094,266 @@ describe("migration 0095: relations derived from the chain core", () => {
       ).rows[0]!.n,
       0,
     );
+  });
+
+  test("migration 0123: a root call the multisig key made, and an admin call a proxy made, are admin actions", async () => {
+    await db.exec(migration("0095_state_relations.sql"));
+    await db.exec(`
+      INSERT INTO chain.coverage (network_id, family, complete_from, complete_through)
+      VALUES ('finney', 'events', 200, 203)`);
+    const refilling = async () =>
+      (
+        await db.query<{ refilling: string[] }>(
+          "SELECT refilling FROM state.relation_coverage WHERE network_id = 'finney'",
+        )
+      ).rows[0]!.refilling;
+    const none = { name: "None", values: [] };
+    const ok = { name: "Ok", values: [[]] };
+    const err = {
+      name: "Err",
+      values: [{ name: "BadOrigin", values: [] }],
+    };
+    /** Multisig.as_multi of the sudo key, wrapping `call`. */
+    const asMulti = (call: unknown, timepoint: unknown = none) => [
+      { name: "threshold", type: "u16", value: 2 },
+      {
+        name: "other_signatories",
+        type: "Vec<AccountId32>",
+        value: [account(6), account(8)],
+      },
+      {
+        name: "maybe_timepoint",
+        type: "Option<Timepoint<u32>>",
+        value: timepoint,
+      },
+      { name: "call", type: "RuntimeCall", value: call },
+      {
+        name: "max_weight",
+        type: "Weight",
+        value: { ref_time: 1, proof_size: 1 },
+      },
+    ];
+    const sudo = (pallet: string, call: string, values: unknown) => ({
+      name: "Sudo",
+      values: [
+        {
+          name: "sudo",
+          values: { call: { name: pallet, values: [{ name: call, values }] } },
+        },
+      ],
+    });
+    const setTempo = sudo("AdminUtils", "sudo_set_tempo", {
+      netuid: [5],
+      tempo: 100,
+    });
+    const executed = (index: number, extrinsic: number) => ({
+      index,
+      kind: "MultisigExecuted" as const,
+      extrinsic,
+      args: {
+        approving: account(6),
+        timepoint: { height: 200, index: 0 },
+        multisig: account(4),
+        call_hash: bytes(7),
+        result: ok,
+      },
+    });
+    // Held before 0123: the first signatory's approval, which executes
+    // nothing, and the second's, which executes the root call.
+    await block(
+      200,
+      [
+        { index: 0, call: "as_multi", args: asMulti(setTempo) },
+        {
+          index: 1,
+          call: "as_multi",
+          args: asMulti(setTempo, {
+            name: "Some",
+            values: [{ height: 200, index: 0 }],
+          }),
+        },
+      ],
+      [
+        {
+          index: 0,
+          kind: "NewMultisig",
+          extrinsic: 0,
+          args: {
+            approving: account(6),
+            multisig: account(4),
+            call_hash: bytes(7),
+          },
+        },
+        { index: 1, kind: "Sudid", extrinsic: 1, args: { sudo_result: ok } },
+        executed(2, 1),
+      ],
+    );
+    await db.exec(migration("0120_stake_transfer_relations.sql"));
+    const admin = async () =>
+      (
+        await db.query<Record<string, unknown>>(
+          `SELECT block_number::int AS block, extrinsic_index AS idx, signer::int, via, pallet, call, netuid,
+             success, args FROM state.admin_actions ORDER BY 1, 2`,
+        )
+      ).rows;
+    assert.deepEqual(
+      await admin(),
+      [],
+      "0095 reads only a top-level admin call",
+    );
+
+    await db.exec(migration("0123_admin_actions_wrapped.sql"));
+    const refill = async () =>
+      (
+        await db.query(
+          `SELECT family, pending_through::int AS pending FROM state.relation_refill
+           WHERE family <> 'stake' ORDER BY family`,
+        )
+      ).rows;
+    assert.deepEqual(await refill(), [
+      { family: "root_calls", pending: 200 },
+      { family: "wrapped_admin_actions", pending: 200 },
+    ]);
+    assert.deepEqual(await admin(), [], "the file derives nothing itself");
+    assert.deepEqual(await refilling(), [
+      "root_calls",
+      "stake",
+      "wrapped_admin_actions",
+    ]);
+
+    // After it: a subnet owner's call through a proxy, which the proxy
+    // reports failed, and a root call whose dispatched call failed.
+    await block(
+      201,
+      [
+        {
+          index: 0,
+          call: "proxy",
+          args: [
+            { name: "real", type: "AccountId32", value: account(9) },
+            {
+              name: "force_proxy_type",
+              type: "Option<ProxyType>",
+              value: none,
+            },
+            {
+              name: "call",
+              type: "RuntimeCall",
+              value: {
+                name: "AdminUtils",
+                values: [
+                  {
+                    name: "sudo_set_tempo",
+                    values: { netuid: [9], tempo: 50 },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        {
+          index: 1,
+          call: "as_multi",
+          args: asMulti(
+            sudo("AdminUtils", "sudo_set_max_allowed_uids", {
+              netuid: [7],
+              max_allowed_uids: 256,
+            }),
+            { name: "Some", values: [{ height: 201, index: 0 }] },
+          ),
+        },
+      ],
+      [
+        {
+          index: 0,
+          kind: "ProxyExecuted",
+          extrinsic: 0,
+          args: { result: err },
+        },
+        {
+          index: 1,
+          kind: "Sudid",
+          extrinsic: 1,
+          args: { sudo_result: err },
+        },
+        executed(2, 1),
+      ],
+    );
+    // The insert's own wrapped calls, and the root refill's slice: the root
+    // call held before 0123. Never the approval.
+    assert.deepEqual(await admin(), [
+      {
+        block: 200,
+        idx: 1,
+        signer: 1,
+        via: "Sudo.sudo",
+        pallet: "AdminUtils",
+        call: "sudo_set_tempo",
+        netuid: 5,
+        success: true,
+        args: { netuid: [5], tempo: 100 },
+      },
+      {
+        block: 201,
+        idx: 0,
+        signer: 1,
+        via: "Proxy.proxy",
+        pallet: "AdminUtils",
+        call: "sudo_set_tempo",
+        netuid: 9,
+        success: false,
+        args: { netuid: [9], tempo: 50 },
+      },
+      {
+        block: 201,
+        idx: 1,
+        signer: 1,
+        via: "Sudo.sudo",
+        pallet: "AdminUtils",
+        call: "sudo_set_max_allowed_uids",
+        netuid: 7,
+        // The multisig executed; the call Sudo dispatched did not succeed.
+        success: false,
+        args: { netuid: [7], max_allowed_uids: 256 },
+      },
+    ]);
+    assert.deepEqual(await refill(), [
+      { family: "root_calls", pending: 199 },
+      { family: "wrapped_admin_actions", pending: 200 },
+    ]);
+    // The root calls are the partial index's predicate.
+    assert.deepEqual(
+      (
+        await db.query(
+          `SELECT block_number::int AS block, extrinsic_index AS idx FROM state.admin_actions
+           WHERE via LIKE 'Sudo.%' OR pallet = 'Sudo' ORDER BY 1, 2`,
+        )
+      ).rows,
+      [
+        { block: 200, idx: 1 },
+        { block: 201, idx: 1 },
+      ],
+    );
+
+    // The stake refill's slice, then the wrapped refill's: it reads every
+    // wrapper call and finds nothing the root refill did not.
+    for (const number of [202, 203])
+      await block(
+        number,
+        [],
+        [
+          {
+            index: 0,
+            kind: "Transfer",
+            args: { from: account(1), to: account(2), amount: 5 },
+          },
+        ],
+      );
+    assert.deepEqual(await refill(), [
+      { family: "root_calls", pending: 199 },
+      { family: "wrapped_admin_actions", pending: 199 },
+    ]);
+    assert.equal((await admin()).length, 3);
+    assert.deepEqual(await refilling(), []);
   });
 });

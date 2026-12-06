@@ -75,6 +75,24 @@ export interface RelationsCursor {
   index: number;
 }
 
+/** An admin action page's filters. `root` narrows to the root calls: what
+ * a Sudo call dispatched and the Sudo pallet's own calls (/api/v1/sudo);
+ * the rest are that route's filters, each optional. */
+export interface AdminActionsOptions {
+  netuid: number | null;
+  before: RelationsCursor | null;
+  limit: number;
+  root?: boolean;
+  /** The action's call name (`call`), as /api/v1/sudo's ?call_function. */
+  call?: string | null;
+  success?: boolean | null;
+  blockStart?: number | null;
+  blockEnd?: number | null;
+  /** The action's block time, epoch ms, inclusive. */
+  fromMs?: number | null;
+  toMs?: number | null;
+}
+
 export interface RelationsStore {
   coverage(): Promise<RelationCoverage | null>;
   /** `publicKey` is the 32-byte key as hex, no 0x; rows naming it as the
@@ -87,11 +105,9 @@ export interface RelationsStore {
       limit: number;
     },
   ): Promise<RelationsPage<RelationEventRow>>;
-  adminActions(options: {
-    netuid: number | null;
-    before: RelationsCursor | null;
-    limit: number;
-  }): Promise<RelationsPage<AdminActionRow>>;
+  adminActions(
+    options: AdminActionsOptions,
+  ): Promise<RelationsPage<AdminActionRow>>;
 }
 
 export function selectedRelationsStore(env: unknown): RelationsStore | null {

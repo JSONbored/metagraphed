@@ -310,6 +310,7 @@ import {
   loadExtrinsicColdTier,
   loadExtrinsicFeedColdTier,
 } from "./extrinsics-cold-tier.ts";
+import { loadSudoFeed } from "./root-calls.ts";
 import {
   loadAccountPrometheusColdTier,
   loadAccountCounterpartiesColdTier,
@@ -14587,25 +14588,26 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     name: "get_sudo",
     title: "Get the root-origin (Sudo) call feed",
     description:
-      "Fetch the extrinsics feed filtered to the Sudo pallet — subtensor's " +
-      "root-origin call table (it has no Council/Senate, only Sudo). Same " +
-      "filters as list_extrinsics minus signer/call_module (call_module is " +
-      "fixed to Sudo). Use get_sudo_key for the current Sudo::Key holder. " +
-      "Mirrors GET /api/v1/sudo.",
+      "Fetch subtensor's root-origin call table: every call the sudo key " +
+      "dispatched, however it reached the chain (the key is a multisig, so " +
+      "its calls arrive wrapped in Multisig.as_multi), and the Sudo pallet's " +
+      "own calls. Each row is its extrinsic headed by the root call: " +
+      "call_module/call_function/call_args are the dispatched call and " +
+      "success is its own result. Same filters as list_extrinsics minus " +
+      "signer/call_module. Use get_sudo_key for the current Sudo::Key " +
+      "holder. Mirrors GET /api/v1/sudo.",
     inputSchema: inputJsonSchema(GetSudoInputSchema),
     async handler(args: z.infer<typeof GetSudoInputSchema>, ctx: McpCtx) {
       return (
         // NO TIER READ (#10190): METAGRAPH_EXTRINSICS_SOURCE reads "retired" in
         // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
         // resolved to null before it could touch DATA_API.
-        // The category predicate is data-api's own pathname->module mapping
-        // ("Sudo"), expressed against the lakehouse verbatim.
-        (await loadExtrinsicFeedColdTier(ctx.env, {
+        // The root call table REST and GraphQL read (src/root-calls.ts).
+        (await loadSudoFeed(ctx.env, {
           limit: clampToolLimit(args?.limit, 50, 100),
           offset: Number.isFinite(args?.offset)
             ? Math.max(0, Math.floor(args.offset as number))
             : 0,
-          module: "Sudo",
           cursor: optionalString(args, "cursor"),
           callFunction: optionalString(args, "call_function"),
           success: optionalSuccessFilter(args),

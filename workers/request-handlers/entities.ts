@@ -458,6 +458,7 @@ import {
   loadExtrinsicColdTier,
   loadExtrinsicFeedColdTier,
 } from "../../src/extrinsics-cold-tier.ts";
+import { loadSudoFeed } from "../../src/root-calls.ts";
 import {
   loadAccountEventsColdTier,
   loadBlockEventsColdTier,
@@ -8861,11 +8862,12 @@ export async function handleExtrinsics(
 
 // GET /api/v1/sudo (#4310/2.2): the root-origin call table. subtensor has no
 // Council/Senate (confirmed live against finney, bittensor 10.5.0, 2026-07-08 —
-// only the Sudo pallet exists from the generic-Substrate governance family), so
-// this is the extrinsics feed hardcoded to call_module='Sudo' rather than a
-// proposal-lifecycle route — same store tier + loader as handleExtrinsics, no
-// signer/call_module query params (signer is always the current sudo key, see
-// GET /api/v1/sudo/key; call_module is fixed).
+// only the Sudo pallet exists from the generic-Substrate governance family).
+// The root calls are read from the admin actions, however the multisig sudo
+// key's calls were wrapped, each row headed by the call Sudo dispatched
+// (src/root-calls.ts); the extrinsics feed filtered to a top-level Sudo call
+// is the decline. No signer/call_module query params (the module is fixed;
+// see GET /api/v1/sudo/key for the key).
 export async function handleSudo(request: Request, env: Env, url: URL) {
   const validationError = validateResponseFormat(url);
   if (validationError) return analyticsQueryError(validationError);
@@ -8879,13 +8881,11 @@ export async function handleSudo(request: Request, env: Env, url: URL) {
     // NO TIER READ (#10190): METAGRAPH_EXTRINSICS_SOURCE reads "retired" in
     // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
     // resolved to null before it could touch DATA_API.
-    // The category predicate is data-api's own pathname->module mapping
-    // ("Sudo"), expressed against the lakehouse verbatim -- same feed, same
-    // cursor, one fixed filter.
-    (await loadExtrinsicFeedColdTier(env, {
+    // The root calls, or the extrinsics feed's Sudo filter as the decline
+    // (src/root-calls.ts) -- the same cursor either way.
+    (await loadSudoFeed(env, {
       limit,
       offset,
-      module: "Sudo",
       cursor: page.cursor,
       callFunction: (query.call_function as string | undefined) ?? null,
       success: successRaw === null ? null : successRaw === "true",
