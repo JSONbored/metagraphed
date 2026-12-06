@@ -67,13 +67,13 @@ jobs:
       - name: Capture generated changes
         id: changes
         run: |
+          # Only tracked trees: a gitignored path here (public/datasets and the
+          # llms.txt family are built at deploy, never committed) makes
+          # `git add -N` refuse the whole list, so no refresh could be captured.
           allowed_paths=(
             public/metagraph
             public/.well-known
-            public/datasets
             public/skills
-            public/llms.txt
-            public/llms-full.txt
             public/robots.txt
             public/sitemap.xml
             registry/adapters/latest
@@ -87,7 +87,7 @@ jobs:
           while IFS= read -r file; do
             [ -n "$file" ] || continue
             case "$file" in
-              public/metagraph/*|public/.well-known/*|public/datasets/*|public/skills/*|public/llms.txt|public/llms-full.txt|public/robots.txt|public/sitemap.xml|registry/adapters/latest/*|registry/candidates/generated/*|registry/generated/*|registry/native/*|registry/subnets/*|registry/verification/*) ;;
+              public/metagraph/*|public/.well-known/*|public/skills/*|public/robots.txt|public/sitemap.xml|registry/adapters/latest/*|registry/candidates/generated/*|registry/generated/*|registry/native/*|registry/subnets/*|registry/verification/*) ;;
               *)
                 echo "Unexpected untracked file outside the sync allowlist: $file" >&2
                 exit 1
@@ -99,7 +99,7 @@ jobs:
           while IFS= read -r file; do
             [ -n "$file" ] || continue
             case "$file" in
-              public/metagraph/*|public/.well-known/*|public/datasets/*|public/skills/*|public/llms.txt|public/llms-full.txt|public/robots.txt|public/sitemap.xml|registry/adapters/latest/*|registry/candidates/generated/*|registry/generated/*|registry/native/*|registry/subnets/*|registry/verification/*) ;;
+              public/metagraph/*|public/.well-known/*|public/skills/*|public/robots.txt|public/sitemap.xml|registry/adapters/latest/*|registry/candidates/generated/*|registry/generated/*|registry/native/*|registry/subnets/*|registry/verification/*) ;;
               *)
                 echo "Unexpected generated change outside the sync allowlist: $file" >&2
                 exit 1
