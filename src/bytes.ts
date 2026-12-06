@@ -58,13 +58,11 @@ const TEXTUAL_FIELDS = new Set([
 
 /** True for a field TEXTUAL_FIELDS decodes as UTF-8 text rather than hex. */
 export function isTextualBytesField(
-  callModule: string | null | undefined,
-  callFunction: string | null | undefined,
+  callModule: string,
+  callFunction: string,
   fieldName: string,
 ): boolean {
-  return TEXTUAL_FIELDS.has(
-    `${callModule ?? ""}.${callFunction ?? ""}.${fieldName}`,
-  );
+  return TEXTUAL_FIELDS.has(`${callModule}.${callFunction}.${fieldName}`);
 }
 
 /** Decodes a byte-blob call-arg field to its canonical representation: UTF-8
