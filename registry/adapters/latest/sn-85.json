@@ -1,0 +1,195 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:36.516Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:36.516Z",
+          "content_type": "application/json",
+          "hash": "b3904761947a18640a6f7369d81d4108fdc8c0a7961674c83a1d9205b87f904e",
+          "latency_ms": 115,
+          "name": "Vidaio API (OpenAPI)",
+          "provider": "vidaio",
+          "schema_url": "https://api.vidaio.io/openapi.json",
+          "shape": {
+            "component_schema_count": 17,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 19,
+              "post": 14
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 33,
+            "path_count": 32,
+            "sample_paths": [
+              "/available_credits",
+              "/codecs",
+              "/compression",
+              "/compression/{task_id}",
+              "/compression/{task_id}/cancel",
+              "/compression/{task_id}/deliver",
+              "/compression/{task_id}/result",
+              "/estimate",
+              "/health",
+              "/languages",
+              "/pricing",
+              "/rate_limits",
+              "/ready",
+              "/tasks",
+              "/transcription",
+              "/transcription/{task_id}",
+              "/transcription/{task_id}/cancel",
+              "/transcription/{task_id}/deliver",
+              "/transcription/{task_id}/result",
+              "/transcription/{task_id}/subtitles"
+            ],
+            "security_scheme_count": 2,
+            "server_count": 0,
+            "tag_count": 6,
+            "title": "Vidaio API",
+            "version": "1.0.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-85-vidaio-openapi",
+          "url": "https://api.vidaio.io/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 33,
+      "total_path_count": 32
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:36.516Z",
+      "status": "captured",
+      "surface_count": 11,
+      "surfaces": [
+        {
+          "auth_required": true,
+          "id": "sn-85-vidaio-available-credits",
+          "kind": "subnet-api",
+          "name": "Vidaio available credits",
+          "probe_enabled": false,
+          "provider": "vidaio",
+          "schema_url": null,
+          "url": "https://api.vidaio.io/available_credits"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-85-vidaio-compression",
+          "kind": "subnet-api",
+          "name": "Vidaio compression",
+          "probe_enabled": false,
+          "provider": "vidaio",
+          "schema_url": null,
+          "url": "https://api.vidaio.io/compression"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-85-vidaio-compression-task-id",
+          "kind": "subnet-api",
+          "name": "Vidaio compression task id",
+          "probe_enabled": false,
+          "provider": "vidaio",
+          "schema_url": null,
+          "url": "https://api.vidaio.io/compression/%7Btask_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-85-vidaio-compression-task-id-result",
+          "kind": "subnet-api",
+          "name": "Vidaio compression task id result",
+          "probe_enabled": false,
+          "provider": "vidaio",
+          "schema_url": null,
+          "url": "https://api.vidaio.io/compression/%7Btask_id%7D/result"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-85-vidaio-health",
+          "kind": "subnet-api",
+          "name": "Vidaio API health",
+          "probe_enabled": false,
+          "provider": "vidaio",
+          "schema_url": null,
+          "url": "https://api.vidaio.io/health"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-85-vidaio-rate-limits",
+          "kind": "subnet-api",
+          "name": "Vidaio rate limits",
+          "probe_enabled": false,
+          "provider": "vidaio",
+          "schema_url": null,
+          "url": "https://api.vidaio.io/rate_limits"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-85-vidaio-ready",
+          "kind": "subnet-api",
+          "name": "Vidaio API readiness health",
+          "probe_enabled": false,
+          "provider": "vidaio",
+          "schema_url": null,
+          "url": "https://api.vidaio.io/ready"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-85-vidaio-upscaling",
+          "kind": "subnet-api",
+          "name": "Vidaio upscaling",
+          "probe_enabled": false,
+          "provider": "vidaio",
+          "schema_url": null,
+          "url": "https://api.vidaio.io/upscaling"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-85-vidaio-upscaling-task-id",
+          "kind": "subnet-api",
+          "name": "Vidaio upscaling task id",
+          "probe_enabled": false,
+          "provider": "vidaio",
+          "schema_url": null,
+          "url": "https://api.vidaio.io/upscaling/%7Btask_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-85-vidaio-upscaling-task-id-result",
+          "kind": "subnet-api",
+          "name": "Vidaio upscaling task id result",
+          "probe_enabled": false,
+          "provider": "vidaio",
+          "schema_url": null,
+          "url": "https://api.vidaio.io/upscaling/%7Btask_id%7D/result"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-85-vidaio-video-samples",
+          "kind": "data-artifact",
+          "name": "Vidaio scheduler video samples",
+          "probe_enabled": true,
+          "provider": "vidaio",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/vidaio-subnet/vidaio-subnet/b5d60ba7e2f6f9620075558f8d9098a3b2242109/services/video_scheduler/video_samples.yaml"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 85,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-85",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

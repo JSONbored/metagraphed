@@ -1,0 +1,378 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:39.083Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:39.083Z",
+          "content_type": "application/json; charset=utf-8",
+          "hash": "a1b9c4cc9a2c30fdddccf6cdc2ea09160fdd4ea53219d726ba50daa04e07ed55",
+          "latency_ms": 105,
+          "name": "BeamCore API OpenAPI schema",
+          "provider": "beam",
+          "schema_url": "https://beamcore.b1m.ai/openapi.json",
+          "shape": {
+            "component_schema_count": 0,
+            "has_global_security": false,
+            "method_counts": {
+              "delete": 11,
+              "get": 40,
+              "patch": 3,
+              "post": 28,
+              "put": 1
+            },
+            "openapi_version": "3.0.3",
+            "operation_count": 83,
+            "path_count": 65,
+            "sample_paths": [
+              "/Validator/epoch-summary/latest-epoch",
+              "/auth/challenge",
+              "/auth/keys",
+              "/auth/keys/worker",
+              "/auth/keys/{key_prefix}",
+              "/auth/me",
+              "/auth/verify",
+              "/clients",
+              "/clients/register",
+              "/clients/{client_id}",
+              "/config/uid-ranges",
+              "/destinations",
+              "/destinations/{destination_id}",
+              "/health",
+              "/openapi.json",
+              "/orchestrators/history",
+              "/orchestrators/prism-scores/{orch_uid}",
+              "/orchestrators/ready",
+              "/orchestrators/register",
+              "/orchestrators/{orchestrator_id}"
+            ],
+            "security_scheme_count": 1,
+            "server_count": 1,
+            "tag_count": 0,
+            "title": "BeamCore Public API",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-105-beam-openapi",
+          "url": "https://beamcore.b1m.ai/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 83,
+      "total_path_count": 65
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:39.083Z",
+      "status": "captured",
+      "surface_count": 29,
+      "surfaces": [
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-auth-keys",
+          "kind": "subnet-api",
+          "name": "Beam GET auth keys",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/auth/keys"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-auth-me",
+          "kind": "subnet-api",
+          "name": "Beam GET auth me",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/auth/me"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-clients",
+          "kind": "subnet-api",
+          "name": "Beam GET clients",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/clients"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-clients-clientid",
+          "kind": "subnet-api",
+          "name": "Beam GET clients by client_id",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/clients/%7Bclient_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-destinations",
+          "kind": "subnet-api",
+          "name": "Beam GET destinations",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/destinations"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-destinations-destinationid",
+          "kind": "subnet-api",
+          "name": "Beam GET destinations by destination_id",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/destinations/%7Bdestination_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-105-beam-health",
+          "kind": "subnet-api",
+          "name": "BeamCore API health",
+          "probe_enabled": true,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/health"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-internal-routing-live",
+          "kind": "subnet-api",
+          "name": "Beam GET internal routing live",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/internal/routing/live"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-jobs",
+          "kind": "subnet-api",
+          "name": "Beam GET jobs",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/jobs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-jobs-jobid",
+          "kind": "subnet-api",
+          "name": "Beam GET jobs by job_id",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/jobs/%7Bjob_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-logs-stream-source",
+          "kind": "sse",
+          "name": "Beam GET logs stream by source",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/logs/stream/%7Bsource%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-105-beam-orchestrator-relays",
+          "kind": "data-artifact",
+          "name": "Beam orchestrator relay hotkeys",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/status/orchestrator-relays"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-orchestrators-orchestratorid",
+          "kind": "subnet-api",
+          "name": "Beam GET orchestrators by orchestrator_id",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/orchestrators/%7Borchestrator_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-orchestrators-orchestratorid-assignments",
+          "kind": "subnet-api",
+          "name": "Beam GET orchestrators by orchestrator_id assignments",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/orchestrators/%7Borchestrator_id%7D/assignments"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-orchestrators-orchestratorid-pending-transfers",
+          "kind": "subnet-api",
+          "name": "Beam GET orchestrators by orchestrator_id pending transfers",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/orchestrators/%7Borchestrator_id%7D/pending-transfers"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-orchestrators-orchestratorid-tasks",
+          "kind": "subnet-api",
+          "name": "Beam GET orchestrators by orchestrator_id tasks",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/orchestrators/%7Borchestrator_id%7D/tasks"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-orchestrators-orchestratorid-workers",
+          "kind": "subnet-api",
+          "name": "Beam GET orchestrators by orchestrator_id workers",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/orchestrators/%7Borchestrator_id%7D/workers"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-orchestrators-pending-transfers",
+          "kind": "subnet-api",
+          "name": "Beam GET orchestrators pending transfers",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/orchestrators/pending-transfers"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-orchestrators-prism-scores-orchuid",
+          "kind": "subnet-api",
+          "name": "Beam GET orchestrators prism scores by orch_uid",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/orchestrators/prism-scores/%7Borch_uid%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-orchestrators-register",
+          "kind": "subnet-api",
+          "name": "Beam POST orchestrators register",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/orchestrators/register"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-orchestrators-workers",
+          "kind": "subnet-api",
+          "name": "Beam GET orchestrators workers",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/orchestrators/workers"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-105-beam-routing-orchestrators",
+          "kind": "subnet-api",
+          "name": "Beam routing orchestrators",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/routing/orchestrators"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-transfers",
+          "kind": "subnet-api",
+          "name": "Beam GET transfers",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/transfers"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-105-beam-uid-ranges",
+          "kind": "data-artifact",
+          "name": "BeamCore orchestrator UID range config",
+          "probe_enabled": true,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/config/uid-ranges"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-validator-epoch-summary-latest-epoch",
+          "kind": "subnet-api",
+          "name": "Beam GET Validator epoch summary latest epoch",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/Validator/epoch-summary/latest-epoch"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-105-beam-validators-orchestrators",
+          "kind": "subnet-api",
+          "name": "Beam validator orchestrator list",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/validators/orchestrators"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-validators-weights-epoch",
+          "kind": "subnet-api",
+          "name": "Beam GET validators weights by epoch",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/validators/weights/%7Bepoch%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-105-beam-worker-capacity",
+          "kind": "subnet-api",
+          "name": "Beam worker capacity",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/routing/worker-capacity"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-105-beam-workers-workerid",
+          "kind": "subnet-api",
+          "name": "Beam GET workers by worker_id",
+          "probe_enabled": false,
+          "provider": "beam",
+          "schema_url": null,
+          "url": "https://beamcore.b1m.ai/workers/%7Bworker_id%7D"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 105,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-105",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

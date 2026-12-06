@@ -15,7 +15,7 @@
     ],
     "level": "maintainer-reviewed",
     "review_state": "maintainer-reviewed",
-    "reviewed_at": "2026-07-16T02:40:00.000Z",
+    "reviewed_at": "2026-06-08T09:25:00.000Z",
     "source_count": 4,
     "verified_at": "2026-07-16T02:40:00.000Z"
   },
@@ -23,16 +23,15 @@
   "name": "condense",
   "netuid": 47,
   "notes": "Reviewed overlay for SN47 using the official EvolAI source repository, referenced public Hugging Face dataset, and universal TaoMarketCap dashboard. This pass corrected stale top-level notes text that claimed no website or subnet-api surface existed despite both already being tracked (community-submitted, on-chain website_url now confirms evolai.ai). Also found and documented two live regressions: the universal_qa dataset now requires authentication (previously public), and the EvolAI Proxy API Space is currently down (503 Backend unavailable). No verified official OpenAPI, docs site, or SSE surface has been promoted yet.",
+  "revenue_search": {
+    "checked": ["website"],
+    "outcome": "none-found",
+    "searched_at": "2026-08-10T00:00:00Z"
+  },
   "schema_version": 1,
   "slug": "sn-47",
   "source_repo": "https://github.com/openevolai/evolai",
   "status": "active",
-  "website_url": "https://evolai.ai/",
-  "revenue_search": {
-    "searched_at": "2026-08-10T00:00:00Z",
-    "outcome": "none-found",
-    "checked": ["website"]
-  },
   "surfaces": [
     {
       "auth_required": false,
@@ -53,6 +52,10 @@
       "url": "https://github.com/openevolai/evolai"
     },
     {
+      "auth": {
+        "scheme": "custom",
+        "scopes_note": "Mechanism not publicly documented; observed as a 401 flip on a previously open route (infra#873 p3a). Curate the real scheme at credentialed re-review."
+      },
       "auth_required": true,
       "authority": "official",
       "id": "sn-47-evolai-universal-qa-dataset",
@@ -71,11 +74,7 @@
         "https://github.com/openevolai/evolai",
         "https://huggingface.co/datasets/evolai/universal_qa"
       ],
-      "url": "https://huggingface.co/datasets/evolai/universal_qa",
-      "auth": {
-        "scheme": "custom",
-        "scopes_note": "Mechanism not publicly documented; observed as a 401 flip on a previously open route (infra#873 p3a). Curate the real scheme at credentialed re-review."
-      }
+      "url": "https://huggingface.co/datasets/evolai/universal_qa"
     },
     {
       "auth_required": false,
@@ -150,5 +149,6 @@
       ],
       "url": "https://raw.githubusercontent.com/openevolai/evolai/4cc0040eca74e3541178661ce8b5dd29fa2d343a/evolai/validator/config.py"
     }
-  ]
+  ],
+  "website_url": "https://evolai.ai/"
 }

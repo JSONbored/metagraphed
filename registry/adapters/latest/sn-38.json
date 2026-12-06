@@ -1,0 +1,177 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:33.899Z",
+      "captured_count": 0,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:33.899Z",
+          "content_type": null,
+          "error": "HTTP 404",
+          "latency_ms": 427,
+          "name": "ChronoLLM ChronoGPT backend OpenAPI",
+          "provider": "tao-colosseum",
+          "schema_url": "https://api.chronollm.com/openapi.json",
+          "status": "failed",
+          "status_code": 404,
+          "surface_id": "sn-38-tao-colosseum-openapi",
+          "url": "https://api.chronollm.com/openapi.json"
+        }
+      ],
+      "status": "failed",
+      "total_operation_count": 0,
+      "total_path_count": 0
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:33.899Z",
+      "status": "captured",
+      "surface_count": 13,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-38-chronogpt-models",
+          "kind": "data-artifact",
+          "name": "ChronoGPT models (HuggingFace)",
+          "probe_enabled": true,
+          "provider": "tao-colosseum",
+          "schema_url": null,
+          "url": "https://huggingface.co/collections/manelalab/chronogpt-67c878a02139875341ca9d3b"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-38-chronoinstruct-sft-dataset",
+          "kind": "data-artifact",
+          "name": "ChronoInstruct SFT dataset",
+          "probe_enabled": true,
+          "provider": "tao-colosseum",
+          "schema_url": null,
+          "url": "https://huggingface.co/datasets/manelalab/ChronoInstruct-SFT-v1"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-38-github-readme-chronollm-sn38-subnet-api-2",
+          "kind": "subnet-api",
+          "name": "ChronoLLM API surface",
+          "probe_enabled": true,
+          "provider": "tao-colosseum",
+          "schema_url": null,
+          "url": "https://api.sn38.chronollm.com/config"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-38-tao-colosseum-subnet-api",
+          "kind": "subnet-api",
+          "name": "ChronoLLM health",
+          "probe_enabled": false,
+          "provider": "tao-colosseum",
+          "schema_url": null,
+          "url": "https://api.chronollm.com/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-38-tao-colosseum-subnet-api-api-chronollm-com",
+          "kind": "subnet-api",
+          "name": "ChronoLLM current round",
+          "probe_enabled": false,
+          "provider": "tao-colosseum",
+          "schema_url": null,
+          "url": "https://api.chronollm.com/rounds/current"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-38-tao-colosseum-subnet-api-api-chronollm-com-2",
+          "kind": "subnet-api",
+          "name": "ChronoLLM evaluation years",
+          "probe_enabled": false,
+          "provider": "tao-colosseum",
+          "schema_url": null,
+          "url": "https://api.chronollm.com/years"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-38-tao-colosseum-subnet-api-api-chronollm-com-3",
+          "kind": "subnet-api",
+          "name": "ChronoLLM evaluation config",
+          "probe_enabled": false,
+          "provider": "tao-colosseum",
+          "schema_url": null,
+          "url": "https://api.chronollm.com/config"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-38-tao-colosseum-subnet-api-api-chronollm-com-4",
+          "kind": "subnet-api",
+          "name": "ChronoLLM round submissions",
+          "probe_enabled": false,
+          "provider": "tao-colosseum",
+          "schema_url": null,
+          "url": "https://api.chronollm.com/submissions/%7Bround_num%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-38-tao-colosseum-subnet-api-api-chronollm-com-5",
+          "kind": "subnet-api",
+          "name": "ChronoLLM submission by uid",
+          "probe_enabled": false,
+          "provider": "tao-colosseum",
+          "schema_url": null,
+          "url": "https://api.chronollm.com/submissions/%7Bround_num%7D/%7Buid%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-38-tao-colosseum-subnet-api-api-chronollm-com-6",
+          "kind": "subnet-api",
+          "name": "ChronoLLM evaluation results",
+          "probe_enabled": false,
+          "provider": "tao-colosseum",
+          "schema_url": null,
+          "url": "https://api.chronollm.com/eval/results/%7Bround_num%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-38-tao-colosseum-subnet-api-api-chronollm-com-7",
+          "kind": "subnet-api",
+          "name": "ChronoLLM quality questions",
+          "probe_enabled": false,
+          "provider": "tao-colosseum",
+          "schema_url": null,
+          "url": "https://api.chronollm.com/quality/questions"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-38-tao-colosseum-subnet-api-api-chronollm-com-8",
+          "kind": "subnet-api",
+          "name": "ChronoLLM leak-detection benchmark",
+          "probe_enabled": false,
+          "provider": "tao-colosseum",
+          "schema_url": null,
+          "url": "https://api.chronollm.com/benchmark/%7Bcutoff_year%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-38-taomarketcap-subnet-snapshot",
+          "kind": "data-artifact",
+          "name": "SN38 on-chain subnet snapshot",
+          "probe_enabled": true,
+          "provider": "taomarketcap",
+          "schema_url": null,
+          "url": "https://api.taomarketcap.com/public/v1/subnets/38/"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 38,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-38",
+  "source": "adapter-snapshot",
+  "status": "degraded"
+}

@@ -1,0 +1,1378 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:39.867Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:39.867Z",
+          "content_type": "application/json",
+          "hash": "0373caa29a16c29a7eb79936dd44c1e2e3ed8d33ed8e23733d1a2410e8501a8b",
+          "latency_ms": 3192,
+          "name": "Bitcast API OpenAPI schema",
+          "provider": "bitcast-network",
+          "schema_url": "https://bitcast-api.bitcast.network/openapi.json",
+          "shape": {
+            "component_schema_count": 289,
+            "has_global_security": false,
+            "method_counts": {
+              "delete": 8,
+              "get": 128,
+              "patch": 6,
+              "post": 45,
+              "put": 10
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 197,
+            "path_count": 179,
+            "sample_paths": [
+              "/",
+              "/api/v2/admin/brand-dashboard-readiness",
+              "/api/v2/admin/competitor-campaigns",
+              "/api/v2/admin/competitor-platforms",
+              "/api/v2/admin/creator-identities/legacy-projection-repair",
+              "/api/v2/admin/manual-campaigns",
+              "/api/v2/admin/manual-campaigns/{campaign_id}",
+              "/api/v2/admin/manual-tweets",
+              "/api/v2/admin/manual-tweets/preview",
+              "/api/v2/admin/manual-tweets/refresh-targets",
+              "/api/v2/admin/manual-tweets/{tweet_id}",
+              "/api/v2/admin/manual-tweets/{tweet_id}/metrics",
+              "/api/v2/admin/onboarding-funnel",
+              "/api/v2/admin/orgs",
+              "/api/v2/admin/orgs/{org_id}",
+              "/api/v2/admin/orgs/{org_id}/briefs",
+              "/api/v2/admin/orgs/{org_id}/briefs/{brief_id}",
+              "/api/v2/admin/orgs/{org_id}/campaign-groups",
+              "/api/v2/admin/orgs/{org_id}/campaign-groups/{group_id}",
+              "/api/v2/admin/orgs/{org_id}/config"
+            ],
+            "security_scheme_count": 2,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Bitcast API",
+            "version": "2.0.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-93-bitcast-network-openapi",
+          "url": "https://bitcast-api.bitcast.network/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 197,
+      "total_path_count": 179
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:39.867Z",
+      "status": "captured",
+      "surface_count": 129,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-api-health",
+          "kind": "subnet-api",
+          "name": "Bitcast API health",
+          "probe_enabled": true,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-api-health-database",
+          "kind": "subnet-api",
+          "name": "Bitcast API database health",
+          "probe_enabled": true,
+          "provider": "bitcast-network",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/health/database"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-api-health-ready",
+          "kind": "subnet-api",
+          "name": "Bitcast API readiness health",
+          "probe_enabled": true,
+          "provider": "bitcast-network",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/health/ready"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-briefs-api",
+          "kind": "subnet-api",
+          "name": "Bitcast active briefs API",
+          "probe_enabled": true,
+          "provider": "bitcast-network",
+          "schema_url": null,
+          "url": "https://creator.bitcast.network/api/briefs"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-delete-api-v2-admin-orgs-org-id-briefs-brief-id",
+          "kind": "subnet-api",
+          "name": "Bitcast Unassign Brief From Org",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/admin/orgs/%7Borg_id%7D/briefs/%7Bbrief_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-delete-api-v2-admin-watchlist-handle",
+          "kind": "subnet-api",
+          "name": "Bitcast Remove From Watchlist",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/admin/watchlist/%7Bhandle%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get",
+          "kind": "subnet-api",
+          "name": "Bitcast Root",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-get-api-v2-admin-competitor-campaigns",
+          "kind": "subnet-api",
+          "name": "Bitcast List Competitor Campaigns",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/admin/competitor-campaigns"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-get-api-v2-admin-competitor-platforms",
+          "kind": "subnet-api",
+          "name": "Bitcast List Competitor Platforms",
+          "probe_enabled": true,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/admin/competitor-platforms"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-get-api-v2-admin-orgs",
+          "kind": "subnet-api",
+          "name": "Bitcast List Orgs",
+          "probe_enabled": true,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/admin/orgs"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-get-api-v2-admin-orgs-org-id-briefs",
+          "kind": "subnet-api",
+          "name": "Bitcast List Org Briefs",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/admin/orgs/%7Borg_id%7D/briefs"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-get-api-v2-admin-orgs-org-id-campaign-groups",
+          "kind": "subnet-api",
+          "name": "Bitcast List Campaign Groups",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/admin/orgs/%7Borg_id%7D/campaign-groups"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-get-api-v2-admin-orgs-org-id-config",
+          "kind": "subnet-api",
+          "name": "Bitcast List Attention Config",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/admin/orgs/%7Borg_id%7D/config"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-get-api-v2-admin-orgs-org-id-members",
+          "kind": "subnet-api",
+          "name": "Bitcast List Members",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/admin/orgs/%7Borg_id%7D/members"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-admin-surveillance-videos",
+          "kind": "subnet-api",
+          "name": "Bitcast List Surveillance Videos",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/admin/surveillance/videos"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-admin-surveillance-videos-bitcast-video-id",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Surveillance Video",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/admin/surveillance/videos/%7Bbitcast_video_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-get-api-v2-admin-watchlist",
+          "kind": "subnet-api",
+          "name": "Bitcast List Watchlist",
+          "probe_enabled": true,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/admin/watchlist"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-auth-me",
+          "kind": "subnet-api",
+          "name": "Bitcast Current user profile",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/auth/me"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-brand-watchlist",
+          "kind": "subnet-api",
+          "name": "Bitcast Full watchlist grouped by category",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/brand/watchlist"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-brand-watchlist-tweets",
+          "kind": "subnet-api",
+          "name": "Bitcast Raw enriched tweets for a watchlist handle",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/brand/watchlist-tweets"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-brand-x-handle-analytics",
+          "kind": "subnet-api",
+          "name": "Bitcast Legacy alias for /watchlist-tweets",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/brand/x-handle-analytics"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-brand-x-watchlist-group",
+          "kind": "subnet-api",
+          "name": "Bitcast Watchlist accounts in the same category as a handle",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/brand/x-watchlist-group"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-clients-org",
+          "kind": "subnet-api",
+          "name": "Bitcast Get client org config (attention handles + org details)",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/clients/org"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-clients-org-campaigns",
+          "kind": "subnet-api",
+          "name": "Bitcast Get campaigns attached to a client org (financials stripped)",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/clients/org/campaigns"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-clients-org-campaigns-brief-id-tweets",
+          "kind": "subnet-api",
+          "name": "Bitcast Get matched tweets for a specific campaign (org-scoped)",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/clients/org/campaigns/%7Bbrief_id%7D/tweets"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-clients-orgs",
+          "kind": "subnet-api",
+          "name": "Bitcast Admin-only: list all client orgs for the org switcher",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/clients/orgs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-monitoring-health",
+          "kind": "subnet-api",
+          "name": "Bitcast Performance Health",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/monitoring/health"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-stats-creator-growth",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Creator Growth",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/stats/creator-growth"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-stats-creator-growth-health",
+          "kind": "subnet-api",
+          "name": "Bitcast Creator Growth Service Health",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/stats/creator-growth/health"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-stats-ecosystem-creator-growth",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Ecosystem Creator Growth",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/stats/ecosystem-creator-growth"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-stats-ecosystem-growth",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Ecosystem Growth",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/stats/ecosystem-growth"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-stats-revenue-summary",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Revenue Summary",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/stats/revenue/summary"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-stats-revenue-transactions",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Revenue Transactions",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/stats/revenue/transactions"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-twitter-accounts",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Accounts",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/accounts"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-twitter-accounts-distribution",
+          "kind": "subnet-api",
+          "name": "Bitcast Get X Distribution",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/accounts/distribution"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-twitter-accounts-earnings",
+          "kind": "subnet-api",
+          "name": "Bitcast Get All Accounts Earnings",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/accounts/earnings"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-twitter-accounts-username",
+          "kind": "subnet-api",
+          "name": "Bitcast Get details for a single Twitter account by username",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/accounts/%7Busername%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-twitter-accounts-username-private",
+          "kind": "subnet-api",
+          "name": "Bitcast Get private account data for a logged-in user",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/accounts/%7Busername%7D/private"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-twitter-accounts-username-referral-targets",
+          "kind": "subnet-api",
+          "name": "Bitcast Get unregistered KOLs sorted by connection strength for referral",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/accounts/%7Busername%7D/referral-targets"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-twitter-briefs",
+          "kind": "subnet-api",
+          "name": "Bitcast Get all Twitter briefs with key details",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/briefs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-twitter-briefs-brief-id",
+          "kind": "subnet-api",
+          "name": "Bitcast Get detailed information for a specific Twitter brief",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/briefs/%7Bbrief_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-twitter-briefs-brief-id-analytics",
+          "kind": "subnet-api",
+          "name": "Bitcast Get engagement analytics for a specific Twitter brief",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/briefs/%7Bbrief_id%7D/analytics"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-twitter-briefs-brief-id-daily-views",
+          "kind": "subnet-api",
+          "name": "Bitcast Get daily per-tweet views for a brief (stacked bar chart data)",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/briefs/%7Bbrief_id%7D/daily-views"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-twitter-briefs-brief-id-evaluations",
+          "kind": "subnet-api",
+          "name": "Bitcast Get all evaluations for a brief (admin only)",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/briefs/%7Bbrief_id%7D/evaluations"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-twitter-daily-summary",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Twitter Daily Summary",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/daily-summary"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-twitter-daily-summary-health",
+          "kind": "subnet-api",
+          "name": "Bitcast Twitter Daily Summary Service Health",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/daily-summary/health"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-twitter-pools",
+          "kind": "subnet-api",
+          "name": "Bitcast [LEGACY] Get list of available Twitter pools",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/pools"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-twitter-pools-configs",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Twitter pool configurations (all x_pools fields)",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/pools/configs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-twitter-pools-pool-name-metrics",
+          "kind": "subnet-api",
+          "name": "Bitcast Get pool metrics including follower statistics and network analysis",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/pools/%7Bpool_name%7D/metrics"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-twitter-pools-pool-name-score-changes",
+          "kind": "subnet-api",
+          "name": "Bitcast Get score changes between last two validator runs for a pool",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/pools/%7Bpool_name%7D/score-changes"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-twitter-referrals",
+          "kind": "subnet-api",
+          "name": "Bitcast Get All Referrals",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/referrals"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-twitter-referrals-me",
+          "kind": "subnet-api",
+          "name": "Bitcast Get My Referrals",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/referrals/me"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-twitter-stats",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Twitter Platform Stats",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/stats"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-users-registration-status",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Registration Status",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/users/registration-status"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-users-resolve-wallet",
+          "kind": "subnet-api",
+          "name": "Bitcast Resolve Wallet",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/users/resolve-wallet"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-agency-agency-id-earnings",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Agency Earnings",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/agency/%7Bagency_id%7D/earnings"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-agency-agency-id-videos",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Agency Videos",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/agency/%7Bagency_id%7D/videos"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-agency-agency-id-videos-video-id",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Agency Video Detail",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/agency/%7Bagency_id%7D/videos/%7Bvideo_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-agency-creators",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Agency Creators",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/agency/creators"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-agency-info",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Agency Info",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/agency/info"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-briefs",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Briefs",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/briefs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-briefs-aggregated",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Aggregated Brief Stats",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/briefs/aggregated"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-briefs-brief-id",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Brief Details",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/briefs/%7Bbrief_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-briefs-brief-id-daily-views",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Brief Daily Views",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/briefs/%7Bbrief_id%7D/daily-views"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-briefs-brief-id-geographic",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Brief Geographic",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/briefs/%7Bbrief_id%7D/geographic"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-briefs-brief-id-videos",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Brief Videos",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/briefs/%7Bbrief_id%7D/videos"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-briefs-health",
+          "kind": "subnet-api",
+          "name": "Bitcast Briefs Service Health",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/briefs/health"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-credentials-access-tokens",
+          "kind": "subnet-api",
+          "name": "Bitcast Get YouTube access tokens for miner usage",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/credentials/access-tokens"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-credentials-health",
+          "kind": "subnet-api",
+          "name": "Bitcast Credential system health check",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/credentials/health"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-daily-summary",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Youtube Daily Summary",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/daily-summary"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-daily-summary-health",
+          "kind": "subnet-api",
+          "name": "Bitcast Youtube Daily Summary Service Health",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/daily-summary/health"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-geographic",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Youtube Geographic",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/geographic"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-geographic-health",
+          "kind": "subnet-api",
+          "name": "Bitcast Youtube Geographic Service Health",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/geographic/health"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-notifications-health",
+          "kind": "subnet-api",
+          "name": "Bitcast Notifications service health check",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/notifications/health"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-notifications-queue-unprocessed",
+          "kind": "subnet-api",
+          "name": "Bitcast Fetch unprocessed notifications",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/notifications/queue/unprocessed"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-users",
+          "kind": "subnet-api",
+          "name": "Bitcast Get User Details",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/users"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-users-accounts-bitcast-account-id-account-stats",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Account Stats By Bitcast Id",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/users/accounts/%7Bbitcast_account_id%7D/account/stats"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-users-accounts-bitcast-account-id-videos",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Account Videos By Bitcast Id",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/users/accounts/%7Bbitcast_account_id%7D/videos"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-users-distribution",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Yt Distribution",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/users/distribution"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-users-earnings",
+          "kind": "subnet-api",
+          "name": "Bitcast Get All Yt Accounts Earnings",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/users/earnings"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-users-health",
+          "kind": "subnet-api",
+          "name": "Bitcast Users Service Health",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/users/health"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-users-list",
+          "kind": "subnet-api",
+          "name": "Bitcast Get All Users",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/users/list"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-users-portal-user-id-account-stats",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Account Stats",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/users/%7Bportal_user_id%7D/account/stats"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-users-portal-user-id-payments",
+          "kind": "subnet-api",
+          "name": "Bitcast Get User Payments",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/users/%7Bportal_user_id%7D/payments"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-users-portal-user-id-videos",
+          "kind": "subnet-api",
+          "name": "Bitcast Get User Videos",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/users/%7Bportal_user_id%7D/videos"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-validation-health",
+          "kind": "subnet-api",
+          "name": "Bitcast YouTube validation service health check",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/validation/health"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-videos-bitcast-video-id",
+          "kind": "subnet-api",
+          "name": "Bitcast Get Single Video",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/videos/%7Bbitcast_video_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-get-api-v2-youtube-videos-health",
+          "kind": "subnet-api",
+          "name": "Bitcast Videos Service Health",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/videos/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-health",
+          "kind": "subnet-api",
+          "name": "Bitcast creator portal health",
+          "probe_enabled": true,
+          "provider": "bitcast-network",
+          "schema_url": null,
+          "url": "https://creator.bitcast.network/api/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-min-compute-spec",
+          "kind": "data-artifact",
+          "name": "Bitcast minimum compute requirements",
+          "probe_enabled": false,
+          "provider": "bitcast-network",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/bitcast-network/bitcast/main/min_compute.yml"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-patch-api-v2-youtube-users-portal-user-id-access",
+          "kind": "subnet-api",
+          "name": "Bitcast Update User Access",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/users/%7Bportal_user_id%7D/access"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-patch-api-v2-youtube-users-portal-user-id-archive",
+          "kind": "subnet-api",
+          "name": "Bitcast Update User Archive",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/users/%7Bportal_user_id%7D/archive"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-patch-api-v2-youtube-users-portal-user-id-inactive",
+          "kind": "subnet-api",
+          "name": "Bitcast Update User Inactive",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/users/%7Bportal_user_id%7D/inactive"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-patch-api-v2-youtube-users-portal-user-id-notification-preferences",
+          "kind": "subnet-api",
+          "name": "Bitcast Update Notification Preferences",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/users/%7Bportal_user_id%7D/notification-preferences"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-post-api-v2-auth-forgot-password",
+          "kind": "subnet-api",
+          "name": "Bitcast Request password reset",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/auth/forgot-password"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-post-api-v2-auth-google",
+          "kind": "subnet-api",
+          "name": "Bitcast Exchange Google ID token for JWT",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/auth/google"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-post-api-v2-auth-impersonate-user-id",
+          "kind": "subnet-api",
+          "name": "Bitcast Admin impersonation",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/auth/impersonate/%7Buser_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-post-api-v2-auth-login",
+          "kind": "subnet-api",
+          "name": "Bitcast Email/password login",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/auth/login"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-post-api-v2-auth-refresh",
+          "kind": "subnet-api",
+          "name": "Bitcast Refresh JWT",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/auth/refresh"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-post-api-v2-auth-register",
+          "kind": "subnet-api",
+          "name": "Bitcast Register via Google OAuth",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/auth/register"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-post-api-v2-auth-register-email",
+          "kind": "subnet-api",
+          "name": "Bitcast Register via email/password",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/auth/register-email"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-post-api-v2-auth-reset-password",
+          "kind": "subnet-api",
+          "name": "Bitcast Reset password",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/auth/reset-password"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-post-api-v2-internal-cache-refresh-arrpv",
+          "kind": "subnet-api",
+          "name": "Bitcast Refresh the creator ARRPV cache table",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/internal/cache/refresh-arrpv"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-post-api-v2-monitoring-chutes-test",
+          "kind": "subnet-api",
+          "name": "Bitcast Test Chutes Performance",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/monitoring/chutes-test"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-post-api-v2-monitoring-twitter-latency",
+          "kind": "subnet-api",
+          "name": "Bitcast Test Twitter Latency",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/monitoring/twitter-latency"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-post-api-v2-monitoring-youtube-latency",
+          "kind": "subnet-api",
+          "name": "Bitcast Test Youtube Latency",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/monitoring/youtube-latency"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-post-api-v2-portal-youtube-credentials-connect",
+          "kind": "subnet-api",
+          "name": "Bitcast Connect YouTube via OAuth callback (JWT auth)",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/portal/youtube/credentials/connect"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-post-api-v2-portal-youtube-credentials-disconnect",
+          "kind": "subnet-api",
+          "name": "Bitcast Disconnect YouTube account (JWT auth)",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/portal/youtube/credentials/disconnect"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-post-api-v2-portal-youtube-credentials-upload",
+          "kind": "subnet-api",
+          "name": "Bitcast Upload YouTube credentials (JWT auth)",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/portal/youtube/credentials/upload"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-post-api-v2-twitter-briefs-brief-id-topup",
+          "kind": "subnet-api",
+          "name": "Bitcast Top up an existing brief with additional funding",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/briefs/%7Bbrief_id%7D/topup"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-post-api-v2-twitter-coldkeys",
+          "kind": "subnet-api",
+          "name": "Bitcast Register a Twitter payout wallet with additional metadata and get registration tag",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/coldkeys"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-post-api-v2-twitter-coldkeys-coldkey",
+          "kind": "subnet-api",
+          "name": "Bitcast Register a Twitter payout wallet and get registration tag (legacy)",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/coldkeys/%7Bcoldkey%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-post-api-v2-twitter-funding-funding-id-cancel",
+          "kind": "subnet-api",
+          "name": "Bitcast Cancel a pending funding record",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/funding/%7Bfunding_id%7D/cancel"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-post-api-v2-twitter-funding-funding-id-payment",
+          "kind": "subnet-api",
+          "name": "Bitcast Submit payment transaction hash and block number",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/twitter/funding/%7Bfunding_id%7D/payment"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-post-api-v2-youtube-credentials-credentials-upload",
+          "kind": "subnet-api",
+          "name": "Bitcast Upload YouTube JSON credential file",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/credentials/credentials/upload"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-post-api-v2-youtube-credentials-upload",
+          "kind": "subnet-api",
+          "name": "Bitcast Upload YouTube credentials (JWT auth)",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/credentials/upload"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-post-api-v2-youtube-notifications-log-bulk",
+          "kind": "subnet-api",
+          "name": "Bitcast Bulk-record notification delivery results",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/notifications/log/bulk"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-post-api-v2-youtube-notifications-queue",
+          "kind": "subnet-api",
+          "name": "Bitcast Create a notification queue item (dev/testing)",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/notifications/queue"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-post-api-v2-youtube-users-portal-user-id-waitlist-details",
+          "kind": "subnet-api",
+          "name": "Bitcast Create User Waitlist Details",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/users/%7Bportal_user_id%7D/waitlist-details"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-post-api-v2-youtube-validation-script",
+          "kind": "subnet-api",
+          "name": "Bitcast Check a YouTube script against a brief",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/validation/script"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-put-api-v2-admin-orgs-org-id",
+          "kind": "subnet-api",
+          "name": "Bitcast Update Org",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/admin/orgs/%7Borg_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-put-api-v2-admin-orgs-org-id-campaign-groups-group-id",
+          "kind": "subnet-api",
+          "name": "Bitcast Update Campaign Group",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/admin/orgs/%7Borg_id%7D/campaign-groups/%7Bgroup_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-put-api-v2-admin-orgs-org-id-config-config-id",
+          "kind": "subnet-api",
+          "name": "Bitcast Update Attention Handle",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/admin/orgs/%7Borg_id%7D/config/%7Bconfig_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-put-api-v2-admin-orgs-org-id-members-member-id",
+          "kind": "subnet-api",
+          "name": "Bitcast Update Member",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/admin/orgs/%7Borg_id%7D/members/%7Bmember_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-put-api-v2-youtube-users-portal-user-id-payment-coldkey",
+          "kind": "subnet-api",
+          "name": "Bitcast Update Payment Wallet Address",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/users/%7Bportal_user_id%7D/payment-coldkey"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-93-bitcast-put-api-v2-youtube-users-portal-user-id-telegram-chat-id",
+          "kind": "subnet-api",
+          "name": "Bitcast Update Telegram Chat Id",
+          "probe_enabled": false,
+          "provider": "bitcast",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/youtube/users/%7Bportal_user_id%7D/telegram-chat-id"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-validator-briefs",
+          "kind": "subnet-api",
+          "name": "Bitcast validator briefs feed",
+          "probe_enabled": true,
+          "provider": "bitcast-network",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/validator/briefs"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-validator-pools",
+          "kind": "data-artifact",
+          "name": "Bitcast validator pool configuration",
+          "probe_enabled": true,
+          "provider": "bitcast-network",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/validator/pools"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-93-bitcast-validator-x-briefs",
+          "kind": "subnet-api",
+          "name": "Bitcast validator X (Twitter) briefs feed",
+          "probe_enabled": true,
+          "provider": "bitcast-network",
+          "schema_url": null,
+          "url": "https://bitcast-api.bitcast.network/api/v2/validator/x-briefs"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 93,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-93",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

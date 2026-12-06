@@ -1,76 +1,290 @@
 {
   "adapter_kind": "generic-openapi",
-  "contract_version": "2026-06-06.1",
+  "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-06-14T09:09:41.998Z",
-      "captured_count": 1,
-      "schema_count": 1,
+      "captured_at": "2026-12-06T21:34:37.620Z",
+      "captured_count": 0,
+      "schema_count": 2,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-06-14T09:09:41.998Z",
+          "captured_at": "2026-12-06T21:34:37.260Z",
           "content_type": "application/json",
-          "hash": "640b104c41c2e9abd1d511aa8b15b8d983c3c0448df3c2219248c8ab60fb1c87",
-          "latency_ms": 676,
+          "error": "HTTP 404",
+          "latency_ms": 195,
           "name": "Verathos OpenAPI schema",
           "provider": "verathos",
           "schema_url": "https://verathos.ai/openapi.json",
-          "shape": {
-            "component_schema_count": 20,
-            "has_global_security": false,
-            "method_counts": {
-              "delete": 1,
-              "get": 15,
-              "patch": 1,
-              "post": 10
-            },
-            "openapi_version": "3.1.0",
-            "operation_count": 27,
-            "path_count": 24,
-            "sample_paths": [
-              "/api/auth/create-key",
-              "/api/auth/login",
-              "/api/auth/me",
-              "/api/auth/register",
-              "/api/chat/{conversation_id}",
-              "/api/conversations/",
-              "/api/conversations/claim",
-              "/api/conversations/{conversation_id}",
-              "/api/dashboard",
-              "/api/dashboard/timeseries",
-              "/api/deposits/balance",
-              "/api/deposits/withdraw",
-              "/api/docs/list",
-              "/api/docs/{slug}",
-              "/api/health",
-              "/api/models/chain-info",
-              "/api/models/load",
-              "/api/models/presets",
-              "/api/models/refresh",
-              "/api/models/status"
-            ],
-            "security_scheme_count": 0,
-            "server_count": 0,
-            "tag_count": 0,
-            "title": "Verathos",
-            "version": "0.1.0"
-          },
-          "status": "captured",
-          "status_code": 200,
+          "status": "failed",
+          "status_code": 404,
           "surface_id": "sn-96-verathos-openapi",
           "url": "https://verathos.ai/openapi.json"
+        },
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:37.620Z",
+          "content_type": "text/html",
+          "error": "HTTP 404",
+          "latency_ms": 518,
+          "name": "Verathos validator proxy OpenAPI schema",
+          "provider": "verathos",
+          "schema_url": "https://api.verathos.ai/openapi.json",
+          "status": "failed",
+          "status_code": 404,
+          "surface_id": "sn-96-verathos-validator-proxy-openapi",
+          "url": "https://api.verathos.ai/openapi.json"
         }
       ],
-      "status": "captured",
-      "total_operation_count": 27,
-      "total_path_count": 24
+      "status": "failed",
+      "total_operation_count": 0,
+      "total_path_count": 0
     },
     "public_api_surfaces": {
-      "captured_at": "2026-06-14T09:09:41.998Z",
+      "captured_at": "2026-12-06T21:34:37.620Z",
       "status": "captured",
-      "surface_count": 1,
+      "surface_count": 56,
       "surfaces": [
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-api-api-auth-create-key",
+          "kind": "subnet-api",
+          "name": "Verathos api/auth/create key",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/auth/create-key"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-api-api-auth-login",
+          "kind": "subnet-api",
+          "name": "Verathos api/auth/login",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/auth/login"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-api-api-auth-me",
+          "kind": "subnet-api",
+          "name": "Verathos api/auth/me",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/auth/me"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-api-api-auth-register",
+          "kind": "subnet-api",
+          "name": "Verathos api/auth/register",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/auth/register"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-api-api-chat-conversation-id",
+          "kind": "subnet-api",
+          "name": "Verathos api/chat/conversation id",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/chat/%7Bconversation_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-api-api-conversations",
+          "kind": "subnet-api",
+          "name": "Verathos api/conversations",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/conversations/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-api-api-conversations-claim",
+          "kind": "subnet-api",
+          "name": "Verathos api/conversations/claim",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/conversations/claim"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-api-api-conversations-conversation-id",
+          "kind": "subnet-api",
+          "name": "Verathos api/conversations/conversation id",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/conversations/%7Bconversation_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-api-api-deposits-address",
+          "kind": "subnet-api",
+          "name": "Verathos api/deposits/address",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/deposits/address"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-api-api-deposits-balance",
+          "kind": "subnet-api",
+          "name": "Verathos api/deposits/balance",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/deposits/balance"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-api-api-deposits-withdraw",
+          "kind": "subnet-api",
+          "name": "Verathos api/deposits/withdraw",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/deposits/withdraw"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-api-api-docs-slug",
+          "kind": "subnet-api",
+          "name": "Verathos api/docs/slug",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/docs/%7Bslug%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-api-api-models-load",
+          "kind": "subnet-api",
+          "name": "Verathos api/models/load",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/models/load"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-api-api-models-refresh",
+          "kind": "subnet-api",
+          "name": "Verathos api/models/refresh",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/models/refresh"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-api-api-models-unload",
+          "kind": "subnet-api",
+          "name": "Verathos api/models/unload",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/models/unload"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-api-install-sh",
+          "kind": "data-artifact",
+          "name": "Verathos install sh",
+          "probe_enabled": true,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/install.sh"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-capacity-audit-health",
+          "kind": "subnet-api",
+          "name": "Verathos capacity-audit health",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/capacity/audit/v1/health"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-capacity-audit-v1-proof",
+          "kind": "subnet-api",
+          "name": "Verathos capacity/audit/v1/proof",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/capacity/audit/v1/proof"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-capacity-audit-v1-receipt",
+          "kind": "subnet-api",
+          "name": "Verathos capacity/audit/v1/receipt",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/capacity/audit/v1/receipt"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-dashboard-api",
+          "kind": "data-artifact",
+          "name": "Verathos protocol dashboard snapshot",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/dashboard"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-dashboard-timeseries",
+          "kind": "data-artifact",
+          "name": "Verathos protocol dashboard timeseries",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/dashboard/timeseries"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-data-artifact",
+          "kind": "data-artifact",
+          "name": "Verathos on-chain model-registry snapshot",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/models/chain-info"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-data-artifact-verathos-ai",
+          "kind": "data-artifact",
+          "name": "Verathos model presets catalog",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/models/presets"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-health",
+          "kind": "subnet-api",
+          "name": "Verathos API health",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/health"
+        },
         {
           "auth_required": false,
           "id": "sn-96-verathos-models-api",
@@ -80,11 +294,321 @@
           "provider": "verathos",
           "schema_url": "https://verathos.ai/openapi.json",
           "url": "https://api.verathos.ai/v1/models"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-models-status",
+          "kind": "subnet-api",
+          "name": "Verathos active model status",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/models/status"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-network-stats",
+          "kind": "subnet-api",
+          "name": "Verathos network stats",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/network/stats"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-price-quote",
+          "kind": "subnet-api",
+          "name": "Verathos price quote",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/price"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-protocol-health",
+          "kind": "subnet-api",
+          "name": "Verathos protocol API health",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://verathos.ai/api/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-subnet-api",
+          "kind": "subnet-api",
+          "name": "Verathos circulating-supply API",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/supply/circulating"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-subnet-config",
+          "kind": "data-artifact",
+          "name": "Verathos subnet scoring config",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/subnet-config"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-supply-info",
+          "kind": "subnet-api",
+          "name": "Verathos supply info",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/supply/info"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-supply-max",
+          "kind": "data-artifact",
+          "name": "Verathos max supply",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/supply/max"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-supply-total",
+          "kind": "data-artifact",
+          "name": "Verathos total supply",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/supply/total"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-usage-timeseries",
+          "kind": "data-artifact",
+          "name": "Verathos network usage timeseries",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/network/usage-timeseries"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-v1-admin-sponsored-keys",
+          "kind": "subnet-api",
+          "name": "Verathos v1/admin/sponsored keys",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/admin/sponsored-keys"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-v1-admin-x402-stats",
+          "kind": "subnet-api",
+          "name": "Verathos v1/admin/x402/stats",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/admin/x402/stats"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-v1-api-keys",
+          "kind": "subnet-api",
+          "name": "Verathos v1/api keys",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/api-keys"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-v1-api-keys-key-hash",
+          "kind": "subnet-api",
+          "name": "Verathos v1/api keys/key hash",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/api-keys/%7Bkey_hash%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-v1-auth-challenge",
+          "kind": "subnet-api",
+          "name": "Verathos v1/auth/challenge",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/auth/challenge"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-v1-auth-keys",
+          "kind": "subnet-api",
+          "name": "Verathos v1/auth/keys",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/auth/keys"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-v1-auth-login",
+          "kind": "subnet-api",
+          "name": "Verathos v1/auth/login",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/auth/login"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-v1-auth-register",
+          "kind": "subnet-api",
+          "name": "Verathos v1/auth/register",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/auth/register"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-v1-auth-wallet",
+          "kind": "subnet-api",
+          "name": "Verathos v1/auth/wallet",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/auth/wallet"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-v1-balance",
+          "kind": "subnet-api",
+          "name": "Verathos v1/balance",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/balance"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-v1-chat-completions",
+          "kind": "subnet-api",
+          "name": "Verathos v1/chat/completions",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/chat/completions"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-v1-debug-chat-completions",
+          "kind": "subnet-api",
+          "name": "Verathos v1/debug/chat/completions",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/debug/chat/completions"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-v1-miner-debug-help",
+          "kind": "subnet-api",
+          "name": "Verathos v1/miner debug/help",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/miner-debug/help"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-v1-miner-debug-uid",
+          "kind": "subnet-api",
+          "name": "Verathos v1/miner debug/uid",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/miner-debug/%7Buid%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-96-verathos-v1-miner-debug-uid-entries-model-index",
+          "kind": "subnet-api",
+          "name": "Verathos v1/miner debug/uid/entries/model index",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/miner-debug/%7Buid%7D/entries/%7Bmodel_index%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-v1-tee-chat-completions",
+          "kind": "subnet-api",
+          "name": "Verathos v1/tee/chat/completions",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/tee/chat/completions"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-v1-tee-chat-completions-stream",
+          "kind": "subnet-api",
+          "name": "Verathos v1/tee/chat/completions/stream",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/tee/chat/completions/stream"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-v1-usage",
+          "kind": "subnet-api",
+          "name": "Verathos v1/usage",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/usage"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-v1-user-deposit-address",
+          "kind": "subnet-api",
+          "name": "Verathos v1/user/deposit address",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/user/deposit-address"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-v1-user-me",
+          "kind": "subnet-api",
+          "name": "Verathos v1/user/me",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/user/me"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-96-verathos-v1-user-withdraw",
+          "kind": "subnet-api",
+          "name": "Verathos v1/user/withdraw",
+          "probe_enabled": false,
+          "provider": "verathos",
+          "schema_url": null,
+          "url": "https://api.verathos.ai/v1/user/withdraw"
         }
       ]
     }
   },
-  "generated_at": "2026-06-14T09:03:05.163Z",
+  "generated_at": "2026-12-06T21:22:48.133Z",
   "netuid": 96,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
@@ -93,5 +617,5 @@
   "schema_version": 1,
   "slug": "sn-96",
   "source": "adapter-snapshot",
-  "status": "captured"
+  "status": "degraded"
 }

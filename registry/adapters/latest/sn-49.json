@@ -1,77 +1,1386 @@
 {
   "adapter_kind": "generic-openapi",
-  "contract_version": "2026-06-06.1",
+  "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-06-14T09:09:41.181Z",
-      "captured_count": 1,
+      "captured_at": "2026-12-06T21:34:34.394Z",
+      "captured_count": 0,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-06-14T09:09:41.181Z",
-          "content_type": "application/json",
-          "hash": "bfcc7f251b31e76d787e2bfe8d63ec0b10b60ac87d31f2433b601134fe3e5987",
-          "latency_ms": 456,
+          "captured_at": "2026-12-06T21:34:34.394Z",
+          "content_type": null,
+          "error": "host does not resolve",
+          "latency_ms": null,
           "name": "Nepher tournament OpenAPI schema",
           "provider": "nepher-robotics",
           "schema_url": "https://tournament-api.nepher.ai/openapi.json",
-          "shape": {
-            "component_schema_count": 116,
-            "has_global_security": false,
-            "method_counts": {
-              "delete": 12,
-              "get": 90,
-              "patch": 11,
-              "post": 50,
-              "put": 2
-            },
-            "openapi_version": "3.1.0",
-            "operation_count": 165,
-            "path_count": 137,
-            "sample_paths": [
-              "/api/v1/admin/agents/{agent_id}/disqualify",
-              "/api/v1/admin/audit/logs",
-              "/api/v1/admin/cleanup/agents/superseded/{tournament_id}",
-              "/api/v1/admin/cleanup/agents/superseded/{tournament_id}/list",
-              "/api/v1/admin/cleanup/agents/unevaluated/{tournament_id}",
-              "/api/v1/admin/cleanup/agents/unevaluated/{tournament_id}/list",
-              "/api/v1/admin/cleanup/eligible-miners",
-              "/api/v1/admin/cleanup/evaluations/failed/{tournament_id}",
-              "/api/v1/admin/cleanup/evaluations/stale/{tournament_id}",
-              "/api/v1/admin/clone/{tournament_id}",
-              "/api/v1/admin/config",
-              "/api/v1/admin/emergency/deactivate/{tournament_id}",
-              "/api/v1/admin/emergency/pause/{tournament_id}",
-              "/api/v1/admin/emergency/unpause/{tournament_id}",
-              "/api/v1/admin/evaluations/{evaluation_id}/exclude",
-              "/api/v1/admin/export/audit-logs",
-              "/api/v1/admin/export/evaluations/{tournament_id}",
-              "/api/v1/admin/export/leaderboard/{tournament_id}",
-              "/api/v1/admin/export/summary/{tournament_id}",
-              "/api/v1/admin/gallery"
-            ],
-            "security_scheme_count": 1,
-            "server_count": 0,
-            "tag_count": 0,
-            "title": "Tournament Backend API",
-            "version": "1.0.0"
-          },
-          "status": "captured",
-          "status_code": 200,
+          "status": "unresolvable",
+          "status_code": null,
           "surface_id": "sn-49-nepher-tournament-openapi",
           "url": "https://tournament-api.nepher.ai/openapi.json"
         }
       ],
-      "status": "captured",
-      "total_operation_count": 165,
-      "total_path_count": 137
+      "status": "failed",
+      "total_operation_count": 0,
+      "total_path_count": 0
     },
     "public_api_surfaces": {
-      "captured_at": "2026-06-14T09:09:41.181Z",
+      "captured_at": "2026-12-06T21:34:34.394Z",
       "status": "captured",
-      "surface_count": 1,
+      "surface_count": 140,
       "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-49-nepher-active-tournament-api",
+          "kind": "subnet-api",
+          "name": "Nepher active tournament API",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/active"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-49-nepher-active-tournament-id-api",
+          "kind": "subnet-api",
+          "name": "Nepher active tournament ID API",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/active/id"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-49-nepher-active-tournament-ids-api",
+          "kind": "subnet-api",
+          "name": "Nepher active tournament IDs API",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/active/ids"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-agents-agent-id-disqualify",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin agents agent id disqualify",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/agents/%7Bagent_id%7D/disqualify"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-agents-agent-id-hotkey",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin agents agent id hotkey",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/agents/%7Bagent_id%7D/hotkey"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-audit-logs",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin audit logs",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/audit/logs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-cleanup-agents-superseded-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin cleanup agents superseded tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/cleanup/agents/superseded/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-cleanup-agents-superseded-tournament-id-list",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin cleanup agents superseded tournament id list",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/cleanup/agents/superseded/%7Btournament_id%7D/list"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-cleanup-agents-unevaluated-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin cleanup agents unevaluated tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/cleanup/agents/unevaluated/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-cleanup-agents-unevaluated-tournament-id-list",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin cleanup agents unevaluated tournament id list",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/cleanup/agents/unevaluated/%7Btournament_id%7D/list"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-cleanup-eligible-miners",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin cleanup eligible miners",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/cleanup/eligible-miners"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-cleanup-evaluations-failed-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin cleanup evaluations failed tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/cleanup/evaluations/failed/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-cleanup-evaluations-stale-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin cleanup evaluations stale tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/cleanup/evaluations/stale/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-clone-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin clone tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/clone/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-config",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin config",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/config"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-emergency-deactivate-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin emergency deactivate tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/emergency/deactivate/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-emergency-pause-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin emergency pause tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/emergency/pause/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-emergency-unpause-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin emergency unpause tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/emergency/unpause/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-evaluations-evaluation-id-exclude",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin evaluations evaluation id exclude",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/evaluations/%7Bevaluation_id%7D/exclude"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-export-audit-logs",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin export audit logs",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/export/audit-logs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-export-evaluations-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin export evaluations tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/export/evaluations/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-export-leaderboard-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin export leaderboard tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/export/leaderboard/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-export-summary-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin export summary tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/export/summary/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-gallery",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin gallery",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/gallery"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-gallery-media-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin gallery media id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/gallery/%7Bmedia_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-gallery-media-id-download",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin gallery media id download",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/gallery/%7Bmedia_id%7D/download"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-integrity-duplicate-hashes-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin integrity duplicate hashes tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/integrity/duplicate-hashes/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-monitoring-blockchain",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin monitoring blockchain",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/monitoring/blockchain"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-monitoring-database",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin monitoring database",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/monitoring/database"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-monitoring-health",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin monitoring health",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/monitoring/health"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-monitoring-miners-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin monitoring miners tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/monitoring/miners/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-monitoring-storage",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin monitoring storage",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/monitoring/storage"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-monitoring-sync-status",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin monitoring sync status",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/monitoring/sync-status"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-monitoring-tournament-tournament-id-dashboard",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin monitoring tournament tournament id dashboard",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/monitoring/tournament/%7Btournament_id%7D/dashboard"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-monitoring-validators",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin monitoring validators",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/monitoring/validators"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-notifications-status",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin notifications status",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/notifications/status"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-notifications-tournament-id-config",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin notifications tournament id config",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/notifications/%7Btournament_id%7D/config"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-notifications-tournament-id-discard",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin notifications tournament id discard",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/notifications/%7Btournament_id%7D/discard"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-notifications-tournament-id-logs",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin notifications tournament id logs",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/notifications/%7Btournament_id%7D/logs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-notifications-tournament-id-manual-send",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin notifications tournament id manual send",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/notifications/%7Btournament_id%7D/manual-send"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-notifications-tournament-id-preview",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin notifications tournament id preview",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/notifications/%7Btournament_id%7D/preview"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-notifications-tournament-id-queued",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin notifications tournament id queued",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/notifications/%7Btournament_id%7D/queued"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-notifications-tournament-id-retry-failed",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin notifications tournament id retry failed",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/notifications/%7Btournament_id%7D/retry-failed"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-notifications-tournament-id-send",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin notifications tournament id send",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/notifications/%7Btournament_id%7D/send"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-platform-faqs",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin platform faqs",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/platform-faqs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-platform-faqs-faq-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin platform faqs faq id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/platform-faqs/%7Bfaq_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-reports",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin reports",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/reports"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-reports-count",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin reports count",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/reports/count"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-reports-filters",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin reports filters",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/reports/filters"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-reports-report-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin reports report id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/reports/%7Breport_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-reports-report-id-block",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin reports report id block",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/reports/%7Breport_id%7D/block"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-reports-report-id-review",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin reports report id review",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/reports/%7Breport_id%7D/review"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-reset-blockchain-sync",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin reset blockchain sync",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/reset/blockchain-sync"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-reset-evaluations-in-progress",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin reset evaluations in progress",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/reset/evaluations/in-progress"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-reset-tournament-tournament-id-eligible-miners",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin reset tournament tournament id eligible miners",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/reset/tournament/%7Btournament_id%7D/eligible-miners"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-reset-tournament-tournament-id-evaluations",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin reset tournament tournament id evaluations",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/reset/tournament/%7Btournament_id%7D/evaluations"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-reset-tournament-tournament-id-full",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin reset tournament tournament id full",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/reset/tournament/%7Btournament_id%7D/full"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-reset-tournament-tournament-id-scores",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin reset tournament tournament id scores",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/reset/tournament/%7Btournament_id%7D/scores"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-reset-user-user-id-cooldown",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin reset user user id cooldown",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/reset/user/%7Buser_id%7D/cooldown"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-security-agents-agent-id-flag",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin security agents agent id flag",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/security/agents/%7Bagent_id%7D/flag"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-security-agents-agent-id-violations",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin security agents agent id violations",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/security/agents/%7Bagent_id%7D/violations"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-security-queue",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin security queue",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/security/queue"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-security-queue-count",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin security queue count",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/security/queue/count"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-security-queue-queue-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin security queue queue id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/security/queue/%7Bqueue_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-security-queue-queue-id-block",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin security queue queue id block",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/security/queue/%7Bqueue_id%7D/block"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-security-queue-queue-id-clear",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin security queue queue id clear",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/security/queue/%7Bqueue_id%7D/clear"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-security-tournament-tournament-id-rescan",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin security tournament tournament id rescan",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/security/tournament/%7Btournament_id%7D/rescan"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-security-tournaments",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin security tournaments",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/security/tournaments"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-tournaments-tournament-id-faqs",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin tournaments tournament id faqs",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/tournaments/%7Btournament_id%7D/faqs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-tournaments-tournament-id-faqs-faq-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin tournaments tournament id faqs faq id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/tournaments/%7Btournament_id%7D/faqs/%7Bfaq_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-tournaments-tournament-id-gallery",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin tournaments tournament id gallery",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/tournaments/%7Btournament_id%7D/gallery"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-tournaments-tournament-id-gallery-media-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin tournaments tournament id gallery media id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/tournaments/%7Btournament_id%7D/gallery/%7Bmedia_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-tournaments-tournament-id-gallery-upload",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin tournaments tournament id gallery upload",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/tournaments/%7Btournament_id%7D/gallery/upload"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-validators-available",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin validators available",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/validators/available"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-validators-hotkeys",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin validators hotkeys",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/validators/hotkeys"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-validators-link",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin validators link",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/validators/link"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-validators-link-link-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin validators link link id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/validators/link/%7Blink_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-validators-links",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin validators links",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/validators/links"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-whitelist-domains",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin whitelist domains",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/whitelist/domains"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-whitelist-domains-domain-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin whitelist domains domain id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/whitelist/domains/%7Bdomain_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-whitelist-ips",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin whitelist ips",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/whitelist/ips"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-admin-whitelist-ips-ip-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 admin whitelist ips ip id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/admin/whitelist/ips/%7Bip_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-agents-agent-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 agents agent id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/agents/%7Bagent_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-agents-delete-unevaluated-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 agents delete unevaluated tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/agents/delete-unevaluated/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-agents-download-agent-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 agents download agent id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/agents/download/%7Bagent_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-agents-eligible-miners-status-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 agents eligible miners status tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/agents/eligible-miners-status/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-agents-list",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 agents list",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/agents/list"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-agents-list-public",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 agents list public",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/agents/list/public"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-agents-list-unevaluated",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 agents list unevaluated",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/agents/list/unevaluated"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-agents-list-validators",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 agents list validators",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/agents/list/validators"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-agents-upload-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 agents upload tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/agents/upload/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-agents-upload-verify",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 agents upload verify",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/agents/upload/verify"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-evaluations-eligible-miners-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 evaluations eligible miners tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/evaluations/eligible-miners/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-evaluations-evaluation-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 evaluations evaluation id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/evaluations/%7Bevaluation_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-evaluations-evaluation-id-log",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 evaluations evaluation id log",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/evaluations/%7Bevaluation_id%7D/log"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-evaluations-in-progress-cli",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 evaluations in progress cli",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/evaluations/in-progress/cli"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-evaluations-progress-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 evaluations progress tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/evaluations/progress/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-49-nepher-api-v1-evaluations-submit",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 evaluations submit",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/evaluations/submit"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-evaluations-submit-verify",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 evaluations submit verify",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/evaluations/submit/verify"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-notifications-preferences",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 notifications preferences",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/notifications/preferences"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-49-nepher-api-v1-notifications-unsubscribe",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 notifications unsubscribe",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/notifications/unsubscribe"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-reports",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 reports",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/reports"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-scores-agent-agent-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 scores agent agent id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/scores/agent/%7Bagent_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-scores-bulk",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 scores bulk",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/scores/bulk"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-scores-leaderboard-active",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 scores leaderboard active",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/scores/leaderboard/active"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-scores-leaderboard-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 scores leaderboard tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/scores/leaderboard/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-scores-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 scores tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/scores/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-scores-tournament-id-aggregate",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 scores tournament id aggregate",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/scores/%7Btournament_id%7D/aggregate"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-scores-tournament-id-aggregated",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 scores tournament id aggregated",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/scores/%7Btournament_id%7D/aggregated"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-tournaments-create",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 tournaments create",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/create"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-tournaments-preload-cache",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 tournaments preload cache",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/preload-cache"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-49-nepher-api-v1-tournaments-tournament-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 tournaments tournament id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/%7Btournament_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-tournaments-tournament-id-approve-winner-agent-id",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 tournaments tournament id approve winner agent id",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/%7Btournament_id%7D/approve-winner/%7Bagent_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-tournaments-tournament-id-auto-start",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 tournaments tournament id auto start",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/%7Btournament_id%7D/auto-start"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-49-nepher-api-v1-tournaments-tournament-id-config-active-eval-config",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 tournaments tournament id config active eval config",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/%7Btournament_id%7D/config/active_eval_config"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-49-nepher-api-v1-tournaments-tournament-id-config-eval-config",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 tournaments tournament id config eval config",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/%7Btournament_id%7D/config/eval_config"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-49-nepher-api-v1-tournaments-tournament-id-config-public-eval-config",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 tournaments tournament id config public eval config",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/%7Btournament_id%7D/config/public_eval_config"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-49-nepher-api-v1-tournaments-tournament-id-config-subnet-config",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 tournaments tournament id config subnet config",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/%7Btournament_id%7D/config/subnet_config"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-tournaments-tournament-id-confirm-no-winner",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 tournaments tournament id confirm no winner",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/%7Btournament_id%7D/confirm-no-winner"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-49-nepher-api-v1-tournaments-tournament-id-gallery-media-type-index",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 tournaments tournament id gallery media type index",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/%7Btournament_id%7D/gallery/%7Bmedia_type%7D/%7Bindex%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-tournaments-tournament-id-preliminary-leader",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 tournaments tournament id preliminary leader",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/%7Btournament_id%7D/preliminary-leader"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-tournaments-tournament-id-reset-winner",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 tournaments tournament id reset winner",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/%7Btournament_id%7D/reset-winner"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-tournaments-tournament-id-status",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 tournaments tournament id status",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/%7Btournament_id%7D/status"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-tournaments-tournament-id-winner",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 tournaments tournament id winner",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/%7Btournament_id%7D/winner"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-tournaments-tournament-id-winner-hotkey",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 tournaments tournament id winner hotkey",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/%7Btournament_id%7D/winner-hotkey"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-users-list",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 users list",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/users/list"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-users-me",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 users me",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/users/me"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-users-me-dashboard-stats",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 users me dashboard stats",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/users/me/dashboard-stats"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-users-validators",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 users validators",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/users/validators"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-weight-commits",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 weight commits",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/weight-commits"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-49-nepher-api-v1-weight-commits-latest",
+          "kind": "subnet-api",
+          "name": "Nepher api v1 weight commits latest",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/weight-commits/latest"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-49-nepher-common-config",
+          "kind": "data-artifact",
+          "name": "Nepher common configuration",
+          "probe_enabled": true,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/nepher-ai/nepher-subnet/29c508fddd5ab3bf19797e197cbd818e9f56c4c7/config/common_config.yaml"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-49-nepher-current-block-api",
+          "kind": "subnet-api",
+          "name": "Nepher tournament current block API",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/current-block"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-49-nepher-evaluations-api",
+          "kind": "subnet-api",
+          "name": "Nepher tournament evaluations API",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/evaluations"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-49-nepher-robotics-data-artifact",
+          "kind": "data-artifact",
+          "name": "Nepher Robotics community data-artifact",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/active/list"
+        },
         {
           "auth_required": true,
           "id": "sn-49-nepher-tournament-api",
@@ -81,11 +1390,51 @@
           "provider": "nepher-robotics",
           "schema_url": "https://tournament-api.nepher.ai/openapi.json",
           "url": "https://tournament-api.nepher.ai"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-49-nepher-tournament-health",
+          "kind": "subnet-api",
+          "name": "Nepher tournament API health",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-49-nepher-tournament-pricing",
+          "kind": "subnet-api",
+          "name": "Nepher tournament alpha/TAO pricing API",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/pricing?subnet_uid=49"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-49-nepher-tournament-readiness",
+          "kind": "subnet-api",
+          "name": "Nepher tournament API readiness",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/ready"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-49-nepher-tournaments-list-api",
+          "kind": "subnet-api",
+          "name": "Nepher tournaments list API",
+          "probe_enabled": false,
+          "provider": "nepher-robotics",
+          "schema_url": null,
+          "url": "https://tournament-api.nepher.ai/api/v1/tournaments/list"
         }
       ]
     }
   },
-  "generated_at": "2026-06-14T09:03:05.163Z",
+  "generated_at": "2026-12-06T21:22:48.133Z",
   "netuid": 49,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
@@ -94,5 +1443,5 @@
   "schema_version": 1,
   "slug": "sn-49",
   "source": "adapter-snapshot",
-  "status": "captured"
+  "status": "degraded"
 }

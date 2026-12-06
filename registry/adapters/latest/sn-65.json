@@ -1,0 +1,228 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:35.900Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:35.900Z",
+          "content_type": "application/json; charset=utf-8",
+          "hash": "4b358dec3c09aa05a60ffd205608bd0ef769b05be0fee54bae01dd18158b7401",
+          "latency_ms": 307,
+          "name": "TAO Private Network TPN API",
+          "provider": "taofu-labs",
+          "schema_url": "https://api.taoprivatenetwork.com/api-docs/openapi.json",
+          "shape": {
+            "component_schema_count": 1,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 7,
+              "post": 6
+            },
+            "openapi_version": "3.0.0",
+            "operation_count": 13,
+            "path_count": 13,
+            "sample_paths": [
+              "/failover/config/new",
+              "/failover/countries",
+              "/failover/health",
+              "/health",
+              "/proxy/generate",
+              "/user/balance",
+              "/version",
+              "/vpn/cost",
+              "/vpn/countries",
+              "/vpn/generate",
+              "/vpn/stats",
+              "/x402/proxy/generate",
+              "/x402/vpn/generate"
+            ],
+            "security_scheme_count": 1,
+            "server_count": 1,
+            "tag_count": 0,
+            "title": "TPN API",
+            "version": "1.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-65-taofu-labs-openapi",
+          "url": "https://api.taoprivatenetwork.com/api-docs/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 13,
+      "total_path_count": 13
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:35.900Z",
+      "status": "captured",
+      "surface_count": 15,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-65-taofu-labs-subnet-api",
+          "kind": "subnet-api",
+          "name": "TAO Private Network subnet-api",
+          "probe_enabled": true,
+          "provider": "taofu-labs",
+          "schema_url": null,
+          "url": "https://api.taoprivatenetwork.com/api/v1/health"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-65-tpn-failover-config-new",
+          "kind": "subnet-api",
+          "name": "TPN failover config issuance",
+          "probe_enabled": false,
+          "provider": "taofu-labs",
+          "schema_url": null,
+          "url": "https://api.taoprivatenetwork.com/api/v1/failover/config/new"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-65-tpn-failover-countries",
+          "kind": "subnet-api",
+          "name": "TPN failover country availability",
+          "probe_enabled": false,
+          "provider": "taofu-labs",
+          "schema_url": null,
+          "url": "https://api.taoprivatenetwork.com/api/v1/failover/countries"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-65-tpn-failover-health",
+          "kind": "subnet-api",
+          "name": "TPN failover health",
+          "probe_enabled": false,
+          "provider": "taofu-labs",
+          "schema_url": null,
+          "url": "https://api.taoprivatenetwork.com/api/v1/failover/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-65-tpn-min-compute-spec",
+          "kind": "data-artifact",
+          "name": "TAO Private Network minimum compute requirements",
+          "probe_enabled": true,
+          "provider": "taofu-labs",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/taofu-labs/tpn-subnet/main/min_compute.yml"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-65-tpn-proxy-generate",
+          "kind": "subnet-api",
+          "name": "TPN proxy config generation",
+          "probe_enabled": false,
+          "provider": "taofu-labs",
+          "schema_url": null,
+          "url": "https://api.taoprivatenetwork.com/api/v1/proxy/generate"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-65-tpn-user-balance",
+          "kind": "subnet-api",
+          "name": "TPN account balance",
+          "probe_enabled": false,
+          "provider": "taofu-labs",
+          "schema_url": null,
+          "url": "https://api.taoprivatenetwork.com/api/v1/user/balance"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-65-tpn-version",
+          "kind": "subnet-api",
+          "name": "TAO Private Network API version",
+          "probe_enabled": true,
+          "provider": "taofu-labs",
+          "schema_url": null,
+          "url": "https://api.taoprivatenetwork.com/api/v1/version"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-65-tpn-vpn-cost",
+          "kind": "subnet-api",
+          "name": "TPN VPN cost quote",
+          "probe_enabled": false,
+          "provider": "taofu-labs",
+          "schema_url": null,
+          "url": "https://api.taoprivatenetwork.com/api/v1/vpn/cost"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-65-tpn-vpn-countries",
+          "kind": "subnet-api",
+          "name": "TPN VPN country availability",
+          "probe_enabled": false,
+          "provider": "taofu-labs",
+          "schema_url": null,
+          "url": "https://api.taoprivatenetwork.com/api/v1/vpn/countries"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-65-tpn-vpn-generate",
+          "kind": "subnet-api",
+          "name": "TPN VPN config generation",
+          "probe_enabled": false,
+          "provider": "taofu-labs",
+          "schema_url": null,
+          "url": "https://api.taoprivatenetwork.com/api/v1/vpn/generate"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-65-tpn-vpn-stats",
+          "kind": "subnet-api",
+          "name": "TPN VPN network statistics",
+          "probe_enabled": false,
+          "provider": "taofu-labs",
+          "schema_url": null,
+          "url": "https://api.taoprivatenetwork.com/api/v1/vpn/stats"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-65-tpn-x402-proxy-generate",
+          "kind": "subnet-api",
+          "name": "TPN x402 proxy config generation",
+          "probe_enabled": false,
+          "provider": "taofu-labs",
+          "schema_url": null,
+          "url": "https://api.taoprivatenetwork.com/api/v1/x402/proxy/generate"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-65-tpn-x402-vpn-generate",
+          "kind": "subnet-api",
+          "name": "TPN x402 VPN config generation",
+          "probe_enabled": false,
+          "provider": "taofu-labs",
+          "schema_url": null,
+          "url": "https://api.taoprivatenetwork.com/api/v1/x402/vpn/generate"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-65-website-link-www-trueperformancenetwork-com-data-artifact-1",
+          "kind": "data-artifact",
+          "name": "True Performance Network data artifact",
+          "probe_enabled": true,
+          "provider": "taofu-labs",
+          "schema_url": null,
+          "url": "https://www.trueperformancenetwork.com/gateway"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 65,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-65",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

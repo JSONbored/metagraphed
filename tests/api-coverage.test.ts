@@ -2681,10 +2681,29 @@ describe("pagination Link header", () => {
   });
 
   test("last targets the final page, not past it, when total divides evenly", async () => {
-    // 129 subnets / limit 43 = exactly 3 pages, so `last` must be 86 (page 3
-    // start), not 129 — guarding the `(total - 1)` correction in the offset.
-    const { links } = await page("limit=43&cursor=0");
-    assert.equal(links.last.searchParams.get("cursor"), "86");
+    // The fixture is the committed chain snapshot, whose subnet count moves as
+    // the chain registers subnets, so the even split is derived from its own
+    // total: the largest limit that divides it into two or more whole pages.
+    // `last` must then be total - limit (the final page's start), not total --
+    // guarding the `(total - 1)` correction in the offset.
+    const { res: probe } = await page("limit=1&cursor=0");
+    const body = await parseJsonBody(
+      probe,
+      successEnvelopeSchema(SubnetsArtifactSchema),
+    );
+    assert.ok(body.meta.pagination);
+    const { total } = body.meta.pagination;
+    assert.ok(total >= 4, `the fixture holds ${total} subnets`);
+    let limit = 1;
+    for (let divisor = 2; divisor * divisor <= total; divisor += 1) {
+      if (total % divisor === 0) {
+        limit = total / divisor;
+        break;
+      }
+    }
+    assert.equal(total % limit, 0);
+    const { links } = await page(`limit=${limit}&cursor=0`);
+    assert.equal(links.last.searchParams.get("cursor"), String(total - limit));
   });
 
   test("empty result set advertises no page to walk to", async () => {

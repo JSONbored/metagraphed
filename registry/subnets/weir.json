@@ -5,24 +5,24 @@
     "official-website"
   ],
   "curation": {
-    "level": "maintainer-reviewed",
-    "review_state": "maintainer-reviewed",
-    "reviewed_at": "2026-07-16T00:00:00.000Z",
-    "verified_at": "2026-07-16T00:00:00.000Z",
-    "source_count": 6,
     "gap_notes": [
       "No verified official docs URL yet.",
       "No verified SSE/event stream yet.",
       "/miners/valid and /miners/all both declare no security in the OpenAPI schema but return 422 in practice requiring three custom auth headers (caller identity, request signature, timestamp) -- excluded as a schema-vs-reality mismatch."
-    ]
+    ],
+    "level": "maintainer-reviewed",
+    "review_state": "maintainer-reviewed",
+    "reviewed_at": "2026-07-16T01:05:00.000Z",
+    "source_count": 6,
+    "verified_at": "2026-07-16T00:00:00.000Z"
   },
   "name": "Weir",
   "netuid": 36,
   "notes": "Re-keyed from netuid 99 to netuid 36 on 2026-08-13. Leoma moved netuids: SubnetIdentitiesV3 at block 8823651 names netuid 36 \"Leoma\", and RendixNetwork/leoma's own docker-compose.yml defaults NETUID to 36. Netuid 99 is now Thirty Spokes, which states in its docs that it is \"registered on Bittensor as Subnet 99\" -- see registry/subnets/thirty-spokes.json. The previous netuid-36 overlay (Eirel, RendixNetwork/eirel-ai, also RendixNetwork) is retired: eirel.ai, leaderboard.eirel.ai and eirel.ai/whitepaper.pdf all return 404 and api.eirel.ai returns 521, and no Eirel source declares a netuid. Prior review notes for this manifest: First maintainer review for SN99. Added website + source-repo surfaces, fixed 2 missing probe blocks. Diffed the 28-path OpenAPI schema for undiscovered public GET endpoints -- added 6 new surfaces (scores, scores/rank, blacklist, blacklist/miners, tasks/latest, weights); 2 candidates (miners/valid, miners/all) turned out to require validator-signed headers despite the schema saying no auth.",
   "revenue_search": {
-    "searched_at": "2026-08-10T00:00:00Z",
+    "checked": ["website", "docs", "openapi", "dashboard", "source-repo"],
     "outcome": "none-found",
-    "checked": ["website", "docs", "openapi", "dashboard", "source-repo"]
+    "searched_at": "2026-08-10T00:00:00Z"
   },
   "schema_version": 1,
   "slug": "sn-36",
@@ -64,10 +64,6 @@
       "id": "sn-36-leoma-scores-stats",
       "kind": "data-artifact",
       "name": "Leoma network score summary",
-      "revenue": {
-        "role": "usage-proxy",
-        "provenance": "probe-derived"
-      },
       "notes": "Public no-auth GET /scores/stats on api.leoma.ai returning network-wide aggregate counters (total_validators, total_miners, total_samples, total_score_entries, overall_pass_rate). Documented as a route in the subnet's own OpenAPI schema (api.leoma.ai/openapi.json, already cited as a source for the existing health surface); same api.leoma.ai host.",
       "probe": {
         "enabled": true,
@@ -77,6 +73,10 @@
       },
       "provider": "leoma",
       "public_safe": true,
+      "revenue": {
+        "provenance": "probe-derived",
+        "role": "usage-proxy"
+      },
       "review": {
         "state": "community-submitted",
         "submitted_by": "philluiz2323"

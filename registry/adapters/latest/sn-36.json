@@ -1,0 +1,327 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:45.337Z",
+      "captured_count": 0,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:45.337Z",
+          "content_type": null,
+          "error": "This operation was aborted",
+          "latency_ms": 12002,
+          "name": "Leoma validator API OpenAPI schema",
+          "provider": "leoma",
+          "schema_url": "https://api.leoma.ai/openapi.json",
+          "status": "timeout",
+          "status_code": null,
+          "surface_id": "sn-36-leoma-openapi",
+          "url": "https://api.leoma.ai/openapi.json"
+        }
+      ],
+      "status": "failed",
+      "total_operation_count": 0,
+      "total_path_count": 0
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:45.337Z",
+      "status": "captured",
+      "surface_count": 28,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-blacklist",
+          "kind": "data-artifact",
+          "name": "Leoma blacklist records",
+          "probe_enabled": true,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/blacklist"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-blacklist-miners",
+          "kind": "data-artifact",
+          "name": "Leoma blacklisted miner hotkeys",
+          "probe_enabled": true,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/blacklist/miners"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-blacklist-operator-account",
+          "kind": "subnet-api",
+          "name": "Leoma blacklist operator account",
+          "probe_enabled": false,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/blacklist/%7Bhotkey%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-health",
+          "kind": "subnet-api",
+          "name": "Leoma API health",
+          "probe_enabled": true,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-miners-all",
+          "kind": "subnet-api",
+          "name": "Leoma miners all",
+          "probe_enabled": false,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/miners/all"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-miners-info-miner-account-id",
+          "kind": "subnet-api",
+          "name": "Leoma miners info miner operator account",
+          "probe_enabled": false,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/miners/info/%7Bminer_hotkey%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-miners-list",
+          "kind": "subnet-api",
+          "name": "Leoma miners list",
+          "probe_enabled": true,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/miners/list"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-miners-miner-account-id",
+          "kind": "subnet-api",
+          "name": "Leoma miners miner operator account",
+          "probe_enabled": false,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/miners/%7Bminer_hotkey%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-miners-miner-account-id-tasks",
+          "kind": "subnet-api",
+          "name": "Leoma miners miner operator account tasks",
+          "probe_enabled": false,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/miners/%7Bminer_hotkey%7D/tasks"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-miners-uid-uid",
+          "kind": "subnet-api",
+          "name": "Leoma miners uid uid",
+          "probe_enabled": false,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/miners/uid/%7Buid%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-miners-valid",
+          "kind": "subnet-api",
+          "name": "Leoma miners valid",
+          "probe_enabled": false,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/miners/valid"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-samples",
+          "kind": "subnet-api",
+          "name": "Leoma samples",
+          "probe_enabled": false,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/samples"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-samples-batch",
+          "kind": "subnet-api",
+          "name": "Leoma samples batch",
+          "probe_enabled": false,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/samples/batch"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-samples-list",
+          "kind": "subnet-api",
+          "name": "Leoma samples list",
+          "probe_enabled": true,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/samples/list"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-samples-miner-miner-account-id",
+          "kind": "subnet-api",
+          "name": "Leoma samples miner miner operator account",
+          "probe_enabled": false,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/samples/miner/%7Bminer_hotkey%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-samples-task",
+          "kind": "subnet-api",
+          "name": "Leoma samples task",
+          "probe_enabled": false,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/samples/task"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-samples-validator-validator-account-id",
+          "kind": "subnet-api",
+          "name": "Leoma samples validator validator operator account",
+          "probe_enabled": false,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/samples/validator/%7Bvalidator_hotkey%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-scores",
+          "kind": "data-artifact",
+          "name": "Leoma per-miner scores",
+          "probe_enabled": true,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/scores"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-scores-miner-miner-account-id",
+          "kind": "subnet-api",
+          "name": "Leoma scores miner miner operator account",
+          "probe_enabled": false,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/scores/miner/%7Bminer_hotkey%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-scores-rank",
+          "kind": "data-artifact",
+          "name": "Leoma miner rank leaderboard",
+          "probe_enabled": true,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/scores/rank"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-scores-stats",
+          "kind": "data-artifact",
+          "name": "Leoma network score summary",
+          "probe_enabled": true,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/scores/stats"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-scores-validator-validator-account-id",
+          "kind": "subnet-api",
+          "name": "Leoma scores validator validator operator account",
+          "probe_enabled": false,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/scores/validator/%7Bvalidator_hotkey%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-scores-validators",
+          "kind": "subnet-api",
+          "name": "Leoma validator scores",
+          "probe_enabled": true,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/scores/validators"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-tasks",
+          "kind": "subnet-api",
+          "name": "Leoma tasks",
+          "probe_enabled": false,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/tasks"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-tasks-latest",
+          "kind": "subnet-api",
+          "name": "Leoma latest task id",
+          "probe_enabled": true,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/tasks/latest"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-tasks-task-id",
+          "kind": "subnet-api",
+          "name": "Leoma tasks task id",
+          "probe_enabled": false,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/tasks/%7Btask_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-tasks-task-id-miner-miner-account-id",
+          "kind": "subnet-api",
+          "name": "Leoma tasks task id miner miner operator account",
+          "probe_enabled": false,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/tasks/%7Btask_id%7D/miner/%7Bminer_hotkey%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-36-leoma-weights",
+          "kind": "subnet-api",
+          "name": "Leoma current weight-setting result",
+          "probe_enabled": true,
+          "provider": "leoma",
+          "schema_url": null,
+          "url": "https://api.leoma.ai/weights"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 36,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-36",
+  "source": "adapter-snapshot",
+  "status": "degraded"
+}
