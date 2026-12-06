@@ -317,7 +317,9 @@ function refreshCommands(refreshTimestamp: string): Step[] {
     step("validate:retired-store-vocabulary"),
     step("validate:subnet-slot-cap"),
     step("validate:private-boundary"),
-    step("test"),
+    // No full `test` here: the refresh's pull request merges only on its own
+    // CI, which runs the whole suite across its shards. Run once, unsharded,
+    // on the refresh's single runner, it outlasted the job's 45 minutes.
   ];
 }
 
