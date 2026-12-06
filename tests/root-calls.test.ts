@@ -267,4 +267,48 @@ describe("the root call table", () => {
     const page = (await loadRootCallFeed(untimed.env, { limit: 1 }))!;
     assert.equal(page.next_cursor, "0.9657135.25");
   });
+
+  test("a dispatched call's raw args decode as the extrinsic feed decodes a nested call", () => {
+    const row = rootCallExtrinsic(
+      {
+        ...executed,
+        args: { netuid: [110], enabled: true },
+      },
+      undefined,
+    );
+    assert.deepEqual(row.call_args, { netuid: 110, enabled: true });
+    assert.equal(row.summary, "Set subnet emission enabled for SN110 to true.");
+
+    const batch = rootCallExtrinsic(
+      {
+        ...executed,
+        pallet: "Utility",
+        call: "batch_all",
+        args: {
+          calls: [
+            {
+              name: "AdminUtils",
+              values: [
+                { name: "sudo_set_tempo", values: { netuid: [3], tempo: 360 } },
+              ],
+            },
+          ],
+        },
+      },
+      undefined,
+    );
+    assert.deepEqual(batch.call_args, {
+      calls: [
+        {
+          call_module: "AdminUtils",
+          call_function: "sudo_set_tempo",
+          call_args: { netuid: 3, tempo: 360 },
+        },
+      ],
+    });
+    assert.equal(
+      rootCallExtrinsic({ ...executed, args: null }, undefined).call_args,
+      null,
+    );
+  });
 });

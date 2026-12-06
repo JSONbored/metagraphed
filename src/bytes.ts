@@ -56,6 +56,17 @@ const TEXTUAL_FIELDS = new Set([
   "System.remark_with_event.remark",
 ]);
 
+/** True for a field TEXTUAL_FIELDS decodes as UTF-8 text rather than hex. */
+export function isTextualBytesField(
+  callModule: string | null | undefined,
+  callFunction: string | null | undefined,
+  fieldName: string,
+): boolean {
+  return TEXTUAL_FIELDS.has(
+    `${callModule ?? ""}.${callFunction ?? ""}.${fieldName}`,
+  );
+}
+
 /** Decodes a byte-blob call-arg field to its canonical representation: UTF-8
  * text for the small, verified allowlist of genuinely textual fields above,
  * hex for everything else (the safe default for opaque payloads, and the

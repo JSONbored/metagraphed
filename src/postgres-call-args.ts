@@ -24,7 +24,12 @@
 // order this depends on.
 import { isEnumTreeNode } from "./scale-normalize.ts";
 import { normalizeAccountId32Field } from "./ss58.ts";
-import { unwrapByteArray, decodeBytesField, bytesToHex } from "./bytes.ts";
+import {
+  unwrapByteArray,
+  decodeBytesField,
+  bytesToHex,
+  isTextualBytesField,
+} from "./bytes.ts";
 import { BTREESET_FIELDS } from "./postgres-collection-normalize.ts";
 
 interface CallContext {
@@ -552,7 +557,24 @@ function walk(
     BTREESET_FIELDS.has(
       `${nestedCall.call_module}.${nestedCall.call_function}.${keyHint ?? ""}`,
     );
-  if (nestedCall && !isNestedBTreeSetField) {
+  // A bare one-element array of a number is a newtype around a scalar
+  // (NetUid(u16), MechId(u8), TaoBalance(u64)), the shape
+  // normalizePostgresValue collapses to the number, not a one-byte blob:
+  // indexer-rs wraps a newtype byte field one more level ([[b]]). Without
+  // this, a wrapped call's subnet below 256 came out as hex: the multisig
+  // sudo key's AdminUtils.sudo_set_subnet_emission_enabled (Multisig.as_multi
+  // -> Sudo.sudo) served `netuid: "0x6e"` for subnet 110. A textual field
+  // keeps its text.
+  const isScalarNewtype =
+    Array.isArray(value) &&
+    value.length === 1 &&
+    typeof value[0] === "number" &&
+    !isTextualBytesField(
+      nestedCall?.call_module,
+      nestedCall?.call_function,
+      keyHint ?? "",
+    );
+  if (nestedCall && !isNestedBTreeSetField && !isScalarNewtype) {
     const bytes = unwrapByteArray(value);
     if (bytes && bytes.length > 0) {
       return decodeBytesField(

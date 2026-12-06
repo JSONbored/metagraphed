@@ -21,7 +21,6 @@
 // With no relations store bound, or a read that fails, the feed declines to
 // the extrinsics feed it was before.
 import { summarizeCall } from "@jsonbored/chain-summaries";
-import { decodeChainEventArgs } from "./chain-event-args.ts";
 import { chainCoreExtrinsicRows, chainViewsStore } from "./chain-core-read.ts";
 import { recordChainCoreWindowAnswer } from "./chain-core-window.ts";
 import { decodeCursor, encodeCursor } from "./cursor.ts";
@@ -31,6 +30,7 @@ import {
 } from "./extrinsics-cold-tier.ts";
 import {
   buildExtrinsicFeed,
+  decodeDispatchedCallArgs,
   type ExtrinsicApi,
   formatExtrinsic,
 } from "./extrinsics.ts";
@@ -78,10 +78,11 @@ export function rootCallExtrinsic(
     observed_at:
       action.produced_at_ms === null ? null : Number(action.produced_at_ms),
   })!;
-  const callArgs = decodeChainEventArgs(action.args, {
-    pallet: action.pallet,
-    method: action.call,
-  });
+  const callArgs = decodeDispatchedCallArgs(
+    action.pallet,
+    action.call,
+    action.args,
+  );
   return {
     ...base,
     call_args: callArgs,
