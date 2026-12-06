@@ -13,7 +13,7 @@
     "gap_notes": ["No verified SSE/event stream yet."],
     "level": "maintainer-reviewed",
     "review_state": "maintainer-reviewed",
-    "reviewed_at": "2026-07-16T05:10:00.000Z",
+    "reviewed_at": "2026-06-08T07:12:52.000Z",
     "source_count": 9,
     "verified_at": "2026-07-16T05:10:00.000Z"
   },
@@ -34,6 +34,11 @@
   "name": "Attune",
   "netuid": 58,
   "notes": "Reviewed identity overlay because the official repositories and website identify Bittensor SN58 as Handshake58 while native chain metadata previously displayed Pending. On-chain SubnetIdentitiesV3 has since resolved from Pending to native_name \"greevils\", consistent with the team's already-tracked social.x handle (x.com/greevils_ai) -- Handshake58 is the product/marketplace brand, Greevils is the operating team; not a discrepancy. This re-review pass removed a duplicate surface (the placeholder-named \"Pending community data-artifact\" and the properly-named skills-api surface both hit /api/skills with identical results, total=63 either way; kept the skills-api one) and gave the other placeholder-named surface (\"Pending community subnet-api\", /api/agent) a proper name and description. Diffed the current 4-path OpenAPI schema: all routes were already tracked.",
+  "revenue_search": {
+    "checked": ["docs", "openapi", "website"],
+    "outcome": "none-found",
+    "searched_at": "2026-08-10T00:00:00Z"
+  },
   "schema_version": 1,
   "slug": "sn-58",
   "social": {
@@ -41,11 +46,6 @@
   },
   "source_repo": "https://github.com/robotensor/attune-subnet",
   "status": "active",
-  "revenue_search": {
-    "searched_at": "2026-08-10T00:00:00Z",
-    "outcome": "none-found",
-    "checked": ["docs", "openapi", "website"]
-  },
   "surfaces": [
     {
       "auth_required": false,

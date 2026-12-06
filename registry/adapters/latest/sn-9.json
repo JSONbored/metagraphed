@@ -1,0 +1,265 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:32.060Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:32.060Z",
+          "content_type": "application/json",
+          "hash": "fce1321c577a41faeae4b49c913057f04dfe5f4de36b2bdf7c1eec13874393e3",
+          "latency_ms": 506,
+          "name": "IOTA orchestrator API OpenAPI schema",
+          "provider": "macrocosmos",
+          "schema_url": "https://iota.api.macrocosmos.ai/openapi.json",
+          "shape": {
+            "component_schema_count": 54,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 20,
+              "post": 15
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 35,
+            "path_count": 35,
+            "sample_paths": [
+              "/common/get_merged_partitions",
+              "/common/get_run_epoch",
+              "/common/get_run_info",
+              "/healthcheck",
+              "/metrics",
+              "/miner/all_layers_training",
+              "/miner/complete_multipart_upload",
+              "/miner/fleet-telemetry",
+              "/miner/get_activations",
+              "/miner/get_layer_optimizer_state",
+              "/miner/get_partitions",
+              "/miner/get_previous_partitions",
+              "/miner/get_run_config",
+              "/miner/get_weight_path_per_layer",
+              "/miner/heartbeat",
+              "/miner/initiate_file_upload",
+              "/miner/layer_state",
+              "/miner/notify_orchestrator_of_state_call",
+              "/miner/register",
+              "/miner/register/confirm/{queue_id}"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "FastAPI",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-9-iota-openapi",
+          "url": "https://iota.api.macrocosmos.ai/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 35,
+      "total_path_count": 35
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:32.060Z",
+      "status": "captured",
+      "surface_count": 18,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-9-iota-codeparrot-dataset",
+          "kind": "data-artifact",
+          "name": "IOTA code pretraining dataset",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://huggingface.co/datasets/macrocosm-os/code-parrot-github-code"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-9-iota-common-get-merged-partitions",
+          "kind": "subnet-api",
+          "name": "IOTA common merged partitions read",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://iota.api.macrocosmos.ai/common/get_merged_partitions"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-9-iota-common-get-run-epoch",
+          "kind": "subnet-api",
+          "name": "IOTA common run epoch read",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://iota.api.macrocosmos.ai/common/get_run_epoch"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-9-iota-healthcheck",
+          "kind": "subnet-api",
+          "name": "IOTA orchestrator healthcheck",
+          "probe_enabled": true,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://iota.api.macrocosmos.ai/healthcheck"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-9-iota-metrics",
+          "kind": "subnet-api",
+          "name": "IOTA orchestrator Prometheus metrics",
+          "probe_enabled": true,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://iota.api.macrocosmos.ai/metrics"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-9-iota-miner-all-layers-training",
+          "kind": "subnet-api",
+          "name": "IOTA miner all layers training read",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://iota.api.macrocosmos.ai/miner/all_layers_training"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-9-iota-miner-get-activations",
+          "kind": "subnet-api",
+          "name": "IOTA miner activations read",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://iota.api.macrocosmos.ai/miner/get_activations"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-9-iota-miner-get-layer-optimizer-state",
+          "kind": "subnet-api",
+          "name": "IOTA miner layer optimizer state read",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://iota.api.macrocosmos.ai/miner/get_layer_optimizer_state"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-9-iota-miner-get-partitions",
+          "kind": "subnet-api",
+          "name": "IOTA miner partitions read",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://iota.api.macrocosmos.ai/miner/get_partitions"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-9-iota-miner-get-previous-partitions",
+          "kind": "subnet-api",
+          "name": "IOTA miner previous partitions read",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://iota.api.macrocosmos.ai/miner/get_previous_partitions"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-9-iota-miner-get-weight-path-per-layer",
+          "kind": "subnet-api",
+          "name": "IOTA miner weight path per layer read",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://iota.api.macrocosmos.ai/miner/get_weight_path_per_layer"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-9-iota-miner-heartbeat",
+          "kind": "subnet-api",
+          "name": "IOTA miner heartbeat read",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://iota.api.macrocosmos.ai/miner/heartbeat"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-9-iota-miner-layer-state",
+          "kind": "subnet-api",
+          "name": "IOTA miner layer state read",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://iota.api.macrocosmos.ai/miner/layer_state"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-9-iota-miner-notify-orchestrator-of-state-call",
+          "kind": "subnet-api",
+          "name": "IOTA miner notify orchestrator of state call read",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://iota.api.macrocosmos.ai/miner/notify_orchestrator_of_state_call"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-9-iota-miner-register-status-queue-id",
+          "kind": "subnet-api",
+          "name": "IOTA miner register status read",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://iota.api.macrocosmos.ai/miner/register/status/%7Bqueue_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-9-iota-profiler-status",
+          "kind": "subnet-api",
+          "name": "IOTA orchestrator profiler status",
+          "probe_enabled": true,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://iota.api.macrocosmos.ai/profiler/status"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-9-iota-run-info",
+          "kind": "subnet-api",
+          "name": "IOTA training run info",
+          "probe_enabled": true,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://iota.api.macrocosmos.ai/common/get_run_info"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-9-iota-validator-get-validator-code",
+          "kind": "subnet-api",
+          "name": "IOTA validator code read",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://iota.api.macrocosmos.ai/validator/get_validator_code"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 9,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-9",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

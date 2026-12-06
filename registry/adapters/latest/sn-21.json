@@ -1,0 +1,212 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:32.392Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:32.392Z",
+          "content_type": "application/json",
+          "hash": "0269e9bc751921928d487eebada8c2a7e022edbb1fc65fffd608c71873476ee1",
+          "latency_ms": 149,
+          "name": "AdTAO SN21 Validator OpenAPI schema",
+          "provider": "adtao",
+          "schema_url": "https://validator.adtao.io/openapi.json",
+          "shape": {
+            "component_schema_count": 4,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 16,
+              "post": 1
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 17,
+            "path_count": 17,
+            "sample_paths": [
+              "/",
+              "/debug/memory",
+              "/debug/tracemalloc",
+              "/health",
+              "/training/episodes",
+              "/training/summary",
+              "/v1/daily/{rest}",
+              "/v1/epochs/{epoch_id}/commitment",
+              "/v1/epochs/{epoch_id}/episode-commitment",
+              "/v1/epochs/{epoch_id}/episodes",
+              "/v1/epochs/{epoch_id}/episodes/{episode_id}",
+              "/v1/epochs/{epoch_id}/episodes_batch",
+              "/v1/epochs/{epoch_id}/my-predictions",
+              "/v1/epochs/{epoch_id}/predictions",
+              "/v1/epochs/{epoch_id}/scores",
+              "/v1/epochs/{epoch_id}/verification",
+              "/v1/registration-status"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "SN21 Validator",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-21-adtao-validator-openapi",
+          "url": "https://validator.adtao.io/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 17,
+      "total_path_count": 17
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:32.392Z",
+      "status": "captured",
+      "surface_count": 13,
+      "surfaces": [
+        {
+          "auth_required": true,
+          "id": "sn-21-adtao-episode-detail",
+          "kind": "subnet-api",
+          "name": "AdTAO epoch episode detail",
+          "probe_enabled": false,
+          "provider": "adtao",
+          "schema_url": null,
+          "url": "https://validator.adtao.io/v1/epochs/%7Bepoch_id%7D/episodes/%7Bepisode_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-21-adtao-episodes",
+          "kind": "subnet-api",
+          "name": "AdTAO epoch episodes",
+          "probe_enabled": false,
+          "provider": "adtao",
+          "schema_url": null,
+          "url": "https://validator.adtao.io/v1/epochs/%7Bepoch_id%7D/episodes"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-21-adtao-episodes-batch",
+          "kind": "subnet-api",
+          "name": "AdTAO epoch episodes batch",
+          "probe_enabled": false,
+          "provider": "adtao",
+          "schema_url": null,
+          "url": "https://validator.adtao.io/v1/epochs/%7Bepoch_id%7D/episodes_batch"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-21-adtao-epoch-commitment",
+          "kind": "subnet-api",
+          "name": "AdTAO epoch commitment",
+          "probe_enabled": false,
+          "provider": "adtao",
+          "schema_url": null,
+          "url": "https://validator.adtao.io/v1/epochs/%7Bepoch_id%7D/commitment"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-21-adtao-epoch-episode-commitment",
+          "kind": "subnet-api",
+          "name": "AdTAO epoch episode-commitment",
+          "probe_enabled": false,
+          "provider": "adtao",
+          "schema_url": null,
+          "url": "https://validator.adtao.io/v1/epochs/%7Bepoch_id%7D/episode-commitment"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-21-adtao-epoch-scores",
+          "kind": "subnet-api",
+          "name": "AdTAO epoch scores (retired redirect)",
+          "probe_enabled": false,
+          "provider": "adtao",
+          "schema_url": null,
+          "url": "https://validator.adtao.io/v1/epochs/%7Bepoch_id%7D/scores"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-21-adtao-epoch-verification",
+          "kind": "subnet-api",
+          "name": "AdTAO epoch verification",
+          "probe_enabled": false,
+          "provider": "adtao",
+          "schema_url": null,
+          "url": "https://validator.adtao.io/v1/epochs/%7Bepoch_id%7D/verification"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-21-adtao-my-predictions",
+          "kind": "subnet-api",
+          "name": "AdTAO epoch miner predictions",
+          "probe_enabled": false,
+          "provider": "adtao",
+          "schema_url": null,
+          "url": "https://validator.adtao.io/v1/epochs/%7Bepoch_id%7D/my-predictions"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-21-adtao-registration-status",
+          "kind": "subnet-api",
+          "name": "AdTAO miner registration status",
+          "probe_enabled": false,
+          "provider": "adtao",
+          "schema_url": null,
+          "url": "https://validator.adtao.io/v1/registration-status"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-21-adtao-training-episodes",
+          "kind": "data-artifact",
+          "name": "AdTAO training episodes sample dataset",
+          "probe_enabled": true,
+          "provider": "adtao",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/ippcteam/SN21-adtao/main/data/training/training_episodes.json"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-21-adtao-training-episodes-api",
+          "kind": "subnet-api",
+          "name": "AdTAO training episodes feed",
+          "probe_enabled": false,
+          "provider": "adtao",
+          "schema_url": null,
+          "url": "https://validator.adtao.io/training/episodes"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-21-adtao-training-summary",
+          "kind": "subnet-api",
+          "name": "AdTAO training summary",
+          "probe_enabled": false,
+          "provider": "adtao",
+          "schema_url": null,
+          "url": "https://validator.adtao.io/training/summary"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-21-adtao-validator-api",
+          "kind": "subnet-api",
+          "name": "AdTAO SN21 Validator API",
+          "probe_enabled": true,
+          "provider": "adtao",
+          "schema_url": "https://validator.adtao.io/openapi.json",
+          "url": "https://validator.adtao.io/health"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 21,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-21",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

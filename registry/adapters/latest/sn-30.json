@@ -1,0 +1,96 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:33.334Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:33.334Z",
+          "content_type": "application/json",
+          "hash": "0ec5e1091999f927e40baaa2b85a41a65df5621799d1141e8ce2e84f90e19e7c",
+          "latency_ms": 692,
+          "name": "Endure Network OpenAPI schema",
+          "provider": "endure",
+          "schema_url": "https://api.endure.network/openapi.json",
+          "shape": {
+            "component_schema_count": 2,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 13
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 13,
+            "path_count": 13,
+            "sample_paths": [
+              "/health",
+              "/live",
+              "/miners",
+              "/risk/v1/subnets",
+              "/rounds",
+              "/rounds/{round_id}",
+              "/rounds/{round_id}/consensus",
+              "/rounds/{round_id}/outcomes",
+              "/rounds/{round_id}/scores",
+              "/rounds/{round_id}/submissions",
+              "/rounds/{round_id}/universe",
+              "/schemas"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Endure Alpha Risk validator read API",
+            "version": "0.1.4"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-30-openapi-probe-api-endure-network",
+          "url": "https://api.endure.network/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 13,
+      "total_path_count": 13
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:33.334Z",
+      "status": "captured",
+      "surface_count": 2,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-30-taomarketcap-candle-chart",
+          "kind": "data-artifact",
+          "name": "Endure Network TaoMarketCap OHLCV candle-chart dataset",
+          "probe_enabled": false,
+          "provider": "taomarketcap",
+          "schema_url": null,
+          "url": "https://api.taomarketcap.com/public/v1/subnets/30/candle-chart/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-30-taomarketcap-subnet-api",
+          "kind": "subnet-api",
+          "name": "Endure Network TaoMarketCap subnet snapshot API",
+          "probe_enabled": true,
+          "provider": "taomarketcap",
+          "schema_url": null,
+          "url": "https://api.taomarketcap.com/public/v1/subnets/30/"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 30,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-30",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

@@ -15,7 +15,7 @@
     ],
     "level": "maintainer-reviewed",
     "review_state": "maintainer-reviewed",
-    "reviewed_at": "2026-07-16T05:55:00.000Z",
+    "reviewed_at": "2026-06-08T10:10:00.000Z",
     "source_count": 4,
     "verified_at": "2026-07-16T05:55:00.000Z"
   },
@@ -23,6 +23,11 @@
   "name": "Enigma",
   "netuid": 63,
   "notes": "Reviewed overlay for SN63 using the official qBittensor Labs website and Enigma source repository. This re-review pass fixed 2 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. Re-checked for an OpenAPI schema (none found, matching gap_notes) and confirmed no dedicated Enigma subdomain exists on qbittensorlabs.com. On-chain identity re-confirmed unchanged.",
+  "revenue_search": {
+    "checked": ["website"],
+    "outcome": "none-found",
+    "searched_at": "2026-08-10T00:00:00Z"
+  },
   "schema_version": 1,
   "slug": "sn-63",
   "social": {
@@ -30,11 +35,6 @@
   },
   "source_repo": "https://github.com/qbittensor-labs/enigma",
   "status": "active",
-  "revenue_search": {
-    "searched_at": "2026-08-10T00:00:00Z",
-    "outcome": "none-found",
-    "checked": ["website"]
-  },
   "surfaces": [
     {
       "auth_required": false,

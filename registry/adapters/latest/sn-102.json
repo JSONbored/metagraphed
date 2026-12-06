@@ -1,0 +1,107 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:38.741Z",
+      "captured_count": 0,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:38.741Z",
+          "content_type": "text/html; charset=UTF-8",
+          "error": "HTTP 403",
+          "latency_ms": 286,
+          "name": "ConnitoAI SN Owner Phase API OpenAPI schema",
+          "provider": "connito",
+          "schema_url": "https://cycle-api.connito.ai/openapi.json",
+          "status": "failed",
+          "status_code": 403,
+          "surface_id": "sn-102-connito-phase-openapi",
+          "url": "https://cycle-api.connito.ai/openapi.json"
+        }
+      ],
+      "status": "failed",
+      "total_operation_count": 0,
+      "total_path_count": 0
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:38.741Z",
+      "status": "captured",
+      "surface_count": 6,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-102-connito-blocks-until-next-phase",
+          "kind": "subnet-api",
+          "name": "Connito phase countdown",
+          "probe_enabled": true,
+          "provider": "connito",
+          "schema_url": null,
+          "url": "https://cycle-api.connito.ai/blocks_until_next_phase"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-102-connito-data-artifact",
+          "kind": "data-artifact",
+          "name": "ConnitoAI previous phase block ranges",
+          "probe_enabled": true,
+          "provider": "connito",
+          "schema_url": null,
+          "url": "https://cycle-api.connito.ai/previous_phase_blocks"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-102-connito-init-peer-id",
+          "kind": "subnet-api",
+          "name": "Connito init peer ID",
+          "probe_enabled": false,
+          "provider": "connito",
+          "schema_url": null,
+          "url": "https://cycle-api.connito.ai/get_init_peer_id"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-102-connito-phase-get-phase",
+          "kind": "subnet-api",
+          "name": "ConnitoAI SN Owner phase API",
+          "probe_enabled": true,
+          "provider": "connito",
+          "schema_url": null,
+          "url": "https://cycle-api.connito.ai/get_phase"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-102-connito-phase-status",
+          "kind": "subnet-api",
+          "name": "Connito phase service status",
+          "probe_enabled": true,
+          "provider": "connito",
+          "schema_url": null,
+          "url": "https://cycle-api.connito.ai/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-102-connito-validator-whitelist",
+          "kind": "subnet-api",
+          "name": "Connito validator whitelist",
+          "probe_enabled": true,
+          "provider": "connito",
+          "schema_url": null,
+          "url": "https://cycle-api.connito.ai/get_validator_whitelist"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 102,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-102",
+  "source": "adapter-snapshot",
+  "status": "degraded"
+}

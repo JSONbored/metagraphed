@@ -753,7 +753,10 @@ describe("token resolution", () => {
       // A broadened scope or another client, under the original MAC.
       `${prefix}.${encode({ ...claims, scope: "mcp:read mcp:tool:write_subnet_surface" })}.${mac}`,
       `${prefix}.${encode({ ...claims, sub: OTHER })}.${mac}`,
-      `${prefix}.${payload}.${mac.slice(0, -2)}AA`,
+      // The MAC's first character: all six of its bits are significant. Its
+      // last carries two padding bits a decoder drops, so replacing the tail
+      // with "AA" left about one MAC in 1024 decoding to the same bytes.
+      `${prefix}.${payload}.${mac.startsWith("A") ? "B" : "A"}${mac.slice(1)}`,
       `${prefix}.${payload}`,
       `mgxx.${payload}.${mac}`,
       `${prefix}.${payload}!.${mac}`,

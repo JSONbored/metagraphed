@@ -1,0 +1,358 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:38.390Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:38.390Z",
+          "content_type": "application/json",
+          "hash": "61953d269816a569b33b86f74eaa7f2f35a92b4aed5cd946ee734a66538356ee",
+          "latency_ms": 142,
+          "name": "Plaτform BASE Challenge Proxy OpenAPI",
+          "provider": "platform-network",
+          "schema_url": "https://chain.joinbase.ai/openapi.json",
+          "shape": {
+            "component_schema_count": 2,
+            "has_global_security": false,
+            "method_counts": {
+              "delete": 1,
+              "get": 14,
+              "patch": 1,
+              "post": 10,
+              "put": 1
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 27,
+            "path_count": 22,
+            "sample_paths": [
+              "/challenge/{challenge_id}/{path}",
+              "/healthz",
+              "/livez",
+              "/readyz",
+              "/v1/admin/proof/drain",
+              "/v1/admin/proof/executor",
+              "/v1/admin/proof/setup",
+              "/v1/admin/proof/topics",
+              "/v1/admin/seal",
+              "/v1/bundle/root/{root}",
+              "/v1/bundle/{epoch}",
+              "/v1/metagraph/latest",
+              "/v1/proof/executor",
+              "/v1/proof/topics",
+              "/v1/proof/topics/{topic_id}",
+              "/v1/proof/topics/{topic_id}/{suffix}",
+              "/v1/status",
+              "/v1/submissions",
+              "/v1/submissions/lookup",
+              "/v1/submissions/{submission_id}"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Cortex master",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-100-platform-network-openapi",
+          "url": "https://chain.joinbase.ai/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 27,
+      "total_path_count": 22
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:38.390Z",
+      "status": "captured",
+      "surface_count": 27,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-100-joinbase-validators-public",
+          "kind": "subnet-api",
+          "name": "Base validators (public)",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/validators/public"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-100-platform-admin",
+          "kind": "subnet-api",
+          "name": "Platform admin",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/admin"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-100-platform-admin-challenges",
+          "kind": "subnet-api",
+          "name": "Platform admin challenges",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/admin/challenges"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-100-platform-challenges-slug",
+          "kind": "subnet-api",
+          "name": "Platform challenges slug",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/challenges/%7Bslug%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-100-platform-challenges-slug-path",
+          "kind": "subnet-api",
+          "name": "Platform challenges slug path",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/challenges/%7Bslug%7D/%7Bpath%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-100-platform-internal-v1-challenges-slug-raw-weights",
+          "kind": "subnet-api",
+          "name": "Platform internal v1 challenges slug raw weights",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/internal/v1/challenges/%7Bslug%7D/raw-weights"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-100-platform-network-challenges-dashboard",
+          "kind": "data-artifact",
+          "name": "Plaτform challenges dashboard SVG",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/challenges/dashboard.svg"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-100-platform-network-subnet-api",
+          "kind": "subnet-api",
+          "name": "Plaτform challenge registry API",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/registry"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-100-platform-v1-admin-challenges",
+          "kind": "subnet-api",
+          "name": "Platform v1 admin challenges",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/admin/challenges"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-100-platform-v1-admin-challenges-slug",
+          "kind": "subnet-api",
+          "name": "Platform v1 admin challenges slug",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/admin/challenges/%7Bslug%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-100-platform-v1-admin-challenges-slug-activate",
+          "kind": "subnet-api",
+          "name": "Platform v1 admin challenges slug activate",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/admin/challenges/%7Bslug%7D/activate"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-100-platform-v1-admin-challenges-slug-deactivate",
+          "kind": "subnet-api",
+          "name": "Platform v1 admin challenges slug deactivate",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/admin/challenges/%7Bslug%7D/deactivate"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-100-platform-v1-admin-challenges-slug-pull",
+          "kind": "subnet-api",
+          "name": "Platform v1 admin challenges slug pull",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/admin/challenges/%7Bslug%7D/pull"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-100-platform-v1-admin-challenges-slug-restart",
+          "kind": "subnet-api",
+          "name": "Platform v1 admin challenges slug restart",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/admin/challenges/%7Bslug%7D/restart"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-100-platform-v1-admin-challenges-slug-status",
+          "kind": "subnet-api",
+          "name": "Platform v1 admin challenges slug status",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/admin/challenges/%7Bslug%7D/status"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-100-platform-v1-assignments-assignment-id-progress",
+          "kind": "subnet-api",
+          "name": "Platform v1 assignments assignment id progress",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/assignments/%7Bassignment_id%7D/progress"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-100-platform-v1-assignments-assignment-id-result",
+          "kind": "subnet-api",
+          "name": "Platform v1 assignments assignment id result",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/assignments/%7Bassignment_id%7D/result"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-100-platform-v1-assignments-pull",
+          "kind": "subnet-api",
+          "name": "Platform v1 assignments pull",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/assignments/pull"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-100-platform-v1-challenges-challenge-name-submissions",
+          "kind": "subnet-api",
+          "name": "Platform v1 challenges challenge name submissions",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/challenges/%7Bchallenge_name%7D/submissions"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-100-platform-v1-challenges-challenge-name-submissions-submission-id",
+          "kind": "subnet-api",
+          "name": "Platform v1 challenges challenge name submissions submission id",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/challenges/%7Bchallenge_name%7D/submissions/%7Bsubmission_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-100-platform-v1-validators",
+          "kind": "subnet-api",
+          "name": "Platform v1 validators",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/validators"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-100-platform-v1-validators-heartbeat",
+          "kind": "subnet-api",
+          "name": "Platform v1 validators heartbeat",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/validators/heartbeat"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-100-platform-v1-validators-register",
+          "kind": "subnet-api",
+          "name": "Platform v1 validators register",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/validators/register"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-100-platform-v1-validators-subscriptions",
+          "kind": "subnet-api",
+          "name": "Platform v1 validators subscriptions",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/validators/subscriptions"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-100-platform-v1-weights-latest",
+          "kind": "subnet-api",
+          "name": "Platform v1 weights latest",
+          "probe_enabled": true,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/weights/latest"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-100-platform-v1-weights-submission-observations",
+          "kind": "subnet-api",
+          "name": "Platform v1 weights submission observations",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/weights/submission-observations"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-100-platform-v1-weights-vector-id",
+          "kind": "subnet-api",
+          "name": "Platform v1 weights vector id",
+          "probe_enabled": false,
+          "provider": "platform-network",
+          "schema_url": null,
+          "url": "https://chain.joinbase.ai/v1/weights/%7Bvector_id%7D"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 100,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-100",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

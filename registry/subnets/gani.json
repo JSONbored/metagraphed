@@ -6,15 +6,15 @@
     "official-website"
   ],
   "curation": {
-    "level": "maintainer-reviewed",
-    "review_state": "maintainer-reviewed",
-    "reviewed_at": "2026-08-13T00:00:00.000Z",
-    "verified_at": "2026-08-13T00:00:00.000Z",
-    "source_count": 2,
     "gap_notes": [
       "No source repository found. The docs describe hardware-attested proofs bound to \"public source and weights\" but link no repository, and no Thirty Spokes repo surfaced by search.",
       "api.thirtyspokes.ai does not resolve. The docs say so directly: \"The user-facing gateway (api.thirtyspokes.ai) is not built yet\" -- so this is a declared not-yet, not link rot."
-    ]
+    ],
+    "level": "maintainer-reviewed",
+    "review_state": "maintainer-reviewed",
+    "reviewed_at": "2026-07-16T00:00:00.000Z",
+    "source_count": 2,
+    "verified_at": "2026-08-13T00:00:00.000Z"
   },
   "name": "gani",
   "netuid": 99,

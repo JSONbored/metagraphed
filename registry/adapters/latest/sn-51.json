@@ -1,0 +1,1698 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:34.964Z",
+      "captured_count": 3,
+      "schema_count": 3,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:34.682Z",
+          "content_type": "application/json",
+          "hash": "4bd4743458140b7fb5ab4ee407c1e185075a8711b522844e2798c66d89e1682c",
+          "latency_ms": 249,
+          "name": "Lium Backend API OpenAPI schema",
+          "provider": "lium",
+          "schema_url": "https://lium.io/api/openapi.json",
+          "shape": {
+            "component_schema_count": 336,
+            "has_global_security": false,
+            "method_counts": {
+              "delete": 28,
+              "get": 139,
+              "patch": 6,
+              "post": 104,
+              "put": 21
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 298,
+            "path_count": 245,
+            "sample_paths": [
+              "/",
+              "/account/audit",
+              "/account/audit/export",
+              "/api-plans/me",
+              "/api-plans/pro/subscribe",
+              "/auth/github-login",
+              "/auth/github-login-complete",
+              "/auth/google-login",
+              "/auth/google-login-complete",
+              "/auth/login",
+              "/auth/login-passkey",
+              "/auth/login-passkey/options",
+              "/auth/login-totp",
+              "/auth/logout",
+              "/auth/passkeys",
+              "/auth/passkeys/disable",
+              "/auth/passkeys/register/options",
+              "/auth/passkeys/step-up",
+              "/auth/passkeys/step-up/options",
+              "/auth/passkeys/{passkey_id}"
+            ],
+            "security_scheme_count": 3,
+            "server_count": 1,
+            "tag_count": 3,
+            "title": "Lium Backend API",
+            "version": "1.0.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-51-lium-io-openapi",
+          "url": "https://lium.io/api/openapi.json"
+        },
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:34.773Z",
+          "content_type": "application/json",
+          "hash": "4bd4743458140b7fb5ab4ee407c1e185075a8711b522844e2798c66d89e1682c",
+          "latency_ms": 226,
+          "name": "lium.io OpenAPI JSON",
+          "provider": "lium",
+          "schema_url": "https://lium.io/openapi.json",
+          "shape": {
+            "component_schema_count": 336,
+            "has_global_security": false,
+            "method_counts": {
+              "delete": 28,
+              "get": 139,
+              "patch": 6,
+              "post": 104,
+              "put": 21
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 298,
+            "path_count": 245,
+            "sample_paths": [
+              "/",
+              "/account/audit",
+              "/account/audit/export",
+              "/api-plans/me",
+              "/api-plans/pro/subscribe",
+              "/auth/github-login",
+              "/auth/github-login-complete",
+              "/auth/google-login",
+              "/auth/google-login-complete",
+              "/auth/login",
+              "/auth/login-passkey",
+              "/auth/login-passkey/options",
+              "/auth/login-totp",
+              "/auth/logout",
+              "/auth/passkeys",
+              "/auth/passkeys/disable",
+              "/auth/passkeys/register/options",
+              "/auth/passkeys/step-up",
+              "/auth/passkeys/step-up/options",
+              "/auth/passkeys/{passkey_id}"
+            ],
+            "security_scheme_count": 3,
+            "server_count": 1,
+            "tag_count": 3,
+            "title": "Lium Backend API",
+            "version": "1.0.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-51-website-common-openapi-json",
+          "url": "https://lium.io/openapi.json"
+        },
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:34.964Z",
+          "content_type": "application/json",
+          "hash": "4bd4743458140b7fb5ab4ee407c1e185075a8711b522844e2798c66d89e1682c",
+          "latency_ms": 425,
+          "name": "lium.io Swagger JSON",
+          "provider": "lium",
+          "schema_url": "https://lium.io/swagger.json",
+          "shape": {
+            "component_schema_count": 336,
+            "has_global_security": false,
+            "method_counts": {
+              "delete": 28,
+              "get": 139,
+              "patch": 6,
+              "post": 104,
+              "put": 21
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 298,
+            "path_count": 245,
+            "sample_paths": [
+              "/",
+              "/account/audit",
+              "/account/audit/export",
+              "/api-plans/me",
+              "/api-plans/pro/subscribe",
+              "/auth/github-login",
+              "/auth/github-login-complete",
+              "/auth/google-login",
+              "/auth/google-login-complete",
+              "/auth/login",
+              "/auth/login-passkey",
+              "/auth/login-passkey/options",
+              "/auth/login-totp",
+              "/auth/logout",
+              "/auth/passkeys",
+              "/auth/passkeys/disable",
+              "/auth/passkeys/register/options",
+              "/auth/passkeys/step-up",
+              "/auth/passkeys/step-up/options",
+              "/auth/passkeys/{passkey_id}"
+            ],
+            "security_scheme_count": 3,
+            "server_count": 1,
+            "tag_count": 3,
+            "title": "Lium Backend API",
+            "version": "1.0.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-51-website-common-swagger-json",
+          "url": "https://lium.io/swagger.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 894,
+      "total_path_count": 735
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:34.964Z",
+      "status": "captured",
+      "surface_count": 150,
+      "surfaces": [
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-admin-banned-machines",
+          "kind": "subnet-api",
+          "name": "Lium admin banned machines",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/admin/banned-machines"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-admin-banned-machines-ban-id",
+          "kind": "subnet-api",
+          "name": "Lium admin banned machines ban id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/admin/banned-machines/%7Bban_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-admin-custom-referral-links",
+          "kind": "subnet-api",
+          "name": "Lium admin custom referral links",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/admin/custom-referral-links"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-admin-custom-referral-links-link-id",
+          "kind": "subnet-api",
+          "name": "Lium admin custom referral links link id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/admin/custom-referral-links/%7Blink_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-admin-custom-referral-links-stats",
+          "kind": "subnet-api",
+          "name": "Lium admin custom referral links stats",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/admin/custom-referral-links/stats"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-admin-custom-referral-links-validate-code",
+          "kind": "subnet-api",
+          "name": "Lium admin custom referral links validate code",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/admin/custom-referral-links/validate/%7Bcode%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-admin-expiring-credit-grants",
+          "kind": "subnet-api",
+          "name": "Lium admin expiring credit grants",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/admin/expiring-credit-grants"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-auth-github-login",
+          "kind": "subnet-api",
+          "name": "Lium auth github login",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/auth/github-login"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-auth-github-login-complete",
+          "kind": "subnet-api",
+          "name": "Lium auth github login complete",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/auth/github-login-complete"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-auth-google-login",
+          "kind": "subnet-api",
+          "name": "Lium auth google login",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/auth/google-login"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-auth-google-login-complete",
+          "kind": "subnet-api",
+          "name": "Lium auth google login complete",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/auth/google-login-complete"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-auth-logout",
+          "kind": "subnet-api",
+          "name": "Lium auth logout",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/auth/logout"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-auth-resend-verify-email",
+          "kind": "subnet-api",
+          "name": "Lium auth resend verify email",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/auth/resend-verify-email"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-auth-verify-email",
+          "kind": "subnet-api",
+          "name": "Lium auth verify email",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/auth/verify-email"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-backup-configs",
+          "kind": "subnet-api",
+          "name": "Lium backup configs",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/backup-configs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-backup-configs-config-id",
+          "kind": "subnet-api",
+          "name": "Lium backup configs config id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/backup-configs/%7Bconfig_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-backup-configs-pod-pod-id",
+          "kind": "subnet-api",
+          "name": "Lium backup configs pod pod id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/backup-configs/pod/%7Bpod_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-backup-logs",
+          "kind": "subnet-api",
+          "name": "Lium backup logs",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/backup-logs/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-backup-logs-backup-log-id",
+          "kind": "subnet-api",
+          "name": "Lium backup logs backup log id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/backup-logs/%7Bbackup_log_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-backup-logs-backup-log-id-progress",
+          "kind": "subnet-api",
+          "name": "Lium backup logs backup log id progress",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/backup-logs/%7Bbackup_log_id%7D/progress"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-backup-logs-bulk-delete",
+          "kind": "subnet-api",
+          "name": "Lium backup logs bulk delete",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/backup-logs/bulk-delete"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-backup-logs-bulk-delete-status-task-id",
+          "kind": "subnet-api",
+          "name": "Lium backup logs bulk delete status task id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/backup-logs/bulk-delete/status/%7Btask_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-backup-logs-log-id",
+          "kind": "subnet-api",
+          "name": "Lium backup logs log id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/backup-logs/%7Blog_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-backup-logs-pod-pod-id",
+          "kind": "subnet-api",
+          "name": "Lium backup logs pod pod id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/backup-logs/pod/%7Bpod_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-billing-billing-history-mineronchain-account",
+          "kind": "subnet-api",
+          "name": "Lium billing billing history miner onchain-account",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/billing/billing-history/%7Bminer_coldkey%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-billing-billing-info-for-users",
+          "kind": "subnet-api",
+          "name": "Lium billing billing info for users",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/billing/billing-info-for-users"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-billing-billing-per-day",
+          "kind": "subnet-api",
+          "name": "Lium billing billing per day",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/billing/billing-per-day"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-bookmark",
+          "kind": "subnet-api",
+          "name": "Lium bookmark",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/bookmark"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-bookmark-executors",
+          "kind": "subnet-api",
+          "name": "Lium bookmark executors",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/bookmark/executors"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-bookmark-mineroperator-account",
+          "kind": "subnet-api",
+          "name": "Lium bookmark miner operator-account",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/bookmark/%7Bminer_hotkey%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-cli-auth-approve",
+          "kind": "subnet-api",
+          "name": "Lium cli auth approve",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/cli-auth/approve"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-cli-auth-init",
+          "kind": "subnet-api",
+          "name": "Lium cli auth init",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/cli-auth/init"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-cli-auth-poll-session-id",
+          "kind": "subnet-api",
+          "name": "Lium cli auth poll session id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/cli-auth/poll/%7Bsession_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-coinbase-create-charge",
+          "kind": "subnet-api",
+          "name": "Lium coinbase create charge",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/coinbase/create-charge"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-coinbase-webhook",
+          "kind": "subnet-api",
+          "name": "Lium coinbase webhook",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/coinbase/webhook"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-crypto-wallets",
+          "kind": "subnet-api",
+          "name": "Lium crypto wallets",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/crypto-wallets"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-crypto-wallets-wallet-id",
+          "kind": "subnet-api",
+          "name": "Lium crypto wallets wallet id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/crypto-wallets/%7Bwallet_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-crypto-wallets-wallet-id-set-default",
+          "kind": "subnet-api",
+          "name": "Lium crypto wallets wallet id set default",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/crypto-wallets/%7Bwallet_id%7D/set-default"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-db-chat-chat",
+          "kind": "subnet-api",
+          "name": "Lium db chat chat",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/db-chat/chat"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-db-chat-clear",
+          "kind": "subnet-api",
+          "name": "Lium db chat clear",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/db-chat/clear"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-db-chat-history",
+          "kind": "subnet-api",
+          "name": "Lium db chat history",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/db-chat/history"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-docker-authentication",
+          "kind": "subnet-api",
+          "name": "Lium docker authentication",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/docker-credentials/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-docker-authentication-docker-auth-identifier",
+          "kind": "subnet-api",
+          "name": "Lium docker authentication docker authentication id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/docker-credentials/%7Bdocker_credential_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-executor-stats",
+          "kind": "data-artifact",
+          "name": "Lium executor GPU utilization statistics",
+          "probe_enabled": true,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/executors/stats"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-executors",
+          "kind": "subnet-api",
+          "name": "Lium executors",
+          "probe_enabled": true,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/executors"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-executors-count",
+          "kind": "subnet-api",
+          "name": "Lium live executor count",
+          "probe_enabled": true,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/executors/count"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-executors-default-docker-image",
+          "kind": "subnet-api",
+          "name": "Lium executors default docker image",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/executors/default-docker-image"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-executors-deployment-estimate",
+          "kind": "subnet-api",
+          "name": "Lium executors deployment estimate",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/executors/deployment-estimate"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-executors-executor-uuid-hardware-utilization",
+          "kind": "subnet-api",
+          "name": "Lium executors executor uuid hardware utilization",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/executors/%7Bexecutor_uuid%7D/hardware-utilization"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-executors-executor-uuid-rent",
+          "kind": "subnet-api",
+          "name": "Lium executors executor uuid rent",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/executors/%7Bexecutor_uuid%7D/rent"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-executors-total-count",
+          "kind": "subnet-api",
+          "name": "Lium total registered executor count",
+          "probe_enabled": true,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/executors/total-count"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-feedbacks",
+          "kind": "subnet-api",
+          "name": "Lium feedbacks",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/feedbacks"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-feedbacks-feedback-id",
+          "kind": "subnet-api",
+          "name": "Lium feedbacks feedback id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/feedbacks/%7Bfeedback_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-gpu-allocation",
+          "kind": "subnet-api",
+          "name": "Lium gpu allocation",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/gpu-allocation"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-health",
+          "kind": "subnet-api",
+          "name": "Lium API version health",
+          "probe_enabled": true,
+          "provider": "lium",
+          "schema_url": "https://lium.io/api/openapi.json",
+          "url": "https://lium.io/api/version"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-io-machines-api",
+          "kind": "subnet-api",
+          "name": "Lium machines API",
+          "probe_enabled": true,
+          "provider": "lium",
+          "schema_url": "https://lium.io/api/openapi.json",
+          "url": "https://lium.io/api/machines"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-keys",
+          "kind": "subnet-api",
+          "name": "Lium keys",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/keys"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-keys-access-identifier",
+          "kind": "subnet-api",
+          "name": "Lium keys authentication id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/keys/%7Bapi_key_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-latest-set-weights",
+          "kind": "subnet-api",
+          "name": "Lium latest set_weights call",
+          "probe_enabled": true,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/latest-set-weights"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-locations-country-codes",
+          "kind": "subnet-api",
+          "name": "Lium locations country codes",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/locations/country_codes"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-machine-requests",
+          "kind": "subnet-api",
+          "name": "Lium machine requests",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/machine-requests"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-machine-requests-request-id",
+          "kind": "subnet-api",
+          "name": "Lium machine requests request id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/machine-requests/%7Brequest_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-machine-requests-request-id-achieve",
+          "kind": "subnet-api",
+          "name": "Lium machine requests request id achieve",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/machine-requests/%7Brequest_id%7D/achieve"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-machine-requests-request-id-executors",
+          "kind": "subnet-api",
+          "name": "Lium machine requests request id executors",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/machine-requests/%7Brequest_id%7D/executors"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-machines-capacity-api",
+          "kind": "subnet-api",
+          "name": "Lium machines capacity API",
+          "probe_enabled": true,
+          "provider": "lium",
+          "schema_url": "https://lium.io/api/openapi.json",
+          "url": "https://lium.io/api/machines/capacity"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-machines-estimate",
+          "kind": "subnet-api",
+          "name": "Lium machines estimate",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/machines/estimate"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-nowpayments-create-invoice",
+          "kind": "subnet-api",
+          "name": "Lium nowpayments create invoice",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/nowpayments/create-invoice"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-nowpayments-currencies",
+          "kind": "subnet-api",
+          "name": "Lium nowpayments currencies",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/nowpayments/currencies"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-nowpayments-webhook",
+          "kind": "subnet-api",
+          "name": "Lium nowpayments webhook",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/nowpayments/webhook"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-payouts",
+          "kind": "subnet-api",
+          "name": "Lium payouts",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/payouts"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-payouts-payout-id",
+          "kind": "subnet-api",
+          "name": "Lium payouts payout id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/payouts/%7Bpayout_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-pods",
+          "kind": "subnet-api",
+          "name": "Lium pods",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/pods"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-pods-id",
+          "kind": "subnet-api",
+          "name": "Lium pods id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/pods/%7Bid%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-pods-id-discord-channel",
+          "kind": "subnet-api",
+          "name": "Lium pods id discord channel",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/pods/%7Bid%7D/discord-channel"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-pods-id-install-jupyter",
+          "kind": "subnet-api",
+          "name": "Lium pods id install jupyter",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/pods/%7Bid%7D/install-jupyter"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-pods-id-like",
+          "kind": "subnet-api",
+          "name": "Lium pods id like",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/pods/%7Bid%7D/like"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-pods-id-multiple-ssh-keys",
+          "kind": "subnet-api",
+          "name": "Lium pods id multiple ssh keys",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/pods/%7Bid%7D/multiple-ssh-keys"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-pods-id-reboot",
+          "kind": "subnet-api",
+          "name": "Lium pods id reboot",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/pods/%7Bid%7D/reboot"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-pods-id-schedule-removal",
+          "kind": "subnet-api",
+          "name": "Lium pods id schedule removal",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/pods/%7Bid%7D/schedule-removal"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-pods-id-switch-template",
+          "kind": "subnet-api",
+          "name": "Lium pods id switch template",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/pods/%7Bid%7D/switch-template"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-pods-pod-id-backup",
+          "kind": "subnet-api",
+          "name": "Lium pods pod id backup",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/pods/%7Bpod_id%7D/backup"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-pods-pod-id-feedback",
+          "kind": "subnet-api",
+          "name": "Lium pods pod id feedback",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/pods/%7Bpod_id%7D/feedback"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-pods-pod-id-gpu-utilization",
+          "kind": "subnet-api",
+          "name": "Lium pods pod id gpu utilization",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/pods/%7Bpod_id%7D/gpu-utilization"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-pods-pod-id-logs",
+          "kind": "subnet-api",
+          "name": "Lium pods pod id logs",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/pods/%7Bpod_id%7D/logs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-pods-pod-uuid-restore",
+          "kind": "subnet-api",
+          "name": "Lium pods pod uuid restore",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/pods/%7Bpod_uuid%7D/restore"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-pods-pod-uuid-restore-logs",
+          "kind": "subnet-api",
+          "name": "Lium pods pod uuid restore logs",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/pods/%7Bpod_uuid%7D/restore-logs"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-provider-stats-mineroperator-account",
+          "kind": "subnet-api",
+          "name": "Lium provider stats miner operator-account",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/provider-stats/%7Bminer_hotkey%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-provider-stats-mineroperator-account-executors",
+          "kind": "subnet-api",
+          "name": "Lium provider stats miner operator-account executors",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/provider-stats/%7Bminer_hotkey%7D/executors"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-reclaims-api",
+          "kind": "subnet-api",
+          "name": "Lium reclaims API",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": "https://lium.io/api/openapi.json",
+          "url": "https://lium.io/api/reclaims"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-referrals-history",
+          "kind": "subnet-api",
+          "name": "Lium referrals history",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/referrals/history"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-referrals-my-code",
+          "kind": "subnet-api",
+          "name": "Lium referrals my code",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/referrals/my-code"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-referrals-pending-payouts",
+          "kind": "subnet-api",
+          "name": "Lium referrals pending payouts",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/referrals/pending-payouts"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-referrals-program-info",
+          "kind": "subnet-api",
+          "name": "Lium referrals program info",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/referrals/program-info"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-referrals-stats",
+          "kind": "subnet-api",
+          "name": "Lium referrals stats",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/referrals/stats"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-referrals-validate-code",
+          "kind": "subnet-api",
+          "name": "Lium referrals validate code",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/referrals/validate/%7Bcode%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-referrals-withdraw",
+          "kind": "subnet-api",
+          "name": "Lium referrals withdraw",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/referrals/withdraw"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-restore-logs-restore-log-id-progress",
+          "kind": "subnet-api",
+          "name": "Lium restore logs restore log id progress",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/restore-logs/%7Brestore_log_id%7D/progress"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-revenue-for-validators",
+          "kind": "data-artifact",
+          "name": "Lium per-validator revenue history",
+          "probe_enabled": true,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/billing/revenue-for-validators"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-root",
+          "kind": "subnet-api",
+          "name": "Lium root",
+          "probe_enabled": true,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-shared-config",
+          "kind": "data-artifact",
+          "name": "Lium marketplace shared configuration",
+          "probe_enabled": true,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/v1/shared-config"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-sleep-seconds",
+          "kind": "subnet-api",
+          "name": "Lium sleep seconds",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/sleep/%7Bseconds%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-ssh-keys",
+          "kind": "subnet-api",
+          "name": "Lium ssh keys",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/ssh-keys"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-ssh-keys-id",
+          "kind": "subnet-api",
+          "name": "Lium ssh keys id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/ssh-keys/%7Bid%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-stablecoin-webhook",
+          "kind": "subnet-api",
+          "name": "Lium stablecoin webhook",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/stablecoin/webhook"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-stripe-connect-account",
+          "kind": "subnet-api",
+          "name": "Lium stripe connect account",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/stripe/connect/account"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-stripe-connect-onboarding-link",
+          "kind": "subnet-api",
+          "name": "Lium stripe connect onboarding link",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/stripe/connect/onboarding-link"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-stripe-connect-supported-countries",
+          "kind": "subnet-api",
+          "name": "Lium stripe connect supported countries",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/stripe/connect/supported-countries"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-stripe-create-checkout-session",
+          "kind": "subnet-api",
+          "name": "Lium stripe create checkout session",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/stripe/create-checkout-session"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-stripe-invoices-invoice-id",
+          "kind": "subnet-api",
+          "name": "Lium stripe invoices invoice id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/stripe/invoices/%7Binvoice_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-stripe-payments-payment-methods",
+          "kind": "subnet-api",
+          "name": "Lium stripe payments payment methods",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/stripe/payments/payment-methods"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-stripe-payments-payment-methods-payment-method-id",
+          "kind": "subnet-api",
+          "name": "Lium stripe payments payment methods payment method id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/stripe/payments/payment-methods/%7Bpayment_method_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-stripe-webhook",
+          "kind": "subnet-api",
+          "name": "Lium stripe webhook",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/stripe/webhook"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-tao-create-transfer",
+          "kind": "subnet-api",
+          "name": "Lium tao create transfer",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/tao/create-transfer"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-tao-webhook",
+          "kind": "subnet-api",
+          "name": "Lium tao webhook",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/tao/webhook"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-templates",
+          "kind": "subnet-api",
+          "name": "Lium templates",
+          "probe_enabled": true,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/templates"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-templates-id",
+          "kind": "subnet-api",
+          "name": "Lium templates id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/templates/%7Bid%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-tmc-pay-create-invoice",
+          "kind": "subnet-api",
+          "name": "Lium tmc pay create invoice",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/tmc-pay/create-invoice"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-tmc-pay-currencies",
+          "kind": "subnet-api",
+          "name": "Lium tmc pay currencies",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/tmc-pay/currencies"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-tmc-pay-webhook",
+          "kind": "subnet-api",
+          "name": "Lium tmc pay webhook",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/tmc-pay/webhook"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-transactions",
+          "kind": "subnet-api",
+          "name": "Lium transactions",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/transactions"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-users",
+          "kind": "subnet-api",
+          "name": "Lium users",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-users-get-ip",
+          "kind": "subnet-api",
+          "name": "Lium users get ip",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users/get-ip"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-users-login",
+          "kind": "subnet-api",
+          "name": "Lium users login",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users/login"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-users-me",
+          "kind": "subnet-api",
+          "name": "Lium users me",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users/me"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-users-me-auto-top-up",
+          "kind": "subnet-api",
+          "name": "Lium users me auto top up",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users/me/auto-top-up"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-users-me-discord",
+          "kind": "subnet-api",
+          "name": "Lium users me discord",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users/me/discord"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-users-me-discord-callback",
+          "kind": "subnet-api",
+          "name": "Lium users me discord callback",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users/me/discord/callback"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-users-me-discord-oauth-url",
+          "kind": "subnet-api",
+          "name": "Lium users me discord oauth url",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users/me/discord/oauth-url"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-users-me-events",
+          "kind": "subnet-api",
+          "name": "Lium users me events",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users/me/events"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-users-me-low-balance-threshold",
+          "kind": "subnet-api",
+          "name": "Lium users me low balance threshold",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users/me/low-balance-threshold"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-users-me-notification",
+          "kind": "subnet-api",
+          "name": "Lium users me notification",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users/me/notification"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-users-me-preference",
+          "kind": "subnet-api",
+          "name": "Lium users me preference",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users/me/preference"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-users-me-preference-default-template",
+          "kind": "subnet-api",
+          "name": "Lium users me preference default template",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users/me/preference/default-template"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-users-me-referral-payout-method",
+          "kind": "subnet-api",
+          "name": "Lium users me referral payout method",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users/me/referral-payout-method"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-users-me-transfer-credit-history",
+          "kind": "subnet-api",
+          "name": "Lium users me transfer credit history",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users/me/transfer-credit-history"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-users-me-transfer-credits",
+          "kind": "subnet-api",
+          "name": "Lium users me transfer credits",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users/me/transfer-credits"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-users-me-transfer-history",
+          "kind": "subnet-api",
+          "name": "Lium users me transfer history",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users/me/transfer-history"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-users-presigned-url",
+          "kind": "subnet-api",
+          "name": "Lium users presigned url",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users/presigned-url"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-users-request-reset-password",
+          "kind": "subnet-api",
+          "name": "Lium users request reset password",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users/request-reset-password"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-users-reset-password",
+          "kind": "subnet-api",
+          "name": "Lium users reset password",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users/reset-password"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-users-search",
+          "kind": "subnet-api",
+          "name": "Lium users search",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/users/search"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-validator-validatoroperator-account-executor-health-check",
+          "kind": "subnet-api",
+          "name": "Lium validator validator operator-account executor health check",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/validator/%7Bvalidator_hotkey%7D/executor-health-check"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-validator-validatoroperator-account-executors",
+          "kind": "subnet-api",
+          "name": "Lium validator validator operator-account executors",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/validator/%7Bvalidator_hotkey%7D/executors"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-validator-validatoroperator-account-latest-set-weights",
+          "kind": "subnet-api",
+          "name": "Lium validator validator operator-account latest set weights",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/validator/%7Bvalidator_hotkey%7D/latest-set-weights"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-volumes",
+          "kind": "subnet-api",
+          "name": "Lium volumes",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/volumes"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-volumes-cost-summary",
+          "kind": "subnet-api",
+          "name": "Lium volumes cost summary",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/volumes/cost-summary"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-volumes-costs",
+          "kind": "subnet-api",
+          "name": "Lium volumes costs",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/volumes/costs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-volumes-volume-id",
+          "kind": "subnet-api",
+          "name": "Lium volumes volume id",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/volumes/%7Bvolume_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-51-lium-volumes-volume-id-current-stats",
+          "kind": "subnet-api",
+          "name": "Lium volumes volume id current stats",
+          "probe_enabled": false,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/volumes/%7Bvolume_id%7D/current-stats"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-lium-watchtower-digest",
+          "kind": "data-artifact",
+          "name": "Lium watchtower signed digest",
+          "probe_enabled": true,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/api/watchtower/digest"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 51,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-51",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

@@ -1,0 +1,192 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:36.072Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:36.072Z",
+          "content_type": "application/json",
+          "hash": "539db55aae22592cecb99a645e27b3e9f28a482b076a1656bc92d4e228ecde03",
+          "latency_ms": 244,
+          "name": "NOVA Boltz score sharing API OpenAPI schema",
+          "provider": "nova",
+          "schema_url": "https://vali-score-share-api.metanova-labs.ai/openapi.json",
+          "shape": {
+            "component_schema_count": 17,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 6,
+              "post": 1
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 7,
+            "path_count": 7,
+            "sample_paths": [
+              "/api/v1/jobs/{job_id}",
+              "/api/v1/molecule-targets/{name}/{epoch}",
+              "/api/v1/molecule-targets/{name}/{epoch}/validations",
+              "/api/v1/molecules",
+              "/api/v1/nanobodies/{sequence_hash}/{epoch}",
+              "/api/v1/nanobodies/{sequence_hash}/{epoch}/validations",
+              "/api/v1/validations/batch"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Boltz score sharing API",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-68-nova-score-share-openapi",
+          "url": "https://vali-score-share-api.metanova-labs.ai/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 7,
+      "total_path_count": 7
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:36.072Z",
+      "status": "captured",
+      "surface_count": 12,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-68-nova-competition-config",
+          "kind": "data-artifact",
+          "name": "NOVA competition config",
+          "probe_enabled": true,
+          "provider": "nova",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/metanova-labs/nova/f7a313bc7d17bbd64b42c670c5c04a62d9b4599d/config/config.yaml"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-68-nova-job",
+          "kind": "subnet-api",
+          "name": "NOVA job by id",
+          "probe_enabled": false,
+          "provider": "nova",
+          "schema_url": null,
+          "url": "https://vali-score-share-api.metanova-labs.ai/api/v1/jobs/%7Bjob_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-68-nova-mol-rxn-db",
+          "kind": "data-artifact",
+          "name": "NOVA Mol-Rxn-DB combinatorial molecule database",
+          "probe_enabled": true,
+          "provider": "nova",
+          "schema_url": null,
+          "url": "https://huggingface.co/datasets/Metanova/Mol-Rxn-DB"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-68-nova-molecule-target",
+          "kind": "subnet-api",
+          "name": "NOVA molecule target by name and epoch",
+          "probe_enabled": false,
+          "provider": "nova",
+          "schema_url": null,
+          "url": "https://vali-score-share-api.metanova-labs.ai/api/v1/molecule-targets/%7Bname%7D/%7Bepoch%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-68-nova-molecule-target-validations",
+          "kind": "subnet-api",
+          "name": "NOVA molecule target validations",
+          "probe_enabled": false,
+          "provider": "nova",
+          "schema_url": null,
+          "url": "https://vali-score-share-api.metanova-labs.ai/api/v1/molecule-targets/%7Bname%7D/%7Bepoch%7D/validations"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-68-nova-nanobody",
+          "kind": "subnet-api",
+          "name": "NOVA nanobody by hash and epoch",
+          "probe_enabled": false,
+          "provider": "nova",
+          "schema_url": null,
+          "url": "https://vali-score-share-api.metanova-labs.ai/api/v1/nanobodies/%7Bsequence_hash%7D/%7Bepoch%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-68-nova-nanobody-validations",
+          "kind": "subnet-api",
+          "name": "NOVA nanobody validations",
+          "probe_enabled": false,
+          "provider": "nova",
+          "schema_url": null,
+          "url": "https://vali-score-share-api.metanova-labs.ai/api/v1/nanobodies/%7Bsequence_hash%7D/%7Bepoch%7D/validations"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-68-nova-proteins",
+          "kind": "data-artifact",
+          "name": "NOVA Proteins target dataset",
+          "probe_enabled": true,
+          "provider": "nova",
+          "schema_url": null,
+          "url": "https://huggingface.co/datasets/Metanova/Proteins"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-68-nova-savi-2020-dataset",
+          "kind": "data-artifact",
+          "name": "NOVA SAVI-2020 molecule library",
+          "probe_enabled": true,
+          "provider": "nova",
+          "schema_url": null,
+          "url": "https://huggingface.co/datasets/Metanova/SAVI-2020"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-68-nova-score-share-molecules",
+          "kind": "subnet-api",
+          "name": "NOVA score-share molecules catalog API",
+          "probe_enabled": true,
+          "provider": "nova",
+          "schema_url": null,
+          "url": "https://vali-score-share-api.metanova-labs.ai/api/v1/molecules"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-68-nova-validations-batch",
+          "kind": "subnet-api",
+          "name": "NOVA batch validations submit",
+          "probe_enabled": false,
+          "provider": "nova",
+          "schema_url": null,
+          "url": "https://vali-score-share-api.metanova-labs.ai/api/v1/validations/batch"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-68-submission-archive",
+          "kind": "data-artifact",
+          "name": "NOVA Submission Archive (Hugging Face)",
+          "probe_enabled": true,
+          "provider": "nova",
+          "schema_url": null,
+          "url": "https://huggingface.co/datasets/Metanova/Submission-Archive"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 68,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-68",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

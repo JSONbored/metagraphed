@@ -1,0 +1,169 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:39.575Z",
+      "captured_count": 2,
+      "schema_count": 2,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:39.575Z",
+          "content_type": "application/json",
+          "hash": "feedee5283f6cb1297cd402bf71cbd3235accfe380e488d632b96df15cff7507",
+          "latency_ms": 897,
+          "name": "TAOstatus OpenAPI schema",
+          "provider": "opentensor",
+          "schema_url": "https://api.taostatus.com/openapi.json",
+          "shape": {
+            "component_schema_count": 82,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 44,
+              "patch": 1,
+              "post": 21
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 66,
+            "path_count": 63,
+            "sample_paths": [
+              "/admin/arena-debates",
+              "/admin/auth/logout",
+              "/admin/auth/me",
+              "/admin/auth/nonce",
+              "/admin/auth/status",
+              "/admin/auth/verify",
+              "/admin/miner-keys",
+              "/admin/overview",
+              "/admin/payments",
+              "/agent-keys/acquire",
+              "/agent-keys/report",
+              "/agents",
+              "/agents/{agent_id}",
+              "/agents/{agent_id}/revoke",
+              "/arena-debates",
+              "/arena-debates/from-run/{run_id}",
+              "/arena-debates/start",
+              "/arena-debates/{debate_id}",
+              "/arena-debates/{debate_id}/end",
+              "/arena-debates/{debate_id}/turns"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Galileo Arena",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-104-openapi-probe-api-taostatus-com",
+          "url": "https://api.taostatus.com/openapi.json"
+        },
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:39.457Z",
+          "content_type": "application/json",
+          "hash": "feedee5283f6cb1297cd402bf71cbd3235accfe380e488d632b96df15cff7507",
+          "latency_ms": 757,
+          "name": "TAOstatus OpenAPI schema",
+          "provider": "opentensor",
+          "schema_url": "https://taostatus.com/api/openapi.json",
+          "shape": {
+            "component_schema_count": 82,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 44,
+              "patch": 1,
+              "post": 21
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 66,
+            "path_count": 63,
+            "sample_paths": [
+              "/admin/arena-debates",
+              "/admin/auth/logout",
+              "/admin/auth/me",
+              "/admin/auth/nonce",
+              "/admin/auth/status",
+              "/admin/auth/verify",
+              "/admin/miner-keys",
+              "/admin/overview",
+              "/admin/payments",
+              "/agent-keys/acquire",
+              "/agent-keys/report",
+              "/agents",
+              "/agents/{agent_id}",
+              "/agents/{agent_id}/revoke",
+              "/arena-debates",
+              "/arena-debates/from-run/{run_id}",
+              "/arena-debates/start",
+              "/arena-debates/{debate_id}",
+              "/arena-debates/{debate_id}/end",
+              "/arena-debates/{debate_id}/turns"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Galileo Arena",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-104-openapi-probe-taostatus-com",
+          "url": "https://taostatus.com/api/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 132,
+      "total_path_count": 126
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:39.575Z",
+      "status": "captured",
+      "surface_count": 3,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-104-taomarketcap-data-artifact",
+          "kind": "data-artifact",
+          "name": "SN104 TaoMarketCap OHLCV candle-chart dataset",
+          "probe_enabled": false,
+          "provider": "taomarketcap",
+          "schema_url": null,
+          "url": "https://api.taomarketcap.com/public/v1/subnets/104/candle-chart/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-104-taomarketcap-subnet-snapshot",
+          "kind": "data-artifact",
+          "name": "SN104 on-chain subnet snapshot",
+          "probe_enabled": true,
+          "provider": "taomarketcap",
+          "schema_url": null,
+          "url": "https://api.taomarketcap.com/public/v1/subnets/104/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-104-website-link-taostatus-com-data-artifact-6",
+          "kind": "data-artifact",
+          "name": "TAOstatus data artifact",
+          "probe_enabled": true,
+          "provider": "opentensor",
+          "schema_url": null,
+          "url": "https://taostatus.com/datasets"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 104,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "masx-ai",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}
