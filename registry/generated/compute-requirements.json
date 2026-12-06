@@ -1,46 +1,6 @@
 {
-  "generated_at": "2026-08-14T04:46:00.657Z",
+  "generated_at": "2026-12-06T21:34:45.885Z",
   "requirements": [
-    {
-      "evidence": {
-        "observed_at": "2026-08-14T04:36:17.498Z",
-        "path": "min_compute.yml",
-        "read_at_sha": "55bd03042426485326612ce2b302b0df835beeb4",
-        "source_url": "https://raw.githubusercontent.com/one-covenant/templar/main/min_compute.yml",
-        "spec_version": "0.3.6"
-      },
-      "found": true,
-      "miner": {
-        "gpu_required": "required",
-        "min_cores": 64,
-        "min_ram_gb": 1200,
-        "min_storage_gb": 1000,
-        "min_vram_gb": 192
-      },
-      "owner": "one-covenant",
-      "repo": "templar",
-      "validator": {
-        "gpu_required": "required",
-        "min_cores": 64,
-        "min_ram_gb": 1200,
-        "min_storage_gb": 1000,
-        "min_vram_gb": 141
-      }
-    },
-    {
-      "evidence": {
-        "observed_at": "2026-08-14T04:36:17.498Z",
-        "path": "min_compute.yml",
-        "read_at_sha": "487077fb67050b122e22e0bc5a789041770af678",
-        "source_url": "https://raw.githubusercontent.com/entrius/allways/main/min_compute.yml",
-        "spec_version": null
-      },
-      "found": false,
-      "miner": null,
-      "owner": "entrius",
-      "repo": "allways",
-      "validator": null
-    },
     {
       "evidence": {
         "observed_at": "2026-08-14T04:36:17.498Z",
@@ -69,9 +29,9 @@
     },
     {
       "evidence": {
-        "observed_at": "2026-08-14T04:36:17.498Z",
+        "observed_at": "2026-12-06T21:34:45.885Z",
         "path": "min_compute.yml",
-        "read_at_sha": "fda1af201e99d072a20d3c98914cbafb41caa77d",
+        "read_at_sha": "f4d7826a6bab0d714ed2f91a9f4c686284ec3266",
         "source_url": "https://raw.githubusercontent.com/Orpheus-AI/Zeus/main/min_compute.yml",
         "spec_version": "1.0"
       },
@@ -87,9 +47,9 @@
       "repo": "Zeus",
       "validator": {
         "gpu_required": "not-required",
-        "min_cores": 2,
-        "min_ram_gb": 8,
-        "min_storage_gb": 100,
+        "min_cores": 4,
+        "min_ram_gb": 16,
+        "min_storage_gb": 80,
         "min_vram_gb": 0
       }
     },
@@ -121,10 +81,10 @@
     },
     {
       "evidence": {
-        "observed_at": "2026-08-14T04:36:17.498Z",
+        "observed_at": "2026-12-06T21:34:45.885Z",
         "path": "min_compute.yml",
         "read_at_sha": "4bda926de5fd3d05d43e497da267b6e0e874ef34",
-        "source_url": "https://raw.githubusercontent.com/Desearch-ai/subnet-22/main/min_compute.yml",
+        "source_url": "https://raw.githubusercontent.com/datura-ai/desearch/main/min_compute.yml",
         "spec_version": "1.0.4"
       },
       "found": true,
@@ -135,8 +95,8 @@
         "min_storage_gb": 48,
         "min_vram_gb": null
       },
-      "owner": "Desearch-ai",
-      "repo": "subnet-22",
+      "owner": "datura-ai",
+      "repo": "desearch",
       "validator": {
         "gpu_required": null,
         "min_cores": 4,
@@ -144,46 +104,6 @@
         "min_storage_gb": 48,
         "min_vram_gb": null
       }
-    },
-    {
-      "evidence": {
-        "observed_at": "2026-08-14T04:36:17.498Z",
-        "path": "min_compute.yml",
-        "read_at_sha": "2a7147ae0f6fa89c4794bcd2c3cb8a572f61b104",
-        "source_url": "https://raw.githubusercontent.com/macrocosm-os/mainframe/main/min_compute.yml",
-        "spec_version": "0.3.0"
-      },
-      "found": true,
-      "miner": {
-        "gpu_required": "required",
-        "min_cores": 4,
-        "min_ram_gb": 16,
-        "min_storage_gb": 50,
-        "min_vram_gb": 24
-      },
-      "owner": "macrocosm-os",
-      "repo": "mainframe",
-      "validator": {
-        "gpu_required": "required",
-        "min_cores": 4,
-        "min_ram_gb": 16,
-        "min_storage_gb": 100,
-        "min_vram_gb": 24
-      }
-    },
-    {
-      "evidence": {
-        "observed_at": "2026-08-14T04:36:17.498Z",
-        "path": "min_compute.yml",
-        "read_at_sha": "e7d636e76e76e005f0a6f712c4a0d393dffbf1bc",
-        "source_url": "https://raw.githubusercontent.com/coldint/coldint_validator/main/min_compute.yml",
-        "spec_version": "1.0"
-      },
-      "found": true,
-      "miner": null,
-      "owner": "coldint",
-      "repo": "coldint_validator",
-      "validator": null
     },
     {
       "evidence": {
@@ -239,22 +159,28 @@
     },
     {
       "evidence": {
-        "observed_at": "2026-08-14T04:36:17.498Z",
+        "observed_at": "2026-12-06T21:34:45.885Z",
         "path": "min_compute.yml",
-        "read_at_sha": "877ac4ca1fb23d0b03d8681c533d709644f2dd47",
-        "source_url": "https://raw.githubusercontent.com/BitMind-AI/bitmind-subnet/main/min_compute.yml",
-        "spec_version": "3.0.0"
+        "read_at_sha": "acbac93e6716e3c373eaff54f224cc599cd73264",
+        "source_url": "https://raw.githubusercontent.com/cadmindai/cadmind-einstein/main/min_compute.yml",
+        "spec_version": "1.0"
       },
       "found": true,
-      "miner": null,
-      "owner": "BitMind-AI",
-      "repo": "bitmind-subnet",
+      "miner": {
+        "gpu_required": "not-required",
+        "min_cores": 2,
+        "min_ram_gb": 2,
+        "min_storage_gb": 5,
+        "min_vram_gb": null
+      },
+      "owner": "cadmindai",
+      "repo": "cadmind-einstein",
       "validator": {
-        "gpu_required": "required",
-        "min_cores": 4,
-        "min_ram_gb": 32,
-        "min_storage_gb": 1000,
-        "min_vram_gb": 80
+        "gpu_required": "not-required",
+        "min_cores": 2,
+        "min_ram_gb": 4,
+        "min_storage_gb": 20,
+        "min_vram_gb": null
       }
     },
     {
@@ -287,32 +213,6 @@
       "evidence": {
         "observed_at": "2026-08-14T04:36:17.498Z",
         "path": "min_compute.yml",
-        "read_at_sha": "ad3dc20d950c175954cd831f4a2a7ee465b9dc4c",
-        "source_url": "https://raw.githubusercontent.com/Team-Rizzo/alpharidge-ai/main/min_compute.yml",
-        "spec_version": "1.0"
-      },
-      "found": true,
-      "miner": {
-        "gpu_required": "required",
-        "min_cores": 4,
-        "min_ram_gb": 16,
-        "min_storage_gb": 10,
-        "min_vram_gb": 8
-      },
-      "owner": "Team-Rizzo",
-      "repo": "alpharidge-ai",
-      "validator": {
-        "gpu_required": "required",
-        "min_cores": 4,
-        "min_ram_gb": 16,
-        "min_storage_gb": 10,
-        "min_vram_gb": 8
-      }
-    },
-    {
-      "evidence": {
-        "observed_at": "2026-08-14T04:36:17.498Z",
-        "path": "min_compute.yml",
         "read_at_sha": "4998604235969353547960d84e547cae49fd3347",
         "source_url": "https://raw.githubusercontent.com/qbittensor-labs/quantum-compute/main/min_compute.yml",
         "spec_version": "1.0"
@@ -337,10 +237,10 @@
     },
     {
       "evidence": {
-        "observed_at": "2026-08-14T04:36:17.498Z",
+        "observed_at": "2026-12-06T21:34:45.885Z",
         "path": "min_compute.yml",
         "read_at_sha": "b352a4f13d2caae3bacd4c52358c289d231e36b7",
-        "source_url": "https://raw.githubusercontent.com/synthdataco/synth-subnet/main/min_compute.yml",
+        "source_url": "https://raw.githubusercontent.com/mode-network/synth-subnet/main/min_compute.yml",
         "spec_version": "1.0"
       },
       "found": true,
@@ -351,7 +251,7 @@
         "min_storage_gb": 10,
         "min_vram_gb": 0
       },
-      "owner": "synthdataco",
+      "owner": "mode-network",
       "repo": "synth-subnet",
       "validator": {
         "gpu_required": "not-required",
@@ -386,46 +286,6 @@
         "min_storage_gb": 50,
         "min_vram_gb": 16
       }
-    },
-    {
-      "evidence": {
-        "observed_at": "2026-08-14T04:36:17.498Z",
-        "path": "min_compute.yml",
-        "read_at_sha": "ee2a1530be5dee5f3bc0f8e97cb3c0a6dc493131",
-        "source_url": "https://raw.githubusercontent.com/genomesio/subnet-niome/main/min_compute.yml",
-        "spec_version": "1.0"
-      },
-      "found": true,
-      "miner": {
-        "gpu_required": "not-required",
-        "min_cores": 4,
-        "min_ram_gb": 16,
-        "min_storage_gb": 10,
-        "min_vram_gb": null
-      },
-      "owner": "genomesio",
-      "repo": "subnet-niome",
-      "validator": {
-        "gpu_required": "required",
-        "min_cores": 4,
-        "min_ram_gb": 16,
-        "min_storage_gb": 10,
-        "min_vram_gb": 8
-      }
-    },
-    {
-      "evidence": {
-        "observed_at": "2026-08-14T04:36:17.498Z",
-        "path": "min_compute.yml",
-        "read_at_sha": "d374b862f0bf53884ba38a154f7fe37f307565ce",
-        "source_url": "https://raw.githubusercontent.com/Handshake58/HS58-subnet/main/min_compute.yml",
-        "spec_version": null
-      },
-      "found": false,
-      "miner": null,
-      "owner": "Handshake58",
-      "repo": "HS58-subnet",
-      "validator": null
     },
     {
       "evidence": {
@@ -497,32 +357,6 @@
       "evidence": {
         "observed_at": "2026-08-14T04:36:17.498Z",
         "path": "min_compute.yml",
-        "read_at_sha": "8a0e9173d361fff411e0bb1ab6e1a2eb87922db6",
-        "source_url": "https://raw.githubusercontent.com/taofu-labs/tpn-subnet/main/min_compute.yml",
-        "spec_version": "1.0"
-      },
-      "found": true,
-      "miner": {
-        "gpu_required": "not-required",
-        "min_cores": 2,
-        "min_ram_gb": 2,
-        "min_storage_gb": 50,
-        "min_vram_gb": null
-      },
-      "owner": "taofu-labs",
-      "repo": "tpn-subnet",
-      "validator": {
-        "gpu_required": "not-required",
-        "min_cores": 4,
-        "min_ram_gb": 8,
-        "min_storage_gb": 100,
-        "min_vram_gb": null
-      }
-    },
-    {
-      "evidence": {
-        "observed_at": "2026-08-14T04:36:17.498Z",
-        "path": "min_compute.yml",
         "read_at_sha": "24e05aaa83b38165bfefa728333587f86a7bcf24",
         "source_url": "https://raw.githubusercontent.com/HeraldMedia/herald/main/min_compute.yml",
         "spec_version": "1.0"
@@ -573,9 +407,9 @@
     },
     {
       "evidence": {
-        "observed_at": "2026-08-14T04:36:17.498Z",
+        "observed_at": "2026-12-06T21:34:45.885Z",
         "path": "min_compute.yml",
-        "read_at_sha": "a85691c4aaae1e6f185d4e145ee9413f604eead0",
+        "read_at_sha": "827a2a61dda0d2b34548bf71efa0747a34e9e43c",
         "source_url": "https://raw.githubusercontent.com/entrius/gittensor/main/min_compute.yml",
         "spec_version": "1.0"
       },
@@ -621,32 +455,6 @@
         "min_ram_gb": 32,
         "min_storage_gb": 200,
         "min_vram_gb": 0
-      }
-    },
-    {
-      "evidence": {
-        "observed_at": "2026-08-14T04:46:00.657Z",
-        "path": "compute.min.yaml",
-        "read_at_sha": "83c49346010bbb52ed2439a4aa7612338bf0f087",
-        "source_url": "https://raw.githubusercontent.com/one-covenant/grail/main/compute.min.yaml",
-        "spec_version": "0.1.0"
-      },
-      "found": true,
-      "miner": {
-        "gpu_required": "required",
-        "min_cores": 16,
-        "min_ram_gb": 64,
-        "min_storage_gb": 100,
-        "min_vram_gb": 24
-      },
-      "owner": "one-covenant",
-      "repo": "grail",
-      "validator": {
-        "gpu_required": "required",
-        "min_cores": 16,
-        "min_ram_gb": 64,
-        "min_storage_gb": 100,
-        "min_vram_gb": 24
       }
     },
     {
@@ -705,32 +513,6 @@
       "evidence": {
         "observed_at": "2026-08-14T04:46:00.657Z",
         "path": "min_compute.yml",
-        "read_at_sha": "485c9c0841904c46291b94448591da305c905479",
-        "source_url": "https://raw.githubusercontent.com/bitcast-network/bitcast/main/min_compute.yml",
-        "spec_version": "1.0"
-      },
-      "found": true,
-      "miner": {
-        "gpu_required": null,
-        "min_cores": null,
-        "min_ram_gb": null,
-        "min_storage_gb": null,
-        "min_vram_gb": null
-      },
-      "owner": "bitcast-network",
-      "repo": "bitcast",
-      "validator": {
-        "gpu_required": null,
-        "min_cores": null,
-        "min_ram_gb": null,
-        "min_storage_gb": null,
-        "min_vram_gb": null
-      }
-    },
-    {
-      "evidence": {
-        "observed_at": "2026-08-14T04:46:00.657Z",
-        "path": "min_compute.yml",
         "read_at_sha": "b2dce41e6dbad77c46ddf2222c4fb1786d953f7e",
         "source_url": "https://raw.githubusercontent.com/verathos-ai/verathos/main/min_compute.yml",
         "spec_version": "1.0"
@@ -755,11 +537,11 @@
     },
     {
       "evidence": {
-        "observed_at": "2026-08-14T04:46:00.657Z",
+        "observed_at": "2026-12-06T21:34:45.885Z",
         "path": "min_compute.yml",
-        "read_at_sha": "115f36da7c483d16018d4c16a14f8fb8d0433306",
+        "read_at_sha": "7154210011a0b3981ca5659b20724c02e1c4ac8a",
         "source_url": "https://raw.githubusercontent.com/tag101-ai/tag101/main/min_compute.yml",
-        "spec_version": "0.2.0"
+        "spec_version": "1.1.1"
       },
       "found": true,
       "miner": {
@@ -781,9 +563,35 @@
     },
     {
       "evidence": {
-        "observed_at": "2026-08-14T04:46:00.657Z",
+        "observed_at": "2026-12-06T21:34:45.885Z",
         "path": "min_compute.yml",
-        "read_at_sha": "b1d773e9f8fb0d16c314a89af731f2e00856121a",
+        "read_at_sha": "5ca82c8b427c87ea4177b58a05b53c09b525d5e3",
+        "source_url": "https://raw.githubusercontent.com/taostatus/taostatus-subnet/main/min_compute.yml",
+        "spec_version": "2.0"
+      },
+      "found": true,
+      "miner": {
+        "gpu_required": "not-required",
+        "min_cores": 2,
+        "min_ram_gb": 2,
+        "min_storage_gb": 5,
+        "min_vram_gb": null
+      },
+      "owner": "taostatus",
+      "repo": "taostatus-subnet",
+      "validator": {
+        "gpu_required": "not-required",
+        "min_cores": 2,
+        "min_ram_gb": 4,
+        "min_storage_gb": 10,
+        "min_vram_gb": null
+      }
+    },
+    {
+      "evidence": {
+        "observed_at": "2026-12-06T21:34:45.885Z",
+        "path": "min_compute.yml",
+        "read_at_sha": "dc0d279ebc952b1d0edae1555932f858af09b932",
         "source_url": "https://raw.githubusercontent.com/minos-protocol/minos_subnet/main/min_compute.yml",
         "spec_version": "1.0"
       },
@@ -804,20 +612,6 @@
         "min_storage_gb": 100,
         "min_vram_gb": 0
       }
-    },
-    {
-      "evidence": {
-        "observed_at": "2026-08-14T04:46:00.657Z",
-        "path": "min_compute.yml",
-        "read_at_sha": "29762eadfca5ef01651c436d7b413e9751b45424",
-        "source_url": "https://raw.githubusercontent.com/talkheadai/talkhead-subnet/main/min_compute.yml",
-        "spec_version": "1.0"
-      },
-      "found": true,
-      "miner": null,
-      "owner": "talkheadai",
-      "repo": "talkhead-subnet",
-      "validator": null
     },
     {
       "evidence": {
@@ -849,58 +643,6 @@
       "evidence": {
         "observed_at": "2026-08-14T04:36:17.498Z",
         "path": "min_compute.yml",
-        "read_at_sha": "5208197624d8ee10a06988620265e1b1a516af72",
-        "source_url": "https://raw.githubusercontent.com/sundae-bar/sb-validator/main/min_compute.yml",
-        "spec_version": "1.0.1"
-      },
-      "found": true,
-      "miner": {
-        "gpu_required": "not-required",
-        "min_cores": 1,
-        "min_ram_gb": 2,
-        "min_storage_gb": 5,
-        "min_vram_gb": null
-      },
-      "owner": "sundae-bar",
-      "repo": "sb-validator",
-      "validator": {
-        "gpu_required": "not-required",
-        "min_cores": 1,
-        "min_ram_gb": 2,
-        "min_storage_gb": 5,
-        "min_vram_gb": null
-      }
-    },
-    {
-      "evidence": {
-        "observed_at": "2026-08-14T04:36:17.498Z",
-        "path": "min_compute.yml",
-        "read_at_sha": "363e131040db81076fdcdcd9b4d31ccb8fd1c521",
-        "source_url": "https://raw.githubusercontent.com/bitrecs/bitrecs-subnet/main/min_compute.yml",
-        "spec_version": "1.0"
-      },
-      "found": true,
-      "miner": {
-        "gpu_required": "declared-inconsistently",
-        "min_cores": 4,
-        "min_ram_gb": 16,
-        "min_storage_gb": 50,
-        "min_vram_gb": 8
-      },
-      "owner": "bitrecs",
-      "repo": "bitrecs-subnet",
-      "validator": {
-        "gpu_required": "declared-inconsistently",
-        "min_cores": 8,
-        "min_ram_gb": 32,
-        "min_storage_gb": 500,
-        "min_vram_gb": 8
-      }
-    },
-    {
-      "evidence": {
-        "observed_at": "2026-08-14T04:36:17.498Z",
-        "path": "min_compute.yml",
         "read_at_sha": "c94113d0312059829df364d581157e15112d74a8",
         "source_url": "https://raw.githubusercontent.com/Barbariandev/MANTIS/main/min_compute.yml",
         "spec_version": null
@@ -913,9 +655,9 @@
     },
     {
       "evidence": {
-        "observed_at": "2026-08-14T04:36:17.498Z",
+        "observed_at": "2026-12-06T21:34:45.885Z",
         "path": "min_compute.yml",
-        "read_at_sha": "9ed610c9631ac16d7e95ea9600abe1a974e15d07",
+        "read_at_sha": "73dc0bedd5115a76a91daca51c61f53641e82723",
         "source_url": "https://raw.githubusercontent.com/swarm-subnet/swarm/main/min_compute.yml",
         "spec_version": "1.0"
       },
@@ -936,14 +678,42 @@
         "min_storage_gb": 50,
         "min_vram_gb": null
       }
+    },
+    {
+      "evidence": {
+        "observed_at": "2026-12-06T21:34:45.885Z",
+        "path": "min_compute.yml",
+        "read_at_sha": "e7280f8ee88b342f6149ef0d900acd858915cd34",
+        "source_url": "https://raw.githubusercontent.com/microtensor-io/microtensor-subnet/main/min_compute.yml",
+        "spec_version": null
+      },
+      "found": false,
+      "miner": null,
+      "owner": "microtensor-io",
+      "repo": "microtensor-subnet",
+      "validator": null
+    },
+    {
+      "evidence": {
+        "observed_at": "2026-12-06T21:34:45.885Z",
+        "path": "min_compute.yml",
+        "read_at_sha": "f57d71a139f4df06947b4b10e65c70454bb94b38",
+        "source_url": "https://raw.githubusercontent.com/Signtech-Lab/signet-subnet/main/min_compute.yml",
+        "spec_version": null
+      },
+      "found": false,
+      "miner": null,
+      "owner": "Signtech-Lab",
+      "repo": "signet-subnet",
+      "validator": null
     }
   ],
   "summary": {
-    "files_found": 39,
+    "files_found": 29,
     "read_without_spec": 4,
-    "repos_probed": 119,
+    "repos_probed": 128,
     "retained": 0,
-    "specs_parsed": 35,
-    "uncited": 80
+    "specs_parsed": 25,
+    "uncited": 99
   }
 }

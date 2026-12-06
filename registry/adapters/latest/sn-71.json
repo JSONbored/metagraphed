@@ -1,0 +1,120 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:36.011Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:36.011Z",
+          "content_type": "application/vnd.oai.openapi+json; charset=utf-8",
+          "hash": "70d476e55a3ac956d2aac4e3736ce8adc6ef5ebe21353629d1099548dfa9bd27",
+          "latency_ms": 109,
+          "name": "Leadpoet public web API OpenAPI schema",
+          "provider": "leadpoet",
+          "schema_url": "https://leadpoet.com/api/openapi.json",
+          "shape": {
+            "component_schema_count": 4,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 4,
+              "post": 1
+            },
+            "openapi_version": "3.0.3",
+            "operation_count": 5,
+            "path_count": 5,
+            "sample_paths": [
+              "/api/contact",
+              "/api/geo/cities",
+              "/api/geo/countries",
+              "/api/geo/states",
+              "/api/health"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 1,
+            "tag_count": 3,
+            "title": "Leadpoet Public API",
+            "version": "1.0.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-71-leadpoet-openapi",
+          "url": "https://leadpoet.com/api/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 5,
+      "total_path_count": 5
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:36.011Z",
+      "status": "captured",
+      "surface_count": 5,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-71-leadpoet-contact-api",
+          "kind": "subnet-api",
+          "name": "Leadpoet contact form API",
+          "probe_enabled": false,
+          "provider": "leadpoet",
+          "schema_url": null,
+          "url": "https://leadpoet.com/api/contact"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-71-leadpoet-geo-cities",
+          "kind": "subnet-api",
+          "name": "Leadpoet geo cities",
+          "probe_enabled": true,
+          "provider": "leadpoet",
+          "schema_url": null,
+          "url": "https://leadpoet.com/api/geo/cities"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-71-leadpoet-geo-countries",
+          "kind": "data-artifact",
+          "name": "Leadpoet country reference list",
+          "probe_enabled": true,
+          "provider": "leadpoet",
+          "schema_url": null,
+          "url": "https://leadpoet.com/api/geo/countries"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-71-leadpoet-geo-states",
+          "kind": "subnet-api",
+          "name": "Leadpoet geo states",
+          "probe_enabled": true,
+          "provider": "leadpoet",
+          "schema_url": null,
+          "url": "https://leadpoet.com/api/geo/states"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-71-leadpoet-health-api",
+          "kind": "subnet-api",
+          "name": "Leadpoet web health API",
+          "probe_enabled": true,
+          "provider": "leadpoet",
+          "schema_url": null,
+          "url": "https://leadpoet.com/api/health"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 71,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-71",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

@@ -1,0 +1,395 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:35.490Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:35.490Z",
+          "content_type": "application/json",
+          "hash": "ea895f80a74c1379c37981ca0d114e3f078df4d5b0dc40ce049cab810006775b",
+          "latency_ms": 264,
+          "name": "Bitsec.ai FastAPI",
+          "provider": "bitsec-ai",
+          "schema_url": "https://bitsec.ai/api/openapi.json",
+          "shape": {
+            "component_schema_count": 57,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 22,
+              "post": 11
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 33,
+            "path_count": 33,
+            "sample_paths": [
+              "/agents/",
+              "/agents/count",
+              "/agents/evaluation-status",
+              "/agents/evaluation/",
+              "/agents/execution/",
+              "/agents/submit/",
+              "/agents/top-with-burn/",
+              "/agents/top/",
+              "/agents/{agent_id}/cancel",
+              "/agents/{agent_id}/detail",
+              "/agents/{agent_id}/proxy-summaries-export",
+              "/agents/{agent_id}/runs-export",
+              "/agents/{agent_id}/scores",
+              "/agents/{agent_id}/screener",
+              "/analytics",
+              "/analytics/validators",
+              "/jobs/leaderboard",
+              "/jobs/runs/active",
+              "/jobs/runs/validator/{validator_id}",
+              "/jobs/runs/validator/{validator_id}/evaluating"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "FastAPI",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-60-bitsec-ai-openapi",
+          "url": "https://bitsec.ai/api/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 33,
+      "total_path_count": 33
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:35.490Z",
+      "status": "captured",
+      "surface_count": 31,
+      "surfaces": [
+        {
+          "auth_required": true,
+          "id": "sn-60-bitsec-agent-cancel",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai agent job cancel",
+          "probe_enabled": false,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/agents/%7Bagent_id%7D/cancel"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-60-bitsec-agent-detail",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai agent detail",
+          "probe_enabled": false,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/agents/%7Bagent_id%7D/detail"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-60-bitsec-agent-known-solutions",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai per-agent known-solutions",
+          "probe_enabled": false,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/agents/%7Bagent_id%7D/known-solutions"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-60-bitsec-agent-runs-export",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai agent runs export",
+          "probe_enabled": false,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/agents/%7Bagent_id%7D/runs-export"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-60-bitsec-agent-scores",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai agent scores",
+          "probe_enabled": false,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/agents/%7Bagent_id%7D/scores"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-60-bitsec-agent-screener",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai agent screener results",
+          "probe_enabled": false,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/agents/%7Bagent_id%7D/screener"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-60-bitsec-agents-count",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai agents count",
+          "probe_enabled": true,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/agents/count"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-60-bitsec-agents-evaluation",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai agent evaluation trigger",
+          "probe_enabled": false,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/agents/evaluation/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-60-bitsec-agents-evaluation-status",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai agent evaluation status",
+          "probe_enabled": true,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/agents/evaluation-status"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-60-bitsec-agents-execution",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai agent execution trigger",
+          "probe_enabled": false,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/agents/execution/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-60-bitsec-agents-list",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai agents list",
+          "probe_enabled": true,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/agents/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-60-bitsec-agents-submit",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai agent submit",
+          "probe_enabled": false,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/agents/submit/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-60-bitsec-agents-top",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai top agents",
+          "probe_enabled": true,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/agents/top/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-60-bitsec-agents-top-with-burn",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai top agents with burn",
+          "probe_enabled": true,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/agents/top-with-burn/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-60-bitsec-ai-known-solutions",
+          "kind": "data-artifact",
+          "name": "Bitsec.ai known-solutions dataset",
+          "probe_enabled": false,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/projects/known-solutions"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-60-bitsec-ai-subnet-api",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai subnet-api",
+          "probe_enabled": true,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/analytics"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-60-bitsec-analytics-validators",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai validator analytics",
+          "probe_enabled": true,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/analytics/validators"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-60-bitsec-jobs-leaderboard",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai jobs leaderboard",
+          "probe_enabled": true,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/jobs/leaderboard"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-60-bitsec-jobs-leaderboard-old",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai legacy jobs leaderboard",
+          "probe_enabled": false,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/jobs/leaderboard_old"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-60-bitsec-jobs-run-agent",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai job-run agent lookup",
+          "probe_enabled": false,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/jobs/runs/%7Bjob_run_id%7D/agent"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-60-bitsec-jobs-run-complete",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai job run complete",
+          "probe_enabled": false,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/jobs/runs/%7Bjob_run_id%7D/complete"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-60-bitsec-jobs-run-proxy-summary",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai job run proxy summary",
+          "probe_enabled": false,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/jobs/runs/%7Bjob_run_id%7D/proxy-summary"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-60-bitsec-jobs-run-start",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai job run start",
+          "probe_enabled": false,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/jobs/runs/%7Bjob_run_id%7D/start"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-60-bitsec-jobs-runs-active",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai active job runs",
+          "probe_enabled": true,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/jobs/runs/active"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-60-bitsec-jobs-runs-by-validator",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai job runs by validator",
+          "probe_enabled": false,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/jobs/runs/validator/%7Bvalidator_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-60-bitsec-jobs-stats",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai jobs stats",
+          "probe_enabled": true,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/jobs/stats"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-60-bitsec-projects-list",
+          "kind": "data-artifact",
+          "name": "Bitsec.ai projects list",
+          "probe_enabled": true,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/projects/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-60-bitsec-projects-sets",
+          "kind": "data-artifact",
+          "name": "Bitsec.ai project sets",
+          "probe_enabled": true,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/projects/sets"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-60-bitsec-users-create",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai user create",
+          "probe_enabled": false,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/users/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-60-bitsec-users-validators-heartbeat",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai validator heartbeat",
+          "probe_enabled": false,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/users/validators/heartbeat"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-60-bitsec-users-validators-me",
+          "kind": "subnet-api",
+          "name": "Bitsec.ai validator self-lookup",
+          "probe_enabled": false,
+          "provider": "bitsec-ai",
+          "schema_url": null,
+          "url": "https://bitsec.ai/api/users/validators/me"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 60,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-60",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

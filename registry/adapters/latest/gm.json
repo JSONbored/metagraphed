@@ -1,0 +1,158 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:32.990Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:32.990Z",
+          "content_type": "application/json; charset=UTF-8",
+          "hash": "786417ed3f784b43cbaab78d0a492f1393b812c608ec69c3c58f3d1a39b57bd0",
+          "latency_ms": 427,
+          "name": "gm Gateway API OpenAPI spec",
+          "provider": "gm",
+          "schema_url": "https://saygm.com/openapi.json",
+          "shape": {
+            "component_schema_count": 56,
+            "has_global_security": true,
+            "method_counts": {
+              "get": 7,
+              "post": 8
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 15,
+            "path_count": 14,
+            "sample_paths": [
+              "/attestation/info",
+              "/chat/completions",
+              "/credits",
+              "/guard/preview",
+              "/images/generations",
+              "/messages",
+              "/models",
+              "/models/{model}",
+              "/responses",
+              "/v1beta/models/{modelAndAction}",
+              "/videos",
+              "/videos/{id}",
+              "/videos/{id}/content"
+            ],
+            "security_scheme_count": 4,
+            "server_count": 1,
+            "tag_count": 0,
+            "title": "SayGM Gateway API",
+            "version": "1.0.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-28-gm-openapi",
+          "url": "https://saygm.com/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 15,
+      "total_path_count": 14
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:32.990Z",
+      "status": "captured",
+      "surface_count": 8,
+      "surfaces": [
+        {
+          "auth_required": true,
+          "id": "sn-28-gm-chat-completions",
+          "kind": "subnet-api",
+          "name": "gm chat completions (write, auth-gated)",
+          "probe_enabled": false,
+          "provider": "gm",
+          "schema_url": null,
+          "url": "https://api.saygm.com/v1/chat/completions"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-28-gm-envoy-config",
+          "kind": "data-artifact",
+          "name": "gm miner Envoy data-plane configuration",
+          "probe_enabled": false,
+          "provider": "gm",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/taostat/gm-miner/refs/heads/main/image/envoy.yaml"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-28-gm-gemini-model-actions",
+          "kind": "subnet-api",
+          "name": "gm Gemini-compatible model actions (write, auth-gated)",
+          "probe_enabled": false,
+          "provider": "gm",
+          "schema_url": null,
+          "url": "https://api.saygm.com/v1beta/models/%7BmodelAndAction%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-28-gm-health",
+          "kind": "subnet-api",
+          "name": "gm gateway health",
+          "probe_enabled": true,
+          "provider": "gm",
+          "schema_url": null,
+          "url": "https://saygm.com/healthz"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-28-gm-messages",
+          "kind": "subnet-api",
+          "name": "gm messages (write, auth-gated)",
+          "probe_enabled": false,
+          "provider": "gm",
+          "schema_url": null,
+          "url": "https://api.saygm.com/v1/messages"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-28-gm-responses",
+          "kind": "subnet-api",
+          "name": "gm responses (write, auth-gated)",
+          "probe_enabled": false,
+          "provider": "gm",
+          "schema_url": null,
+          "url": "https://api.saygm.com/v1/responses"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-28-gm-subnet-api",
+          "kind": "subnet-api",
+          "name": "gm model catalog API",
+          "probe_enabled": true,
+          "provider": "gm",
+          "schema_url": null,
+          "url": "https://api.saygm.com/v1/models"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-28-website-link-saygm-com-data-artifact-2",
+          "kind": "data-artifact",
+          "name": "SayGM data artifact",
+          "probe_enabled": true,
+          "provider": "gm",
+          "schema_url": null,
+          "url": "https://saygm.com/models"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 28,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "gm",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

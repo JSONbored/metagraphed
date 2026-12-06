@@ -8667,9 +8667,14 @@ type GammaSpend {
 
 type AccountList {
   """
-  total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey.
+  The sort the page is ranked by. total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey. When the stake could not be read, a stake sort ranks by total_emission instead, this names total_emission, and sort_unavailable_reason says so.
   """
   sort: String!
+
+  """
+  Present only when sort is not the sort asked for: a stake sort whose stake could not be read, ranked by total_emission instead.
+  """
+  sort_unavailable_reason: String
   captured_at: String
   block_number: Int
   total: Int!

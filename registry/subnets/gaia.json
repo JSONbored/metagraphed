@@ -17,7 +17,7 @@
     ],
     "level": "maintainer-reviewed",
     "review_state": "maintainer-reviewed",
-    "reviewed_at": "2026-07-16T05:00:00.000Z",
+    "reviewed_at": "2026-06-08T10:35:00.000Z",
     "source_count": 4,
     "verified_at": "2026-07-16T05:00:00.000Z"
   },
@@ -25,15 +25,15 @@
   "name": "gaia",
   "netuid": 57,
   "notes": "Reviewed overlay for SN57 using the official Sparket website and source repository. No official docs/API/OpenAPI surface is verified yet. This re-review pass re-verified all 5 surfaces live (no missing-probe gap found); confirmed sparket.ai/openapi.json is not a real schema (SPA HTML fallback). Observed the backend health endpoint reporting a real degraded/stale sync state and a single-source on-chain identity discrepancy (\"gaia\") uncorroborated by any live infrastructure -- see gap_notes.",
+  "revenue_search": {
+    "checked": ["website"],
+    "outcome": "none-found",
+    "searched_at": "2026-08-10T00:00:00Z"
+  },
   "schema_version": 1,
   "slug": "sn-57",
   "source_repo": "https://github.com/sparket-ai/sparket-ai",
   "status": "active",
-  "revenue_search": {
-    "searched_at": "2026-08-10T00:00:00Z",
-    "outcome": "none-found",
-    "checked": ["website"]
-  },
   "surfaces": [
     {
       "auth_required": false,

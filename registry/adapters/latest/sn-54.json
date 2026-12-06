@@ -1,0 +1,119 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:35.163Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:35.163Z",
+          "content_type": "application/json",
+          "hash": "c0206574b9ecf5d9106024beddcdf13c30cd241bf5841915a66077919a098bda",
+          "latency_ms": 216,
+          "name": "Yanez MIID Miner Stats API",
+          "provider": "yanez-compliance",
+          "schema_url": "https://miners-stats.yanezcompliance.net/openapi.json",
+          "shape": {
+            "component_schema_count": 2,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 5
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 5,
+            "path_count": 5,
+            "sample_paths": [
+              "/",
+              "/health",
+              "/miners",
+              "/miners/{miner_uid}",
+              "/miners_stats"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Miner Stats API",
+            "version": "1.0.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-54-yanez-compliance-openapi",
+          "url": "https://miners-stats.yanezcompliance.net/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 5,
+      "total_path_count": 5
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:35.163Z",
+      "status": "captured",
+      "surface_count": 5,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-54-yanez-compliance-miners-list",
+          "kind": "data-artifact",
+          "name": "Yanez MIID miner UID catalog",
+          "probe_enabled": true,
+          "provider": "yanez-compliance",
+          "schema_url": null,
+          "url": "https://miners-stats.yanezcompliance.net/miners"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-54-yanez-compliance-subnet-api",
+          "kind": "subnet-api",
+          "name": "Yanez MIID subnet-api",
+          "probe_enabled": true,
+          "provider": "yanez-compliance",
+          "schema_url": null,
+          "url": "https://miners-stats.yanezcompliance.net/miners_stats"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-54-yanez-miner-by-uid",
+          "kind": "subnet-api",
+          "name": "Yanez Compliance per-miner score history",
+          "probe_enabled": false,
+          "provider": "yanez-compliance",
+          "schema_url": null,
+          "url": "https://miners-stats.yanezcompliance.net/miners/%7Bminer_uid%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-54-yanez-miners-stats-health",
+          "kind": "subnet-api",
+          "name": "Yanez Compliance miner stats health",
+          "probe_enabled": true,
+          "provider": "yanez-compliance",
+          "schema_url": null,
+          "url": "https://miners-stats.yanezcompliance.net/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-54-yanez-miners-stats-index",
+          "kind": "subnet-api",
+          "name": "Yanez Compliance miner stats API index",
+          "probe_enabled": true,
+          "provider": "yanez-compliance",
+          "schema_url": null,
+          "url": "https://miners-stats.yanezcompliance.net/"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 54,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-54",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

@@ -1,19 +1,19 @@
 {
   "adapter_kind": "generic-openapi",
-  "contract_version": "2026-06-06.1",
+  "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-06-14T09:09:41.302Z",
+      "captured_at": "2026-12-06T21:34:36.697Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-06-14T09:09:41.302Z",
+          "captured_at": "2026-12-06T21:34:36.697Z",
           "content_type": "application/json",
           "hash": "e853e74701c38834f0886a1e05703feff1cedc9d2ebe38702b01287bc0a9ac1d",
-          "latency_ms": 111,
-          "name": "ogham community openapi",
+          "latency_ms": 122,
+          "name": "DegenBrain Brain-API OpenAPI schema",
           "provider": "degenbrain",
           "schema_url": "https://api.subnet90.com/openapi.json",
           "shape": {
@@ -46,7 +46,7 @@
           },
           "status": "captured",
           "status_code": 200,
-          "surface_id": "community-sn-90-openapi-api-subnet90-com",
+          "surface_id": "sn-90-degenbrain-openapi",
           "url": "https://api.subnet90.com/openapi.json"
         }
       ],
@@ -55,13 +55,114 @@
       "total_path_count": 10
     },
     "public_api_surfaces": {
-      "captured_at": "2026-06-14T09:09:41.302Z",
+      "captured_at": "2026-12-06T21:34:36.697Z",
       "status": "captured",
-      "surface_count": 0,
-      "surfaces": []
+      "surface_count": 10,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-90-degenbrain-health",
+          "kind": "subnet-api",
+          "name": "DegenBrain API health",
+          "probe_enabled": true,
+          "provider": "degenbrain",
+          "schema_url": null,
+          "url": "https://api.subnet90.com/"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-90-degenbrain-market-breakdown",
+          "kind": "data-artifact",
+          "name": "DegenBrain market miner breakdown",
+          "probe_enabled": true,
+          "provider": "degenbrain",
+          "schema_url": null,
+          "url": "https://api.subnet90.com/api/markets/btc-100k-2024/breakdown"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-90-degenbrain-market-responses",
+          "kind": "subnet-api",
+          "name": "DegenBrain market responses submit",
+          "probe_enabled": false,
+          "provider": "degenbrain",
+          "schema_url": null,
+          "url": "https://api.subnet90.com/api/markets/%7Bmarket_id%7D/responses"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-90-degenbrain-resolution-detail",
+          "kind": "subnet-api",
+          "name": "DegenBrain resolution detail",
+          "probe_enabled": false,
+          "provider": "degenbrain",
+          "schema_url": null,
+          "url": "https://api.subnet90.com/api/resolutions/%7Bstatement_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-90-degenbrain-resolutions-api",
+          "kind": "subnet-api",
+          "name": "DegenBrain resolutions API",
+          "probe_enabled": true,
+          "provider": "degenbrain",
+          "schema_url": null,
+          "url": "https://api.subnet90.com/api/resolutions"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-90-degenbrain-resolve",
+          "kind": "subnet-api",
+          "name": "DegenBrain resolve trigger",
+          "probe_enabled": false,
+          "provider": "degenbrain",
+          "schema_url": null,
+          "url": "https://api.subnet90.com/api/resolve"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-90-degenbrain-subnet-api",
+          "kind": "subnet-api",
+          "name": "DegenBrain pending-markets API",
+          "probe_enabled": true,
+          "provider": "degenbrain",
+          "schema_url": null,
+          "url": "https://api.subnet90.com/api/markets/pending"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-90-degenbrain-subnet-api-api-subnet90-com",
+          "kind": "subnet-api",
+          "name": "DegenBrain statement-test progress API",
+          "probe_enabled": true,
+          "provider": "degenbrain",
+          "schema_url": null,
+          "url": "https://api.subnet90.com/api/test/progress"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-90-degenbrain-test-next-chunk",
+          "kind": "subnet-api",
+          "name": "DegenBrain test chunk fetch",
+          "probe_enabled": true,
+          "provider": "degenbrain",
+          "schema_url": null,
+          "url": "https://api.subnet90.com/api/test/next-chunk?validator_id=test"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-90-degenbrain-test-results",
+          "kind": "subnet-api",
+          "name": "DegenBrain test result submit",
+          "probe_enabled": false,
+          "provider": "degenbrain",
+          "schema_url": null,
+          "url": "https://api.subnet90.com/api/test/results/%7Bchunk_id%7D"
+        }
+      ]
     }
   },
-  "generated_at": "2026-06-14T09:03:05.163Z",
+  "generated_at": "2026-12-06T21:22:48.133Z",
   "netuid": 90,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

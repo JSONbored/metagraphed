@@ -1,0 +1,627 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:33.377Z",
+      "captured_count": 0,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:33.377Z",
+          "content_type": null,
+          "error": "host does not resolve",
+          "latency_ms": null,
+          "name": "Cartha Verifier API OpenAPI schema",
+          "provider": "oxmarkets",
+          "schema_url": "https://api.cartha.finance/openapi.json",
+          "status": "unresolvable",
+          "status_code": null,
+          "surface_id": "sn-35-oxmarkets-openapi",
+          "url": "https://api.cartha.finance/openapi.json"
+        }
+      ],
+      "status": "failed",
+      "total_operation_count": 0,
+      "total_path_count": 0
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:33.377Z",
+      "status": "captured",
+      "surface_count": 58,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-35-cartha-deregistered-hotkeys",
+          "kind": "subnet-api",
+          "name": "Cartha deregistered hotkeys",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/deregistered-hotkeys"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-cartha-parent-vaults",
+          "kind": "subnet-api",
+          "name": "Cartha parent vaults",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/parent-vaults"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-admin-check-lock-updated",
+          "kind": "subnet-api",
+          "name": "OxMarkets admin check lock updated",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/admin/check-lock-updated"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-admin-check-withdrawal",
+          "kind": "subnet-api",
+          "name": "OxMarkets admin check withdrawal",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/admin/check-withdrawal"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-admin-epoch-status",
+          "kind": "subnet-api",
+          "name": "OxMarkets admin epoch status",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/admin/epoch-status"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-admin-force-process-lock-updated",
+          "kind": "subnet-api",
+          "name": "OxMarkets admin force process lock updated",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/admin/force-process-lock-updated"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-admin-force-process-withdrawal",
+          "kind": "subnet-api",
+          "name": "OxMarkets admin force process withdrawal",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/admin/force-process-withdrawal"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-admin-frozen-epochs",
+          "kind": "subnet-api",
+          "name": "OxMarkets admin frozen epochs",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/admin/frozen-epochs"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-admin-parent-lock-orphans",
+          "kind": "subnet-api",
+          "name": "OxMarkets admin parent lock orphans",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/admin/parent-lock-orphans"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-admin-processed-events",
+          "kind": "subnet-api",
+          "name": "OxMarkets admin processed events",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/admin/processed-events"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-admin-recover-lock",
+          "kind": "subnet-api",
+          "name": "OxMarkets admin recover lock",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/admin/recover-lock"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-admin-recover-parent-lock",
+          "kind": "subnet-api",
+          "name": "OxMarkets admin recover parent lock",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/admin/recover-parent-lock"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-admin-scheduler-status",
+          "kind": "subnet-api",
+          "name": "OxMarkets admin scheduler status",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/admin/scheduler-status"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-auth-verify-operator-account",
+          "kind": "subnet-api",
+          "name": "OxMarkets auth verify operator account",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/auth/verify-hotkey"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-health",
+          "kind": "subnet-api",
+          "name": "Cartha Verifier API health",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-lock-process",
+          "kind": "subnet-api",
+          "name": "OxMarkets lock process",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/lock/process"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-lock-request-parent-signature",
+          "kind": "subnet-api",
+          "name": "OxMarkets lock request parent signature",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/lock/request-parent-signature"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-lock-request-signature",
+          "kind": "subnet-api",
+          "name": "OxMarkets lock request signature",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/lock/request-signature"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-lock-request-signature-public",
+          "kind": "subnet-api",
+          "name": "OxMarkets lock request signature public",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/lock/request-signature-public"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-lock-status",
+          "kind": "subnet-api",
+          "name": "OxMarkets lock status",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/lock/status"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-lp-stats",
+          "kind": "data-artifact",
+          "name": "Cartha liquidity-providing metrics",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/lp-stats"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-parent-lock-check-event",
+          "kind": "subnet-api",
+          "name": "OxMarkets parent lock check event",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/parent-lock/check-event"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-parent-lock-force-process-event",
+          "kind": "subnet-api",
+          "name": "OxMarkets parent lock force process event",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/parent-lock/force-process-event"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-parent-lock-process",
+          "kind": "subnet-api",
+          "name": "OxMarkets parent lock process",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/parent-lock/process"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-parent-lock-status",
+          "kind": "subnet-api",
+          "name": "OxMarkets parent lock status",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/parent-lock/status"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-pools",
+          "kind": "subnet-api",
+          "name": "Cartha registered pools",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/pools"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-subnet-check-registration",
+          "kind": "subnet-api",
+          "name": "OxMarkets subnet check registration",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/subnet/check-registration"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-admin-audit-log",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 admin audit log",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/admin/audit-log"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-admin-audit-logs",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 admin audit logs",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/admin/audit-logs"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-admin-email-template-name",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 admin email template name",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/admin/email-template/%7Bname%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-admin-email-template-name-preview",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 admin email template name preview",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/admin/email-template/%7Bname%7D/preview"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-admin-email-templates",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 admin email templates",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/admin/email-templates"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-admin-principal-application-application-id-review",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 admin principal application application id review",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/admin/principal-application/%7Bapplication_id%7D/review"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-admin-principal-applications",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 admin principal applications",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/admin/principal-applications"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-admin-principal-miner-operator-account",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 admin principal miner operator account",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/admin/principal-miner/%7Bhotkey%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-admin-principal-miner-operator-account-remove",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 admin principal miner operator account remove",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/admin/principal-miner/%7Bhotkey%7D/remove"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-admin-principal-miners",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 admin principal miners",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/admin/principal-miners"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-admin-system-alert",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 admin system alert",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/admin/system-alert"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-admin-system-alert-alert-id-acknowledge",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 admin system alert alert id acknowledge",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/admin/system-alert/%7Balert_id%7D/acknowledge"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-admin-system-alerts",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 admin system alerts",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/admin/system-alerts"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-admin-system-alerts-stats",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 admin system alerts stats",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/admin/system-alerts/stats"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-deregistrations-check",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 deregistrations check",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/deregistrations/check"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-epoch-carry-over",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 epoch carry over",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/epoch/carry-over"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-evictions-run",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 evictions run",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/evictions/run"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-metagraph-compare",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 metagraph compare",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/metagraph/compare"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-metagraph-deregistered",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 metagraph deregistered",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/metagraph/deregistered"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-metagraph-snapshot-snapshot-id",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 metagraph snapshot snapshot id",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/metagraph/snapshot/%7Bsnapshot_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-metagraph-snapshots",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 metagraph snapshots",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/metagraph/snapshots"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-miner-principal-apply",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 miner principal apply",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/miner/principal/apply"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-miner-principal-list",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 miner principal list",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/miner/principal/list"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-miner-principal-profile",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 miner principal profile",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/miner/principal/profile"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-miner-principal-sync",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 miner principal sync",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/miner/principal/sync"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-miner-status",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 miner status",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/miner/status"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-miner-status-by-evm",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 miner status by evm",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/miner/status-by-evm"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-pair-status",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 pair status",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/pair/status"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-position-check-withdrawal",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 position check withdrawal",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/position/check-withdrawal"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-upcoming-epoch-cleanup",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 upcoming epoch cleanup",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/upcoming-epoch/cleanup"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-35-oxmarkets-v1-verified-miners",
+          "kind": "subnet-api",
+          "name": "OxMarkets v1 verified miners",
+          "probe_enabled": false,
+          "provider": "oxmarkets",
+          "schema_url": null,
+          "url": "https://api.cartha.finance/v1/verified-miners"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 35,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-35",
+  "source": "adapter-snapshot",
+  "status": "degraded"
+}

@@ -1,0 +1,195 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:32.166Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:32.166Z",
+          "content_type": "application/json",
+          "hash": "ea48b762cef93990785cdddaeca79e217e9631dd268c1c738b114e00a6b07907",
+          "latency_ms": 149,
+          "name": "Data Universe Validator API OpenAPI schema",
+          "provider": "macrocosmos",
+          "schema_url": "https://sn13.api.macrocosmos.ai/openapi.json",
+          "shape": {
+            "component_schema_count": 9,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 8,
+              "post": 3
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 11,
+            "path_count": 10,
+            "sample_paths": [
+              "/api/v1/ages",
+              "/api/v1/get_bytes_by_label",
+              "/api/v1/get_desirabilities",
+              "/api/v1/get_top_labels_by_source/{source}",
+              "/api/v1/health",
+              "/api/v1/keys",
+              "/api/v1/keys/{key}/deactivate",
+              "/api/v1/monitoring/system-status",
+              "/api/v1/query_bucket/{source}",
+              "/api/v1/set_desirabilities"
+            ],
+            "security_scheme_count": 1,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Data Universe Validator API",
+            "version": "1.0.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-13-data-universe-openapi",
+          "url": "https://sn13.api.macrocosmos.ai/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 11,
+      "total_path_count": 10
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:32.166Z",
+      "status": "captured",
+      "surface_count": 12,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-13-data-universe-desirability-defaults",
+          "kind": "data-artifact",
+          "name": "Data Universe default desirability list",
+          "probe_enabled": true,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/macrocosm-os/data-universe/main/dynamic_desirability/default.json"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-13-data-universe-get-api-v1-ages",
+          "kind": "subnet-api",
+          "name": "Data Universe Get Age Sizes",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://sn13.api.macrocosmos.ai/api/v1/ages"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-13-data-universe-get-api-v1-get-bytes-by-label",
+          "kind": "subnet-api",
+          "name": "Data Universe Get Bytes By Label",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://sn13.api.macrocosmos.ai/api/v1/get_bytes_by_label"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-13-data-universe-get-api-v1-get-desirabilities",
+          "kind": "subnet-api",
+          "name": "Data Universe Get Desirability List",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://sn13.api.macrocosmos.ai/api/v1/get_desirabilities"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-13-data-universe-get-api-v1-get-top-labels-by-source-source",
+          "kind": "subnet-api",
+          "name": "Data Universe Get Label Sizes",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://sn13.api.macrocosmos.ai/api/v1/get_top_labels_by_source/%7Bsource%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-13-data-universe-get-api-v1-health",
+          "kind": "subnet-api",
+          "name": "Data Universe Health Check",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://sn13.api.macrocosmos.ai/api/v1/health"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-13-data-universe-get-api-v1-keys",
+          "kind": "subnet-api",
+          "name": "Data Universe API keys",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://sn13.api.macrocosmos.ai/api/v1/keys"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-13-data-universe-get-api-v1-monitoring-system-status",
+          "kind": "subnet-api",
+          "name": "Data Universe System Health Check",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://sn13.api.macrocosmos.ai/api/v1/monitoring/system-status"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-13-data-universe-get-api-v1-query-bucket-source",
+          "kind": "subnet-api",
+          "name": "Data Universe Query Bucket",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://sn13.api.macrocosmos.ai/api/v1/query_bucket/%7Bsource%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-13-data-universe-post-api-v1-keys-key-deactivate",
+          "kind": "subnet-api",
+          "name": "Data Universe Deactivate Api Key",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://sn13.api.macrocosmos.ai/api/v1/keys/%7Bkey%7D/deactivate"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-13-data-universe-post-api-v1-set-desirabilities",
+          "kind": "subnet-api",
+          "name": "Data Universe Set Desirabilities",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://sn13.api.macrocosmos.ai/api/v1/set_desirabilities"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-13-macrocosmos-subnet-api",
+          "kind": "subnet-api",
+          "name": "Data Universe on-demand data API (Constellation)",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://constellation.api.cloud.macrocosmos.ai/sn13.v1.Sn13Service/OnDemandData"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 13,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-13",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

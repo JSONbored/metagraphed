@@ -261,6 +261,32 @@ describe("stake capital from the state tables", () => {
     assert.match(ACCOUNTS_TOTALS_SQL, /GROUP BY s\.coldkey/);
   });
 
+  test("the totals join the named coldkeys, never compare each position against an array of them", async () => {
+    // The population is ~25k keys: matched as `coldkey = ANY(ARRAY(SELECT
+    // ...))`, a run-time array Postgres cannot hash, every scanned position
+    // was compared with every key, and the read hit the statement timeout.
+    const plan = async (sql: string, values: unknown[]) =>
+      (
+        await db.query<{ "QUERY PLAN": string }>(
+          `EXPLAIN ${toPositionalPlaceholders(sql)}`,
+          values,
+        )
+      ).rows
+        .map((row) => row["QUERY PLAN"])
+        .join("\n");
+    const keys = [C, D, V, ...Array.from({ length: 200 }, (_, i) => 1000 + i)];
+    const totals = await plan(ACCOUNTS_TOTALS_SQL, [[5], [0.5], keys.map(key)]);
+    assert.doesNotMatch(totals, /coldkey = ANY/);
+    assert.match(totals, /stake_shares/);
+    // The check can fail: the shape it replaced is exactly what it names.
+    const replaced = await plan(
+      "SELECT s.netuid FROM stake_shares s WHERE s.coldkey = " +
+        "ANY(ARRAY(SELECT decode(h, 'hex') FROM unnest(?::text[]) h)) AND s.valid_to IS NULL",
+      [keys.map(key)],
+    );
+    assert.match(replaced, /coldkey = ANY/);
+  });
+
   test("each subnet's price is its newest positive day, read through the key", async () => {
     await db.query(
       "INSERT INTO pool_days (netuid, day, sampled, observed_at, alpha_price) VALUES " +
