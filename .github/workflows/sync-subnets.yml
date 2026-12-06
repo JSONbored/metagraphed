@@ -84,32 +84,37 @@ jobs:
             registry/candidates/generated
             registry/generated
             registry/native
+            registry/reviews/review-queue.json
             registry/subnets
             registry/verification
           )
+          # Every refused path is named before the step fails, not just the first.
+          refused=0
           git ls-files --others --exclude-standard > "$RUNNER_TEMP/sync-output/untracked-files.txt"
           while IFS= read -r file; do
             [ -n "$file" ] || continue
             case "$file" in
-              public/metagraph/*|public/.well-known/*|public/skills/*|public/robots.txt|public/sitemap.xml|packages/contract/index.d.ts|registry/adapters/latest/*|registry/candidates/generated/*|registry/generated/*|registry/native/*|registry/subnets/*|registry/verification/*) ;;
+              public/metagraph/*|public/.well-known/*|public/skills/*|public/robots.txt|public/sitemap.xml|packages/contract/index.d.ts|registry/adapters/latest/*|registry/candidates/generated/*|registry/generated/*|registry/native/*|registry/reviews/review-queue.json|registry/subnets/*|registry/verification/*) ;;
               *)
                 echo "Unexpected untracked file outside the sync allowlist: $file" >&2
-                exit 1
+                refused=1
                 ;;
             esac
           done < "$RUNNER_TEMP/sync-output/untracked-files.txt"
+          [ "$refused" -eq 0 ] || exit 1
           git add -N -- "${allowed_paths[@]}"
           git diff --name-only > "$RUNNER_TEMP/sync-output/changed-files.txt"
           while IFS= read -r file; do
             [ -n "$file" ] || continue
             case "$file" in
-              public/metagraph/*|public/.well-known/*|public/skills/*|public/robots.txt|public/sitemap.xml|packages/contract/index.d.ts|registry/adapters/latest/*|registry/candidates/generated/*|registry/generated/*|registry/native/*|registry/subnets/*|registry/verification/*) ;;
+              public/metagraph/*|public/.well-known/*|public/skills/*|public/robots.txt|public/sitemap.xml|packages/contract/index.d.ts|registry/adapters/latest/*|registry/candidates/generated/*|registry/generated/*|registry/native/*|registry/reviews/review-queue.json|registry/subnets/*|registry/verification/*) ;;
               *)
                 echo "Unexpected generated change outside the sync allowlist: $file" >&2
-                exit 1
+                refused=1
                 ;;
             esac
           done < "$RUNNER_TEMP/sync-output/changed-files.txt"
+          [ "$refused" -eq 0 ] || exit 1
           git diff --binary -- "${allowed_paths[@]}" > "$RUNNER_TEMP/sync-output/subnet-registry.patch"
           if git diff --quiet -- "${allowed_paths[@]}"; then
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
