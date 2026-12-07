@@ -3,7 +3,10 @@
  * own module because the route's search schema reads them, and a route
  * definition loads with the global entry.
  */
-export const CHART_INTERVALS = ["5m", "15m", "1h", "4h", "1d", "1w"] as const;
+import { QUERY_ENUM_SUBNETS_BY_NETUID_OHLC__INTERVAL } from "@jsonbored/metagraphed";
+
+/** Every candle width the route serves, from its published enum. */
+export const CHART_INTERVALS = QUERY_ENUM_SUBNETS_BY_NETUID_OHLC__INTERVAL;
 export type ChartInterval = (typeof CHART_INTERVALS)[number];
 
 export const CHART_RANGES = ["1d", "3d", "7d", "14d", "30d", "60d", "90d", "365d"] as const;

@@ -14,7 +14,10 @@ import {
   type OperatorRow,
   type SerializedOperatorRow,
 } from "./validator-operators";
-import { QUERY_ENUM_VALIDATORS__SORT } from "@jsonbored/metagraphed";
+import {
+  QUERY_ENUM_SUBNETS_BY_NETUID_OHLC__INTERVAL,
+  QUERY_ENUM_VALIDATORS__SORT,
+} from "@jsonbored/metagraphed";
 import type {
   AdapterSnapshot,
   AgentResource,
@@ -5724,8 +5727,8 @@ const OHLC_USD_FIELDS = [
 // Cold/absent store, an empty window, or root (netuid 0) all yield a
 // schema-stable empty candles array -- never throws. A malformed individual
 // candle row is dropped rather than poisoning the whole series.
-/** The candle widths /ohlc serves. */
-const OHLC_INTERVALS = ["5m", "15m", "1h", "4h", "1d", "1w"] as const;
+/** The candle widths /ohlc serves: the route's own published enum. */
+const OHLC_INTERVALS = QUERY_ENUM_SUBNETS_BY_NETUID_OHLC__INTERVAL;
 
 export function normalizeSubnetOhlc(netuid: number, _interval: string, raw: unknown): SubnetOhlc {
   const d = isRecord(raw) ? raw : {};
