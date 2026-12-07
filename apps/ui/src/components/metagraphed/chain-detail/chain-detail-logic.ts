@@ -1,6 +1,7 @@
 import type { FactCells } from "@jsonbored/ui-kit";
 import type { Block, ChainEvent, Extrinsic } from "@/lib/metagraphed/types";
 import { callLabel, eventLabel } from "@/components/metagraphed/chain-stream/chain-stream-logic";
+import { formatNumber } from "@/lib/metagraphed/format";
 
 /**
  * The derivations behind /blocks/$ref and /extrinsics/$hash (#11621). Pure,
@@ -140,7 +141,7 @@ export function argDisplay(value: string): { text: string; identifier: boolean }
           text:
             items.length === 0
               ? "0 items"
-              : `${items.length.toLocaleString("en-US")} ${noun}: ${preview}${more}`,
+              : `${formatNumber(items.length)} ${noun}: ${preview}${more}`,
           identifier: false,
         };
       }
