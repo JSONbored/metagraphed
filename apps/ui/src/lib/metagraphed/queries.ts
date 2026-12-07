@@ -5700,8 +5700,26 @@ export function normalizeSubnetOhlcCandle(raw: unknown): SubnetOhlcCandle | null
     volume_alpha: coerceFiniteNumber(raw.volume_alpha) ?? 0,
     volume_tao: coerceFiniteNumber(raw.volume_tao) ?? 0,
     event_count: firstFiniteNumber(raw.event_count) ?? 0,
+    // The USD twins ride along only where the server priced the candle: an
+    // older candle's null stays absent, never a $0 price.
+    ...Object.fromEntries(
+      OHLC_USD_FIELDS.flatMap((field) => {
+        const value = firstFiniteNumber(raw[field]);
+        return value == null ? [] : [[field, value]];
+      }),
+    ),
   };
 }
+
+/** A candle's USD fields, each priced at the candle's own TAO/USD rate. */
+const OHLC_USD_FIELDS = [
+  "open_usd",
+  "high_usd",
+  "low_usd",
+  "close_usd",
+  "volume_usd",
+  "usd_per_tao",
+] as const;
 
 // Cold/absent store, an empty window, or root (netuid 0) all yield a
 // schema-stable empty candles array -- never throws. A malformed individual
