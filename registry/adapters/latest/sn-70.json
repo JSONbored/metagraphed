@@ -1,0 +1,87 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:36.117Z",
+      "captured_count": 0,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:36.117Z",
+          "content_type": null,
+          "error": "fetch failed",
+          "latency_ms": 263,
+          "name": "NexisGen validator API OpenAPI schema",
+          "provider": "nexisgen",
+          "schema_url": "https://api.nexisgen.ai/openapi.json",
+          "status": "failed",
+          "status_code": null,
+          "surface_id": "sn-70-nexisgen-openapi",
+          "url": "https://api.nexisgen.ai/openapi.json"
+        }
+      ],
+      "status": "failed",
+      "total_operation_count": 0,
+      "total_path_count": 0
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:36.117Z",
+      "status": "captured",
+      "surface_count": 4,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-70-nexisgen-latest-total-score",
+          "kind": "data-artifact",
+          "name": "NexisGen latest cycle total scores",
+          "probe_enabled": true,
+          "provider": "nexisgen",
+          "schema_url": null,
+          "url": "https://api.nexisgen.ai/v1/get_latest_total_score"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-70-nexisgen-validator-api-healthz",
+          "kind": "subnet-api",
+          "name": "NexisGen validator API healthz",
+          "probe_enabled": true,
+          "provider": "nexisgen",
+          "schema_url": null,
+          "url": "https://api.nexisgen.ai/healthz"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-70-website-common-health",
+          "kind": "subnet-api",
+          "name": "Fugal health endpoint",
+          "probe_enabled": true,
+          "provider": "nexisgen",
+          "schema_url": null,
+          "url": "https://www.fugalai.com/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-70-website-link-www-fugalai-com-data-artifact-1",
+          "kind": "data-artifact",
+          "name": "Fugal data artifact",
+          "probe_enabled": true,
+          "provider": "nexisgen",
+          "schema_url": null,
+          "url": "https://www.fugalai.com/models"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 70,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-70",
+  "source": "adapter-snapshot",
+  "status": "degraded"
+}

@@ -345,7 +345,7 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     operation: "subnet-ohlc",
     returns: "SubnetOhlc!",
     description:
-      "One subnet's alpha-price OHLC candles bucketed by interval (1h, 4h, 1d or 1w from Monday, default 1h) over the trailing days window (default 90, max 365), from the same executed-trade stream subnet_volume reads. A subnet with no trades resolves to a schema-stable empty candle list, never null. Mirrors GET /api/v1/subnets/{netuid}/ohlc.",
+      "One subnet's alpha-price OHLC candles bucketed by interval (5m, 15m, 1h, 4h, 1d or 1w from Monday, default 1h; 5m and 15m over the last 30 days) over the trailing days window (default 90, max 365), from the same executed-trade stream subnet_volume reads. A subnet with no trades resolves to a schema-stable empty candle list, never null. Mirrors GET /api/v1/subnets/{netuid}/ohlc.",
   },
   {
     field: "subnet_stake_quote",

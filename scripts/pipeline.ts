@@ -31,6 +31,10 @@ for (const command of commands) {
       ...(command.env || {}),
     },
     stdio: "pipe",
+    // spawnSync's default maxBuffer is 1 MiB: past it the child is killed and
+    // its output cut, so a full test run lost its failure summary and failed
+    // without naming what broke. A step's whole log is kept instead.
+    maxBuffer: 512 * 1024 * 1024,
   });
   const elapsedMs = Math.round(performance.now() - started);
   results.push({
@@ -313,7 +317,9 @@ function refreshCommands(refreshTimestamp: string): Step[] {
     step("validate:retired-store-vocabulary"),
     step("validate:subnet-slot-cap"),
     step("validate:private-boundary"),
-    step("test"),
+    // No full `test` here: the refresh's pull request merges only on its own
+    // CI, which runs the whole suite across its shards. Run once, unsharded,
+    // on the refresh's single runner, it outlasted the job's 45 minutes.
   ];
 }
 

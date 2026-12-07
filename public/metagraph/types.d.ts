@@ -5837,7 +5837,7 @@ export interface paths {
         };
         /**
          * Fetch one subnet's alpha price candles
-         * @description Fetch open/high/low/close/volume candles for one subnet's alpha price, bucketed by ?interval= (1h, 4h, 1d or 1w, default 1h; a week starts Monday 00:00 UTC) from the same account_events StakeAdded/StakeRemoved stream as GET /api/v1/subnets/{netuid}/volume — each row is one executed trade, price = amount_tao / alpha_amount. Open/high/low/close are the first/max/min/last trade price in the bucket; volume_alpha/volume_tao are summed amounts. ?days= bounds the lookback window (default 90, max 365). Empty buckets are omitted (a gap, not a synthesized flat candle). The root subnet (netuid 0) has no AMM pool — 1:1 TAO, no price impact — so it returns an empty candle array with root_excluded:true rather than a meaningless flat-line series.
+         * @description Fetch open/high/low/close/volume candles for one subnet's alpha price, bucketed by ?interval= (5m, 15m, 1h, 4h, 1d or 1w, default 1h; a week starts Monday 00:00 UTC; 5m and 15m over the last 30 days) from the same account_events StakeAdded/StakeRemoved stream as GET /api/v1/subnets/{netuid}/volume — each row is one executed trade, price = amount_tao / alpha_amount. Open/high/low/close are the first/max/min/last trade price in the bucket; volume_alpha/volume_tao are summed amounts. ?days= bounds the lookback window (default 90, max 365). Empty buckets are omitted (a gap, not a synthesized flat candle). The root subnet (netuid 0) has no AMM pool — 1:1 TAO, no price impact — so it returns an empty candle array with root_excluded:true rather than a meaningless flat-line series.
          */
         get: operations["subnetOhlc"];
         put?: never;
@@ -7827,10 +7827,12 @@ export interface components {
             limit: number;
             schema_version: number;
             /**
-             * @description total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey.
+             * @description The sort the page is ranked by. total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey. When the stake could not be read, a stake sort ranks by total_emission instead, this names total_emission, and sort_unavailable_reason says so.
              * @enum {string}
              */
             sort: "total_stake" | "total_emission" | "subnet_count" | "uid_count" | "validator_count" | "stake_dominance" | "last_active";
+            /** @description Present only when sort is not the sort asked for: a stake sort whose stake could not be read, ranked by total_emission instead. */
+            sort_unavailable_reason?: string;
             /** @description The newest hotkey-alpha epoch the pools rest on. */
             stake_captured_at?: string | null;
             /** @description The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO). */
@@ -16345,10 +16347,10 @@ export interface components {
                 storage: null;
             };
             /**
-             * @description The resolved bucket interval (1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch.
+             * @description The resolved bucket interval (5m/15m/1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch.
              * @enum {string}
              */
-            interval: "1h" | "4h" | "1d" | "1w";
+            interval: "5m" | "15m" | "1h" | "4h" | "1d" | "1w";
             netuid: number;
             /** @description How many candles carry USD. A gap against candle_count is the TAO series outrunning the TAO/USD index, not a defect. */
             priced_candle_count?: number;
@@ -24689,6 +24691,7 @@ export interface operations {
                      *         "limit": 1,
                      *         "schema_version": 1,
                      *         "sort": "total_stake",
+                     *         "sort_unavailable_reason": "example",
                      *         "stake_captured_at": "2026-06-01T00:00:00.000Z",
                      *         "stake_priced_at": "2026-06-01T00:00:00.000Z"
                      *       },
@@ -58700,7 +58703,7 @@ export interface operations {
     subnetOhlc: {
         parameters: {
             query?: {
-                interval?: "1h" | "4h" | "1d" | "1w";
+                interval?: "5m" | "15m" | "1h" | "4h" | "1d" | "1w";
                 /** @description How many days of history to return; defaults to 90. */
                 days?: number;
                 /** @description Maximum number of rows to return in one page (at most 2000). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 2000. */
@@ -58751,7 +58754,7 @@ export interface operations {
                      *           "kind": "reconstructed",
                      *           "storage": null
                      *         },
-                     *         "interval": "1h",
+                     *         "interval": "5m",
                      *         "netuid": 7,
                      *         "priced_candle_count": 1,
                      *         "root_excluded": false,

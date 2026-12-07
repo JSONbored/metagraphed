@@ -1,0 +1,217 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:35.225Z",
+      "captured_count": 0,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:35.225Z",
+          "content_type": null,
+          "error": "host does not resolve",
+          "latency_ms": null,
+          "name": "Babelbit Utterance Engine OpenAPI",
+          "provider": "babelbit",
+          "schema_url": "https://api.babelbit.ai/openapi.json",
+          "status": "unresolvable",
+          "status_code": null,
+          "surface_id": "sn-59-babelbit-openapi",
+          "url": "https://api.babelbit.ai/openapi.json"
+        }
+      ],
+      "status": "failed",
+      "total_operation_count": 0,
+      "total_path_count": 0
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:35.225Z",
+      "status": "captured",
+      "surface_count": 17,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-59-babelbit-auth",
+          "kind": "subnet-api",
+          "name": "Babelbit auth",
+          "probe_enabled": false,
+          "provider": "babelbit",
+          "schema_url": null,
+          "url": "https://api.babelbit.ai/auth"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-59-babelbit-auth-verify",
+          "kind": "subnet-api",
+          "name": "Babelbit auth verify",
+          "probe_enabled": false,
+          "provider": "babelbit",
+          "schema_url": null,
+          "url": "https://api.babelbit.ai/auth/verify"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-59-babelbit-challenge",
+          "kind": "subnet-api",
+          "name": "Babelbit challenge",
+          "probe_enabled": false,
+          "provider": "babelbit",
+          "schema_url": null,
+          "url": "https://api.babelbit.ai/challenge"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-59-babelbit-challenge-challenge-uid-n-utterances",
+          "kind": "subnet-api",
+          "name": "Babelbit challenge challenge uid n utterances",
+          "probe_enabled": false,
+          "provider": "babelbit",
+          "schema_url": null,
+          "url": "https://api.babelbit.ai/challenge/%7Bchallenge_uid%7D/n_utterances"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-59-babelbit-debug-network",
+          "kind": "subnet-api",
+          "name": "Babelbit network debug info",
+          "probe_enabled": false,
+          "provider": "babelbit",
+          "schema_url": null,
+          "url": "https://api.babelbit.ai/debug/network"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-59-babelbit-health",
+          "kind": "subnet-api",
+          "name": "Babelbit utterance engine health",
+          "probe_enabled": false,
+          "provider": "babelbit",
+          "schema_url": null,
+          "url": "https://api.babelbit.ai/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-59-babelbit-min-compute-spec",
+          "kind": "data-artifact",
+          "name": "Babelbit minimum compute requirements",
+          "probe_enabled": true,
+          "provider": "babelbit",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/babelbit/babelbit_subnet/main/min_compute.yml"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-59-babelbit-service-info",
+          "kind": "subnet-api",
+          "name": "Babelbit service info",
+          "probe_enabled": false,
+          "provider": "babelbit",
+          "schema_url": null,
+          "url": "https://api.babelbit.ai/"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-59-babelbit-solo-next",
+          "kind": "subnet-api",
+          "name": "Babelbit solo next",
+          "probe_enabled": false,
+          "provider": "babelbit",
+          "schema_url": null,
+          "url": "https://api.babelbit.ai/solo/next"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-59-babelbit-solo-session-session-id",
+          "kind": "subnet-api",
+          "name": "Babelbit solo session session id",
+          "probe_enabled": false,
+          "provider": "babelbit",
+          "schema_url": null,
+          "url": "https://api.babelbit.ai/solo/session/%7Bsession_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-59-babelbit-solo-sessions",
+          "kind": "subnet-api",
+          "name": "Babelbit solo sessions",
+          "probe_enabled": false,
+          "provider": "babelbit",
+          "schema_url": null,
+          "url": "https://api.babelbit.ai/solo/sessions"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-59-babelbit-solo-start",
+          "kind": "subnet-api",
+          "name": "Babelbit solo start",
+          "probe_enabled": false,
+          "provider": "babelbit",
+          "schema_url": null,
+          "url": "https://api.babelbit.ai/solo/start"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-59-babelbit-source-audio-next",
+          "kind": "subnet-api",
+          "name": "Babelbit source audio next",
+          "probe_enabled": false,
+          "provider": "babelbit",
+          "schema_url": null,
+          "url": "https://api.babelbit.ai/source-audio/next"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-59-babelbit-source-audio-start",
+          "kind": "subnet-api",
+          "name": "Babelbit source audio start",
+          "probe_enabled": false,
+          "provider": "babelbit",
+          "schema_url": null,
+          "url": "https://api.babelbit.ai/source-audio/start"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-59-babelbit-target-audio-next",
+          "kind": "subnet-api",
+          "name": "Babelbit target audio next",
+          "probe_enabled": false,
+          "provider": "babelbit",
+          "schema_url": null,
+          "url": "https://api.babelbit.ai/target-audio/next"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-59-babelbit-target-audio-start",
+          "kind": "subnet-api",
+          "name": "Babelbit target audio start",
+          "probe_enabled": false,
+          "provider": "babelbit",
+          "schema_url": null,
+          "url": "https://api.babelbit.ai/target-audio/start"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-59-babelbit-transcription",
+          "kind": "subnet-api",
+          "name": "Babelbit transcription",
+          "probe_enabled": false,
+          "provider": "babelbit",
+          "schema_url": null,
+          "url": "https://api.babelbit.ai/transcription"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 59,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-59",
+  "source": "adapter-snapshot",
+  "status": "degraded"
+}

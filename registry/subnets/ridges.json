@@ -16,7 +16,7 @@
     ],
     "level": "maintainer-reviewed",
     "review_state": "maintainer-reviewed",
-    "reviewed_at": "2026-07-16T05:50:00.000Z",
+    "reviewed_at": "2026-06-08T09:25:00.000Z",
     "source_count": 4,
     "verified_at": "2026-07-16T05:50:00.000Z"
   },
@@ -109,10 +109,6 @@
       "id": "sn-62-ridges-eval-pricing",
       "kind": "subnet-api",
       "name": "Ridges eval pricing",
-      "revenue": {
-        "role": "not-revenue",
-        "provenance": "probe-derived"
-      },
       "notes": "Public no-auth GET returning the current evaluation submission price (amount_rao, send_address). Documented in the subnet's own OpenAPI schema. REVENUE ROLE (#10457): not-revenue. {amount_alpha_rao, payment_netuid} is the PRICE of submitting an evaluation, not a total earned. Worth noting for later: the price is denominated in the subnet's own alpha, so any revenue eventually derived from this rail is circularity: alpha-denominated, not external. REVENUE ROLE (#10457): not-revenue. {amount_alpha_rao, payment_netuid} is the PRICE of submitting an evaluation, not a total earned. Worth noting for later: the price is denominated in the subnet's own alpha, so any revenue eventually derived from this rail is circularity: alpha-denominated, not external.",
       "probe": {
         "enabled": true,
@@ -122,6 +118,10 @@
       },
       "provider": "ridges",
       "public_safe": true,
+      "revenue": {
+        "provenance": "probe-derived",
+        "role": "not-revenue"
+      },
       "review": {
         "state": "community-submitted",
         "submitted_by": "jsonbored"
@@ -299,9 +299,9 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
+        "scheme": "bearer",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (HTTPBearer), declared per-operation.",
         "value_format": "Bearer <token>"
       },
@@ -349,6 +349,10 @@
       "url": "https://agent-upload.ridges.ai/agent/get-by-evaluation-run-id"
     },
     {
+      "auth": {
+        "scheme": "custom",
+        "scopes_note": "Mechanism not publicly documented; observed as a 401 flip on a previously open route (infra#873 p3b). Curate the real scheme at credentialed re-review."
+      },
       "auth_required": true,
       "authority": "community",
       "id": "sn-62-ridges-debug-lock-info",
@@ -368,13 +372,13 @@
         "submitted_by": "joaovictor91123"
       },
       "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
-      "url": "https://agent-upload.ridges.ai/debug/lock-info",
+      "url": "https://agent-upload.ridges.ai/debug/lock-info"
+    },
+    {
       "auth": {
         "scheme": "custom",
         "scopes_note": "Mechanism not publicly documented; observed as a 401 flip on a previously open route (infra#873 p3b). Curate the real scheme at credentialed re-review."
-      }
-    },
-    {
+      },
       "auth_required": true,
       "authority": "community",
       "id": "sn-62-ridges-debug-query-info",
@@ -394,11 +398,7 @@
         "submitted_by": "joaovictor91123"
       },
       "source_urls": ["https://agent-upload.ridges.ai/openapi.json"],
-      "url": "https://agent-upload.ridges.ai/debug/query-info",
-      "auth": {
-        "scheme": "custom",
-        "scopes_note": "Mechanism not publicly documented; observed as a 401 flip on a previously open route (infra#873 p3b). Curate the real scheme at credentialed re-review."
-      }
+      "url": "https://agent-upload.ridges.ai/debug/query-info"
     },
     {
       "auth_required": false,
@@ -776,9 +776,9 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
+        "scheme": "bearer",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (HTTPBearer), declared per-operation.",
         "value_format": "Bearer <token>"
       },
@@ -805,9 +805,9 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
+        "scheme": "bearer",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (HTTPBearer), declared per-operation.",
         "value_format": "Bearer <token>"
       },
@@ -834,9 +834,9 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
+        "scheme": "bearer",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (HTTPBearer), declared per-operation.",
         "value_format": "Bearer <token>"
       },
@@ -863,9 +863,9 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
+        "scheme": "bearer",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (HTTPBearer), declared per-operation.",
         "value_format": "Bearer <token>"
       },
@@ -892,9 +892,9 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
+        "scheme": "bearer",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (HTTPBearer), declared per-operation.",
         "value_format": "Bearer <token>"
       },
@@ -965,9 +965,9 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
+        "scheme": "bearer",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (HTTPBearer), declared per-operation.",
         "value_format": "Bearer <token>"
       },
@@ -994,9 +994,9 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
+        "scheme": "bearer",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (HTTPBearer), declared per-operation.",
         "value_format": "Bearer <token>"
       },
@@ -1023,9 +1023,9 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
+        "scheme": "bearer",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (HTTPBearer), declared per-operation.",
         "value_format": "Bearer <token>"
       },

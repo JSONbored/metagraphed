@@ -1314,6 +1314,15 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/pg-relations.ts", symbol: "FROM relation_event_rows" },
     ],
   },
+  // The 5m and 15m widths of /subnets/{netuid}/ohlc: built by the market lane
+  // beside the hourly candles, and read by the market tier for a sub-hour width.
+  "0125_market_candles_5m.sql": {
+    tables: ["market.candles_5m"],
+    anchors: [
+      { file: "src/pg-market.ts", symbol: 'table: "candles_5m"' },
+      { file: "src/subnet-ohlc-market.ts", symbol: '"candles_5m"' },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

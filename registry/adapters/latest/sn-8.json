@@ -1,0 +1,117 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:31.378Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:31.378Z",
+          "content_type": "application/json",
+          "hash": "0dd0bf5cfa9b3f3d3c4dd1a3dc2f3b072fb1adaeb98d47803e4df1bc4f70368c",
+          "latency_ms": 169,
+          "name": "Vanta OpenAPI schema",
+          "provider": "vanta",
+          "schema_url": "https://api.vantanetwork.io/openapi.json",
+          "shape": {
+            "component_schema_count": 94,
+            "has_global_security": false,
+            "method_counts": {
+              "delete": 7,
+              "get": 44,
+              "patch": 1,
+              "post": 53
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 105,
+            "path_count": 94,
+            "sample_paths": [
+              "/health",
+              "/v1/balance",
+              "/v1/balance/hl",
+              "/v1/balance/limits",
+              "/v1/balance/spot",
+              "/v1/history/orders",
+              "/v1/history/positions",
+              "/v1/me",
+              "/v1/orders/hyperscaled",
+              "/v1/orders/hyperscaled/close",
+              "/v1/orders/hyperscaled/tp-sl",
+              "/v1/orders/hyperscaled/{order_id}",
+              "/v1/orders/vanta",
+              "/v1/orders/vanta/close",
+              "/v1/orders/vanta/tp-sl",
+              "/v1/orders/vanta/{order_uuid}",
+              "/v1/orders/vanta/{order_uuid}/edit",
+              "/v1/payouts",
+              "/v1/payouts/pending",
+              "/v1/positions/hyperscaled"
+            ],
+            "security_scheme_count": 2,
+            "server_count": 0,
+            "tag_count": 10,
+            "title": "Vanta API",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-8-openapi-probe-api-vantanetwork-io",
+          "url": "https://api.vantanetwork.io/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 105,
+      "total_path_count": 94
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:31.378Z",
+      "status": "captured",
+      "surface_count": 3,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-8-vanta-llms-txt",
+          "kind": "data-artifact",
+          "name": "Vanta Network llms.txt index",
+          "probe_enabled": false,
+          "provider": "vanta",
+          "schema_url": null,
+          "url": "https://www.vantanetwork.io/llms.txt"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-8-vanta-model-parameters",
+          "kind": "subnet-api",
+          "name": "Vanta scoring model parameters",
+          "probe_enabled": true,
+          "provider": "vanta",
+          "schema_url": null,
+          "url": "https://github.com/taoshidev/vanta-network/raw/main/vali_objects/utils/model_parameters/all_model_parameters.json"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-8-vanta-slippage-estimates",
+          "kind": "data-artifact",
+          "name": "Vanta empirical slippage estimates dataset",
+          "probe_enabled": true,
+          "provider": "vanta",
+          "schema_url": null,
+          "url": "https://github.com/taoshidev/vanta-network/raw/main/vali_objects/utils/model_parameters/slippage_estimates.json"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 8,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-8",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

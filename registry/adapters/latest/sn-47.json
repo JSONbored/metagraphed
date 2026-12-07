@@ -1,0 +1,96 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:34.337Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:34.337Z",
+          "content_type": "application/json",
+          "hash": "83a930645480e44137f882ce8f1b57b7eda629b59f6b4da2cb88b01b75e04fbb",
+          "latency_ms": 171,
+          "name": "Optia OpenAPI schema",
+          "provider": "evolai",
+          "schema_url": "https://api.hf.space/openapi.json",
+          "shape": {
+            "component_schema_count": 0,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 2
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 2,
+            "path_count": 2,
+            "sample_paths": [
+              "/v1/{owner}/{space}/live-metrics/sse",
+              "/v1/{owner}/{space}/sse"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 3,
+            "title": "HF Spaces Public API",
+            "version": "1.0.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-47-openapi-probe-api-hf-space",
+          "url": "https://api.hf.space/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 2,
+      "total_path_count": 2
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:34.337Z",
+      "status": "captured",
+      "surface_count": 3,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-47-evolai-subnet-api",
+          "kind": "subnet-api",
+          "name": "EvolAI Proxy API",
+          "probe_enabled": true,
+          "provider": "evolai",
+          "schema_url": null,
+          "url": "https://evolai-gate.hf.space/datasets"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-47-evolai-universal-qa-dataset",
+          "kind": "data-artifact",
+          "name": "EvolAI Universal QA dataset",
+          "probe_enabled": false,
+          "provider": "evolai",
+          "schema_url": null,
+          "url": "https://huggingface.co/datasets/evolai/universal_qa"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-47-evolai-validator-config",
+          "kind": "data-artifact",
+          "name": "EvolAI validator configuration",
+          "probe_enabled": false,
+          "provider": "evolai",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/openevolai/evolai/4cc0040eca74e3541178661ce8b5dd29fa2d343a/evolai/validator/config.py"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 47,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-47",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

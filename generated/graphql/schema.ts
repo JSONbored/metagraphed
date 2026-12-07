@@ -196,7 +196,7 @@ type Query {
   coverage_depth(netuid: Int, tier: String, agent_status: String, blocker_level: String, q: String, fields: String, limit: Int, cursor: Int, sort: String, order: String): JSON
 
   """
-  One subnet's alpha-price OHLC candles bucketed by interval (1h, 4h, 1d or 1w from Monday, default 1h) over the trailing days window (default 90, max 365), from the same executed-trade stream subnet_volume reads. A subnet with no trades resolves to a schema-stable empty candle list, never null. Mirrors GET /api/v1/subnets/{netuid}/ohlc.
+  One subnet's alpha-price OHLC candles bucketed by interval (5m, 15m, 1h, 4h, 1d or 1w from Monday, default 1h; 5m and 15m over the last 30 days) over the trailing days window (default 90, max 365), from the same executed-trade stream subnet_volume reads. A subnet with no trades resolves to a schema-stable empty candle list, never null. Mirrors GET /api/v1/subnets/{netuid}/ohlc.
   """
   subnet_ohlc(netuid: Int!, interval: String, days: Int, limit: Int): SubnetOhlc!
 
@@ -2149,7 +2149,7 @@ type SubnetOhlc {
   netuid: Int!
 
   """
-  The resolved bucket interval (1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch.
+  The resolved bucket interval (5m/15m/1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch.
   """
   interval: String!
   candles: [SubnetOhlcCandle!]!
@@ -8667,9 +8667,14 @@ type GammaSpend {
 
 type AccountList {
   """
-  total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey.
+  The sort the page is ranked by. total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey. When the stake could not be read, a stake sort ranks by total_emission instead, this names total_emission, and sort_unavailable_reason says so.
   """
   sort: String!
+
+  """
+  Present only when sort is not the sort asked for: a stake sort whose stake could not be read, ranked by total_emission instead.
+  """
+  sort_unavailable_reason: String
   captured_at: String
   block_number: Int
   total: Int!

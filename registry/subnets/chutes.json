@@ -16,7 +16,7 @@
     ],
     "level": "maintainer-reviewed",
     "review_state": "maintainer-reviewed",
-    "reviewed_at": "2026-07-16T06:10:00.000Z",
+    "reviewed_at": "2026-06-08T07:45:00.000Z",
     "source_count": 9,
     "verified_at": "2026-07-16T06:10:00.000Z"
   },
@@ -394,9 +394,9 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
+        "scheme": "bearer",
         "value_format": "Bearer <token>"
       },
       "auth_required": true,
@@ -448,9 +448,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "The official OpenAPI APIKeyHeader scheme requires an Authorization header; the schema does not specify a token prefix or revenue-access scope."
       },
       "auth_required": true,
@@ -458,24 +458,6 @@
       "id": "sn-64-chutes-daily-revenue-summary",
       "kind": "data-artifact",
       "name": "Chutes daily revenue summary",
-      "revenue": {
-        "role": "external-revenue",
-        "provenance": "operator-attested",
-        "currency": "USD",
-        "grain": "daily",
-        "shape": "flat-array",
-        "fields": {
-          "date": "date",
-          "amount": "total_revenue"
-        },
-        "excludes": ["sponsored_inference", "pending_instance_revenue"],
-        "supersedes": [
-          "sn-64-chutes-payments-list",
-          "sn-64-chutes-tao-payment-totals-api"
-        ],
-        "circularity": "external",
-        "source_url": "https://api.chutes.ai/openapi.json"
-      },
       "notes": "Daily revenue summary for the Chutes platform (subscription, pay-as-you-go, invoiced users and pending private instances). The official OpenAPI contract now requires APIKeyHeader authentication for GET /daily_revenue_summary; an unauthenticated check returned HTTP 401 on 2026-09-26. Previously advertised as public; current revenue cannot be independently collected without credentials. Historical observations retain their original dates and provenance.",
       "probe": {
         "enabled": true,
@@ -485,6 +467,24 @@
       },
       "provider": "chutes",
       "public_safe": true,
+      "revenue": {
+        "circularity": "external",
+        "currency": "USD",
+        "excludes": ["sponsored_inference", "pending_instance_revenue"],
+        "fields": {
+          "amount": "total_revenue",
+          "date": "date"
+        },
+        "grain": "daily",
+        "provenance": "operator-attested",
+        "role": "external-revenue",
+        "shape": "flat-array",
+        "source_url": "https://api.chutes.ai/openapi.json",
+        "supersedes": [
+          "sn-64-chutes-payments-list",
+          "sn-64-chutes-tao-payment-totals-api"
+        ]
+      },
       "review": {
         "state": "community-submitted",
         "submitted_by": "davion-knight"
@@ -498,19 +498,6 @@
       "id": "sn-64-chutes-invocations-usage",
       "kind": "data-artifact",
       "name": "Chutes per-chute invocation usage",
-      "revenue": {
-        "role": "usage-proxy",
-        "provenance": "probe-derived",
-        "currency": "USD",
-        "grain": "daily",
-        "shape": "flat-array",
-        "fields": {
-          "date": "date",
-          "amount": "usd_amount"
-        },
-        "circularity": "external",
-        "source_url": "https://api.chutes.ai/openapi.json"
-      },
       "notes": "Public no-auth JSON of per-chute invocation usage on the Chutes platform (chute_id, date, usd_amount, invocation_count); GET /invocations/usage in the OpenAPI spec. Distinct endpoint from the subnet's existing /chutes/*, /users/growth, and /daily_revenue_summary data-artifacts.",
       "probe": {
         "enabled": true,
@@ -520,6 +507,19 @@
       },
       "provider": "chutes",
       "public_safe": true,
+      "revenue": {
+        "circularity": "external",
+        "currency": "USD",
+        "fields": {
+          "amount": "usd_amount",
+          "date": "date"
+        },
+        "grain": "daily",
+        "provenance": "probe-derived",
+        "role": "usage-proxy",
+        "shape": "flat-array",
+        "source_url": "https://api.chutes.ai/openapi.json"
+      },
       "review": {
         "state": "community-submitted",
         "submitted_by": "davion-knight"
@@ -577,10 +577,6 @@
       "id": "sn-64-chutes-diffusion-stats",
       "kind": "data-artifact",
       "name": "Chutes per-chute diffusion invocation stats",
-      "revenue": {
-        "role": "usage-proxy",
-        "provenance": "probe-derived"
-      },
       "notes": "Public no-auth JSON of per-chute diffusion (image-generation) invocation statistics on the Chutes platform (chute_id, name, invocation counts); GET /invocations/stats/diffusion in the OpenAPI spec. The diffusion-model counterpart to the subnet's registered /invocations/usage feed, distinct from the subnet's other data-artifacts.",
       "probe": {
         "enabled": true,
@@ -590,6 +586,10 @@
       },
       "provider": "chutes",
       "public_safe": true,
+      "revenue": {
+        "provenance": "probe-derived",
+        "role": "usage-proxy"
+      },
       "review": {
         "state": "community-submitted",
         "submitted_by": "davion-knight"
@@ -628,10 +628,6 @@
       "id": "sn-64-chutes-llm-stats-api",
       "kind": "subnet-api",
       "name": "Chutes LLM invocation stats API",
-      "revenue": {
-        "role": "usage-proxy",
-        "provenance": "probe-derived"
-      },
       "notes": "Public no-auth GET returning per-chute LLM invocation statistics (chute_id, name, date, total_requests). Documented in the subnet's own OpenAPI (api.chutes.ai/openapi.json, path /invocations/stats/llm); same host as the existing pricing and bounties surfaces.",
       "probe": {
         "enabled": true,
@@ -641,6 +637,10 @@
       },
       "provider": "chutes",
       "public_safe": true,
+      "revenue": {
+        "provenance": "probe-derived",
+        "role": "usage-proxy"
+      },
       "review": {
         "state": "community-submitted",
         "submitted_by": "kiannidev"
@@ -725,9 +725,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "The official OpenAPI APIKeyHeader scheme requires an Authorization header; the schema does not specify a token prefix or revenue-access scope."
       },
       "auth_required": true,
@@ -735,18 +735,6 @@
       "id": "sn-64-chutes-tao-payment-totals-api",
       "kind": "subnet-api",
       "name": "Chutes TAO payment totals API",
-      "revenue": {
-        "role": "external-revenue",
-        "provenance": "operator-attested",
-        "currency": "USD",
-        "grain": "cumulative",
-        "shape": "scalar",
-        "fields": {
-          "amount": "total"
-        },
-        "circularity": "external",
-        "source_url": "https://api.chutes.ai/openapi.json"
-      },
       "notes": "Aggregate TAO payment totals in USD equivalent (today, this_month, total). The official OpenAPI contract now requires APIKeyHeader authentication for GET /payments/summary/tao; an unauthenticated check returned HTTP 401 on 2026-09-26. Previously advertised as public; the current response is unavailable to the unauthenticated revenue collector.",
       "probe": {
         "enabled": true,
@@ -756,6 +744,18 @@
       },
       "provider": "chutes",
       "public_safe": true,
+      "revenue": {
+        "circularity": "external",
+        "currency": "USD",
+        "fields": {
+          "amount": "total"
+        },
+        "grain": "cumulative",
+        "provenance": "operator-attested",
+        "role": "external-revenue",
+        "shape": "scalar",
+        "source_url": "https://api.chutes.ai/openapi.json"
+      },
       "review": {
         "state": "community-submitted",
         "submitted_by": "kiannidev"
@@ -920,9 +920,9 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
         "location": "header",
         "name": "Authorization",
+        "scheme": "api-key",
         "scopes_note": "The official OpenAPI APIKeyHeader scheme requires an Authorization header; the schema does not specify a token prefix or revenue-access scope."
       },
       "auth_required": true,
@@ -930,20 +930,6 @@
       "id": "sn-64-chutes-payments-list",
       "kind": "data-artifact",
       "name": "Chutes payments list",
-      "revenue": {
-        "role": "external-revenue",
-        "provenance": "operator-attested",
-        "currency": "USD",
-        "grain": "cumulative",
-        "shape": "flat-array",
-        "rows": "items",
-        "fields": {
-          "date": "timestamp",
-          "amount": "usd_amount"
-        },
-        "circularity": "external",
-        "source_url": "https://api.chutes.ai/openapi.json"
-      },
       "notes": "Paginated TAO payment records from GET /payments, previously exposed with transaction/account links. The official OpenAPI contract now requires APIKeyHeader authentication; an unauthenticated check returned HTTP 401 on 2026-09-26. Current payment data cannot be independently verified through this authenticated feed; retained observations keep their historical provenance.",
       "probe": {
         "enabled": true,
@@ -953,6 +939,20 @@
       },
       "provider": "chutes",
       "public_safe": true,
+      "revenue": {
+        "circularity": "external",
+        "currency": "USD",
+        "fields": {
+          "amount": "usd_amount",
+          "date": "timestamp"
+        },
+        "grain": "cumulative",
+        "provenance": "operator-attested",
+        "role": "external-revenue",
+        "rows": "items",
+        "shape": "flat-array",
+        "source_url": "https://api.chutes.ai/openapi.json"
+      },
       "source_urls": ["https://api.chutes.ai/openapi.json"],
       "url": "https://api.chutes.ai/payments"
     },
@@ -1037,6 +1037,10 @@
       "url": "https://api.chutes.ai/guess/vllm_config"
     },
     {
+      "auth": {
+        "scheme": "custom",
+        "scopes_note": "Mechanism not publicly documented; observed as a 401 flip on a previously open route (infra#873 p3b). Curate the real scheme at credentialed re-review."
+      },
       "auth_required": true,
       "authority": "community",
       "id": "sn-64-chutes-invocations-exports-recent",
@@ -1056,11 +1060,7 @@
         "submitted_by": "tryeverything24"
       },
       "source_urls": ["https://api.chutes.ai/openapi.json"],
-      "url": "https://api.chutes.ai/invocations/exports/recent",
-      "auth": {
-        "scheme": "custom",
-        "scopes_note": "Mechanism not publicly documented; observed as a 401 flip on a previously open route (infra#873 p3b). Curate the real scheme at credentialed re-review."
-      }
+      "url": "https://api.chutes.ai/invocations/exports/recent"
     },
     {
       "auth_required": false,
@@ -1173,6 +1173,10 @@
       "url": "https://api.chutes.ai/chutes/miner_means/%7Bchute_id%7D.%7Bext%7D"
     },
     {
+      "auth": {
+        "scheme": "custom",
+        "scopes_note": "Mechanism not publicly documented; observed as a 401 flip on a previously open route (infra#873 p3b). Curate the real scheme at credentialed re-review."
+      },
       "auth_required": true,
       "authority": "community",
       "id": "sn-64-chutes-invocations-exports-dated",
@@ -1192,11 +1196,7 @@
         "submitted_by": "tryeverything24"
       },
       "source_urls": ["https://api.chutes.ai/openapi.json"],
-      "url": "https://api.chutes.ai/invocations/exports/%7Byear%7D/%7Bmonth%7D/%7Bday%7D/%7Bhour_format%7D",
-      "auth": {
-        "scheme": "custom",
-        "scopes_note": "Mechanism not publicly documented; observed as a 401 flip on a previously open route (infra#873 p3b). Curate the real scheme at credentialed re-review."
-      }
+      "url": "https://api.chutes.ai/invocations/exports/%7Byear%7D/%7Bmonth%7D/%7Bday%7D/%7Bhour_format%7D"
     },
     {
       "auth_required": false,
@@ -1452,10 +1452,10 @@
     },
     {
       "auth": {
-        "scheme": "api-key",
-        "scopes_note": "Requires an API key in the Authorization header. Contact the subnet operator to obtain a key.",
         "location": "header",
-        "name": "Authorization"
+        "name": "Authorization",
+        "scheme": "api-key",
+        "scopes_note": "Requires an API key in the Authorization header. Contact the subnet operator to obtain a key."
       },
       "auth_required": true,
       "authority": "community",

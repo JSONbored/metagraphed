@@ -1,0 +1,415 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:31.531Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:31.531Z",
+          "content_type": "application/json",
+          "hash": "1d49a40bff2b8bc02d80c5f11f0a82e2d85d453aa00d6e370fa8a0b49c1761df",
+          "latency_ms": 214,
+          "name": "Apex orchestrator API OpenAPI schema",
+          "provider": "macrocosmos",
+          "schema_url": "https://apex.api.macrocosmos.ai/openapi.json",
+          "shape": {
+            "component_schema_count": 62,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 29,
+              "post": 4
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 33,
+            "path_count": 32,
+            "sample_paths": [
+              "/dashboard/code",
+              "/dashboard/competitions",
+              "/dashboard/competitions/coming-soon",
+              "/dashboard/competitions/{competition_id}",
+              "/dashboard/competitions/{competition_id}/details",
+              "/dashboard/competitions/{competition_id}/miners",
+              "/dashboard/competitions/{competition_id}/submissions",
+              "/dashboard/competitions/{competition_id}/top-scores",
+              "/dashboard/competitions/{competition_id}/tournament",
+              "/dashboard/file",
+              "/dashboard/miners/leaderboard",
+              "/healthcheck",
+              "/healthcheck/ready",
+              "/metrics",
+              "/miner/competition",
+              "/miner/competitions/{competition_id}/previous-round-input-files",
+              "/miner/submission",
+              "/miner/submission/code",
+              "/miner/submission/fee",
+              "/miner/submission/file"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "FastAPI",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-1-apex-orchestrator-openapi",
+          "url": "https://apex.api.macrocosmos.ai/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 33,
+      "total_path_count": 32
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:31.531Z",
+      "status": "captured",
+      "surface_count": 33,
+      "surfaces": [
+        {
+          "auth_required": true,
+          "id": "sn-1-apex-dashboard-code",
+          "kind": "subnet-api",
+          "name": "Apex dashboard code",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/dashboard/code"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-1-apex-dashboard-competitions",
+          "kind": "subnet-api",
+          "name": "Apex dashboard competitions",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/dashboard/competitions"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-1-apex-dashboard-competitions-coming-soon",
+          "kind": "subnet-api",
+          "name": "Apex dashboard competitions coming soon",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/dashboard/competitions/coming-soon"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-1-apex-dashboard-competitions-competition-id",
+          "kind": "subnet-api",
+          "name": "Apex dashboard competitions competition id",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/dashboard/competitions/%7Bcompetition_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-1-apex-dashboard-competitions-competition-id-details",
+          "kind": "subnet-api",
+          "name": "Apex dashboard competitions competition id details",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/dashboard/competitions/%7Bcompetition_id%7D/details"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-1-apex-dashboard-competitions-competition-id-miners",
+          "kind": "subnet-api",
+          "name": "Apex dashboard competitions competition id miners",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/dashboard/competitions/%7Bcompetition_id%7D/miners"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-1-apex-dashboard-competitions-competition-id-submissions",
+          "kind": "subnet-api",
+          "name": "Apex dashboard competitions competition id submissions",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/dashboard/competitions/%7Bcompetition_id%7D/submissions"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-1-apex-dashboard-competitions-competition-id-submissions-operator-account",
+          "kind": "subnet-api",
+          "name": "Apex dashboard competitions competition id submissions operator-account",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/dashboard/competitions/%7Bcompetition_id%7D/submissions/%7Bhotkey%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-1-apex-dashboard-competitions-competition-id-submissions-operator-account-best",
+          "kind": "subnet-api",
+          "name": "Apex dashboard competitions competition id submissions operator-account best",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/dashboard/competitions/%7Bcompetition_id%7D/submissions/%7Bhotkey%7D/best"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-1-apex-dashboard-competitions-competition-id-submissions-operator-account-latest",
+          "kind": "subnet-api",
+          "name": "Apex dashboard competitions competition id submissions operator-account latest",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/dashboard/competitions/%7Bcompetition_id%7D/submissions/%7Bhotkey%7D/latest"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-1-apex-dashboard-competitions-competition-id-submissions-operator-account-round-number-version",
+          "kind": "subnet-api",
+          "name": "Apex dashboard competitions competition id submissions operator-account round number versi",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/dashboard/competitions/%7Bcompetition_id%7D/submissions/%7Bhotkey%7D/%7Bround_number%7D/%7Bversion%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-1-apex-dashboard-competitions-competition-id-top-scores",
+          "kind": "subnet-api",
+          "name": "Apex dashboard competitions competition id top scores",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/dashboard/competitions/%7Bcompetition_id%7D/top-scores"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-1-apex-dashboard-competitions-competition-id-tournament",
+          "kind": "subnet-api",
+          "name": "Apex dashboard competitions competition id tournament",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/dashboard/competitions/%7Bcompetition_id%7D/tournament"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-1-apex-dashboard-file",
+          "kind": "subnet-api",
+          "name": "Apex dashboard file",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/dashboard/file"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-1-apex-dashboard-miners-leaderboard",
+          "kind": "subnet-api",
+          "name": "Apex dashboard miners leaderboard",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/dashboard/miners/leaderboard"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-1-apex-healthcheck",
+          "kind": "subnet-api",
+          "name": "Apex orchestrator healthcheck API",
+          "probe_enabled": true,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/healthcheck"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-1-apex-healthcheck-ready",
+          "kind": "subnet-api",
+          "name": "Apex orchestrator readiness check",
+          "probe_enabled": true,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/healthcheck/ready"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-1-apex-metrics",
+          "kind": "subnet-api",
+          "name": "Apex orchestrator Prometheus metrics",
+          "probe_enabled": true,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/metrics"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-1-apex-miner-competition",
+          "kind": "subnet-api",
+          "name": "Apex miner competition",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/miner/competition"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-1-apex-miner-competitions-competition-id-previous-round-input-files",
+          "kind": "subnet-api",
+          "name": "Apex miner competitions competition id previous round input files",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/miner/competitions/%7Bcompetition_id%7D/previous-round-input-files"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-1-apex-miner-submission",
+          "kind": "subnet-api",
+          "name": "Apex miner submission",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/miner/submission"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-1-apex-miner-submission-code",
+          "kind": "subnet-api",
+          "name": "Apex miner submission code",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/miner/submission/code"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-1-apex-miner-submission-fee",
+          "kind": "subnet-api",
+          "name": "Apex miner submission fee",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/miner/submission/fee"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-1-apex-miner-submission-file",
+          "kind": "subnet-api",
+          "name": "Apex miner submission file",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/miner/submission/file"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-1-apex-miner-submission-submission-id-detail",
+          "kind": "subnet-api",
+          "name": "Apex miner submission submission id detail",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/miner/submission/%7Bsubmission_id%7D/detail"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-1-apex-public-miners-byonchain-account-onchain-account-exists",
+          "kind": "subnet-api",
+          "name": "Apex public miners by onchain-account onchain-account exists",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/public/miners/by-coldkey/%7Bcoldkey%7D/exists"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-1-apex-public-miners-byonchain-account-onchain-account-profile",
+          "kind": "subnet-api",
+          "name": "Apex public miners by onchain-account onchain-account profile",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/public/miners/by-coldkey/%7Bcoldkey%7D/profile"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-1-apex-validator-global-miner-scores",
+          "kind": "subnet-api",
+          "name": "Apex validator global miner scores",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/validator/global_miner_scores"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-1-apex-worker-job",
+          "kind": "subnet-api",
+          "name": "Apex worker job",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/worker/job"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-1-apex-worker-job-file",
+          "kind": "subnet-api",
+          "name": "Apex worker job file",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/worker/job/file"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-1-apex-worker-job-reject",
+          "kind": "subnet-api",
+          "name": "Apex worker job reject",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/worker/job/reject"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-1-apex-worker-job-results",
+          "kind": "subnet-api",
+          "name": "Apex worker job results",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://apex.api.macrocosmos.ai/worker/job/results"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-1-macrocosmos-data-artifact",
+          "kind": "data-artifact",
+          "name": "Apex SN1 synthetic-data sample",
+          "probe_enabled": false,
+          "provider": "macrocosmos",
+          "schema_url": null,
+          "url": "https://huggingface.co/datasets/macrocosm-os/subnet1-synthetic-data-sample"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 1,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-1",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

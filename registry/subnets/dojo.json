@@ -12,7 +12,7 @@
     "gap_notes": ["No verified SSE/event stream yet."],
     "level": "maintainer-reviewed",
     "review_state": "maintainer-reviewed",
-    "reviewed_at": "2026-07-16T04:10:00.000Z",
+    "reviewed_at": "2026-06-08T09:25:00.000Z",
     "source_count": 8,
     "verified_at": "2026-07-16T04:10:00.000Z"
   },
@@ -21,16 +21,16 @@
   "name": "Dojo",
   "netuid": 52,
   "notes": "Reviewed overlay for SN52 using the official Tensorplex website, Dojo docs, source repository, UI repository, and worker API repository. The older dojo-synthetic-api repository candidate currently 404s and is intentionally not promoted. This pass fixed 3 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. Re-confirmed the Worker API base (dojo.network/api/v1, the repo's own TASK_API_URL default) still 301-redirects every path to GitHub, so the committed Swagger spec (20 paths) remains the subnet's only live machine-readable API description -- no new endpoints could be added from the diff since there is no reachable host to probe. On-chain identity re-confirmed unchanged. TaoMarketCap now enforces a trailing slash on its subnet endpoint; tracked URL updated accordingly.",
+  "revenue_search": {
+    "checked": ["docs", "openapi", "website"],
+    "notes": "Its OpenAPI declares /miner/subscription-keys -- API auth keys for miners, not paid subscriptions. The word is the only thing revenue-shaped about it.",
+    "outcome": "none-found",
+    "searched_at": "2026-08-10T00:00:00Z"
+  },
   "schema_version": 1,
   "slug": "sn-52",
   "source_repo": "https://github.com/tensorplex-labs/dojo",
   "status": "active",
-  "revenue_search": {
-    "searched_at": "2026-08-10T00:00:00Z",
-    "outcome": "none-found",
-    "checked": ["docs", "openapi", "website"],
-    "notes": "Its OpenAPI declares /miner/subscription-keys -- API auth keys for miners, not paid subscriptions. The word is the only thing revenue-shaped about it."
-  },
   "surfaces": [
     {
       "auth_required": false,

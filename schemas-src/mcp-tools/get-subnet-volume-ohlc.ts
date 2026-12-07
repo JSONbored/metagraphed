@@ -17,7 +17,7 @@ import { netuidSchema } from "./shared.ts";
 import { SubnetAlphaVolumeArtifactSchema } from "../routes/subnet-alpha-volume.ts";
 import { SubnetOhlcArtifactSchema } from "../routes/subnet-ohlc.ts";
 import { limitSchema } from "../query-params.ts";
-import { MAX_CANDLES, OHLC_INTERVAL_NAMES } from "../../src/subnet-ohlc.ts";
+import { MAX_CANDLES, OHLC_INTERVAL_DEFAULT } from "../../src/subnet-ohlc.ts";
 
 /**
  * Candles this tool serves when the caller names no `limit`.
@@ -47,7 +47,7 @@ export const GetSubnetOhlcInputSchema = z
     netuid: netuidSchema(),
     interval: RouteQuery_subnets_netuid_ohlc.shape.interval
       .describe("Bucket size for the returned series.")
-      .meta({ examples: [OHLC_INTERVAL_NAMES[0]] }),
+      .meta({ examples: [OHLC_INTERVAL_DEFAULT] }),
     days: RouteQuery_subnets_netuid_ohlc.shape.days
       .describe("How many trailing days to cover, ending today (UTC).")
       .meta({ examples: [7, 30] }),

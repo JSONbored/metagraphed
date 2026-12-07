@@ -218,6 +218,8 @@ const ACCOUNTS_LIST_SORT_FIELDS: Record<string, string> = {
 
 /** The sorts that rank by an account's capital. */
 const STAKE_SORTS = new Set(["total_stake", "stake_dominance"]);
+/** What a stake sort ranks by when no capital could be read. */
+const STAKE_UNAVAILABLE_SORT = "total_emission";
 
 function accountSortValue(
   row: AccountsListEntry,
@@ -251,7 +253,10 @@ export interface AccountsCapitalProvenance {
 
 export interface AccountsListResult extends AccountsCapitalProvenance {
   schema_version: 1;
+  /** The sort the page is ranked by. */
   sort: string;
+  /** Present only when `sort` is not the sort asked for, and why. */
+  sort_unavailable_reason?: string;
   limit: number;
   captured_at: string | null;
   block_number: number | null;
@@ -429,17 +434,30 @@ export function buildAccountsList(
     ACCOUNTS_LIST_LIMIT_MAX,
   );
   const snapshot = buildAccountsSnapshot(rows, { priceByNetuid, capital });
+  // A stake sort with no capital read has no stake figure to rank by: every
+  // account would tie, and the page would claim a ranking it does not hold.
+  // It ranks by the sort it can honour instead, and says so.
+  const unranked =
+    STAKE_SORTS.has(normalizedSort) &&
+    capital === null &&
+    snapshot.accounts.length > 0;
+  const appliedSort = unranked ? STAKE_UNAVAILABLE_SORT : normalizedSort;
   // A null sort value ranks last; ties order by hotkey.
   const accounts = [...snapshot.accounts].sort(
     (a, b) =>
-      accountSortValue(b, normalizedSort, capital) -
-        accountSortValue(a, normalizedSort, capital) ||
+      accountSortValue(b, appliedSort, capital) -
+        accountSortValue(a, appliedSort, capital) ||
       a.hotkey.localeCompare(b.hotkey),
   );
 
   return {
     schema_version: 1,
-    sort: normalizedSort,
+    sort: appliedSort,
+    ...(unranked
+      ? {
+          sort_unavailable_reason: `${normalizedSort} needs each account's stake, which could not be read; ranked by ${STAKE_UNAVAILABLE_SORT} instead`,
+        }
+      : {}),
     limit: normalizedLimit,
     captured_at: snapshot.captured_at,
     block_number: snapshot.block_number,

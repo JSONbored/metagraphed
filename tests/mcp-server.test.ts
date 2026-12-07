@@ -22605,7 +22605,7 @@ describe("MCP subnet hyperparams/volume/recycled tools (#5225 parity)", () => {
   test("get_subnet_ohlc rejects an unsupported interval", async () => {
     const res = await callTool("get_subnet_ohlc", {
       netuid: 7,
-      interval: "5m",
+      interval: "2m",
     });
     assert.equal(res.body.result.isError, true);
   });

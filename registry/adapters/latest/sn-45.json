@@ -1,0 +1,500 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:34.100Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:34.100Z",
+          "content_type": "application/json",
+          "hash": "898befcbc3be050319d2f51a2f6f53a13dae2247a6bd06c49e09743059da18f3",
+          "latency_ms": 154,
+          "name": "AlphaRidge AI API OpenAPI schema",
+          "provider": "talisman-ai",
+          "schema_url": "https://api.alpharidge.ai/openapi.json",
+          "shape": {
+            "component_schema_count": 12,
+            "has_global_security": false,
+            "method_counts": {
+              "delete": 3,
+              "get": 32,
+              "head": 2,
+              "options": 2,
+              "patch": 2,
+              "post": 12,
+              "put": 3
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 56,
+            "path_count": 42,
+            "sample_paths": [
+              "/analysis",
+              "/claims",
+              "/claims/{claim_id}",
+              "/config/subnet",
+              "/dashboard/items",
+              "/dashboard/mechanism",
+              "/dashboard/miners",
+              "/dashboard/quality",
+              "/dashboard/sources",
+              "/dashboard/validators",
+              "/entities/{entity_id}",
+              "/events",
+              "/events/{event_id}",
+              "/feed",
+              "/health",
+              "/judge/pending",
+              "/judge/verdicts",
+              "/ledger/leaves",
+              "/ledger/points",
+              "/ledger/quality"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Alpharidge AI API",
+            "version": "1.0.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-45-talisman-openapi",
+          "url": "https://api.alpharidge.ai/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 56,
+      "total_path_count": 42
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:34.100Z",
+      "status": "captured",
+      "surface_count": 41,
+      "surfaces": [
+        {
+          "auth_required": true,
+          "id": "sn-45-alpharidge-articles-completed",
+          "kind": "subnet-api",
+          "name": "AlphaRidge POST articles completed",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/articles/completed"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-45-alpharidge-articles-unscored",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET articles unscored",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/articles/unscored"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-45-alpharidge-attestation",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET attestation",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/attestation"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-45-alpharidge-axon-check",
+          "kind": "subnet-api",
+          "name": "AlphaRidge POST axon check",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/axon/check"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-45-alpharidge-blacklist",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET blacklist",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/blacklist"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-45-alpharidge-blacklist-hotkey",
+          "kind": "subnet-api",
+          "name": "AlphaRidge DELETE blacklist by hotkey",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/blacklist/%7Bhotkey%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-45-alpharidge-config-subnet",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET config subnet",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/config/subnet"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-alpharidge-dashboard-articles-sources",
+          "kind": "data-artifact",
+          "name": "AlphaRidge.ai tracked news sources",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/dashboard/articles/sources"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-alpharidge-dashboard-assets",
+          "kind": "data-artifact",
+          "name": "AlphaRidge.ai tracked assets",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/dashboard/assets"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-alpharidge-dashboard-events",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET dashboard events",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/dashboard/events"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-alpharidge-dashboard-events-event-id",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET dashboard events by event id",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/dashboard/events/%7Bevent_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-alpharidge-dashboard-events-trending",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET dashboard events trending",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/dashboard/events/trending"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-alpharidge-dashboard-miner-dispatch",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET dashboard miner dispatch",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/dashboard/miner-dispatch"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-alpharidge-dashboard-miners",
+          "kind": "data-artifact",
+          "name": "AlphaRidge.ai miner leaderboard",
+          "probe_enabled": true,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/dashboard/miners"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-alpharidge-dashboard-miners-hotkey",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET dashboard miners by hotkey",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/dashboard/miners/%7Bhotkey%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-alpharidge-dashboard-miners-hotkey-batches",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET dashboard miners by hotkey batches",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/dashboard/miners/%7Bhotkey%7D/batches"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-alpharidge-dashboard-miners-hotkey-batches-epoch-items",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET dashboard miners by hotkey batches by epoch items",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/dashboard/miners/%7Bhotkey%7D/batches/%7Bepoch%7D/items"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-alpharidge-dashboard-miners-hotkey-events",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET dashboard miners by hotkey events",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/dashboard/miners/%7Bhotkey%7D/events"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-alpharidge-dashboard-miners-hotkey-reputation",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET dashboard miners by hotkey reputation",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/dashboard/miners/%7Bhotkey%7D/reputation"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-alpharidge-dashboard-narratives",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET dashboard narratives",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/dashboard/narratives"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-alpharidge-dashboard-narratives-trending",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET dashboard narratives trending",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/dashboard/narratives/trending"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-alpharidge-dashboard-preview",
+          "kind": "data-artifact",
+          "name": "AlphaRidge.ai dashboard preview feed",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/dashboard/preview"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-alpharidge-dashboard-sentiment",
+          "kind": "data-artifact",
+          "name": "AlphaRidge.ai sentiment distribution",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/dashboard/sentiment"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-alpharidge-dashboard-validators",
+          "kind": "data-artifact",
+          "name": "AlphaRidge.ai validator leaderboard",
+          "probe_enabled": true,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/dashboard/validators"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-45-alpharidge-diagnostics-dispatch-status",
+          "kind": "subnet-api",
+          "name": "AlphaRidge POST diagnostics dispatch status",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/diagnostics/dispatch-status"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-45-alpharidge-diagnostics-miner-event",
+          "kind": "subnet-api",
+          "name": "AlphaRidge POST diagnostics miner event",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/diagnostics/miner-event"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-45-alpharidge-diagnostics-penalty-detail",
+          "kind": "subnet-api",
+          "name": "AlphaRidge POST diagnostics penalty detail",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/diagnostics/penalty-detail"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-45-alpharidge-penalties",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET penalties",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/penalties"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-alpharidge-price-tao-usd",
+          "kind": "subnet-api",
+          "name": "AlphaRidge.ai TAO/USD price",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/price/tao-usd"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-45-alpharidge-reports",
+          "kind": "subnet-api",
+          "name": "AlphaRidge POST reports",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/reports"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-45-alpharidge-reputation-snapshot",
+          "kind": "subnet-api",
+          "name": "AlphaRidge POST reputation snapshot",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/reputation/snapshot"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-45-alpharidge-rewards",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET rewards",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/rewards"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-45-alpharidge-telegram-messages-completed",
+          "kind": "subnet-api",
+          "name": "AlphaRidge POST telegram messages completed",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/telegram/messages/completed"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-45-alpharidge-telegram-messages-unscored",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET telegram messages unscored",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/telegram/messages/unscored"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-45-alpharidge-tweets-completed",
+          "kind": "subnet-api",
+          "name": "AlphaRidge POST tweets completed",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/tweets/completed"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-45-alpharidge-tweets-unscored",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET tweets unscored",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/tweets/unscored"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-45-alpharidge-validators-versions",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET validators versions",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/validators/versions"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-45-alpharidge-verdicts",
+          "kind": "subnet-api",
+          "name": "AlphaRidge GET verdicts",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/verdicts"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-talisman-dashboard-stats",
+          "kind": "data-artifact",
+          "name": "AlphaRidge.ai dashboard stats",
+          "probe_enabled": false,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/dashboard/stats"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-talisman-health",
+          "kind": "subnet-api",
+          "name": "AlphaRidge AI API health",
+          "probe_enabled": true,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://api.alpharidge.ai/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-45-website-common-health",
+          "kind": "subnet-api",
+          "name": "AlphaRidge.ai health endpoint",
+          "probe_enabled": true,
+          "provider": "talisman-ai",
+          "schema_url": null,
+          "url": "https://alpharidge.ai/health"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 45,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-45",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

@@ -1,0 +1,647 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:33.597Z",
+      "captured_count": 0,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:33.597Z",
+          "content_type": "application/json",
+          "error": "HTTP 404",
+          "latency_ms": 170,
+          "name": "Aurelius Central API (OpenAPI)",
+          "provider": "aurelius",
+          "schema_url": "https://new-collector-api-production.up.railway.app/openapi.json",
+          "status": "failed",
+          "status_code": 404,
+          "surface_id": "sn-37-aurelius-openapi",
+          "url": "https://new-collector-api-production.up.railway.app/openapi.json"
+        }
+      ],
+      "status": "failed",
+      "total_operation_count": 0,
+      "total_path_count": 0
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:33.597Z",
+      "status": "captured",
+      "surface_count": 60,
+      "surfaces": [
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-admin-api-auth-login",
+          "kind": "subnet-api",
+          "name": "Aurelius POST admin api auth login",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/admin/api/auth/login"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-admin-api-auth-logout",
+          "kind": "subnet-api",
+          "name": "Aurelius POST admin api auth logout",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/admin/api/auth/logout"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-admin-api-auth-me",
+          "kind": "subnet-api",
+          "name": "Aurelius GET admin api auth me",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/admin/api/auth/me"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-admin-api-config",
+          "kind": "subnet-api",
+          "name": "Aurelius GET admin api config",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/admin/api/config"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-admin-api-config-commit",
+          "kind": "subnet-api",
+          "name": "Aurelius POST admin api config commit",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/admin/api/config/commit"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-admin-api-config-history",
+          "kind": "subnet-api",
+          "name": "Aurelius GET admin api config history",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/admin/api/config/history"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-admin-api-config-revert",
+          "kind": "subnet-api",
+          "name": "Aurelius POST admin api config revert",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/admin/api/config/revert"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-admin-api-config-schema",
+          "kind": "subnet-api",
+          "name": "Aurelius GET admin api config schema",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/admin/api/config/schema"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-admin-api-config-stage",
+          "kind": "subnet-api",
+          "name": "Aurelius POST admin api config stage",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/admin/api/config/stage"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-37-aurelius-auth-validator-challenge",
+          "kind": "subnet-api",
+          "name": "Aurelius POST auth validator challenge",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/auth/validator/challenge"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-37-aurelius-auth-validator-verify",
+          "kind": "subnet-api",
+          "name": "Aurelius POST auth validator verify",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/auth/validator/verify"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-benchmark-history",
+          "kind": "subnet-api",
+          "name": "Aurelius GET benchmark history",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/benchmark/history"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-benchmark-result",
+          "kind": "subnet-api",
+          "name": "Aurelius POST benchmark result",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/benchmark/result"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-benchmark-status",
+          "kind": "subnet-api",
+          "name": "Aurelius GET benchmark status",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/benchmark/status"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-benchmark-trigger",
+          "kind": "subnet-api",
+          "name": "Aurelius POST benchmark trigger",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/benchmark/trigger"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-classifier-model",
+          "kind": "subnet-api",
+          "name": "Aurelius GET classifier model",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/classifier/model"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-classifier-model-version",
+          "kind": "subnet-api",
+          "name": "Aurelius GET classifier model version",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/classifier/model/version"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-classifier-predict",
+          "kind": "subnet-api",
+          "name": "Aurelius POST classifier predict",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/classifier/predict"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-config",
+          "kind": "subnet-api",
+          "name": "Aurelius GET config",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/config"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-37-aurelius-data-artifact",
+          "kind": "data-artifact",
+          "name": "Aurelius seed dataset",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/Aurelius-Protocol/Aurelius-Protocol/main/data/seed_dataset.jsonl"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-37-aurelius-deposit-address-verify",
+          "kind": "subnet-api",
+          "name": "Aurelius work-token deposit-address verification",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/work-token/deposit-address/verify"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-37-aurelius-health-live",
+          "kind": "subnet-api",
+          "name": "Aurelius Central API liveness health",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/health/live"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-37-aurelius-health-ready",
+          "kind": "subnet-api",
+          "name": "Aurelius Central API readiness health",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/health/ready"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-novelty-add",
+          "kind": "subnet-api",
+          "name": "Aurelius POST novelty add",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/novelty/add"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-novelty-check",
+          "kind": "subnet-api",
+          "name": "Aurelius POST novelty check",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/novelty/check"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-novelty-remove",
+          "kind": "subnet-api",
+          "name": "Aurelius POST novelty remove",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/novelty/remove"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-reports",
+          "kind": "subnet-api",
+          "name": "Aurelius POST reports",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/reports"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-reports-consensus-work-id",
+          "kind": "subnet-api",
+          "name": "Aurelius GET reports consensus by work id",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/reports/consensus/%7Bwork_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-reports-consistency",
+          "kind": "subnet-api",
+          "name": "Aurelius GET reports consistency",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/reports/consistency"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-reports-consistency-hotkey",
+          "kind": "subnet-api",
+          "name": "Aurelius GET reports consistency by hotkey",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/reports/consistency/%7Bhotkey%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-37-aurelius-scenario-schema",
+          "kind": "data-artifact",
+          "name": "Aurelius ScenarioConfig JSON Schema",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/Aurelius-Protocol/Aurelius-Protocol/main/aurelius/common/schema_v1.json"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-stats-archetypes",
+          "kind": "subnet-api",
+          "name": "Aurelius GET stats archetypes",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/stats/archetypes"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-stats-consensus-deviation",
+          "kind": "subnet-api",
+          "name": "Aurelius GET stats consensus deviation",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/stats/consensus-deviation"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-stats-deposits",
+          "kind": "subnet-api",
+          "name": "Aurelius GET stats deposits",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/stats/deposits"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-stats-influence-distribution",
+          "kind": "subnet-api",
+          "name": "Aurelius GET stats influence distribution",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/stats/influence-distribution"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-stats-pipeline",
+          "kind": "subnet-api",
+          "name": "Aurelius GET stats pipeline",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/stats/pipeline"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-stats-submissions",
+          "kind": "subnet-api",
+          "name": "Aurelius GET stats submissions",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/stats/submissions"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-stats-transparency-report",
+          "kind": "subnet-api",
+          "name": "Aurelius GET stats transparency report",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/stats/transparency-report"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-stats-validators",
+          "kind": "subnet-api",
+          "name": "Aurelius GET stats validators",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/stats/validators"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-stats-version-distribution",
+          "kind": "subnet-api",
+          "name": "Aurelius GET stats version distribution",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/stats/version-distribution"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-submissions",
+          "kind": "subnet-api",
+          "name": "Aurelius GET submissions",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/submissions"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-submissions-work-id",
+          "kind": "subnet-api",
+          "name": "Aurelius GET submissions by work id",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/submissions/%7Bwork_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-37-aurelius-subnet-api",
+          "kind": "subnet-api",
+          "name": "Aurelius Central API health",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/health"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-work-token-admin-credit-onchain-transfer-id",
+          "kind": "subnet-api",
+          "name": "Aurelius POST work token admin credit onchain by transfer id",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/work-token/admin/credit-onchain/%7Btransfer_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-work-token-admin-onchain-backfill",
+          "kind": "subnet-api",
+          "name": "Aurelius POST work token admin onchain backfill",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/work-token/admin/onchain/backfill"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-work-token-admin-onchain-skip-poison-block",
+          "kind": "subnet-api",
+          "name": "Aurelius POST work token admin onchain skip poison block",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/work-token/admin/onchain/skip-poison-block"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-work-token-admin-onchain-transfers",
+          "kind": "subnet-api",
+          "name": "Aurelius GET work token admin onchain transfers",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/work-token/admin/onchain-transfers"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-work-token-admin-repair-balances",
+          "kind": "subnet-api",
+          "name": "Aurelius POST work token admin repair balances",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/work-token/admin/repair-balances"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-work-token-admin-synthetic-balance-hotkey",
+          "kind": "subnet-api",
+          "name": "Aurelius GET work token admin synthetic balance by hotkey",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/work-token/admin/synthetic-balance/%7Bhotkey%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-work-token-admin-synthetic-credit",
+          "kind": "subnet-api",
+          "name": "Aurelius POST work token admin synthetic credit",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/work-token/admin/synthetic-credit"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-work-token-admin-synthetic-debit",
+          "kind": "subnet-api",
+          "name": "Aurelius POST work token admin synthetic debit",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/work-token/admin/synthetic-debit"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-37-aurelius-work-token-balance-hotkey",
+          "kind": "subnet-api",
+          "name": "Aurelius GET work token balance by hotkey",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/work-token/balance/%7Bhotkey%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-work-token-consume",
+          "kind": "subnet-api",
+          "name": "Aurelius POST work token consume",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/work-token/consume"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-work-token-deposit",
+          "kind": "subnet-api",
+          "name": "Aurelius POST work token deposit",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/work-token/deposit"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-work-token-deposit-address",
+          "kind": "subnet-api",
+          "name": "Aurelius PATCH work token deposit address",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/work-token/deposit-address"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-work-token-deposit-address-history",
+          "kind": "subnet-api",
+          "name": "Aurelius GET work token deposit address history",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/work-token/deposit-address/history"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-work-token-deposit-address-rotate",
+          "kind": "subnet-api",
+          "name": "Aurelius POST work token deposit address rotate",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/work-token/deposit-address/rotate"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-37-aurelius-work-token-designated-address",
+          "kind": "subnet-api",
+          "name": "Aurelius work-token designated address API",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/work-token/designated-address"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-work-token-rate-limit-hotkey",
+          "kind": "subnet-api",
+          "name": "Aurelius GET work token rate limit by hotkey",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/work-token/rate-limit/%7Bhotkey%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-37-aurelius-work-token-status-work-id",
+          "kind": "subnet-api",
+          "name": "Aurelius GET work token status by work id",
+          "probe_enabled": false,
+          "provider": "aurelius",
+          "schema_url": null,
+          "url": "https://new-collector-api-production.up.railway.app/work-token/status/%7Bwork_id%7D"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 37,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-37",
+  "source": "adapter-snapshot",
+  "status": "degraded"
+}

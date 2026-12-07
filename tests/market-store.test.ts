@@ -181,6 +181,7 @@ beforeEach(async () => {
     "0088_market_chain_params.sql",
     "0103_basket_holdings_subnet_index.sql",
     "0104_basket_capture_receipts.sql",
+    "0125_market_candles_5m.sql",
   ])
     await db.exec(migration(file));
 });
@@ -295,10 +296,13 @@ describe("market.candles, built from the chain core's trades", () => {
       await market.flow(8, { sinceMs: T0, untilMs: T0 + 5 * HOUR }),
       { staked: "0", unstaked: "0", stake_events: 0, unstake_events: 0 },
     );
-    await assert.rejects(
-      market.candles(7, { bucketMs: 1_800_000, sinceMs: T0 }),
-      /interval/,
-    );
+    // A width must be whole candles of the table it reads: seven minutes is
+    // not whole five-minute ones, ninety not whole hours.
+    for (const bucketMs of [420_000, 5_400_000])
+      await assert.rejects(
+        market.candles(7, { bucketMs, sinceMs: T0 }),
+        /interval/,
+      );
     // An origin off the hour, or not inside one bucket, is refused before SQL.
     for (const originMs of [-HOUR, 1_800_000, 4 * HOUR])
       await assert.rejects(
@@ -852,6 +856,143 @@ describe("the store contracts answered from the typed tables", () => {
   });
 });
 
+describe("market.candles_5m, the recent five-minute candles (migration 0125)", () => {
+  test("built at five minutes from the same trades, rolled to 15 m, and kept to its window", async () => {
+    await chainCore(1650);
+    await coverChain("blocks", FIRST, FIRST + 1649);
+    await coverChain("account_events", FIRST, FIRST + 1349);
+    // 01:02 a buy at 0.5, 01:06 a sale at 0.4, 01:20 a buy at 0.6.
+    await trade(FIRST + 310, 1, "StakeAdded", 7, 50e9, 100e9);
+    await trade(FIRST + 330, 0, "StakeRemoved", 7, 20e9, 50e9);
+    await trade(FIRST + 400, 2, "StakeAdded", 7, 30e9, 50e9);
+    const market = createPgMarketStore(source(db, "market"));
+
+    const outcome = await market.buildCandles5m({
+      now: () => T0 + 5 * HOUR,
+    });
+    assert.equal(outcome.reason, undefined);
+    assert.equal(outcome.built, 3);
+    const coverage = await market.coverage("candles_5m");
+    assert.equal(coverage?.from_ms, T0 + HOUR);
+    assert.equal(coverage?.until_ms, T0 + 4 * HOUR);
+    // Its own family: the hourly table's coverage is untouched.
+    assert.equal(await market.coverage("candles"), null);
+
+    const five = await market.candles(7, { bucketMs: 5 * 60_000, sinceMs: T0 });
+    assert.deepEqual(
+      five.map((row) => [
+        row.bucket_start,
+        Number(row.open),
+        Number(row.close),
+      ]),
+      [
+        [T0 + HOUR + 20 * 60_000, 0.6, 0.6],
+        [T0 + HOUR + 5 * 60_000, 0.4, 0.4],
+        [T0 + HOUR, 0.5, 0.5],
+      ],
+    );
+    const fifteen = await market.candles(7, {
+      bucketMs: 15 * 60_000,
+      sinceMs: T0,
+    });
+    assert.deepEqual(
+      fifteen.map((row) => [
+        row.bucket_start,
+        Number(row.open),
+        Number(row.high),
+        Number(row.low),
+        Number(row.close),
+        row.event_count,
+      ]),
+      [
+        [T0 + HOUR + 15 * 60_000, 0.6, 0.6, 0.6, 0.6, 1],
+        [T0 + HOUR, 0.5, 0.5, 0.4, 0.4, 2],
+      ],
+    );
+    // A width that is not whole five-minute candles, or an origin off them,
+    // is refused before any SQL.
+    await assert.rejects(
+      market.candles(7, { bucketMs: 7 * 60_000, sinceMs: T0 }),
+      /Invalid market candle interval/,
+    );
+    await assert.rejects(
+      market.candles(7, {
+        bucketMs: 15 * 60_000,
+        originMs: 60_000,
+        sinceMs: T0,
+      }),
+      /Invalid market candle origin/,
+    );
+
+    // Thirty days on, the window starts at 02:00: what fell below it is
+    // dropped and the coverage starts there, with nothing rebuilt.
+    const later = await market.buildCandles5m({
+      now: () => T0 + 30 * 24 * HOUR + 2 * HOUR,
+    });
+    assert.equal(later.built, 0);
+    const kept = await market.coverage("candles_5m");
+    assert.equal(kept?.from_ms, T0 + 2 * HOUR);
+    assert.equal(kept?.until_ms, T0 + 4 * HOUR);
+    const left = await db.query<{ n: number }>(
+      "SELECT count(*)::integer AS n FROM market.candles_5m",
+    );
+    assert.equal(left.rows[0].n, 0);
+  });
+
+  test("a floor past everything held starts the window again from the floor", async () => {
+    await chainCore(1650);
+    await coverChain("blocks", FIRST, FIRST + 1649);
+    await coverChain("account_events", FIRST, FIRST + 1349);
+    await trade(FIRST + 310, 1, "StakeAdded", 7, 50e9, 100e9);
+    const market = createPgMarketStore(source(db, "market"));
+    await market.buildCandles5m({ now: () => T0 + 5 * HOUR });
+    assert.equal(
+      (await market.coverage("candles_5m"))?.until_ms,
+      T0 + 4 * HOUR,
+    );
+
+    // The core reaches 05:00 and thirty days pass: the floor (04:00) is at or
+    // past the end of what was held, so nothing held is kept and the window
+    // starts again from the floor.
+    await coverChain("account_events", FIRST, FIRST + 1649);
+    const later = await market.buildCandles5m({
+      now: () => T0 + 30 * 24 * HOUR + 4 * HOUR,
+    });
+    assert.equal(later.built, 1);
+    const restarted = await market.coverage("candles_5m");
+    assert.equal(restarted?.from_ms, T0 + 4 * HOUR);
+    assert.equal(restarted?.until_ms, T0 + 5 * HOUR);
+    const left = await db.query<{ n: number }>(
+      "SELECT count(*)::integer AS n FROM market.candles_5m",
+    );
+    assert.equal(left.rows[0].n, 0);
+  });
+
+  test("a kept window whose blocks the core no longer holds keeps its block bounds", async () => {
+    await chainCore(1650);
+    await coverChain("blocks", FIRST, FIRST + 1649);
+    await coverChain("account_events", FIRST, FIRST + 1349);
+    await trade(FIRST + 310, 1, "StakeAdded", 7, 50e9, 100e9);
+    const market = createPgMarketStore(source(db, "market"));
+    await market.buildCandles5m({ now: () => T0 + 5 * HOUR });
+    const before = await market.coverage("candles_5m");
+
+    // 02:00 to 04:00, the hours the retention keeps, hold no block now.
+    await db.query(
+      "DELETE FROM chain.blocks WHERE block_number BETWEEN $1 AND $2",
+      [FIRST + 600, FIRST + 1199],
+    );
+    await market.buildCandles5m({
+      now: () => T0 + 30 * 24 * HOUR + 2 * HOUR,
+    });
+    const kept = await market.coverage("candles_5m");
+    assert.equal(kept?.from_ms, T0 + 2 * HOUR);
+    assert.equal(kept?.until_ms, T0 + 4 * HOUR);
+    assert.equal(kept?.complete_from, before?.complete_from);
+    assert.equal(kept?.complete_through, before?.complete_through);
+  });
+});
+
 describe("the market build's edges", () => {
   test("no whole hour: a core range inside one hour, or a first block with no time", async () => {
     await chainCore(400);
@@ -863,6 +1004,32 @@ describe("the market build's edges", () => {
     // A first block the core holds no time for.
     await coverChain("account_events", FIRST - 5, FIRST + 399);
     assert.equal((await market.buildCandles()).reason, "no_whole_hour");
+  });
+
+  test("a first block the protocol gives no time, as genesis, is timed from the first block after it", async () => {
+    // The core holds a block before 00:00Z with no time, the way it holds
+    // block 0, then 1,650 timed blocks from 00:00Z.
+    await chainCore(1650);
+    await db.query(
+      `INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version, produced_at,
+         extrinsic_count, event_count, fee_rao, tip_rao, observed_at)
+       VALUES ('finney', $1, sha256('genesis'::bytea), 497, NULL, 0, 0, 0, 0, now())`,
+      [FIRST - 1],
+    );
+    await coverChain("blocks", FIRST - 1, FIRST + 1649);
+    await coverChain("account_events", FIRST - 1, FIRST + 1349);
+    await trade(FIRST + 310, 1, "StakeAdded", 7, 50e9, 100e9);
+    const market = createPgMarketStore(source(db, "market"));
+    const outcome = await market.buildCandles();
+    // 00:00Z's block begins the first timed hour, so 01:00 to 04:00 are whole.
+    assert.equal(outcome.reason, undefined);
+    assert.equal(outcome.built, 3);
+    const coverage = await market.coverage("candles");
+    assert.equal(coverage?.from_ms, T0 + HOUR);
+    assert.equal(coverage?.until_ms, T0 + 4 * HOUR);
+    const rows = await market.candles(7, { bucketMs: HOUR, sinceMs: T0 });
+    assert.equal(rows.length, 1);
+    assert.equal(Number(rows[0].bucket_start), T0 + HOUR);
   });
 
   test("hours a stalled chain made no block in are covered, and the build moves on", async () => {
