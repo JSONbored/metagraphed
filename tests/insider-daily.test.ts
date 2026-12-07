@@ -11,6 +11,7 @@ import {
   buildInsiderScoreHistory,
   declineInsiderScoreHistory,
   INSIDER_DAILY_COVERAGE_FLOOR,
+  INSIDER_DAILY_READ_CONCURRENCY,
   INSIDER_DAILY_RETRY_WAITS_MS,
   insiderDailyBinds,
   insiderDailyRow,
@@ -375,6 +376,32 @@ describe("the lane", () => {
     assert.equal(reads.get(3), 2);
     assert.equal(reads.get(7), 3);
     assert.equal(records[0]!.verdict, "ok");
+  });
+
+  test("one subnet is read at a time, so the pass never holds the pool", async () => {
+    // 2026-12-07 05:17Z: three subnets at once, each read several statements
+    // wide, held all 16 of the pool's slots and refused 132 of 134 reads.
+    let inFlight = 0;
+    let most = 0;
+    const out = await runSubnetInsiderDailyLane(
+      {},
+      {
+        netuids: netuids(INSIDER_DAILY_COVERAGE_FLOOR),
+        read: async () => {
+          inFlight += 1;
+          most = Math.max(most, inFlight);
+          await Promise.resolve();
+          inFlight -= 1;
+          return READS;
+        },
+        sql,
+        laneHealthDb,
+        now: () => T,
+      },
+    );
+    assert.equal(out.ok, true);
+    assert.equal(INSIDER_DAILY_READ_CONCURRENCY, 1);
+    assert.equal(most, 1);
   });
 
   test("a subnet still unread after every pause leaves the pass short", async () => {
