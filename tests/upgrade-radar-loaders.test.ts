@@ -405,6 +405,77 @@ describe("loadUpgradeRadar", () => {
   });
 });
 
+describe("BIT first-seen dates", () => {
+  it("keeps the capture that first saw a BIT, and stamps only a new sha", async () => {
+    const firstSeen = "2026-07-01T00:00:00.000Z";
+    const kv = makeKv({
+      [UPGRADE_RADAR_SOURCES_KEY]: JSON.stringify({
+        schema_version: 1,
+        captured_at: "2026-07-29T00:00:00.000Z",
+        releases: RELEASES,
+        bits: BITS,
+        bits_first_seen: { [BITS[0].sha]: firstSeen },
+      }),
+    });
+    const edited = { ...BITS[0], sha: "f".repeat(40) };
+    stubFetch({
+      [SUBTENSOR_RELEASES_URL]: { body: RELEASES },
+      [BITS_CONTENTS_URL]: { body: [BITS[0], edited] },
+    });
+    const snapshot = await refreshUpgradeRadarSources(makeEnv(kv));
+    expect(snapshot?.bits_first_seen?.[BITS[0].sha]).toBe(firstSeen);
+    // The edit is new to us: dated by this capture, not by the old version.
+    expect(snapshot?.bits_first_seen?.[edited.sha]).toBe(snapshot?.captured_at);
+
+    // A later capture moves neither date, and a sha no longer listed drops out.
+    stubFetch({
+      [SUBTENSOR_RELEASES_URL]: { body: RELEASES },
+      [BITS_CONTENTS_URL]: { body: [edited] },
+    });
+    const later = await refreshUpgradeRadarSources(makeEnv(kv));
+    expect(later?.bits_first_seen).toEqual({
+      [edited.sha]: snapshot?.bits_first_seen?.[edited.sha],
+    });
+  });
+
+  it("dates a BIT's feed item by its first sighting, not the latest capture", async () => {
+    const kv = makeKv({
+      [UPGRADE_RADAR_SOURCES_KEY]: JSON.stringify({
+        schema_version: 1,
+        captured_at: "2026-12-07T08:00:00.000Z",
+        releases: [],
+        bits: BITS,
+        bits_first_seen: { [BITS[0].sha]: "2026-04-13T10:00:00.000Z" },
+      }),
+    });
+    stubFetch({});
+    const items = await loadUpgradeFeedItems(makeEnv(kv), {
+      siteUrl: "https://metagraph.sh",
+    });
+    const bit = items.find((i) => i.tags.includes("bit"));
+    expect(bit?.timestamp).toBe("2026-04-13T10:00:00.000Z");
+  });
+
+  it("falls back to the capture time for a snapshot that kept no dates", async () => {
+    const kv = makeKv({
+      [UPGRADE_RADAR_SOURCES_KEY]: JSON.stringify({
+        schema_version: 1,
+        captured_at: "2026-12-07T08:00:00.000Z",
+        releases: [],
+        bits: BITS,
+        bits_first_seen: { [BITS[0].sha]: "not a date" },
+      }),
+    });
+    stubFetch({});
+    const items = await loadUpgradeFeedItems(makeEnv(kv), {
+      siteUrl: "https://metagraph.sh",
+    });
+    expect(items.find((i) => i.tags.includes("bit"))?.timestamp).toBe(
+      "2026-12-07T08:00:00.000Z",
+    );
+  });
+});
+
 describe("loadUpgradeFeedItems", () => {
   it("merges releases, transitions and BITs from KV only", async () => {
     const kv = makeKv({
