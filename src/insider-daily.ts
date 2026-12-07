@@ -55,9 +55,15 @@ export const SUBNET_INSIDER_DAILY_TABLE = "subnet_insider_daily";
  * 128-129 subnets; a pass under 100 read part of the network. */
 export const INSIDER_DAILY_COVERAGE_FLOOR = 100;
 
-/** Subnets read at once. Each read is the live route's, a handful of
- * bounded statements; three keep the pass off the serving pool. */
-const READ_CONCURRENCY = 3;
+/** Subnets read at once: one. Each read is the live route's, and one read
+ * runs several statements in parallel (the owner links, the inputs, then the
+ * levers). Three at once, beside the deregistration lane on the same tick,
+ * held every one of the process pool's 16 slots: on 2026-12-07 at 05:17Z the
+ * refusal named this cron as the holder of all 16 (`pg-admission-refused`,
+ * `holders: {"cron api 17 5 * * *": 16}`), and 132 of 134 reads were refused.
+ * A read takes under a second, so one at a time finishes the pass in about
+ * two minutes and leaves the pool to everything else. */
+export const INSIDER_DAILY_READ_CONCURRENCY = 1;
 
 /** The pauses before each re-read of the subnets a pass could not read.
  *
@@ -236,7 +242,11 @@ export async function runSubnetInsiderDailyLane(
         ? insiderDailyRow(netuid, subnet, snapshotDate, capturedAt)
         : null;
     };
-    const reads = await boundedMap(netuids, READ_CONCURRENCY, readRow);
+    const reads = await boundedMap(
+      netuids,
+      INSIDER_DAILY_READ_CONCURRENCY,
+      readRow,
+    );
     const sleep = deps.sleep ?? pause;
     for (const wait of deps.retryWaitsMs ?? INSIDER_DAILY_RETRY_WAITS_MS) {
       const unread = reads.flatMap((row, index) =>
@@ -246,7 +256,7 @@ export async function runSubnetInsiderDailyLane(
       await sleep(wait);
       const again = await boundedMap(
         unread.map((index) => netuids[index]!),
-        READ_CONCURRENCY,
+        INSIDER_DAILY_READ_CONCURRENCY,
         readRow,
       );
       unread.forEach((index, at) => {
