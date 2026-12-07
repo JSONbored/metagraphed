@@ -498,6 +498,10 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // against the block the reads were pinned to; served from a stale file, a
   // subnet that has since left its immunity window still reads as protected.
   /^chain\/deregistration-ranking\.json$/,
+  // TAO's supply, emission and halving schedule: computed live from the
+  // economics capture's issuance at /api/v1/chain/tokenomics -- never a file.
+  // A committed copy would freeze the issuance it derives the halving from.
+  /^chain\/tokenomics\.json$/,
   // The AI-native layer (#9092), all three computed live and never files:
   // a grounded answer over retrieved surfaces (/api/v1/ask), embedding-ranked
   // discovery (/api/v1/search/semantic), and a catalog-resolved probe of one
