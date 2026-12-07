@@ -51,6 +51,33 @@ export function windowDays(window: Window): number {
   return window === "7d" ? 7 : window === "30d" ? 30 : 90;
 }
 
+const DAY_MS = 86_400_000;
+
+/**
+ * The label for a window's opening level. A series that reaches the whole
+ * window opens `window` ago; one that begins inside it (a subnet younger than
+ * the window, or a history the capture began recording days ago) opens on its
+ * first point's day, and the label names that day. Calling a six-day-old
+ * reading "30d ago" put the wrong date on a correct number.
+ */
+export function openingLabel(
+  subject: string,
+  window: Window,
+  openedAt: number | null | undefined,
+  now: number = Date.now(),
+): string {
+  if (openedAt == null || !Number.isFinite(openedAt)) return `${subject} ${window} ago`;
+  // A day of slack: a daily point stamped at 00:00 UTC thirty days back is
+  // still the window's opening.
+  if (now - openedAt >= (windowDays(window) - 1) * DAY_MS) return `${subject} ${window} ago`;
+  const day = new Date(openedAt).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+  return `${subject} on ${day}`;
+}
+
 /**
  * The subnet's position in the emission ranking, 1-based.
  *

@@ -17,6 +17,7 @@ import {
   WINDOW_OPTIONS,
   changeOver,
   closePoints,
+  openingLabel,
   seriesOf,
   trailing,
   volumeOver,
@@ -71,13 +72,17 @@ export function MomentumSection({
   const openingStake = historyPoints[0];
   const cells: FactCells = [
     {
-      label: `Alpha price ${window} ago`,
+      label: openingLabel("Alpha price", window, opening?.t),
       value: opening ? formatTao(opening.v) : "—",
       loading: ohlc.isPending,
       delta: deltaCell(priceChange),
     },
     {
-      label: `Total stake ${window} ago`,
+      label: openingLabel(
+        "Total stake",
+        window,
+        openingStake ? Date.parse(`${openingStake.snapshot_date}T00:00:00Z`) : null,
+      ),
       value: openingStake ? `${taoCompact(openingStake.total_stake_alpha)} α` : "—",
       loading: history.isPending,
       delta: deltaCell(stakeChange),

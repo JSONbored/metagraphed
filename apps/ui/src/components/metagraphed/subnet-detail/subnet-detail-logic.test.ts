@@ -8,6 +8,7 @@ import type {
   SwapQuote,
 } from "@/lib/metagraphed/types";
 import {
+  openingLabel,
   emissionNotStarted,
   isDataTierUnavailable,
   poolReserveCells,
@@ -820,5 +821,25 @@ describe("isDataTierUnavailable", () => {
     expect(isDataTierUnavailable({ code: "not_found" })).toBe(false);
     expect(isDataTierUnavailable(new Error("boom"))).toBe(false);
     expect(isDataTierUnavailable(null)).toBe(false);
+  });
+});
+
+describe("openingLabel", () => {
+  const now = Date.parse("2026-12-07T08:00:00Z");
+  it("names the window when the series reaches back across it", () => {
+    expect(openingLabel("Total stake", "30d", Date.parse("2026-11-07T00:00:00Z"), now)).toBe(
+      "Total stake 30d ago",
+    );
+    expect(openingLabel("Alpha price", "7d", Date.parse("2026-12-01T00:00:00Z"), now)).toBe(
+      "Alpha price 7d ago",
+    );
+  });
+  it("names the opening day when the series begins inside the window", () => {
+    expect(openingLabel("Total stake", "30d", Date.parse("2026-12-02T00:00:00Z"), now)).toBe(
+      "Total stake on Dec 2",
+    );
+  });
+  it("falls back to the window when no opening point exists", () => {
+    expect(openingLabel("Total stake", "90d", null, now)).toBe("Total stake 90d ago");
   });
 });
