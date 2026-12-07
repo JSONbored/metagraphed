@@ -17,6 +17,7 @@ import {
   generateDigests,
   isWeekComplete,
   isoWeekStart,
+  lastCompleteWeekWindow,
   mergeDigestStore,
   type DigestStore,
 } from "../src/weekly-digest-store.ts";
@@ -333,5 +334,43 @@ describe("the store is append-only", () => {
         AFTER_W30,
       ).store.digests,
     ).toEqual([]);
+  });
+});
+
+describe("lastCompleteWeekWindow", () => {
+  it("is the Monday-to-Sunday of the week before the one in progress", () => {
+    expect(lastCompleteWeekWindow("2026-12-07T10:00:00Z")).toEqual({
+      since: "2026-11-30",
+      until: "2026-12-06",
+      slug: "2026-w49",
+    });
+    // Sunday night is still inside week 49, so the last complete week is 48.
+    expect(lastCompleteWeekWindow("2026-12-06T23:59:59Z")?.slug).toBe(
+      "2026-w48",
+    );
+  });
+
+  it("crosses the ISO year boundary", () => {
+    expect(lastCompleteWeekWindow("2027-01-05T00:00:00Z")).toEqual({
+      since: "2026-12-28",
+      until: "2027-01-03",
+      slug: "2026-w53",
+    });
+  });
+
+  it("is a week every item in it is a candidate for", () => {
+    const now = "2026-12-07T10:00:00Z";
+    const week = lastCompleteWeekWindow(now)!;
+    const items = [
+      item("a", `${week.since}T00:00:00Z`),
+      item("b", `${week.until}T23:59:59Z`),
+    ];
+    expect(
+      candidateWeeks(items, now).map((w) => weekSlug(w.year, w.week)),
+    ).toEqual([week.slug]);
+  });
+
+  it("answers null for an instant that is not a time", () => {
+    expect(lastCompleteWeekWindow("not a date")).toBeNull();
   });
 });

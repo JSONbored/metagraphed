@@ -72,6 +72,33 @@ export function isWeekComplete(
 }
 
 /**
+ * The feed query window for the most recent complete ISO week: Monday through
+ * Sunday as bare dates, which the feed reads as start-of-day and end-of-day.
+ *
+ * The digest run reads this window rather than the feed's newest items: a
+ * capped feed's newest page covers hours on a busy subject, so last week's
+ * items were already below the cap by the time the Monday run asked for them,
+ * and every subject's week went unpublished with no error anywhere.
+ */
+export function lastCompleteWeekWindow(now: Date | string | number): {
+  since: string;
+  until: string;
+  slug: string;
+} | null {
+  const current = isoWeek(now);
+  if (current == null) return null;
+  const start = isoWeekStart(current.year, current.week).getTime() - 7 * DAY_MS;
+  const previous = isoWeek(start);
+  if (previous == null) return null;
+  const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  return {
+    since: day(start),
+    until: day(start + 6 * DAY_MS),
+    slug: weekSlug(previous.year, previous.week),
+  };
+}
+
+/**
  * Every complete week an item set touches, newest first.
  *
  * Deduped, because a week with forty items is still one candidate.
