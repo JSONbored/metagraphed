@@ -226,16 +226,21 @@ describe("native raw event feed", () => {
     hotBlock.mockResolvedValue({
       block_number: 9_668_800,
       count: 2,
-      events: [{ ...event(0, 6), event_index: null }, event(2, 6)],
+      events: [
+        event(1, 6),
+        { ...event(0, 6), event_index: null },
+        event(2, 6),
+        { ...event(3, 6), method: "Withdraw" },
+      ],
     });
     const named = await loadChainEventsColdTier(
       {},
-      { limit: 50, block: 9_668_800 },
+      { limit: 50, block: 9_668_800, method: "Transfer" },
       "mainnet",
     );
     assert.deepEqual(
       named?.events.map((e) => e.event_index),
-      [2, null],
+      [2, 1, null],
     );
     const below = await loadChainEventsColdTier(
       {},
@@ -244,7 +249,7 @@ describe("native raw event feed", () => {
     );
     assert.deepEqual(
       below?.events.map((e) => e.event_index),
-      [2],
+      [2, 1],
     );
   });
   test("bad input, unavailable sources and malformed physical rows decline", async () => {
