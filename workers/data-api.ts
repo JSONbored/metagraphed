@@ -6948,7 +6948,7 @@ export async function refreshExplorerDirectoryMaterialization(
     // published directory ranked no holder by stake and carried no capital.
     const capital = await loadAccountsCapital(
       env,
-      accountRows ?? [],
+      accountRows,
       "stake-capital-account-directory-materialization",
     );
     const accounts = buildAccountHolderDirectory(accountRows, {
