@@ -941,9 +941,13 @@ const ECONOMICS_DIRECTORY_FIELDS = [
   "emission_share",
   "total_stake_alpha",
   "alpha_price_tao",
+  "alpha_price_change_1h",
+  "alpha_price_change_1d",
   "alpha_price_change_7d",
   "alpha_price_change_1m",
+  "alpha_market_cap_tao",
   "validator_count",
+  "miner_count",
   "subnet_volume_tao",
 ] as const;
 
