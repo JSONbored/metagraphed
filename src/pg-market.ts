@@ -70,7 +70,8 @@ export type TaoUsdAnchorReader = (
 ) => Promise<TaoUsdFeedState | "none" | null>;
 
 export interface MarketBuildOutcome {
-  /** Hours (candles) or blocks (feeds) newly covered by this run. */
+  /** Candles' bins (hours, or five minutes for candles_5m) or blocks (feeds)
+   * newly covered by this run. */
   built: number;
   /** Rows written. */
   rows: number;
@@ -82,7 +83,7 @@ export interface MarketBuildOutcome {
 export interface MarketCoverage {
   complete_from: string;
   complete_through: string;
-  /** Epoch-ms, for the candles: the hours [from, until) are whole. */
+  /** Epoch-ms, for the candles: the bins [from, until) are whole. */
   from_ms: number | null;
   until_ms: number | null;
 }
@@ -210,9 +211,12 @@ async function sourceRange(
 }
 
 /**
- * The hours [from, until) whose every block lies in the chain core's whole
- * account index: the first hour starting after the range's first timed block's
- * own hour began, up to the hour holding its last block, which may still fill.
+ * The bins [from, until) of `binMs` whose every block lies in the chain core's
+ * whole account index: the first bin starting after the range's first timed
+ * block's own bin began, up to the bin holding its last block, which may still
+ * fill. Each grain reads its own bin, so the five-minute table reaches the
+ * newest whole five minutes instead of the newest whole hour, which held its
+ * newest candle up to an hour behind the chain.
  *
  * The first block is timed by the first block of the range that carries a
  * time, because genesis carries none: the timestamp is an inherent of every
@@ -222,9 +226,10 @@ async function sourceRange(
  * range's first block must still be held: a range whose first block the core
  * has no row for is not timed from a later one.
  */
-async function wholeHours(
+async function wholeBins(
   tx: Transaction,
   range: { from: number; through: number },
+  binMs: number,
 ): Promise<{ from: number; until: number } | null> {
   const [row] = await tx.query<{ first: string | null; last: string | null }>(
     "SELECT CASE WHEN EXISTS (SELECT FROM chain.blocks WHERE network_id = ? AND block_number = ?) " +
@@ -244,8 +249,8 @@ async function wholeHours(
     ],
   );
   if (!row.first || !row.last) return null;
-  const from = (Math.floor(Number(row.first) / HOUR_MS) + 1) * HOUR_MS;
-  const until = Math.floor(Number(row.last) / HOUR_MS) * HOUR_MS;
+  const from = (Math.floor(Number(row.first) / binMs) + 1) * binMs;
+  const until = Math.floor(Number(row.last) / binMs) * binMs;
   return until > from ? { from, until } : null;
 }
 
@@ -338,9 +343,9 @@ async function setCoverage(
 }
 
 /**
- * One slice of a candle build: the newest whole hours past what the table
- * covers first, then the hours before it, back toward the chain core's first
- * whole hour, or to `floorMs` for a table that keeps a recent window only
+ * One slice of a candle build: the newest whole bins past what the table
+ * covers first (a slice spans `sliceHours`), then the bins before it, back
+ * toward the chain core's first whole bin, or to `floorMs` for a table that keeps a recent window only
  * (whose rows below it are dropped, and its coverage starts there). Each slice
  * is one transaction under the family's lock, so a killed run leaves the
  * coverage it had.
@@ -362,7 +367,7 @@ async function buildCandleSlice(
       reason: "no_chain_coverage",
       done: true,
     };
-  const timed = await wholeHours(tx, source);
+  const timed = await wholeBins(tx, source, grain.binMs);
   const whole =
     timed && floorMs !== null
       ? { from: Math.max(timed.from, floorMs), until: timed.until }
@@ -396,8 +401,8 @@ async function buildCandleSlice(
   }
   const held = read;
   const span = sliceHours * HOUR_MS;
-  // The covered hours stay one run: they grow from either end while they
-  // touch the source's whole hours, and start again from the newest when the
+  // The covered bins stay one run: they grow from either end while they
+  // touch the source's whole bins, and start again from the newest when the
   // two no longer meet.
   const meets =
     held !== null &&
@@ -455,7 +460,7 @@ async function buildCandleSlice(
       : { from: source.from, through: source.from };
   await setCoverage(tx, grain.family, coverage, hours);
   return {
-    built: Math.round((slice.until - slice.from) / HOUR_MS),
+    built: Math.round((slice.until - slice.from) / grain.binMs),
     rows: result.rows,
     coverage,
     done: false,
