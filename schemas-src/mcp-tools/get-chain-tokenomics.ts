@@ -7,11 +7,7 @@ import { z } from "zod";
 import { ChainTokenomicsArtifactSchema } from "../routes/chain-tokenomics.ts";
 
 export const GetChainTokenomicsInputSchema = z.object({}).strict();
-export type GetChainTokenomicsInput = z.infer<
-  typeof GetChainTokenomicsInputSchema
->;
 
+// THE ROUTE'S OWN SCHEMA, not a restatement of it: this tool serves the
+// route's payload unchanged.
 export const GetChainTokenomicsOutputSchema = ChainTokenomicsArtifactSchema;
-export type GetChainTokenomicsOutput = z.infer<
-  typeof GetChainTokenomicsOutputSchema
->;
