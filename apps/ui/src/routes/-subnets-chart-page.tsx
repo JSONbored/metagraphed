@@ -36,6 +36,7 @@ import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { subnetOhlcQuery } from "@/lib/metagraphed/queries";
 import {
   formatAmount,
+  formatCompactUsd,
   formatNumber,
   formatPct,
   formatTao,
@@ -59,6 +60,11 @@ const UNIT_OPTIONS: { value: ChartUnit; label: string }[] = [
 /** A price or volume in the chart's unit. */
 const formatIn = (unit: ChartUnit) => (value: number | null | undefined) =>
   unit === "usd" ? formatUsd(value) : formatTao(value ?? undefined);
+
+/** A window's volume in the unit, for a narrow fact cell: in dollars a busy
+ * subnet's day reaches five or six figures, which clipped as "$75,3…". */
+const formatVolumeIn = (unit: ChartUnit) => (value: number | null | undefined) =>
+  unit === "usd" ? formatCompactUsd(value) : formatTao(value ?? undefined);
 
 /** A served candle's own figure in the unit: its `_usd` twin in dollars. */
 const inUnit = (
@@ -207,7 +213,11 @@ export function SubnetChartPage() {
     { label: `Change (${range})`, value: signedPct(summary?.change), loading },
     { label: `High (${range})`, value: summary ? price(summary.high) : "—", loading },
     { label: `Low (${range})`, value: summary ? price(summary.low) : "—", loading },
-    { label: `Volume (${range})`, value: summary ? price(summary.volume) : "—", loading },
+    {
+      label: `Volume (${range})`,
+      value: summary ? formatVolumeIn(unit)(summary.volume) : "—",
+      loading,
+    },
     { label: "Trades", value: formatNumber(trades), loading },
   ];
 
@@ -311,7 +321,7 @@ export function SubnetChartPage() {
                 id={`sn-${netuid}-candles`}
                 candles={candles}
                 formatPrice={(value) => price(value)}
-                formatVolume={(value) => price(value)}
+                formatVolume={(value) => formatVolumeIn(unit)(value)}
                 formatTime={(t) => candleTime(t, interval)}
                 ariaLabel={`Subnet ${netuid} alpha price in ${unit === "usd" ? "US dollars" : "TAO"}, ${interval} candles over ${range}`}
                 source={`sn-${netuid}-candle`}
