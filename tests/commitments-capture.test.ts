@@ -4,6 +4,10 @@ import { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, test, vi } from "vitest";
 import {
   captureCommitments,
+  chainTransport,
+  COMMITMENTS_RATE_LIMIT_BUDGET_MS,
+  COMMITMENTS_RATE_LIMIT_WAITS_MS,
+  rateLimitRetrier,
   commitmentChanges,
   commitmentDigest,
   commitmentKey,
@@ -615,6 +619,136 @@ describe("one finalized block's commitments", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  test("a request the endpoint refused with 429 is sent again after a pause", async () => {
+    // 2026-12-05: the hourly read drew `state_getKeysPaged: HTTP 429` on half
+    // its ticks, and each refusal failed the whole snapshot.
+    const fake = chain(storage());
+    let refuse = 3;
+    let requests = 0;
+    vi.stubGlobal("fetch", async (_url: unknown, init?: RequestInit) => {
+      requests += 1;
+      const body = JSON.parse(String(init?.body)) as
+        | { id: number; method: string; params: unknown[] }
+        | { id: number; method: string; params: unknown[] }[];
+      // The first listing call and the first value batch are each refused.
+      const listing =
+        !Array.isArray(body) && body.method === "state_getKeysPaged";
+      if ((listing && refuse === 3) || (Array.isArray(body) && refuse > 0)) {
+        refuse -= 1;
+        return new Response("Too Many Requests", { status: 429 });
+      }
+      const answer = async (call: {
+        id: number;
+        method: string;
+        params: unknown[];
+      }) => ({
+        jsonrpc: "2.0",
+        id: call.id,
+        result: await fake.rpc(call.method, call.params),
+      });
+      const payload = Array.isArray(body)
+        ? await Promise.all(body.map(answer))
+        : await answer(body);
+      return new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    try {
+      const waits: number[] = [];
+      const sleep = async (ms: number) => {
+        waits.push(ms);
+      };
+      const snapshot = await loadCommitmentsSnapshot(
+        "mainnet",
+        chainTransport(
+          rpcUrlForNetwork("mainnet"),
+          rateLimitRetrier({ sleep }),
+        ),
+      );
+      assert.equal(snapshot.commitments.length, 3);
+      assert.equal(refuse, 0);
+      // The listing's one refusal, then the batch's two in a row.
+      assert.deepEqual(waits, [
+        COMMITMENTS_RATE_LIMIT_WAITS_MS[0],
+        COMMITMENTS_RATE_LIMIT_WAITS_MS[0],
+        COMMITMENTS_RATE_LIMIT_WAITS_MS[1],
+      ]);
+      assert.ok(requests > 3);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("a 429 past the pauses or the budget, and any other failure, still fails the read", async () => {
+    const tooMany = new Error("state_getKeysPaged: HTTP 429");
+    const waits: number[] = [];
+    const sleep = async (ms: number) => {
+      waits.push(ms);
+    };
+    // Past the last pause.
+    let calls = 0;
+    await assert.rejects(
+      rateLimitRetrier({ sleep })(async () => {
+        calls += 1;
+        throw tooMany;
+      }),
+      /HTTP 429$/,
+    );
+    assert.equal(calls, COMMITMENTS_RATE_LIMIT_WAITS_MS.length + 1);
+    assert.deepEqual(waits, [...COMMITMENTS_RATE_LIMIT_WAITS_MS]);
+    // The budget is the snapshot's, across calls: once spent, the next
+    // refusal fails at once.
+    waits.length = 0;
+    const retry = rateLimitRetrier({ sleep, waits: [100], budgetMs: 150 });
+    let first = true;
+    assert.equal(
+      await retry(async () => {
+        if (first) {
+          first = false;
+          throw tooMany;
+        }
+        return "read";
+      }),
+      "read",
+    );
+    await assert.rejects(
+      retry(async () => {
+        throw tooMany;
+      }),
+      /HTTP 429$/,
+    );
+    assert.deepEqual(waits, [100]);
+    // Any other failure is not repeated.
+    calls = 0;
+    await assert.rejects(
+      rateLimitRetrier({ sleep })(async () => {
+        calls += 1;
+        throw new Error("state_getKeysPaged: HTTP 500");
+      }),
+      /HTTP 500$/,
+    );
+    assert.equal(calls, 1);
+    assert.ok(
+      COMMITMENTS_RATE_LIMIT_WAITS_MS.reduce((a, b) => a + b, 0) <=
+        COMMITMENTS_RATE_LIMIT_BUDGET_MS,
+    );
+  });
+
+  test("the default pause is a real wait on the clock", async () => {
+    let first = true;
+    const started = Date.now();
+    const value = await rateLimitRetrier({ waits: [5] })(async () => {
+      if (first) {
+        first = false;
+        throw new Error("batch(10): HTTP 429");
+      }
+      return "read";
+    });
+    assert.equal(value, "read");
+    assert.ok(Date.now() - started >= 4);
   });
 
   test("a listing past its bound, or a key naming no pair, refuses the snapshot", async () => {

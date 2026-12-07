@@ -82,6 +82,9 @@ const PRODUCERS: Record<string, string | null> = {
   "neon:nominator-positions-pass": "src/nominator-positions-neon-write.ts",
   "neon:nominator-positions-prune": "src/nominator-positions-neon-write.ts",
   "neon:self-stake": "src/nominator-positions-neon-write.ts",
+  "neon:nominator-positions-coverage": "src/nominator-positions-neon-write.ts",
+  "neon:nominator-positions-normalize": "src/nominator-positions-neon-write.ts",
+  "neon:self-stake-prune": "src/nominator-positions-neon-write.ts",
   "hotkey-alpha-staleness": "src/hotkey-alpha-staleness-watchdog.ts",
   "nominator-positions-staleness":
     "src/nominator-positions-staleness-watchdog.ts",

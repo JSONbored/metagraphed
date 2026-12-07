@@ -29,6 +29,7 @@
 
 import { selectedNativeWriteRunner } from "./native-producer-store.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
+import { pause } from "./pause.ts";
 import { laneHealthStore } from "./lane-health-store.ts";
 import type { NeonWriteEnv } from "./neon-write.ts";
 import {
@@ -57,6 +58,21 @@ export const INSIDER_DAILY_COVERAGE_FLOOR = 100;
 /** Subnets read at once. Each read is the live route's, a handful of
  * bounded statements; three keep the pass off the serving pool. */
 const READ_CONCURRENCY = 3;
+
+/** The pauses before each re-read of the subnets a pass could not read.
+ *
+ * The process pool refuses a read outright when it is full
+ * (PgRuntimeAtCapacityError), and the route's loader answers that refusal
+ * with the same null as a subnet with nothing to read. On 2026-12-06 at
+ * 05:17Z the daily pass met a full pool and read 2 of 134 subnets, so the
+ * day went unwritten and the lane stayed stale until the next day's pass.
+ * A refusal ran no statement, so asking again later is safe, and the pass
+ * is daily, so minutes of waiting cost nothing. Only the subnets still
+ * unread are asked again. The pauses total 260 s, inside the cron run's
+ * 840 s execution bound with the pass's own reads beside them. */
+export const INSIDER_DAILY_RETRY_WAITS_MS: readonly number[] = [
+  20_000, 60_000, 180_000,
+];
 
 /** One signal as a day stores it. */
 type StoredSignal = Pick<InsiderSignal, "id" | "group" | "value">;
@@ -142,6 +158,9 @@ export interface InsiderDailyDeps {
   laneHealthDb?: LaneHealthDb | null;
   now?: () => number;
   coverageFloor?: number;
+  /** The pauses before each re-read; INSIDER_DAILY_RETRY_WAITS_MS by default. */
+  retryWaitsMs?: readonly number[];
+  sleep?: (ms: number) => Promise<void>;
 }
 
 /** Each item through `fn`, at most `limit` at once, in input order. */
@@ -211,16 +230,29 @@ export async function runSubnetInsiderDailyLane(
     const netuids = [...new Set(listed)].filter((netuid) => netuid > 0);
     const read =
       deps.read ?? ((netuid: number) => loadSubnetInsiderSignals(env, netuid));
-    const reads = await boundedMap(
-      netuids,
-      READ_CONCURRENCY,
-      async (netuid) => {
-        const subnet = await read(netuid);
-        return subnet
-          ? insiderDailyRow(netuid, subnet, snapshotDate, capturedAt)
-          : null;
-      },
-    );
+    const readRow = async (netuid: number) => {
+      const subnet = await read(netuid);
+      return subnet
+        ? insiderDailyRow(netuid, subnet, snapshotDate, capturedAt)
+        : null;
+    };
+    const reads = await boundedMap(netuids, READ_CONCURRENCY, readRow);
+    const sleep = deps.sleep ?? pause;
+    for (const wait of deps.retryWaitsMs ?? INSIDER_DAILY_RETRY_WAITS_MS) {
+      const unread = reads.flatMap((row, index) =>
+        row === null ? [index] : [],
+      );
+      if (unread.length === 0) break;
+      await sleep(wait);
+      const again = await boundedMap(
+        unread.map((index) => netuids[index]!),
+        READ_CONCURRENCY,
+        readRow,
+      );
+      unread.forEach((index, at) => {
+        reads[index] = again[at]!;
+      });
+    }
     const rows = reads.filter((row): row is InsiderDailyRow => row !== null);
     if (rows.length < floor) {
       await record(

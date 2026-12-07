@@ -184,6 +184,14 @@ export const RETIRED_LANES: readonly string[] = [
   "neon:nominator-positions-pass",
   "neon:nominator-positions-prune",
   "neon:self-stake",
+  //   The same writer's per-pass sub-lanes, which the list above missed: the
+  //   positions coverage check and normaliser, and the self-stake prune
+  //   (`${lane}-prune` for each lane it wrote). Their last verdicts, from
+  //   2026-12-02, were served as `unknown` ("no verdict for 6063m") on
+  //   `/api/v1/self-health` from the day the writer was deleted.
+  "neon:nominator-positions-coverage",
+  "neon:nominator-positions-normalize",
+  "neon:self-stake-prune",
   //   Their staleness watchdogs:
   "hotkey-alpha-staleness",
   "nominator-positions-staleness",
