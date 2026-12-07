@@ -44,6 +44,7 @@ import {
   DEFAULT_CHAIN_NETWORK,
   rpcUrlForNetwork,
 } from "./chain-network.ts";
+import { pause } from "./pause.ts";
 import { sha256Hex } from "./sha256-hex.ts";
 import { bytesToHex, storageMapPrefix } from "./twox-storage-key.ts";
 import {
@@ -261,19 +262,78 @@ export function commitmentsRpcUrl(
     : rpcUrlForNetwork(network);
 }
 
+/** The pauses before each repeat of a request the endpoint refused with
+ * HTTP 429, and the most one snapshot may spend on them.
+ *
+ * The archive's limit is per client address and shared with every other
+ * reader behind it, so a refusal says the address was busy for a moment,
+ * not that this read was too large. From 2026-12-05 the hourly read drew
+ * `state_getKeysPaged: HTTP 429` on 12 of 24 ticks and the lane flapped
+ * between `ok` and `stale` while the chain moved on. A refused request was
+ * not served, so sending it again is safe. The budget keeps a snapshot inside
+ * the cron run's 840 s bound however many of its 60-odd requests are refused:
+ * once it is spent the next refusal fails the read, as every refusal did
+ * before. */
+export const COMMITMENTS_RATE_LIMIT_WAITS_MS: readonly number[] = [
+  5_000, 15_000, 45_000,
+];
+export const COMMITMENTS_RATE_LIMIT_BUDGET_MS = 240_000;
+
+/** Whether `error` is the transport's refusal for HTTP 429 (chainRpc and
+ * chainRpcBatch both end that message with the status). */
+function rateLimited(error: unknown): boolean {
+  return error instanceof Error && /: HTTP 429$/.test(error.message);
+}
+
+/** Runs a call, repeating it after each pause while the endpoint answers 429
+ * and the shared budget allows. One retrier serves one snapshot. */
+export function rateLimitRetrier({
+  waits = COMMITMENTS_RATE_LIMIT_WAITS_MS,
+  budgetMs = COMMITMENTS_RATE_LIMIT_BUDGET_MS,
+  sleep = pause,
+}: {
+  waits?: readonly number[];
+  budgetMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+} = {}): <T>(call: () => Promise<T>) => Promise<T> {
+  let spent = 0;
+  return async <T>(call: () => Promise<T>): Promise<T> => {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await call();
+      } catch (error) {
+        const wait = waits[attempt];
+        if (
+          !rateLimited(error) ||
+          wait === undefined ||
+          spent + wait > budgetMs
+        )
+          throw error;
+        spent += wait;
+        await sleep(wait);
+      }
+    }
+  };
+}
+
 /** One endpoint: single calls, and JSON-RPC batches whose every call must
- * answer. */
-function chainTransport(url: string): {
+ * answer, each repeated after a 429 while the snapshot's budget allows. */
+export function chainTransport(
+  url: string,
+  retry: <T>(call: () => Promise<T>) => Promise<T> = rateLimitRetrier(),
+): {
   rpc: Rpc;
   batch: RpcBatch;
 } {
   return {
     rpc: (method, params) =>
-      chainRpc(url, method, params, { timeoutMs: RPC_TIMEOUT_MS }),
+      retry(() => chainRpc(url, method, params, { timeoutMs: RPC_TIMEOUT_MS })),
     batch: async (calls) => {
-      const results = await chainRpcBatch(url, [...calls], {
-        timeoutMs: BATCH_TIMEOUT_MS,
-      });
+      const results = await retry(() =>
+        chainRpcBatch(url, [...calls], {
+          timeoutMs: BATCH_TIMEOUT_MS,
+        }),
+      );
       // A failed call's error already names its method.
       return results.map((result) => {
         if (!result.ok) throw new Error(result.error);
