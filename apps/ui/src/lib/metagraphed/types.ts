@@ -2433,7 +2433,7 @@ export interface SubnetOhlcCandle {
 export interface SubnetOhlc {
   schema_version: number;
   netuid: number;
-  interval: "1h" | "4h" | "1d" | "1w";
+  interval: "5m" | "15m" | "1h" | "4h" | "1d" | "1w";
   candles: SubnetOhlcCandle[];
   root_excluded: boolean;
   /** Candles the window holds: a floor when `window_truncated`, null when unread. */

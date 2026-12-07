@@ -11,16 +11,19 @@ import { entityNotFoundMeta, isNotFoundMatch } from "@/lib/metagraphed/entity-no
 import {
   CHART_INTERVALS,
   CHART_RANGES,
+  CHART_UNITS,
 } from "@/components/metagraphed/subnet-chart/chart-intervals";
 import { SubnetChartPage } from "./-subnets-chart-page";
 
 /**
- * The candle interval and the window. A window the interval does not offer
- * reads as that interval's own default, so every URL draws a chart.
+ * The candle interval, the window and the price unit. A window the interval
+ * does not offer reads as that interval's own default, so every URL draws a
+ * chart.
  */
 export const subnetChartSearchSchema = defineSearchSchema({
   interval: enumSearch(CHART_INTERVALS, "4h"),
   range: enumSearch(CHART_RANGES, "30d"),
+  unit: enumSearch(CHART_UNITS, "tao"),
 });
 
 export type SubnetChartSearch = SearchOutput<typeof subnetChartSearchSchema>;
@@ -39,7 +42,7 @@ export const Route = createFileRoute("/subnets/$netuid_/chart")({
       return entityNotFoundMeta("Subnet", "This subnet identifier is not a valid netuid.");
     }
     const title = `SN${params.netuid} price chart — alpha candles and volume | Metagraphed`;
-    const description = `Open, high, low and close of Bittensor subnet ${params.netuid}'s alpha price in hourly, four-hour, daily and weekly candles, with the TAO traded in each, from the chain's stake events.`;
+    const description = `Open, high, low and close of Bittensor subnet ${params.netuid}'s alpha price in five-minute to weekly candles, in TAO or US dollars, with what traded in each, from the chain's stake events.`;
     return {
       meta: [
         { title },

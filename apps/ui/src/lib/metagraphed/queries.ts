@@ -14,7 +14,10 @@ import {
   type OperatorRow,
   type SerializedOperatorRow,
 } from "./validator-operators";
-import { QUERY_ENUM_VALIDATORS__SORT } from "@jsonbored/metagraphed";
+import {
+  QUERY_ENUM_SUBNETS_BY_NETUID_OHLC__INTERVAL,
+  QUERY_ENUM_VALIDATORS__SORT,
+} from "@jsonbored/metagraphed";
 import type {
   AdapterSnapshot,
   AgentResource,
@@ -5700,19 +5703,39 @@ export function normalizeSubnetOhlcCandle(raw: unknown): SubnetOhlcCandle | null
     volume_alpha: coerceFiniteNumber(raw.volume_alpha) ?? 0,
     volume_tao: coerceFiniteNumber(raw.volume_tao) ?? 0,
     event_count: firstFiniteNumber(raw.event_count) ?? 0,
+    // The USD twins ride along only where the server priced the candle: an
+    // older candle's null stays absent, never a $0 price.
+    ...Object.fromEntries(
+      OHLC_USD_FIELDS.flatMap((field) => {
+        const value = firstFiniteNumber(raw[field]);
+        return value == null ? [] : [[field, value]];
+      }),
+    ),
   };
 }
+
+/** A candle's USD fields, each priced at the candle's own TAO/USD rate. */
+const OHLC_USD_FIELDS = [
+  "open_usd",
+  "high_usd",
+  "low_usd",
+  "close_usd",
+  "volume_usd",
+  "usd_per_tao",
+] as const;
 
 // Cold/absent store, an empty window, or root (netuid 0) all yield a
 // schema-stable empty candles array -- never throws. A malformed individual
 // candle row is dropped rather than poisoning the whole series.
+/** The candle widths /ohlc serves: the route's own published enum. */
+const OHLC_INTERVALS = QUERY_ENUM_SUBNETS_BY_NETUID_OHLC__INTERVAL;
+
 export function normalizeSubnetOhlc(netuid: number, _interval: string, raw: unknown): SubnetOhlc {
   const d = isRecord(raw) ? raw : {};
   const candles = Array.isArray(d.candles)
     ? d.candles.map(normalizeSubnetOhlcCandle).filter((c): c is SubnetOhlcCandle => c != null)
     : [];
-  const normalizedInterval =
-    d.interval === "4h" || d.interval === "1d" || d.interval === "1w" ? d.interval : "1h";
+  const normalizedInterval = OHLC_INTERVALS.find((name) => name === d.interval) ?? "1h";
   return {
     schema_version: firstFiniteNumber(d.schema_version) ?? 1,
     netuid: firstFiniteNumber(d.netuid) ?? netuid,
@@ -5726,7 +5749,7 @@ export function normalizeSubnetOhlc(netuid: number, _interval: string, raw: unkn
 }
 
 export interface SubnetOhlcParams {
-  interval?: "1h" | "4h" | "1d" | "1w";
+  interval?: SubnetOhlc["interval"];
   /** Lookback window in days (server clamps to [1, 365], default 90). */
   days?: number;
 }
