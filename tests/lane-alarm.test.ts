@@ -56,6 +56,7 @@ import {
   laneAlarmLossComment,
   laneAlarmPlan,
   laneAlarmRecoveryComment,
+  laneAlarmRetiredComment,
   laneAlarmTitle,
   laneAlarmToken,
   laneSilenceThresholdMs,
@@ -66,7 +67,11 @@ import {
   type LaneAlarmGitHub,
   type LaneAlarmOpenIssue,
 } from "../src/lane-alarm.ts";
-import type { LaneHealthDb, LaneHealthRecord } from "../src/lane-health.ts";
+import {
+  RETIRED_LANES,
+  type LaneHealthDb,
+  type LaneHealthRecord,
+} from "../src/lane-health.ts";
 import { createPgLaneHealth } from "../src/lane-health-pg.ts";
 
 const NOW = 1_785_800_000_000;
@@ -1388,7 +1393,7 @@ describe("the published lane-alarm feed", () => {
     assert.match(alarm.body, /stale/);
     assert.deepEqual(
       feed.cleared.map((c) => c.key),
-      ["b"],
+      ["b", ...RETIRED_LANES],
     );
     assert.equal(
       feed.cleared[0].comment,
@@ -1397,6 +1402,33 @@ describe("the published lane-alarm feed", () => {
         record({ lane: "b", verdict: "ok", detail: "fine" }),
       ),
     );
+  });
+
+  test("clears every retired lane, so an issue open when its lane retired closes", () => {
+    const [retired] = RETIRED_LANES;
+    const feed = buildLaneAlarmFeed({ ...base, latest: {} });
+    assert.deepEqual(
+      feed.cleared.map((c) => c.key),
+      [...RETIRED_LANES],
+    );
+    const entry = feed.cleared.find((c) => c.key === retired)!;
+    assert.equal(entry.lane, retired);
+    assert.equal(entry.comment, laneAlarmRetiredComment(retired));
+    assert.match(entry.comment, /is retired/);
+    // A lane the readers still carry is judged by its verdicts, never cleared
+    // as retired: here it is alarming, so it is in neither the retired tail
+    // nor the recovered head.
+    const live = buildLaneAlarmFeed({
+      ...base,
+      latest: { [retired]: record({ lane: retired }) },
+      runs: { [retired]: { since: NOW - 28 * HOUR, ticks: 112 } },
+      observedMaxGap: { [retired]: 15 * 60_000 },
+    });
+    assert.deepEqual(
+      live.alarms.map((a) => a.key),
+      [retired],
+    );
+    assert.ok(!live.cleared.some((c) => c.key === retired));
   });
 
   test("a dead-letter lane's state moves with its newest observation, and closes by acknowledgement", () => {
