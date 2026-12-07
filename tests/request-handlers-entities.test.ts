@@ -6712,6 +6712,30 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     assert.deepEqual(captures.sql, []);
   });
 
+  test("handleSubnetHistory dates its answer by the newest snapshot day it covers", async () => {
+    const { env } = dbWith({});
+    env.METAGRAPH_NEURONS_SOURCE = "data-api";
+    env.DATA_API = {
+      fetch: async () =>
+        Response.json({
+          schema_version: 1,
+          netuid: NETUID,
+          points: [],
+          oldest_day: "2026-12-02",
+          newest_day: "2026-12-07",
+        }),
+    };
+    const body = await json(
+      await handleSubnetHistory(
+        req(`/api/v1/subnets/${NETUID}/history`),
+        env as unknown as Env,
+        NETUID,
+        url(`/api/v1/subnets/${NETUID}/history`),
+      ),
+    );
+    assert.equal(body.meta.generated_at, "2026-12-07");
+  });
+
   test("handleSubnetConcentrationHistory: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({});
     env.METAGRAPH_NEURONS_SOURCE = "data-api";

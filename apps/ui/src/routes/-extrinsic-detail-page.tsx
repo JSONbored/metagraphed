@@ -8,6 +8,7 @@ import {
   FactSentence,
   LoadMore,
   Raw,
+  CopyButton,
   TimeAgo,
   truncateIdentifier,
   type DataTableColumn,
@@ -29,6 +30,7 @@ import {
 } from "@/lib/metagraphed/queries";
 import type { AccountEvent, ChainEvent, Extrinsic } from "@/lib/metagraphed/types";
 import {
+  argDisplay,
   argRows,
   eventHref,
   eventLabel,
@@ -162,7 +164,22 @@ export function ExtrinsicDetailPage() {
       demote: true,
       value: (row) => row.type,
     },
-    { key: "value", label: "Value", kind: "identifier", value: (row) => row.value },
+    {
+      key: "value",
+      label: "Value",
+      value: (row) => row.value,
+      render: (row) => {
+        const shown = argDisplay(row.value);
+        return (
+          <span className="mg-dt-id" title={row.value}>
+            <span>{shown.identifier ? truncateIdentifier(row.value) : shown.text}</span>
+            {shown.identifier || shown.text !== row.value ? (
+              <CopyButton value={row.value} label={row.name} compact />
+            ) : null}
+          </span>
+        );
+      },
+    },
   ];
 
   const eventColumns: DataTableColumn<ChainEvent>[] = [

@@ -115,6 +115,45 @@ export function argRows(args: Extrinsic["call_args"]): ArgRow[] {
   });
 }
 
+/** Items a summarised list argument names before its ellipsis. */
+const ARG_LIST_PREVIEW = 6;
+
+/**
+ * How one argument value reads in a table cell. A single address- or
+ * hash-like token is an identifier, middle-truncated with its copy control. A
+ * list is summarised as its length and first few items: middle-truncating
+ * `[7,9,12,…]` cut through the JSON and left a fragment like `[7,9,1…ted]"]`
+ * that named neither the length nor the items. Anything else reads as is.
+ */
+export function argDisplay(value: string): { text: string; identifier: boolean } {
+  if (value.startsWith("[")) {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (Array.isArray(parsed)) {
+        const items = parsed.map((item) =>
+          typeof item === "string" ? item : JSON.stringify(item),
+        );
+        const preview = items.slice(0, ARG_LIST_PREVIEW).join(", ");
+        const more = items.length > ARG_LIST_PREVIEW ? ", …" : "";
+        const noun = items.length === 1 ? "item" : "items";
+        return {
+          text:
+            items.length === 0
+              ? "0 items"
+              : `${items.length.toLocaleString("en-US")} ${noun}: ${preview}${more}`,
+          identifier: false,
+        };
+      }
+    } catch {
+      // Not JSON: fall through and show it as text.
+    }
+  }
+  return {
+    text: value,
+    identifier: /^(0x[0-9a-fA-F]{16,}|[1-9A-HJ-NP-Za-km-z]{40,})$/.test(value),
+  };
+}
+
 /**
  * A raw chain event's decoded arguments as stable, copyable label/value rows.
  *

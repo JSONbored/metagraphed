@@ -965,6 +965,7 @@ const ECONOMICS_DETAIL_FIELDS = [
   "registration_allowed",
   "owner_coldkey",
   "owner_hotkey",
+  "first_emission_block",
 ] as const;
 
 type EconomicsFields = "all" | "detail" | "directory" | "identity";

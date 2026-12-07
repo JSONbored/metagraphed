@@ -16,6 +16,7 @@ import {
   poolFlowFacts,
   poolFlowNote,
   poolNote,
+  poolReserveCells,
   swapFeeShare,
   swapQuoteFacts,
   swapQuoteNote,
@@ -63,12 +64,16 @@ export function PoolEvidence({ netuid }: { netuid: number }) {
   const hydrated = useHydrated();
   const loading = nearViewport && (!hydrated || swap.isPending || assets.isPending);
   const pool = loading ? null : (swap.data?.data.swap ?? null);
+  // What the pool holds is the subnet's own reserves (`SubnetTAO`,
+  // `SubnetAlphaIn`), the pair its price is the ratio of. The balancer's
+  // `BalancerTaoReservoir`/`BalancerAlphaReservoir` read zero on every subnet
+  // and are not the pool's holdings, so they are not shown as such.
+  const reserves = poolReserveCells(loading ? null : sampled.data?.data.latest);
   const accounting = loading ? null : (assets.data?.data.alpha_assets ?? null);
 
   const poolCells: FactCells | null = pool
     ? [
-        { label: "TAO reservoir", value: formatAtomicAmount(pool.tao_reservoir, "τ") },
-        { label: "Alpha reservoir", value: formatAtomicAmount(pool.alpha_reservoir, "α") },
+        ...reserves,
         {
           label: "Swap fee",
           value: (

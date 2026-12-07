@@ -2021,10 +2021,12 @@ export async function handleSubnetHistory(
     request,
     {
       data,
+      // Dated by its newest snapshot day, as the performance and yield
+      // histories are: a null here left the statistics page "Updated —".
       meta: await metagraphMeta(
         env,
         `/metagraph/subnets/${netuid}/history.json`,
-        null,
+        data.newest_day ?? null,
       ),
     },
     "short",
