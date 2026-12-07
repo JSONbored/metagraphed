@@ -46,14 +46,13 @@
 // they're computed via that shared module rather than each hardcoded here.
 
 import { readLiveRpcCache, writeLiveRpcCache } from "./live-rpc-cache.ts";
+import { readNextSubnetLeaseId } from "./lease-counter.ts";
 import { chainRpcResult } from "./chain-rpc.ts";
 
 import { encodeAccountId32 } from "./ss58.ts";
 import { isU16Netuid } from "./subnet-recycled.ts";
 import type { FieldSources } from "./field-provenance.ts";
 import {
-  bytesToHex,
-  storageMapPrefix,
   twox64ConcatU16StorageKey,
   twox64ConcatU32StorageKey,
 } from "./twox-storage-key.ts";
@@ -104,27 +103,6 @@ async function fetchStorageRaw(
   } catch {
     return { ok: false, raw: undefined };
   }
-}
-
-/**
- * The chain's `NextSubnetLeaseId` counter: how many subnet leases have ever
- * been opened. A ValueQuery with ConstU32<0>, so an absent key is 0, and the
- * counter only rises, so 0 at the head proves no lease was ever created. null
- * when the read failed or answered something that is not a u32.
- */
-export async function readNextSubnetLeaseId(
-  network?: ChainNetworkId,
-  timeoutMs = SUBNET_LEASE_RPC_TIMEOUT_MS,
-): Promise<number | null> {
-  const result = await fetchStorageRaw(
-    bytesToHex(storageMapPrefix("SubtensorModule", "NextSubnetLeaseId")),
-    timeoutMs,
-    network,
-  );
-  if (!result.ok) return null;
-  if (result.raw === null) return 0;
-  const bytes = hexToBytes(result.raw);
-  return bytes && bytes.length === 4 ? readU32LE(bytes, 0) : null;
 }
 
 // "0x"-prefixed even-length hex -> raw bytes. null on anything else.

@@ -56,7 +56,7 @@ import {
 import { ChainEventsRowSchema } from "../schemas-src/lakehouse.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
 import { loadNativeLeasePresence } from "./lease-presence-native.ts";
-import { readNextSubnetLeaseId } from "./subnet-lease.ts";
+import { readNextSubnetLeaseId } from "./lease-counter.ts";
 import type { ArtifactStoreEnv } from "./projection-store.ts";
 
 /**
@@ -140,7 +140,9 @@ function exactBlockPage(
           safeBlockNumber(last.event_index),
         ])
       : null,
-    events: rows as unknown as Record<string, unknown>[],
+    // A spread is an anonymous object type, which carries the implicit index
+    // signature the interface itself does not.
+    events: rows.map((row) => ({ ...row })),
   };
 }
 
