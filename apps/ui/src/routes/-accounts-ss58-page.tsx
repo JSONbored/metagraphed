@@ -31,6 +31,7 @@ import {
   SUBNETS_ALL_LIMIT,
   accountBalanceQuery,
   accountIdentityQuery,
+  accountPortfolioQuery,
   accountPositionsQuery,
   accountQuery,
   accountStakeFlowQuery,
@@ -39,6 +40,7 @@ import {
 import { formatNumber } from "@/lib/metagraphed/format";
 import { useRelativeTime } from "@/hooks/use-time-format";
 import { API_BASE } from "@/lib/metagraphed/config";
+import { isPoolCapital } from "@/lib/metagraphed/validator-principal";
 import { Route } from "./accounts.$ss58";
 
 /**
@@ -69,6 +71,7 @@ const apiPaths = (ss58: string) => [
   `/api/v1/accounts/${ss58}`,
   `/api/v1/accounts/${ss58}/balance`,
   `/api/v1/accounts/${ss58}/positions`,
+  `/api/v1/accounts/${ss58}/portfolio`,
   `/api/v1/accounts/${ss58}/stake-flow`,
   `/api/v1/accounts/${ss58}/balance/history`,
   `/api/v1/accounts/${ss58}/counterparties`,
@@ -107,6 +110,7 @@ export function AccountDetailPage() {
   const balance = useQuery({ ...accountBalanceQuery(ss58), retry: 0 });
   const identity = useQuery({ ...accountIdentityQuery(ss58), retry: 0 });
   const positions = useQuery({ ...accountPositionsQuery(ss58), retry: 0 });
+  const portfolio = useQuery({ ...accountPortfolioQuery(ss58), retry: 0 });
   const flow = useQuery({ ...accountStakeFlowQuery(ss58, { window }), retry: 0 });
   const subnets = useQuery({
     ...subnetsQuery({ limit: SUBNETS_ALL_LIMIT, fields: ACCOUNT_SUBNET_NAME_FIELDS }),
@@ -152,8 +156,15 @@ export function AccountDetailPage() {
 
   const cells: FactCells = [
     { label: "Balance (free + reserved)", value: fmtTao(free, 4), loading: balance.isPending },
-    // The legacy /positions response does not identify a token quantity basis.
-    { label: "Staked value", value: "—", loading: positions.isPending },
+    // The address's own stake as a staking account comes from the portfolio's
+    // stake pools; the legacy /positions response identifies no quantity basis.
+    {
+      label: "Staked value",
+      value: isPoolCapital(portfolio.data?.data.capital_source)
+        ? fmtTao(portfolio.data?.data.total_stake_tao ?? null, 4)
+        : "—",
+      loading: portfolio.isPending,
+    },
     {
       // One cell, not two. `position_count` and the number of DISTINCT netuids
       // among those positions are different measures, but they agree for most

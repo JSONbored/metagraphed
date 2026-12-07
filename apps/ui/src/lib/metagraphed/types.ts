@@ -1560,7 +1560,7 @@ export interface AccountPortfolio {
   position_count: number | null;
   validator_count: number | null;
   miner_count: number | null;
-  /** Unavailable without an authoritative principal quantity contract. */
+  /** The address's own stake as a staking account; null unless capital_source is stake_pools. */
   total_stake_tao: number | null;
   total_emission_tao: number | null;
   overall_yield: number | null;
@@ -2993,7 +2993,7 @@ export type AccountHolderDirectoryEntry = Pick<
 >;
 
 /** Independent reach/emission rankings; the legacy stake ranking stays empty. */
-export interface AccountHolderDirectory {
+export interface AccountHolderDirectory extends CapitalProvenance {
   schema_version?: number;
   captured_at?: string;
   block_number?: number;
