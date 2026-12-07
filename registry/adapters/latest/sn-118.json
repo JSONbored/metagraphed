@@ -1,0 +1,232 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:40.828Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:40.828Z",
+          "content_type": "application/json; charset=utf-8",
+          "hash": "aa2215a332924e7fbdcf849ff9492219d5a6f75d1fd6d30a3bf1dd80cf181f5d",
+          "latency_ms": 887,
+          "name": "Ditto Admin API OpenAPI schema",
+          "provider": "ditto-assistant",
+          "schema_url": "https://api.heyditto.ai/api/admin/v1/swagger/doc.json",
+          "shape": {
+            "component_schema_count": 0,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 9,
+              "patch": 3,
+              "post": 8,
+              "put": 2
+            },
+            "openapi_version": "2.0",
+            "operation_count": 22,
+            "path_count": 15,
+            "sample_paths": [
+              "/agent-accounts",
+              "/agent-accounts/{account_id}",
+              "/agent-accounts/{account_id}/link",
+              "/agent-accounts/{account_id}/readable-threads",
+              "/agent-accounts/{account_id}/unlink",
+              "/companies/{slug}/members",
+              "/companies/{slug}/members/{user_id}",
+              "/consent-requests",
+              "/graphs",
+              "/users",
+              "/users/{user_id}",
+              "/users/{user_id}/agent-accounts",
+              "/users/{user_id}/grant-requests",
+              "/users/{user_id}/keys",
+              "/users/{user_id}/keys/{provider}"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Ditto Admin API",
+            "version": "1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-118-ditto-admin-openapi",
+          "url": "https://api.heyditto.ai/api/admin/v1/swagger/doc.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 22,
+      "total_path_count": 15
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:40.828Z",
+      "status": "captured",
+      "surface_count": 15,
+      "surfaces": [
+        {
+          "auth_required": true,
+          "id": "sn-118-ditto-admin-agent-account-by-id",
+          "kind": "subnet-api",
+          "name": "Ditto admin agent-account by id",
+          "probe_enabled": false,
+          "provider": "ditto-assistant",
+          "schema_url": null,
+          "url": "https://api.heyditto.ai/api/admin/v1/agent-accounts/%7Baccount_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-118-ditto-admin-agent-account-link",
+          "kind": "subnet-api",
+          "name": "Ditto admin agent-account link",
+          "probe_enabled": false,
+          "provider": "ditto-assistant",
+          "schema_url": null,
+          "url": "https://api.heyditto.ai/api/admin/v1/agent-accounts/%7Baccount_id%7D/link"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-118-ditto-admin-agent-account-readable-threads",
+          "kind": "subnet-api",
+          "name": "Ditto admin agent-account readable threads",
+          "probe_enabled": false,
+          "provider": "ditto-assistant",
+          "schema_url": null,
+          "url": "https://api.heyditto.ai/api/admin/v1/agent-accounts/%7Baccount_id%7D/readable-threads"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-118-ditto-admin-agent-account-unlink",
+          "kind": "subnet-api",
+          "name": "Ditto admin agent-account unlink",
+          "probe_enabled": false,
+          "provider": "ditto-assistant",
+          "schema_url": null,
+          "url": "https://api.heyditto.ai/api/admin/v1/agent-accounts/%7Baccount_id%7D/unlink"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-118-ditto-admin-agent-accounts",
+          "kind": "subnet-api",
+          "name": "Ditto admin agent-accounts collection",
+          "probe_enabled": false,
+          "provider": "ditto-assistant",
+          "schema_url": null,
+          "url": "https://api.heyditto.ai/api/admin/v1/agent-accounts"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-118-ditto-admin-consent-requests",
+          "kind": "subnet-api",
+          "name": "Ditto admin consent requests",
+          "probe_enabled": false,
+          "provider": "ditto-assistant",
+          "schema_url": null,
+          "url": "https://api.heyditto.ai/api/admin/v1/consent-requests"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-118-ditto-admin-graphs",
+          "kind": "subnet-api",
+          "name": "Ditto admin graphs collection",
+          "probe_enabled": false,
+          "provider": "ditto-assistant",
+          "schema_url": null,
+          "url": "https://api.heyditto.ai/api/admin/v1/graphs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-118-ditto-admin-user-agent-accounts",
+          "kind": "subnet-api",
+          "name": "Ditto admin user agent-accounts",
+          "probe_enabled": false,
+          "provider": "ditto-assistant",
+          "schema_url": null,
+          "url": "https://api.heyditto.ai/api/admin/v1/users/%7Buser_id%7D/agent-accounts"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-118-ditto-admin-user-by-id",
+          "kind": "subnet-api",
+          "name": "Ditto admin user by id",
+          "probe_enabled": false,
+          "provider": "ditto-assistant",
+          "schema_url": null,
+          "url": "https://api.heyditto.ai/api/admin/v1/users/%7Buser_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-118-ditto-admin-user-grant-requests",
+          "kind": "subnet-api",
+          "name": "Ditto admin user grant requests",
+          "probe_enabled": false,
+          "provider": "ditto-assistant",
+          "schema_url": null,
+          "url": "https://api.heyditto.ai/api/admin/v1/users/%7Buser_id%7D/grant-requests"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-118-ditto-admin-user-provider-credential-by-provider",
+          "kind": "subnet-api",
+          "name": "Ditto admin user provider credential by provider",
+          "probe_enabled": false,
+          "provider": "ditto-assistant",
+          "schema_url": null,
+          "url": "https://api.heyditto.ai/api/admin/v1/users/%7Buser_id%7D/keys/%7Bprovider%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-118-ditto-admin-user-provider-credentials",
+          "kind": "subnet-api",
+          "name": "Ditto admin user provider credentials",
+          "probe_enabled": false,
+          "provider": "ditto-assistant",
+          "schema_url": null,
+          "url": "https://api.heyditto.ai/api/admin/v1/users/%7Buser_id%7D/keys"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-118-ditto-admin-users",
+          "kind": "subnet-api",
+          "name": "Ditto admin users collection",
+          "probe_enabled": false,
+          "provider": "ditto-assistant",
+          "schema_url": null,
+          "url": "https://api.heyditto.ai/api/admin/v1/users"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-118-ditto-memory-cases",
+          "kind": "data-artifact",
+          "name": "DittoBench LongMemEval memory cases",
+          "probe_enabled": true,
+          "provider": "ditto-assistant",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/ditto-assistant/dittobench-starter-kit/main/fixtures/seed-user/memory_cases.json"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-118-taomarketcap-subnet-api",
+          "kind": "subnet-api",
+          "name": "Ditto TaoMarketCap subnet snapshot API",
+          "probe_enabled": true,
+          "provider": "taomarketcap",
+          "schema_url": null,
+          "url": "https://api.taomarketcap.com/public/v1/subnets/118/"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 118,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-118",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

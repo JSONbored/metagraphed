@@ -1,0 +1,187 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:32.205Z",
+      "captured_count": 0,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:32.205Z",
+          "content_type": "application/json; charset=utf-8",
+          "error": "HTTP 526",
+          "latency_ms": 156,
+          "name": "Cacheon monitoring API OpenAPI schema",
+          "provider": "cacheon",
+          "schema_url": "https://api.cacheon.ai/openapi.json",
+          "status": "transient",
+          "status_code": 526,
+          "surface_id": "sn-14-cacheon-openapi",
+          "url": "https://api.cacheon.ai/openapi.json"
+        }
+      ],
+      "status": "failed",
+      "total_operation_count": 0,
+      "total_path_count": 0
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:32.205Z",
+      "status": "captured",
+      "surface_count": 14,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-14-cacheon-container-log-label",
+          "kind": "subnet-api",
+          "name": "Cacheon api container log by label",
+          "probe_enabled": false,
+          "provider": "cacheon",
+          "schema_url": null,
+          "url": "https://api.cacheon.ai/api/container-log/%7Blabel%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-14-cacheon-data-artifact",
+          "kind": "data-artifact",
+          "name": "Cacheon container logs listing",
+          "probe_enabled": true,
+          "provider": "cacheon",
+          "schema_url": null,
+          "url": "https://api.cacheon.ai/api/container-logs"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-14-cacheon-eval-job",
+          "kind": "subnet-api",
+          "name": "Cacheon current eval job",
+          "probe_enabled": true,
+          "provider": "cacheon",
+          "schema_url": null,
+          "url": "https://api.cacheon.ai/api/eval-job"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-14-cacheon-eval-progress",
+          "kind": "subnet-api",
+          "name": "Cacheon eval progress",
+          "probe_enabled": true,
+          "provider": "cacheon",
+          "schema_url": null,
+          "url": "https://api.cacheon.ai/api/eval-progress"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-14-cacheon-evaluations",
+          "kind": "subnet-api",
+          "name": "Cacheon evaluations",
+          "probe_enabled": true,
+          "provider": "cacheon",
+          "schema_url": null,
+          "url": "https://api.cacheon.ai/api/evaluations"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-14-cacheon-evaluations-hotkey-hotkey",
+          "kind": "subnet-api",
+          "name": "Cacheon api evaluations by hotkey",
+          "probe_enabled": false,
+          "provider": "cacheon",
+          "schema_url": null,
+          "url": "https://api.cacheon.ai/api/evaluations/hotkey/%7Bhotkey%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-14-cacheon-evaluations-uid",
+          "kind": "subnet-api",
+          "name": "Cacheon api evaluations by uid",
+          "probe_enabled": false,
+          "provider": "cacheon",
+          "schema_url": null,
+          "url": "https://api.cacheon.ai/api/evaluations/%7Buid%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-14-cacheon-health",
+          "kind": "subnet-api",
+          "name": "Cacheon API health",
+          "probe_enabled": false,
+          "provider": "cacheon",
+          "schema_url": null,
+          "url": "https://api.cacheon.ai/api/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-14-cacheon-leader-api",
+          "kind": "subnet-api",
+          "name": "Cacheon current leader API",
+          "probe_enabled": false,
+          "provider": "cacheon",
+          "schema_url": null,
+          "url": "https://api.cacheon.ai/api/leader"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-14-cacheon-leader-history-api",
+          "kind": "subnet-api",
+          "name": "Cacheon leader overtake history API",
+          "probe_enabled": false,
+          "provider": "cacheon",
+          "schema_url": null,
+          "url": "https://api.cacheon.ai/api/leader/history"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-14-cacheon-rounds-api",
+          "kind": "subnet-api",
+          "name": "Cacheon evaluation rounds API",
+          "probe_enabled": false,
+          "provider": "cacheon",
+          "schema_url": null,
+          "url": "https://api.cacheon.ai/api/rounds"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-14-cacheon-subnet-api",
+          "kind": "subnet-api",
+          "name": "Cacheon coordinator status API",
+          "probe_enabled": true,
+          "provider": "cacheon",
+          "schema_url": null,
+          "url": "https://api.cacheon.ai/api/status"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-14-cacheon-validator-log-label",
+          "kind": "subnet-api",
+          "name": "Cacheon api validator log by label",
+          "probe_enabled": false,
+          "provider": "cacheon",
+          "schema_url": null,
+          "url": "https://api.cacheon.ai/api/validator-log/%7Blabel%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-14-cacheon-validator-logs",
+          "kind": "subnet-api",
+          "name": "Cacheon validator logs",
+          "probe_enabled": true,
+          "provider": "cacheon",
+          "schema_url": null,
+          "url": "https://api.cacheon.ai/api/validator-logs"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 14,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "cacheon",
+  "source": "adapter-snapshot",
+  "status": "degraded"
+}

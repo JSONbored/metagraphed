@@ -2434,9 +2434,16 @@ export interface SubnetOhlcCandle {
 export interface SubnetOhlc {
   schema_version: number;
   netuid: number;
-  interval: "1h" | "1d";
+  interval: "5m" | "15m" | "1h" | "4h" | "1d" | "1w";
   candles: SubnetOhlcCandle[];
   root_excluded: boolean;
+  /** Candles the window holds: a floor when `window_truncated`, null when unread. */
+  candle_count?: number | null;
+  /** The window holds more candles than one read carries; `candles` is its newest part. */
+  window_truncated?: boolean;
+  /** The server declined the read (its `degraded` block): an empty series here is unknown,
+   * not untraded. */
+  declined?: boolean;
   /** Where USD coverage begins, published rather than left to be inferred from
    * where the nulls stop. The TAO series runs the full window; the USD series
    * starts when the TAO/USD index does. */
@@ -3336,16 +3343,19 @@ export interface EmissionSplitPoint {
   owner_share?: number | null;
   validator_share?: number | null;
   miner_share?: number | null;
+  burned_share_of_uid?: number | null;
+  /** The day's alpha: `alpha_out_emission` x blocks per day. */
   total_alpha?: number | null;
-  /**
-   * The measured alpha each recipient class received that day. The shares
-   * above are ratios of `total_alpha`; a stacked view needs the absolute
-   * amounts, and deriving them by multiplication reintroduces the rounding
-   * the API already did for us. `burned_alpha` is a first-class member here,
-   * not `1 - the others`: a residual cannot tell "burned nothing" from
-   * "the day is missing a class".
-   */
+  /** The owner's cut of the day, and the declared burn/recycle and gamma legs. */
   owner_alpha?: number | null;
+  removed_alpha?: number | null;
+  gamma_alpha?: number | null;
+  /**
+   * What the UID set was paid, summed from each UID's chain `Emission`: ONE
+   * TEMPO's payout, not a day's. Their ratios are the `*_share_of_uid` above;
+   * a day's UID legs are those shares of the day's distributable alpha
+   * (emissionColumns), never these sums.
+   */
   validator_alpha?: number | null;
   miner_alpha?: number | null;
   burned_alpha?: number | null;
@@ -3691,6 +3701,63 @@ export interface SubnetWeightSimilarity {
   near_identical_share: number | null;
   captured_at: string | null;
   pairs: WeightSimilarityPair[];
+}
+
+/** One target and the share of a setter's weight it holds. */
+export interface WeightMatrixShare {
+  uid: number;
+  share: number;
+}
+
+/** One validator's current weights, summarized as shares of its whole weight
+ * (self-weight included). `top_targets` holds its 10 largest shares on other
+ * UIDs only, so a UID it does not list is unknown here, not zero. */
+export interface WeightMatrixSetter {
+  uid: number;
+  hotkey: string | null;
+  target_count: number;
+  self_share: number | null;
+  max_share: number | null;
+  entropy: number | null;
+  top_targets: WeightMatrixShare[];
+}
+
+/** One UID and what the subnet's setters give it, self-weights excluded. */
+export interface WeightMatrixReceived {
+  uid: number;
+  setter_count: number;
+  share_sum: number;
+  mean_share: number;
+  max_share: number;
+}
+
+export interface WeightMatrixVectorTarget {
+  uid: number;
+  weight: number;
+  share: number;
+  self: boolean;
+}
+
+/** One setter's whole current weight vector (the `setter` parameter). */
+export interface WeightMatrixVector {
+  setter_uid: number;
+  hotkey: string | null;
+  targets: WeightMatrixVectorTarget[];
+}
+
+/** A subnet's weight matrix (/subnets/{netuid}/weight-matrix). `degraded` is
+ * the decline: the weights family has not been observed, so no setters is not
+ * an empty matrix. */
+export interface SubnetWeightMatrix {
+  netuid: number;
+  observed_at: string | null;
+  setter_count: number | null;
+  target_count: number | null;
+  truncated: boolean;
+  degraded: boolean;
+  setters: WeightMatrixSetter[];
+  received: WeightMatrixReceived[];
+  vector: WeightMatrixVector | null;
 }
 
 /** A subnet's balancer pool. Reservoirs are rao and raw alpha. */
@@ -4166,6 +4233,29 @@ export interface ChainTransfers {
   top_sender_share: number | null;
   top_senders: ChainTransferEntry[];
   top_receivers: ChainTransferEntry[];
+}
+/** One UTC day the chain core holds whole, and its native-TAO transfers. A
+ * covered day with no transfer is a zero row; an uncovered day is absent. */
+export interface ChainTransferDay {
+  date: string;
+  transfer_count: number;
+  volume_tao: number;
+  unique_senders: number;
+  unique_receivers: number;
+}
+/** Native-TAO transfers per UTC day (/chain/transfers/daily). `degraded` is
+ * the decline: the read could not be made, so no rows is not an empty
+ * series. `coverage_complete` false means some requested days are absent
+ * because the chain core does not hold them, not because they had none. */
+export interface ChainTransfersDaily {
+  days: number;
+  first_day: string | null;
+  last_day: string | null;
+  observed_at: string | null;
+  coverage_from_block: number | null;
+  coverage_complete: boolean | null;
+  degraded: boolean;
+  rows: ChainTransferDay[];
 }
 export interface ChainFeeDay {
   day: string;

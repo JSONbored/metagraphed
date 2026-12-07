@@ -11774,7 +11774,7 @@ describe("graphql — subnet market data (#6979, volume/ohlc/stake-quote/validat
 
   test("subnet_ohlc rejects an unsupported interval", async () => {
     const { body } = await gql(
-      '{ subnet_ohlc(netuid: 5, interval: "5m") { interval } }',
+      '{ subnet_ohlc(netuid: 5, interval: "2m") { interval } }',
     );
     assert.ok(body.errors, "expected a GraphQL error");
     assert.ok(/interval/i.test(body.errors[0].message));

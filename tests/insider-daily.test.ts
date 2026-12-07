@@ -11,6 +11,8 @@ import {
   buildInsiderScoreHistory,
   declineInsiderScoreHistory,
   INSIDER_DAILY_COVERAGE_FLOOR,
+  INSIDER_DAILY_READ_CONCURRENCY,
+  INSIDER_DAILY_RETRY_WAITS_MS,
   insiderDailyBinds,
   insiderDailyRow,
   insiderDailyUpsertSql,
@@ -329,6 +331,7 @@ describe("the lane", () => {
         sql,
         laneHealthDb,
         now: () => T,
+        sleep: async () => {},
       },
     );
     assert.equal(out.ok, false);
@@ -337,6 +340,94 @@ describe("the lane", () => {
     assert.equal(await count(), 0);
     assert.equal(records[0]!.verdict, "stale");
     assert.match(String(records[0]!.detail), /under the 100 floor/);
+  });
+
+  test("a subnet the pool refused is read again after a pause, and only those", async () => {
+    // 2026-12-06 05:17Z: a full pool answered 132 of 134 reads with a
+    // refusal, which the loader returns as null, and the day went unwritten.
+    const reads = new Map<number, number>();
+    const waits: number[] = [];
+    const out = await runSubnetInsiderDailyLane(
+      {},
+      {
+        netuids: netuids(INSIDER_DAILY_COVERAGE_FLOOR),
+        read: async (netuid) => {
+          const attempt = (reads.get(netuid) ?? 0) + 1;
+          reads.set(netuid, attempt);
+          // Every subnet past 2 is refused once; subnet 7 twice.
+          if (netuid > 2 && attempt === 1) return null;
+          if (netuid === 7 && attempt === 2) return null;
+          return READS;
+        },
+        sql,
+        laneHealthDb,
+        now: () => T,
+        sleep: async (ms) => {
+          waits.push(ms);
+        },
+      },
+    );
+    assert.equal(out.ok, true);
+    assert.equal(out.captured, INSIDER_DAILY_COVERAGE_FLOOR);
+    assert.equal(await count(), INSIDER_DAILY_COVERAGE_FLOOR);
+    assert.deepEqual(waits, INSIDER_DAILY_RETRY_WAITS_MS.slice(0, 2));
+    assert.equal(reads.get(1), 1);
+    assert.equal(reads.get(2), 1);
+    assert.equal(reads.get(3), 2);
+    assert.equal(reads.get(7), 3);
+    assert.equal(records[0]!.verdict, "ok");
+  });
+
+  test("one subnet is read at a time, so the pass never holds the pool", async () => {
+    // 2026-12-07 05:17Z: three subnets at once, each read several statements
+    // wide, held all 16 of the pool's slots and refused 132 of 134 reads.
+    let inFlight = 0;
+    let most = 0;
+    const out = await runSubnetInsiderDailyLane(
+      {},
+      {
+        netuids: netuids(INSIDER_DAILY_COVERAGE_FLOOR),
+        read: async () => {
+          inFlight += 1;
+          most = Math.max(most, inFlight);
+          await Promise.resolve();
+          inFlight -= 1;
+          return READS;
+        },
+        sql,
+        laneHealthDb,
+        now: () => T,
+      },
+    );
+    assert.equal(out.ok, true);
+    assert.equal(INSIDER_DAILY_READ_CONCURRENCY, 1);
+    assert.equal(most, 1);
+  });
+
+  test("a subnet still unread after every pause leaves the pass short", async () => {
+    const waits: number[] = [];
+    let readsOfOne = 0;
+    const out = await runSubnetInsiderDailyLane(
+      {},
+      {
+        netuids: netuids(INSIDER_DAILY_COVERAGE_FLOOR),
+        read: async (netuid) => {
+          if (netuid !== 1) return READS;
+          readsOfOne += 1;
+          return null;
+        },
+        sql,
+        laneHealthDb,
+        now: () => T,
+        sleep: async (ms) => {
+          waits.push(ms);
+        },
+      },
+    );
+    assert.equal(out.reason, "partial_coverage");
+    assert.deepEqual(waits, [...INSIDER_DAILY_RETRY_WAITS_MS]);
+    assert.equal(readsOfOne, 1 + INSIDER_DAILY_RETRY_WAITS_MS.length);
+    assert.equal(await count(), 0);
   });
 
   test("a failed read writes nothing, reports, and does not throw", async () => {

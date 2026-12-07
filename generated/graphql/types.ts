@@ -494,8 +494,10 @@ export type AccountList = {
   capital_source?: Maybe<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   items: Array<AccountEntry>;
-  /** total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey. */
+  /** The sort the page is ranked by. total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey. When the stake could not be read, a stake sort ranks by total_emission instead, this names total_emission, and sort_unavailable_reason says so. */
   sort: Scalars['String']['output'];
+  /** Present only when sort is not the sort asked for: a stake sort whose stake could not be read, ranked by total_emission instead. */
+  sort_unavailable_reason?: Maybe<Scalars['String']['output']>;
   /** The newest hotkey-alpha epoch the pools rest on. */
   stake_captured_at?: Maybe<Scalars['String']['output']>;
   /** The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO). */
@@ -2430,6 +2432,21 @@ export type ChainSubnetLifecycle = {
   subnet_count: Scalars['Int']['output'];
 };
 
+/** One UTC day the chain core holds whole, and its native-TAO transfers. */
+export type ChainTransferDay = {
+  __typename?: 'ChainTransferDay';
+  /** The UTC day, YYYY-MM-DD. */
+  date: Scalars['String']['output'];
+  /** Transfer events in the day's blocks, every pallet's event named Transfer, as /chain/transfers counts them; 0 on a covered day with none. */
+  transfer_count: Scalars['Int']['output'];
+  /** Distinct receiving accounts that day; a transfer with no recipient is counted in transfer_count and not here. */
+  unique_receivers: Scalars['Int']['output'];
+  /** Distinct sending accounts that day; a transfer with no sender is counted in transfer_count and not here. */
+  unique_senders: Scalars['Int']['output'];
+  /** The day's transfer amounts summed in rao, then read as TAO (rao / 1e9) once. A transfer the account index holds no amount for adds nothing. */
+  volume_tao: Scalars['Float']['output'];
+};
+
 /** One directed sender -> receiver corridor on the transfer-pairs leaderboard. */
 export type ChainTransferPair = {
   __typename?: 'ChainTransferPair';
@@ -2480,6 +2497,31 @@ export type ChainTransfers = {
   unique_receivers: Scalars['Int']['output'];
   unique_senders: Scalars['Int']['output'];
   window?: Maybe<Scalars['String']['output']>;
+};
+
+/** Native-TAO transfers across the whole chain per UTC day: transfer count, volume and distinct senders and receivers, from the chain core's transfer spans. Mirrors GET /api/v1/chain/transfers/daily. */
+export type ChainTransfersDaily = {
+  __typename?: 'ChainTransfersDaily';
+  /** True when every requested day is a row. False when the chain core's coverage does not reach the first requested day (or its head has not yet passed the last one), and the days it does not hold are omitted rather than zeroed. Null on a decline. */
+  coverage_complete?: Maybe<Scalars['Boolean']['output']>;
+  /** The lowest block the transfer read can answer from: the account index's complete floor, raised above any block the transfer spans' fill has still to fold. A day is measured only when the block before its first lies at or above it (or the day starts at genesis). Null on a decline. */
+  coverage_from_block?: Maybe<Scalars['Int']['output']>;
+  /** Rows returned: the requested days the chain core holds whole. Null on a decline, never 0. */
+  day_count?: Maybe<Scalars['Int']['output']>;
+  /** Whole UTC days requested, ending yesterday: today is still being produced, so it is never a row. */
+  days: Scalars['Int']['output'];
+  /** Present only when no chain store is bound or its read failed: then rows is empty and every count null. */
+  degraded?: Maybe<UnavailableDegraded>;
+  /** The first requested UTC day, YYYY-MM-DD. */
+  first_day: Scalars['String']['output'];
+  /** The last requested UTC day (yesterday), YYYY-MM-DD. */
+  last_day: Scalars['String']['output'];
+  /** The time of the newest block whose account events the chain core holds whole; null on a decline. */
+  observed_at?: Maybe<Scalars['String']['output']>;
+  /** One row per covered UTC day, oldest first. A covered day with no transfers is a zero row; an uncovered day is absent. */
+  rows: Array<ChainTransferDay>;
+  /** The artifact's schema version. */
+  schema_version: Scalars['Int']['output'];
 };
 
 /** Network-wide validator-set churn across all subnets (#5686). Mirrors GET /api/v1/chain/turnover's data envelope. */
@@ -4915,6 +4957,8 @@ export type Query = {
   chain_transfer_pairs: ChainTransferPairs;
   /** Network-wide native-TAO transfer analytics over a 7d/30d window (default 7d): total Balances.Transfer volume and count, distinct senders/receivers, top senders and receivers ranked by volume, and the top senders' share of total volume. limit caps each leaderboard (default 25, max 100). A cold store yields a schema-stable zeroed card, never a GraphQL error. Mirrors GET /api/v1/chain/transfers. */
   chain_transfers: ChainTransfers;
+  /** Native-TAO transfers across the whole chain per UTC day: each day's Balances.Transfer count, volume in TAO and distinct senders and receivers, one row per day, oldest first, from the chain core's transfer spans. days is 1-90 whole UTC days ending yesterday (default 30; a larger value answers 90). A covered day with no transfer is a zero row; a day outside the chain core's coverage is left out, never zeroed, and coverage_complete is false. With no chain store this resolves to the schema-stable decline -- rows empty, every count NULL, degraded set -- never a GraphQL error. Mainnet only. Mirrors GET /api/v1/chain/transfers/daily. */
+  chain_transfers_daily: ChainTransfersDaily;
   /** Network-wide validator-set churn across all subnets over a 7d/30d/90d window (default 30d): every subnet ranked by gross validator churn (entered + exited) between the window's start and end snapshots, each with its retention and 0-100 stability score, plus a network rollup and the network-wide stability spread. neuron_daily-derived; comparable is false and the leaderboard empty on a cold or single-snapshot store, never null. Mirrors GET /api/v1/chain/turnover. */
   chain_turnover: ChainTurnover;
   /** Network-wide weight-setter leaderboard over a 7d/30d window (default 7d): the individual validators driving consensus network-wide, each with its total WeightsSet count, share of the network total, and first/last set times, ranked by activity. The setter-level drill-in behind chain_weights. Mirrors GET /api/v1/chain/weights/setters. */
@@ -5145,7 +5189,7 @@ export type Query = {
   subnet_miner_fairness: SubnetMinerFairness;
   /** Cross-subnet momentum leaderboard: every subnet ranked by its stake/emission/validator change between a window's start and end snapshots; movers is empty on a cold or single-snapshot store, never null. Mirrors GET /api/v1/subnets/movers. */
   subnet_movers: SubnetMovers;
-  /** One subnet's alpha-price OHLC candles bucketed by interval (1h or 1d, default 1h) over the trailing days window (default 90, max 365), from the same executed-trade stream subnet_volume reads. A subnet with no trades resolves to a schema-stable empty candle list, never null. Mirrors GET /api/v1/subnets/{netuid}/ohlc. */
+  /** One subnet's alpha-price OHLC candles bucketed by interval (5m, 15m, 1h, 4h, 1d or 1w from Monday, default 1h; 5m and 15m over the last 30 days) over the trailing days window (default 90, max 365), from the same executed-trade stream subnet_volume reads. A subnet with no trades resolves to a schema-stable empty candle list, never null. Mirrors GET /api/v1/subnets/{netuid}/ohlc. */
   subnet_ohlc: SubnetOhlc;
   /** One subnet's composed overview card: the baked static subnet record overlaid with live probe-derived health, exactly as the REST route composes it. Null when no overview has been baked for that netuid (rather than a GraphQL error). Opaque JSON passed through verbatim, matching the get_subnet MCP/REST shape. Mirrors GET /api/v1/subnets/{netuid}/overview. */
   subnet_overview?: Maybe<Scalars['JSON']['output']>;
@@ -5205,6 +5249,8 @@ export type Query = {
   subnet_volume: SubnetVolume;
   /** Every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate, runtime spec 497): the validator, the hotkey that sets its weights on that mechanism, and the capture block the delegation was first observed at, at the block the gamma capture last read the map whole. Until that capture has run, observed_block and delegate_count are null over an empty list; after it, an empty list is a measurement. Mirrors GET /api/v1/subnets/{netuid}/weight-delegates. */
   subnet_weight_delegates: SubnetWeightDelegates;
+  /** One subnet's weight matrix: every validator's current mechanism-0 weights as shares of its whole weight (self-share, largest share, normalized entropy and its 10 largest targets), and what each UID receives across every setter, self-weights excluded, largest share sum first. `setter` adds that UID's whole vector, or vector NULL when it holds no weight row. Until the producer has observed the weights family this resolves to the schema-stable decline -- setter_count NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/weight-matrix. */
+  subnet_weight_matrix: SubnetWeightMatrix;
   /** Per-subnet weight-setter leaderboard over a 7d/30d window (default 7d): the individual validators behind /weights ranked by WeightsSet activity, each with count, share, and first/last set times; a subnet with no events resolves to a schema-stable empty leaderboard, never null. Mirrors GET /api/v1/subnets/{netuid}/weights/setters. */
   subnet_weight_setters: SubnetWeightSetters;
   /** Validator weight-vector similarity on one subnet (#9391): the cosine of every pair of validators' current mechanism-0 weight vectors (self-weight excluded), with the distribution's mean, median and near-identical share, each validator's nearest neighbour and the 100 most similar pairs. Until the producer has observed the weights family this resolves to the schema-stable decline -- validator_count NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/weights/similarity. */
@@ -5217,7 +5263,7 @@ export type Query = {
   subnet_yield_history: SubnetYieldHistory;
   /** Paginated active-subnet index. Reads the same static /metagraph/subnets.json artifact as the list_subnets MCP tool and supports its full query surface: network scoping, categorical inclusion + negation filters, min_/max_ range bounds, and sort/order. Mirrors GET /api/v1/subnets. */
   subnets: SubnetList;
-  /** Recent Sudo-pallet extrinsic feed (newest first): the chain's superuser governance calls, the same shape as the extrinsics feed with call_module fixed to Sudo (so no signer/call_module args). Optionally narrow by block (exact height), block_start/block_end (inclusive height range), or from/to (observed_at epoch-ms range — String args because epoch-ms exceeds GraphQL Int's 32-bit range, matching account_history) — the same block/time filters GET /api/v1/sudo and the get_sudo MCP tool accept. Mirrors GET /api/v1/sudo. */
+  /** The root-origin call table (newest first): every call the sudo key dispatched, however it reached the chain (its calls arrive wrapped in Multisig.as_multi), and the Sudo pallet's own calls, in the extrinsics feed's shape with the root call as each row's headline (call_module/call_function/call_args the dispatched call, success its own result), so no signer/call_module args. Optionally narrow by block (exact height), block_start/block_end (inclusive height range), or from/to (observed_at epoch-ms range — String args because epoch-ms exceeds GraphQL Int's 32-bit range, matching account_history) — the same block/time filters GET /api/v1/sudo and the get_sudo MCP tool accept. Mirrors GET /api/v1/sudo. */
   sudo: ExtrinsicList;
   /** The network's on-chain sudo (superuser) key hotkey, read live from chain via RPC (not the Postgres tier). hotkey is null on RPC failure or a renounced sudo, schema-stable, never a GraphQL error. Mirrors GET /api/v1/sudo/key. */
   sudo_key?: Maybe<SudoKey>;
@@ -5710,6 +5756,11 @@ export type QueryChain_TransfersArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   network?: InputMaybe<Network>;
   window?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryChain_Transfers_DailyArgs = {
+  days?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -6756,6 +6807,12 @@ export type QuerySubnet_VolumeArgs = {
 
 export type QuerySubnet_Weight_DelegatesArgs = {
   netuid: Scalars['Int']['input'];
+};
+
+
+export type QuerySubnet_Weight_MatrixArgs = {
+  netuid: Scalars['Int']['input'];
+  setter?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -8298,9 +8355,9 @@ export type SubnetEmissionSplitHistory = {
 
 export type SubnetEmissionSplitHistoryPoint = {
   __typename?: 'SubnetEmissionSplitHistoryPoint';
-  /** The day's alpha price in TAO, from the same daily snapshot. This is `SubnetMovingPrice`, the chain's emission-weighting average — not a traded mark. */
+  /** The day's alpha price in TAO: the pool's spot (`tao_in_pool / alpha_in_pool`) from the same daily snapshot, 1 on root. Not `SubnetMovingPrice`, the chain's lagging emission-weighting average, which a young subnet trails by an order of magnitude. Null when the pool cannot support a price. */
   alpha_price_tao?: Maybe<Scalars['Float']['output']>;
-  /** Emission landing on the subnet's burn sink -- the UID holding `SubtensorModule.SubnetOwnerHotkey` while `SubtensorModule.MinerBurned` > 0. It rode the miner leg before #11094, overstating what miners receive by 1/(1-burn); 0 on a subnet that burns nothing. */
+  /** Emission landing on the subnet's burn sink over ONE TEMPO -- the UID holding `SubtensorModule.SubnetOwnerHotkey` while `SubtensorModule.MinerBurned` > 0. It rode the miner leg before #11094, overstating what miners receive by 1/(1-burn); 0 on a subnet that burns nothing. */
   burned_alpha?: Maybe<Scalars['Float']['output']>;
   /** burned_alpha / uid_alpha. With `validator_share_of_uid` and `miner_share_of_uid` this sums to 1 over the UID set; null when the day emitted nothing. */
   burned_share_of_uid?: Maybe<Scalars['Float']['output']>;
@@ -8316,7 +8373,7 @@ export type SubnetEmissionSplitHistoryPoint = {
   gamma_share?: Maybe<Scalars['Float']['output']>;
   /** gamma_alpha, priced the same way; null as above. */
   gamma_usd_day?: Maybe<Scalars['Float']['output']>;
-  /** Emission to non-validator UIDs, alpha-denominated -- the BURN SINK excluded (#11094): the SubnetOwnerHotkey UID carrying the MinerBurned fraction is its own `burned_alpha` leg, so this is what miners actually receive. */
+  /** Emission to non-validator UIDs over ONE TEMPO, as `validator_alpha` is, alpha-denominated -- the BURN SINK excluded (#11094): the SubnetOwnerHotkey UID carrying the MinerBurned fraction is its own `burned_alpha` leg, so this is what miners actually receive. A day's miner leg is `miner_share` x `total_alpha`. */
   miner_alpha?: Maybe<Scalars['Float']['output']>;
   miner_count?: Maybe<Scalars['Int']['output']>;
   /** Miner share of the whole day. Reconstructed. */
@@ -8351,9 +8408,9 @@ export type SubnetEmissionSplitHistoryPoint = {
   total_tao?: Maybe<Scalars['Float']['output']>;
   /** RECONSTRUCTED (#11095): total_alpha x alpha_price_tao x tao_usd. The whole chain of assumptions is visible in this point's own fields; null when any link is. Do not hand-roll this from an assumed split constant -- the shares here are measured. */
   total_usd_day?: Maybe<Scalars['Float']['output']>;
-  /** Emission across the whole UID set. This is NOT the day's total emission: the subnet owner's cut is paid outside the UID set, so this is the distributable remainder — see `total_alpha`. */
+  /** Emission across the whole UID set over ONE TEMPO. This is NOT the day's total emission on two counts: it is one tempo of the day, and the subnet owner's cut is paid outside the UID set, so it is a tempo of the distributable remainder — see `total_alpha`. */
   uid_alpha?: Maybe<Scalars['Float']['output']>;
-  /** Emission to validator-permit UIDs. ALPHA-denominated for every non-root subnet — safe to compare within one subnet, never across subnets without the price join. */
+  /** Emission to validator-permit UIDs, summed from each UID's chain `Emission`: ONE TEMPO's payout (the subnet's `tempo` hyperparameter, +1 blocks), not the day's. A day's validator leg is `validator_share` x `total_alpha`. ALPHA-denominated for every non-root subnet — safe to compare within one subnet, never across subnets without the price join. */
   validator_alpha?: Maybe<Scalars['Float']['output']>;
   validator_count?: Maybe<Scalars['Int']['output']>;
   /** Validator share of the WHOLE day: the day's validator and miner slots together times the MEASURED `validator_share_of_uid` — so it is strictly below that ratio, which is a share of the UID set's emission only. Reconstructed. */
@@ -9015,7 +9072,7 @@ export type SubnetOhlc = {
   degraded?: Maybe<UnavailableDegraded>;
   /** Every _usd field is RECONSTRUCTED -- the product of a measured alpha price and a measured TAO/USD index, which is our arithmetic and not a chain read. */
   field_sources_usd?: Maybe<AlphaUsdFieldSource>;
-  /** The resolved bucket interval (1h/1d). */
+  /** The resolved bucket interval (5m/15m/1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch. */
   interval: Scalars['String']['output'];
   netuid: Scalars['Int']['output'];
   /** How many candles carry USD. A gap against candle_count is the TAO series outrunning the TAO/USD index, not a defect. */
@@ -9904,6 +9961,31 @@ export type SubnetWeightDelegates = {
   schema_version: Scalars['Int']['output'];
 };
 
+/** A subnet's weight matrix: every validator's current mechanism-0 weights as shares, and what each UID receives across them. Mirrors GET /api/v1/subnets/{netuid}/weight-matrix. */
+export type SubnetWeightMatrix = {
+  __typename?: 'SubnetWeightMatrix';
+  /** The mechanism whose weights are read; mechanism 0's storage index is the netuid. */
+  mechanism: Scalars['Int']['output'];
+  /** The subnet. */
+  netuid: Scalars['Int']['output'];
+  /** When the producer last observed the weights family whole; null on the decline. */
+  observed_at?: Maybe<Scalars['String']['output']>;
+  /** Every UID some setter weights, largest share_sum first, ties by UID ascending. */
+  received: Array<WeightMatrixReceived>;
+  /** The artifact's schema version. */
+  schema_version: Scalars['Int']['output'];
+  /** Setters read -- the subnet's well-formed current weight rows. NULL when no store answered or the weights family has not been observed. */
+  setter_count?: Maybe<Scalars['Int']['output']>;
+  /** Every setter read, ordered by UID. */
+  setters: Array<WeightMatrixSetter>;
+  /** Distinct UIDs any setter puts a positive weight on, self-weights excluded; null on the decline. */
+  target_count?: Maybe<Scalars['Int']['output']>;
+  /** True when the subnet held more weight rows than the 256 one reading takes; the lowest UIDs are read. */
+  truncated: Scalars['Boolean']['output'];
+  /** The ?setter= UID's whole vector; null when no setter was asked for or that UID holds no weight row read. */
+  vector?: Maybe<WeightMatrixVector>;
+};
+
 /** One validator's weight-setting activity within one subnet over the lookback window. */
 export type SubnetWeightSetter = {
   __typename?: 'SubnetWeightSetter';
@@ -10626,6 +10708,73 @@ export type WeightDelegate = {
   since_block: Scalars['Int']['output'];
 };
 
+/** One UID and what the subnet's setters give it, self-weights excluded. */
+export type WeightMatrixReceived = {
+  __typename?: 'WeightMatrixReceived';
+  /** The largest share any one setter gives it. */
+  max_share: Scalars['Float']['output'];
+  /** share_sum over setter_count of the whole matrix, so a UID one setter weights reads lower than a UID all of them weight. */
+  mean_share: Scalars['Float']['output'];
+  /** How many setters other than itself give it a positive share. */
+  setter_count: Scalars['Int']['output'];
+  /** The sum of every setter's share on this UID. */
+  share_sum: Scalars['Float']['output'];
+  /** The receiving UID. */
+  uid: Scalars['Int']['output'];
+};
+
+/** One validator's current weights, summarized as shares. */
+export type WeightMatrixSetter = {
+  __typename?: 'WeightMatrixSetter';
+  /** Normalized Shannon entropy of its shares on other UIDs, from 0 (one target dominates) to 1 (spread evenly); null with fewer than two such targets. */
+  entropy?: Maybe<Scalars['Float']['output']>;
+  /** The UID's current hotkey (SS58), or null when its registration is not held. */
+  hotkey?: Maybe<Scalars['String']['output']>;
+  /** Its largest share on another UID; null when it has none. */
+  max_share?: Maybe<Scalars['Float']['output']>;
+  /** The share of its weight on its own UID; null when it puts none there. */
+  self_share?: Maybe<Scalars['Float']['output']>;
+  /** How many UIDs other than its own this setter puts a positive weight on; 0 when its weights sum to zero. */
+  target_count: Scalars['Int']['output'];
+  /** Its 10 largest shares on other UIDs, largest first, ties by UID ascending. */
+  top_targets: Array<WeightMatrixShare>;
+  /** The setter's UID. */
+  uid: Scalars['Int']['output'];
+};
+
+/** One target and the share of a setter's weight it holds. */
+export type WeightMatrixShare = {
+  __typename?: 'WeightMatrixShare';
+  /** The setter's weight on this UID over its whole weight, self-weight included. */
+  share: Scalars['Float']['output'];
+  /** The target UID. */
+  uid: Scalars['Int']['output'];
+};
+
+/** One setter's whole current weight vector. */
+export type WeightMatrixVector = {
+  __typename?: 'WeightMatrixVector';
+  /** The setter's current hotkey (SS58), or null when its registration is not held. */
+  hotkey?: Maybe<Scalars['String']['output']>;
+  /** The requested setter's UID. */
+  setter_uid: Scalars['Int']['output'];
+  /** Every positive entry of its vector, its self-weight included, ordered by UID. */
+  targets: Array<WeightMatrixVectorTarget>;
+};
+
+/** One entry of a setter's weight vector. */
+export type WeightMatrixVectorTarget = {
+  __typename?: 'WeightMatrixVectorTarget';
+  /** True on the entry for the setter's own UID. */
+  self: Scalars['Boolean']['output'];
+  /** weight over the setter's whole weight, self-weight included. */
+  share: Scalars['Float']['output'];
+  /** The target UID. */
+  uid: Scalars['Int']['output'];
+  /** The raw u16 weight the setter put on it. */
+  weight: Scalars['Int']['output'];
+};
+
 /** Two validators and the cosine of their weight vectors. */
 export type WeightSimilarityPair = {
   __typename?: 'WeightSimilarityPair';
@@ -10928,10 +11077,12 @@ export type ResolversTypes = ResolversObject<{
   ChainStakeTransfersNetwork: ResolverTypeWrapper<ChainStakeTransfersNetwork>;
   ChainStakeTransfersSubnet: ResolverTypeWrapper<ChainStakeTransfersSubnet>;
   ChainSubnetLifecycle: ResolverTypeWrapper<ChainSubnetLifecycle>;
+  ChainTransferDay: ResolverTypeWrapper<ChainTransferDay>;
   ChainTransferPair: ResolverTypeWrapper<ChainTransferPair>;
   ChainTransferPairs: ResolverTypeWrapper<ChainTransferPairs>;
   ChainTransferParty: ResolverTypeWrapper<ChainTransferParty>;
   ChainTransfers: ResolverTypeWrapper<ChainTransfers>;
+  ChainTransfersDaily: ResolverTypeWrapper<ChainTransfersDaily>;
   ChainTurnover: ResolverTypeWrapper<ChainTurnover>;
   ChainTurnoverNetwork: ResolverTypeWrapper<ChainTurnoverNetwork>;
   ChainTurnoverStabilityDistribution: ResolverTypeWrapper<ChainTurnoverStabilityDistribution>;
@@ -11287,6 +11438,7 @@ export type ResolversTypes = ResolversObject<{
   SubnetValidatorList: ResolverTypeWrapper<SubnetValidatorList>;
   SubnetVolume: ResolverTypeWrapper<SubnetVolume>;
   SubnetWeightDelegates: ResolverTypeWrapper<SubnetWeightDelegates>;
+  SubnetWeightMatrix: ResolverTypeWrapper<SubnetWeightMatrix>;
   SubnetWeightSetter: ResolverTypeWrapper<SubnetWeightSetter>;
   SubnetWeightSetters: ResolverTypeWrapper<SubnetWeightSetters>;
   SubnetWeightSimilarity: ResolverTypeWrapper<SubnetWeightSimilarity>;
@@ -11333,6 +11485,11 @@ export type ResolversTypes = ResolversObject<{
   ValidatorSubnet: ResolverTypeWrapper<ValidatorSubnet>;
   ValidatorTakeDistribution: ResolverTypeWrapper<ValidatorTakeDistribution>;
   WeightDelegate: ResolverTypeWrapper<WeightDelegate>;
+  WeightMatrixReceived: ResolverTypeWrapper<WeightMatrixReceived>;
+  WeightMatrixSetter: ResolverTypeWrapper<WeightMatrixSetter>;
+  WeightMatrixShare: ResolverTypeWrapper<WeightMatrixShare>;
+  WeightMatrixVector: ResolverTypeWrapper<WeightMatrixVector>;
+  WeightMatrixVectorTarget: ResolverTypeWrapper<WeightMatrixVectorTarget>;
   WeightSimilarityPair: ResolverTypeWrapper<WeightSimilarityPair>;
   WeightSimilaritySummary: ResolverTypeWrapper<WeightSimilaritySummary>;
   WeightSimilarityValidator: ResolverTypeWrapper<WeightSimilarityValidator>;
@@ -11517,10 +11674,12 @@ export type ResolversParentTypes = ResolversObject<{
   ChainStakeTransfersNetwork: ChainStakeTransfersNetwork;
   ChainStakeTransfersSubnet: ChainStakeTransfersSubnet;
   ChainSubnetLifecycle: ChainSubnetLifecycle;
+  ChainTransferDay: ChainTransferDay;
   ChainTransferPair: ChainTransferPair;
   ChainTransferPairs: ChainTransferPairs;
   ChainTransferParty: ChainTransferParty;
   ChainTransfers: ChainTransfers;
+  ChainTransfersDaily: ChainTransfersDaily;
   ChainTurnover: ChainTurnover;
   ChainTurnoverNetwork: ChainTurnoverNetwork;
   ChainTurnoverStabilityDistribution: ChainTurnoverStabilityDistribution;
@@ -11875,6 +12034,7 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetValidatorList: SubnetValidatorList;
   SubnetVolume: SubnetVolume;
   SubnetWeightDelegates: SubnetWeightDelegates;
+  SubnetWeightMatrix: SubnetWeightMatrix;
   SubnetWeightSetter: SubnetWeightSetter;
   SubnetWeightSetters: SubnetWeightSetters;
   SubnetWeightSimilarity: SubnetWeightSimilarity;
@@ -11921,6 +12081,11 @@ export type ResolversParentTypes = ResolversObject<{
   ValidatorSubnet: ValidatorSubnet;
   ValidatorTakeDistribution: ValidatorTakeDistribution;
   WeightDelegate: WeightDelegate;
+  WeightMatrixReceived: WeightMatrixReceived;
+  WeightMatrixSetter: WeightMatrixSetter;
+  WeightMatrixShare: WeightMatrixShare;
+  WeightMatrixVector: WeightMatrixVector;
+  WeightMatrixVectorTarget: WeightMatrixVectorTarget;
   WeightSimilarityPair: WeightSimilarityPair;
   WeightSimilaritySummary: WeightSimilaritySummary;
   WeightSimilarityValidator: WeightSimilarityValidator;
@@ -12286,6 +12451,7 @@ export type AccountListResolvers<ContextType = GqlContext, ParentType extends Re
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   items?: Resolver<Array<ResolversTypes['AccountEntry']>, ParentType, ContextType>;
   sort?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  sort_unavailable_reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   stake_captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   stake_priced_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   total?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -13697,6 +13863,14 @@ export type ChainSubnetLifecycleResolvers<ContextType = GqlContext, ParentType e
   subnet_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
+export type ChainTransferDayResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainTransferDay'] = ResolversParentTypes['ChainTransferDay']> = ResolversObject<{
+  date?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  transfer_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  unique_receivers?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  unique_senders?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  volume_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
 export type ChainTransferPairResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainTransferPair'] = ResolversParentTypes['ChainTransferPair']> = ResolversObject<{
   from?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   last_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
@@ -13736,6 +13910,19 @@ export type ChainTransfersResolvers<ContextType = GqlContext, ParentType extends
   unique_receivers?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   unique_senders?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   window?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type ChainTransfersDailyResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainTransfersDaily'] = ResolversParentTypes['ChainTransfersDaily']> = ResolversObject<{
+  coverage_complete?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+  coverage_from_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  day_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  days?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  degraded?: Resolver<Maybe<ResolversTypes['UnavailableDegraded']>, ParentType, ContextType>;
+  first_day?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  last_day?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  rows?: Resolver<Array<ResolversTypes['ChainTransferDay']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type ChainTurnoverResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainTurnover'] = ResolversParentTypes['ChainTurnover']> = ResolversObject<{
@@ -15494,6 +15681,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   chain_subnet_lifecycle?: Resolver<ResolversTypes['ChainSubnetLifecycle'], ParentType, ContextType, Partial<QueryChain_Subnet_LifecycleArgs>>;
   chain_transfer_pairs?: Resolver<ResolversTypes['ChainTransferPairs'], ParentType, ContextType, Partial<QueryChain_Transfer_PairsArgs>>;
   chain_transfers?: Resolver<ResolversTypes['ChainTransfers'], ParentType, ContextType, Partial<QueryChain_TransfersArgs>>;
+  chain_transfers_daily?: Resolver<ResolversTypes['ChainTransfersDaily'], ParentType, ContextType, Partial<QueryChain_Transfers_DailyArgs>>;
   chain_turnover?: Resolver<ResolversTypes['ChainTurnover'], ParentType, ContextType, Partial<QueryChain_TurnoverArgs>>;
   chain_weight_setters?: Resolver<ResolversTypes['ChainWeightSetters'], ParentType, ContextType, Partial<QueryChain_Weight_SettersArgs>>;
   chain_weights?: Resolver<ResolversTypes['ChainWeights'], ParentType, ContextType, Partial<QueryChain_WeightsArgs>>;
@@ -15639,6 +15827,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   subnet_validators?: Resolver<ResolversTypes['SubnetValidatorList'], ParentType, ContextType, RequireFields<QuerySubnet_ValidatorsArgs, 'netuid'>>;
   subnet_volume?: Resolver<ResolversTypes['SubnetVolume'], ParentType, ContextType, RequireFields<QuerySubnet_VolumeArgs, 'netuid'>>;
   subnet_weight_delegates?: Resolver<ResolversTypes['SubnetWeightDelegates'], ParentType, ContextType, RequireFields<QuerySubnet_Weight_DelegatesArgs, 'netuid'>>;
+  subnet_weight_matrix?: Resolver<ResolversTypes['SubnetWeightMatrix'], ParentType, ContextType, RequireFields<QuerySubnet_Weight_MatrixArgs, 'netuid'>>;
   subnet_weight_setters?: Resolver<ResolversTypes['SubnetWeightSetters'], ParentType, ContextType, RequireFields<QuerySubnet_Weight_SettersArgs, 'netuid'>>;
   subnet_weight_similarity?: Resolver<ResolversTypes['SubnetWeightSimilarity'], ParentType, ContextType, RequireFields<QuerySubnet_Weight_SimilarityArgs, 'netuid'>>;
   subnet_weights?: Resolver<ResolversTypes['SubnetWeights'], ParentType, ContextType, RequireFields<QuerySubnet_WeightsArgs, 'netuid'>>;
@@ -17893,6 +18082,19 @@ export type SubnetWeightDelegatesResolvers<ContextType = GqlContext, ParentType 
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
+export type SubnetWeightMatrixResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetWeightMatrix'] = ResolversParentTypes['SubnetWeightMatrix']> = ResolversObject<{
+  mechanism?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  received?: Resolver<Array<ResolversTypes['WeightMatrixReceived']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  setter_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  setters?: Resolver<Array<ResolversTypes['WeightMatrixSetter']>, ParentType, ContextType>;
+  target_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  truncated?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  vector?: Resolver<Maybe<ResolversTypes['WeightMatrixVector']>, ParentType, ContextType>;
+}>;
+
 export type SubnetWeightSetterResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetWeightSetter'] = ResolversParentTypes['SubnetWeightSetter']> = ResolversObject<{
   first_set_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -18408,6 +18610,42 @@ export type WeightDelegateResolvers<ContextType = GqlContext, ParentType extends
   since_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
+export type WeightMatrixReceivedResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WeightMatrixReceived'] = ResolversParentTypes['WeightMatrixReceived']> = ResolversObject<{
+  max_share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  mean_share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  setter_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  share_sum?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type WeightMatrixSetterResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WeightMatrixSetter'] = ResolversParentTypes['WeightMatrixSetter']> = ResolversObject<{
+  entropy?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  max_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  self_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  target_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  top_targets?: Resolver<Array<ResolversTypes['WeightMatrixShare']>, ParentType, ContextType>;
+  uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type WeightMatrixShareResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WeightMatrixShare'] = ResolversParentTypes['WeightMatrixShare']> = ResolversObject<{
+  share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type WeightMatrixVectorResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WeightMatrixVector'] = ResolversParentTypes['WeightMatrixVector']> = ResolversObject<{
+  hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  setter_uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  targets?: Resolver<Array<ResolversTypes['WeightMatrixVectorTarget']>, ParentType, ContextType>;
+}>;
+
+export type WeightMatrixVectorTargetResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WeightMatrixVectorTarget'] = ResolversParentTypes['WeightMatrixVectorTarget']> = ResolversObject<{
+  self?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  weight?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
 export type WeightSimilarityPairResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WeightSimilarityPair'] = ResolversParentTypes['WeightSimilarityPair']> = ResolversObject<{
   cosine?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   hotkey_a?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -18620,10 +18858,12 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   ChainStakeTransfersNetwork?: ChainStakeTransfersNetworkResolvers<ContextType>;
   ChainStakeTransfersSubnet?: ChainStakeTransfersSubnetResolvers<ContextType>;
   ChainSubnetLifecycle?: ChainSubnetLifecycleResolvers<ContextType>;
+  ChainTransferDay?: ChainTransferDayResolvers<ContextType>;
   ChainTransferPair?: ChainTransferPairResolvers<ContextType>;
   ChainTransferPairs?: ChainTransferPairsResolvers<ContextType>;
   ChainTransferParty?: ChainTransferPartyResolvers<ContextType>;
   ChainTransfers?: ChainTransfersResolvers<ContextType>;
+  ChainTransfersDaily?: ChainTransfersDailyResolvers<ContextType>;
   ChainTurnover?: ChainTurnoverResolvers<ContextType>;
   ChainTurnoverNetwork?: ChainTurnoverNetworkResolvers<ContextType>;
   ChainTurnoverStabilityDistribution?: ChainTurnoverStabilityDistributionResolvers<ContextType>;
@@ -18975,6 +19215,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetValidatorList?: SubnetValidatorListResolvers<ContextType>;
   SubnetVolume?: SubnetVolumeResolvers<ContextType>;
   SubnetWeightDelegates?: SubnetWeightDelegatesResolvers<ContextType>;
+  SubnetWeightMatrix?: SubnetWeightMatrixResolvers<ContextType>;
   SubnetWeightSetter?: SubnetWeightSetterResolvers<ContextType>;
   SubnetWeightSetters?: SubnetWeightSettersResolvers<ContextType>;
   SubnetWeightSimilarity?: SubnetWeightSimilarityResolvers<ContextType>;
@@ -19021,6 +19262,11 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   ValidatorSubnet?: ValidatorSubnetResolvers<ContextType>;
   ValidatorTakeDistribution?: ValidatorTakeDistributionResolvers<ContextType>;
   WeightDelegate?: WeightDelegateResolvers<ContextType>;
+  WeightMatrixReceived?: WeightMatrixReceivedResolvers<ContextType>;
+  WeightMatrixSetter?: WeightMatrixSetterResolvers<ContextType>;
+  WeightMatrixShare?: WeightMatrixShareResolvers<ContextType>;
+  WeightMatrixVector?: WeightMatrixVectorResolvers<ContextType>;
+  WeightMatrixVectorTarget?: WeightMatrixVectorTargetResolvers<ContextType>;
   WeightSimilarityPair?: WeightSimilarityPairResolvers<ContextType>;
   WeightSimilaritySummary?: WeightSimilaritySummaryResolvers<ContextType>;
   WeightSimilarityValidator?: WeightSimilarityValidatorResolvers<ContextType>;

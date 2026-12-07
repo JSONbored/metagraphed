@@ -1,0 +1,147 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:32.561Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:32.561Z",
+          "content_type": "application/json",
+          "hash": "7abfec2643067e80661dd97a9a88c64b8c5c087d1068905c0401c2d33c7048a6",
+          "latency_ms": 122,
+          "name": "ms.computer OpenAPI schema",
+          "provider": "silx-labs",
+          "schema_url": "https://api.ms.computer/openapi.json",
+          "shape": {
+            "component_schema_count": 14,
+            "has_global_security": true,
+            "method_counts": {
+              "delete": 6,
+              "get": 20,
+              "post": 16,
+              "put": 4
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 46,
+            "path_count": 35,
+            "sample_paths": [
+              "/v1/builds",
+              "/v1/builds/{build_id}",
+              "/v1/builds/{build_id}/logs",
+              "/v1/gamma/balance",
+              "/v1/gamma/pricing",
+              "/v1/images/prefetch",
+              "/v1/images/{ref}",
+              "/v1/quota",
+              "/v1/sandboxes",
+              "/v1/sandboxes/{sandbox_id}",
+              "/v1/sandboxes/{sandbox_id}/exec",
+              "/v1/sandboxes/{sandbox_id}/execs",
+              "/v1/sandboxes/{sandbox_id}/execs/{exec_id}",
+              "/v1/sandboxes/{sandbox_id}/execs/{exec_id}/cancel",
+              "/v1/sandboxes/{sandbox_id}/files",
+              "/v1/sandboxes/{sandbox_id}/files/list",
+              "/v1/sandboxes/{sandbox_id}/files/mkdir",
+              "/v1/sandboxes/{sandbox_id}/files/stat",
+              "/v1/sandboxes/{sandbox_id}/files/transfers",
+              "/v1/sandboxes/{sandbox_id}/files/transfers/receipt"
+            ],
+            "security_scheme_count": 2,
+            "server_count": 1,
+            "tag_count": 0,
+            "title": "ms.computer sandbox API",
+            "version": "1"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-24-openapi-probe-api-ms-computer",
+          "url": "https://api.ms.computer/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 46,
+      "total_path_count": 35
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:32.561Z",
+      "status": "captured",
+      "surface_count": 6,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-24-github-readme-silx-labs-quasar-subnet-data-artifact-1",
+          "kind": "data-artifact",
+          "name": "ms.computer data artifact",
+          "probe_enabled": true,
+          "provider": "tensorplex-subnet-docs",
+          "schema_url": null,
+          "url": "https://huggingface.co/silx-ai/Quasar-Preview"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-24-quasar-base-model",
+          "kind": "data-artifact",
+          "name": "Quasar base model",
+          "probe_enabled": true,
+          "provider": "silx-labs",
+          "schema_url": null,
+          "url": "https://huggingface.co/silx-ai/Quasar-3B-A1B-Preview"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-24-quasar-incentive-protocol",
+          "kind": "data-artifact",
+          "name": "Quasar incentive protocol definition",
+          "probe_enabled": true,
+          "provider": "silx-labs",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/SILX-LABS/QUASAR-SUBNET/f95c1a995c1ef559ae365fc5ea518c11faf2110f/incentive/core/protocol.py"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-24-quasar-launch-teacher",
+          "kind": "data-artifact",
+          "name": "Quasar launch teacher model",
+          "probe_enabled": true,
+          "provider": "silx-labs",
+          "schema_url": null,
+          "url": "https://huggingface.co/Qwen/Qwen3.5-4B"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-24-quasar-training-corpus",
+          "kind": "data-artifact",
+          "name": "Quasar training corpus dataset",
+          "probe_enabled": true,
+          "provider": "silx-labs",
+          "schema_url": null,
+          "url": "https://huggingface.co/datasets/silx-ai/Quasar-SN3"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-24-taomarketcap-subnet-api",
+          "kind": "subnet-api",
+          "name": "Quasar TaoMarketCap subnet snapshot API",
+          "probe_enabled": true,
+          "provider": "taomarketcap",
+          "schema_url": null,
+          "url": "https://api.taomarketcap.com/public/v1/subnets/24/"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 24,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-24",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

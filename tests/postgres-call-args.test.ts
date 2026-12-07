@@ -1196,4 +1196,63 @@ describe("decodePostgresCallArgs", () => {
       assert.equal(out[0].value, 42);
     });
   });
+
+  test("a wrapped call's one-element scalar is a newtype number, never a one-byte blob", () => {
+    // Multisig.as_multi -> Sudo.sudo -> AdminUtils: NetUid(110) arrives as [110].
+    const wrapped = (pallet: string, call: string, values: unknown) => [
+      {
+        name: "call",
+        type: "RuntimeCall",
+        value: {
+          name: "Sudo",
+          values: [
+            {
+              name: "sudo",
+              values: {
+                call: { name: pallet, values: [{ name: call, values }] },
+              },
+            },
+          ],
+        },
+      },
+    ];
+    const decoded = (pallet: string, call: string, values: unknown) =>
+      (
+        normalizePostgresValue(
+          decodePostgresCallArgs(wrapped(pallet, call, values)),
+        ) as Row
+      )[0].value.call_args.call.call_args;
+
+    assert.deepEqual(
+      decoded("AdminUtils", "sudo_set_subnet_emission_enabled", {
+        netuid: [110],
+        enabled: true,
+      }),
+      { netuid: 110, enabled: true },
+    );
+    // A textual field keeps its text, and a byte field of two or more bytes stays hex.
+    assert.deepEqual(decoded("System", "remark", { remark: [97] }), {
+      remark: "a",
+    });
+    assert.deepEqual(decoded("System", "set_code", { code: [1, 2] }), {
+      code: "0x0102",
+    });
+    // A newtype byte field is wrapped once more, and is still a blob.
+    assert.deepEqual(decoded("System", "set_code", { code: [[7]] }), {
+      code: "0x07",
+    });
+  });
+
+  test("a byte-typed field whose value is no byte array is walked, not hex-encoded", () => {
+    const out = decodePostgresCallArgs([
+      { name: "commit_hash", type: "H256", value: [] },
+      {
+        name: "commit_hash",
+        type: "H256",
+        value: { name: "Some", values: [] },
+      },
+    ]) as Row;
+    assert.deepEqual(out[0].value, []);
+    assert.deepEqual(out[1].value, { name: "Some", values: [] });
+  });
 });

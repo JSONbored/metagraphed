@@ -1,0 +1,114 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:34.596Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:34.596Z",
+          "content_type": "application/json; charset=utf-8",
+          "hash": "5781f6f8a021f8096392065d0636fdfe53ac0860e2b431980f6e02168d91f0ff",
+          "latency_ms": 73,
+          "name": "Dojo Worker API OpenAPI spec",
+          "provider": "tensorplex",
+          "schema_url": "https://cdn.jsdelivr.net/gh/tensorplex-labs/dojo-worker-api@main/docs/swagger.json",
+          "shape": {
+            "component_schema_count": 0,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 11,
+              "post": 5,
+              "put": 5
+            },
+            "openapi_version": "2.0",
+            "operation_count": 21,
+            "path_count": 20,
+            "sample_paths": [
+              "/metrics/average-task-completion-time",
+              "/metrics/completed-tasks-count",
+              "/metrics/dojo-worker-count",
+              "/metrics/task-result-count",
+              "/miner/api-keys",
+              "/miner/api-keys/disable",
+              "/miner/subscription-keys",
+              "/miner/subscription-keys/disable",
+              "/next-in-progress-task/{task-id}",
+              "/partner/edit",
+              "/tasks",
+              "/tasks/create",
+              "/tasks/submit-result/{task-id}",
+              "/tasks/{task-id}",
+              "/worker/login/auth",
+              "/worker/partner",
+              "/worker/partner/disable",
+              "/worker/partner/list"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Dojo Worker API",
+            "version": "1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-52-tensorplex-openapi",
+          "url": "https://cdn.jsdelivr.net/gh/tensorplex-labs/dojo-worker-api@main/docs/swagger.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 21,
+      "total_path_count": 20
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:34.596Z",
+      "status": "captured",
+      "surface_count": 3,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-52-dojo-humanfeedback-dpo",
+          "kind": "data-artifact",
+          "name": "Dojo Human Feedback DPO dataset",
+          "probe_enabled": true,
+          "provider": "tensorplex",
+          "schema_url": null,
+          "url": "https://huggingface.co/datasets/tensorplex-labs/Dojo-HumanFeedback-DPO"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-52-dojo-synthetic-sft-dataset",
+          "kind": "data-artifact",
+          "name": "Dojo synthetic SFT dataset",
+          "probe_enabled": true,
+          "provider": "tensorplex",
+          "schema_url": null,
+          "url": "https://huggingface.co/datasets/tensorplex-labs/Dojo-Synthetic-SFT"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-52-taomarketcap-subnet-api",
+          "kind": "subnet-api",
+          "name": "Dojo TaoMarketCap subnet snapshot API",
+          "probe_enabled": true,
+          "provider": "taomarketcap",
+          "schema_url": null,
+          "url": "https://api.taomarketcap.com/public/v1/subnets/52/"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 52,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-52",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

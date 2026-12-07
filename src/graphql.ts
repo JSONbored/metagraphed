@@ -54,6 +54,7 @@ import {
   buildSubnetWeightSimilarity,
   loadSubnetWeightVectors,
 } from "./subnet-weight-similarity.ts";
+import { buildSubnetWeightMatrix } from "./subnet-weight-matrix.ts";
 import { buildAccountLocks, loadAccountLocks } from "./account-locks.ts";
 import {
   buildAccountAutostake,
@@ -155,6 +156,7 @@ import { loadChainCallsFromArtifact } from "./chain-calls-artifact.ts";
 import { loadChainFeesFromArtifact } from "./chain-fees-artifact.ts";
 import { loadChainActivityFromArtifact } from "./chain-activity-artifact.ts";
 import { loadExtrinsicFeedColdTier } from "./extrinsics-cold-tier.ts";
+import { loadSudoFeed } from "./root-calls.ts";
 import {
   loadAccountCounterpartiesColdTier,
   loadAccountRegistrationsColdTier,
@@ -472,6 +474,7 @@ import {
   loadChainConcentrationHistory,
 } from "./chain-concentration-history.ts";
 import { DEFAULT_CHAIN_CONCENTRATION_HISTORY_WINDOW } from "./route-limits.ts";
+import { NETUID_LIST_MAX_IDS } from "./route-limits.ts";
 import {
   buildPipelineHistory,
   declinePipelineHistory,
@@ -860,6 +863,10 @@ import {
   CHAIN_TRANSFER_WINDOWS,
   DEFAULT_CHAIN_TRANSFER_WINDOW,
 } from "./chain-transfers.ts";
+import {
+  buildChainTransfersDaily,
+  loadChainTransferDays,
+} from "./chain-core-transfer-days.ts";
 import {
   buildChainTransferPairs,
   CHAIN_TRANSFER_PAIR_LIMIT_DEFAULT,
@@ -3877,6 +3884,22 @@ const rootValue = {
     );
   },
 
+  async subnet_weight_matrix(
+    { netuid, setter }: { netuid: number; setter?: number | null },
+    context: GqlContext,
+  ) {
+    assertNetuidArgument(netuid);
+    // setter is parsed against the route's own published bound by the
+    // dispatch-level argument parse (route-query). Same
+    // loadSubnetWeightVectors -> buildSubnetWeightMatrix decline contract the
+    // REST handler and the MCP tool share.
+    return buildSubnetWeightMatrix(
+      await loadSubnetWeightVectors(context.env, netuid),
+      netuid,
+      { setter: setter ?? null },
+    );
+  },
+
   async subnet_gamma({ netuid }: { netuid: number }, context: GqlContext) {
     assertNetuidArgument(netuid);
     // #13164: same loadSubnetGamma -> buildSubnetGamma decline contract the
@@ -4967,7 +4990,7 @@ const rootValue = {
     const parsedNetuids = parseCompareNetuidList(netuids);
     if (!parsedNetuids) {
       throw new GraphQLError(
-        "netuids must be a non-empty array of 1-128 distinct non-negative subnet ids.",
+        `netuids must be a non-empty array of 1-${NETUID_LIST_MAX_IDS} distinct non-negative subnet ids.`,
         { extensions: { code: "BAD_USER_INPUT" } },
       );
     }
@@ -6008,15 +6031,12 @@ const rootValue = {
       // NO TIER READ (#10190): METAGRAPH_EXTRINSICS_SOURCE reads "retired" in
       // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
       // resolved to null before it could touch DATA_API.
-      // The extrinsics cold tier REST and MCP both read (#9540). `module` is
-      // the pathname->pallet predicate data-api applies to this route
-      // (SUDO_GOVERNANCE_ROUTES), expressed against the lakehouse verbatim --
-      // not a filter reinvented here. from/to arrive as Strings (epoch-ms
-      // overflows GraphQL Int); the loader coerces them via safeBlockNumber.
-      ((await loadExtrinsicFeedColdTier(context.env, {
+      // The root call table REST and MCP both read (src/root-calls.ts).
+      // from/to arrive as Strings (epoch-ms overflows GraphQL Int); the
+      // loader coerces them via safeBlockNumber.
+      ((await loadSudoFeed(context.env, {
         limit: safeLimit,
         offset: safeOffset,
-        module: "Sudo",
         cursor,
         callFunction,
         success,
@@ -9178,6 +9198,22 @@ const rootValue = {
       top_pair_share: data.top_pair_share ?? null,
       pairs: data.pairs || [],
     };
+  },
+
+  async chain_transfers_daily(
+    { days }: { days?: number | null },
+    context: GqlContext,
+  ) {
+    // The dispatch parse has already applied the published default and
+    // clamped an over-ceiling days (SERVING_BOUND). Same
+    // loadChainTransferDays -> buildChainTransfersDaily decline contract the
+    // REST handler and the MCP tool share.
+    const nowMs = Date.now();
+    return buildChainTransfersDaily(
+      await loadChainTransferDays(context.env, days, nowMs),
+      days,
+      nowMs,
+    );
   },
 
   async chain_transfers(

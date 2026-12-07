@@ -93,6 +93,7 @@ describe("OHLC from market.candles", () => {
       {
         netuid: 19,
         bucketMs: HOUR,
+        originMs: 0,
         sinceMs: NOW - 90 * DAY,
         limit: MAX_CANDLES + 1,
       },
@@ -123,6 +124,41 @@ describe("OHLC from market.candles", () => {
     if (cut.kind !== "answer") return;
     assert.equal(cut.data.window_truncated, true);
     assert.equal(cut.data.candle_count, MAX_CANDLES);
+  });
+
+  test("a width under an hour reads the five-minute table's coverage", async () => {
+    const families: string[] = [];
+    const { store, asked } = market(covered(NOW - 10 * DAY), [
+      candle(UNTIL - 15 * 60_000),
+    ]);
+    const result = await loadSubnetOhlcFromMarket(
+      {
+        ...store,
+        coverage: async (family: string) => {
+          families.push(family);
+          return covered(NOW - 10 * DAY);
+        },
+      },
+      19,
+      { interval: "15m", days: 1 },
+      () => NOW,
+    );
+    assert.equal(result.kind, "answer");
+    assert.deepEqual(families, ["candles_5m"]);
+    assert.equal(asked[0]?.bucketMs, 15 * 60_000);
+    await loadSubnetOhlcFromMarket(
+      {
+        ...store,
+        coverage: async (family: string) => {
+          families.push(family);
+          return covered(NOW - 10 * DAY);
+        },
+      },
+      19,
+      { interval: "1h", days: 1 },
+      () => NOW,
+    );
+    assert.deepEqual(families, ["candles_5m", "candles"]);
   });
 
   test("no coverage or a failed read declines; root and a bad input miss", async () => {

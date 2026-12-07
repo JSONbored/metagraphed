@@ -337,6 +337,14 @@ import {
   WeightSimilarityValidatorSchema,
 } from "./routes/subnet-weight-similarity.ts";
 import {
+  SubnetWeightMatrixArtifactSchema,
+  WeightMatrixReceivedSchema,
+  WeightMatrixSetterSchema,
+  WeightMatrixShareSchema,
+  WeightMatrixVectorSchema,
+  WeightMatrixVectorTargetSchema,
+} from "./routes/subnet-weight-matrix.ts";
+import {
   SubnetGammaStateSchema,
   SubnetGammaArtifactSchema,
   SubnetGammaBalanceDaySchema,
@@ -645,6 +653,10 @@ import {
   ChainTransferPairsArtifactSchema,
   ChainTransfersArtifactSchema,
 } from "./routes/chain-transfers.ts";
+import {
+  ChainTransferDaySchema,
+  ChainTransfersDailyArtifactSchema,
+} from "./routes/chain-transfers-daily.ts";
 import { ChainTurnoverArtifactSchema } from "./routes/chain-turnover.ts";
 import { ChainWeightSettersArtifactSchema } from "./routes/chain-weight-setters.ts";
 import { ChainYieldArtifactSchema } from "./routes/chain-yield.ts";
@@ -1058,6 +1070,8 @@ register(ChainPerformanceArtifactSchema, "ChainPerformanceArtifact");
 register(ChainStakeFlowArtifactSchema, "ChainStakeFlowArtifact");
 register(ChainTransferPairsArtifactSchema, "ChainTransferPairsArtifact");
 register(ChainTransfersArtifactSchema, "ChainTransfersArtifact");
+register(ChainTransferDaySchema, "ChainTransferDay");
+register(ChainTransfersDailyArtifactSchema, "ChainTransfersDailyArtifact");
 register(ChainTurnoverArtifactSchema, "ChainTurnoverArtifact");
 register(ChainWeightSettersArtifactSchema, "ChainWeightSettersArtifact");
 register(ChainYieldArtifactSchema, "ChainYieldArtifact");
@@ -1103,6 +1117,12 @@ register(
   SubnetWeightSimilarityArtifactSchema,
   "SubnetWeightSimilarityArtifact",
 );
+register(WeightMatrixShareSchema, "WeightMatrixShare");
+register(WeightMatrixSetterSchema, "WeightMatrixSetter");
+register(WeightMatrixReceivedSchema, "WeightMatrixReceived");
+register(WeightMatrixVectorTargetSchema, "WeightMatrixVectorTarget");
+register(WeightMatrixVectorSchema, "WeightMatrixVector");
+register(SubnetWeightMatrixArtifactSchema, "SubnetWeightMatrixArtifact");
 register(SubnetGammaStateSchema, "SubnetGammaState");
 register(SubnetGammaArtifactSchema, "SubnetGammaArtifact");
 register(SubnetGammaBalanceDaySchema, "SubnetGammaBalanceDay");

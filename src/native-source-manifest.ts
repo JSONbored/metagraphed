@@ -281,6 +281,7 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "basket_holdings_latest",
     "basket_samples",
     "candles",
+    "candles_5m",
     "chain_samples",
     "coverage",
     "pool_days",

@@ -1,35 +1,34 @@
 {
   "adapter_kind": "generic-openapi",
-  "contract_version": "2026-06-06.1",
+  "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-06-14T09:09:41.051Z",
+      "captured_at": "2026-12-06T21:34:35.155Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-06-14T09:09:41.051Z",
+          "captured_at": "2026-12-06T21:34:35.155Z",
           "content_type": "application/json",
-          "hash": "30287869845f68df9af584bd6e9fec08e28ced735fd39a661cac27f9f8ad4e9a",
-          "latency_ms": 140,
+          "hash": "9b174f623481e19ff25b48894586d77a39478b35cd9e779f086f8d93dcdbb3d9",
+          "latency_ms": 137,
           "name": "Gradients OpenAPI",
           "provider": "gradients",
           "schema_url": "https://api.gradients.io/openapi.json",
           "shape": {
-            "component_schema_count": 104,
+            "component_schema_count": 25,
             "has_global_security": false,
             "method_counts": {
               "delete": 2,
-              "get": 24,
-              "post": 29,
+              "get": 15,
+              "post": 28,
               "put": 2
             },
             "openapi_version": "3.1.0",
-            "operation_count": 57,
-            "path_count": 56,
+            "operation_count": 47,
+            "path_count": 46,
             "sample_paths": [
-              "/account-balance-check",
               "/account-create",
               "/account-get-info",
               "/account-get-logs",
@@ -37,24 +36,25 @@
               "/account-recovery-challenge",
               "/account-recovery-verify",
               "/account-set-data",
-              "/account-transactions",
               "/account-username-check",
-              "/add-balance",
               "/api-key-create",
               "/apply-voucher",
-              "/auditing/scores-url",
-              "/auditing/tasks",
-              "/auditing/tasks/{task_id}",
               "/auth-with-fingerprint",
+              "/health",
               "/signing-challenge-generate",
               "/signing-challenge-verify",
-              "/tournament/fees"
+              "/v1/ds-structure/jobs",
+              "/v1/ds-structure/jobs/create",
+              "/v1/ds-structure/jobs/{job_id}",
+              "/v1/ds-structure/jobs/{job_id}/cancel",
+              "/v1/ds-structure/suggest-rows",
+              "/v1/grpo/reward_templates"
             ],
             "security_scheme_count": 1,
             "server_count": 0,
-            "tag_count": 0,
-            "title": "rayon API",
-            "version": "0.0.1"
+            "tag_count": 8,
+            "title": "Gradients API",
+            "version": "0.1.0"
           },
           "status": "captured",
           "status_code": 200,
@@ -63,14 +63,204 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 57,
-      "total_path_count": 56
+      "total_operation_count": 47,
+      "total_path_count": 46
     },
     "public_api_surfaces": {
-      "captured_at": "2026-06-14T09:09:41.051Z",
+      "captured_at": "2026-12-06T21:34:35.155Z",
       "status": "captured",
-      "surface_count": 4,
+      "surface_count": 59,
       "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-account-balance-check",
+          "kind": "subnet-api",
+          "name": "Gradients account balance check",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/account-balance-check"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-account-create",
+          "kind": "subnet-api",
+          "name": "Gradients account create",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/account-create"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-account-get-info",
+          "kind": "subnet-api",
+          "name": "Gradients account get info",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/account-get-info"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-account-get-logs",
+          "kind": "subnet-api",
+          "name": "Gradients account get logs",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/account-get-logs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-account-get-public-key",
+          "kind": "subnet-api",
+          "name": "Gradients account get public key",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/account-get-public-key"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-account-recovery-challenge",
+          "kind": "subnet-api",
+          "name": "Gradients account recovery challenge",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/account-recovery-challenge"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-account-recovery-verify",
+          "kind": "subnet-api",
+          "name": "Gradients account recovery verify",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/account-recovery-verify"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-account-set-data",
+          "kind": "subnet-api",
+          "name": "Gradients account set data",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/account-set-data"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-account-transactions",
+          "kind": "subnet-api",
+          "name": "Gradients account transactions",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/account-transactions"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-account-username-check",
+          "kind": "subnet-api",
+          "name": "Gradients account username check",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/account-username-check"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-add-balance",
+          "kind": "subnet-api",
+          "name": "Gradients add balance",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/add-balance"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-api-key-create",
+          "kind": "subnet-api",
+          "name": "Gradients api key create",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/api-key-create"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-apply-voucher",
+          "kind": "subnet-api",
+          "name": "Gradients apply voucher",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/apply-voucher"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-auditing-tasks-api",
+          "kind": "subnet-api",
+          "name": "Gradients auditing tasks API",
+          "probe_enabled": true,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/auditing/tasks"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-auditing-tasks-hotkey-hotkey",
+          "kind": "subnet-api",
+          "name": "Gradients auditing tasks operator account operator account",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/auditing/tasks/hotkey/%7Bhotkey%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-auditing-tasks-task-id",
+          "kind": "subnet-api",
+          "name": "Gradients auditing tasks task id",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/auditing/tasks/%7Btask_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-auth-with-fingerprint",
+          "kind": "subnet-api",
+          "name": "Gradients auth with fingerprint",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/auth-with-fingerprint"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-challenger-review-config",
+          "kind": "data-artifact",
+          "name": "Gradients challenger code-review config",
+          "probe_enabled": true,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/gradients-ai/G.O.D/f0d3a1b790b0a34009ead27707916ae19e5e7201/validator/infrastructure/challenger_code_review_config.json"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-healthz",
+          "kind": "subnet-api",
+          "name": "Gradients API healthz",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/healthz"
+        },
         {
           "auth_required": false,
           "id": "sn-56-gradients-last-boss-battle",
@@ -103,6 +293,366 @@
         },
         {
           "auth_required": false,
+          "id": "sn-56-gradients-scores-url",
+          "kind": "subnet-api",
+          "name": "Gradients validator scores URL",
+          "probe_enabled": true,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/auditing/scores-url"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-signing-challenge-generate",
+          "kind": "subnet-api",
+          "name": "Gradients signing challenge generate",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/signing-challenge-generate"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-signing-challenge-verify",
+          "kind": "subnet-api",
+          "name": "Gradients signing challenge verify",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/signing-challenge-verify"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-subnet-api",
+          "kind": "subnet-api",
+          "name": "Gradients network status API",
+          "probe_enabled": true,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/network/status"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-tournament-balance-coldkey",
+          "kind": "subnet-api",
+          "name": "Gradients tournament balance on-chain account",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/tournament/balance/%7Bcoldkey%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-tournament-fees-api",
+          "kind": "subnet-api",
+          "name": "Gradients tournament fees API",
+          "probe_enabled": true,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/tournament/fees"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-tournament-latest-details",
+          "kind": "subnet-api",
+          "name": "Gradients latest tournament details",
+          "probe_enabled": true,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/tournament/latest/details"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-tournament-tournament-id-details",
+          "kind": "subnet-api",
+          "name": "Gradients tournament tournament id details",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/tournament/%7Btournament_id%7D/details"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-chutes-deploy",
+          "kind": "subnet-api",
+          "name": "Gradients v1 chutes deploy",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/chutes/deploy"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-chutes-status-chute-id",
+          "kind": "subnet-api",
+          "name": "Gradients v1 chutes status chute id",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/chutes/status/%7Bchute_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-v1-performance-weight-projection",
+          "kind": "subnet-api",
+          "name": "Gradients v1 performance weight projection",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/performance/weight-projection"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-prices",
+          "kind": "subnet-api",
+          "name": "Gradients v1 prices",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/prices"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-scheduler-health",
+          "kind": "subnet-api",
+          "name": "Gradients v1 scheduler health",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/scheduler/health"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-scheduler-jobs",
+          "kind": "subnet-api",
+          "name": "Gradients v1 scheduler jobs",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/scheduler/jobs"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-scheduler-jobs-create",
+          "kind": "subnet-api",
+          "name": "Gradients v1 scheduler jobs create",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/scheduler/jobs/create"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-scheduler-jobs-job-id",
+          "kind": "subnet-api",
+          "name": "Gradients v1 scheduler jobs job id",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/scheduler/jobs/%7Bjob_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-scheduler-jobs-job-id-results",
+          "kind": "subnet-api",
+          "name": "Gradients v1 scheduler jobs job id results",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/scheduler/jobs/%7Bjob_id%7D/results"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-tasks",
+          "kind": "subnet-api",
+          "name": "Gradients v1 tasks",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/tasks"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-tasks-account-account-id",
+          "kind": "subnet-api",
+          "name": "Gradients v1 tasks account account id",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/tasks/account/%7Baccount_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-tasks-breakdown-task-id",
+          "kind": "subnet-api",
+          "name": "Gradients v1 tasks breakdown task id",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/tasks/breakdown/%7Btask_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-tasks-create",
+          "kind": "subnet-api",
+          "name": "Gradients v1 tasks create",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/tasks/create"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-tasks-create-chat",
+          "kind": "subnet-api",
+          "name": "Gradients v1 tasks create chat",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/tasks/create_chat"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-tasks-create-custom-dataset-chat",
+          "kind": "subnet-api",
+          "name": "Gradients v1 tasks create custom dataset chat",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/tasks/create_custom_dataset_chat"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-tasks-create-custom-dataset-text",
+          "kind": "subnet-api",
+          "name": "Gradients v1 tasks create custom dataset text",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/tasks/create_custom_dataset_text"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-tasks-create-dpo",
+          "kind": "subnet-api",
+          "name": "Gradients v1 tasks create dpo",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/tasks/create_dpo"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-tasks-create-grpo",
+          "kind": "subnet-api",
+          "name": "Gradients v1 tasks create grpo",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/tasks/create_grpo"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-tasks-create-image",
+          "kind": "subnet-api",
+          "name": "Gradients v1 tasks create image",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/tasks/create_image"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-tasks-create-image-zip",
+          "kind": "subnet-api",
+          "name": "Gradients v1 tasks create image zip",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/tasks/create_image_zip"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-tasks-delete-task-id",
+          "kind": "subnet-api",
+          "name": "Gradients v1 tasks delete task id",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/tasks/delete/%7Btask_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-tasks-image-check-price",
+          "kind": "subnet-api",
+          "name": "Gradients v1 tasks image check price",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/tasks/image/check_price"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-v1-tasks-organic-completed",
+          "kind": "subnet-api",
+          "name": "Gradients v1 tasks organic completed",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/tasks/organic/completed"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-tasks-task-id",
+          "kind": "subnet-api",
+          "name": "Gradients v1 tasks task id",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/tasks/%7Btask_id%7D"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-v1-tasks-task-id-result-model-name",
+          "kind": "subnet-api",
+          "name": "Gradients v1 tasks task id result model name",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/tasks/%7Btask_id%7D/result_model_name"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-v1-tasks-task-id-training-repo-backup",
+          "kind": "subnet-api",
+          "name": "Gradients v1 tasks task id training repo backup",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/tasks/%7Btask_id%7D/training_repo_backup"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-56-gradients-v1-tasks-text-check-price",
+          "kind": "subnet-api",
+          "name": "Gradients v1 tasks text check price",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/v1/tasks/text/check_price"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-56-gradients-validator-signup",
+          "kind": "subnet-api",
+          "name": "Gradients validator signup",
+          "probe_enabled": false,
+          "provider": "gradients",
+          "schema_url": null,
+          "url": "https://api.gradients.io/validator-signup"
+        },
+        {
+          "auth_required": false,
           "id": "sn-56-gradients-weight-projection-static",
           "kind": "subnet-api",
           "name": "Gradients static weight projection",
@@ -114,7 +664,7 @@
       ]
     }
   },
-  "generated_at": "2026-06-14T09:03:05.163Z",
+  "generated_at": "2026-12-06T21:22:48.133Z",
   "netuid": 56,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

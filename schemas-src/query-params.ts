@@ -24,6 +24,9 @@ import { z } from "zod";
 import { DAY_PATTERN, MAX_OFFSET } from "../workers/request-params.ts";
 import { ENVELOPE_SECTIONS } from "./artifact-sections.ts";
 import {
+  NETUID_LIST_MAX_IDS,
+  NETUID_LIST_MAX_LENGTH,
+  NETUID_LIST_PATTERN,
   CATALOG_MATCHED_ROWS_MAX,
   CATALOG_HASH_BYTES_MAX,
   CATALOG_HASH_DEPTH_MAX,
@@ -90,14 +93,14 @@ export const weightsMechidSchema = () =>
 /**
  * A comma-separated list of subnet ids, for the routes that filter on a SET.
  *
- * Both bounds are real and both matter: at most 128 ids, each at most 5 digits
- * (a netuid is a u16), which is exactly the 767-character ceiling — 128 ids
- * plus 127 commas. The MCP side published `^\d+(,\d+)*$` for the same
+ * Both bounds are real and both matter: at most NETUID_LIST_MAX_IDS ids, each
+ * at most 5 digits (a netuid is a u16), which is exactly the character ceiling
+ * route-limits.ts derives -- every id at five digits plus the commas between them. Both are
+ * derived from the one count, so raising it cannot leave the pattern and the
+ * length disagreeing. The MCP side published `^\d+(,\d+)*$` for the same
  * parameter: unbounded in count and accepting a 9-digit "netuid", so a tool
  * caller could send a list its own route rejects.
  */
-export const NETUID_LIST_MAX_LENGTH = 767;
-export const NETUID_LIST_PATTERN = /^\d{1,5}(,\d{1,5}){0,127}$/;
 export const netuidListSchema = () =>
   z
     .string()
@@ -105,7 +108,7 @@ export const netuidListSchema = () =>
     .regex(NETUID_LIST_PATTERN)
     .describe(
       "Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. " +
-        "At most 128 ids, each 0-65535. Unknown ids match nothing rather than erroring.",
+        `At most ${NETUID_LIST_MAX_IDS} ids, each 0-65535. Unknown ids match nothing rather than erroring.`,
     )
     .meta({ examples: ["1,7,64"] });
 

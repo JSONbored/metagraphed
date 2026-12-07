@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { TAO_USD_TABLE } from "../src/tao-usd-series.ts";
 import { describe, test } from "vitest";
-import { OHLC_INTERVALS } from "../src/subnet-ohlc.ts";
+import { OHLC_INTERVALS, ohlcBucketStart } from "../src/subnet-ohlc.ts";
 import {
   loadTaoUsdAtInstants,
   loadTaoUsdBuckets,
@@ -111,11 +111,13 @@ describe("the bucketing SQL", () => {
           },
         ],
       );
+      // Every interval's SQL buckets exactly as the OHLC tiers do, the week
+      // from its Monday origin included.
       for (const ms of Object.values(OHLC_INTERVALS)) {
         for (const row of db.prepare(taoUsdBucketSql(ms)).all(T0)) {
           assert.equal(
             row.bucket_start,
-            Math.floor(Number(row.observed_at) / ms) * ms,
+            ohlcBucketStart(Number(row.observed_at), ms),
           );
         }
       }

@@ -210,6 +210,18 @@ describe("the builders", () => {
     );
   });
 
+  test("an action's raw args decode as the extrinsic feed decodes the call nested", () => {
+    const page = buildAdminActions(
+      {
+        coverage: null,
+        rows: [action({ args: { netuid: [110], tempo: 360 } }), action()],
+      },
+      { netuid: null, limit: 2 },
+    );
+    assert.deepEqual(page.actions[0]!.args, { netuid: 110, tempo: 360 });
+    assert.equal(page.actions[1]!.args, null);
+  });
+
   test("a full page of admin actions names the cursor of its last action", () => {
     const page = buildAdminActions(
       {
@@ -361,7 +373,7 @@ describe("createPgRelationsStore", () => {
     const page = (family: "stake" | "proxy" | null) =>
       s.account(hex(ALICE), { family, before: null, limit: 10 });
     // The refilling family, and every family, wait on the refill; another
-    // family and the admin actions, which no refill derives, do not.
+    // family and the admin actions, whose refills are their own, do not.
     assert.deepEqual((await page("stake")).coverage, claim(false));
     assert.deepEqual((await page(null)).coverage, claim(false));
     assert.deepEqual(await s.coverage(), claim(false));
@@ -374,6 +386,89 @@ describe("createPgRelationsStore", () => {
     // A retry pending is no claim for anyone.
     coverage.derived = false;
     assert.deepEqual((await page("proxy")).coverage, claim(false));
+  });
+
+  test("the root calls wait on their refill, the admin actions on both of 0123's", async () => {
+    const coverage = {
+      complete_from: "1",
+      complete_through: "9",
+      derived: true,
+      refilling: ["root_calls", "wrapped_admin_actions"],
+    };
+    const s = createPgRelationsStore({
+      read: {
+        async query<T>(text: string) {
+          return (/FROM relation_coverage/.test(text) ? [coverage] : []) as T[];
+        },
+      },
+    });
+    const derived = async (root: boolean) =>
+      (await s.adminActions({ netuid: null, before: null, limit: 10, root }))
+        .coverage?.derived;
+    const family = async () =>
+      (await s.account(hex(ALICE), { family: null, before: null, limit: 10 }))
+        .coverage?.derived;
+    assert.equal(await derived(true), false);
+    assert.equal(await derived(false), false);
+    // Neither is a relation family: an account's relations do not wait.
+    assert.equal(await family(), true);
+    coverage.refilling = ["wrapped_admin_actions"];
+    assert.equal(await derived(true), true);
+    assert.equal(await derived(false), false);
+    coverage.refilling = [];
+    assert.equal(await derived(false), true);
+  });
+
+  test("a root call page binds each filter it names, and refuses one no route sends", async () => {
+    const asked: [string, unknown[]][] = [];
+    const s = createPgRelationsStore({
+      read: {
+        async query<T>(text: string, values?: unknown[]) {
+          asked.push([text, values ?? []]);
+          return [] as T[];
+        },
+      },
+    });
+    await s.adminActions({
+      netuid: null,
+      before: { block: 50, index: 2 },
+      limit: 25,
+      root: true,
+      call: "sudo_set_tempo",
+      success: false,
+      blockStart: 10,
+      blockEnd: 40,
+      fromMs: 1000,
+      toMs: 2000,
+    });
+    const [text, values] = asked[0]!;
+    assert.match(
+      text,
+      /WHERE network_id = \? AND \(via LIKE 'Sudo\.%' OR pallet = 'Sudo'\) AND call = \? AND success = \? AND block_number >= \? AND block_number <= \? AND produced_at >= .* AND produced_at <= .* AND \(block_number, extrinsic_index\) < \(\?, \?\) ORDER BY/,
+    );
+    assert.deepEqual(values, [
+      "finney",
+      "sudo_set_tempo",
+      false,
+      10,
+      40,
+      1000,
+      2000,
+      50,
+      2,
+      25,
+    ]);
+    // The page and its coverage: refusals read neither.
+    const read = asked.length;
+    const base = { netuid: null, before: null, limit: 10, root: true };
+    for (const [bad, pattern] of [
+      [{ call: "x; DROP" }, /admin actions call/],
+      [{ success: "yes" as never }, /admin actions outcome/],
+      [{ blockStart: -1 }, /admin actions range/],
+      [{ toMs: 1.5 }, /admin actions range/],
+    ] as const)
+      await assert.rejects(s.adminActions({ ...base, ...bad }), pattern);
+    assert.equal(asked.length, read);
   });
 });
 

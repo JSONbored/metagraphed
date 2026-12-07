@@ -81,6 +81,8 @@ import {
   CHAIN_EVENT_NAME_MAX_LENGTH,
   EVM_TRANSACTIONS_LIMIT_DEFAULT,
   EVM_TRANSACTIONS_LIMIT_MAX,
+  CHAIN_TRANSFERS_DAILY_DAYS_DEFAULT,
+  CHAIN_TRANSFERS_DAILY_DAYS_MAX,
   EXPORT_CHAIN_EVENTS_LIMIT_DEFAULT,
   EXPORT_CHAIN_EVENTS_LIMIT_MAX,
   CHAIN_HOLDERS_LIMIT_DEFAULT,
@@ -215,6 +217,7 @@ import {
   MAX_CANDLES,
   MAX_OHLC_WINDOW_DAYS,
   OHLC_INTERVAL_DEFAULT,
+  OHLC_INTERVAL_NAMES,
 } from "../src/subnet-ohlc.ts";
 import {
   DEFAULT_NOMINATOR_BASIS,
@@ -251,6 +254,7 @@ import {
   sortSchema,
   stakeActionSchema,
   ss58Schema,
+  uidSchema,
   windowSchema,
 } from "./query-params.ts";
 
@@ -844,6 +848,18 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         "7d",
       ).optional(),
     }),
+  // The weight matrix reads one bounded store read whole; `setter` only picks
+  // which row's full vector rides along, bounded to the u16 a UID is.
+  "/api/v1/subnets/{netuid}/weight-matrix": () =>
+    z.object({
+      setter: uidSchema()
+        .max(65535)
+        .describe(
+          "A setter UID whose whole current weight vector the response carries as `vector`. Omit it for the matrix alone; a UID with no weight row read answers `vector: null`.",
+        )
+        .meta({ examples: [0, 128] })
+        .optional(),
+    }),
   "/api/v1/subnets/{netuid}/serving": () =>
     z.object({
       window: windowSchema(
@@ -904,7 +920,7 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
   "/api/v1/subnets/{netuid}/ohlc": () =>
     z.object({
       interval: z
-        .enum(["1h", "1d"] as const)
+        .enum(OHLC_INTERVAL_NAMES)
         .meta({ default: OHLC_INTERVAL_DEFAULT })
         .optional(),
       days: z
@@ -1781,6 +1797,27 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         CHAIN_TRANSFER_LIMIT_DEFAULT,
       ).optional(),
       format: formatSchema().optional(),
+    }),
+  "/api/v1/chain/transfers/daily": () =>
+    z.object({
+      // A WINDOW SIZE, so its ceiling is a serving policy like `limit`'s and
+      // bends the same way on the lenient surfaces: MCP and GraphQL answer an
+      // over-ceiling `days` with the newest 90, REST refuses it. Why 90 is
+      // in src/route-limits.ts beside the number.
+      days: z
+        .int()
+        .min(1)
+        .max(CHAIN_TRANSFERS_DAILY_DAYS_MAX)
+        .describe(
+          `Whole UTC days to answer, ending yesterday (1-${CHAIN_TRANSFERS_DAILY_DAYS_MAX}). ` +
+            `Defaults to ${CHAIN_TRANSFERS_DAILY_DAYS_DEFAULT} when omitted.`,
+        )
+        .meta({
+          [SERVING_BOUND]: true,
+          default: CHAIN_TRANSFERS_DAILY_DAYS_DEFAULT,
+          examples: [CHAIN_TRANSFERS_DAILY_DAYS_DEFAULT],
+        })
+        .optional(),
     }),
   "/api/v1/chain/transfer-pairs": () =>
     z.object({

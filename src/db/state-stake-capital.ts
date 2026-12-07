@@ -110,18 +110,25 @@ export const ACCOUNTS_HOLDINGS_SQL =
 /** (prices' netuids, prices, coldkeys): each named coldkey's own total in
  * TAO, one row per coldkey holding anything, and whether any of it sits on a
  * subnet without a price (its total is then unknown). Ranks the accounts list
- * without reading every position. */
+ * without reading every position.
+ *
+ * The named coldkeys are the whole registered population (~25k), so they are
+ * a relation the positions join, never `coldkey = ANY(ARRAY(SELECT ...))`:
+ * an array from a subquery is a run-time parameter Postgres cannot hash, so
+ * every position it scanned was compared against every key in turn, and the
+ * statement ran into the 30 s statement timeout on every read. Joined, the
+ * keys are either hashed once or each probes stake_shares_current. */
 export const ACCOUNTS_TOTALS_SQL =
   NEWEST_POOLS +
   ", price AS (SELECT * FROM unnest(?::integer[], ?::float8[]) AS q(netuid, price))" +
+  ", named AS (SELECT DISTINCT decode(h, 'hex') AS coldkey FROM unnest(?::text[]) h)" +
   " SELECT encode(s.coldkey, 'hex') AS coldkey, " +
   "sum((s.shares * p.alpha / p.shares / 1e9)::float8 * " +
   "CASE WHEN s.netuid = 0 THEN 1 ELSE q.price END)::float8 AS tao, " +
   "bool_or(s.netuid <> 0 AND q.price IS NULL) AS unpriced" +
-  " FROM stake_shares s JOIN pool p ON p.netuid = s.netuid AND p.hotkey = s.hotkey " +
-  "LEFT JOIN price q ON q.netuid = s.netuid " +
-  "WHERE s.coldkey = ANY(ARRAY(SELECT decode(h, 'hex') FROM unnest(?::text[]) h)) " +
-  "AND s.valid_to IS NULL GROUP BY s.coldkey";
+  " FROM named k JOIN stake_shares s ON s.coldkey = k.coldkey AND s.valid_to IS NULL " +
+  "JOIN pool p ON p.netuid = s.netuid AND p.hotkey = s.hotkey " +
+  "LEFT JOIN price q ON q.netuid = s.netuid GROUP BY s.coldkey";
 
 export const HOTKEY_POOLS_SQL =
   CAPITAL_POOLS +

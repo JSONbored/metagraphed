@@ -2602,6 +2602,8 @@ const COLLECTIONS_UNEXERCISED_REASONS = new Map<string, string>([
   ["get_account_balance_history", HARNESS_SERVES_NO_ROWS],
   // #9391: the harness binds no weight-vector store, so it sees the decline.
   ["get_subnet_weight_similarity", HARNESS_SERVES_NO_ROWS],
+  // The harness binds no weight-vector store, so it sees the decline.
+  ["get_subnet_weight_matrix", HARNESS_SERVES_NO_ROWS],
   // #13166: the coldkey-swap announcement plane has no producer until the
   // engine's swap capture lands, so the harness can only see the decline.
   ["get_pending_coldkey_swaps", HARNESS_SERVES_NO_ROWS],
@@ -2713,6 +2715,8 @@ const COLLECTIONS_UNEXERCISED_REASONS = new Map<string, string>([
   ["get_account_counterparties", HARNESS_SERVES_NO_ROWS],
   // The funding read is the chain core's too, unbound in the harness.
   ["get_account_funding", HARNESS_SERVES_NO_ROWS],
+  // Transfers per UTC day read the chain core too, unbound in the harness.
+  ["get_chain_transfers_daily", HARNESS_SERVES_NO_ROWS],
   ["get_block_events", HARNESS_SERVES_NO_ROWS],
   ["get_chain_calls", HARNESS_SERVES_NO_ROWS],
   ["get_chain_deregistrations", HARNESS_SERVES_NO_ROWS],

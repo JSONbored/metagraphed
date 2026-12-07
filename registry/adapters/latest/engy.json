@@ -1,0 +1,178 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:35.314Z",
+      "captured_count": 2,
+      "schema_count": 2,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:35.314Z",
+          "content_type": "application/json",
+          "hash": "c61a98d561418daaf64fc63686b1686098be0c04b32ba328c6cf0668557cb040",
+          "latency_ms": 716,
+          "name": "engy OpenAPI schema",
+          "provider": "hanlinai",
+          "schema_url": "https://api.engy.ai/openapi.json",
+          "shape": {
+            "component_schema_count": 3,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 4,
+              "post": 5
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 9,
+            "path_count": 9,
+            "sample_paths": [
+              "/gamma/balance",
+              "/v1/chat/completions",
+              "/v1/completions",
+              "/v1/messages",
+              "/v1/models",
+              "/v1/responses",
+              "/v2/query/video_generation",
+              "/v2/video_generation",
+              "/v2/video_generation/{task_id}"
+            ],
+            "security_scheme_count": 2,
+            "server_count": 1,
+            "tag_count": 0,
+            "title": "engy API",
+            "version": "0.5.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-53-openapi-probe-api-engy-ai",
+          "url": "https://api.engy.ai/openapi.json"
+        },
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:34.816Z",
+          "content_type": "application/json",
+          "hash": "a9b2e3502e281f2c88cf2504f0a622014ef2ae5e6d5d82d7b67a937cedc6bb31",
+          "latency_ms": 219,
+          "name": "engy OpenAPI schema",
+          "provider": "hanlinai",
+          "schema_url": "https://engy.ai/api/v1/openapi.json",
+          "shape": {
+            "component_schema_count": 0,
+            "has_global_security": true,
+            "method_counts": {
+              "delete": 1,
+              "get": 7,
+              "patch": 1,
+              "post": 1,
+              "put": 1
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 11,
+            "path_count": 9,
+            "sample_paths": [
+              "/api/v1/balance",
+              "/api/v1/billing",
+              "/api/v1/keys",
+              "/api/v1/keys/{id}",
+              "/api/v1/logs",
+              "/api/v1/models",
+              "/api/v1/referrals",
+              "/api/v1/referrals/code",
+              "/api/v1/usage"
+            ],
+            "security_scheme_count": 1,
+            "server_count": 1,
+            "tag_count": 0,
+            "title": "engy account API",
+            "version": "1"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-53-openapi-probe-engy-ai",
+          "url": "https://engy.ai/api/v1/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 20,
+      "total_path_count": 18
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:35.314Z",
+      "status": "captured",
+      "surface_count": 6,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-53-engy-epoch-index",
+          "kind": "subnet-api",
+          "name": "engy provider epoch by index",
+          "probe_enabled": true,
+          "provider": "hanlinai",
+          "schema_url": null,
+          "url": "https://provider.engy.ai/api/subnet/v1/epoch/1"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-53-engy-epoch-latest",
+          "kind": "subnet-api",
+          "name": "engy provider epoch (latest)",
+          "probe_enabled": true,
+          "provider": "hanlinai",
+          "schema_url": null,
+          "url": "https://provider.engy.ai/api/subnet/v1/epoch/latest"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-53-engy-gateway-meta",
+          "kind": "subnet-api",
+          "name": "engy gateway capacity meta",
+          "probe_enabled": true,
+          "provider": "hanlinai",
+          "schema_url": null,
+          "url": "https://api.engy.ai/gw/meta"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-53-engy-miners",
+          "kind": "subnet-api",
+          "name": "engy provider miner roster",
+          "probe_enabled": true,
+          "provider": "hanlinai",
+          "schema_url": null,
+          "url": "https://provider.engy.ai/api/subnet/v1/miners"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-53-engy-models",
+          "kind": "subnet-api",
+          "name": "engy provider model catalog",
+          "probe_enabled": true,
+          "provider": "hanlinai",
+          "schema_url": null,
+          "url": "https://provider.engy.ai/api/subnet/v1/models"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-53-taomarketcap-subnet-api",
+          "kind": "subnet-api",
+          "name": "EfficientFrontier TaoMarketCap subnet snapshot API",
+          "probe_enabled": true,
+          "provider": "taomarketcap",
+          "schema_url": null,
+          "url": "https://api.taomarketcap.com/public/v1/subnets/53/"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 53,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "engy",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

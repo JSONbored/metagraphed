@@ -12,4 +12,4 @@ description: Every Extrinsics endpoint in the metagraphed API, with its method a
 - [Governance Config Changes](/docs/api-reference/extrinsics/governance-config-changes) — `GET /api/v1/governance/config-changes`\
   Fetch subtensor's own root-origin hyperparameter/network-config change feed, newest first — the extrinsics feed hardcoded to call_module='AdminUtils' (re-scoped from the original Council/Senate framing; subtensor has no such pallet).
 - [Sudo Calls](/docs/api-reference/extrinsics/sudo-calls) — `GET /api/v1/sudo`\
-  Fetch the root-origin (Sudo pallet) call table, newest first — subtensor has no Council/Senate, so this is the extrinsics feed hardcoded to call_module='Sudo'.
+  Fetch the root-origin call table, newest first: every call the sudo key dispatched, however it reached the chain (the key is a multisig account, so its calls arrive wrapped in Multisig.as_multi), and the Sudo pallet's own calls, including failed attempts by other accounts.

@@ -1,6 +1,24 @@
 // Per-route `limit` page-size ceilings, in one place (#9127).
 import { QUERY_ENUMS } from "../schemas-src/query-enums.ts";
 
+/**
+ * The most subnet ids one netuid list may name: the CSV `netuids` filter, the
+ * `/api/v1/compare` list, the compare_subnets tool and GraphQL `compare`.
+ *
+ * Sized on the netuid's own type, not on today's subnet count: the chain
+ * raised its subnet limit past the 128 application slots that every list was
+ * once sized on, so a bound pinned to the census refuses a real request the
+ * day the census grows. 1024 ids of at most five digits each is a 6,143-
+ * character list, under every proxy's URL ceiling.
+ */
+export const NETUID_LIST_MAX_IDS = 1024;
+/** Every id at five digits plus the commas between them. */
+export const NETUID_LIST_MAX_LENGTH = NETUID_LIST_MAX_IDS * 6 - 1;
+/** The list's spelling, derived from the same count as its length. */
+export const NETUID_LIST_PATTERN = new RegExp(
+  `^\\d{1,5}(,\\d{1,5}){0,${NETUID_LIST_MAX_IDS - 1}}$`,
+);
+
 /** Checked catalog work, not page-size or silent truncation limits. */
 export const CATALOG_MATCHED_ROWS_MAX = 5_000;
 export const CATALOG_HASH_BYTES_MAX = 16 * 1024 * 1024;
@@ -509,6 +527,28 @@ export const CHAIN_EVENTS_LIMIT_MAX = 100;
  * through chain.events' kind index (src/evm-transactions.ts). */
 export const EVM_TRANSACTIONS_LIMIT_DEFAULT = 25;
 export const EVM_TRANSACTIONS_LIMIT_MAX = 100;
+
+/**
+ * /chain/transfers/daily: how many whole UTC days, ending yesterday, one
+ * request asks for (src/chain-core-transfer-days.ts).
+ *
+ * The default is 30 days, the longest window /chain/transfers publishes, so
+ * the series and the card beside it cover the same month.
+ *
+ * The ceiling is 90 days because of what a day costs to read. A day's whole
+ * 1,000-block transfer spans are read from chain.transfer_pair_spans, and the
+ * blocks of the span its UTC midnight falls in are read from the account
+ * index itself, at most 1,000 blocks a boundary. So a request reads every
+ * span row of its days (about one per transfer, since a (sender, recipient)
+ * pair seldom repeats inside a span) and at most 1,000 x (days + 1) blocks of
+ * account events, decompressed. 90 days keeps the edges under 91,000 blocks,
+ * each a range of at most 1,000 read on its own, and the span rows at three
+ * times what the 30-day /chain/transfers card already folds. A year would
+ * need a per-day transfer rollup beside the spans (as migration 0119 keeps
+ * for extrinsics), not a wider read of these.
+ */
+export const CHAIN_TRANSFERS_DAILY_DAYS_DEFAULT = 30;
+export const CHAIN_TRANSFERS_DAILY_DAYS_MAX = 90;
 
 /**
  * The export tier's ceiling on the same feed (#11600).

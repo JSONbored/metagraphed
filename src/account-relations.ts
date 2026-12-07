@@ -15,6 +15,7 @@
 // relations. `coverage` says which blocks the answer is complete over.
 import { blake2b } from "@noble/hashes/blake2.js";
 import { decodeChainEventArgs } from "./chain-event-args.ts";
+import { decodeDispatchedCallArgs } from "./extrinsics.ts";
 import {
   type AdminActionRow,
   IDENTITY_FIELDS,
@@ -243,10 +244,7 @@ export function formatAdminAction(row: AdminActionRow) {
     call: row.call,
     netuid: row.netuid,
     success: row.success,
-    args: decodeChainEventArgs(row.args, {
-      pallet: row.pallet,
-      method: row.call,
-    }),
+    args: decodeDispatchedCallArgs(row.pallet, row.call, row.args),
   };
 }
 

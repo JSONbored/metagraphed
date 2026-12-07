@@ -6,6 +6,10 @@ import {
   loadEvmTransactionFeed,
 } from "../../src/evm-transactions.ts";
 import { EVM_TRANSACTIONS_LIMIT_DEFAULT } from "../../src/route-limits.ts";
+import {
+  buildChainTransfersDaily,
+  loadChainTransferDays,
+} from "../../src/chain-core-transfer-days.ts";
 import { decodeCursor } from "../../src/cursor.ts";
 import { metagraphMeta } from "../responses.ts";
 export {
@@ -140,6 +144,7 @@ import {
   buildSubnetWeightSimilarity,
   loadSubnetWeightVectors,
 } from "../../src/subnet-weight-similarity.ts";
+import { buildSubnetWeightMatrix } from "../../src/subnet-weight-matrix.ts";
 import {
   buildAccountLocks,
   loadAccountLocks,
@@ -453,6 +458,7 @@ import {
   loadExtrinsicColdTier,
   loadExtrinsicFeedColdTier,
 } from "../../src/extrinsics-cold-tier.ts";
+import { loadSudoFeed } from "../../src/root-calls.ts";
 import {
   loadAccountEventsColdTier,
   loadBlockEventsColdTier,
@@ -3333,6 +3339,38 @@ export async function handleSubnetWeightSimilarity(
         env,
         `/metagraph/subnets/${netuid}/weights/similarity.json`,
         data.captured_at,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/subnets/{netuid}/weight-matrix: one subnet's weight matrix,
+// read through the same native weight-vector store seam as the similarity
+// card (bounded at 256 rows). `setter` was parsed against the route's u16
+// bound before dispatch. No store bound, a failed read, or an unobserved
+// weights family is the same schema-stable decline -- setter_count null,
+// never 0 -- marked as a tier fallback.
+export async function handleSubnetWeightMatrix(
+  request: Request,
+  env: Env,
+  netuid: number,
+  url: URL,
+) {
+  const setter = routeQuery(url).setter as number | undefined;
+  const read = await loadSubnetWeightVectors(env, netuid);
+  const data = buildSubnetWeightMatrix(read, netuid, {
+    setter: setter ?? null,
+  });
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/weight-matrix.json`,
+        data.observed_at,
       ),
     },
     "short",
@@ -8824,11 +8862,12 @@ export async function handleExtrinsics(
 
 // GET /api/v1/sudo (#4310/2.2): the root-origin call table. subtensor has no
 // Council/Senate (confirmed live against finney, bittensor 10.5.0, 2026-07-08 —
-// only the Sudo pallet exists from the generic-Substrate governance family), so
-// this is the extrinsics feed hardcoded to call_module='Sudo' rather than a
-// proposal-lifecycle route — same store tier + loader as handleExtrinsics, no
-// signer/call_module query params (signer is always the current sudo key, see
-// GET /api/v1/sudo/key; call_module is fixed).
+// only the Sudo pallet exists from the generic-Substrate governance family).
+// The root calls are read from the admin actions, however the multisig sudo
+// key's calls were wrapped, each row headed by the call Sudo dispatched
+// (src/root-calls.ts); the extrinsics feed filtered to a top-level Sudo call
+// is the decline. No signer/call_module query params (the module is fixed;
+// see GET /api/v1/sudo/key for the key).
 export async function handleSudo(request: Request, env: Env, url: URL) {
   const validationError = validateResponseFormat(url);
   if (validationError) return analyticsQueryError(validationError);
@@ -8842,13 +8881,11 @@ export async function handleSudo(request: Request, env: Env, url: URL) {
     // NO TIER READ (#10190): METAGRAPH_EXTRINSICS_SOURCE reads "retired" in
     // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
     // resolved to null before it could touch DATA_API.
-    // The category predicate is data-api's own pathname->module mapping
-    // ("Sudo"), expressed against the lakehouse verbatim -- same feed, same
-    // cursor, one fixed filter.
-    (await loadExtrinsicFeedColdTier(env, {
+    // The root calls, or the extrinsics feed's Sudo filter as the decline
+    // (src/root-calls.ts) -- the same cursor either way.
+    (await loadSudoFeed(env, {
       limit,
       offset,
-      module: "Sudo",
       cursor: page.cursor,
       callFunction: (query.call_function as string | undefined) ?? null,
       success: successRaw === null ? null : successRaw === "true",
@@ -9117,6 +9154,36 @@ export async function handleEvmTransactions(request: Request, env: Env) {
     { data, meta: { contract_version: contractVersion(env) } },
     "short",
   );
+}
+
+// GET /api/v1/chain/transfers/daily: native-TAO transfers across the whole
+// chain per UTC day, from the chain core's transfer spans
+// (src/chain-core-transfer-days.ts). `days` was parsed against the route's
+// schema before dispatch, so an out-of-range value never reaches here. No
+// chain store bound, a failed read, or no coverage is the schema-stable
+// decline -- rows empty, every count null -- marked as a tier fallback.
+export async function handleChainTransfersDaily(
+  request: Request,
+  env: Env,
+  url: URL,
+) {
+  const days = routeValue<number>(url, "days");
+  const nowMs = Date.now();
+  const read = await loadChainTransferDays(env, days, nowMs);
+  const data = buildChainTransfersDaily(read, days, nowMs);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        "/metagraph/chain/transfers/daily.json",
+        data.observed_at,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
 }
 
 // GET /api/v1/evm/transactions/{hash}: one EVM transaction with its logs and

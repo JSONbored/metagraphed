@@ -2664,6 +2664,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chain/transfers/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch native TAO transfers per UTC day
+         * @description Fetch native-TAO transfers per UTC day. Native-TAO transfers across the whole chain per UTC day: each day's Balances.Transfer count, volume in TAO (rao summed exactly, read as TAO once) and distinct senders and receivers, one row per day, oldest first, from the chain core's transfer spans (migration 0105) and the account index's blocks at each midnight. ?days= is 1-90 whole UTC days ending yesterday (default 30); today is never a row. A day the chain core holds whole with no transfer is a measured zero row; a day outside its coverage is left out, never zeroed, and coverage_complete is false. coverage_from_block is the lowest block the read answers from and observed_at the newest block it holds whole. With no chain store, or a read that fails, the response is the schema-stable decline: rows empty, every count null, degraded set. Mainnet only: the chain core holds finney's chain alone. Returns 400 on a days outside 1-90.
+         */
+        get: operations["chainTransfersDaily"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chain/turnover": {
         parameters: {
             query?: never;
@@ -2773,7 +2793,7 @@ export interface paths {
         };
         /**
          * Fetch several subnets side by side
-         * @description Compare several subnets side by side across the registry structure (completeness + surface counts), the live economics tier, and the live per-subnet health rollup — one call, requested order. `netuids` is a required comma-separated list of 1-128 subnet ids; `dimensions` selects a subset of structure,economics,health (default all). Composed live (no static file); for choosing between subnets without N separate detail/economics/health fetches.
+         * @description Compare several subnets side by side across the registry structure (completeness + surface counts), the live economics tier, and the live per-subnet health rollup — one call, requested order. `netuids` is a required comma-separated list of 1-1024 subnet ids; `dimensions` selects a subset of structure,economics,health (default all). Composed live (no static file); for choosing between subnets without N separate detail/economics/health fetches.
          */
         get: operations["compare"];
         put?: never;
@@ -5817,7 +5837,7 @@ export interface paths {
         };
         /**
          * Fetch one subnet's alpha price candles
-         * @description Fetch open/high/low/close/volume candles for one subnet's alpha price, bucketed by ?interval= (1h or 1d, default 1h) from the same account_events StakeAdded/StakeRemoved stream as GET /api/v1/subnets/{netuid}/volume — each row is one executed trade, price = amount_tao / alpha_amount. Open/high/low/close are the first/max/min/last trade price in the bucket; volume_alpha/volume_tao are summed amounts. ?days= bounds the lookback window (default 90, max 365). Empty buckets are omitted (a gap, not a synthesized flat candle). The root subnet (netuid 0) has no AMM pool — 1:1 TAO, no price impact — so it returns an empty candle array with root_excluded:true rather than a meaningless flat-line series.
+         * @description Fetch open/high/low/close/volume candles for one subnet's alpha price, bucketed by ?interval= (5m, 15m, 1h, 4h, 1d or 1w, default 1h; a week starts Monday 00:00 UTC; 5m and 15m over the last 30 days) from the same account_events StakeAdded/StakeRemoved stream as GET /api/v1/subnets/{netuid}/volume — each row is one executed trade, price = amount_tao / alpha_amount. Open/high/low/close are the first/max/min/last trade price in the bucket; volume_alpha/volume_tao are summed amounts. ?days= bounds the lookback window (default 90, max 365). Empty buckets are omitted (a gap, not a synthesized flat candle). The root subnet (netuid 0) has no AMM pool — 1:1 TAO, no price impact — so it returns an empty candle array with root_excluded:true rather than a meaningless flat-line series.
          */
         get: operations["subnetOhlc"];
         put?: never;
@@ -6488,6 +6508,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subnets/{netuid}/weight-matrix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch one subnet's validator weight matrix
+         * @description Fetch one subnet's weight matrix: every validator's current mechanism-0 weights (SubtensorModule.Weights) as shares of its whole weight, self-weight included, with its self-share, largest share, the normalized entropy of its shares on other UIDs and its 10 largest targets; and the matrix folded the other way, what each UID receives across every setter (how many weight it, the share sum, the mean over all setters and the largest share; self-weights excluded), largest share sum first. ?setter=<uid> adds that setter's whole vector, raw u16 weights and shares, its self-weight flagged; a UID with no weight row answers vector null. Computed per request from state.weights, bounded at 256 rows. Until the producer has observed the weights family the response is the schema-stable decline: setter_count null, never 0.
+         */
+        get: operations["subnetWeightMatrix"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subnets/{netuid}/weights": {
         parameters: {
             query?: never;
@@ -6617,7 +6657,7 @@ export interface paths {
         };
         /**
          * List root-origin Sudo calls, newest first
-         * @description Fetch the root-origin (Sudo pallet) call table, newest first — subtensor has no Council/Senate, so this is the extrinsics feed hardcoded to call_module='Sudo'. ?limit (<=100) / ?offset (or ?cursor= for stable keyset paging) and a conjunctive filter set: ?block=<n>, ?call_function=, ?success=true|false, ?block_start/?block_end (block range), ?from/?to (observed_at epoch-ms range). Pass ?format=csv to download the filtered rows as CSV. Computed live from the first-party extrinsics tier (#4310/2.2).
+         * @description Fetch the root-origin call table, newest first: every call the sudo key dispatched, however it reached the chain (the key is a multisig account, so its calls arrive wrapped in Multisig.as_multi), and the Sudo pallet's own calls, including failed attempts by other accounts. Each row is its extrinsic with the root call as its headline: call_module and call_function name the call Sudo dispatched, call_args its arguments, and success its own result (Sudo.Sudid's sudo_result), not the wrapper's. ?limit (<=100) / ?offset (or ?cursor= for stable keyset paging) and a conjunctive filter set: ?block=<n>, ?call_function= (the dispatched call's name), ?success=true|false, ?block_start/?block_end (block range), ?from/?to (observed_at epoch-ms range). Pass ?format=csv to download the filtered rows as CSV. Computed live from the first-party extrinsics tier (#4310/2.2).
          */
         get: operations["sudoCalls"];
         put?: never;
@@ -7787,10 +7827,12 @@ export interface components {
             limit: number;
             schema_version: number;
             /**
-             * @description total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey.
+             * @description The sort the page is ranked by. total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey. When the stake could not be read, a stake sort ranks by total_emission instead, this names total_emission, and sort_unavailable_reason says so.
              * @enum {string}
              */
             sort: "total_stake" | "total_emission" | "subnet_count" | "uid_count" | "validator_count" | "stake_dominance" | "last_active";
+            /** @description Present only when sort is not the sort asked for: a stake sort whose stake could not be read, ranked by total_emission instead. */
+            sort_unavailable_reason?: string;
             /** @description The newest hotkey-alpha epoch the pools rest on. */
             stake_captured_at?: string | null;
             /** @description The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO). */
@@ -10087,6 +10129,19 @@ export interface components {
             /** @description Distinct subnets appearing in this page -- context for entry_count. */
             subnet_count: number;
         };
+        /** @description One UTC day the chain core holds whole, and its native-TAO transfers. */
+        ChainTransferDay: {
+            /** @description The UTC day, YYYY-MM-DD. */
+            date: string;
+            /** @description Transfer events in the day's blocks, every pallet's event named Transfer, as /chain/transfers counts them; 0 on a covered day with none. */
+            transfer_count: number;
+            /** @description Distinct receiving accounts that day; a transfer with no recipient is counted in transfer_count and not here. */
+            unique_receivers: number;
+            /** @description Distinct sending accounts that day; a transfer with no sender is counted in transfer_count and not here. */
+            unique_senders: number;
+            /** @description The day's transfer amounts summed in rao, then read as TAO (rao / 1e9) once. A transfer the account index holds no amount for adds nothing. */
+            volume_tao: number;
+        };
         /** @description Network-wide directed native-TAO transfer-corridor leaderboard over a lookback window. Mirrors GET /api/v1/chain/transfer-pairs's data envelope. */
         ChainTransferPairsArtifact: {
             observed_at: string | null;
@@ -10133,6 +10188,29 @@ export interface components {
             unique_receivers: number;
             unique_senders: number;
             window: string | null;
+        };
+        /** @description Native-TAO transfers across the whole chain per UTC day: transfer count, volume and distinct senders and receivers, from the chain core's transfer spans. Mirrors GET /api/v1/chain/transfers/daily. */
+        ChainTransfersDailyArtifact: {
+            /** @description True when every requested day is a row. False when the chain core's coverage does not reach the first requested day (or its head has not yet passed the last one), and the days it does not hold are omitted rather than zeroed. Null on a decline. */
+            coverage_complete: boolean | null;
+            /** @description The lowest block the transfer read can answer from: the account index's complete floor, raised above any block the transfer spans' fill has still to fold. A day is measured only when the block before its first lies at or above it (or the day starts at genesis). Null on a decline. */
+            coverage_from_block: number | null;
+            /** @description Rows returned: the requested days the chain core holds whole. Null on a decline, never 0. */
+            day_count: number | null;
+            /** @description Whole UTC days requested, ending yesterday: today is still being produced, so it is never a row. */
+            days: number;
+            /** @description Present only when no chain store is bound or its read failed: then rows is empty and every count null. */
+            degraded?: components["schemas"]["UnavailableDegraded"];
+            /** @description The first requested UTC day, YYYY-MM-DD. */
+            first_day: string;
+            /** @description The last requested UTC day (yesterday), YYYY-MM-DD. */
+            last_day: string;
+            /** @description The time of the newest block whose account events the chain core holds whole; null on a decline. */
+            observed_at: string | null;
+            /** @description One row per covered UTC day, oldest first. A covered day with no transfers is a zero row; an uncovered day is absent. */
+            rows: components["schemas"]["ChainTransferDay"][];
+            /** @description The artifact's schema version. */
+            schema_version: number;
         };
         /** @description Network-wide validator-set churn across all subnets (#5686). Mirrors GET /api/v1/chain/turnover's data envelope. */
         ChainTurnoverArtifact: {
@@ -15305,9 +15383,9 @@ export interface components {
             netuid: number;
             point_count: number;
             points: {
-                /** @description The day's alpha price in TAO, from the same daily snapshot. This is `SubnetMovingPrice`, the chain's emission-weighting average — not a traded mark. */
+                /** @description The day's alpha price in TAO: the pool's spot (`tao_in_pool / alpha_in_pool`) from the same daily snapshot, 1 on root. Not `SubnetMovingPrice`, the chain's lagging emission-weighting average, which a young subnet trails by an order of magnitude. Null when the pool cannot support a price. */
                 alpha_price_tao?: number | null;
-                /** @description Emission landing on the subnet's burn sink -- the UID holding `SubtensorModule.SubnetOwnerHotkey` while `SubtensorModule.MinerBurned` > 0. It rode the miner leg before #11094, overstating what miners receive by 1/(1-burn); 0 on a subnet that burns nothing. */
+                /** @description Emission landing on the subnet's burn sink over ONE TEMPO -- the UID holding `SubtensorModule.SubnetOwnerHotkey` while `SubtensorModule.MinerBurned` > 0. It rode the miner leg before #11094, overstating what miners receive by 1/(1-burn); 0 on a subnet that burns nothing. */
                 burned_alpha?: number | null;
                 /** @description burned_alpha / uid_alpha. With `validator_share_of_uid` and `miner_share_of_uid` this sums to 1 over the UID set; null when the day emitted nothing. */
                 burned_share_of_uid?: number | null;
@@ -15323,7 +15401,7 @@ export interface components {
                 gamma_share?: number | null;
                 /** @description gamma_alpha, priced the same way; null as above. */
                 gamma_usd_day?: number | null;
-                /** @description Emission to non-validator UIDs, alpha-denominated -- the BURN SINK excluded (#11094): the SubnetOwnerHotkey UID carrying the MinerBurned fraction is its own `burned_alpha` leg, so this is what miners actually receive. */
+                /** @description Emission to non-validator UIDs over ONE TEMPO, as `validator_alpha` is, alpha-denominated -- the BURN SINK excluded (#11094): the SubnetOwnerHotkey UID carrying the MinerBurned fraction is its own `burned_alpha` leg, so this is what miners actually receive. A day's miner leg is `miner_share` x `total_alpha`. */
                 miner_alpha?: number | null;
                 miner_count?: number;
                 /** @description Miner share of the whole day. Reconstructed. */
@@ -15361,9 +15439,9 @@ export interface components {
                 total_tao?: number | null;
                 /** @description RECONSTRUCTED (#11095): total_alpha x alpha_price_tao x tao_usd. The whole chain of assumptions is visible in this point's own fields; null when any link is. Do not hand-roll this from an assumed split constant -- the shares here are measured. */
                 total_usd_day?: number | null;
-                /** @description Emission across the whole UID set. This is NOT the day's total emission: the subnet owner's cut is paid outside the UID set, so this is the distributable remainder — see `total_alpha`. */
+                /** @description Emission across the whole UID set over ONE TEMPO. This is NOT the day's total emission on two counts: it is one tempo of the day, and the subnet owner's cut is paid outside the UID set, so it is a tempo of the distributable remainder — see `total_alpha`. */
                 uid_alpha?: number | null;
-                /** @description Emission to validator-permit UIDs. ALPHA-denominated for every non-root subnet — safe to compare within one subnet, never across subnets without the price join. */
+                /** @description Emission to validator-permit UIDs, summed from each UID's chain `Emission`: ONE TEMPO's payout (the subnet's `tempo` hyperparameter, +1 blocks), not the day's. A day's validator leg is `validator_share` x `total_alpha`. ALPHA-denominated for every non-root subnet — safe to compare within one subnet, never across subnets without the price join. */
                 validator_alpha?: number | null;
                 validator_count?: number;
                 /** @description Validator share of the WHOLE day: the day's validator and miner slots together times the MEASURED `validator_share_of_uid` — so it is strictly below that ratio, which is a share of the UID set's emission only. Reconstructed. */
@@ -16269,10 +16347,10 @@ export interface components {
                 storage: null;
             };
             /**
-             * @description The resolved bucket interval (1h/1d).
+             * @description The resolved bucket interval (5m/15m/1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch.
              * @enum {string}
              */
-            interval: "1h" | "1d";
+            interval: "5m" | "15m" | "1h" | "4h" | "1d" | "1w";
             netuid: number;
             /** @description How many candles carry USD. A gap against candle_count is the TAO series outrunning the TAO/USD index, not a defect. */
             priced_candle_count?: number;
@@ -17499,6 +17577,29 @@ export interface components {
             observed_block: number | null;
             schema_version: number;
         };
+        /** @description A subnet's weight matrix: every validator's current mechanism-0 weights as shares, and what each UID receives across them. Mirrors GET /api/v1/subnets/{netuid}/weight-matrix. */
+        SubnetWeightMatrixArtifact: {
+            /** @description The mechanism whose weights are read; mechanism 0's storage index is the netuid. */
+            mechanism: number;
+            /** @description The subnet. */
+            netuid: number;
+            /** @description When the producer last observed the weights family whole; null on the decline. */
+            observed_at: string | null;
+            /** @description Every UID some setter weights, largest share_sum first, ties by UID ascending. */
+            received: components["schemas"]["WeightMatrixReceived"][];
+            /** @description The artifact's schema version. */
+            schema_version: number;
+            /** @description Setters read -- the subnet's well-formed current weight rows. NULL when no store answered or the weights family has not been observed. */
+            setter_count: number | null;
+            /** @description Every setter read, ordered by UID. */
+            setters: components["schemas"]["WeightMatrixSetter"][];
+            /** @description Distinct UIDs any setter puts a positive weight on, self-weights excluded; null on the decline. */
+            target_count: number | null;
+            /** @description True when the subnet held more weight rows than the 256 one reading takes; the lowest UIDs are read. */
+            truncated: boolean;
+            /** @description The ?setter= UID's whole vector; null when no setter was asked for or that UID holds no weight row read. */
+            vector: components["schemas"]["WeightMatrixVector"] | null;
+        };
         SubnetWeightsArtifact: {
             degraded?: components["schemas"]["DegradedInfo"] | null;
             distinct_setters: number;
@@ -18541,6 +18642,63 @@ export interface components {
             mechanism: number;
             /** @description The capture block this delegation was first observed at. */
             since_block: number;
+        };
+        /** @description One UID and what the subnet's setters give it, self-weights excluded. */
+        WeightMatrixReceived: {
+            /** @description The largest share any one setter gives it. */
+            max_share: number;
+            /** @description share_sum over setter_count of the whole matrix, so a UID one setter weights reads lower than a UID all of them weight. */
+            mean_share: number;
+            /** @description How many setters other than itself give it a positive share. */
+            setter_count: number;
+            /** @description The sum of every setter's share on this UID. */
+            share_sum: number;
+            /** @description The receiving UID. */
+            uid: number;
+        };
+        /** @description One validator's current weights, summarized as shares. */
+        WeightMatrixSetter: {
+            /** @description Normalized Shannon entropy of its shares on other UIDs, from 0 (one target dominates) to 1 (spread evenly); null with fewer than two such targets. */
+            entropy: number | null;
+            /** @description The UID's current hotkey (SS58), or null when its registration is not held. */
+            hotkey: string | null;
+            /** @description Its largest share on another UID; null when it has none. */
+            max_share: number | null;
+            /** @description The share of its weight on its own UID; null when it puts none there. */
+            self_share: number | null;
+            /** @description How many UIDs other than its own this setter puts a positive weight on; 0 when its weights sum to zero. */
+            target_count: number;
+            /** @description Its 10 largest shares on other UIDs, largest first, ties by UID ascending. */
+            top_targets: components["schemas"]["WeightMatrixShare"][];
+            /** @description The setter's UID. */
+            uid: number;
+        };
+        /** @description One target and the share of a setter's weight it holds. */
+        WeightMatrixShare: {
+            /** @description The setter's weight on this UID over its whole weight, self-weight included. */
+            share: number;
+            /** @description The target UID. */
+            uid: number;
+        };
+        /** @description One setter's whole current weight vector. */
+        WeightMatrixVector: {
+            /** @description The setter's current hotkey (SS58), or null when its registration is not held. */
+            hotkey: string | null;
+            /** @description The requested setter's UID. */
+            setter_uid: number;
+            /** @description Every positive entry of its vector, its self-weight included, ordered by UID. */
+            targets: components["schemas"]["WeightMatrixVectorTarget"][];
+        };
+        /** @description One entry of a setter's weight vector. */
+        WeightMatrixVectorTarget: {
+            /** @description True on the entry for the setter's own UID. */
+            self: boolean;
+            /** @description weight over the setter's whole weight, self-weight included. */
+            share: number;
+            /** @description The target UID. */
+            uid: number;
+            /** @description The raw u16 weight the setter put on it. */
+            weight: number;
         };
         /** @description Two validators and the cosine of their weight vectors. */
         WeightSimilarityPair: {
@@ -23375,7 +23533,7 @@ export interface operations {
             query?: {
                 /** @description Subnet id (netuid). `0` is the root subnet -- a stake-allocation construct rather than a running subnet. It IS present in the registry collections, but it is excluded from application-subnet counts, and stake on it is denominated in TAO rather than in a subnet alpha token, so its economics are not directly comparable to a running subnet's. */
                 netuid?: number;
-                /** @description Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 128 ids, each 0-65535. Unknown ids match nothing rather than erroring. */
+                /** @description Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 1024 ids, each 0-65535. Unknown ids match nothing rather than erroring. */
                 netuids?: string;
                 coverage_level?: "native-only" | "manifested" | "probed";
                 curation_level?: "native" | "candidate-discovered" | "community-seeded" | "machine-verified" | "maintainer-reviewed" | "adapter-backed";
@@ -24533,6 +24691,7 @@ export interface operations {
                      *         "limit": 1,
                      *         "schema_version": 1,
                      *         "sort": "total_stake",
+                     *         "sort_unavailable_reason": "example",
                      *         "stake_captured_at": "2026-06-01T00:00:00.000Z",
                      *         "stake_priced_at": "2026-06-01T00:00:00.000Z"
                      *       },
@@ -38314,6 +38473,132 @@ export interface operations {
             };
         };
     };
+    chainTransfersDaily: {
+        parameters: {
+            query?: {
+                /** @description Whole UTC days to answer, ending yesterday (1-90). Defaults to 30 when omitted. */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "coverage_complete": false,
+                     *         "coverage_from_block": 5000000,
+                     *         "day_count": 1,
+                     *         "days": 1,
+                     *         "degraded": {
+                     *           "reason": "unavailable"
+                     *         },
+                     *         "first_day": "2026-06-01",
+                     *         "last_day": "2026-06-01",
+                     *         "observed_at": "2026-06-01T00:00:00.000Z",
+                     *         "rows": [
+                     *           {
+                     *             "date": "2026-06-01",
+                     *             "transfer_count": 1,
+                     *             "unique_receivers": 1,
+                     *             "unique_senders": 1,
+                     *             "volume_tao": 0.5
+                     *           }
+                     *         ],
+                     *         "schema_version": 1
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["ChainTransfersDailyArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     chainTurnover: {
         parameters: {
             query?: {
@@ -39037,7 +39322,7 @@ export interface operations {
     compare: {
         parameters: {
             query?: {
-                /** @description Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 128 ids, each 0-65535. Unknown ids match nothing rather than erroring. */
+                /** @description Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 1024 ids, each 0-65535. Unknown ids match nothing rather than erroring. */
                 netuids?: string;
                 /** @description Comma-separated list of the comparison dimensions to return; omit for all of them. */
                 dimensions?: string;
@@ -50561,7 +50846,7 @@ export interface operations {
             query?: {
                 /** @description Subnet id (netuid). `0` is the root subnet -- a stake-allocation construct rather than a running subnet. It IS present in the registry collections, but it is excluded from application-subnet counts, and stake on it is denominated in TAO rather than in a subnet alpha token, so its economics are not directly comparable to a running subnet's. */
                 netuid?: number;
-                /** @description Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 128 ids, each 0-65535. Unknown ids match nothing rather than erroring. */
+                /** @description Comma-separated subnet ids to restrict the result to, e.g. `1,7,64`. At most 1024 ids, each 0-65535. Unknown ids match nothing rather than erroring. */
                 netuids?: string;
                 coverage_level?: "native-only" | "manifested" | "probed";
                 curation_level?: "native" | "candidate-discovered" | "community-seeded" | "machine-verified" | "maintainer-reviewed" | "adapter-backed";
@@ -58418,7 +58703,7 @@ export interface operations {
     subnetOhlc: {
         parameters: {
             query?: {
-                interval?: "1h" | "1d";
+                interval?: "5m" | "15m" | "1h" | "4h" | "1d" | "1w";
                 /** @description How many days of history to return; defaults to 90. */
                 days?: number;
                 /** @description Maximum number of rows to return in one page (at most 2000). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 2000. */
@@ -58469,7 +58754,7 @@ export interface operations {
                      *           "kind": "reconstructed",
                      *           "storage": null
                      *         },
-                     *         "interval": "1h",
+                     *         "interval": "5m",
                      *         "netuid": 7,
                      *         "priced_candle_count": 1,
                      *         "root_excluded": false,
@@ -63710,6 +63995,162 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["SubnetWeightDelegatesArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    subnetWeightMatrix: {
+        parameters: {
+            query?: {
+                /** @description A setter UID whose whole current weight vector the response carries as `vector`. Omit it for the matrix alone; a UID with no weight row read answers `vector: null`. */
+                setter?: number;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "mechanism": 1,
+                     *         "netuid": 7,
+                     *         "observed_at": "2026-06-01T00:00:00.000Z",
+                     *         "received": [
+                     *           {
+                     *             "max_share": 0.5,
+                     *             "mean_share": 0.5,
+                     *             "setter_count": 1,
+                     *             "share_sum": 0.5,
+                     *             "uid": 1
+                     *           }
+                     *         ],
+                     *         "schema_version": 1,
+                     *         "setter_count": 1,
+                     *         "setters": [
+                     *           {
+                     *             "entropy": 0.5,
+                     *             "hotkey": "example",
+                     *             "max_share": 0.5,
+                     *             "self_share": 0.5,
+                     *             "target_count": 1,
+                     *             "top_targets": [
+                     *               {
+                     *                 "share": 0.5,
+                     *                 "uid": 1
+                     *               }
+                     *             ],
+                     *             "uid": 1
+                     *           }
+                     *         ],
+                     *         "target_count": 1,
+                     *         "truncated": false,
+                     *         "vector": {
+                     *           "hotkey": "example",
+                     *           "setter_uid": 1,
+                     *           "targets": [
+                     *             {
+                     *               "self": false,
+                     *               "share": 0.5,
+                     *               "uid": 1,
+                     *               "weight": 1
+                     *             }
+                     *           ]
+                     *         }
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SubnetWeightMatrixArtifact"];
                     };
                 };
             };

@@ -196,7 +196,7 @@ type Query {
   coverage_depth(netuid: Int, tier: String, agent_status: String, blocker_level: String, q: String, fields: String, limit: Int, cursor: Int, sort: String, order: String): JSON
 
   """
-  One subnet's alpha-price OHLC candles bucketed by interval (1h or 1d, default 1h) over the trailing days window (default 90, max 365), from the same executed-trade stream subnet_volume reads. A subnet with no trades resolves to a schema-stable empty candle list, never null. Mirrors GET /api/v1/subnets/{netuid}/ohlc.
+  One subnet's alpha-price OHLC candles bucketed by interval (5m, 15m, 1h, 4h, 1d or 1w from Monday, default 1h; 5m and 15m over the last 30 days) over the trailing days window (default 90, max 365), from the same executed-trade stream subnet_volume reads. A subnet with no trades resolves to a schema-stable empty candle list, never null. Mirrors GET /api/v1/subnets/{netuid}/ohlc.
   """
   subnet_ohlc(netuid: Int!, interval: String, days: Int, limit: Int): SubnetOhlc!
 
@@ -274,6 +274,11 @@ type Query {
   Validator weight-vector similarity on one subnet (#9391): the cosine of every pair of validators' current mechanism-0 weight vectors (self-weight excluded), with the distribution's mean, median and near-identical share, each validator's nearest neighbour and the 100 most similar pairs. Until the producer has observed the weights family this resolves to the schema-stable decline -- validator_count NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/weights/similarity.
   """
   subnet_weight_similarity(netuid: Int!): SubnetWeightSimilarity!
+
+  """
+  One subnet's weight matrix: every validator's current mechanism-0 weights as shares of its whole weight (self-share, largest share, normalized entropy and its 10 largest targets), and what each UID receives across every setter, self-weights excluded, largest share sum first. \`setter\` adds that UID's whole vector, or vector NULL when it holds no weight row. Until the producer has observed the weights family this resolves to the schema-stable decline -- setter_count NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/weight-matrix.
+  """
+  subnet_weight_matrix(netuid: Int!, setter: Int): SubnetWeightMatrix!
 
   """
   One subnet's current Gamma state (#13164): the SubnetGammaEnabled / SubnetGammaEmissionWhitelisted flags, the raw SubnetGammaPrice as a canonical decimal string, and the SubnetGammaEmission / PendingGammaEmission / UnconvertedGammaEmission counters (u64 atomic units as decimal strings) with their capture stamp. Until a Gamma capture is observed, the store holds no rows and this resolves to the schema-stable decline -- gamma NULL, never a zeroed state, because an absent capture is not a measured Gamma-off subnet. Mirrors GET /api/v1/subnets/{netuid}/gamma.
@@ -1086,6 +1091,11 @@ type Query {
   chain_transfers(window: String, limit: Int, network: Network): ChainTransfers!
 
   """
+  Native-TAO transfers across the whole chain per UTC day: each day's Balances.Transfer count, volume in TAO and distinct senders and receivers, one row per day, oldest first, from the chain core's transfer spans. days is 1-90 whole UTC days ending yesterday (default 30; a larger value answers 90). A covered day with no transfer is a zero row; a day outside the chain core's coverage is left out, never zeroed, and coverage_complete is false. With no chain store this resolves to the schema-stable decline -- rows empty, every count NULL, degraded set -- never a GraphQL error. Mainnet only. Mirrors GET /api/v1/chain/transfers/daily.
+  """
+  chain_transfers_daily(days: Int): ChainTransfersDaily!
+
+  """
   Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC (not the Postgres tier). recycled_tao is null on RPC failure, schema-stable, never a GraphQL error. Mirrors GET /api/v1/subnets/{netuid}/recycled.
   """
   subnet_recycled(netuid: Int!, network: Network): SubnetRecycled
@@ -1236,7 +1246,7 @@ type Query {
   evm_transaction(hash: String!): EvmTransaction
 
   """
-  Recent Sudo-pallet extrinsic feed (newest first): the chain's superuser governance calls, the same shape as the extrinsics feed with call_module fixed to Sudo (so no signer/call_module args). Optionally narrow by block (exact height), block_start/block_end (inclusive height range), or from/to (observed_at epoch-ms range — String args because epoch-ms exceeds GraphQL Int's 32-bit range, matching account_history) — the same block/time filters GET /api/v1/sudo and the get_sudo MCP tool accept. Mirrors GET /api/v1/sudo.
+  The root-origin call table (newest first): every call the sudo key dispatched, however it reached the chain (its calls arrive wrapped in Multisig.as_multi), and the Sudo pallet's own calls, in the extrinsics feed's shape with the root call as each row's headline (call_module/call_function/call_args the dispatched call, success its own result), so no signer/call_module args. Optionally narrow by block (exact height), block_start/block_end (inclusive height range), or from/to (observed_at epoch-ms range — String args because epoch-ms exceeds GraphQL Int's 32-bit range, matching account_history) — the same block/time filters GET /api/v1/sudo and the get_sudo MCP tool accept. Mirrors GET /api/v1/sudo.
   """
   sudo(limit: Int, offset: Int, cursor: String, block: Int, call_function: String, success: Boolean, block_start: Int, block_end: Int, from: String, to: String): ExtrinsicList!
 }
@@ -2138,7 +2148,9 @@ type SubnetOhlc {
   schema_version: Int!
   netuid: Int!
 
-  """The resolved bucket interval (1h/1d)."""
+  """
+  The resolved bucket interval (5m/15m/1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch.
+  """
   interval: String!
   candles: [SubnetOhlcCandle!]!
 
@@ -2792,6 +2804,149 @@ type WeightSimilarityPair {
   uid_b: Int!
   hotkey_b: String
   cosine: Float!
+}
+
+"""
+A subnet's weight matrix: every validator's current mechanism-0 weights as shares, and what each UID receives across them. Mirrors GET /api/v1/subnets/{netuid}/weight-matrix.
+"""
+type SubnetWeightMatrix {
+  """The artifact's schema version."""
+  schema_version: Int!
+
+  """The subnet."""
+  netuid: Int!
+
+  """
+  The mechanism whose weights are read; mechanism 0's storage index is the netuid.
+  """
+  mechanism: Int!
+
+  """
+  When the producer last observed the weights family whole; null on the decline.
+  """
+  observed_at: String
+
+  """
+  Setters read -- the subnet's well-formed current weight rows. NULL when no store answered or the weights family has not been observed.
+  """
+  setter_count: Int
+
+  """
+  Distinct UIDs any setter puts a positive weight on, self-weights excluded; null on the decline.
+  """
+  target_count: Int
+
+  """
+  True when the subnet held more weight rows than the 256 one reading takes; the lowest UIDs are read.
+  """
+  truncated: Boolean!
+
+  """Every setter read, ordered by UID."""
+  setters: [WeightMatrixSetter!]!
+
+  """
+  Every UID some setter weights, largest share_sum first, ties by UID ascending.
+  """
+  received: [WeightMatrixReceived!]!
+
+  """
+  The ?setter= UID's whole vector; null when no setter was asked for or that UID holds no weight row read.
+  """
+  vector: WeightMatrixVector
+}
+
+"""One validator's current weights, summarized as shares."""
+type WeightMatrixSetter {
+  """The setter's UID."""
+  uid: Int!
+
+  """
+  The UID's current hotkey (SS58), or null when its registration is not held.
+  """
+  hotkey: String
+
+  """
+  How many UIDs other than its own this setter puts a positive weight on; 0 when its weights sum to zero.
+  """
+  target_count: Int!
+
+  """The share of its weight on its own UID; null when it puts none there."""
+  self_share: Float
+
+  """Its largest share on another UID; null when it has none."""
+  max_share: Float
+
+  """
+  Normalized Shannon entropy of its shares on other UIDs, from 0 (one target dominates) to 1 (spread evenly); null with fewer than two such targets.
+  """
+  entropy: Float
+
+  """
+  Its 10 largest shares on other UIDs, largest first, ties by UID ascending.
+  """
+  top_targets: [WeightMatrixShare!]!
+}
+
+"""One target and the share of a setter's weight it holds."""
+type WeightMatrixShare {
+  """The target UID."""
+  uid: Int!
+
+  """
+  The setter's weight on this UID over its whole weight, self-weight included.
+  """
+  share: Float!
+}
+
+"""One UID and what the subnet's setters give it, self-weights excluded."""
+type WeightMatrixReceived {
+  """The receiving UID."""
+  uid: Int!
+
+  """How many setters other than itself give it a positive share."""
+  setter_count: Int!
+
+  """The sum of every setter's share on this UID."""
+  share_sum: Float!
+
+  """
+  share_sum over setter_count of the whole matrix, so a UID one setter weights reads lower than a UID all of them weight.
+  """
+  mean_share: Float!
+
+  """The largest share any one setter gives it."""
+  max_share: Float!
+}
+
+"""One setter's whole current weight vector."""
+type WeightMatrixVector {
+  """The requested setter's UID."""
+  setter_uid: Int!
+
+  """
+  The setter's current hotkey (SS58), or null when its registration is not held.
+  """
+  hotkey: String
+
+  """
+  Every positive entry of its vector, its self-weight included, ordered by UID.
+  """
+  targets: [WeightMatrixVectorTarget!]!
+}
+
+"""One entry of a setter's weight vector."""
+type WeightMatrixVectorTarget {
+  """The target UID."""
+  uid: Int!
+
+  """The raw u16 weight the setter put on it."""
+  weight: Int!
+
+  """weight over the setter's whole weight, self-weight included."""
+  share: Float!
+
+  """True on the entry for the setter's own UID."""
+  self: Boolean!
 }
 
 """
@@ -4478,22 +4633,22 @@ type SubnetEmissionSplitHistoryPoint {
   earning_miner_count: Int
 
   """
-  Emission to validator-permit UIDs. ALPHA-denominated for every non-root subnet — safe to compare within one subnet, never across subnets without the price join.
+  Emission to validator-permit UIDs, summed from each UID's chain \`Emission\`: ONE TEMPO's payout (the subnet's \`tempo\` hyperparameter, +1 blocks), not the day's. A day's validator leg is \`validator_share\` x \`total_alpha\`. ALPHA-denominated for every non-root subnet — safe to compare within one subnet, never across subnets without the price join.
   """
   validator_alpha: Float
 
   """
-  Emission to non-validator UIDs, alpha-denominated -- the BURN SINK excluded (#11094): the SubnetOwnerHotkey UID carrying the MinerBurned fraction is its own \`burned_alpha\` leg, so this is what miners actually receive.
+  Emission to non-validator UIDs over ONE TEMPO, as \`validator_alpha\` is, alpha-denominated -- the BURN SINK excluded (#11094): the SubnetOwnerHotkey UID carrying the MinerBurned fraction is its own \`burned_alpha\` leg, so this is what miners actually receive. A day's miner leg is \`miner_share\` x \`total_alpha\`.
   """
   miner_alpha: Float
 
   """
-  Emission landing on the subnet's burn sink -- the UID holding \`SubtensorModule.SubnetOwnerHotkey\` while \`SubtensorModule.MinerBurned\` > 0. It rode the miner leg before #11094, overstating what miners receive by 1/(1-burn); 0 on a subnet that burns nothing.
+  Emission landing on the subnet's burn sink over ONE TEMPO -- the UID holding \`SubtensorModule.SubnetOwnerHotkey\` while \`SubtensorModule.MinerBurned\` > 0. It rode the miner leg before #11094, overstating what miners receive by 1/(1-burn); 0 on a subnet that burns nothing.
   """
   burned_alpha: Float
 
   """
-  Emission across the whole UID set. This is NOT the day's total emission: the subnet owner's cut is paid outside the UID set, so this is the distributable remainder — see \`total_alpha\`.
+  Emission across the whole UID set over ONE TEMPO. This is NOT the day's total emission on two counts: it is one tempo of the day, and the subnet owner's cut is paid outside the UID set, so it is a tempo of the distributable remainder — see \`total_alpha\`.
   """
   uid_alpha: Float
 
@@ -4594,7 +4749,7 @@ type SubnetEmissionSplitHistoryPoint {
   miner_share: Float
 
   """
-  The day's alpha price in TAO, from the same daily snapshot. This is \`SubnetMovingPrice\`, the chain's emission-weighting average — not a traded mark.
+  The day's alpha price in TAO: the pool's spot (\`tao_in_pool / alpha_in_pool\`) from the same daily snapshot, 1 on root. Not \`SubnetMovingPrice\`, the chain's lagging emission-weighting average, which a young subnet trails by an order of magnitude. Null when the pool cannot support a price.
   """
   alpha_price_tao: Float
 
@@ -8512,9 +8667,14 @@ type GammaSpend {
 
 type AccountList {
   """
-  total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey.
+  The sort the page is ranked by. total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey. When the stake could not be read, a stake sort ranks by total_emission instead, this names total_emission, and sort_unavailable_reason says so.
   """
   sort: String!
+
+  """
+  Present only when sort is not the sort asked for: a stake sort whose stake could not be read, ranked by total_emission instead.
+  """
+  sort_unavailable_reason: String
   captured_at: String
   block_number: Int
   total: Int!
@@ -10969,6 +11129,81 @@ type ChainTransferParty {
   address: String!
   volume_tao: Float!
   transfer_count: Int!
+}
+
+"""
+Native-TAO transfers across the whole chain per UTC day: transfer count, volume and distinct senders and receivers, from the chain core's transfer spans. Mirrors GET /api/v1/chain/transfers/daily.
+"""
+type ChainTransfersDaily {
+  """The artifact's schema version."""
+  schema_version: Int!
+
+  """
+  Whole UTC days requested, ending yesterday: today is still being produced, so it is never a row.
+  """
+  days: Int!
+
+  """The first requested UTC day, YYYY-MM-DD."""
+  first_day: String!
+
+  """The last requested UTC day (yesterday), YYYY-MM-DD."""
+  last_day: String!
+
+  """
+  The time of the newest block whose account events the chain core holds whole; null on a decline.
+  """
+  observed_at: String
+
+  """
+  The lowest block the transfer read can answer from: the account index's complete floor, raised above any block the transfer spans' fill has still to fold. A day is measured only when the block before its first lies at or above it (or the day starts at genesis). Null on a decline.
+  """
+  coverage_from_block: Int
+
+  """
+  True when every requested day is a row. False when the chain core's coverage does not reach the first requested day (or its head has not yet passed the last one), and the days it does not hold are omitted rather than zeroed. Null on a decline.
+  """
+  coverage_complete: Boolean
+
+  """
+  Rows returned: the requested days the chain core holds whole. Null on a decline, never 0.
+  """
+  day_count: Int
+
+  """
+  One row per covered UTC day, oldest first. A covered day with no transfers is a zero row; an uncovered day is absent.
+  """
+  rows: [ChainTransferDay!]!
+
+  """
+  Present only when no chain store is bound or its read failed: then rows is empty and every count null.
+  """
+  degraded: UnavailableDegraded
+}
+
+"""One UTC day the chain core holds whole, and its native-TAO transfers."""
+type ChainTransferDay {
+  """The UTC day, YYYY-MM-DD."""
+  date: String!
+
+  """
+  Transfer events in the day's blocks, every pallet's event named Transfer, as /chain/transfers counts them; 0 on a covered day with none.
+  """
+  transfer_count: Int!
+
+  """
+  The day's transfer amounts summed in rao, then read as TAO (rao / 1e9) once. A transfer the account index holds no amount for adds nothing.
+  """
+  volume_tao: Float!
+
+  """
+  Distinct sending accounts that day; a transfer with no sender is counted in transfer_count and not here.
+  """
+  unique_senders: Int!
+
+  """
+  Distinct receiving accounts that day; a transfer with no recipient is counted in transfer_count and not here.
+  """
+  unique_receivers: Int!
 }
 
 """

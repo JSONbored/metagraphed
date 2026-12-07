@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { ROOT_NETUID } from "@/lib/metagraphed/bittensor";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { metagraphedQueryInvalidationTarget } from "@/hooks/use-api-base";
 import { useNearViewport } from "@/hooks/use-near-viewport";
@@ -229,7 +230,12 @@ export function SubnetDetailPage() {
     },
     {
       label: "Total stake",
-      value: row ? `${taoCompact(row.total_stake_alpha)} α` : "—",
+      // Root's stake is TAO: there is no root alpha, and its price is 1.
+      value: row
+        ? netuid === ROOT_NETUID
+          ? `${taoCompact(row.total_stake_alpha)}τ`
+          : `${taoCompact(row.total_stake_alpha)} α`
+        : "—",
       loading: economics.isPending,
     },
     {

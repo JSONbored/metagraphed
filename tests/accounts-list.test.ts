@@ -166,7 +166,13 @@ describe("buildAccountsList", () => {
 
   test("an unsupported sort falls back to the default", () => {
     const data = buildAccountsList([ROW], { sort: "not-a-real-sort" });
-    assert.equal(data.sort, DEFAULT_ACCOUNTS_LIST_SORT);
+    // The default is a stake sort, which with no stake read ranks by
+    // emission and names the default it could not honour.
+    assert.equal(data.sort, "total_emission");
+    assert.match(
+      data.sort_unavailable_reason ?? "",
+      new RegExp(`^${DEFAULT_ACCOUNTS_LIST_SORT} needs`),
+    );
   });
 
   test("skips malformed rows (missing hotkey/netuid/uid), not a throw", () => {
@@ -301,7 +307,10 @@ describe("buildAccountsList", () => {
         ],
         { sort, limit: 1 },
       );
-      assert.equal(data.sort, sort);
+      // No stake read: voting weight never stands in for it, so the page
+      // ranks by emission (equal here) and says which sort it could not honour.
+      assert.equal(data.sort, "total_emission");
+      assert.match(data.sort_unavailable_reason ?? "", new RegExp(`^${sort} `));
       assert.equal(data.account_count, 2);
       assert.deepEqual(
         data.accounts.map((entry) => entry.hotkey),
@@ -435,9 +444,22 @@ describe("buildAccountsList", () => {
           },
           { ...ROW, hotkey: "hk-b", netuid: 3, emission_tao: 0 },
         ],
-        { sort },
+        // The stake sorts rank by the stake read's own totals.
+        {
+          sort,
+          capital: {
+            byColdkey: new Map(),
+            networkTao: 100,
+            capturedAt: Date.parse("2026-01-01T00:00:00Z"),
+            totals: new Map([
+              ["hk-a", 10],
+              ["hk-b", 5],
+            ]),
+          },
+        },
       );
       assert.equal(data.sort, sort, sort);
+      assert.equal(data.sort_unavailable_reason, undefined, sort);
       assert.deepEqual(
         data.accounts.map((entry) => entry.hotkey),
         hotkeys,
@@ -665,6 +687,65 @@ describe("accounts emission pricing and unavailable capital", () => {
       assert.equal(data.captured_at, new Date(ROW.captured_at).toISOString());
       assert.equal(data.block_number, ROW.block_number);
     }
+  });
+});
+
+describe("a stake sort whose stake could not be read", () => {
+  const unread = [
+    { ...ROW, hotkey: "hk-a", emission_tao: 1 },
+    { ...ROW, hotkey: "hk-b", netuid: 2, emission_tao: 9 },
+  ];
+
+  test("ranks by total_emission and says so, rather than tying every account", () => {
+    for (const sort of ["total_stake", "stake_dominance"]) {
+      const data = buildAccountsList(unread, {
+        sort,
+        priceByNetuid: ACCUMULATION_PRICES,
+        capital: null,
+      });
+      assert.equal(data.sort, "total_emission");
+      assert.match(
+        data.sort_unavailable_reason ?? "",
+        new RegExp(`^${sort} needs each account's stake`),
+      );
+      assert.deepEqual(
+        data.accounts.map((a) => a.hotkey),
+        ["hk-b", "hk-a"],
+      );
+      assert.ok(data.accounts.every((a) => a.total_stake_tao === null));
+    }
+  });
+
+  test("a sort it honours, a stake read, or an empty page carries no reason", () => {
+    const honoured = buildAccountsList(unread, {
+      sort: "uid_count",
+      priceByNetuid: ACCUMULATION_PRICES,
+      capital: null,
+    });
+    assert.equal(honoured.sort, "uid_count");
+    assert.equal("sort_unavailable_reason" in honoured, false);
+    const read = buildAccountsList(unread, {
+      sort: "total_stake",
+      priceByNetuid: ACCUMULATION_PRICES,
+      capital: {
+        byColdkey: new Map(),
+        networkTao: 10,
+        capturedAt: 0,
+        totals: new Map([["hk-a", 5]]),
+      },
+    });
+    assert.equal(read.sort, "total_stake");
+    assert.equal("sort_unavailable_reason" in read, false);
+    assert.deepEqual(
+      read.accounts.map((a) => a.hotkey),
+      ["hk-a", "hk-b"],
+    );
+    const empty = buildAccountsList([], {
+      sort: "total_stake",
+      priceByNetuid: ACCUMULATION_PRICES,
+    });
+    assert.equal(empty.sort, "total_stake");
+    assert.equal("sort_unavailable_reason" in empty, false);
   });
 });
 

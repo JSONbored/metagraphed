@@ -6,6 +6,7 @@ import { z } from "zod";
 import { EpochMillisSchema } from "../shared.ts";
 import { UnavailableDegradedSchema } from "./event-stream-honesty.ts";
 import { SERIES_USD_UNAVAILABLE } from "../../src/alpha-usd-history.ts";
+import { OHLC_INTERVAL_NAMES } from "../../src/subnet-ohlc.ts";
 
 const SubnetOhlcCandleSchema = z
   .object({
@@ -48,8 +49,10 @@ export const SubnetOhlcArtifactSchema = z
     schema_version: z.int(),
     netuid: z.int().min(0),
     interval: z
-      .enum(["1h", "1d"])
-      .describe("The resolved bucket interval (1h/1d)."),
+      .enum(OHLC_INTERVAL_NAMES)
+      .describe(
+        "The resolved bucket interval (5m/15m/1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch.",
+      ),
     candles: z.array(SubnetOhlcCandleSchema),
     candle_count: z
       .int()

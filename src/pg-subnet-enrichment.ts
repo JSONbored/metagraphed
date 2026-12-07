@@ -6,6 +6,7 @@ import type {
   TreasuryReadings,
 } from "../generated/db/types.ts";
 import { createPgNeuronDailyViewStore } from "./pg-neuron-daily-view.ts";
+import { spotPriceTao } from "./stake-quote.ts";
 
 function network(value: number): string | null {
   if (!Number.isInteger(value) || !Number.isFinite(value))
@@ -56,12 +57,20 @@ export function createPgSubnetEnrichmentStore(
           const dates = [
             ...new Set(rows.map((row) => String(row.snapshot_date))),
           ];
+          // A day's emission is valued at that day's SPOT, from the reserves
+          // on the same snapshot row (spotPriceTao, shared with /stake-quote
+          // and the economics card), never at the row's alpha_price_tao. That
+          // column is the chain's moving price, a lagging average that a
+          // young subnet has not caught up with: SN133's moving price stood
+          // at 0.00033 against a 0.0066 pool on 2026-12-05, so every USD leg
+          // of its split read twenty times low.
           const snapshots = await scope.query<{
             snapshot_date: string;
             alpha_out_emission: number | null;
-            alpha_price_tao: number | null;
+            tao_in_pool_tao: number | null;
+            alpha_in_pool: number | null;
           }>(
-            `SELECT snapshot_date,alpha_out_emission,alpha_price_tao FROM app.subnet_snapshots
+            `SELECT snapshot_date,alpha_out_emission,tao_in_pool_tao,alpha_in_pool FROM app.subnet_snapshots
           WHERE netuid=$1::bigint AND snapshot_date=ANY($2::text[])`,
             [network(netuid), dates],
           );
@@ -74,7 +83,15 @@ export function createPgSubnetEnrichmentStore(
               ...row,
               alpha_out_emission: snapshot?.alpha_out_emission ?? null,
               ...(kind === "emission"
-                ? { alpha_price_tao: snapshot?.alpha_price_tao ?? null }
+                ? {
+                    alpha_price_tao: snapshot
+                      ? spotPriceTao(
+                          netuid,
+                          snapshot.tao_in_pool_tao,
+                          snapshot.alpha_in_pool,
+                        )
+                      : null,
+                  }
                 : {}),
             };
           });

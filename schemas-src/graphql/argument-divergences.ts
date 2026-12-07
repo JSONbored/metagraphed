@@ -287,8 +287,8 @@ export const ARGUMENT_CODECS: Readonly<Record<string, ArgumentCodec>> = {
   //
   // It must not. The route's parameter is a regex over a comma-joined string,
   // and its rejection message describes a spelling a GraphQL caller cannot
-  // send. `parseCompareNetuidList` in the resolver bounds the same arity (1-128
-  // distinct, non-negative) and says so in the caller's own terms, which is why
+  // send. `parseCompareNetuidList` in the resolver bounds the same arity (1 to
+  // NETUID_LIST_MAX_IDS distinct, non-negative) and says so in the caller's own terms, which is why
   // `compare(netuids: [])` and `compare(netuids: [-1])` answer what they do.
   "compare.netuids": {
     graphql: "[Int!]!",

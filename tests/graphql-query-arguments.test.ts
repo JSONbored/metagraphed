@@ -124,8 +124,10 @@ describe("checkQueryArguments", () => {
     // The alpha pools add three more (subnet_alpha_pools,
     // alpha_pool_holders, alpha_pool_history), the same way, the autostake
     // card one (account_autostake), and the EVM transaction explorer two
-    // (evm_transactions, evm_transaction).
-    assert.equal(report.exact, 243);
+    // (evm_transactions, evm_transaction). chain_transfers_daily adds one
+    // more, its `days` derived from the route's own query schema, and
+    // subnet_weight_matrix one more, its `setter` argument derived the same way.
+    assert.equal(report.exact, 245);
     assert.equal(report.skipped, 0);
   });
 

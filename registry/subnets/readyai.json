@@ -13,7 +13,7 @@
     "gap_notes": ["No verified SSE/event stream yet."],
     "level": "maintainer-reviewed",
     "review_state": "maintainer-reviewed",
-    "reviewed_at": "2026-07-16T00:30:00.000Z",
+    "reviewed_at": "2026-06-08T08:35:00.000Z",
     "source_count": 8,
     "verified_at": "2026-07-16T00:30:00.000Z"
   },
@@ -21,16 +21,16 @@
   "name": "ReadyAI",
   "netuid": 33,
   "notes": "Reviewed overlay for SN33 using the official ReadyAI website, Conversation Genome source repository, README, public Hugging Face dataset, and llms.txt data repository. This pass fixed 2 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. Diffed the full OpenAPI schema (10 paths): all remaining paths are either HTTPBearer-authenticated, the already-tracked no-auth health/priorityqueue-request endpoints, or a parameterized PUT with no stable canonical value ({c_guid}), so none are promoted as additional surfaces (same reasoning as #5914/#5934). All 9 surfaces re-verified live.",
+  "revenue_search": {
+    "checked": ["docs", "openapi", "website"],
+    "notes": "Commerce is visible but no revenue FIGURE is published: pricing/billing signals found on this subnet's own site or docs (docs:billing, docs:checkout, docs:pricing, docs:subscription, website:billing, website:pricing). \"No observable external revenue\" means no published amount, not no revenue.",
+    "outcome": "none-found",
+    "searched_at": "2026-08-10T00:00:00Z"
+  },
   "schema_version": 1,
   "slug": "sn-33",
   "source_repo": "https://github.com/afterpartyai/bittensor-conversation-genome-project",
   "status": "active",
-  "revenue_search": {
-    "searched_at": "2026-08-10T00:00:00Z",
-    "outcome": "none-found",
-    "checked": ["docs", "openapi", "website"],
-    "notes": "Commerce is visible but no revenue FIGURE is published: pricing/billing signals found on this subnet's own site or docs (docs:billing, docs:checkout, docs:pricing, docs:subscription, website:billing, website:pricing). \"No observable external revenue\" means no published amount, not no revenue."
-  },
   "surfaces": [
     {
       "auth_required": false,
@@ -207,6 +207,10 @@
       "url": "https://huggingface.co/datasets/ReadyAi/organic_query_results_dataset"
     },
     {
+      "auth": {
+        "scheme": "custom",
+        "scopes_note": "Mechanism not publicly documented; observed as a 401 flip on a previously open route (infra#873 p3b). Curate the real scheme at credentialed re-review."
+      },
       "auth_required": true,
       "authority": "community",
       "id": "sn-33-readyai-priorityqueue-request-api",
@@ -229,17 +233,13 @@
         "https://api.readyai.ai/openapi.json",
         "https://github.com/afterpartyai/bittensor-conversation-genome-project/blob/main/README.md"
       ],
-      "url": "https://api.readyai.ai/api/v1/priorityqueue/request",
-      "auth": {
-        "scheme": "custom",
-        "scopes_note": "Mechanism not publicly documented; observed as a 401 flip on a previously open route (infra#873 p3b). Curate the real scheme at credentialed re-review."
-      }
+      "url": "https://api.readyai.ai/api/v1/priorityqueue/request"
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
+        "scheme": "bearer",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (HTTPBearer), declared per-operation.",
         "value_format": "Bearer <token>"
       },
@@ -266,9 +266,9 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
+        "scheme": "bearer",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (HTTPBearer), declared per-operation.",
         "value_format": "Bearer <token>"
       },
@@ -295,9 +295,9 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
+        "scheme": "bearer",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (HTTPBearer), declared per-operation.",
         "value_format": "Bearer <token>"
       },
@@ -324,9 +324,9 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
+        "scheme": "bearer",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (HTTPBearer), declared per-operation.",
         "value_format": "Bearer <token>"
       },
@@ -375,9 +375,9 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
+        "scheme": "bearer",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (HTTPBearer), declared per-operation.",
         "value_format": "Bearer <token>"
       },
@@ -404,9 +404,9 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
+        "scheme": "bearer",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (HTTPBearer), declared per-operation.",
         "value_format": "Bearer <token>"
       },
@@ -433,9 +433,9 @@
     },
     {
       "auth": {
-        "scheme": "bearer",
         "location": "header",
         "name": "Authorization",
+        "scheme": "bearer",
         "scopes_note": "Derived from the subnet's own OpenAPI securitySchemes (HTTPBearer), declared per-operation.",
         "value_format": "Bearer <token>"
       },

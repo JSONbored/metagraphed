@@ -36,6 +36,27 @@ describe("normalizeSubnetOhlcCandle", () => {
     expect(normalizeSubnetOhlcCandle(RAW_CANDLE)).toEqual(RAW_CANDLE);
   });
 
+  it("carries a priced candle's USD twins and leaves an unpriced one's absent", () => {
+    const priced = {
+      ...RAW_CANDLE,
+      open_usd: 300,
+      high_usd: 400,
+      low_usd: 200,
+      close_usd: 360,
+      volume_usd: 36_000,
+      usd_per_tao: 200,
+    };
+    expect(normalizeSubnetOhlcCandle(priced)).toEqual(priced);
+    const unpriced = normalizeSubnetOhlcCandle({
+      ...RAW_CANDLE,
+      open_usd: null,
+      close_usd: "x",
+      usd_per_tao: null,
+    });
+    expect(unpriced).toEqual(RAW_CANDLE);
+    expect(unpriced && "open_usd" in unpriced).toBe(false);
+  });
+
   it("returns null for a non-object row", () => {
     for (const raw of [null, undefined, 42, "x", []]) {
       expect(normalizeSubnetOhlcCandle(raw)).toBeNull();
@@ -86,8 +107,29 @@ describe("normalizeSubnetOhlc", () => {
       interval: "1h",
       candles: [RAW_CANDLE],
       root_excluded: false,
+      candle_count: 1,
+      window_truncated: false,
+      declined: false,
     };
     expect(normalizeSubnetOhlc(7, "1h", raw)).toEqual(raw);
+  });
+
+  it("carries the window's truncation and a declined read", () => {
+    const capped = normalizeSubnetOhlc(7, "1h", {
+      candles: [RAW_CANDLE],
+      candle_count: 2000,
+      window_truncated: true,
+    });
+    expect(capped.window_truncated).toBe(true);
+    expect(capped.candle_count).toBe(2000);
+    expect(capped.declined).toBe(false);
+    const declined = normalizeSubnetOhlc(7, "1h", {
+      candles: [],
+      candle_count: null,
+      degraded: { reason: "unavailable" },
+    });
+    expect(declined.declined).toBe(true);
+    expect(declined.candle_count).toBeNull();
   });
 
   it("degrades cold / junk input to a schema-stable empty series", () => {
@@ -108,9 +150,13 @@ describe("normalizeSubnetOhlc", () => {
     expect(data.candles).toHaveLength(2);
   });
 
-  it("normalizes interval to '1h' or '1d', never anything else", () => {
+  it("normalizes interval to one the route serves, never anything else", () => {
     expect(normalizeSubnetOhlc(7, "1h", { interval: "1d" }).interval).toBe("1d");
-    expect(normalizeSubnetOhlc(7, "1h", { interval: "5m" }).interval).toBe("1h");
+    expect(normalizeSubnetOhlc(7, "1h", { interval: "4h" }).interval).toBe("4h");
+    expect(normalizeSubnetOhlc(7, "1h", { interval: "1w" }).interval).toBe("1w");
+    expect(normalizeSubnetOhlc(7, "1h", { interval: "5m" }).interval).toBe("5m");
+    expect(normalizeSubnetOhlc(7, "1h", { interval: "15m" }).interval).toBe("15m");
+    expect(normalizeSubnetOhlc(7, "1h", { interval: "2m" }).interval).toBe("1h");
     expect(normalizeSubnetOhlc(7, "1h", { interval: undefined }).interval).toBe("1h");
   });
 

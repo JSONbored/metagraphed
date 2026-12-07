@@ -87,7 +87,12 @@ export function MomentumSection({
       // SHARE beside a delta computed from emitted ALPHA put two different
       // measurements in one cell, and the delta then described a number the
       // cell was not displaying. The share is a hero fact; this is the flow.
-      label: "Daily emission",
+      //
+      // Per TEMPO, as the series is: total_emission_alpha sums each UID's
+      // chain `Emission`, one epoch's payout. Labelled "Daily" it read 20x
+      // low on a 360-block tempo and 72x low on SN1's 99 -- the statistics
+      // page and the metagraph already call the same number per tempo.
+      label: "Emission per tempo",
       value: latest ? `${taoCompact(latest.total_emission_alpha)} α` : "—",
       loading: history.isPending,
       delta: deltaCell(emissionChange),
@@ -156,6 +161,14 @@ export function MomentumSection({
         ) : (
           <>
             {window} · daily close, chain-direct ·{" "}
+            <Link
+              to="/subnets/$netuid/chart"
+              params={{ netuid }}
+              className="mg-section-more mg-tap-target"
+            >
+              Candles
+            </Link>{" "}
+            ·{" "}
             <Link
               to="/subnets/$netuid/statistics"
               params={{ netuid }}

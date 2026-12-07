@@ -71,6 +71,7 @@ import { isMcpCorePath } from "./github-oauth.ts";
 import { loadSubnetWeightSetters } from "./subnet-weight-setters-loader.ts";
 import { clampToolLimit } from "../workers/request-params.ts";
 import { serveWithSdk } from "./mcp-sdk-adapter.ts";
+import { createMcpTaskStore, McpTaskError } from "./mcp-tasks.ts";
 import { z } from "zod";
 import {
   SearchSubnetsInputSchema,
@@ -309,6 +310,7 @@ import {
   loadExtrinsicColdTier,
   loadExtrinsicFeedColdTier,
 } from "./extrinsics-cold-tier.ts";
+import { loadSudoFeed } from "./root-calls.ts";
 import {
   loadAccountPrometheusColdTier,
   loadAccountCounterpartiesColdTier,
@@ -1073,6 +1075,10 @@ import {
   GetChainTransferPairsOutputSchema,
 } from "../schemas-src/mcp-tools/chain-transfers.ts";
 import {
+  GetChainTransfersDailyInputSchema,
+  GetChainTransfersDailyOutputSchema,
+} from "../schemas-src/mcp-tools/get-chain-transfers-daily.ts";
+import {
   GetSubnetCandidatesInputSchema,
   GetSubnetCandidatesOutputSchema,
   ListSubnetCandidatesInputSchema,
@@ -1475,6 +1481,10 @@ import {
   GetSubnetWeightSimilarityOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-weight-similarity.ts";
 import {
+  GetSubnetWeightMatrixInputSchema,
+  GetSubnetWeightMatrixOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-weight-matrix.ts";
+import {
   GetAccountLocksInputSchema,
   GetAccountLocksOutputSchema,
 } from "../schemas-src/mcp-tools/get-account-locks.ts";
@@ -1701,6 +1711,7 @@ import {
   buildSubnetWeightSimilarity,
   loadSubnetWeightVectors,
 } from "./subnet-weight-similarity.ts";
+import { buildSubnetWeightMatrix } from "./subnet-weight-matrix.ts";
 import { buildAccountLocks, loadAccountLocks } from "./account-locks.ts";
 import {
   buildAccountAutostake,
@@ -1724,6 +1735,10 @@ import {
   buildAccountFunding,
   loadAccountFunding,
 } from "./chain-core-account-funding.ts";
+import {
+  buildChainTransfersDaily,
+  loadChainTransferDays,
+} from "./chain-core-transfer-days.ts";
 import {
   buildSubnetInsiderScore,
   loadSubnetInsiderScore,
@@ -2002,6 +2017,7 @@ import {
   CHAIN_CONCENTRATION_HISTORY_WINDOWS,
 } from "./chain-concentration-history.ts";
 import { DEFAULT_CHAIN_CONCENTRATION_HISTORY_WINDOW } from "./route-limits.ts";
+import { NETUID_LIST_MAX_IDS } from "./route-limits.ts";
 import {
   EVM_TRANSACTIONS_LIMIT_DEFAULT,
   EVM_TRANSACTIONS_LIMIT_MAX,
@@ -2619,7 +2635,7 @@ export function toolResultContent(
 // - change or remove a tool's I/O       → MAJOR
 // - behavioral-only fix (no I/O change) → PATCH
 // Reported in serverInfo.version (initialize) + the generated server-card.json.
-export const MCP_SERVER_VERSION = "1.78.38";
+export const MCP_SERVER_VERSION = "2.0.0";
 // Price-impact thresholds for get_stake_action_preview's plan-shaped
 // `warnings`/`ok` advisory (#6894). There is no prior precedent for these in
 // this codebase, so they follow common AMM/DEX slippage conventions: ~1% is the
@@ -9772,7 +9788,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       if (!netuids) {
         throw toolError(
           "invalid_params",
-          "netuids must be a non-empty array of 1-128 distinct subnet ids.",
+          `netuids must be a non-empty array of 1-${NETUID_LIST_MAX_IDS} distinct subnet ids.`,
         );
       }
       const dimensions = parseCompareDimensionList(args?.dimensions)!;
@@ -9918,6 +9934,45 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       return buildSubnetWeightSimilarity(
         await loadSubnetWeightVectors(ctx.env, netuid),
         netuid,
+      );
+    },
+  },
+  {
+    name: "get_subnet_weight_matrix",
+    title: "Get a subnet's validator weight matrix",
+    description:
+      "Fetch one subnet's weight matrix: every validator's current " +
+      "mechanism-0 weights as shares of its whole weight, with its " +
+      "self-share, largest share, normalized entropy and 10 largest " +
+      "targets, and what each UID receives across every setter (setters " +
+      "weighting it, share sum, mean and largest share; self-weights " +
+      "excluded). Pass `setter` for that UID's whole vector (raw u16 " +
+      "weights and shares, its self-weight flagged); a UID with no weight " +
+      "row answers vector NULL. Until the producer has observed the " +
+      "weights family the response is the schema-stable decline: " +
+      "setter_count NULL, never 0. Mirrors GET " +
+      "/api/v1/subnets/{netuid}/weight-matrix.",
+    inputSchema: inputJsonSchema(GetSubnetWeightMatrixInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetWeightMatrixInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      // SAME REASON AS requireNetuid: dispatch does not validate against the
+      // Zod input schema, so the route's u16 bound is enforced here.
+      const setter = optionalNonNegativeInt(args, "setter");
+      if (setter !== null && setter > 65535) {
+        throw toolError(
+          "invalid_params",
+          "Argument `setter` must be an integer in the u16 range 0..65535.",
+        );
+      }
+      // Same loadSubnetWeightVectors -> buildSubnetWeightMatrix decline
+      // contract the REST handler and the GraphQL resolver share.
+      return buildSubnetWeightMatrix(
+        await loadSubnetWeightVectors(ctx.env, netuid),
+        netuid,
+        { setter },
       );
     },
   },
@@ -11867,7 +11922,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     title: "Get a subnet's OHLC price/volume candles",
     description:
       "Fetch open/high/low/close/volume candles for one subnet's alpha " +
-      "price, bucketed by interval (1h or 1d, default 1h) from the same " +
+      "price, bucketed by interval (5m, 15m, 1h, 4h, 1d or 1w from Monday, default 1h; 5m and 15m over the last 30 days) from the same " +
       "StakeAdded/StakeRemoved account_events stream get_subnet_volume reads " +
       "— each row is one executed trade, price = amount_tao / alpha_amount. " +
       "Empty buckets are gaps, never synthesized flat candles. days bounds " +
@@ -14533,25 +14588,26 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     name: "get_sudo",
     title: "Get the root-origin (Sudo) call feed",
     description:
-      "Fetch the extrinsics feed filtered to the Sudo pallet — subtensor's " +
-      "root-origin call table (it has no Council/Senate, only Sudo). Same " +
-      "filters as list_extrinsics minus signer/call_module (call_module is " +
-      "fixed to Sudo). Use get_sudo_key for the current Sudo::Key holder. " +
-      "Mirrors GET /api/v1/sudo.",
+      "Fetch subtensor's root-origin call table: every call the sudo key " +
+      "dispatched, however it reached the chain (the key is a multisig, so " +
+      "its calls arrive wrapped in Multisig.as_multi), and the Sudo pallet's " +
+      "own calls. Each row is its extrinsic headed by the root call: " +
+      "call_module/call_function/call_args are the dispatched call and " +
+      "success is its own result. Same filters as list_extrinsics minus " +
+      "signer/call_module. Use get_sudo_key for the current Sudo::Key " +
+      "holder. Mirrors GET /api/v1/sudo.",
     inputSchema: inputJsonSchema(GetSudoInputSchema),
     async handler(args: z.infer<typeof GetSudoInputSchema>, ctx: McpCtx) {
       return (
         // NO TIER READ (#10190): METAGRAPH_EXTRINSICS_SOURCE reads "retired" in
         // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
         // resolved to null before it could touch DATA_API.
-        // The category predicate is data-api's own pathname->module mapping
-        // ("Sudo"), expressed against the lakehouse verbatim.
-        (await loadExtrinsicFeedColdTier(ctx.env, {
+        // The root call table REST and GraphQL read (src/root-calls.ts).
+        (await loadSudoFeed(ctx.env, {
           limit: clampToolLimit(args?.limit, 50, 100),
           offset: Number.isFinite(args?.offset)
             ? Math.max(0, Math.floor(args.offset as number))
             : 0,
-          module: "Sudo",
           cursor: optionalString(args, "cursor"),
           callFunction: optionalString(args, "call_function"),
           success: optionalSuccessFilter(args),
@@ -15232,6 +15288,33 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
           receivers: [],
         })
       );
+    },
+  },
+  {
+    name: "get_chain_transfers_daily",
+    title: "Get native-TAO transfers per UTC day",
+    description:
+      "Fetch native-TAO transfers across the whole chain per UTC day: each " +
+      "day's Balances.Transfer count, volume in TAO and distinct senders and " +
+      "receivers, one row per day, oldest first, from the chain core's " +
+      "transfer spans. days is 1-90 whole UTC days ending yesterday " +
+      "(default 30; a larger value answers 90); today is never a row. A day " +
+      "the chain core holds whole with no transfer is a measured zero row; " +
+      "a day outside its coverage is left out, never zeroed, and " +
+      "coverage_complete is false. With no chain store the response is the " +
+      "schema-stable decline: rows empty, every count null, degraded set. " +
+      "The per-day companion of get_chain_transfers. Mainnet only. Mirrors " +
+      "GET /api/v1/chain/transfers/daily.",
+    inputSchema: inputJsonSchema(GetChainTransfersDailyInputSchema),
+    async handler(
+      args: z.infer<typeof GetChainTransfersDailyInputSchema>,
+      ctx: McpCtx,
+    ) {
+      // An over-ceiling days was clamped at dispatch (SERVING_BOUND); the
+      // loader and builder bound it again, so no caller's value reaches SQL.
+      const nowMs = Date.now();
+      const read = await loadChainTransferDays(ctx.env, args?.days, nowMs);
+      return buildChainTransfersDaily(read, args?.days, nowMs);
     },
   },
   {
@@ -17455,6 +17538,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetSubnetAlphaDividendsOutputSchema),
   get_subnet_weight_similarity: () =>
     outputJsonSchema(GetSubnetWeightSimilarityOutputSchema),
+  get_subnet_weight_matrix: () =>
+    outputJsonSchema(GetSubnetWeightMatrixOutputSchema),
   get_account_locks: () => outputJsonSchema(GetAccountLocksOutputSchema),
   get_account_autostake: () =>
     outputJsonSchema(GetAccountAutostakeOutputSchema),
@@ -17619,6 +17704,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
   get_chain_transfers: () => outputJsonSchema(GetChainTransfersOutputSchema),
   get_chain_transfer_pairs: () =>
     outputJsonSchema(GetChainTransferPairsOutputSchema),
+  get_chain_transfers_daily: () =>
+    outputJsonSchema(GetChainTransfersDailyOutputSchema),
   get_network_activity: () => outputJsonSchema(GetNetworkActivityOutputSchema),
   get_rpc_usage: () => outputJsonSchema(GetRpcUsageOutputSchema),
   list_subnet_apis: () => outputJsonSchema(ListSubnetApisOutputSchema),
@@ -17843,17 +17930,15 @@ function buildToolDefinition(tool: McpToolDefinition) {
     // TOOL_ANNOTATIONS_BY_NAME, and a tool may still override inline.
     annotations: annotationsForTool(tool as { name: string }),
     // Tool.execution.taskSupport (MCP 2025-11-25). Declared on every tool
-    // because the honest answer is the same for all of them and silence is
-    // not that answer: absent, a client is left to discover by attempting a
-    // task-augmented call and having it fail. This server registers no task
-    // store, so a `task` parameter cannot be honoured -- "forbidden" says so
-    // once, at discovery time.
+    // because the answer is the same for all of them: any call may carry
+    // `task` and run in the background (src/mcp-tasks.ts), or run inline as
+    // it always has -- "optional".
     //
     // Emitted uniformly here rather than per tool for the reason #9642's
     // intent argument is: a field every tool must carry is a field the next
     // tool should carry without anyone remembering, and the gate in
     // tests/mcp-contract-completeness.test.ts asserts exactly that.
-    execution: { taskSupport: "forbidden" },
+    execution: { taskSupport: "optional" },
     // #9070: which tools need an authenticated caller. Published because
     // otherwise the ONLY way to discover it is to call one and be refused --
     // and an agent that has to fail to learn a precondition will usually
@@ -17888,10 +17973,27 @@ const TOOL_DEFINITION_CACHE = new Map<
   McpProfile,
   ReturnType<typeof buildToolDefinitions>
 >();
+// Task-augmented tools/call (MCP 2025-11-25): src/mcp-tasks.ts says why the
+// store lives in this process and who may read a task.
+let MCP_TASKS = createMcpTaskStore();
 registerModuleStateReset("src/mcp-server.ts", () => {
   TOOL_DEFINITION_CACHE.clear();
   NORMALIZED_TOOL_DEFINITIONS = new WeakMap();
+  MCP_TASKS = createMcpTaskStore();
 });
+
+/**
+ * The identity a task is bound to: the verified account, else the session,
+ * else none (an unbound task, readable by its id alone and never listed).
+ */
+function mcpTaskOwner(ctx: McpCtx): string | null {
+  const oauth = ctx.executionCtx?.props?.accountId;
+  if (typeof ctx.accountId === "string" && ctx.accountId) {
+    return `account:${ctx.accountId}`;
+  }
+  if (typeof oauth === "string" && oauth) return `account:${oauth}`;
+  return ctx.sessionId ? `session:${ctx.sessionId}` : null;
+}
 
 function freezeCatalogue<T>(value: T): T {
   if (value !== null && typeof value === "object") {
@@ -17949,6 +18051,9 @@ export const MCP_CAPABILITIES = {
   // artifact with no change signal to subscribe to.
   resources: { subscribe: true, listChanged: false },
   prompts: { listChanged: false },
+  // MCP 2025-11-25 tasks: any tools/call may carry `task` and be fetched later
+  // with tasks/result; tasks/list and tasks/cancel are served (src/mcp-tasks.ts).
+  tasks: { list: {}, cancel: {}, requests: { tools: { call: {} } } },
 };
 
 // Parameterized resource views; an agent fills in the id to read one entity.
@@ -18920,6 +19025,10 @@ const MCP_LABELLED_METHODS = new Set([
   "prompts/get",
   "notifications/initialized",
   "notifications/cancelled",
+  "tasks/get",
+  "tasks/result",
+  "tasks/list",
+  "tasks/cancel",
 ]);
 
 function mcpMethodLabel(method: string): string {
@@ -19677,9 +19786,45 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
         return isNotification ? null : rpcResult(id, { tools });
       }
       case "tools/call": {
+        // A task-augmented call (MCP 2025-11-25) answers with the task at once
+        // and runs the same callTool in the background; tasks/result returns
+        // what this response would have.
+        const taskRequest = rowOf(params?.task);
+        if (taskRequest && !isNotification) {
+          const { task: _task, ...inline } = params ?? {};
+          const running = MCP_TASKS.create(
+            mcpTaskOwner(ctx),
+            taskRequest.ttl,
+            () => callTool(inline, ctx),
+          );
+          return rpcResult(id, { task: running });
+        }
         const result = await callTool(params, ctx);
         return isNotification ? null : rpcResult(id, result);
       }
+      case "tasks/get":
+        return isNotification
+          ? null
+          : rpcResult(id, {
+              ...MCP_TASKS.get(params?.taskId, mcpTaskOwner(ctx)),
+            });
+      case "tasks/result":
+        return isNotification
+          ? null
+          : rpcResult(
+              id,
+              await MCP_TASKS.result(params?.taskId, mcpTaskOwner(ctx)),
+            );
+      case "tasks/list":
+        return isNotification
+          ? null
+          : rpcResult(id, MCP_TASKS.list(mcpTaskOwner(ctx), params?.cursor));
+      case "tasks/cancel":
+        return isNotification
+          ? null
+          : rpcResult(id, {
+              ...MCP_TASKS.cancel(params?.taskId, mcpTaskOwner(ctx)),
+            });
       // The four resource/prompt cases below each keep their original
       // "notification does no work" behaviour -- the early return replaces the
       // await-inside-the-ternary, it does not change when the handler runs (see
@@ -19767,6 +19912,19 @@ async function dispatchMessage(message: Row, ctx: McpCtx) {
   } catch (rawError) {
     const error = rowOf(rawError);
     dispatchOk = false;
+    // A task lookup, cancel or result that cannot be honoured (src/mcp-tasks.ts)
+    // carries its own JSON-RPC code: -32602 for an unknown, foreign or finished
+    // task, or the code the task's own request failed with.
+    if (rawError instanceof McpTaskError) {
+      protocolErrorCode =
+        rawError.code === RPC_INVALID_PARAMS
+          ? "invalid_params"
+          : "internal_error";
+      protocolErrorMessage = rawError.message;
+      return isNotification
+        ? null
+        : rpcError(id, rawError.code, rawError.message);
+    }
     protocolErrorCode = error?.toolError
       ? (stringOf(error.code) ?? "invalid_params")
       : "internal_error";

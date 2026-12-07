@@ -214,6 +214,9 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // state.weights -- a baked copy would freeze a reading that moves every
   // weight-setting epoch.
   /^subnets\/(?:\d+|\{netuid\})\/weights\/similarity\.json$/,
+  // One subnet's weight matrix, computed live from state.weights, same
+  // reasoning.
+  /^subnets\/(?:\d+|\{netuid\})\/weight-matrix\.json$/,
   // #13164: one subnet's Gamma card and its capture series, computed live
   // from the Gamma store -- a baked copy would freeze a state the engine has
   // yet to fill.
@@ -477,6 +480,10 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   /^chain\/fees\.json$/,
   /^chain\/transfers\.json$/,
   /^chain\/transfer-pairs\.json$/,
+  // Native-TAO transfers per UTC day, computed live from the chain core's
+  // transfer spans at /api/v1/chain/transfers/daily -- a baked copy would
+  // freeze a series that gains a day every midnight.
+  /^chain\/transfers\/daily\.json$/,
   // Network-wide cross-subnet capital flow, computed live from the account_events
   // stake stream at /api/v1/chain/stake-flow — never a file.
   /^chain\/stake-flow\.json$/,

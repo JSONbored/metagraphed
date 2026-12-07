@@ -8,6 +8,7 @@
 import {
   RELATION_FAMILIES,
   type AdminActionRow,
+  type AdminActionsOptions,
   type RelationCoverage,
   type RelationEventRow,
   type RelationFamily,
@@ -63,12 +64,21 @@ function before(cursor: { block: number; index: number } | null) {
  * The coverage a read can claim. `derived` is the claim for the families
  * migration 0095 derived; a family whose kinds a later file added is whole
  * only once its own refill is done (`refilling`, migration 0120). So a read
- * of one family waits on that family's refill, a read of every family on
- * every refill, and the admin actions, which no refill derives, on none.
+ * of one family waits on that family's refill, and a read of every family on
+ * every family's. The admin actions a wrapper dispatched are refilled by
+ * migration 0123 in two records: `root_calls` (every root call) first, then
+ * `wrapped_admin_actions` (every other wrapped call). The root calls wait on
+ * the first, the admin actions on both.
  */
+const ROOT_REFILLS: readonly string[] = ["root_calls"];
+const ADMIN_REFILLS: readonly string[] = [
+  "root_calls",
+  "wrapped_admin_actions",
+];
+
 async function coverage(
   read: Query,
-  reach: RelationFamily | "every" | "admin",
+  reach: RelationFamily | "every" | "admin" | "root",
 ): Promise<RelationCoverage | null> {
   const [row] = await read.query<
     RelationCoverage & { refilling: string[] | null }
@@ -80,12 +90,15 @@ async function coverage(
   if (!row) return null;
   const { refilling, ...claim } = row;
   const pending = refilling ?? [];
+  const families: readonly string[] = RELATION_FAMILIES;
   const waiting =
     reach === "admin"
-      ? false
-      : reach === "every"
-        ? pending.length > 0
-        : pending.includes(reach);
+      ? pending.some((family) => ADMIN_REFILLS.includes(family))
+      : reach === "root"
+        ? pending.some((family) => ROOT_REFILLS.includes(family))
+        : reach === "every"
+          ? pending.some((family) => families.includes(family))
+          : pending.includes(reach);
   return { ...claim, derived: claim.derived === true && !waiting };
 }
 
@@ -130,7 +143,7 @@ export function createPgRelationsStore(
         rows: rows.map(({ b: _b, i: _i, ...row }) => row),
       };
     },
-    async adminActions(options) {
+    async adminActions(options: AdminActionsOptions) {
       const limit = pageLimit(options.limit);
       const cursor = before(options.before);
       const netuid = options.netuid;
@@ -139,21 +152,60 @@ export function createPgRelationsStore(
         (!Number.isInteger(netuid) || netuid < 0 || netuid > 65535)
       )
         throw new TypeError("Invalid native admin actions subnet");
-      const rows = await read.query<AdminActionRow>(
-        `SELECT ${ACTION_COLUMNS} FROM admin_action_rows WHERE network_id = ?` +
-          (netuid === null ? "" : " AND netuid = ?") +
-          (cursor === null
-            ? ""
-            : " AND (block_number, extrinsic_index) < (?, ?)") +
-          " ORDER BY block_number DESC, extrinsic_index DESC LIMIT ?",
+      const preds: string[] = ["network_id = ?"];
+      const values: unknown[] = [NETWORK];
+      const add = (pred: string, ...value: unknown[]) => {
+        preds.push(pred);
+        values.push(...value);
+      };
+      if (netuid !== null) add("netuid = ?", netuid);
+      // The partial index admin_actions_root (0123) is this predicate.
+      if (options.root === true) add("(via LIKE 'Sudo.%' OR pallet = 'Sudo')");
+      if (options.call != null) {
+        if (!/^[A-Za-z0-9_]{1,128}$/.test(options.call))
+          throw new TypeError("Invalid native admin actions call");
+        add("call = ?", options.call);
+      }
+      if (options.success != null) {
+        if (typeof options.success !== "boolean")
+          throw new TypeError("Invalid native admin actions outcome");
+        add("success = ?", options.success);
+      }
+      for (const [bound, pred] of [
+        [options.blockStart, "block_number >= ?"],
+        [options.blockEnd, "block_number <= ?"],
         [
-          NETWORK,
-          ...(netuid === null ? [] : [netuid]),
-          ...(cursor === null ? [] : [cursor.block, cursor.index]),
-          limit,
+          options.fromMs,
+          "produced_at >= to_timestamp(?::double precision / 1000)",
         ],
+        [
+          options.toMs,
+          "produced_at <= to_timestamp(?::double precision / 1000)",
+        ],
+      ] as const) {
+        if (bound == null) continue;
+        if (!Number.isSafeInteger(bound) || bound < 0)
+          throw new TypeError("Invalid native admin actions range");
+        add(pred, bound);
+      }
+      if (cursor !== null)
+        add(
+          "(block_number, extrinsic_index) < (?, ?)",
+          cursor.block,
+          cursor.index,
+        );
+      const rows = await read.query<AdminActionRow>(
+        `SELECT ${ACTION_COLUMNS} FROM admin_action_rows WHERE ${preds.join(" AND ")}` +
+          " ORDER BY block_number DESC, extrinsic_index DESC LIMIT ?",
+        [...values, limit],
       );
-      return { coverage: await coverage(read, "admin"), rows };
+      return {
+        coverage: await coverage(
+          read,
+          options.root === true ? "root" : "admin",
+        ),
+        rows,
+      };
     },
   };
   return Object.freeze(store);

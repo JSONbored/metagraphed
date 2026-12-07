@@ -652,6 +652,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/db/state-sync-census.ts", symbol: "writeSubnetValues" },
       { file: "src/db/state-sync-census.ts", symbol: "writeStakeLocks" },
       // #9391: /subnets/{netuid}/weights/similarity reads state.weights.
+      // /subnets/{netuid}/weight-matrix reads it through the same store.
       {
         file: "src/db/state-weight-vectors.ts",
         symbol: "createStateWeightVectorsStore",
@@ -980,6 +981,15 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
         file: "src/chain-core-transfers.ts",
         symbol: "FROM chain.transfer_pair_fill",
       },
+      // /chain/transfers/daily reads a day's whole spans and the fill's edge.
+      {
+        file: "src/chain-core-transfer-days.ts",
+        symbol: "FROM chain.transfer_pair_spans t JOIN s ON s.span = t.span",
+      },
+      {
+        file: "src/chain-core-transfer-days.ts",
+        symbol: "FROM chain.transfer_pair_fill f",
+      },
     ],
   },
   // The registry's published generations on typed tables in the registry
@@ -1278,6 +1288,39 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
         file: "src/db/subnet-history-state.ts",
         symbol: "FROM metagraph_history",
       },
+    ],
+  },
+  // The admin actions a Multisig, Proxy or Utility call dispatched, derived
+  // beside the direct ones, and their two refills in 0120's relation_refill:
+  // no new table. The root call table reads them through the root filter,
+  // which is the partial index's predicate, and waits on the root refill.
+  "0123_admin_actions_wrapped.sql": {
+    tables: [],
+    anchors: [
+      {
+        file: "src/pg-relations.ts",
+        symbol: "(via LIKE 'Sudo.%' OR pallet = 'Sudo')",
+      },
+      { file: "src/pg-relations.ts", symbol: '"root_calls"' },
+      { file: "src/root-calls.ts", symbol: "root: true" },
+    ],
+  },
+  // Spec 499's HotkeyDisassociated as a key_swap relation kind, and its events
+  // held before the file derived once: no table, read by the account
+  // relations feed with every other kind.
+  "0124_hotkey_disassociated_relations.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/pg-relations.ts", symbol: "FROM relation_event_rows" },
+    ],
+  },
+  // The 5m and 15m widths of /subnets/{netuid}/ohlc: built by the market lane
+  // beside the hourly candles, and read by the market tier for a sub-hour width.
+  "0125_market_candles_5m.sql": {
+    tables: ["market.candles_5m"],
+    anchors: [
+      { file: "src/pg-market.ts", symbol: 'table: "candles_5m"' },
+      { file: "src/subnet-ohlc-market.ts", symbol: '"candles_5m"' },
     ],
   },
 };

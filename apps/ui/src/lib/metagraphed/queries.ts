@@ -14,7 +14,10 @@ import {
   type OperatorRow,
   type SerializedOperatorRow,
 } from "./validator-operators";
-import { QUERY_ENUM_VALIDATORS__SORT } from "@jsonbored/metagraphed";
+import {
+  QUERY_ENUM_SUBNETS_BY_NETUID_OHLC__INTERVAL,
+  QUERY_ENUM_VALIDATORS__SORT,
+} from "@jsonbored/metagraphed";
 import type {
   AdapterSnapshot,
   AgentResource,
@@ -109,6 +112,8 @@ import type {
   ChainTransferPairs,
   ChainTransferEntry,
   ChainTransfers,
+  ChainTransferDay,
+  ChainTransfersDaily,
   ChainStakeTransfers,
   ChainStakeTransferSubnet,
   ChainAxonRemovals,
@@ -388,6 +393,12 @@ import type {
   SubnetWeightSimilarity,
   WeightDelegate,
   WeightSimilarityPair,
+  SubnetWeightMatrix,
+  WeightMatrixReceived,
+  WeightMatrixSetter,
+  WeightMatrixShare,
+  WeightMatrixVector,
+  WeightMatrixVectorTarget,
   GammaSpend,
   GammaSpends,
   SwapQuote,
@@ -435,7 +446,9 @@ const MAX_EXTRINSIC_COLLECTION_ENTRIES = 64;
 const MAX_EXTRINSIC_STRING_LENGTH = 2_000;
 const MAX_ACCOUNT_REGISTRATIONS = 100;
 const MAX_ACCOUNT_POSITIONS = 256;
-const MAX_ACCOUNT_STAKE_MOVES_SUBNETS = 128;
+// One row per subnet the account moved stake on; sized past the subnet count
+// (the chain registers netuids beyond 128), so it bounds memory, never rows.
+const MAX_ACCOUNT_STAKE_MOVES_SUBNETS = 1024;
 const MAX_ACCOUNT_HISTORY_DAYS = 180;
 const MAX_ACCOUNT_DAY_EVENT_KINDS = 32;
 const MAX_CHAIN_ACTIVITY_DAYS = 31;
@@ -4526,6 +4539,55 @@ export const chainTransfersQuery = (window: ChainWindow = "7d") =>
     staleTime: STALE_SHORT,
   });
 
+/** Native-TAO transfers per UTC day, oldest first, for `days` whole days
+ * ending yesterday (the route's 1-90, default 30). Rows only for the days
+ * the chain core holds whole: a missing day is unmeasured, not zero. */
+export const chainTransfersDailyQuery = (days = 30) =>
+  queryOptions({
+    queryKey: k("chain-transfers-daily", days),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<unknown>("/api/v1/chain/transfers/daily", {
+        params: { days },
+        signal,
+      });
+      const d = isRecord(res.data) ? res.data : {};
+      const rows = (Array.isArray(d.rows) ? d.rows : [])
+        .map((raw): ChainTransferDay | null => {
+          if (!isRecord(raw)) return null;
+          const date = firstString(raw.date);
+          const transferCount = nonNegativeInteger(raw.transfer_count);
+          const volume = firstFiniteNumber(raw.volume_tao);
+          const senders = nonNegativeInteger(raw.unique_senders);
+          const receivers = nonNegativeInteger(raw.unique_receivers);
+          if (!date || transferCount === null || volume === undefined) return null;
+          if (senders === null || receivers === null) return null;
+          return {
+            date,
+            transfer_count: transferCount,
+            volume_tao: volume,
+            unique_senders: senders,
+            unique_receivers: receivers,
+          };
+        })
+        .filter((row): row is ChainTransferDay => row !== null);
+      return {
+        data: {
+          days: firstFiniteNumber(d.days) ?? days,
+          first_day: firstString(d.first_day) ?? null,
+          last_day: firstString(d.last_day) ?? null,
+          observed_at: firstString(d.observed_at) ?? null,
+          coverage_from_block: nonNegativeInteger(d.coverage_from_block),
+          coverage_complete: typeof d.coverage_complete === "boolean" ? d.coverage_complete : null,
+          degraded: isRecord(d.degraded),
+          rows,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<ChainTransfersDaily>;
+    },
+    staleTime: STALE_SHORT,
+  });
+
 function normalizeChainWeightSetters(raw: unknown, window: ChainWindow): ChainWeightSetters {
   const rec = isRecord(raw) ? raw : {};
   const setters = (Array.isArray(rec.setters) ? rec.setters : [])
@@ -5645,29 +5707,53 @@ export function normalizeSubnetOhlcCandle(raw: unknown): SubnetOhlcCandle | null
     volume_alpha: coerceFiniteNumber(raw.volume_alpha) ?? 0,
     volume_tao: coerceFiniteNumber(raw.volume_tao) ?? 0,
     event_count: firstFiniteNumber(raw.event_count) ?? 0,
+    // The USD twins ride along only where the server priced the candle: an
+    // older candle's null stays absent, never a $0 price.
+    ...Object.fromEntries(
+      OHLC_USD_FIELDS.flatMap((field) => {
+        const value = firstFiniteNumber(raw[field]);
+        return value == null ? [] : [[field, value]];
+      }),
+    ),
   };
 }
+
+/** A candle's USD fields, each priced at the candle's own TAO/USD rate. */
+const OHLC_USD_FIELDS = [
+  "open_usd",
+  "high_usd",
+  "low_usd",
+  "close_usd",
+  "volume_usd",
+  "usd_per_tao",
+] as const;
 
 // Cold/absent store, an empty window, or root (netuid 0) all yield a
 // schema-stable empty candles array -- never throws. A malformed individual
 // candle row is dropped rather than poisoning the whole series.
+/** The candle widths /ohlc serves: the route's own published enum. */
+const OHLC_INTERVALS = QUERY_ENUM_SUBNETS_BY_NETUID_OHLC__INTERVAL;
+
 export function normalizeSubnetOhlc(netuid: number, _interval: string, raw: unknown): SubnetOhlc {
   const d = isRecord(raw) ? raw : {};
   const candles = Array.isArray(d.candles)
     ? d.candles.map(normalizeSubnetOhlcCandle).filter((c): c is SubnetOhlcCandle => c != null)
     : [];
-  const normalizedInterval = d.interval === "1d" ? "1d" : "1h";
+  const normalizedInterval = OHLC_INTERVALS.find((name) => name === d.interval) ?? "1h";
   return {
     schema_version: firstFiniteNumber(d.schema_version) ?? 1,
     netuid: firstFiniteNumber(d.netuid) ?? netuid,
     interval: normalizedInterval,
     candles,
     root_excluded: d.root_excluded === true || netuid === 0,
+    candle_count: firstFiniteNumber(d.candle_count) ?? null,
+    window_truncated: d.window_truncated === true,
+    declined: isRecord(d.degraded),
   };
 }
 
 export interface SubnetOhlcParams {
-  interval?: "1h" | "1d";
+  interval?: SubnetOhlc["interval"];
   /** Lookback window in days (server clamps to [1, 365], default 90). */
   days?: number;
 }
@@ -9858,11 +9944,14 @@ function normalizeEmissionSplitPoint(raw: unknown): EmissionSplitPoint | null {
     // and a zero here would read as "validators received none of it".
     validator_share_of_uid: coerceFiniteNumber(raw.validator_share_of_uid) ?? null,
     miner_share_of_uid: coerceFiniteNumber(raw.miner_share_of_uid) ?? null,
+    burned_share_of_uid: coerceFiniteNumber(raw.burned_share_of_uid) ?? null,
     owner_share: coerceFiniteNumber(raw.owner_share) ?? null,
     validator_share: coerceFiniteNumber(raw.validator_share) ?? null,
     miner_share: coerceFiniteNumber(raw.miner_share) ?? null,
     total_alpha: coerceFiniteNumber(raw.total_alpha) ?? null,
     owner_alpha: coerceFiniteNumber(raw.owner_alpha) ?? null,
+    removed_alpha: coerceFiniteNumber(raw.removed_alpha) ?? null,
+    gamma_alpha: coerceFiniteNumber(raw.gamma_alpha) ?? null,
     validator_alpha: coerceFiniteNumber(raw.validator_alpha) ?? null,
     miner_alpha: coerceFiniteNumber(raw.miner_alpha) ?? null,
     burned_alpha: coerceFiniteNumber(raw.burned_alpha) ?? null,
@@ -10782,6 +10871,113 @@ export const subnetWeightSimilarityQuery = (netuid: number) =>
     staleTime: STALE_MED,
   });
 
+/** A share in [0, 1], or null. */
+function shareOf(value: unknown): number | null {
+  const share = firstFiniteNumber(value);
+  return share !== undefined && share >= 0 && share <= 1 ? share : null;
+}
+
+function normalizeWeightMatrixShare(raw: unknown): WeightMatrixShare | null {
+  if (!isRecord(raw)) return null;
+  const uid = nonNegativeInteger(raw.uid);
+  const share = shareOf(raw.share);
+  return uid === null || share === null ? null : { uid, share };
+}
+
+function normalizeWeightMatrixSetter(raw: unknown): WeightMatrixSetter | null {
+  if (!isRecord(raw)) return null;
+  const uid = nonNegativeInteger(raw.uid);
+  const targetCount = nonNegativeInteger(raw.target_count);
+  if (uid === null || targetCount === null) return null;
+  return {
+    uid,
+    hotkey: firstString(raw.hotkey) ?? null,
+    target_count: targetCount,
+    self_share: shareOf(raw.self_share),
+    max_share: shareOf(raw.max_share),
+    entropy: shareOf(raw.entropy),
+    top_targets: (Array.isArray(raw.top_targets) ? raw.top_targets : [])
+      .map(normalizeWeightMatrixShare)
+      .filter((row): row is WeightMatrixShare => row !== null),
+  };
+}
+
+function normalizeWeightMatrixReceived(raw: unknown): WeightMatrixReceived | null {
+  if (!isRecord(raw)) return null;
+  const uid = nonNegativeInteger(raw.uid);
+  const setterCount = nonNegativeInteger(raw.setter_count);
+  const shareSum = firstFiniteNumber(raw.share_sum);
+  const meanShare = shareOf(raw.mean_share);
+  const maxShare = shareOf(raw.max_share);
+  if (uid === null || setterCount === null || shareSum === undefined || shareSum < 0) return null;
+  if (meanShare === null || maxShare === null) return null;
+  return {
+    uid,
+    setter_count: setterCount,
+    share_sum: shareSum,
+    mean_share: meanShare,
+    max_share: maxShare,
+  };
+}
+
+function normalizeWeightMatrixVector(raw: unknown): WeightMatrixVector | null {
+  if (!isRecord(raw)) return null;
+  const setterUid = nonNegativeInteger(raw.setter_uid);
+  if (setterUid === null) return null;
+  const targets = (Array.isArray(raw.targets) ? raw.targets : [])
+    .map((entry): WeightMatrixVectorTarget | null => {
+      if (!isRecord(entry)) return null;
+      const uid = nonNegativeInteger(entry.uid);
+      const weight = nonNegativeInteger(entry.weight);
+      const share = shareOf(entry.share);
+      if (uid === null || weight === null || share === null) return null;
+      return { uid, weight, share, self: entry.self === true };
+    })
+    .filter((row): row is WeightMatrixVectorTarget => row !== null);
+  return { setter_uid: setterUid, hotkey: firstString(raw.hotkey) ?? null, targets };
+}
+
+/** One subnet's weight matrix: every validator's current mechanism-0 weights
+ * as shares, and what each UID receives across them. `setter` adds that UID's
+ * whole vector. A null setter_count is the decline, read as `degraded`. */
+export const subnetWeightMatrixQuery = (netuid: number, setter?: number) =>
+  queryOptions({
+    queryKey: k("subnet-weight-matrix", netuid, setter ?? null),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<unknown>(`/api/v1/subnets/${netuid}/weight-matrix`, {
+        params: { setter },
+        signal,
+      });
+      const d = isRecord(res.data) ? res.data : {};
+      const setterCount = nonNegativeInteger(d.setter_count);
+      const degraded = setterCount === null || isRecord(d.degraded);
+      return {
+        data: {
+          netuid: nonNegativeInteger(d.netuid) ?? netuid,
+          observed_at: firstString(d.observed_at) ?? null,
+          setter_count: setterCount,
+          target_count: nonNegativeInteger(d.target_count),
+          truncated: d.truncated === true,
+          degraded,
+          setters: degraded
+            ? []
+            : (Array.isArray(d.setters) ? d.setters : [])
+                .map(normalizeWeightMatrixSetter)
+                .filter((row): row is WeightMatrixSetter => row !== null),
+          received: degraded
+            ? []
+            : (Array.isArray(d.received) ? d.received : [])
+                .map(normalizeWeightMatrixReceived)
+                .filter((row): row is WeightMatrixReceived => row !== null),
+          vector: degraded ? null : normalizeWeightMatrixVector(d.vector),
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetWeightMatrix>;
+    },
+    staleTime: STALE_MED,
+  });
+
 export const gammaDepositsQuery = () =>
   queryOptions({
     queryKey: k("gamma-deposits"),
@@ -11243,7 +11439,7 @@ export function normalizeCompare(raw: unknown): Compare {
 }
 
 /**
- * Composed side-by-side comparison for up to 128 netuids in one request. Fuses
+ * Composed side-by-side comparison for up to 1024 netuids in one request. Fuses
  * registry structure + on-chain economics + live probe health per subnet, so the
  * compare drawer can render its grid from a single call instead of fanning out a
  * profile + health request per selected netuid.

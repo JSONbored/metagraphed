@@ -1,0 +1,406 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-06T21:34:33.902Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-06T21:34:33.902Z",
+          "content_type": "application/json",
+          "hash": "709b10a81c265ef7fab3698b69384108dbdd37a4351a05722c13f2b263dbbd01",
+          "latency_ms": 171,
+          "name": "Graphite Knowledge Graph API (OpenAPI)",
+          "provider": "graphite-ai",
+          "schema_url": "https://api.graphite-ai.net/openapi.json",
+          "shape": {
+            "component_schema_count": 17,
+            "has_global_security": false,
+            "method_counts": {
+              "delete": 1,
+              "get": 22,
+              "post": 9
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 32,
+            "path_count": 31,
+            "sample_paths": [
+              "/api/v1/admin/check",
+              "/api/v1/admin/keys",
+              "/api/v1/admin/keys/{key}",
+              "/api/v1/admin/usage/{key}",
+              "/api/v1/admin/validator/revoke",
+              "/api/v1/billing/checkout",
+              "/api/v1/billing/webhook",
+              "/api/v1/chat",
+              "/api/v1/contributions/recent",
+              "/api/v1/deltas/merge",
+              "/api/v1/deltas/score",
+              "/api/v1/entities/{entity_id}",
+              "/api/v1/entities/{entity_id}/facts",
+              "/api/v1/entities/{entity_id}/relationships",
+              "/api/v1/graph/compare",
+              "/api/v1/graph/data",
+              "/api/v1/graph/exposure",
+              "/api/v1/graph/path",
+              "/api/v1/graph/query",
+              "/api/v1/graph/stats"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "SN43 Knowledge Graph API",
+            "version": "1.0.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-43-graphite-ai-openapi",
+          "url": "https://api.graphite-ai.net/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 32,
+      "total_path_count": 31
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-06T21:34:33.902Z",
+      "status": "captured",
+      "surface_count": 32,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-43-graphite-admin-check",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 admin check (POST, public)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/admin/check"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-43-graphite-admin-key-delete",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 admin credential revocation (write, auth-gated)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/admin/keys/%7Bkey%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-43-graphite-admin-keys",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 admin credential management (auth-gated)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/admin/keys"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-43-graphite-admin-usage",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 admin usage lookup (auth-gated)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/admin/usage/%7Bkey%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-43-graphite-admin-validator-revoke",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 validator revocation (write, auth-gated)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/admin/validator/revoke"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-43-graphite-ai-coverage-stats",
+          "kind": "data-artifact",
+          "name": "Graphite coverage stats",
+          "probe_enabled": true,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/stats/coverage"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-43-graphite-ai-data-artifact",
+          "kind": "data-artifact",
+          "name": "Graphite past problems dataset",
+          "probe_enabled": true,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://huggingface.co/datasets/Graphite-AI/Graphite_Past_Problems"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-43-graphite-ai-subnet-api",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 subnet stats API",
+          "probe_enabled": true,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/stats/subnet"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-43-graphite-billing-checkout",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 billing checkout (POST, public)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/billing/checkout"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-43-graphite-billing-webhook",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 billing webhook (POST, public)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/billing/webhook"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-43-graphite-chat",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 chat (POST, auth-gated)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/chat"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-43-graphite-deltas-merge",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 delta merge (write, auth-gated)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/deltas/merge"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-43-graphite-deltas-score",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 delta scoring (write, auth-gated)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/deltas/score"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-43-graphite-entity-by-id",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 entity lookup (auth-gated)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/entities/%7Bentity_id%7D"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-43-graphite-entity-facts",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 entity facts (auth-gated)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/entities/%7Bentity_id%7D/facts"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-43-graphite-entity-relationships",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 entity relationships (auth-gated)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/entities/%7Bentity_id%7D/relationships"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-43-graphite-graph-compare",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 graph compare (auth-gated)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/graph/compare"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-43-graphite-graph-data",
+          "kind": "data-artifact",
+          "name": "Graphite knowledge-graph data dump",
+          "probe_enabled": true,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/graph/data"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-43-graphite-graph-exposure",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 graph exposure (auth-gated)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/graph/exposure"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-43-graphite-graph-path",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 graph path (auth-gated)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/graph/path"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-43-graphite-graph-query",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 graph query (auth-gated)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/graph/query"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-43-graphite-graph-stats",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 graph stats (auth-gated)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/graph/stats"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-43-graphite-graph-subgraph",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 public subgraph query",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/graph/subgraph"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-43-graphite-graph-underserved",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 underserved graph areas (auth-gated)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/graph/underserved"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-43-graphite-health",
+          "kind": "subnet-api",
+          "name": "Graphite API health",
+          "probe_enabled": true,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/health"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-43-graphite-min-compute",
+          "kind": "data-artifact",
+          "name": "Graphite minimum compute requirements",
+          "probe_enabled": true,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/GraphiteAI/Graphite-Subnet/main/min_compute.yml"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-43-graphite-miners-contributions",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 miner contributions (auth-gated)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/miners/contributions"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-43-graphite-miners-stats-api",
+          "kind": "subnet-api",
+          "name": "Graphite miner stats API",
+          "probe_enabled": true,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/miners/stats"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-43-graphite-search",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 entity search (auth-gated)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/search"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-43-graphite-signup",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 customer signup (POST, public)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/signup"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-43-graphite-tasks-contribute",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 contribution tasks (auth-gated)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/tasks/contribute"
+        },
+        {
+          "auth_required": true,
+          "id": "sn-43-graphite-tasks-verify",
+          "kind": "subnet-api",
+          "name": "Graphite SN43 verification tasks (auth-gated)",
+          "probe_enabled": false,
+          "provider": "graphite-ai",
+          "schema_url": null,
+          "url": "https://api.graphite-ai.net/api/v1/tasks/verify"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-06T21:22:48.133Z",
+  "netuid": 43,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-43",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}
