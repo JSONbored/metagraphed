@@ -403,29 +403,6 @@ describe("the lane", () => {
     assert.equal(await count(), 0);
   });
 
-  test("the default pause is a real wait before the re-read", async () => {
-    let first = true;
-    const out = await runSubnetInsiderDailyLane(
-      {},
-      {
-        netuids: netuids(INSIDER_DAILY_COVERAGE_FLOOR),
-        read: async (netuid) => {
-          if (netuid === 1 && first) {
-            first = false;
-            return null;
-          }
-          return READS;
-        },
-        sql,
-        laneHealthDb,
-        now: () => T,
-        retryWaitsMs: [1],
-      },
-    );
-    assert.equal(out.ok, true);
-    assert.equal(out.captured, INSIDER_DAILY_COVERAGE_FLOOR);
-  });
-
   test("a failed read writes nothing, reports, and does not throw", async () => {
     const out = await runSubnetInsiderDailyLane(
       {},

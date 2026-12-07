@@ -44,6 +44,7 @@ import {
   DEFAULT_CHAIN_NETWORK,
   rpcUrlForNetwork,
 } from "./chain-network.ts";
+import { pause } from "./pause.ts";
 import { sha256Hex } from "./sha256-hex.ts";
 import { bytesToHex, storageMapPrefix } from "./twox-storage-key.ts";
 import {
@@ -289,8 +290,7 @@ function rateLimited(error: unknown): boolean {
 export function rateLimitRetrier({
   waits = COMMITMENTS_RATE_LIMIT_WAITS_MS,
   budgetMs = COMMITMENTS_RATE_LIMIT_BUDGET_MS,
-  sleep = (ms: number) =>
-    new Promise<void>((resolve) => setTimeout(resolve, ms)),
+  sleep = pause,
 }: {
   waits?: readonly number[];
   budgetMs?: number;

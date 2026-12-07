@@ -29,6 +29,7 @@
 
 import { selectedNativeWriteRunner } from "./native-producer-store.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
+import { pause } from "./pause.ts";
 import { laneHealthStore } from "./lane-health-store.ts";
 import type { NeonWriteEnv } from "./neon-write.ts";
 import {
@@ -236,9 +237,7 @@ export async function runSubnetInsiderDailyLane(
         : null;
     };
     const reads = await boundedMap(netuids, READ_CONCURRENCY, readRow);
-    const sleep =
-      deps.sleep ??
-      ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    const sleep = deps.sleep ?? pause;
     for (const wait of deps.retryWaitsMs ?? INSIDER_DAILY_RETRY_WAITS_MS) {
       const unread = reads.flatMap((row, index) =>
         row === null ? [index] : [],
