@@ -215,3 +215,17 @@ test.describe("Treemap", () => {
     await expect(tip.locator("strong")).toHaveText("Apex");
   });
 });
+
+test.describe("Heatmap", () => {
+  test("a cell per subnet and window, and the tooltip names both", async ({ page }) => {
+    await open(page);
+    const heat = page.locator("[data-mg-heat]").first();
+    await expect(heat.locator(".mg-heat-cell")).toHaveCount(8 * 4);
+    await expect(heat.locator('.mg-heat-cell[data-tone="unknown"]')).toHaveCount(1);
+    await heat.locator(".mg-heat-cell").nth(1).hover();
+    const tip = heat.locator(".mg-chart-tooltip");
+    await expect(tip).toBeVisible();
+    await expect(tip.locator("strong")).toHaveText("Apex");
+    await expect(tip).toContainText("1d");
+  });
+});

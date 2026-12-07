@@ -292,6 +292,19 @@ export const TEMPORAL_PROPS: PropRow[] = [
     ["aspect", "number", false, "The box's aspect the layout is squarified for; default 16:9."],
     ["menu", "boolean", false, "The chart menu beneath the map. Default true."],
   ]),
+  ...props("Heatmap", [
+    ["columns", "readonly HeatmapColumn[]", true, "`{ key, label, saturateAt }`, one per window."],
+    [
+      "rows",
+      "readonly HeatmapRow[]",
+      true,
+      "`{ key, label, href?, avatar?, cells }`, cells in column order.",
+    ],
+    ["formatCell", "(value: number) => string", false, 'Signed percent by default: "+2.4%".'],
+    ["rowLabel", "string", true, "Header for the row labels, for the table and the CSV."],
+    ["ariaLabel", "string", true, "Group name, the table's caption and the downloads' name."],
+    ["menu", "boolean", false, "The chart menu beneath the matrix. Default true."],
+  ]),
 ];
 
 export const RANK_PROPS: PropRow[] = [

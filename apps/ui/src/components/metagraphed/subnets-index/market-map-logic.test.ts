@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SubnetEconomics } from "@/lib/metagraphed/types";
-import { marketMapTiles } from "./market-map-logic";
+import { marketMapTiles, priceMoveRows } from "./market-map-logic";
 
 const row = (fields: Partial<SubnetEconomics> & { netuid: number }) => fields as SubnetEconomics;
 
@@ -37,5 +37,27 @@ describe("marketMapTiles", () => {
     const tile = marketMapTiles(rows, "1d", nameOf).find((t) => t.netuid === 9)!;
     expect(tile.change).toBeNull();
     expect(tile.name).toBe("SN9");
+  });
+});
+
+describe("priceMoveRows", () => {
+  it("keeps the market map's subnets and order, with the four windows' changes", () => {
+    const rows = [
+      row({ netuid: 0, alpha_market_cap_tao: 1e9, alpha_price_change_1h: 1 }),
+      row({
+        netuid: 4,
+        name: "Targon",
+        alpha_market_cap_tao: 200,
+        alpha_price_change_1h: 0.4,
+        alpha_price_change_1d: -2.5,
+        alpha_price_change_7d: 12,
+        alpha_price_change_1m: -30,
+      }),
+      row({ netuid: 64, name: "Chutes", alpha_market_cap_tao: 900, alpha_price_change_1d: 3 }),
+    ];
+    const moves = priceMoveRows(rows, (n) => `SN${n}`);
+    expect(moves.map((m) => m.netuid)).toEqual([64, 4]);
+    expect(moves[1]!.cells).toEqual([0.4, -2.5, 12, -30]);
+    expect(moves[0]!.cells).toEqual([null, 3, null, null]);
   });
 });

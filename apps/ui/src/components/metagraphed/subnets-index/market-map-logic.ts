@@ -53,3 +53,49 @@ export function marketMapTiles(
     })
     .sort((a, b) => b.value - a.value || a.netuid - b.netuid);
 }
+
+/** The four windows the economics source states a price change for, and each one's full-colour move. */
+export const PRICE_MOVE_COLUMNS = [
+  { key: "1h", label: "1h", saturateAt: 3 },
+  { key: "1d", label: "1d", saturateAt: 10 },
+  { key: "7d", label: "7d", saturateAt: 25 },
+  { key: "1m", label: "1m", saturateAt: 50 },
+] as const;
+
+/** Rows the price-moves matrix shows before "Show all". */
+export const PRICE_MOVES_FEATURED = 20;
+
+export interface PriceMoveRow {
+  netuid: number;
+  name: string;
+  /** Percent changes in PRICE_MOVE_COLUMNS order; null where the source has none. */
+  cells: (number | null)[];
+}
+
+const finite = (value: number | undefined) =>
+  typeof value === "number" && Number.isFinite(value) ? value : null;
+
+/**
+ * Every subnet with a market cap, largest first (the market map's order, so
+ * the two sections read the same subnets in the same order), with its 1h,
+ * 1d, 7d and 1m alpha price changes in the source's percent.
+ */
+export function priceMoveRows(
+  rows: readonly SubnetEconomics[],
+  nameOf: (netuid: number) => string,
+): PriceMoveRow[] {
+  const byNetuid = new Map(rows.map((row) => [row.netuid, row]));
+  return marketMapTiles(rows, "1d", nameOf).map((tile) => {
+    const row = byNetuid.get(tile.netuid)!;
+    return {
+      netuid: tile.netuid,
+      name: tile.name,
+      cells: [
+        finite(row.alpha_price_change_1h),
+        finite(row.alpha_price_change_1d),
+        finite(row.alpha_price_change_7d),
+        finite(row.alpha_price_change_1m),
+      ],
+    };
+  });
+}
