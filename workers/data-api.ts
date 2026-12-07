@@ -6943,8 +6943,17 @@ export async function refreshExplorerDirectoryMaterialization(
         true,
       ),
     ]);
+    // The served directory's stake ranking and each entry's capital come from
+    // the stake capital seam, as the cold route's do: without this read the
+    // published directory ranked no holder by stake and carried no capital.
+    const capital = await loadAccountsCapital(
+      env,
+      accountRows ?? [],
+      "stake-capital-account-directory-materialization",
+    );
     const accounts = buildAccountHolderDirectory(accountRows, {
       priceByNetuid,
+      capital,
     });
     const validators = buildValidatorOperatorDirectory(globalValidators);
 
