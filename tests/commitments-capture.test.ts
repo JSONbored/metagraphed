@@ -737,6 +737,20 @@ describe("one finalized block's commitments", () => {
     );
   });
 
+  test("the default pause is a real wait on the clock", async () => {
+    let first = true;
+    const started = Date.now();
+    const value = await rateLimitRetrier({ waits: [5] })(async () => {
+      if (first) {
+        first = false;
+        throw new Error("batch(10): HTTP 429");
+      }
+      return "read";
+    });
+    assert.equal(value, "read");
+    assert.ok(Date.now() - started >= 4);
+  });
+
   test("a listing past its bound, or a key naming no pair, refuses the snapshot", async () => {
     await assert.rejects(
       loadCommitmentsSnapshot("mainnet", chain(new Map(), { fullPages: true })),
