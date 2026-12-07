@@ -5,6 +5,7 @@ import * as windows from "../src/indexed-chain-windows.ts";
 import * as seam from "../src/blocks-seam.ts";
 import * as hot from "../src/chain-core-detail.ts";
 import * as lease from "../src/lease-presence-native.ts";
+import * as leaseState from "../src/subnet-lease.ts";
 import { CHAIN_EVENTS_COLUMNS } from "../generated/lakehouse/types.ts";
 import { ChainEventsRowSchema } from "../schemas-src/lakehouse.ts";
 import {
@@ -21,7 +22,8 @@ const block = vi.spyOn(history, "readSelectedHistoryBlock"),
   hotPage = vi.spyOn(hot, "loadChainEventsHeadHotTier"),
   hotBlock = vi.spyOn(hot, "loadBlockChainEventsHotTier"),
   hotStats = vi.spyOn(hot, "loadChainEventsStatsHotTier"),
-  presence = vi.spyOn(lease, "loadNativeLeasePresence");
+  presence = vi.spyOn(lease, "loadNativeLeasePresence"),
+  leaseCounter = vi.spyOn(leaseState, "readNextSubnetLeaseId");
 const row = (height = 10000, index = 1) =>
   ChainEventsRowSchema.required().parse({
     ...Object.fromEntries(CHAIN_EVENTS_COLUMNS.map((k) => [k, null])),
@@ -42,6 +44,7 @@ beforeEach(() => {
   hotBlock.mockReset().mockResolvedValue(null);
   hotStats.mockReset().mockResolvedValue(null);
   presence.mockReset().mockResolvedValue(false);
+  leaseCounter.mockReset().mockResolvedValue(null);
   vi.stubGlobal(
     "fetch",
     vi.fn(() => {
@@ -325,11 +328,29 @@ describe("native event stats and lease presence", () => {
       rows: [],
     });
     assert.deepEqual(presence.mock.lastCall, [{}, "testnet"]);
+    leaseCounter.mockReset().mockResolvedValue(3);
     for (const value of [true, null, undefined]) {
       presence.mockResolvedValue(value);
       assert.equal(await loadSubnetLeaseHistoryColdTier({}, 7), null);
     }
     assert.equal(await loadSubnetLeaseHistoryColdTier({}, -1), null);
+  });
+  test("with no census, a lease counter still at 0 proves the history empty", async () => {
+    presence.mockResolvedValue(undefined);
+    leaseCounter.mockReset().mockResolvedValue(0);
+    assert.deepEqual(await loadSubnetLeaseHistoryColdTier({}, 7, "testnet"), {
+      rows: [],
+    });
+    assert.deepEqual(leaseCounter.mock.lastCall, ["testnet"]);
+    // A counter that moved, or a read that failed, proves nothing.
+    for (const value of [1, null]) {
+      leaseCounter.mockResolvedValue(value);
+      assert.equal(await loadSubnetLeaseHistoryColdTier({}, 7), null);
+    }
+    // An invalid census is not overridden by the counter.
+    presence.mockResolvedValue(null);
+    leaseCounter.mockResolvedValue(0);
+    assert.equal(await loadSubnetLeaseHistoryColdTier({}, 7), null);
   });
 });
 describe("chainEventsQueryError names the unusable parameter", () => {

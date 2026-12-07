@@ -106,6 +106,27 @@ async function fetchStorageRaw(
   }
 }
 
+/**
+ * The chain's `NextSubnetLeaseId` counter: how many subnet leases have ever
+ * been opened. A ValueQuery with ConstU32<0>, so an absent key is 0, and the
+ * counter only rises, so 0 at the head proves no lease was ever created. null
+ * when the read failed or answered something that is not a u32.
+ */
+export async function readNextSubnetLeaseId(
+  network?: ChainNetworkId,
+  timeoutMs = SUBNET_LEASE_RPC_TIMEOUT_MS,
+): Promise<number | null> {
+  const result = await fetchStorageRaw(
+    bytesToHex(storageMapPrefix("SubtensorModule", "NextSubnetLeaseId")),
+    timeoutMs,
+    network,
+  );
+  if (!result.ok) return null;
+  if (result.raw === null) return 0;
+  const bytes = hexToBytes(result.raw);
+  return bytes && bytes.length === 4 ? readU32LE(bytes, 0) : null;
+}
+
 // "0x"-prefixed even-length hex -> raw bytes. null on anything else.
 function hexToBytes(hex: unknown): Uint8Array | null {
   if (typeof hex !== "string" || !/^0x([0-9a-fA-F]{2})*$/.test(hex)) {
@@ -391,23 +412,10 @@ async function loadSubnetLeaseSnapshot(
     "SubnetUidToLeaseId",
     netuid,
   );
-  const [leaseIdResult, nextIdResult] = await Promise.all([
+  const [leaseIdResult, nextSubnetLeaseId] = await Promise.all([
     fetchStorageRaw(leaseIdKey, timeout, network),
-    fetchStorageRaw(
-      bytesToHex(storageMapPrefix("SubtensorModule", "NextSubnetLeaseId")),
-      timeout,
-      network,
-    ),
+    readNextSubnetLeaseId(network, timeout),
   ]);
-  // ValueQuery with ConstU32<0>: absent is 0, no lease ever opened.
-  let nextSubnetLeaseId: number | null = null;
-  if (nextIdResult.ok) {
-    if (nextIdResult.raw === null) nextSubnetLeaseId = 0;
-    else {
-      const bytes = hexToBytes(nextIdResult.raw);
-      if (bytes && bytes.length === 4) nextSubnetLeaseId = readU32LE(bytes, 0);
-    }
-  }
 
   let leaseId: number | null = null;
   if (leaseIdResult.ok) {

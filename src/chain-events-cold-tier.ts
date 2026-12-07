@@ -56,6 +56,7 @@ import {
 import { ChainEventsRowSchema } from "../schemas-src/lakehouse.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
 import { loadNativeLeasePresence } from "./lease-presence-native.ts";
+import { readNextSubnetLeaseId } from "./subnet-lease.ts";
 import type { ArtifactStoreEnv } from "./projection-store.ts";
 
 /**
@@ -484,8 +485,10 @@ export async function loadChainEventsStatsAnswer(
   };
 }
 
-/** A complete native absence proof permits a truthful empty lease history.
- * If lease events exist, decline until a per-subnet decoder can attribute them. */
+/** A complete absence proof permits a truthful empty lease history: the native
+ * census, or, where no census was published, the chain's own lease counter at
+ * 0, which only rises and so proves no lease was ever opened. If lease events
+ * exist, decline until a per-subnet decoder can attribute them. */
 export async function loadSubnetLeaseHistoryColdTier(
   env: HistoryReadEnv | null | undefined,
   netuid: number,
@@ -498,5 +501,8 @@ export async function loadSubnetLeaseHistoryColdTier(
     env as ArtifactStoreEnv | null | undefined,
     network ?? DEFAULT_CHAIN_NETWORK,
   );
-  return native === false ? { rows: [] } : null;
+  if (native === false) return { rows: [] };
+  if (native !== undefined) return null;
+  const opened = await readNextSubnetLeaseId(network ?? DEFAULT_CHAIN_NETWORK);
+  return opened === 0 ? { rows: [] } : null;
 }
