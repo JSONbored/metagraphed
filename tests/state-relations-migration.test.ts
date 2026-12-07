@@ -782,6 +782,76 @@ describe("migration 0095: relations derived from the chain core", () => {
     );
   });
 
+  test("migration 0126: an insert no longer runs a refill slice; the refill job does, each slice committed", async () => {
+    await db.exec(migration("0095_state_relations.sql"));
+    await db.exec(`
+      INSERT INTO chain.coverage (network_id, family, complete_from, complete_through)
+      VALUES ('finney', 'events', 100, 103)`);
+    for (const n of [100, 101, 102])
+      await block(
+        n,
+        [],
+        [
+          {
+            index: 0,
+            kind: "StakeTransferred",
+            args: [account(20), account(21), account(22), [3], [4], n],
+          },
+        ],
+      );
+    await db.exec(migration("0120_stake_transfer_relations.sql"));
+    await db.exec(migration("0126_relation_refill_job.sql"));
+    const pending = async () =>
+      (
+        await db.query<{ pending: number }>(
+          "SELECT pending_through::int AS pending FROM state.relation_refill",
+        )
+      ).rows.map((r) => r.pending);
+    const stakeBlocks = async () =>
+      (await relations())
+        .filter((r) => r.family === "stake")
+        .map((r) => r.block);
+    assert.deepEqual(await pending(), [102]);
+
+    // The next insert derives its own events and nothing older: the slice
+    // that once ran here is the job's.
+    await block(
+      103,
+      [],
+      [
+        {
+          index: 0,
+          kind: "StakeTransferred",
+          args: [account(21), account(23), account(22), [4], [4], [50]],
+        },
+      ],
+    );
+    assert.deepEqual(await stakeBlocks(), [103]);
+    assert.deepEqual(await pending(), [102], "the insert ran no slice");
+
+    // A spent budget runs nothing.
+    await db.exec(
+      `CALL state.run_relation_refills(0, '{"budget": "0 seconds"}')`,
+    );
+    assert.deepEqual(await pending(), [102]);
+
+    // The job takes slices until the refill is whole, then stops.
+    await db.exec("CALL state.run_relation_refills(0, '{}')");
+    assert.deepEqual(await pending(), [99]);
+    assert.deepEqual(await stakeBlocks(), [100, 101, 102, 103]);
+    assert.deepEqual(
+      (
+        await db.query(
+          "SELECT refilling FROM state.relation_coverage WHERE network_id = 'finney'",
+        )
+      ).rows,
+      [{ refilling: [] }],
+    );
+    // Nothing pending: a run is a no-op.
+    await db.exec("CALL state.run_relation_refills(0, NULL)");
+    assert.deepEqual(await pending(), [99]);
+  });
+
   test("migration 0124: a spec 499 hotkey release is a key_swap relation of its coldkey and hotkey", async () => {
     await db.exec(migration("0095_state_relations.sql"));
     const released = (
