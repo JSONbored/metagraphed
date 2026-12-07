@@ -11,6 +11,7 @@ import {
   RankedRails,
   Raw,
   type DataTableColumn,
+  type FactCellData,
   type FactCells,
   type FactNodes,
   type RawRow,
@@ -117,25 +118,13 @@ export function ValidatorDetailPage() {
   ];
 
   const pools = isPoolCapital(detail.capital_source);
-  const cells: FactCells = [
-    pools
-      ? { label: "Stake", value: fmtStake(detail.total_stake_tao) }
-      : { label: "Capital value", value: "Unavailable" },
-    {
-      label: "Est. APY",
-      // Pool-backed but blank: the value-per-share window has not filled yet,
-      // which is not the same state as a source that carries no capital.
-      value:
-        detail.apy_estimate != null
-          ? formatPct(detail.apy_estimate, 2)
-          : pools
-            ? "Pending"
-            : "Unavailable",
-      ...(detail.apy_estimate != null ? {} : { kind: "text" as const }),
-    },
-    ...(pools
-      ? [{ label: "Stake share", value: formatPct(detail.stake_dominance ?? null, 2) }]
-      : []),
+  // Pool-backed but blank: the value-per-share window has not filled yet,
+  // which is not the same state as a source that carries no capital.
+  const apyCell: FactCellData =
+    detail.apy_estimate != null
+      ? { label: "Est. APY", value: formatPct(detail.apy_estimate, 2) }
+      : { label: "Est. APY", value: pools ? "Pending" : "Unavailable", kind: "text" };
+  const operationCells = [
     {
       // One cell, not two: "Memberships 116" beside "Permits 116" reads as the
       // same number typed twice, and the fact worth having is the RATIO --
@@ -149,7 +138,15 @@ export function ValidatorDetailPage() {
       value: detail.nominator_count == null ? "—" : formatNumber(detail.nominator_count),
     },
     { label: "Avg trust", value: fmtScore(detail.avg_validator_trust) },
-  ];
+  ] as const satisfies readonly FactCellData[];
+  const cells: FactCells = pools
+    ? [
+        { label: "Stake", value: fmtStake(detail.total_stake_tao) },
+        apyCell,
+        { label: "Stake share", value: formatPct(detail.stake_dominance ?? null, 2) },
+        ...operationCells,
+      ]
+    : [{ label: "Capital value", value: "Unavailable" }, apyCell, ...operationCells];
 
   const membershipColumns: DataTableColumn<ValidatorDetailSubnet>[] = [
     {
