@@ -355,6 +355,8 @@ describe("buildSubnetBurnHistory", () => {
       burnHistoryGeneratedAt(buildSubnetBurnHistory([], 7, { window: "7d" })),
       null,
     );
+    // A payload with no series at all is not dated either.
+    assert.equal(burnHistoryGeneratedAt({}), null);
   });
 
   test("a single point has no change to report", () => {

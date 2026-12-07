@@ -85,11 +85,10 @@ export function lastCompleteWeekWindow(now: Date | string | number): {
   until: string;
   slug: string;
 } | null {
-  const current = isoWeek(now);
-  if (current == null) return null;
-  const start = isoWeekStart(current.year, current.week).getTime() - 7 * DAY_MS;
-  const previous = isoWeek(start);
+  // Any instant seven days back lies in the previous ISO week.
+  const previous = isoWeek(new Date(now).getTime() - 7 * DAY_MS);
   if (previous == null) return null;
+  const start = isoWeekStart(previous.year, previous.week).getTime();
   const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
   return {
     since: day(start),

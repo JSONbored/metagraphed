@@ -221,6 +221,31 @@ describe("native raw event feed", () => {
       null,
     );
     assert.equal(hotBlock.mock.calls.length, 0);
+    // Mainnet named explicitly reads the core; an event with no index sorts
+    // last and never passes a cursor, which seeks by index.
+    hotBlock.mockResolvedValue({
+      block_number: 9_668_800,
+      count: 2,
+      events: [{ ...event(0, 6), event_index: null }, event(2, 6)],
+    });
+    const named = await loadChainEventsColdTier(
+      {},
+      { limit: 50, block: 9_668_800 },
+      "mainnet",
+    );
+    assert.deepEqual(
+      named?.events.map((e) => e.event_index),
+      [2, null],
+    );
+    const below = await loadChainEventsColdTier(
+      {},
+      { limit: 50, block: 9_668_800, cursor: "1796629788001.9668800.3" },
+      "mainnet",
+    );
+    assert.deepEqual(
+      below?.events.map((e) => e.event_index),
+      [2],
+    );
   });
   test("bad input, unavailable sources and malformed physical rows decline", async () => {
     for (const query of [
