@@ -296,10 +296,13 @@ describe("market.candles, built from the chain core's trades", () => {
       await market.flow(8, { sinceMs: T0, untilMs: T0 + 5 * HOUR }),
       { staked: "0", unstaked: "0", stake_events: 0, unstake_events: 0 },
     );
-    await assert.rejects(
-      market.candles(7, { bucketMs: 1_800_000, sinceMs: T0 }),
-      /interval/,
-    );
+    // A width must be whole candles of the table it reads: seven minutes is
+    // not whole five-minute ones, ninety not whole hours.
+    for (const bucketMs of [420_000, 5_400_000])
+      await assert.rejects(
+        market.candles(7, { bucketMs, sinceMs: T0 }),
+        /interval/,
+      );
     // An origin off the hour, or not inside one bucket, is refused before SQL.
     for (const originMs of [-HOUR, 1_800_000, 4 * HOUR])
       await assert.rejects(

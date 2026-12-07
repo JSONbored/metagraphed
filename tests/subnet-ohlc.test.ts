@@ -261,7 +261,7 @@ describe("buildSubnetOhlc — interval handling", () => {
 
   test("an unsupported interval value normalizes to the default (1h), never throws", () => {
     const rows = [trade(STAKE_ADDED_KIND, 1, 1, BASE)];
-    const data = buildSubnetOhlc(rows, 7, { interval: "5m" }) as Row;
+    const data = buildSubnetOhlc(rows, 7, { interval: "2m" }) as Row;
     assert.equal(data.interval, "1h");
     assert.equal(data.candles.length, 1);
   });
@@ -615,7 +615,7 @@ describe("GET /api/v1/subnets/{netuid}/ohlc via the Worker", () => {
 
   test("an invalid ?interval= value is a 400", async () => {
     const res = await handleRequest(
-      new Request("https://api.metagraph.sh/api/v1/subnets/7/ohlc?interval=5m"),
+      new Request("https://api.metagraph.sh/api/v1/subnets/7/ohlc?interval=2m"),
       createLocalArtifactEnv() as unknown as Env,
       ctx,
     );
