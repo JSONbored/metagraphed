@@ -48,6 +48,16 @@
 // covered day with no transfer is a measured zero row. Any other day is left
 // out, never zeroed, and coverage_complete is false.
 //
+// A HELD DAY IS READ ONCE. Each row is a whole UTC day that ended before the
+// read, and a day is a row only when every block of it is indexed and above
+// the fill, so once the core holds a day whole its totals never change. The
+// process keeps each such day's totals by its block range and a repeat read
+// queries only the days it has not kept: the newest day or two, never the
+// whole window (each read was about ten seconds of span rows sorted for its
+// distinct counts). A day ending within KEEP_BELOW_HEAD blocks of the indexed
+// head is not kept, so a reorg the index has yet to replay cannot pin a
+// wrong total, and the keep is bounded at KEPT_MAX days, oldest use first out.
+//
 // THE DECLINE IS NULL. No chain store bound, a failed read, or no
 // account-event coverage row is `rows: []` with every count null and
 // `degraded`.
@@ -57,6 +67,7 @@ import {
   wholeNumber,
 } from "./chain-core-transfers.ts";
 import { raoBigToTao } from "./lib/rao.ts";
+import { registerModuleStateReset } from "./module-state-registry.ts";
 import {
   CHAIN_TRANSFERS_DAILY_DAYS_DEFAULT,
   CHAIN_TRANSFERS_DAILY_DAYS_MAX,
@@ -70,6 +81,11 @@ const DAY_MS = 86_400_000;
 const SPAN = CHAIN_CORE_TRANSFER_SPAN;
 /** The only network the route serves: the chain core holds finney alone. */
 const NETWORK = "finney";
+/** Blocks a day's end must lie below the indexed head before its totals are
+ * kept: 300 blocks is an hour, far past Subtensor's finality. */
+export const KEEP_BELOW_HEAD = 300;
+/** Days kept at most: the 90-day ceiling's window many times over. */
+export const KEPT_MAX = 512;
 
 /**
  * The days a request resolves to: a whole number in [1, MAX], the default
@@ -176,6 +192,14 @@ export function planTransferDays(
     const endSpan = Math.max(firstSpan, Math.floor(to / SPAN));
     days.push({ index, from, to, firstSpan, endSpan });
   }
+  return { days, ...transferDayReads(days) };
+}
+
+/** What reading `days` takes: the span range bounding their whole spans and
+ * the edge block ranges [from, to) read from the account index. Pure. */
+export function transferDayReads(
+  days: readonly TransferDayRange[],
+): Omit<TransferDayPlan, "days"> {
   const segments: Array<{ from: number; to: number }> = [];
   for (const day of days) {
     if (day.firstSpan < day.endSpan) {
@@ -201,7 +225,7 @@ export function planTransferDays(
         to: Math.max(...whole.map((day) => day.endSpan)),
       }
     : { from: 0, to: 0 };
-  return { days, spans, edges };
+  return { spans, edges };
 }
 
 /** The statement reading a plan's days, and its values. Each day's row
@@ -289,6 +313,34 @@ function count(value: unknown): number {
   return n;
 }
 
+type KeptTotals = Omit<TransferDayTotals, "index">;
+
+/** Held days' totals by block range, oldest use first. */
+const kept = new Map<string, KeptTotals>();
+registerModuleStateReset("src/chain-core-transfer-days.ts", () => kept.clear());
+
+const keptKey = (day: TransferDayRange) => `${day.from}:${day.to}`;
+
+function keptDay(day: TransferDayRange): KeptTotals | undefined {
+  const key = keptKey(day);
+  const totals = kept.get(key);
+  if (totals) {
+    kept.delete(key);
+    kept.set(key, totals);
+  }
+  return totals;
+}
+
+function keepDay(day: TransferDayRange, row: TransferDayTotals): void {
+  kept.set(keptKey(day), {
+    transfer_count: row.transfer_count,
+    volume_rao: row.volume_rao,
+    unique_senders: row.unique_senders,
+    unique_receivers: row.unique_receivers,
+  });
+  if (kept.size > KEPT_MAX) kept.delete(kept.keys().next().value as string);
+}
+
 /** The requested days from the chain core, or null when it holds no
  * account-event coverage to read them against. */
 export async function readChainTransferDays(
@@ -320,26 +372,38 @@ export async function readChainTransferDays(
     observedMs: first.head_ms == null ? null : count(first.head_ms),
     rows: [],
   };
-  if (plan.days.length === 0) return read;
-  const statement = transferDaysStatement(plan);
+  const missing: TransferDayRange[] = [];
+  for (const day of plan.days) {
+    const totals = keptDay(day);
+    if (totals) read.rows.push({ index: day.index, ...totals });
+    else missing.push(day);
+  }
+  if (missing.length === 0) return read;
+  const statement = transferDaysStatement({
+    days: missing,
+    ...transferDayReads(missing),
+  });
   const rows = await store.query<DayRow>(statement.text, statement.values);
-  const covered = new Set(plan.days.map((day) => day.index));
-  read.rows = rows.map((row) => {
+  const planned = new Map(missing.map((day) => [day.index, day]));
+  const fresh = rows.map((row) => {
     const index = count(row.day);
-    if (!covered.has(index))
-      throw new RangeError(`not a planned day: ${index}`);
+    const day = planned.get(index);
+    if (!day) throw new RangeError(`not a planned day: ${index}`);
     if (!/^-?\d+$/.test(String(row.volume_rao)))
       throw new TypeError(`not a rao sum: ${String(row.volume_rao)}`);
-    return {
+    const totals: TransferDayTotals = {
       index,
       transfer_count: count(row.transfer_count),
       volume_rao: BigInt(row.volume_rao),
       unique_senders: count(row.unique_senders),
       unique_receivers: count(row.unique_receivers),
     };
+    if (day.to + KEEP_BELOW_HEAD <= coverage.head) keepDay(day, totals);
+    return totals;
   });
-  if (read.rows.length !== plan.days.length)
+  if (fresh.length !== missing.length)
     throw new RangeError("a planned day came back without its row");
+  read.rows = [...read.rows, ...fresh].sort((a, b) => a.index - b.index);
   return read;
 }
 
