@@ -844,11 +844,9 @@ describe("bitFirstSeen", () => {
     expect(
       bitFirstSeen(
         [{ sha: "a" }, { sha: "b" }, { sha: "c" }, { name: "no sha" }, null],
-        {
-          a: "2026-04-13T10:00:00.000Z",
-          b: "not a date",
-          c: 7,
-        } as unknown as Record<string, string>,
+        // Read back from KV as JSON, so a stored value of the wrong type is
+        // possible; it is read past, not trusted.
+        JSON.parse('{"a":"2026-04-13T10:00:00.000Z","b":"not a date","c":7}'),
         at,
       ),
     ).toEqual({ a: "2026-04-13T10:00:00.000Z", b: at, c: at });
