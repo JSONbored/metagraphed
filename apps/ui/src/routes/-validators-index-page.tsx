@@ -15,26 +15,34 @@ import { AppShell } from "@/components/metagraphed/app-shell";
 import { HubSections } from "@/components/metagraphed/hub-prose";
 import { ErrorState } from "@/components/metagraphed/states";
 import { OperatorDirectory } from "@/components/metagraphed/validators-index/operator-directory";
+import { StakeRanking } from "@/components/metagraphed/validators-index/stake-ranking";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { fmtStake } from "@/components/metagraphed/validators-index/validators-index-logic";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import {
   validatorEconomicsQuery,
   validatorOperatorDirectoryQuery,
+  validatorsQuery,
 } from "@/lib/metagraphed/queries";
 import { formatDecimal, formatNumber } from "@/lib/metagraphed/format";
 import { API_BASE } from "@/lib/metagraphed/config";
 import { deserializeOperatorRows } from "@/lib/metagraphed/validator-operators";
-import { VALIDATOR_PRINCIPAL_UNAVAILABLE } from "@/lib/metagraphed/validator-principal";
+import { isPoolCapital, validatorCapitalNote } from "@/lib/metagraphed/validator-principal";
 import { Route } from "./validators.index";
 
 const SECTIONS = [
   { id: "operators", name: "Operators" },
+  { id: "stake", name: "Largest" },
   { id: "concentration", name: "Data scope" },
   { id: "cost", name: "Cost to validate" },
 ] as const;
 
-const API_PATHS = ["/api/v1/validators/operators", "/api/v1/validators/economics"];
+const API_PATHS = [
+  "/api/v1/validators/operators",
+  "/api/v1/validators",
+  "/api/v1/validators/economics",
+];
+const STAKE_RANKING_LIMIT = 25;
 
 function ApiSources() {
   useRegisterApiSource(API_PATHS);
@@ -46,6 +54,7 @@ export function ValidatorsPage() {
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
   const { ref: costRef, nearViewport: costNearViewport } = useNearViewport("0px 0px");
+  const { ref: stakeRef, nearViewport: stakeNearViewport } = useNearViewport("0px 0px");
 
   const { data: listed } = useSuspenseQuery(validatorOperatorDirectoryQuery());
   const economics = useQuery({
@@ -54,6 +63,20 @@ export function ValidatorsPage() {
     // its anchor and its loading/error geometry without fetching a 130-row
     // comparison before a reader chooses to inspect it.
     enabled: costNearViewport,
+    retry: 0,
+  });
+
+  const pools = isPoolCapital(listed.data.capital_source);
+  const ranking = useQuery({
+    // The ranking reads neither memberships nor the full identity, so it asks
+    // for the same narrowed shape the hub does.
+    ...validatorsQuery({
+      sort: "total_stake",
+      limit: STAKE_RANKING_LIMIT,
+      subnets: false,
+      identity: false,
+    }),
+    enabled: stakeNearViewport && pools,
     retry: 0,
   });
 
@@ -105,8 +128,41 @@ export function ValidatorsPage() {
           name="Operators"
           question="Find a validator."
           className="mg-directory-section mg-directory-section--table-first"
-          visual={<OperatorDirectory operators={operators} search={search} onSearch={setSearch} />}
+          visual={
+            <OperatorDirectory
+              operators={operators}
+              search={search}
+              onSearch={setSearch}
+              pools={pools}
+            />
+          }
           footnote={`${formatNumber(listed.data.hotkey_count)} validator hotkeys · chain-direct`}
+        />
+        <AnalyticsSection
+          id="stake"
+          name="Largest validators"
+          question="Who holds the most stake."
+          visualRef={stakeRef}
+          visual={
+            !pools ? (
+              <p className="max-w-prose text-13 text-ink-muted">
+                {validatorCapitalNote(listed.data.capital_source)}
+              </p>
+            ) : ranking.isError ? (
+              <ErrorState
+                error={ranking.error}
+                onRetry={() => void ranking.refetch()}
+                context="the validator stake ranking"
+              />
+            ) : (
+              <StakeRanking validators={ranking.data?.data.validators ?? []} />
+            )
+          }
+          footnote={
+            pools
+              ? `the ${formatNumber(STAKE_RANKING_LIMIT)} largest hotkeys by their own pool-backed stake · alpha at each subnet's newest daily pool price`
+              : "no pool-backed capital in this response"
+          }
         />
         <AnalyticsSection
           id="concentration"
@@ -115,7 +171,7 @@ export function ValidatorsPage() {
           visual={
             <p className="max-w-prose text-13 text-ink-muted">
               Declared names are labels, not verification. Expand a row to inspect its individual
-              hotkeys. {VALIDATOR_PRINCIPAL_UNAVAILABLE}
+              hotkeys. {validatorCapitalNote(listed.data.capital_source)}
             </p>
           }
         />

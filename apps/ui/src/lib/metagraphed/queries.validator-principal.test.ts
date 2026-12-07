@@ -144,7 +144,7 @@ describe("validator principal provenance", () => {
     ]);
   });
 
-  it("does not resurrect numerical capital or APY from an older SSR tuple", () => {
+  it("reads a tuple's stake but never a multi-key operator's APY", () => {
     const rows = deserializeOperatorRows([
       [
         "Legacy",
@@ -165,15 +165,105 @@ describe("validator principal provenance", () => {
       ],
     ]);
     expect(rows[0]).toMatchObject({
-      totalStakeTao: null,
+      totalStakeTao: 1000,
       apyEstimate: null,
       dominance: null,
       takeMin: 0.1,
       takeMax: 0.2,
       nominators: null,
     });
-    expect(rows[0]!.keys.every((key) => key.totalStakeTao === null)).toBe(true);
+    expect(rows[0]!.keys.map((key) => key.totalStakeTao)).toEqual([999, 1]);
     expect(deserializeOperatorRows(serializeOperatorRows(rows))).toEqual(rows);
+  });
+
+  it.each([undefined, null, "voting_weight", "STAKE_POOLS"])(
+    "refuses every capital field when capital_source is %s",
+    (source) => {
+      const list = normalizeGlobalValidators({
+        capital_source: source,
+        stake_priced_at: capturedAt,
+        yield_window_days: 7,
+        validators: [{ hotkey: HOTKEY, ...legacyCapital }],
+      });
+      expect(list).toMatchObject({
+        capital_source: null,
+        stake_priced_at: null,
+        yield_window_days: null,
+      });
+      expect(list.validators[0]).toMatchObject({
+        total_stake_tao: null,
+        root_stake_tao: null,
+        alpha_stake_tao: null,
+        stake_dominance: null,
+        apy_estimate: null,
+        apy_estimate_eligible_subnet_count: 0,
+      });
+    },
+  );
+
+  it("accepts each validator's own capital from a stake-pools response", () => {
+    const list = normalizeGlobalValidators({
+      capital_source: "stake_pools",
+      stake_priced_at: capturedAt,
+      yield_window_days: 7,
+      validators: [{ hotkey: HOTKEY, ...legacyCapital, apy_estimate: null }],
+    });
+    expect(list).toMatchObject({
+      capital_source: "stake_pools",
+      stake_priced_at: capturedAt,
+      yield_window_days: 7,
+    });
+    expect(list.validators[0]).toMatchObject({
+      total_stake_tao: 123,
+      root_stake_tao: 23,
+      alpha_stake_tao: 100,
+      stake_dominance: 0.2,
+      // The 7-day pool window has not filled yet: blank, never zero.
+      apy_estimate: null,
+      apy_estimate_eligible_subnet_count: 8,
+      // Realized returns are never published, whatever the source.
+      realized_return_1d: null,
+    });
+  });
+
+  it("accepts pool-backed operator stake through the compact directory tuple", () => {
+    const normalized = normalizeValidatorOperatorDirectory({
+      capital_source: "stake_pools",
+      operators: [{ primary_hotkey: HOTKEY, ...legacyCapital }],
+    });
+    expect(normalized.capital_source).toBe("stake_pools");
+    expect(deserializeOperatorRows(normalized.operators)[0]).toMatchObject({
+      totalStakeTao: 123,
+      apyEstimate: 0.5,
+      keys: [{ hotkey: HOTKEY, totalStakeTao: 123, take: null }],
+    });
+  });
+
+  it("accepts pool-backed detail capital and refuses it without the source", async () => {
+    for (const [source, stake] of [
+      ["stake_pools", 123],
+      [undefined, null],
+    ] as const) {
+      vi.mocked(apiFetch).mockResolvedValueOnce({
+        data: { hotkey: HOTKEY, ...legacyCapital, capital_source: source, subnets: [] },
+        meta: { generated_at: generatedAt },
+        url: "fixture",
+      });
+      const options = validatorDetailQuery(HOTKEY);
+      if (!options.queryFn) throw new Error("expected queryFn");
+      const result = await options.queryFn({
+        signal: new AbortController().signal,
+        queryKey: options.queryKey,
+        meta: undefined,
+      } as unknown as Parameters<NonNullable<typeof options.queryFn>>[0]);
+      expect(result.data).toMatchObject({
+        total_stake_tao: stake,
+        root_stake_tao: stake === null ? null : 23,
+        stake_dominance: stake === null ? null : 0.2,
+        capital_source: source ?? null,
+        realized_return_1d: null,
+      });
+    }
   });
 
   it("keeps null capital through compact directory normalization", () => {
