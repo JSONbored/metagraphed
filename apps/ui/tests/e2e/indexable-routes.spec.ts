@@ -768,7 +768,10 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // already loads, and the Radix popover it opens was already in the entry,
     // so the growth is the menu and its export code alone: 4.4 kB minified
     // (chart-export 2.9 kB, chart-menu 1.7 kB), measured on this build.
-    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(754);
+    // 754 -> 758: the treemap and its squarified layout, behind the /subnets
+    // market map. It ships in the same one ui-kit module; the entry measured
+    // 758 KiB on #13733's build, and its gzip stayed within 242.
+    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(758);
     // gzip 240 -> 241: the distribution route's definition crosses the next
     // rounded KiB, as its raw size does above.
     // gzip 241 -> 242: the chart menu, the same 4.4 kB of code as the raw
