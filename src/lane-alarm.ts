@@ -51,6 +51,7 @@
 import { laneSilenceCadenceMs } from "./producer-cadence.ts";
 import { DEAD_LETTER_LANE_NAMES } from "./dead-letter.ts";
 import {
+  RETIRED_LANES,
   loadLatestLaneHealth,
   staleLanes,
   type LaneHealthDb,
@@ -1017,6 +1018,14 @@ export function laneAlarmLossComment(
   );
 }
 
+/** The closing comment for a retired lane's issue: no verdict will ever come. */
+export function laneAlarmRetiredComment(lane: string): string {
+  return (
+    `\`${lane}\` is retired: its producer was removed (\`RETIRED_LANES\` in ` +
+    "`src/lane-health.ts`), so no verdict will ever come to close this. Closing automatically."
+  );
+}
+
 /** The recovery comment. States what recovered and how long it was out. */
 export function laneAlarmRecoveryComment(
   lane: string,
@@ -1300,7 +1309,14 @@ export function laneAlarmFeedEntry(
 }
 
 /** The feed for one tick. Pure: the plan's own rules, with every lane treated
- * as having an open issue so its close rule names every recovered lane. */
+ * as having an open issue so its close rule names every recovered lane.
+ *
+ * Every retired lane is cleared too. A retired lane's verdicts are dropped
+ * before any reader sees them, so it is never alarming and never recovers: an
+ * issue open when its lane retired stayed open for good (ten stood open on
+ * 2026-12-07 for lanes already retired). Named by
+ * RETIRED_LANES; a lane retired by a prefix (RETIRED_LANE_PREFIXES) has no
+ * name to list, and its issue is closed by hand once. */
 export function buildLaneAlarmFeed(
   input: Omit<LaneAlarmPlanInput, "openAlarms" | "acknowledged">,
 ): LaneAlarmFeed {
@@ -1319,13 +1335,22 @@ export function buildLaneAlarmFeed(
       .map((alarm) =>
         laneAlarmFeedEntry(alarm, input.latest[alarm.lane]!, input.nowMs),
       ),
-    cleared: laneAlarmPlan({ ...input, openAlarms: everyLane }).close.map(
-      ({ lane, record }) => ({
-        key: lane,
-        lane,
-        comment: clipText(laneAlarmRecoveryComment(lane, record)),
-      }),
-    ),
+    cleared: [
+      ...laneAlarmPlan({ ...input, openAlarms: everyLane }).close.map(
+        ({ lane, record }) => ({
+          key: lane,
+          lane,
+          comment: clipText(laneAlarmRecoveryComment(lane, record)),
+        }),
+      ),
+      ...RETIRED_LANES.filter((lane) => !Object.hasOwn(input.latest, lane)).map(
+        (lane) => ({
+          key: lane,
+          lane,
+          comment: clipText(laneAlarmRetiredComment(lane)),
+        }),
+      ),
+    ],
   };
 }
 
