@@ -3748,9 +3748,12 @@ export const accountPortfolioQuery = (ss58: string) =>
           position_count: firstFiniteNumber(d.position_count) ?? null,
           validator_count: firstFiniteNumber(d.validator_count) ?? null,
           miner_count: firstFiniteNumber(d.miner_count) ?? null,
-          total_stake_tao: null,
+          // The address's own stake as a staking account, from a stake-pools
+          // response alone; any other source carries no capital to show.
+          total_stake_tao: poolValue(d.capital_source, d.total_stake_tao),
           total_emission_tao: firstFiniteNumber(d.total_emission_tao) ?? null,
-          overall_yield: null,
+          overall_yield: poolValue(d.capital_source, d.overall_yield),
+          ...capitalProvenance(d),
           stake_concentration: normalizePortfolioConcentration(d.stake_concentration),
           positions,
         } as AccountPortfolio,
@@ -9353,7 +9356,7 @@ export const validatorOperatorDirectoryQuery = () =>
 
 // Registered-hotkey membership/emission directory. Numeric legacy capital
 // fields cannot establish principal, even when a snapshot clock is present.
-function normalizeAccountListEntry(raw: unknown): AccountListEntry | null {
+function normalizeAccountListEntry(raw: unknown, source: unknown): AccountListEntry | null {
   if (!isRecord(raw)) return null;
   const hotkey = firstString(raw.hotkey);
   if (!hotkey) return null;
@@ -9365,16 +9368,19 @@ function normalizeAccountListEntry(raw: unknown): AccountListEntry | null {
     uid_count: coerceFiniteNumber(raw.uid_count) ?? null,
     validator_count: coerceFiniteNumber(raw.validator_count) ?? null,
     miner_count: coerceFiniteNumber(raw.miner_count) ?? null,
-    total_stake_tao: null,
+    total_stake_tao: poolValue(source, raw.total_stake_tao),
     total_emission_tao: coerceFiniteNumber(raw.total_emission_tao) ?? null,
-    stake_dominance: null,
+    stake_dominance: poolValue(source, raw.stake_dominance),
     latest_captured_at: firstString(raw.latest_captured_at) ?? null,
     latest_block_number: coerceFiniteNumber(raw.latest_block_number) ?? null,
   };
 }
 
-function normalizeAccountHolderDirectoryEntry(raw: unknown): AccountHolderDirectoryEntry | null {
-  const account = normalizeAccountListEntry(raw);
+function normalizeAccountHolderDirectoryEntry(
+  raw: unknown,
+  source: unknown,
+): AccountHolderDirectoryEntry | null {
+  const account = normalizeAccountListEntry(raw, source);
   if (!account) return null;
   return {
     hotkey: account.hotkey,
@@ -9393,7 +9399,7 @@ export function normalizeAccountHolderDirectory(raw: unknown): AccountHolderDire
   const normalizeRanking = (value: unknown): AccountHolderDirectoryEntry[] =>
     Array.isArray(value)
       ? value.flatMap((entry) => {
-          const normalized = normalizeAccountHolderDirectoryEntry(entry);
+          const normalized = normalizeAccountHolderDirectoryEntry(entry, data.capital_source);
           return normalized ? [normalized] : [];
         })
       : [];
@@ -9403,9 +9409,12 @@ export function normalizeAccountHolderDirectory(raw: unknown): AccountHolderDire
     block_number: coerceFiniteNumber(data.block_number),
     account_count: coerceFiniteNumber(data.account_count) ?? null,
     limit: coerceFiniteNumber(data.limit) ?? null,
-    priced_registered_stake_tao: null,
+    priced_registered_stake_tao: poolValue(data.capital_source, data.priced_registered_stake_tao),
+    ...capitalProvenance(data),
     rankings: {
-      stake: [],
+      // Only a stake-pools directory ranks holders by stake; an older one
+      // ranked voting weight, which establishes no holdings.
+      stake: isPoolCapital(data.capital_source) ? normalizeRanking(rankings.stake) : [],
       emission: normalizeRanking(rankings.emission),
       reach: normalizeRanking(rankings.reach),
     },

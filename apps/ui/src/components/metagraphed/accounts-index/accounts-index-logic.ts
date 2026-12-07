@@ -2,15 +2,17 @@
  * The derivations behind /accounts (#11615).
  */
 import type { AccountHolderDirectoryEntry, ChainSignerEntry } from "@/lib/metagraphed/types";
-import { formatAmount } from "@/lib/metagraphed/format";
+import { formatAmount, formatPct } from "@/lib/metagraphed/format";
 
-export type HolderMetric = "reach" | "emission";
+export type HolderMetric = "stake" | "reach" | "emission";
 
 /**
- * These independent rankings describe registered hotkeys. Neuron voting
- * weight does not establish capital, so stake is not a supported metric.
+ * The registered-hotkey rankings. Stake ranks each address's own capital in
+ * the stake pools and is offered only when the directory says its capital
+ * comes from there; neuron voting weight never establishes holdings.
  */
 export const HOLDER_SORT: Record<HolderMetric, string> = {
+  stake: "total_stake",
   reach: "subnet_count",
   emission: "total_emission",
 };
@@ -19,6 +21,11 @@ export const HOLDER_METRICS = [
   { value: "reach", label: "Reach" },
   { value: "emission", label: "Emission" },
 ] as const;
+
+/** The rankings a directory supports: stake leads when its capital is pool-backed. */
+export function holderMetrics(pools: boolean): readonly { value: HolderMetric; label: string }[] {
+  return pools ? [{ value: "stake", label: "Stake" }, ...HOLDER_METRICS] : HOLDER_METRICS;
+}
 
 /** "1 subnet", "7 subnets" -- a card that says "1 subnets" reads as a bug. */
 export const plural = (count: number | null, singular: string, plural = `${singular}s`): string =>
@@ -43,20 +50,29 @@ export function holderCards(
   metric: HolderMetric,
   limit = 18,
 ): HolderCard[] {
-  // Also refuse an obsolete runtime metric when old state bypasses TypeScript.
-  if (metric !== "reach" && metric !== "emission") return [];
+  // Also refuse an unknown runtime metric when old state bypasses TypeScript.
+  if (metric !== "stake" && metric !== "reach" && metric !== "emission") return [];
   return accounts.slice(0, limit).flatMap((account) => {
     const address = account.hotkey;
     if (!address) return [];
+    // A stake card needs the address's own pool-backed stake; the reach and
+    // emission cards never read capital, whatever an older state carries.
+    if (metric === "stake" && account.total_stake_tao === null) return [];
     const value =
-      metric === "emission"
-        ? fmtTaoCompact(account.total_emission_tao)
-        : plural(account.subnet_count, "subnet");
+      metric === "stake"
+        ? fmtTaoCompact(account.total_stake_tao)
+        : metric === "emission"
+          ? fmtTaoCompact(account.total_emission_tao)
+          : plural(account.subnet_count, "subnet");
+    const share =
+      metric === "stake" && account.stake_dominance !== null
+        ? `${formatPct(account.stake_dominance, 2)} of stake · `
+        : "";
     return [
       {
         key: address,
         name: shortAddress(address),
-        sub: `${plural(account.subnet_count, "subnet")} · ${plural(account.uid_count, "UID")}`,
+        sub: `${share}${plural(account.subnet_count, "subnet")} · ${plural(account.uid_count, "UID")}`,
         value,
         href: `/accounts/${address}`,
       },
