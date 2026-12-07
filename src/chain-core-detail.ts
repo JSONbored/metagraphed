@@ -65,6 +65,7 @@ import { type ChainFirehoseTopic } from "./chain-firehose-topics.ts";
 import { resolveDecodeWatermark } from "./decode-watermark.ts";
 import { loadAccountKindEventsKeyed } from "./chain-core-basket-claims.ts";
 import { safeBlockNumber } from "./history-readers.ts";
+import { registerModuleStateReset } from "./module-state-registry.ts";
 import { summarizeEvent } from "@jsonbored/chain-summaries";
 
 type Row = Record<string, unknown>;
@@ -634,13 +635,73 @@ export async function loadExtrinsicsHeadHotTier(
   try {
     const keys = await chainCoreExtrinsicKeys(store, core);
     if (keys.length === 0) return [];
-    const rows = chainCoreExtrinsicRows(EXTRINSIC_COLUMNS, CORE_NETWORK, keys);
-    return (await store.query<Row>(rows.sql, rows.params)).map((row) => ({
-      ...row,
-    }));
+    const rows: Row[] = [];
+    const missing = keys.filter((key) => {
+      const row = keptExtrinsicRow(key);
+      if (row) rows.push(row);
+      return !row;
+    });
+    if (missing.length > 0) {
+      const read = chainCoreExtrinsicRows(
+        EXTRINSIC_COLUMNS,
+        CORE_NETWORK,
+        missing,
+      );
+      const settled = Date.now() - EXTRINSIC_ROW_SETTLED_MS;
+      for (const row of await store.query<Row>(read.sql, read.params)) {
+        keepExtrinsicRow(row, settled);
+        rows.push(row);
+      }
+    }
+    return rows
+      .sort(
+        (a, b) =>
+          safeBlockNumber(b.block_number)! - safeBlockNumber(a.block_number)! ||
+          safeBlockNumber(b.extrinsic_index)! -
+            safeBlockNumber(a.extrinsic_index)!,
+      )
+      .map((row) => ({ ...row }));
   } catch (error) {
     return coreReadFailed(error);
   }
+}
+
+// A RENDERED EXTRINSIC ROW IS KEPT ONCE ITS BLOCK HAS SETTLED. Rendering a key
+// in a compressed chunk decompresses the whole batch it sits in, about a tenth
+// of a second each, so an account's page of 25 old extrinsics took 2.7 s on
+// every read (metagraphed#13723). A row's every column -- the extrinsic, its
+// signer's address, its call's names and its block's time -- is fixed once the
+// block is final, so a block an hour old (Subtensor finalizes in seconds) is
+// rendered once and kept by its key. The keep is bounded in rows and skips a
+// row whose arguments are large, so a weights extrinsic cannot fill it, and the
+// row used longest ago goes first.
+export const EXTRINSIC_ROW_SETTLED_MS = 3_600_000;
+export const EXTRINSIC_ROWS_KEPT_MAX = 4_096;
+export const EXTRINSIC_ROW_KEPT_ARGS_MAX = 16_384;
+const keptExtrinsicRows = new Map<string, Row>();
+registerModuleStateReset("src/chain-core-detail.ts", () =>
+  keptExtrinsicRows.clear(),
+);
+
+function keptExtrinsicRow(key: readonly [number, number]): Row | undefined {
+  const at = `${key[0]}:${key[1]}`;
+  const row = keptExtrinsicRows.get(at);
+  if (row) {
+    keptExtrinsicRows.delete(at);
+    keptExtrinsicRows.set(at, row);
+  }
+  return row;
+}
+
+function keepExtrinsicRow(row: Row, settled: number): void {
+  const time = safeBlockNumber(row.observed_at);
+  if (time === null || time > settled) return;
+  if (String(row.call_args ?? "").length > EXTRINSIC_ROW_KEPT_ARGS_MAX) return;
+  keptExtrinsicRows.set(`${row.block_number}:${row.extrinsic_index}`, {
+    ...row,
+  });
+  if (keptExtrinsicRows.size > EXTRINSIC_ROWS_KEPT_MAX)
+    keptExtrinsicRows.delete(keptExtrinsicRows.keys().next().value as string);
 }
 
 export async function loadChainEventsHeadHotTier(

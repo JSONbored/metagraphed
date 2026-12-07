@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import { beforeAll, test } from "vitest";
+import { afterEach, beforeAll, test, vi } from "vitest";
 import { createPgChainCore } from "../src/chain-core-pg.ts";
 import {
   accountEventsHotFloorMs,
@@ -17,7 +17,11 @@ import {
   loadChainEventsStatsHotTier,
   loadExtrinsicHotTier,
   loadExtrinsicsHeadHotTier,
+  EXTRINSIC_ROW_KEPT_ARGS_MAX,
+  EXTRINSIC_ROW_SETTLED_MS,
+  EXTRINSIC_ROWS_KEPT_MAX,
 } from "../src/chain-core-detail.ts";
+import { resetModuleState } from "../src/module-state-registry.ts";
 import type { ChainDetailSyncRows } from "../src/chain-detail-sync-payload.ts";
 import {
   loadAccountExtrinsicsColdTier,
@@ -200,6 +204,11 @@ beforeAll(async () => {
       },
     },
   };
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  resetModuleState();
 });
 
 const blocks = (rows: Record<string, unknown>[] | null) =>
@@ -719,4 +728,148 @@ test("a failed chain-core read answers nothing rather than guessing", async () =
   );
   assert.equal(await loadAccountEventsHotTier(broken, ALICE, 5), null);
   assert.equal(await loadExtrinsicHotTier(broken, `${BASE}-1`), null);
+});
+
+/** The row render's own text: one lookup a key through the block's time. */
+const isRender = (text: string) => text.includes("chain.epoch_ms(COALESCE");
+
+test("a settled extrinsic row is rendered once: a repeat page renders only the rows it has not kept", async () => {
+  const renders: unknown[][] = [];
+  const spy = {
+    NATIVE_CHAIN_READ_STORE: {
+      store: {
+        query: async (text: string, values: unknown[] = []) => {
+          if (isRender(text)) renders.push(values);
+          return (await db.query(toPositionalPlaceholders(text), values)).rows;
+        },
+      },
+    },
+  };
+  const page = (limit: number) =>
+    loadExtrinsicsHeadHotTier(spy, { limit, ceilingObservedAt: null });
+  const first = await page(3);
+  assert.equal(renders.length, 1);
+  // The same page again renders nothing and answers the same rows, in order.
+  assert.deepEqual(await page(3), first);
+  assert.equal(renders.length, 1);
+  // A longer page renders only the rows the first did not: three keys a
+  // render is three (network, block, index) triples.
+  const longer = await page(5);
+  assert.equal(renders.length, 2);
+  assert.equal(renders[1]!.length, 2 * 3);
+  assert.deepEqual(longer?.slice(0, 3), first);
+  assert.deepEqual(
+    longer?.map((row) => [
+      Number(row.block_number),
+      Number(row.extrinsic_index),
+    ]),
+    [
+      [BASE + 3, 1],
+      [BASE + 3, 0],
+      [BASE + 2, 1],
+      [BASE + 2, 0],
+      [BASE + 1, 1],
+    ],
+  );
+  // A row handed out is a copy: changing it does not change the next read.
+  longer![0]!.signer = "changed";
+  assert.notEqual((await page(1))?.[0]?.signer, "changed");
+});
+
+test("a row is kept only once its block has settled", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  // The newest block is half an hour old: not settled, so rendered each time.
+  vi.setSystemTime(T0 + 3 * 12_000 + EXTRINSIC_ROW_SETTLED_MS / 2);
+  let renders = 0;
+  const spy = {
+    NATIVE_CHAIN_READ_STORE: {
+      store: {
+        query: async (text: string, values: unknown[] = []) => {
+          if (isRender(text)) renders += 1;
+          return (await db.query(toPositionalPlaceholders(text), values)).rows;
+        },
+      },
+    },
+  };
+  const read = () =>
+    loadExtrinsicsHeadHotTier(spy, {
+      limit: 2,
+      ceilingObservedAt: null,
+      block: BASE + 3,
+    });
+  await read();
+  await read();
+  assert.equal(renders, 2);
+  // An hour on, it has settled and is kept.
+  vi.setSystemTime(T0 + 3 * 12_000 + EXTRINSIC_ROW_SETTLED_MS);
+  await read();
+  await read();
+  assert.equal(renders, 3);
+});
+
+test("the keep skips a row with no time or with large arguments, and holds EXTRINSIC_ROWS_KEPT_MAX rows, oldest use first out", async () => {
+  const renders: number[] = [];
+  let block = 0;
+  const rowOf = (n: number, overrides: Record<string, unknown> = {}) => ({
+    block_number: n,
+    extrinsic_index: 0,
+    extrinsic_hash: hash(n),
+    signer: ALICE,
+    call_module: "System",
+    call_function: "remark",
+    success: true,
+    fee_tao: "0",
+    tip_tao: "0",
+    call_args: "{}",
+    observed_at: T0,
+    ...overrides,
+  });
+  let shape: Record<string, unknown> = {};
+  const fake = {
+    NATIVE_CHAIN_READ_STORE: {
+      store: {
+        query: async (text: string) => {
+          if (isRender(text)) {
+            renders.push(block);
+            return [rowOf(block, shape)];
+          }
+          return [{ block_number: block, extrinsic_index: 0 }];
+        },
+      },
+    },
+  };
+  const read = async (n: number) => {
+    block = n;
+    return loadExtrinsicsHeadHotTier(fake, {
+      limit: 1,
+      ceilingObservedAt: null,
+    });
+  };
+  // Large arguments, no time, or no call arguments at all.
+  shape = { call_args: "x".repeat(EXTRINSIC_ROW_KEPT_ARGS_MAX + 1) };
+  await read(1);
+  await read(1);
+  shape = { observed_at: null };
+  await read(2);
+  await read(2);
+  assert.deepEqual(renders, [1, 1, 2, 2]);
+  shape = { call_args: null };
+  await read(3);
+  await read(3);
+  assert.deepEqual(renders, [1, 1, 2, 2, 3]);
+  // EXTRINSIC_ROWS_KEPT_MAX more rows, touching row 3 halfway so it is not
+  // the oldest use: row 4, the first of them, is the one pushed out.
+  shape = {};
+  renders.length = 0;
+  for (let n = 4; n < 4 + EXTRINSIC_ROWS_KEPT_MAX; n += 1) {
+    await read(n);
+    if (n === 4 + EXTRINSIC_ROWS_KEPT_MAX / 2) await read(3);
+  }
+  assert.equal(renders.length, EXTRINSIC_ROWS_KEPT_MAX);
+  renders.length = 0;
+  await read(3);
+  await read(5);
+  assert.deepEqual(renders, []);
+  await read(4);
+  assert.deepEqual(renders, [4]);
 });

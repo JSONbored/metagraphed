@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test, vi } from "vitest";
 import { loadExtrinsicsHeadHotTier } from "../src/chain-core-detail.ts";
 import { encodeCursor } from "../src/cursor.ts";
+import { resetModuleState } from "../src/module-state-registry.ts";
 import { currentChainCoreWindowAnswerGeneration } from "../src/chain-core-window.ts";
 import { RetainedHistoryUnavailableError } from "../src/retained-history-store.ts";
 import {
@@ -55,6 +56,9 @@ beforeEach(() => {
 afterEach(() => {
   assert.equal(vi.mocked(fetch).mock.calls.length, 0);
   vi.unstubAllGlobals();
+  // Each test's store holds its own rows under keys another test reuses, so
+  // no test may read a row the hot tier kept from an earlier one.
+  resetModuleState();
 });
 function nativeRows(rows: unknown[]) {
   native.feed.mockResolvedValue(rows);
