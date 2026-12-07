@@ -14,11 +14,13 @@ import {
   type OperatorRow,
   type SerializedOperatorRow,
 } from "./validator-operators";
+import { isPoolCapital, poolValue } from "./validator-principal";
 import {
   QUERY_ENUM_SUBNETS_BY_NETUID_OHLC__INTERVAL,
   QUERY_ENUM_VALIDATORS__SORT,
 } from "@jsonbored/metagraphed";
 import type {
+  CapitalProvenance,
   AdapterSnapshot,
   AgentResource,
   AgentResources,
@@ -8814,7 +8816,7 @@ function normalizeGlobalValidatorSubnet(raw: unknown): GlobalValidatorSubnet | n
   };
 }
 
-function normalizeGlobalValidator(raw: unknown): GlobalValidator | null {
+function normalizeGlobalValidator(raw: unknown, source: unknown): GlobalValidator | null {
   if (!isRecord(raw)) return null;
   const hotkey = coerceString(raw.hotkey);
   if (!hotkey) return null;
@@ -8837,22 +8839,24 @@ function normalizeGlobalValidator(raw: unknown): GlobalValidator | null {
     subnet_count: coerceFiniteNumber(raw.subnet_count) ?? 0,
     uid_count: coerceFiniteNumber(raw.uid_count) ?? 0,
     take: nullableNum(raw.take),
-    // Older API/cache values priced voting weight as principal. No published
-    // principal contract supports those numbers, even when they are finite.
-    total_stake_tao: null,
-    root_stake_tao: null,
-    alpha_stake_tao: null,
+    // Capital is read only from a response whose capital_source is the stake
+    // pools. Older API/cache values priced voting weight as principal, and no
+    // other source supports those numbers, even when they are finite.
+    total_stake_tao: poolValue(source, raw.total_stake_tao),
+    root_stake_tao: poolValue(source, raw.root_stake_tao),
+    alpha_stake_tao: poolValue(source, raw.alpha_stake_tao),
     total_emission_tao: coerceFiniteNumber(raw.total_emission_tao) ?? 0,
     nominator_count: nullableNum(raw.nominator_count),
-    apy_estimate: null,
-    apy_estimate_eligible_subnet_count: 0,
+    apy_estimate: poolValue(source, raw.apy_estimate),
+    apy_estimate_eligible_subnet_count:
+      poolValue(source, raw.apy_estimate_eligible_subnet_count) ?? 0,
     avg_validator_trust: nullableNum(raw.avg_validator_trust),
     max_validator_trust: nullableNum(raw.max_validator_trust),
     // A change in voting weight does not establish realized investment return.
     realized_return_1d: null,
     realized_return_1w: null,
     realized_return_1m: null,
-    stake_dominance: null,
+    stake_dominance: poolValue(source, raw.stake_dominance),
     latest_captured_at: typeof raw.latest_captured_at === "string" ? raw.latest_captured_at : null,
     latest_block_number: nullableNum(raw.latest_block_number),
     subnets,
@@ -8867,7 +8871,7 @@ export function normalizeGlobalValidators(raw: unknown): GlobalValidators {
     : "subnet_count";
   const validators = Array.isArray(d.validators)
     ? d.validators.flatMap((validator) => {
-        const normalized = normalizeGlobalValidator(validator);
+        const normalized = normalizeGlobalValidator(validator, d.capital_source);
         return normalized ? [normalized] : [];
       })
     : [];
@@ -8878,7 +8882,18 @@ export function normalizeGlobalValidators(raw: unknown): GlobalValidators {
     validator_count: coerceFiniteNumber(d.validator_count) ?? validators.length,
     captured_at: coerceString(d.captured_at),
     block_number: coerceFiniteNumber(d.block_number),
+    ...capitalProvenance(d),
     validators,
+  };
+}
+
+/** A response's capital source and its stamps, null unless pool-backed. */
+function capitalProvenance(d: Record<string, unknown>): CapitalProvenance {
+  const pools = isPoolCapital(d.capital_source);
+  return {
+    capital_source: pools ? "stake_pools" : null,
+    stake_priced_at: pools ? (firstString(d.stake_priced_at) ?? null) : null,
+    yield_window_days: poolValue(d.capital_source, d.yield_window_days),
   };
 }
 
@@ -9165,11 +9180,11 @@ export function projectOperatorValidator(validator: GlobalValidator): OperatorVa
     subnet_count: validator.subnet_count,
     uid_count: validator.uid_count,
     take: validator.take,
-    total_stake_tao: null,
+    total_stake_tao: validator.total_stake_tao,
     total_emission_tao: validator.total_emission_tao,
     nominator_count: validator.nominator_count,
-    apy_estimate: null,
-    stake_dominance: null,
+    apy_estimate: validator.apy_estimate,
+    stake_dominance: validator.stake_dominance,
     subnets: [],
   };
 }
@@ -9245,7 +9260,7 @@ export const validatorsQuery = <Projection extends "full" | "operator" = "full">
     staleTime: STALE_SHORT,
   });
 
-export interface ValidatorOperatorDirectory {
+export interface ValidatorOperatorDirectory extends CapitalProvenance {
   operators: SerializedOperatorRow[];
   hotkey_count: number;
   captured_at: string | null;
@@ -9259,7 +9274,7 @@ export function normalizeValidatorOperatorDirectory(raw: unknown): ValidatorOper
         const primaryHotkey = firstString(entry.primary_hotkey);
         if (!primaryHotkey) return [];
         const identityName = firstString(entry.identity_name) ?? null;
-        const totalStakeTao = null;
+        const totalStakeTao = poolValue(data.capital_source, entry.total_stake_tao);
         const takeMin = coerceFiniteNumber(entry.take_min) ?? null;
         const takeMax = coerceFiniteNumber(entry.take_max) ?? null;
         const children = Array.isArray(entry.hotkeys)
@@ -9270,7 +9285,7 @@ export function normalizeValidatorOperatorDirectory(raw: unknown): ValidatorOper
               return [
                 {
                   hotkey: childHotkey,
-                  totalStakeTao: null,
+                  totalStakeTao: poolValue(data.capital_source, child.total_stake_tao),
                   take: coerceFiniteNumber(child.take) ?? null,
                 },
               ];
@@ -9300,8 +9315,8 @@ export function normalizeValidatorOperatorDirectory(raw: unknown): ValidatorOper
             uidCount: coerceFiniteNumber(entry.uid_count) ?? 0,
             takeMin,
             takeMax,
-            apyEstimate: null,
-            dominance: null,
+            apyEstimate: poolValue(data.capital_source, entry.apy_estimate),
+            dominance: poolValue(data.capital_source, entry.stake_dominance),
           },
         ];
       })
@@ -9310,6 +9325,7 @@ export function normalizeValidatorOperatorDirectory(raw: unknown): ValidatorOper
     operators: serializeOperatorRows(rows),
     hotkey_count: coerceFiniteNumber(data.validator_count) ?? 0,
     captured_at: firstString(data.captured_at)?.trim() || null,
+    ...capitalProvenance(data),
   };
 }
 
@@ -9462,13 +9478,16 @@ export const validatorDetailQuery = (hotkey: string) =>
           subnet_count: firstFiniteNumber(d.subnet_count) ?? 0,
           take: firstFiniteNumber(d.take) ?? null,
           nominator_count: firstFiniteNumber(d.nominator_count) ?? null,
-          total_stake_tao: null,
-          root_stake_tao: null,
-          alpha_stake_tao: null,
+          total_stake_tao: poolValue(d.capital_source, d.total_stake_tao),
+          root_stake_tao: poolValue(d.capital_source, d.root_stake_tao),
+          alpha_stake_tao: poolValue(d.capital_source, d.alpha_stake_tao),
+          stake_dominance: poolValue(d.capital_source, d.stake_dominance),
+          ...capitalProvenance(d),
           total_emission_tao: firstFiniteNumber(d.total_emission_tao) ?? 0,
           avg_validator_trust: firstFiniteNumber(d.avg_validator_trust) ?? null,
-          apy_estimate: null,
-          apy_estimate_eligible_subnet_count: 0,
+          apy_estimate: poolValue(d.capital_source, d.apy_estimate),
+          apy_estimate_eligible_subnet_count:
+            poolValue(d.capital_source, d.apy_estimate_eligible_subnet_count) ?? 0,
           realized_return_1d: null,
           realized_return_1w: null,
           realized_return_1m: null,
@@ -11461,7 +11480,7 @@ export const compareQuery = (netuids: number[]) =>
     staleTime: STALE_SHORT,
   });
 
-function normalizeCompareValidator(raw: unknown): CompareValidator | null {
+function normalizeCompareValidator(raw: unknown, source: unknown): CompareValidator | null {
   if (!isRecord(raw)) return null;
   const hotkey = coerceString(raw.hotkey);
   if (!hotkey) return null;
@@ -11472,10 +11491,11 @@ function normalizeCompareValidator(raw: unknown): CompareValidator | null {
     coldkey: coerceString(raw.coldkey) ?? null,
     coldkey_identity: normalizeColdkeyIdentity(raw.coldkey_identity),
     take: nullableNum(raw.take),
-    apy_estimate: null,
-    apy_estimate_eligible_subnet_count: 0,
+    apy_estimate: poolValue(source, raw.apy_estimate),
+    apy_estimate_eligible_subnet_count:
+      poolValue(source, raw.apy_estimate_eligible_subnet_count) ?? 0,
     nominator_count: nullableNum(raw.nominator_count),
-    total_stake_tao: null,
+    total_stake_tao: poolValue(source, raw.total_stake_tao),
     total_emission_tao: nullableNum(raw.total_emission_tao),
     avg_validator_trust: nullableNum(raw.avg_validator_trust),
     max_validator_trust: nullableNum(raw.max_validator_trust),
@@ -11488,13 +11508,14 @@ export function normalizeCompareValidators(raw: unknown): CompareValidators {
   const d = isRecord(raw) ? raw : {};
   const validators = Array.isArray(d.validators)
     ? d.validators.flatMap((validator) => {
-        const normalized = normalizeCompareValidator(validator);
+        const normalized = normalizeCompareValidator(validator, d.capital_source);
         return normalized ? [normalized] : [];
       })
     : [];
   return {
     netuid: d.netuid == null ? null : (coerceFiniteNumber(d.netuid) ?? null),
     validator_count: coerceFiniteNumber(d.validator_count) ?? validators.length,
+    ...capitalProvenance(d),
     validators,
   };
 }

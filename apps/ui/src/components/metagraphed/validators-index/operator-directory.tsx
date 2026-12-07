@@ -22,21 +22,29 @@ import { ValidatorCompareToggle } from "@/components/metagraphed/compare-toggle"
 import { formatNumber, formatPct } from "@/lib/metagraphed/format";
 import { API_BASE } from "@/lib/metagraphed/config";
 import type { ValidatorsSearch } from "@/routes/validators.index";
-import { filterOperators, shortKey, takeLabel, type OperatorRow } from "./validators-index-logic";
+import {
+  filterOperators,
+  fmtStake,
+  shortKey,
+  takeLabel,
+  type OperatorRow,
+} from "./validators-index-logic";
 
 const SORTS = [
   { key: "name", label: "Name", dir: "asc" },
   { key: "keys", label: "Hotkeys", dir: "desc" },
+  { key: "stake", label: "Stake", dir: "desc" },
   { key: "take", label: "Maximum observed take", dir: "asc" },
   { key: "memberships", label: "Memberships", dir: "desc" },
 ] as const;
-const SORT_OPTIONS = SORTS.flatMap((option) =>
-  (["asc", "desc"] as const).map((dir) => ({
-    key: option.key,
-    dir,
-    label: `${option.label}: ${option.key === "name" ? (dir === "asc" ? "A to Z" : "Z to A") : dir === "asc" ? "low to high" : "high to low"}`,
-  })),
-);
+const sortOptions = (pools: boolean) =>
+  SORTS.filter((option) => pools || option.key !== "stake").flatMap((option) =>
+    (["asc", "desc"] as const).map((dir) => ({
+      key: option.key,
+      dir,
+      label: `${option.label}: ${option.key === "name" ? (dir === "asc" ? "A to Z" : "Z to A") : dir === "asc" ? "low to high" : "high to low"}`,
+    })),
+  );
 
 /** A link cell keeps the count and its exact address outside disclosure buttons. */
 const HotkeyCountLink: SectionNavLink = ({ href, children }) => {
@@ -83,6 +91,7 @@ function OperatorDetails({ row }: { row: OperatorRow }) {
               {key.hotkey}
             </RouterLink>
             <span className="text-11 tabular-nums text-ink-muted">
+              {key.totalStakeTao === null ? "" : `${fmtStake(key.totalStakeTao)} · `}
               {key.take === null ? "Take unavailable" : `${formatPct(key.take, 1)} take`}
             </span>
             <label className="flex min-h-11 items-center justify-end gap-2 whitespace-nowrap text-11">
@@ -109,13 +118,21 @@ export function OperatorDirectory({
   operators,
   search,
   onSearch,
+  pools = false,
 }: {
   operators: readonly OperatorRow[];
   search: ValidatorsSearch;
   onSearch: (next: Partial<ValidatorsSearch>) => void;
+  /** Whether the directory's response carries pool-backed capital to show and sort by. */
+  pools?: boolean;
 }) {
+  const SORT_OPTIONS = sortOptions(pools);
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const sort: SortState = { key: search.sort, dir: search.order };
+  // A saved stake sort on a response without pool capital has nothing to rank.
+  const sort: SortState =
+    search.sort === "stake" && !pools
+      ? { key: "name", dir: "asc" }
+      : { key: search.sort, dir: search.order };
   const names = useMemo(
     () =>
       new Map(operators.flatMap((row) => row.keys.map((key) => [key.hotkey, row.name] as const))),
@@ -150,6 +167,18 @@ export function OperatorDirectory({
       href: (row) =>
         `/validators/${[...row.keys].sort((a, b) => a.hotkey.localeCompare(b.hotkey))[0]!.hotkey}`,
     },
+    ...(pools
+      ? [
+          {
+            key: "stake",
+            label: "Stake",
+            kind: "number",
+            sortable: true,
+            value: (row) => row.totalStakeTao,
+            format: (value) => fmtStake(typeof value === "number" ? value : null),
+          } satisfies DataTableColumn<OperatorRow>,
+        ]
+      : []),
     {
       key: "take",
       label: "Observed take",
@@ -230,7 +259,7 @@ export function OperatorDirectory({
           className={
             inSheet ? "min-h-11 appearance-auto! border-border" : "min-h-11 appearance-auto!"
           }
-          value={`${search.sort}:${search.order}`}
+          value={`${sort.key}:${sort.dir}`}
           onChange={(event) => {
             const next = SORT_OPTIONS.find(
               (option) => `${option.key}:${option.dir}` === event.target.value,
@@ -353,8 +382,11 @@ export function OperatorDirectory({
       />
       <ValidatorCompareBar names={names} />
       <p className="text-11 text-ink-muted">
-        Memberships count registrations across hotkeys, including repeated subnets. Take is shown
-        only where observed; sorting uses the maximum observed take.
+        Memberships count registrations across hotkeys, including repeated subnets.
+        {pools
+          ? " Stake is the operator's own capital in the stake pools, summed across its hotkeys only when every hotkey's is known."
+          : ""}{" "}
+        Take is shown only where observed; sorting uses the maximum observed take.
       </p>
     </div>
   );

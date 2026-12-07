@@ -16,6 +16,7 @@ import { EmptyState, ErrorState } from "@/components/metagraphed/states";
 import { compareQuery, compareValidatorsQuery } from "@/lib/metagraphed/queries";
 import { formatDecimal, formatNumber, formatPct, formatTao } from "@/lib/metagraphed/format";
 import { resolveAddress, truncateSs58 } from "@/lib/metagraphed/resolve-address";
+import { isPoolCapital } from "@/lib/metagraphed/validator-principal";
 import { Route, parseHotkeys, parseNetuids } from "./compare";
 import type { CompareSubnet, CompareValidator } from "@/lib/metagraphed/types";
 
@@ -294,7 +295,7 @@ function ValidatorLedger({ hotkeys }: { hotkeys: string[] }) {
         {
           key: "apy",
           label: "Est. APY",
-          values: at(() => null),
+          values: at((v) => v?.apy_estimate ?? null),
           better: "high",
           format: share,
         },
@@ -312,8 +313,8 @@ function ValidatorLedger({ hotkeys }: { hotkeys: string[] }) {
       rows: [
         {
           key: "stake",
-          label: "Capital value",
-          values: at(() => null),
+          label: "Stake",
+          values: at((v) => v?.total_stake_tao ?? null),
           better: "high",
           format: tao,
         },
@@ -367,7 +368,11 @@ function ValidatorLedger({ hotkeys }: { hotkeys: string[] }) {
       id="ledger"
       name="Side by side"
       question="What each operator takes and where it validates."
-      footnote="Capital value and APY are unavailable: source voting weight does not establish delegated principal. /api/v1/compare/validators"
+      footnote={
+        isPoolCapital(data?.data?.capital_source)
+          ? "Stake is each validator's own capital in the stake pools; APY is its pools' 7-day value-per-share growth, blank until that window exists. /api/v1/compare/validators"
+          : "Capital value and APY are unavailable: source voting weight does not establish delegated principal. /api/v1/compare/validators"
+      }
     >
       {!enabled ? (
         <EmptyState

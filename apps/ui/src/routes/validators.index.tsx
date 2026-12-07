@@ -17,7 +17,7 @@ export const validatorsSearchSchema = defineSearchSchema({
   q: stringSearch(),
   minStake: numberSearch(0),
   named: booleanSearch(false),
-  sort: enumSearch(["name", "keys", "take", "memberships"] as const, "name"),
+  sort: enumSearch(["name", "keys", "stake", "take", "memberships"] as const, "name"),
   order: enumSearch(["asc", "desc"] as const, "asc"),
 });
 
