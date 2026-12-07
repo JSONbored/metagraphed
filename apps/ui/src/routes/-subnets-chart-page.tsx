@@ -213,7 +213,11 @@ export function SubnetChartPage() {
     { label: `Change (${range})`, value: signedPct(summary?.change), loading },
     { label: `High (${range})`, value: summary ? price(summary.high) : "—", loading },
     { label: `Low (${range})`, value: summary ? price(summary.low) : "—", loading },
-    { label: `Volume (${range})`, value: summary ? formatVolumeIn(unit)(summary.volume) : "—", loading },
+    {
+      label: `Volume (${range})`,
+      value: summary ? formatVolumeIn(unit)(summary.volume) : "—",
+      loading,
+    },
     { label: "Trades", value: formatNumber(trades), loading },
   ];
 
