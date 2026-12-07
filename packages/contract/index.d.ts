@@ -5837,7 +5837,7 @@ export interface paths {
         };
         /**
          * Fetch one subnet's alpha price candles
-         * @description Fetch open/high/low/close/volume candles for one subnet's alpha price, bucketed by ?interval= (1h, 4h, 1d or 1w, default 1h; a week starts Monday 00:00 UTC) from the same account_events StakeAdded/StakeRemoved stream as GET /api/v1/subnets/{netuid}/volume — each row is one executed trade, price = amount_tao / alpha_amount. Open/high/low/close are the first/max/min/last trade price in the bucket; volume_alpha/volume_tao are summed amounts. ?days= bounds the lookback window (default 90, max 365). Empty buckets are omitted (a gap, not a synthesized flat candle). The root subnet (netuid 0) has no AMM pool — 1:1 TAO, no price impact — so it returns an empty candle array with root_excluded:true rather than a meaningless flat-line series.
+         * @description Fetch open/high/low/close/volume candles for one subnet's alpha price, bucketed by ?interval= (5m, 15m, 1h, 4h, 1d or 1w, default 1h; a week starts Monday 00:00 UTC; 5m and 15m over the last 30 days) from the same account_events StakeAdded/StakeRemoved stream as GET /api/v1/subnets/{netuid}/volume — each row is one executed trade, price = amount_tao / alpha_amount. Open/high/low/close are the first/max/min/last trade price in the bucket; volume_alpha/volume_tao are summed amounts. ?days= bounds the lookback window (default 90, max 365). Empty buckets are omitted (a gap, not a synthesized flat candle). The root subnet (netuid 0) has no AMM pool — 1:1 TAO, no price impact — so it returns an empty candle array with root_excluded:true rather than a meaningless flat-line series.
          */
         get: operations["subnetOhlc"];
         put?: never;
@@ -16347,10 +16347,10 @@ export interface components {
                 storage: null;
             };
             /**
-             * @description The resolved bucket interval (1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch.
+             * @description The resolved bucket interval (5m/15m/1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch.
              * @enum {string}
              */
-            interval: "1h" | "4h" | "1d" | "1w";
+            interval: "5m" | "15m" | "1h" | "4h" | "1d" | "1w";
             netuid: number;
             /** @description How many candles carry USD. A gap against candle_count is the TAO series outrunning the TAO/USD index, not a defect. */
             priced_candle_count?: number;
@@ -58703,7 +58703,7 @@ export interface operations {
     subnetOhlc: {
         parameters: {
             query?: {
-                interval?: "1h" | "4h" | "1d" | "1w";
+                interval?: "5m" | "15m" | "1h" | "4h" | "1d" | "1w";
                 /** @description How many days of history to return; defaults to 90. */
                 days?: number;
                 /** @description Maximum number of rows to return in one page (at most 2000). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 2000. */
@@ -58754,7 +58754,7 @@ export interface operations {
                      *           "kind": "reconstructed",
                      *           "storage": null
                      *         },
-                     *         "interval": "1h",
+                     *         "interval": "5m",
                      *         "netuid": 7,
                      *         "priced_candle_count": 1,
                      *         "root_excluded": false,

@@ -146,7 +146,7 @@ describe("loadSubnetOhlcColdTier", () => {
   test("declines a param the caller should already have rejected", async () => {
     const calls = noFetch();
     // interval: absent, non-string, and a well-formed unknown value.
-    for (const interval of [undefined, 5, "5m"]) {
+    for (const interval of [undefined, 5, "2m"]) {
       assert.deepEqual(
         await loadSubnetOhlcColdTier(TOKEN, 7, { interval, days: 1 }),
         { kind: "miss" },

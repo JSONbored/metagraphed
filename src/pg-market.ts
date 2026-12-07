@@ -114,6 +114,35 @@ const EPOCH = "TIMESTAMPTZ '1970-01-01 00:00:00+00'";
  * deployment does not already lock with. */
 const CANDLES_LOCK = 69_000_001;
 const FEEDS_LOCK = 69_000_002;
+const CANDLES_5M_LOCK = 69_000_003;
+const FIVE_MINUTES_MS = 300_000;
+/** How far back market.candles_5m holds (migration 0125): its build drops
+ * what falls below, and a reader's window past it is a floor. */
+export const CANDLES_5M_RETENTION_DAYS = 30;
+
+/** One candle table: its coverage family, its bin and its build's lock. The
+ * table and bin are constants of this module, never a caller's input. */
+interface CandleGrain {
+  family: "candles" | "candles_5m";
+  table: "candles" | "candles_5m";
+  bin: "1 hour" | "5 minutes";
+  binMs: number;
+  lock: number;
+}
+const HOURLY: CandleGrain = {
+  family: "candles",
+  table: "candles",
+  bin: "1 hour",
+  binMs: HOUR_MS,
+  lock: CANDLES_LOCK,
+};
+const FIVE_MINUTE: CandleGrain = {
+  family: "candles_5m",
+  table: "candles_5m",
+  bin: "5 minutes",
+  binMs: FIVE_MINUTES_MS,
+  lock: CANDLES_5M_LOCK,
+};
 /** The most candles one read returns before it says the window is a floor. */
 export const MARKET_CANDLE_READ_LIMIT = 2001;
 /** TAO_USD_PRICE_MAX_STEP: the accepted price rises by at most 66,000 parts
@@ -244,16 +273,17 @@ async function blockSpan(
     : null;
 }
 
-/** Rebuild the candles of the hours [fromMs, untilMs) from the chain core:
- * every hour's row is replaced, and an hour with no trade has none. */
+/** Rebuild one grain's candles of the hours [fromMs, untilMs) from the chain
+ * core: every bucket's row is replaced, and a bucket with no trade has none. */
 async function buildHours(
   tx: Transaction,
   fromMs: number,
   untilMs: number,
+  grain: CandleGrain = HOURLY,
 ): Promise<{ rows: number; first: number | null; last: number | null }> {
   const span = await blockSpan(tx, fromMs, untilMs);
   await tx.query(
-    "DELETE FROM candles WHERE bucket >= to_timestamp(?::double precision / 1000) " +
+    `DELETE FROM ${grain.table} WHERE bucket >= to_timestamp(?::double precision / 1000) ` +
       "AND bucket < to_timestamp(?::double precision / 1000)",
     [fromMs, untilMs],
   );
@@ -261,9 +291,9 @@ async function buildHours(
   const price = "round(e.amount_rao::numeric / e.alpha_rao, 18)";
   const added = "k.name = 'StakeAdded'";
   const inserted = await tx.query<{ n: number }>(
-    "WITH built AS (INSERT INTO candles (netuid, bucket, first_block, last_block, open, high, low, " +
+    `WITH built AS (INSERT INTO ${grain.table} (netuid, bucket, first_block, last_block, open, high, low, ` +
       "close, buy_tao, buy_alpha, sell_tao, sell_alpha, buys, sells) " +
-      `SELECT e.netuid, date_bin('1 hour', b.produced_at, ${EPOCH}), min(e.block_number), ` +
+      `SELECT e.netuid, date_bin('${grain.bin}', b.produced_at, ${EPOCH}), min(e.block_number), ` +
       `max(e.block_number), (array_agg(${price} ORDER BY e.block_number, e.event_index))[1], ` +
       `max(${price}), min(${price}), ` +
       `(array_agg(${price} ORDER BY e.block_number DESC, e.event_index DESC))[1], ` +
@@ -308,16 +338,20 @@ async function setCoverage(
 }
 
 /**
- * One slice of the candle build: the newest whole hours past what the table
+ * One slice of a candle build: the newest whole hours past what the table
  * covers first, then the hours before it, back toward the chain core's first
- * whole hour. Each slice is one transaction under the family's lock, so a
- * killed run leaves the coverage it had.
+ * whole hour, or to `floorMs` for a table that keeps a recent window only
+ * (whose rows below it are dropped, and its coverage starts there). Each slice
+ * is one transaction under the family's lock, so a killed run leaves the
+ * coverage it had.
  */
 async function buildCandleSlice(
   tx: Transaction,
   sliceHours: number,
+  grain: CandleGrain = HOURLY,
+  floorMs: number | null = null,
 ): Promise<MarketBuildOutcome & { done: boolean }> {
-  await tx.query("SELECT pg_advisory_xact_lock(?::bigint)", [CANDLES_LOCK]);
+  await tx.query("SELECT pg_advisory_xact_lock(?::bigint)", [grain.lock]);
   const source = await sourceRange(tx, "account_events");
   const headers = source ? await sourceRange(tx, "blocks") : null;
   if (!source || !headers)
@@ -328,8 +362,12 @@ async function buildCandleSlice(
       reason: "no_chain_coverage",
       done: true,
     };
-  const whole = await wholeHours(tx, source);
-  if (!whole)
+  const timed = await wholeHours(tx, source);
+  const whole =
+    timed && floorMs !== null
+      ? { from: Math.max(timed.from, floorMs), until: timed.until }
+      : timed;
+  if (!whole || whole.until <= whole.from)
     return {
       built: 0,
       rows: 0,
@@ -337,7 +375,26 @@ async function buildCandleSlice(
       reason: "no_whole_hour",
       done: true,
     };
-  const held = coverageOf(await tx.query(COVERAGE_SQL, ["candles"]));
+  let read = coverageOf(await tx.query(COVERAGE_SQL, [grain.family]));
+  // A recent window's retention: what fell below the floor is dropped, and
+  // the covered hours start at the floor.
+  let retained = false;
+  if (floorMs !== null) {
+    await tx.query(
+      `DELETE FROM ${grain.table} WHERE bucket < to_timestamp(?::double precision / 1000)`,
+      [floorMs],
+    );
+    if (
+      read !== null &&
+      read.from_ms !== null &&
+      read.until_ms !== null &&
+      read.from_ms < floorMs
+    ) {
+      retained = true;
+      read = read.until_ms > floorMs ? { ...read, from_ms: floorMs } : null;
+    }
+  }
+  const held = read;
   const span = sliceHours * HOUR_MS;
   // The covered hours stay one run: they grow from either end while they
   // touch the source's whole hours, and start again from the newest when the
@@ -365,17 +422,19 @@ async function buildCandleSlice(
       until: held.from_ms!,
     };
   } else {
-    return {
-      built: 0,
-      rows: 0,
-      coverage: {
-        from: Number(held.complete_from),
-        through: Number(held.complete_through),
-      },
-      done: true,
+    let coverage = {
+      from: Number(held.complete_from),
+      through: Number(held.complete_through),
     };
+    if (retained) {
+      const kept = { from: held.from_ms!, until: held.until_ms! };
+      const blocks = await blockSpan(tx, kept.from, kept.until);
+      if (blocks) coverage = { from: blocks.first, through: blocks.last };
+      await setCoverage(tx, grain.family, coverage, kept);
+    }
+    return { built: 0, rows: 0, coverage, done: true };
   }
-  const result = await buildHours(tx, slice.from, slice.until);
+  const result = await buildHours(tx, slice.from, slice.until, grain);
   const hours = meets
     ? {
         from: Math.min(held.from_ms!, slice.from),
@@ -394,7 +453,7 @@ async function buildCandleSlice(
           through: Number(held.complete_through),
         }
       : { from: source.from, through: source.from };
-  await setCoverage(tx, "candles", coverage, hours);
+  await setCoverage(tx, grain.family, coverage, hours);
   return {
     built: Math.round((slice.until - slice.from) / HOUR_MS),
     rows: result.rows,
@@ -796,13 +855,22 @@ export interface MarketStore {
     budgetMs?: number;
     now?: () => number;
   }): Promise<MarketBuildOutcome>;
+  /** market.candles_5m (migration 0125): the same build at five minutes,
+   * back to CANDLES_5M_RETENTION_DAYS before `now` and no further. */
+  buildCandles5m(options?: {
+    sliceHours?: number;
+    budgetMs?: number;
+    now?: () => number;
+  }): Promise<MarketBuildOutcome>;
   buildTaoUsdFeeds(options?: {
     sliceBlocks?: number;
     budgetMs?: number;
     now?: () => number;
     anchorBefore?: TaoUsdAnchorReader;
   }): Promise<MarketBuildOutcome>;
-  coverage(family: "candles" | "tao_usd_feeds"): Promise<MarketCoverage | null>;
+  coverage(
+    family: "candles" | "candles_5m" | "tao_usd_feeds",
+  ): Promise<MarketCoverage | null>;
   candles(
     netuid: number,
     query: {
@@ -1405,6 +1473,17 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
         now,
       });
     },
+    buildCandles5m({ sliceHours = 6, budgetMs = 10_000, now = Date.now } = {}) {
+      const floorMs =
+        Math.floor(
+          (now() - CANDLES_5M_RETENTION_DAYS * 24 * HOUR_MS) / HOUR_MS,
+        ) * HOUR_MS;
+      return runSlices(
+        database,
+        (tx) => buildCandleSlice(tx, sliceHours, FIVE_MINUTE, floorMs),
+        { budgetMs, now },
+      );
+    },
     buildTaoUsdFeeds({
       sliceBlocks = 50_400,
       budgetMs = 10_000,
@@ -1423,7 +1502,7 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
         { budgetMs, now },
       );
     },
-    async coverage(family: "candles" | "tao_usd_feeds") {
+    async coverage(family: "candles" | "candles_5m" | "tao_usd_feeds") {
       return coverageOf(await database.read.query(COVERAGE_SQL, [family]));
     },
     async candles(
@@ -1442,19 +1521,22 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
     ) {
       if (!Number.isInteger(netuid) || netuid < 0 || netuid > 65535)
         throw new TypeError("Invalid market subnet identity");
+      // A width under an hour rolls up the five-minute table, every other the
+      // hourly one; either way the width is whole buckets of its table.
+      const grain = bucketMs < HOUR_MS ? FIVE_MINUTE : HOURLY;
       if (
         !Number.isInteger(bucketMs) ||
-        bucketMs < HOUR_MS ||
-        bucketMs % HOUR_MS
+        bucketMs < grain.binMs ||
+        bucketMs % grain.binMs
       )
         throw new TypeError("Invalid market candle interval");
-      // The stored candles are hourly, so an origin off the hour would split
-      // one of them across two buckets.
+      // An origin off the table's bin would split one of its candles across
+      // two buckets.
       if (
         !Number.isInteger(originMs) ||
         originMs < 0 ||
         originMs >= bucketMs ||
-        originMs % HOUR_MS
+        originMs % grain.binMs
       )
         throw new TypeError("Invalid market candle origin");
       const rows = await database.read.query<{
@@ -1473,7 +1555,7 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
           "max(high)::text AS high, min(low)::text AS low, " +
           "(array_agg(close ORDER BY bucket DESC))[1]::text AS close, " +
           "sum(buy_alpha + sell_alpha)::text AS volume_alpha, sum(buy_tao + sell_tao)::text AS volume_tao, " +
-          "sum(buys + sells)::integer AS event_count FROM candles WHERE netuid = ? " +
+          `sum(buys + sells)::integer AS event_count FROM ${grain.table} WHERE netuid = ? ` +
           "AND bucket >= date_bin(make_interval(secs => ?), to_timestamp(?::double precision / 1000), " +
           "to_timestamp(?::double precision / 1000)) GROUP BY 1 ORDER BY 1 DESC LIMIT ?",
         [

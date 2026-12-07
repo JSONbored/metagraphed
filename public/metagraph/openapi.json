@@ -14553,7 +14553,7 @@
               "kind": "reconstructed",
               "storage": null
             },
-            "interval": "1h",
+            "interval": "5m",
             "netuid": 7,
             "priced_candle_count": 1,
             "root_excluded": false,
@@ -66248,8 +66248,10 @@
             "type": "object"
           },
           "interval": {
-            "description": "The resolved bucket interval (1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch.",
+            "description": "The resolved bucket interval (5m/15m/1h/4h/1d/1w). A week starts Monday 00:00 UTC; every other bucket counts from the Unix epoch.",
             "enum": [
+              "5m",
+              "15m",
               "1h",
               "4h",
               "1d",
@@ -120512,7 +120514,7 @@
     },
     "/api/v1/subnets/{netuid}/ohlc": {
       "get": {
-        "description": "Fetch open/high/low/close/volume candles for one subnet's alpha price, bucketed by ?interval= (1h, 4h, 1d or 1w, default 1h; a week starts Monday 00:00 UTC) from the same account_events StakeAdded/StakeRemoved stream as GET /api/v1/subnets/{netuid}/volume — each row is one executed trade, price = amount_tao / alpha_amount. Open/high/low/close are the first/max/min/last trade price in the bucket; volume_alpha/volume_tao are summed amounts. ?days= bounds the lookback window (default 90, max 365). Empty buckets are omitted (a gap, not a synthesized flat candle). The root subnet (netuid 0) has no AMM pool — 1:1 TAO, no price impact — so it returns an empty candle array with root_excluded:true rather than a meaningless flat-line series.",
+        "description": "Fetch open/high/low/close/volume candles for one subnet's alpha price, bucketed by ?interval= (5m, 15m, 1h, 4h, 1d or 1w, default 1h; a week starts Monday 00:00 UTC; 5m and 15m over the last 30 days) from the same account_events StakeAdded/StakeRemoved stream as GET /api/v1/subnets/{netuid}/volume — each row is one executed trade, price = amount_tao / alpha_amount. Open/high/low/close are the first/max/min/last trade price in the bucket; volume_alpha/volume_tao are summed amounts. ?days= bounds the lookback window (default 90, max 365). Empty buckets are omitted (a gap, not a synthesized flat candle). The root subnet (netuid 0) has no AMM pool — 1:1 TAO, no price impact — so it returns an empty candle array with root_excluded:true rather than a meaningless flat-line series.",
         "operationId": "subnetOhlc",
         "parameters": [
           {
@@ -120533,6 +120535,8 @@
             "schema": {
               "default": "1h",
               "enum": [
+                "5m",
+                "15m",
                 "1h",
                 "4h",
                 "1d",

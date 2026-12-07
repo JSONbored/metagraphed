@@ -11922,7 +11922,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     title: "Get a subnet's OHLC price/volume candles",
     description:
       "Fetch open/high/low/close/volume candles for one subnet's alpha " +
-      "price, bucketed by interval (1h, 4h, 1d or 1w from Monday, default 1h) from the same " +
+      "price, bucketed by interval (5m, 15m, 1h, 4h, 1d or 1w from Monday, default 1h; 5m and 15m over the last 30 days) from the same " +
       "StakeAdded/StakeRemoved account_events stream get_subnet_volume reads " +
       "— each row is one executed trade, price = amount_tao / alpha_amount. " +
       "Empty buckets are gaps, never synthesized flat candles. days bounds " +

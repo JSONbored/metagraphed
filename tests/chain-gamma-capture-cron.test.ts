@@ -149,6 +149,7 @@ test("the market build records a verdict for each family it builds", async () =>
     marketStoreDouble(overrides);
   assert.deepEqual(await run({}), [
     ["market-candles", "stale", "no_store_binding"],
+    ["market-candles-5m", "stale", "no_store_binding"],
     ["tao-usd-feeds", "stale", "no_store_binding"],
   ]);
   assert.deepEqual(
@@ -166,6 +167,7 @@ test("the market build records a verdict for each family it builds", async () =>
     }),
     [
       ["market-candles", "ok", "built 3, wrote 2, covers 9600300..=9601199"],
+      ["market-candles-5m", "stale", "built 0, wrote 0, covers nothing"],
       ["tao-usd-feeds", "stale", "build_failed: statement timeout"],
     ],
   );
@@ -182,11 +184,12 @@ test("the market build records a verdict for each family it builds", async () =>
     }),
     [
       ["market-candles", "stale", "no_chain_coverage"],
+      ["market-candles-5m", "stale", "built 0, wrote 0, covers nothing"],
       ["tao-usd-feeds", "stale", "built 0, wrote 0, covers nothing"],
     ],
   );
   const misbound = await run({ MARKET_STORE: { buildCandles: () => null } });
-  assert.equal(misbound.length, 2);
+  assert.equal(misbound.length, 3);
   for (const [, verdict, detail] of misbound) {
     assert.equal(verdict, "stale");
     assert.match(String(detail), /^store_unavailable: TypeError/);
