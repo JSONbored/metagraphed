@@ -1323,6 +1323,9 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/subnet-ohlc-market.ts", symbol: '"candles_5m"' },
     ],
   },
+  // The relation refills leave the writer's insert for a job of their own:
+  // a function and a procedure, no table.
+  "0126_relation_refill_job.sql": { tables: [], anchors: [] },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:
