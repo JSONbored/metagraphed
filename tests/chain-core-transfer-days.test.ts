@@ -14,6 +14,8 @@ import { afterAll, afterEach, beforeAll, describe, test, vi } from "vitest";
 import { createPgChainCore } from "../src/chain-core-pg.ts";
 import type { ChainCoreRows } from "../src/chain-core-pg.ts";
 import {
+  KEEP_BELOW_HEAD,
+  KEPT_MAX,
   buildChainTransfersDaily,
   chainTransfersDailyDays,
   chainTransfersDailyWindow,
@@ -21,6 +23,7 @@ import {
   planTransferDays,
   readChainTransferDays,
   transferDayFloor,
+  transferDayReads,
   transferDaysStatement,
   type ChainTransferDaysRead,
   type TransferDayCoverage,
@@ -323,6 +326,30 @@ describe("transfers per UTC day over the transfer spans", () => {
     assert.equal(statements.length, 2);
   });
 
+  test("a held day is read once: a repeat read queries only the days ending near the head", async () => {
+    statements.length = 0;
+    const first = await loadAt(4);
+    assert.equal(statements.length, 2);
+    statements.length = 0;
+    const second = await loadAt(4);
+    assert.deepEqual(second, first);
+    // A and B end far below the head and are kept; C ends 26 blocks below
+    // it and D two, so they are read again, and only they.
+    assert.ok(D0 + KEEP_BELOW_HEAD > LAST && B0 + KEEP_BELOW_HEAD <= LAST);
+    assert.equal(statements.length, 2);
+    assert.equal(statements[1]!.match(/\?::int, \?::bigint/g)?.length, 2);
+    // A wider window reuses them too: only the day before A is new, and it
+    // is not covered, so the read is C and D again.
+    statements.length = 0;
+    const wider = await loadAt(5);
+    assert.ok(wider);
+    assert.deepEqual(
+      wider.rows.map((row) => row.index),
+      [1, 2, 3, 4],
+    );
+    assert.equal(statements[1]!.match(/\?::int, \?::bigint/g)?.length, 2);
+  });
+
   test("a day boundary inside a span is split by the account index, and no span row is counted twice", async () => {
     // Span 9702 holds groups that transferred on both sides of A's end.
     const straddling = await db.query<{ n: number }>(
@@ -569,6 +596,65 @@ describe("the decline and days", () => {
       day_count: null,
       rows: [],
       degraded: { reason: "unavailable" },
+    });
+  });
+
+  test("a kept day skips the day statement, and the keep holds KEPT_MAX days, oldest use first out", async () => {
+    let dayReads = 0;
+    const storeFor = (from: number) => ({
+      query: async (text: string) => {
+        if (text.includes("generate_series(0,"))
+          return [from, from + 1000].map((block, i) => ({
+            i,
+            first_block: String(block),
+            floor: "0",
+            head: "99999999",
+            pending: null,
+            head_ms: "1",
+          }));
+        dayReads += 1;
+        return [
+          {
+            day: 0,
+            transfer_count: "3",
+            volume_rao: "1500000000",
+            unique_senders: "2",
+            unique_receivers: "1",
+          },
+        ];
+      },
+    });
+    const read = (from: number) =>
+      readChainTransferDays(storeFor(from) as never, 1, NOW);
+    const held = await read(1_000);
+    assert.equal(dayReads, 1);
+    assert.deepEqual(await read(1_000), held);
+    assert.equal(dayReads, 1);
+    // KEPT_MAX more days, touching the first halfway so it is not the
+    // oldest use: the second is the one pushed out.
+    for (let n = 1; n <= KEPT_MAX; n += 1) {
+      await read(1_000 + n * 1_000);
+      if (n === KEPT_MAX / 2) await read(1_000);
+    }
+    assert.equal(dayReads, 1 + KEPT_MAX);
+    await read(1_000);
+    assert.equal(dayReads, 1 + KEPT_MAX);
+    await read(2_000);
+    assert.equal(dayReads, 2 + KEPT_MAX);
+  });
+
+  test("the reads for a subset of days merge only adjacent edges", () => {
+    const reads = transferDayReads([
+      { index: 0, from: 1_500, to: 3_500, firstSpan: 2, endSpan: 3 },
+      { index: 2, from: 5_500, to: 5_800, firstSpan: 6, endSpan: 6 },
+    ]);
+    assert.deepEqual(reads, {
+      spans: { from: 2, to: 3 },
+      edges: [
+        { from: 1_500, to: 2_000 },
+        { from: 3_000, to: 3_500 },
+        { from: 5_500, to: 5_800 },
+      ],
     });
   });
 
