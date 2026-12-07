@@ -14,6 +14,8 @@ import { Skeleton } from "../skeleton";
 import { useActiveEntity, useEntityMark } from "../interaction/active-entity";
 import { ChartTooltip } from "../interaction/chart-tooltip";
 import { markAriaLabel } from "./chart-aria";
+import { stackedCsv } from "./chart-export";
+import { ChartMenu } from "./chart-menu";
 import {
   OTHER_KEY,
   SeriesPaletteRegistry,
@@ -95,6 +97,8 @@ export interface StackedColumnsProps {
   loading?: boolean;
   /** Number of periods to retain in the chart's loading geometry. */
   loadingColumns?: number;
+  /** The chart menu (CSV, image, fullscreen) beneath the plot; on by default. */
+  menu?: boolean;
 }
 
 const defaultFormat = (v: number) => String(v);
@@ -113,7 +117,9 @@ export function StackedColumns({
   className,
   loading = false,
   loadingColumns = 30,
+  menu = true,
 }: StackedColumnsProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const ownRegistry = useRef<SeriesPaletteRegistry | null>(null);
   if (!registry && !ownRegistry.current)
     ownRegistry.current = new SeriesPaletteRegistry();
@@ -208,6 +214,7 @@ export function StackedColumns({
 
   return (
     <div
+      ref={rootRef}
       id={id}
       className={classNames("mg-stack", className)}
       data-mg-stack=""
@@ -285,6 +292,15 @@ export function StackedColumns({
           </div>
         </div>
       </div>
+      {!loading && menu ? (
+        <div className="mg-chart-foot">
+          <ChartMenu
+            label={ariaLabel}
+            csv={() => stackedCsv(columns)}
+            target={rootRef}
+          />
+        </div>
+      ) : null}
       {!loading ? (
         <div className="mg-sr-table">
           <table>

@@ -252,6 +252,12 @@ export const TEMPORAL_PROPS: PropRow[] = [
     ["columnSource", "string", false, 'Entity namespace for columns; default "stacked-columns".'],
     ["id", "string", false, "Anchor target on the chart root."],
     ["className", "string", false, "Appended to `.mg-stack`."],
+    [
+      "menu",
+      "boolean",
+      false,
+      "The chart menu beneath the plot: CSV, image, fullscreen. Default true.",
+    ],
   ]),
   ...props("LineWithWindow", [
     ["points", "readonly LinePoint[]", true, "`{ t, v }`, the full history."],
@@ -268,6 +274,12 @@ export const TEMPORAL_PROPS: PropRow[] = [
     ["markerLabel", "string", false, "Accessible name for the marker rule; required with it."],
     ["id", "string", false, "Anchor target on the chart root."],
     ["className", "string", false, "Appended to `.mg-line`."],
+    [
+      "menu",
+      "boolean",
+      false,
+      "The chart menu at the summary's right; never on `compact`. Default true.",
+    ],
   ]),
 ];
 

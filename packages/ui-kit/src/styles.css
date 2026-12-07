@@ -3539,6 +3539,42 @@
     --mg-line-plot: 120px;
     gap: 0;
   }
+  /* The chart menu (E6): the table menu's trigger, at the summary's right on
+     a line chart and beneath the plot on a stacked or candle chart, where the
+     rotated axis labels and the price scale already hold the top edge. */
+  .mg-line {
+    position: relative;
+  }
+  .mg-line > .mg-chart-menu {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 2;
+  }
+  .mg-line:has(> .mg-chart-menu) .mg-line-summary {
+    padding-right: 40px;
+  }
+  .mg-chart-foot {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 8px;
+  }
+  /* Fullscreen is the chart's own element: the page canvas behind it, room
+     around it, and the plot grown to the screen instead of its inline size. */
+  .mg-line:fullscreen,
+  .mg-stack:fullscreen,
+  .mg-candles:fullscreen {
+    padding: 32px;
+    overflow: auto;
+    background: var(--canvas);
+  }
+  .mg-line:fullscreen {
+    --mg-line-plot: calc(100vh - 220px);
+    align-content: start;
+  }
+  .mg-stack:fullscreen {
+    --mg-stack-height: calc(100vh - 200px);
+  }
   .mg-line-summary {
     display: grid;
     gap: 8px;

@@ -4,6 +4,8 @@ import { Skeleton } from "../skeleton";
 import { useActiveEntity, useEntityMark } from "../interaction/active-entity";
 import { ChartTooltip } from "../interaction/chart-tooltip";
 import { markAriaLabel, momentumAriaLabel } from "./chart-aria";
+import { lineCsv } from "./chart-export";
+import { ChartMenu } from "./chart-menu";
 import {
   LINE_VIEWBOX,
   monthTicks,
@@ -64,6 +66,11 @@ export interface LineWithWindowProps {
   zeroBaseline?: boolean;
   /** Draw the line on mount; pair with a keyed metric switch to replay the transition. */
   animate?: boolean;
+  /**
+   * The chart menu (CSV, image, fullscreen) at the summary's right. On by
+   * default for the full chart; the compact in-strip variant never has one.
+   */
+  menu?: boolean;
 }
 
 const defaultFormat = (v: number) => String(v);
@@ -99,7 +106,9 @@ export function LineWithWindow({
   loading = false,
   zeroBaseline = false,
   animate = false,
+  menu = true,
 }: LineWithWindowProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const placed = useMemo(
     () => placePoints(points, LINE_VIEWBOX, { zeroBaseline }),
     [points, zeroBaseline],
@@ -146,6 +155,7 @@ export function LineWithWindow({
 
   return (
     <div
+      ref={rootRef}
       id={id}
       className={classNames("mg-line", className)}
       data-mg-line=""
@@ -153,6 +163,13 @@ export function LineWithWindow({
       data-state={delta.state}
       data-animate={animate ? "true" : undefined}
     >
+      {compact || !menu ? null : (
+        <ChartMenu
+          label={ariaLabel}
+          csv={() => lineCsv(points, unit)}
+          target={rootRef}
+        />
+      )}
       {compact ? null : (
         <div className="mg-line-summary">
           <p className="mg-line-total">

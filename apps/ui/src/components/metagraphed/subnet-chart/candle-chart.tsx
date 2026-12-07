@@ -1,7 +1,9 @@
 import { useMemo, useRef, type CSSProperties } from "react";
 import {
+  ChartMenu,
   ChartTooltip,
   Skeleton,
+  candleCsv,
   markAriaLabel,
   useActiveEntity,
   useEntityMark,
@@ -34,6 +36,7 @@ export function CandleChart({
   source: string;
   loading?: boolean;
 }) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const placed = useMemo(() => placeCandles(candles), [candles]);
   const { active } = useActiveEntity();
   const keyOf = (c: Candle) => `${source}:${c.t}`;
@@ -56,7 +59,7 @@ export function CandleChart({
   const pct = (n: number) => `${(n / width) * 100}%`;
 
   return (
-    <div id={id} className="mg-candles" data-mg-candles="">
+    <div ref={rootRef} id={id} className="mg-candles" data-mg-candles="">
       <div className="mg-candles-plot" role="group" aria-label={ariaLabel} data-marks>
         <ChartTooltip top={24} />
         <svg
@@ -114,6 +117,9 @@ export function CandleChart({
             );
           })}
         </div>
+      </div>
+      <div className="mg-chart-foot">
+        <ChartMenu label={ariaLabel} csv={() => candleCsv(candles)} target={rootRef} />
       </div>
     </div>
   );

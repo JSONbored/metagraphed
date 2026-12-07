@@ -144,3 +144,51 @@ test.describe("LineWithWindow", () => {
     await expect(line.locator(".mg-line-cursor")).toHaveCount(0);
   });
 });
+
+test.describe("Chart menu", () => {
+  test("downloads the plotted numbers as CSV and the chart as an image", async ({ page }) => {
+    await open(page);
+    const line = page.locator("[data-mg-line]").first();
+    const name = (await line.locator(".mg-line-plot").getAttribute("aria-label")) ?? "";
+    const trigger = line.locator(".mg-chart-menu .mg-dt-menu-trigger");
+    await expect(trigger).toHaveCount(1);
+    const label = (await trigger.getAttribute("aria-label")) ?? "";
+    expect(label).toMatch(/ options$/);
+    expect(name.length).toBeGreaterThan(0);
+
+    await trigger.click();
+    const [csv] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Download CSV" }).click(),
+    ]);
+    expect(csv.suggestedFilename()).toMatch(/^[a-z0-9-]+\.csv$/);
+    const body = await (await csv.createReadStream())!.toArray();
+    const text = Buffer.concat(body).toString("utf8");
+    const rows = text.split("\n");
+    expect(rows[0]).toMatch(/^time,/);
+    expect(rows.length).toBeGreaterThan(30);
+    expect(rows[1]).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00\.000Z,-?\d/);
+
+    await trigger.click();
+    const [image] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Download image" }).click(),
+    ]);
+    expect(image.suggestedFilename()).toMatch(/^[a-z0-9-]+\.(png|svg)$/);
+  });
+
+  test("the stacked chart's CSV keeps every series, Other unrolled", async ({ page }) => {
+    await open(page);
+    const chart = page.locator("[data-mg-stack]").first();
+    await chart.locator(".mg-chart-menu .mg-dt-menu-trigger").click();
+    const [csv] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Download CSV" }).click(),
+    ]);
+    const body = await (await csv.createReadStream())!.toArray();
+    const header = Buffer.concat(body).toString("utf8").split("\n")[0]!;
+    expect(header.startsWith("period,total,")).toBe(true);
+    expect(header.split(",")).toHaveLength(2 + 12);
+    expect(header).toContain("Dippy");
+  });
+});
