@@ -212,6 +212,25 @@ describe("accountPortfolioQuery", () => {
     expect(result.data.stake_concentration).toBeNull();
   });
 
+  it("reads the address's own stake from a stake-pools portfolio", async () => {
+    resolveWith({
+      ss58: "5Server",
+      total_stake_tao: 1_250.5,
+      overall_yield: null,
+      capital_source: "stake_pools",
+      yield_window_days: 7,
+      positions: [],
+    });
+
+    const result = await runQuery(ALICE);
+
+    expect(result.data.total_stake_tao).toBe(1_250.5);
+    // The yield window has not filled: blank, never zero.
+    expect(result.data.overall_yield).toBeNull();
+    expect(result.data.capital_source).toBe("stake_pools");
+    expect(result.data.yield_window_days).toBe(7);
+  });
+
   it("keeps absent counts and capital unknown for a non-object body", async () => {
     resolveWith(null);
 

@@ -5,6 +5,7 @@ import {
   activeRows,
   fmtTaoCompact,
   holderCards,
+  holderMetrics,
   lookupVerdict,
   plural,
   shortAddress,
@@ -24,8 +25,12 @@ const isH160 = (v: string) => /^0x[0-9a-fA-F]{40}$/.test(v);
 const normalize = (v: string) => v.toLowerCase();
 
 describe("HOLDER_SORT", () => {
-  it("offers only independent reach and emission sorts", () => {
-    expect(HOLDER_SORT).toEqual({ reach: "subnet_count", emission: "total_emission" });
+  it("maps each ranking to the accounts route's own sort", () => {
+    expect(HOLDER_SORT).toEqual({
+      stake: "total_stake",
+      reach: "subnet_count",
+      emission: "total_emission",
+    });
   });
 });
 
@@ -88,7 +93,32 @@ describe("holderCards", () => {
       expect(cards[0]?.sub).toBe("7 subnets · 1 UID");
       expect(JSON.stringify(cards)).not.toMatch(/%|stake|holdings/);
     }
-    expect(holderCards(rows, "stake" as never)).toEqual([]);
+    expect(holderCards(rows, "balance" as never)).toEqual([]);
+  });
+
+  it("shows each address's own stake and share on the stake ranking", () => {
+    const rows = accounts.map((row, index) => ({
+      ...row,
+      stake_dominance: index === 0 ? 0.25 : null,
+    }));
+    const cards = holderCards(rows, "stake");
+    expect(cards.map((card) => card.value)).toEqual(["100.00τ", "50.00τ"]);
+    expect(cards[0]?.sub).toBe("25.00% of stake · 7 subnets · 1 UID");
+    expect(cards[1]?.sub).toBe("2 subnets · 1 UID");
+  });
+
+  it("drops a stake card whose stake is unknown", () => {
+    const rows = [{ ...accounts[0]!, total_stake_tao: null }, accounts[1]!];
+    expect(holderCards(rows, "stake").map((card) => card.key)).toEqual(["5HotB"]);
+  });
+
+  it("offers the stake ranking only for a pool-backed directory", () => {
+    expect(holderMetrics(true).map((option) => option.value)).toEqual([
+      "stake",
+      "reach",
+      "emission",
+    ]);
+    expect(holderMetrics(false).map((option) => option.value)).toEqual(["reach", "emission"]);
   });
 
   it("drops a row with no address rather than linking nowhere", () => {

@@ -21,9 +21,10 @@ import { ErrorState } from "@/components/metagraphed/states";
 import { AccountLookup } from "@/components/metagraphed/accounts-index/lookup";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import {
-  HOLDER_METRICS,
   activeRows,
+  fmtTaoCompact,
   holderCards,
+  holderMetrics,
   plural,
   shortAddress,
   type ActiveRow,
@@ -33,6 +34,7 @@ import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { accountHolderDirectoryQuery, chainSignersQuery } from "@/lib/metagraphed/queries";
 import { formatNumber } from "@/lib/metagraphed/format";
 import { API_BASE } from "@/lib/metagraphed/config";
+import { isPoolCapital } from "@/lib/metagraphed/validator-principal";
 import { Route } from "./accounts.index";
 
 const SECTIONS = [
@@ -49,11 +51,17 @@ function ApiSources() {
 
 export function AccountsPage() {
   const { h160 } = Route.useSearch();
-  const [metric, setMetric] = useState<HolderMetric>("reach");
   const [signerQuery, setSignerQuery] = useState("");
   const { ref: activeRef, nearViewport: activeNearViewport } = useNearViewport("0px 0px");
 
   const directory = useSuspenseQuery(accountHolderDirectoryQuery());
+  const pools = isPoolCapital(directory.data.data.capital_source);
+  const metrics = holderMetrics(pools);
+  const [chosen, setMetric] = useState<HolderMetric | null>(null);
+  // Stake leads when the directory carries pool-backed capital; a stake choice
+  // never outlives a refresh that no longer does.
+  const metric: HolderMetric =
+    chosen && metrics.some((option) => option.value === chosen) ? chosen : metrics[0]!.value;
   const signers = useQuery({
     ...chainSignersQuery("7d"),
     // The registered-hotkey directory is this route's immediate answer. Keep the
@@ -82,7 +90,12 @@ export function AccountsPage() {
 
   const cells: FactCells = [
     { label: "Registered hotkeys", value: formatNumber(accountCount) },
-    { label: "Capital", value: "Unavailable", kind: "text" },
+    pools
+      ? {
+          label: "Registered stake",
+          value: fmtTaoCompact(directory.data.data.priced_registered_stake_tao),
+        }
+      : { label: "Capital", value: "Unavailable", kind: "text" },
   ];
 
   const activeColumns: DataTableColumn<ActiveRow>[] = [
@@ -137,11 +150,15 @@ export function AccountsPage() {
         <AnalyticsSection
           id="holders"
           name="Registered hotkeys"
-          question="Hotkeys by subnet reach or emission."
+          question={
+            pools
+              ? "Hotkeys by stake, subnet reach or emission."
+              : "Hotkeys by subnet reach or emission."
+          }
           controls={
             <RangeControl
               label="Rank by"
-              options={HOLDER_METRICS}
+              options={metrics}
               value={metric}
               onChange={(next) => setMetric(next as HolderMetric)}
             />
@@ -160,7 +177,11 @@ export function AccountsPage() {
               </p>
             )
           }
-          footnote={`${plural(cards.length, "hotkey")} shown from the bounded ${metric} ranking · capital values and ownership shares are unavailable: neuron voting weight does not establish wallet holdings · chain-direct index`}
+          footnote={
+            pools
+              ? `${plural(cards.length, "hotkey")} shown from the bounded ${metric} ranking · stake is each address's own capital in the stake pools, alpha at each subnet's newest daily pool price · chain-direct index`
+              : `${plural(cards.length, "hotkey")} shown from the bounded ${metric} ranking · capital values and ownership shares are unavailable: neuron voting weight does not establish wallet holdings · chain-direct index`
+          }
         />
         <AnalyticsSection
           id="active"

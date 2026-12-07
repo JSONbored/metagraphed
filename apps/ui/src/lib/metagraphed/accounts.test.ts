@@ -185,6 +185,27 @@ describe("account holder directory", () => {
     ]);
   });
 
+  it("accepts a stake-pools directory's capital and stake ranking", () => {
+    const data = normalizeAccountHolderDirectory({
+      capital_source: "stake_pools",
+      stake_priced_at: "2026-12-07T07:01:32.452Z",
+      priced_registered_stake_tao: 7_900_000,
+      rankings: {
+        stake: [
+          { hotkey: "5Hot", subnet_count: 1, total_stake_tao: 38_867, stake_dominance: 0.0049 },
+        ],
+        emission: [{ hotkey: "5Emission", total_emission_tao: 9, total_stake_tao: null }],
+      },
+    });
+    expect(data.capital_source).toBe("stake_pools");
+    expect(data.stake_priced_at).toBe("2026-12-07T07:01:32.452Z");
+    expect(data.priced_registered_stake_tao).toBe(7_900_000);
+    expect(data.rankings.stake).toEqual([
+      expect.objectContaining({ hotkey: "5Hot", total_stake_tao: 38_867, stake_dominance: 0.0049 }),
+    ]);
+    expect(data.rankings.emission[0]).toMatchObject({ total_stake_tao: null });
+  });
+
   it("never fabricates reach from an old stake-selected slice", () => {
     const data = normalizeAccountHolderDirectory({
       rankings: { stake: [{ hotkey: "5Hot", subnet_count: 99, total_stake_tao: 10 }] },

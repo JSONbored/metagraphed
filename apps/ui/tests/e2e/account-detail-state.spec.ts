@@ -191,10 +191,11 @@ test.describe("account detail query states", () => {
     await expect(table).not.toContainText("%");
     await expect(positions.getByText("Share of holdings", { exact: true })).toHaveCount(0);
     await expect(positions.locator("[data-mg-rails]")).toHaveCount(0);
-    await expect(page.locator(".mg-fact").filter({ hasText: "Staked value" })).toContainText("—");
-    await expect(page.locator(".mg-fact").filter({ hasText: "Staked value" })).not.toContainText(
-      "τ",
-    );
+    // Staked value is the address's own pool-backed stake from its portfolio
+    // (0 for this coldkey), never a sum of the legacy position weights (100).
+    const staked = page.locator(".mg-fact").filter({ hasText: "Staked value" });
+    await expect(staked).toContainText("0.0000τ");
+    await expect(staked).not.toContainText("100");
     await expect(page.getByText("Balance (free + reserved)", { exact: true })).toBeVisible();
     await expect(positions).toContainText("authoritative quantity basis");
     await expect(positions).toContainText("Root holdings are not covered");
@@ -268,9 +269,10 @@ test.describe("account detail query states", () => {
         await expect(positions).toContainText("do not establish wallet holdings");
         await expect(positions).toContainText("Relationship snapshot");
         await expect(positions).not.toContainText("Share of holdings");
+        // The portfolio's pool-backed stake, not the Root flow's 25.
         const capital = page.locator(".mg-fact").filter({ hasText: "Staked value" });
-        await expect(capital).toContainText("—");
-        await expect(capital).not.toContainText("τ");
+        await expect(capital).toContainText("0.0000τ");
+        await expect(capital).not.toContainText("25");
         await expect(page.locator('#flow a[href="/subnets/0"]')).toBeVisible();
         await expect(page.getByText("No positions recorded for this account.")).toHaveCount(0);
         expect(
