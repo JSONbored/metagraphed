@@ -54,7 +54,8 @@ const HALVING_COLUMNS: DataTableColumn<HalvingRow>[] = [
  * approaches, what a block emits now, where the issued TAO sits, and when the
  * next halving can come. Evidence under Emission, which ranks where each
  * block's emission goes; this says how large that emission is and how it
- * shrinks. Nothing is fetched until the block nears the viewport.
+ * shrinks. Nothing is fetched until the block nears the viewport, and
+ * nothing but its heading renders before its answer arrives.
  */
 export function ChainSupplyEvidence() {
   const { ref, nearViewport } = useNearViewport<HTMLElement>();
@@ -65,8 +66,8 @@ export function ChainSupplyEvidence() {
     retry: 0,
   });
   const hydrated = useHydrated();
-  const loading = !nearViewport || !hydrated || isPending;
-  const tokenomics = loading ? null : (data?.data ?? null);
+  const loading = nearViewport && (!hydrated || isPending);
+  const tokenomics = !nearViewport || loading ? null : (data?.data ?? null);
   const facts = supplyFacts(tokenomics);
   const segments = supplySegments(tokenomics);
   const rows = halvingRows(tokenomics);
@@ -87,22 +88,21 @@ export function ChainSupplyEvidence() {
         <div className="mg-section-visual">
           <ErrorState error={error} onRetry={() => void refetch()} context="TAO supply" />
         </div>
-      ) : (
+      ) : tokenomics ? (
         <>
           {facts.map((cells) => (
             <div className="mg-section-visual" key={cells[0].label}>
               <FactStrip cells={cells} />
             </div>
           ))}
-          {loading || segments.length > 0 ? (
+          {segments.length > 0 ? (
             <div className="mg-section-visual">
               <CompositionBreakdown
-                segments={loading ? undefined : segments}
+                segments={segments}
                 formatValue={tao}
                 legendCols={4}
                 ariaLabel="Where the 21M TAO supply lies"
                 source="chain-supply"
-                loading={loading}
               />
             </div>
           ) : null}
@@ -117,11 +117,10 @@ export function ChainSupplyEvidence() {
               mobile="cards"
               dense
               storageKey="chain-halvings-columns"
-              loading={loading}
             />
           </div>
         </>
-      )}
+      ) : null}
       <p className="mg-section-note">
         {!nearViewport
           ? "TAO supply and halving schedule · chain-direct"
