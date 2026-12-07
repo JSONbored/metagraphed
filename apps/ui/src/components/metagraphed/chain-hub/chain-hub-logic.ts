@@ -8,6 +8,8 @@ import type {
   ChainEconomicsSample,
   ChainGamma,
   ChainGammaSubnet,
+  ChainTokenomics,
+  ChainTokenomicsHalving,
   ChainStakeFlowSubnet,
   ChainTransferDay,
   Extrinsic,
@@ -20,6 +22,7 @@ import {
   formatAmount,
   formatAmountFixed,
   formatCompact,
+  formatCompactUsd,
   formatGammaUsd,
   formatNumber,
   formatPct,
@@ -532,6 +535,33 @@ function wholeOf(text: string | null | undefined): number | null {
   return Number(text) / 1e9;
 }
 
+/** The supply the halving curve approaches, in rao: the runtime constant. */
+const HALVING_SUPPLY_RAO = 21_000_000_000_000_000n;
+
+/**
+ * TAO emitted per block at an issuance given in rao, by the runtime's halving
+ * rule: halving n begins when issuance reaches 21M x (1 - 2^-n), and each
+ * halves the 1 TAO block emission. Exact in bigint, since the rule is a step
+ * and a double cannot resolve its edge. Null for an unreadable or out-of-range
+ * issuance.
+ *
+ * The sample's own `block_emission` is the `BlockEmission` storage item, which
+ * the runtime stopped writing at the first halving and still reads 1 TAO, so
+ * it is never what a block emits.
+ */
+export function blockEmissionOf(issuance: string | null | undefined): number | null {
+  if (issuance == null || !/^[0-9]+$/.test(issuance)) return null;
+  const rao = BigInt(issuance);
+  if (rao >= HALVING_SUPPLY_RAO) return null;
+  let halvings = 0n;
+  while (halvings < 64n) {
+    const pow = 1n << (halvings + 1n);
+    if (rao * pow < HALVING_SUPPLY_RAO * (pow - 1n)) break;
+    halvings += 1n;
+  }
+  return Number(1_000_000_000n >> halvings) / 1e9;
+}
+
 /** The chain's economics at its newest sample, as two strips of facts. Empty
  * before one. */
 export function chainEconomicsFacts(sample: ChainEconomicsSample | null | undefined): FactCells[] {
@@ -543,7 +573,7 @@ export function chainEconomicsFacts(sample: ChainEconomicsSample | null | undefi
     [
       { label: "Issued", value: formatAmount(wholeOf(v.total_issuance), "τ") },
       { label: "Staked", value: formatAmount(wholeOf(v.total_stake), "τ") },
-      { label: "Block emission", value: formatAmount(wholeOf(v.block_emission), "τ") },
+      { label: "Block emission", value: formatAmount(blockEmissionOf(v.total_issuance), "τ") },
       { label: "TAO weight", value: share(v.tao_weight, 2 ** 64) },
     ],
     [
@@ -570,4 +600,81 @@ export function chainEconomicsFacts(sample: ChainEconomicsSample | null | undefi
 export function chainEconomicsNote(sample: ChainEconomicsSample | null | undefined): string {
   if (!sample) return "No economics sample held yet · chain-direct";
   return `Sampled at block ${formatNumber(sample.block_number)} · chain-direct`;
+}
+
+/** The supply at a glance: what is issued, what a block emits, and the next
+ * halving. Empty before a reading. */
+export function supplyFacts(t: ChainTokenomics | null | undefined, now = Date.now()): FactCells[] {
+  if (!t) return [];
+  const next = t.next_halving;
+  return [
+    [
+      {
+        label: "Issued",
+        value: `${formatAmount(t.total_issuance_tao, "τ")} · ${formatPct(t.issued_fraction, 2)}`,
+      },
+      { label: "Max supply", value: formatAmount(t.max_supply_tao, "τ") },
+      { label: "Block emission", value: formatAmount(t.block_emission_tao, "τ") },
+      { label: "Per day", value: formatAmount(t.daily_emission_tao, "τ") },
+    ],
+    [
+      { label: "Halvings", value: formatNumber(t.halvings) },
+      {
+        label: `Halving ${formatNumber(next.halving)} at`,
+        value: formatAmount(next.starts_at_issuance_tao, "τ"),
+      },
+      { label: "Still to issue", value: formatAmount(next.remaining_tao, "τ") },
+      { label: "Earliest", value: earliestHalving(next.earliest_at, now) },
+    ],
+  ];
+}
+
+/** The next halving's earliest date, with how far off it is. */
+function earliestHalving(iso: string | null, now: number): string {
+  if (iso === null) return "—";
+  const at = Date.parse(iso);
+  if (!Number.isFinite(at)) return "—";
+  const day = new Date(at).toISOString().slice(0, 10);
+  const days = Math.round((at - now) / 86_400_000);
+  return days > 0 ? `${day} · ${formatNumber(days)} days` : day;
+}
+
+/** Where the 21M lies: the subnets' reserves, root's, the issued TAO in no
+ * reserve, and what is not issued yet. Empty when the holdings did not add
+ * up, so no part is drawn from a partial sum. */
+export function supplySegments(t: ChainTokenomics | null | undefined): CallSegment[] {
+  if (!t?.holdings) return [];
+  const h = t.holdings;
+  return [
+    { key: "subnet-reserves", label: "Subnet reserves", value: h.subnet_reserves_tao },
+    { key: "root-reserve", label: "Root reserve", value: h.root_reserve_tao },
+    { key: "outside-reserves", label: "In no reserve", value: h.outside_reserves_tao },
+    { key: "unissued", label: "Not yet issued", value: t.unissued_tao },
+  ];
+}
+
+export interface HalvingRow extends ChainTokenomicsHalving {
+  status: "reached" | "next" | "ahead";
+}
+
+/** The schedule, each step marked reached, next or ahead. */
+export function halvingRows(t: ChainTokenomics | null | undefined): HalvingRow[] {
+  if (!t) return [];
+  return t.schedule.map((row) => ({
+    ...row,
+    status: row.reached ? "reached" : row.halving === t.next_halving.halving ? "next" : "ahead",
+  }));
+}
+
+/** What the supply reading says, in a line. */
+export function supplyNote(t: ChainTokenomics | null | undefined): string {
+  if (!t) return "No supply reading yet · chain-direct";
+  const value =
+    t.issued_value_usd === null
+      ? ""
+      : ` · issued supply worth ${formatCompactUsd(t.issued_value_usd)}`;
+  const reserves = t.holdings
+    ? ` · ${formatNumber(t.holdings.subnet_count)} subnet reserves`
+    : " · reserves not split: a subnet's reserve is missing from the capture";
+  return `TotalIssuance at block ${formatNumber(t.block)}${reserves}${value} · the halving date assumes every block emits the current rate; recycled TAO pushes it later · chain-direct`;
 }

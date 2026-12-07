@@ -611,6 +611,8 @@ describe("chain economics", () => {
     );
     expect(facts["Issued"]).toBe("11.70Mτ");
     expect(facts["Staked"]).toBe("—");
+    // Derived from the issuance, never the stale BlockEmission item.
+    expect(facts["Block emission"]).toBe("0.5000τ");
     expect(facts["TAO weight"]).toBe("100.00%");
     expect(facts["Moving alpha"]).toBe("50.00%");
     expect(facts["Root basket NAV"]).toBe("—");
