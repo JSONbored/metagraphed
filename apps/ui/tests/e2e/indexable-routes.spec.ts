@@ -763,7 +763,12 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // /subnets/$netuid/statistics route definition and its query keys.
     // 747 -> 748: /subnets/$netuid/distribution' route definition is one more.
     // 748 -> 749: /subnets/$netuid/chart's route definition is one more.
-    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(749);
+    // 749 -> 754: the chart menu (CSV, image, fullscreen) on every line,
+    // stacked and candle chart. The ui-kit ships as one module the shell
+    // already loads, and the Radix popover it opens was already in the entry,
+    // so the growth is the menu and its export code alone: 4.4 kB minified
+    // (chart-export 2.9 kB, chart-menu 1.7 kB), measured on this build.
+    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(754);
     // gzip 240 -> 241: the distribution route's definition crosses the next
     // rounded KiB, as its raw size does above.
     expect(gzipKib, `global entry grew to ${gzipKib} KiB gzip`).toBeLessThanOrEqual(241);
