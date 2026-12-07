@@ -338,10 +338,7 @@ function keepDay(day: TransferDayRange, row: TransferDayTotals): void {
     unique_senders: row.unique_senders,
     unique_receivers: row.unique_receivers,
   });
-  for (const key of kept.keys()) {
-    if (kept.size <= KEPT_MAX) break;
-    kept.delete(key);
-  }
+  if (kept.size > KEPT_MAX) kept.delete(kept.keys().next().value as string);
 }
 
 /** The requested days from the chain core, or null when it holds no

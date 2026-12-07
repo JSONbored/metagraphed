@@ -643,6 +643,34 @@ describe("the decline and days", () => {
     assert.equal(dayReads, 2 + KEPT_MAX);
   });
 
+  test("a row for a day the read did not plan fails the read", async () => {
+    const store = {
+      query: async (text: string) =>
+        text.includes("generate_series(0,")
+          ? [0, 1].map((i) => ({
+              i,
+              first_block: String(2000 + i * 2000),
+              floor: "0",
+              head: "9999",
+              pending: null,
+              head_ms: "1",
+            }))
+          : [
+              {
+                day: 5,
+                transfer_count: "0",
+                volume_rao: "0",
+                unique_senders: "0",
+                unique_receivers: "0",
+              },
+            ],
+    };
+    await assert.rejects(
+      readChainTransferDays(store as never, 1, NOW),
+      /not a planned day: 5/,
+    );
+  });
+
   test("the reads for a subset of days merge only adjacent edges", () => {
     const reads = transferDayReads([
       { index: 0, from: 1_500, to: 3_500, firstSpan: 2, endSpan: 3 },
