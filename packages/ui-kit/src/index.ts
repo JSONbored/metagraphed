@@ -136,6 +136,8 @@ export {
   type WindowDelta,
 } from "@/components/metagraphed/charts/line-geometry";
 export { momentumAriaLabel } from "@/components/metagraphed/charts/chart-aria";
+export { ChartMenu } from "@/components/metagraphed/charts/chart-menu";
+export { candleCsv } from "@/components/metagraphed/charts/chart-export";
 export {
   RankedRails,
   railFill,

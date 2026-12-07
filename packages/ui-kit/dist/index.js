@@ -2575,6 +2575,306 @@ function EmptyState({
   );
 }
 
+// src/components/metagraphed/data-table/data-table-logic.ts
+function nextSort(current, key) {
+  if (!current || current.key !== key) return { key, dir: "asc" };
+  if (current.dir === "asc") return { key, dir: "desc" };
+  return null;
+}
+function isMissing(value) {
+  return value === null || value === void 0 || value === "";
+}
+function compareValues(a, b) {
+  if (isMissing(a) || isMissing(b))
+    return isMissing(a) && isMissing(b) ? 0 : isMissing(a) ? 1 : -1;
+  if (typeof a === "number" && typeof b === "number") return a - b;
+  return String(a).localeCompare(String(b), "en-US", { numeric: true });
+}
+function sortRows(rows, sort, valueOf) {
+  if (!sort) return [...rows];
+  const decorated = rows.map((row, index) => ({
+    row,
+    index,
+    value: valueOf(row, sort.key)
+  }));
+  decorated.sort((x, y) => {
+    if (isMissing(x.value) || isMissing(y.value)) {
+      if (!isMissing(x.value)) return -1;
+      if (!isMissing(y.value)) return 1;
+      return x.index - y.index;
+    }
+    const diff = compareValues(x.value, y.value);
+    if (diff !== 0) return sort.dir === "asc" ? diff : -diff;
+    return x.index - y.index;
+  });
+  return decorated.map((d) => d.row);
+}
+function pageCount(total, pageSize) {
+  if (pageSize <= 0) return 1;
+  return Math.max(1, Math.ceil(total / pageSize));
+}
+function pageSlice(rows, page, pageSize) {
+  if (pageSize <= 0) return [...rows];
+  const start = Math.max(0, (page - 1) * pageSize);
+  return rows.slice(start, start + pageSize);
+}
+function rangeLabel(page, pageSize, total) {
+  if (total <= 0) return "0";
+  const start = Math.min(total, (page - 1) * pageSize + 1);
+  const end = Math.min(total, page * pageSize);
+  const n = (v) => v.toLocaleString("en-US");
+  return `${n(start)}\u2013${n(end)} of ${n(total)}`;
+}
+function visibleRangeLabel(page, pageSize, rowCount) {
+  if (rowCount <= 0 || pageSize <= 0) return "0";
+  const start = Math.max(1, (page - 1) * pageSize + 1);
+  const end = start + rowCount - 1;
+  const n = (value) => value.toLocaleString("en-US");
+  return start === end ? n(start) : `${n(start)}\u2013${n(end)}`;
+}
+function pageWindow(page, pages) {
+  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
+  const window2 = /* @__PURE__ */ new Set([1, pages, page]);
+  for (const p of [page - 1, page + 1]) if (p > 1 && p < pages) window2.add(p);
+  if (page <= 3) for (const p of [2, 3, 4]) window2.add(p);
+  if (page >= pages - 2)
+    for (const p of [pages - 3, pages - 2, pages - 1]) window2.add(p);
+  const sorted = [...window2].filter((p) => p >= 1 && p <= pages).sort((a, b) => a - b);
+  const out = [];
+  let previous = 0;
+  for (const p of sorted) {
+    if (previous && p - previous > 1) out.push(null);
+    out.push(p);
+    previous = p;
+  }
+  return out;
+}
+function truncateIdentifier(value, head = 6, tail = 6) {
+  if (value.length <= head + tail + 1) return value;
+  return `${value.slice(0, head)}\u2026${value.slice(-tail)}`;
+}
+function csvField(value) {
+  if (value === null || value === void 0) return "";
+  const text = String(value);
+  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+function toCsv(rows, columns, valueOf) {
+  const lines = [columns.map((c) => csvField(c.label)).join(",")];
+  for (const row of rows)
+    lines.push(columns.map((c) => csvField(valueOf(row, c.key))).join(","));
+  return `${lines.join("\r\n")}\r
+`;
+}
+function pickMobileMode(columnCount) {
+  return columnCount <= 6 ? "cards" : "scroll";
+}
+function defaultVisibleKeys(columns) {
+  return columns.filter((c) => !c.demote).map((c) => c.key);
+}
+function resolveVisibleKeys(columns, stored) {
+  if (!stored) return defaultVisibleKeys(columns);
+  const known = new Set(columns.map((c) => c.key));
+  const kept = stored.filter((key) => known.has(key));
+  return kept.length > 0 ? kept : defaultVisibleKeys(columns);
+}
+function shouldBoundViewport(renderedRows, threshold = 20) {
+  return renderedRows > threshold;
+}
+
+// src/components/metagraphed/charts/chart-export.ts
+function chartFilename(label, extension) {
+  const stem = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return `${stem || "chart"}.${extension}`;
+}
+function csvTable(header, rows) {
+  return [header, ...rows].map((r) => r.map(csvField).join(",")).join("\n");
+}
+var isoTime = (t) => Number.isFinite(t) ? new Date(t).toISOString() : "";
+function lineCsv(points, unit) {
+  return csvTable(
+    ["time", unit],
+    points.map((p) => [isoTime(p.t), p.v])
+  );
+}
+function stackedCsv(columns) {
+  const series = /* @__PURE__ */ new Map();
+  for (const column of columns)
+    for (const segment of column.segments)
+      if (!series.has(segment.key)) series.set(segment.key, segment.label);
+  const keys = [...series.keys()];
+  return csvTable(
+    ["period", "total", ...keys.map((k) => series.get(k) ?? k)],
+    columns.map((column) => {
+      const values = new Map(column.segments.map((s) => [s.key, s.value]));
+      return [
+        column.label,
+        column.total,
+        ...keys.map((k) => values.get(k) ?? 0)
+      ];
+    })
+  );
+}
+function candleCsv(candles) {
+  return csvTable(
+    ["time", "open", "high", "low", "close", "volume"],
+    candles.map((c) => [
+      isoTime(c.t),
+      c.open,
+      c.high,
+      c.low,
+      c.close,
+      c.volume
+    ])
+  );
+}
+function saveFile(body, filename) {
+  const url = URL.createObjectURL(body);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+var SKIP = ".mg-chart-menu, .mg-chart-tooltip, .mg-sr-table, .sr-only";
+function chartSvg(node) {
+  const rect = node.getBoundingClientRect();
+  let width = Math.ceil(rect.width);
+  const clone = node.cloneNode(true);
+  const walk = (source, target) => {
+    const computed = getComputedStyle(source);
+    const style = target.style;
+    if (style) {
+      for (let i = 0; i < computed.length; i++) {
+        const prop = computed.item(i);
+        style.setProperty(prop, computed.getPropertyValue(prop));
+      }
+      if (source instanceof HTMLElement && source.scrollWidth > source.clientWidth + 1 && /(auto|scroll)/.test(computed.overflowX)) {
+        style.setProperty("overflow", "visible");
+        style.setProperty("width", `${source.scrollWidth}px`);
+        const left = source.getBoundingClientRect().left - rect.left;
+        width = Math.max(width, Math.ceil(left + source.scrollWidth));
+      }
+    }
+    const sourceChildren = Array.from(source.children);
+    const targetChildren = Array.from(target.children);
+    sourceChildren.forEach((child, i) => {
+      const twin = targetChildren[i];
+      if (!twin) return;
+      if (child.matches(SKIP)) twin.remove();
+      else walk(child, twin);
+    });
+  };
+  walk(node, clone);
+  const height = Math.ceil(rect.height);
+  const background = getComputedStyle(document.body).backgroundColor || "white";
+  clone.style.setProperty("margin", "0");
+  clone.style.setProperty("width", `${width}px`);
+  clone.style.setProperty("background", background);
+  clone.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
+  const body = new XMLSerializer().serializeToString(clone);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><foreignObject x="0" y="0" width="100%" height="100%">${body}</foreignObject></svg>`;
+  return { svg, width, height };
+}
+async function saveChartImage(node, label) {
+  const { svg, width, height } = chartSvg(node);
+  const svgBlob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+  try {
+    const image = new Image();
+    image.decoding = "async";
+    const loaded = new Promise((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error("image did not load"));
+    });
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    await loaded;
+    const scale = 2;
+    const canvas = document.createElement("canvas");
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("no 2d context");
+    context.scale(scale, scale);
+    context.drawImage(image, 0, 0, width, height);
+    const png = await new Promise(
+      (resolve, reject) => canvas.toBlob(
+        (blob) => blob ? resolve(blob) : reject(new Error("no blob")),
+        "image/png"
+      )
+    );
+    saveFile(png, chartFilename(label, "png"));
+  } catch {
+    saveFile(svgBlob, chartFilename(label, "svg"));
+  }
+}
+function ChartMenu({
+  label,
+  csv,
+  target
+}) {
+  const [open, setOpen] = useState(false);
+  const [canFullscreen, setCanFullscreen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    setCanFullscreen(Boolean(document.fullscreenEnabled));
+    const sync = () => setFullscreen(
+      Boolean(target.current) && document.fullscreenElement === target.current
+    );
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, [target]);
+  if (fullscreen) {
+    return /* @__PURE__ */ jsx("div", { className: "mg-chart-menu", children: /* @__PURE__ */ jsx(
+      "button",
+      {
+        type: "button",
+        className: "mg-dt-menu-trigger mg-chart-menu-exit",
+        "aria-label": "Exit fullscreen",
+        onClick: () => void document.exitFullscreen(),
+        children: /* @__PURE__ */ jsx("span", { "aria-hidden": "true", children: "\u2715" })
+      }
+    ) });
+  }
+  const downloadCsv = () => {
+    if (!csv) return;
+    saveFile(
+      new Blob([csv()], { type: "text/csv;charset=utf-8" }),
+      chartFilename(label, "csv")
+    );
+    setOpen(false);
+  };
+  const downloadImage = () => {
+    const node = target.current;
+    setOpen(false);
+    if (node) void saveChartImage(node, label);
+  };
+  const enterFullscreen = () => {
+    const node = target.current;
+    setOpen(false);
+    if (node) void node.requestFullscreen().catch(() => void 0);
+  };
+  return /* @__PURE__ */ jsx("div", { className: "mg-chart-menu", children: /* @__PURE__ */ jsxs(Popover, { open, onOpenChange: setOpen, children: [
+    /* @__PURE__ */ jsx(PopoverTrigger, { asChild: true, children: /* @__PURE__ */ jsx(
+      "button",
+      {
+        type: "button",
+        className: "mg-dt-menu-trigger",
+        "aria-label": `${label} options`,
+        children: /* @__PURE__ */ jsx("span", { "aria-hidden": "true", children: "\u22EF" })
+      }
+    ) }),
+    /* @__PURE__ */ jsxs(PopoverContent, { align: "end", className: "mg-dt-menu", children: [
+      /* @__PURE__ */ jsx("p", { className: "mg-dt-menu-heading", children: "Chart" }),
+      /* @__PURE__ */ jsxs("div", { className: "mg-dt-menu-actions mg-chart-menu-actions", children: [
+        csv ? /* @__PURE__ */ jsx("button", { type: "button", onClick: downloadCsv, children: "Download CSV" }) : null,
+        /* @__PURE__ */ jsx("button", { type: "button", onClick: downloadImage, children: "Download image" }),
+        canFullscreen ? /* @__PURE__ */ jsx("button", { type: "button", onClick: enterFullscreen, children: "View fullscreen" }) : null
+      ] })
+    ] })
+  ] }) });
+}
+
 // src/components/metagraphed/charts/series-palette.ts
 var CHART_RAMP_SIZE = 10;
 var OTHER_COLOR = "var(--chart-residual)";
@@ -2656,8 +2956,10 @@ function StackedColumns({
   columnSource = "stacked-columns",
   className,
   loading = false,
-  loadingColumns = 30
+  loadingColumns = 30,
+  menu = true
 }) {
+  const rootRef = useRef(null);
   const ownRegistry = useRef(null);
   if (!registry && !ownRegistry.current)
     ownRegistry.current = new SeriesPaletteRegistry();
@@ -2731,6 +3033,7 @@ function StackedColumns({
   return /* @__PURE__ */ jsxs(
     "div",
     {
+      ref: rootRef,
       id,
       className: classNames("mg-stack", className),
       "data-mg-stack": "",
@@ -2791,6 +3094,14 @@ function StackedColumns({
             ] })
           }
         ),
+        !loading && menu ? /* @__PURE__ */ jsx("div", { className: "mg-chart-foot", children: /* @__PURE__ */ jsx(
+          ChartMenu,
+          {
+            label: ariaLabel,
+            csv: () => stackedCsv(columns),
+            target: rootRef
+          }
+        ) }) : null,
         !loading ? /* @__PURE__ */ jsx("div", { className: "mg-sr-table", children: /* @__PURE__ */ jsxs("table", { children: [
           /* @__PURE__ */ jsx("caption", { children: ariaLabel }),
           /* @__PURE__ */ jsx("thead", { children: /* @__PURE__ */ jsxs("tr", { children: [
@@ -3060,8 +3371,10 @@ function LineWithWindow({
   className,
   loading = false,
   zeroBaseline = false,
-  animate = false
+  animate = false,
+  menu = true
 }) {
+  const rootRef = useRef(null);
   const placed = useMemo(
     () => placePoints(points, LINE_VIEWBOX, { zeroBaseline }),
     [points, zeroBaseline]
@@ -3098,6 +3411,7 @@ function LineWithWindow({
   return /* @__PURE__ */ jsxs(
     "div",
     {
+      ref: rootRef,
       id,
       className: classNames("mg-line", className),
       "data-mg-line": "",
@@ -3105,6 +3419,14 @@ function LineWithWindow({
       "data-state": delta.state,
       "data-animate": animate ? "true" : void 0,
       children: [
+        compact || !menu ? null : /* @__PURE__ */ jsx(
+          ChartMenu,
+          {
+            label: ariaLabel,
+            csv: () => lineCsv(points, unit),
+            target: rootRef
+          }
+        ),
         compact ? null : /* @__PURE__ */ jsxs("div", { className: "mg-line-summary", children: [
           /* @__PURE__ */ jsxs("p", { className: "mg-line-total", children: [
             /* @__PURE__ */ jsx("strong", { children: wEnd ? formatValue(wEnd.v) : "\u2014" }),
@@ -4097,112 +4419,6 @@ function DataTableMenu({
     ] })
   ] });
 }
-
-// src/components/metagraphed/data-table/data-table-logic.ts
-function nextSort(current, key) {
-  if (!current || current.key !== key) return { key, dir: "asc" };
-  if (current.dir === "asc") return { key, dir: "desc" };
-  return null;
-}
-function isMissing(value) {
-  return value === null || value === void 0 || value === "";
-}
-function compareValues(a, b) {
-  if (isMissing(a) || isMissing(b))
-    return isMissing(a) && isMissing(b) ? 0 : isMissing(a) ? 1 : -1;
-  if (typeof a === "number" && typeof b === "number") return a - b;
-  return String(a).localeCompare(String(b), "en-US", { numeric: true });
-}
-function sortRows(rows, sort, valueOf) {
-  if (!sort) return [...rows];
-  const decorated = rows.map((row, index) => ({
-    row,
-    index,
-    value: valueOf(row, sort.key)
-  }));
-  decorated.sort((x, y) => {
-    if (isMissing(x.value) || isMissing(y.value)) {
-      if (!isMissing(x.value)) return -1;
-      if (!isMissing(y.value)) return 1;
-      return x.index - y.index;
-    }
-    const diff = compareValues(x.value, y.value);
-    if (diff !== 0) return sort.dir === "asc" ? diff : -diff;
-    return x.index - y.index;
-  });
-  return decorated.map((d) => d.row);
-}
-function pageCount(total, pageSize) {
-  if (pageSize <= 0) return 1;
-  return Math.max(1, Math.ceil(total / pageSize));
-}
-function pageSlice(rows, page, pageSize) {
-  if (pageSize <= 0) return [...rows];
-  const start = Math.max(0, (page - 1) * pageSize);
-  return rows.slice(start, start + pageSize);
-}
-function rangeLabel(page, pageSize, total) {
-  if (total <= 0) return "0";
-  const start = Math.min(total, (page - 1) * pageSize + 1);
-  const end = Math.min(total, page * pageSize);
-  const n = (v) => v.toLocaleString("en-US");
-  return `${n(start)}\u2013${n(end)} of ${n(total)}`;
-}
-function visibleRangeLabel(page, pageSize, rowCount) {
-  if (rowCount <= 0 || pageSize <= 0) return "0";
-  const start = Math.max(1, (page - 1) * pageSize + 1);
-  const end = start + rowCount - 1;
-  const n = (value) => value.toLocaleString("en-US");
-  return start === end ? n(start) : `${n(start)}\u2013${n(end)}`;
-}
-function pageWindow(page, pages) {
-  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
-  const window2 = /* @__PURE__ */ new Set([1, pages, page]);
-  for (const p of [page - 1, page + 1]) if (p > 1 && p < pages) window2.add(p);
-  if (page <= 3) for (const p of [2, 3, 4]) window2.add(p);
-  if (page >= pages - 2)
-    for (const p of [pages - 3, pages - 2, pages - 1]) window2.add(p);
-  const sorted = [...window2].filter((p) => p >= 1 && p <= pages).sort((a, b) => a - b);
-  const out = [];
-  let previous = 0;
-  for (const p of sorted) {
-    if (previous && p - previous > 1) out.push(null);
-    out.push(p);
-    previous = p;
-  }
-  return out;
-}
-function truncateIdentifier(value, head = 6, tail = 6) {
-  if (value.length <= head + tail + 1) return value;
-  return `${value.slice(0, head)}\u2026${value.slice(-tail)}`;
-}
-function csvField(value) {
-  if (value === null || value === void 0) return "";
-  const text = String(value);
-  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-}
-function toCsv(rows, columns, valueOf) {
-  const lines = [columns.map((c) => csvField(c.label)).join(",")];
-  for (const row of rows)
-    lines.push(columns.map((c) => csvField(valueOf(row, c.key))).join(","));
-  return `${lines.join("\r\n")}\r
-`;
-}
-function pickMobileMode(columnCount) {
-  return columnCount <= 6 ? "cards" : "scroll";
-}
-function defaultVisibleKeys(columns) {
-  return columns.filter((c) => !c.demote).map((c) => c.key);
-}
-function resolveVisibleKeys(columns, stored) {
-  if (!stored) return defaultVisibleKeys(columns);
-  const known = new Set(columns.map((c) => c.key));
-  const kept = stored.filter((key) => known.has(key));
-  return kept.length > 0 ? kept : defaultVisibleKeys(columns);
-}
-function shouldBoundViewport(renderedRows, threshold = 20) {
-  return renderedRows > threshold;
-}
 var numberFormat = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 2
 });
@@ -4965,4 +5181,4 @@ function CompareLedger({
   );
 }
 
-export { ActiveEntityProvider, AnalyticsPage, AnalyticsSection, BackToTop, BrandIcon, CHART_RAMP_SIZE, COMPOSITION_SPECIMEN, ChartTooltip, Chip, ClaudeIcon, Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut, CompareLedger, CompositionBreakdown, CopyButton, CopyIconToggle, CopyableCode, DataTable, Definition, DefinitionsProvider, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DiscordIcon, EmptyState, EntityHero, ExternalLink, Fact, FactCell, FactSentence, FactStrip, FilterField, FilterInput, FilterSelect, HealthDot, Kbd, LEADER_SPECIMEN, LINE_VIEWBOX, LeaderCards, LineWithWindow, LiveMeta, LiveTickerProvider, LoadMore, MARKER_SPECIMEN, MAX_SECTIONS, MarkerRail, OTHER_COLOR, OTHER_KEY, OpenAIIcon, Panel, Popover, PopoverContent, PopoverTrigger, RAIL_SPECIMEN, RESIDUAL_KEY, RangeControl, RankGrid, RankedRails, Raw, RawCode, SCOPES, SectionHead, SectionNav, SeriesPaletteRegistry, Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger, Skeleton, StackedColumns, TimeAgo, Toaster, Wordmark, bestIndices, classNames, cn, collapseOther, compareValues, csvField, defaultVisibleKeys, deltaLabel, formatLineDate, isMissing, lineSpecimen, markAriaLabel, markerPosition, momentumAriaLabel, monthTicks, nextSort, nextTabIndex, pageCount, pageSlice, pageWindow, pickActiveSection, pickMobileMode, placePoints, prefetchBrandIcon, railFill, rangeLabel, resolveVisibleKeys, rovingTabIndex, safeExternalUrl, sectionItems, shouldBoundViewport, smoothPath, sortRows, stackedSpecimen, statusTone, toCsv, truncateIdentifier, useActiveEntity, useActiveSection, useDefinition, useEntityMark, useIsActive, useRovingGroup, windowDelta, windowPoints };
+export { ActiveEntityProvider, AnalyticsPage, AnalyticsSection, BackToTop, BrandIcon, CHART_RAMP_SIZE, COMPOSITION_SPECIMEN, ChartMenu, ChartTooltip, Chip, ClaudeIcon, Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut, CompareLedger, CompositionBreakdown, CopyButton, CopyIconToggle, CopyableCode, DataTable, Definition, DefinitionsProvider, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DiscordIcon, EmptyState, EntityHero, ExternalLink, Fact, FactCell, FactSentence, FactStrip, FilterField, FilterInput, FilterSelect, HealthDot, Kbd, LEADER_SPECIMEN, LINE_VIEWBOX, LeaderCards, LineWithWindow, LiveMeta, LiveTickerProvider, LoadMore, MARKER_SPECIMEN, MAX_SECTIONS, MarkerRail, OTHER_COLOR, OTHER_KEY, OpenAIIcon, Panel, Popover, PopoverContent, PopoverTrigger, RAIL_SPECIMEN, RESIDUAL_KEY, RangeControl, RankGrid, RankedRails, Raw, RawCode, SCOPES, SectionHead, SectionNav, SeriesPaletteRegistry, Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger, Skeleton, StackedColumns, TimeAgo, Toaster, Wordmark, bestIndices, candleCsv, classNames, cn, collapseOther, compareValues, csvField, defaultVisibleKeys, deltaLabel, formatLineDate, isMissing, lineSpecimen, markAriaLabel, markerPosition, momentumAriaLabel, monthTicks, nextSort, nextTabIndex, pageCount, pageSlice, pageWindow, pickActiveSection, pickMobileMode, placePoints, prefetchBrandIcon, railFill, rangeLabel, resolveVisibleKeys, rovingTabIndex, safeExternalUrl, sectionItems, shouldBoundViewport, smoothPath, sortRows, stackedSpecimen, statusTone, toCsv, truncateIdentifier, useActiveEntity, useActiveSection, useDefinition, useEntityMark, useIsActive, useRovingGroup, windowDelta, windowPoints };

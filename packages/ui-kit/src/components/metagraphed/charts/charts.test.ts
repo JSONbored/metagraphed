@@ -222,3 +222,51 @@ describe("momentumAriaLabel", () => {
     );
   });
 });
+
+describe("the chart menu", () => {
+  const line = lineSpecimen(30);
+  const stacked = stackedSpecimen();
+
+  it("puts one options trigger on a full line chart, named by the chart", () => {
+    const html = render(
+      h(LineWithWindow, { ...line, unit: "TAO", ariaLabel: "Stake over time" }),
+    );
+    expect(
+      html.match(/aria-label="Stake over time options"/g) ?? [],
+    ).toHaveLength(1);
+    expect(html).toContain('class="mg-chart-menu"');
+  });
+
+  it("leaves the compact in-strip line and an opted-out chart without one", () => {
+    for (const props of [{ compact: true }, { menu: false }]) {
+      const html = render(
+        h(LineWithWindow, {
+          ...line,
+          unit: "TAO",
+          ariaLabel: "Stake",
+          ...props,
+        }),
+      );
+      expect(html).not.toContain("mg-chart-menu");
+      expect(html).not.toContain("Stake options");
+    }
+  });
+
+  it("puts the stacked chart's trigger beneath the plot, and none while loading", () => {
+    const html = render(
+      h(StackedColumns, { ...stacked, ariaLabel: "Daily emission by subnet" }),
+    );
+    expect(html).toContain(
+      '<div class="mg-chart-foot"><div class="mg-chart-menu"><button type="button" class="mg-dt-menu-trigger" aria-label="Daily emission by subnet options"',
+    );
+    const loading = render(
+      h(StackedColumns, {
+        columns: [],
+        seriesOrder: stacked.seriesOrder,
+        ariaLabel: "Daily emission by subnet",
+        loading: true,
+      }),
+    );
+    expect(loading).not.toContain("mg-chart-menu");
+  });
+});

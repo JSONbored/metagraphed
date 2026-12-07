@@ -107,6 +107,9 @@
     height: 260px;
   }
 }
+.mg-candles:fullscreen .mg-candles-plot {
+  height: calc(100vh - 140px);
+}
 .mg-candles-plot > svg {
   display: block;
   width: 100%;
