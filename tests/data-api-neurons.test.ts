@@ -453,6 +453,61 @@ test("the direct neurons path publishes explorer directories when its declared p
   );
 });
 
+test("the published account directory ranks holders by their pool-backed stake", async () => {
+  const kv = memoryKv();
+  const collected = collectingCtx();
+  const asked: string[][] = [];
+  const holding = (hotkey: string, tao: number) => ({
+    hotkey,
+    netuid: 0,
+    alpha: tao,
+    tao,
+    priced_at: null,
+    yield: null,
+  });
+  const store = {
+    accountPortfolio: async () => null,
+    hotkeyPools: async () => null,
+    accountsTotals: async () => null,
+    async accountsHoldings(addresses: readonly string[]) {
+      asked.push([...addresses]);
+      return {
+        byColdkey: new Map([["5Hot7-0", [holding("5Hot7-0", 40)]]]),
+        networkTao: 100,
+        capturedAt: CAPTURED_AT,
+      };
+    },
+  };
+  const response = await worker.fetch(
+    req("/api/v1/internal/neurons-sync", {
+      method: "POST",
+      headers: { "x-neurons-sync-token": SYNC_SECRET },
+      body: { rows: [syncRow()], pass_total: 1 },
+    }),
+    env({ METAGRAPH_CONTROL: kv, STAKE_CAPITAL_STORE: store }),
+    collected.ctx,
+  );
+
+  assert.equal(response.status, 200);
+  await Promise.all(collected.pending);
+  // The whole listed population is read once, as the cold route reads it.
+  assert.deepEqual(asked, [["5Hot7-0"]]);
+  const accounts = JSON.parse(
+    kv.values.get(KV_EXPLORER_ACCOUNT_DIRECTORY_CURRENT)!,
+  ) as Row;
+  assert.equal(accounts.capital_source, "stake_pools");
+  assert.equal(accounts.priced_registered_stake_tao, 40);
+  const stake = (accounts.rankings as Row).stake as Row[];
+  assert.equal(stake.length, 1);
+  assert.equal(stake[0]!.hotkey, "5Hot7-0");
+  assert.equal(stake[0]!.total_stake_tao, 40);
+  // The snapshot the pointer names carries the same capital.
+  const stored = JSON.parse(
+    kv.values.get(explorerDirectoriesSnapshotKey(CAPTURED_AT))!,
+  ) as Row;
+  assert.equal((stored.accounts as Row).capital_source, "stake_pools");
+});
+
 test("the direct neurons path does not publish an incomplete declared pass", async () => {
   const kv = memoryKv();
   const collected = collectingCtx();
