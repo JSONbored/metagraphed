@@ -256,6 +256,10 @@ import { EconomicsTrendsArtifactSchema } from "./routes/economics-trends.ts";
 import { EmissionPipelineArtifactSchema } from "./routes/emission-pipeline.ts";
 import { SubnetDeregistrationRankingArtifactSchema } from "./routes/subnet-deregistration-ranking.ts";
 import {
+  ChainTokenomicsArtifactSchema,
+  ChainTokenomicsHalvingSchema,
+} from "./routes/chain-tokenomics.ts";
+import {
   AskArtifactSchema,
   AskRequestSchema,
   SemanticSearchArtifactSchema,
@@ -946,6 +950,8 @@ register(
   SubnetDeregistrationRankingArtifactSchema,
   "SubnetDeregistrationRankingArtifact",
 );
+register(ChainTokenomicsHalvingSchema, "ChainTokenomicsHalving");
+register(ChainTokenomicsArtifactSchema, "ChainTokenomicsArtifact");
 
 // The AI-native layer (#9092): live since ADR 0003 and never registered, so
 // absent from openapi.json and every generated client until now.

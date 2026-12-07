@@ -1135,6 +1135,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "chain-tokenomics",
+    "/metagraph/chain/tokenomics.json",
+    "TAO's supply, emission and halving schedule at one block, served live at /api/v1/chain/tokenomics (no static file). total_issuance_tao is SubtensorModule.TotalIssuance against the 21,000,000 TAO the halving curve approaches; halvings, block_emission_tao and daily_emission_tao are derived from issuance by the runtime's own rule (never the stale BlockEmission storage item, which still reads 1 TAO). schedule lists halving 0 through 8 with the issuance each begins at, 21M x (1 - 2^-n), and its emission. next_halving gives the TAO still to issue and earliest_at, the date if every 12-second block issued the current emission: recycled and burned TAO leaves the issuance, so the halving comes no earlier and usually later. holdings splits the issued TAO into the subnets' pool reserves (SubnetTAO summed over every netuid but root), root's reserve and the TAO in no reserve, the three summing to the issuance; null when a subnet's reserve is missing from the capture. Returns 503 when the capture carries no block or total issuance.",
+    "ChainTokenomicsArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "deregistration-ranking",
     "/metagraph/chain/deregistration-ranking.json",
     "The order in which the chain would deregister subnets to make room for a new registration (#10285), served live at /api/v1/chain/deregistration-ranking (no static file). THIS IS THE PALLET'S OWN RULE, NOT A PRICE SORT: `Subtensor::get_network_to_prune()` skips root, skips every subnet still inside NetworkRegisteredAt + NetworkImmunityPeriod, compares `get_moving_alpha_price` -- which substitutes a FLAT 1.0 for a Stable (SubnetMechanism 0) subnet rather than reading SubnetMovingPrice -- and breaks a price tie on the EARLIER registration. Ordering by moving_price alone gets position one wrong: measured at block 8,808,300 a price-only sort names netuid 86, which sits at price 0 but is inside its immunity window and cannot be pruned at all, while the chain's answer is netuid 70. `ranked` carries only prunable subnets, rank 1 first; `immune` carries the protected ones ordered by how soon they lose protection -- the order in which they JOIN the ranking -- each with immune_until_block and blocks_until_prunable. `comparison_price` is what the pallet compares and `moving_price` the raw read beside it, so the Stable substitution is visible rather than inferred. Returns 503 rather than a body when the capture carries no pinned block or no immunity period, because an ordering computed without the immunity window is not approximate -- it is a different ordering that looks identical.",
@@ -3189,6 +3196,17 @@ export const API_ROUTES = [
         { name: "fields", schema: fieldListSchema },
       ],
     },
+    [],
+  ),
+  route(
+    "chain-tokenomics",
+    "GET",
+    "/api/v1/chain/tokenomics",
+    "/metagraph/chain/tokenomics.json",
+    "Fetch TAO's supply, emission and halving schedule. TAO's supply, emission and halving schedule at one block, served live at /api/v1/chain/tokenomics (no static file). total_issuance_tao is SubtensorModule.TotalIssuance against the 21,000,000 TAO the halving curve approaches; halvings, block_emission_tao and daily_emission_tao are derived from issuance by the runtime's own rule (never the stale BlockEmission storage item, which still reads 1 TAO). schedule lists halving 0 through 8 with the issuance each begins at, 21M x (1 - 2^-n), and its emission. next_halving gives the TAO still to issue and earliest_at, the date if every 12-second block issued the current emission: recycled and burned TAO leaves the issuance, so the halving comes no earlier and usually later. holdings splits the issued TAO into the subnets' pool reserves (SubnetTAO summed over every netuid but root), root's reserve and the TAO in no reserve, the three summing to the issuance; null when a subnet's reserve is missing from the capture. Returns 503 when the capture carries no block or total issuance.",
+    "short",
+    ["chain", "analytics"],
+    [],
     [],
   ),
   route(
@@ -6701,6 +6719,8 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // Same economics blob as its sibling above, built from the mainnet registry
   // index and carrying no network dimension (#10285).
   "/api/v1/chain/deregistration-ranking",
+  // The same economics blob again: one network-wide reading at its block.
+  "/api/v1/chain/tokenomics",
   // #10447: the revenue numerator is read from curated per-subnet surface
   // records, which exist only for mainnet. Declared rather than left to answer
   // `artifact_not_found`, which would report a contract decision as an incident.
@@ -7544,6 +7564,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "surface-verify": "Run a live probe of one registered surface",
   "emission-pipeline": "Fetch the emission pipeline decomposed per subnet",
   "deregistration-ranking": "Fetch the order subnets would be deregistered in",
+  "chain-tokenomics": "Fetch TAO supply, emission and halving schedule",
   "economics-trends": "Fetch the network-wide daily economics series",
   "registry-summary": "Fetch the registry-wide summary",
   lineage: "Fetch cross-network subnet lineage",

@@ -32,6 +32,7 @@ import {
   GammaSpendsEvidence,
 } from "@/components/metagraphed/chain-hub/gamma";
 import { ChainEconomicsEvidence } from "@/components/metagraphed/chain-hub/economics";
+import { ChainSupplyEvidence } from "@/components/metagraphed/chain-hub/supply";
 import { EvmTransactionsTable } from "@/components/metagraphed/chain-hub/evm-transactions";
 import {
   CHAIN_WINDOWS,
@@ -94,6 +95,7 @@ const API_PATHS = [
   "/api/v1/chain/concentration",
   "/api/v1/chain/emission-pipeline",
   "/api/v1/chain/emission-splits",
+  "/api/v1/chain/tokenomics",
   "/api/v1/chain/economics",
   "/api/v1/chain/gamma",
   "/api/v1/gamma/deposits",
@@ -790,6 +792,7 @@ export function ExplorerPage() {
                       tally.zeroWeighted,
                     )} zeroed by the weighting · chain-direct`
           }
+          after={<ChainSupplyEvidence />}
         />
         <AnalyticsSection
           id="emission-splits"

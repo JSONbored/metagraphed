@@ -4661,6 +4661,46 @@ export interface EmissionPipeline {
   field_sources: Record<string, EmissionPipelineFieldSource>;
 }
 
+/** One step of TAO's halving schedule, from GET /api/v1/chain/tokenomics. */
+export interface ChainTokenomicsHalving {
+  halving: number;
+  starts_at_issuance_tao: number;
+  block_emission_tao: number;
+  daily_emission_tao: number;
+  reached: boolean;
+}
+
+/** TAO's supply, emission and halving schedule at one block, from
+ * GET /api/v1/chain/tokenomics. */
+export interface ChainTokenomics {
+  block: number;
+  captured_at: string | null;
+  max_supply_tao: number;
+  total_issuance_tao: number;
+  unissued_tao: number;
+  issued_fraction: number;
+  halvings: number;
+  block_emission_tao: number;
+  daily_emission_tao: number;
+  next_halving: {
+    halving: number;
+    starts_at_issuance_tao: number;
+    remaining_tao: number;
+    blocks_at_current_rate: number | null;
+    earliest_at: string | null;
+  };
+  schedule: ChainTokenomicsHalving[];
+  holdings: {
+    subnet_reserves_tao: number;
+    root_reserve_tao: number;
+    outside_reserves_tao: number;
+    subnet_count: number;
+  } | null;
+  root_stake_tao: number | null;
+  usd_per_tao: number | null;
+  issued_value_usd: number | null;
+}
+
 /** Network-wide stake/emission concentration from GET /api/v1/chain/concentration. */
 export interface ChainConcentration {
   schema_version: number;

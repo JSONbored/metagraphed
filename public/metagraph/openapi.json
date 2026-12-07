@@ -5858,6 +5858,76 @@
           "schema_version": 1
         }
       },
+      "ChainTokenomicsArtifactResponse": {
+        "value": {
+          "data": {
+            "block": 5000000,
+            "block_emission_tao": 5000000,
+            "captured_at": "2026-06-01T00:00:00.000Z",
+            "daily_emission_tao": 0.5,
+            "halvings": 1,
+            "holdings": {
+              "outside_reserves_tao": 0.5,
+              "root_reserve_tao": 0.5,
+              "subnet_count": 1,
+              "subnet_reserves_tao": 0.5
+            },
+            "issued_fraction": 0.5,
+            "issued_value_usd": 0.5,
+            "max_supply_tao": 0.5,
+            "next_halving": {
+              "blocks_at_current_rate": 5000000,
+              "earliest_at": "2026-06-01T00:00:00.000Z",
+              "halving": 1,
+              "remaining_tao": 0.5,
+              "starts_at_issuance_tao": 0.5
+            },
+            "root_stake_tao": 0.5,
+            "schedule": [
+              {
+                "block_emission_tao": 5000000,
+                "daily_emission_tao": 0.5,
+                "halving": 1,
+                "reached": false,
+                "starts_at_issuance_tao": 0.5
+              }
+            ],
+            "schema_version": 1,
+            "total_issuance_tao": 0.5,
+            "unissued_tao": 0.5,
+            "usd_per_tao": 0.5
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "ChainTransferPairsArtifactResponse": {
         "value": {
           "data": {
@@ -35618,6 +35688,259 @@
           "entry_count",
           "subnet_count",
           "entries"
+        ],
+        "type": "object"
+      },
+      "ChainTokenomicsArtifact": {
+        "additionalProperties": false,
+        "description": "TAO's supply, block emission, halving schedule and the earliest date of the next halving, and where the issued supply is held, all read at one block. Mirrors GET /api/v1/chain/tokenomics.",
+        "properties": {
+          "block": {
+            "description": "The block every chain figure here was read at.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "block_emission_tao": {
+            "description": "TAO emitted per block at the current halving.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "captured_at": {
+            "description": "When the economics capture was read; null when it carries no time.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "daily_emission_tao": {
+            "description": "block_emission_tao over a day of 12-second blocks (7,200).",
+            "minimum": 0,
+            "type": "number"
+          },
+          "halvings": {
+            "description": "Halvings the chain has passed, derived from total issuance by the runtime's rule (never the stale BlockEmission storage item).",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "holdings": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "outside_reserves_tao": {
+                    "description": "Issued TAO in no reserve: total_issuance_tao less both reserves. Free and reserved balances and all other account-held TAO.",
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "root_reserve_tao": {
+                    "description": "Root's reserve: SubnetTAO for netuid 0 at `block`.",
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "subnet_count": {
+                    "description": "Subnets summed into subnet_reserves_tao (root excluded).",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "subnet_reserves_tao": {
+                    "description": "TAO held in the subnets' pool reserves: SubtensorModule.SubnetTAO summed over every netuid but root, at `block`.",
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "subnet_reserves_tao",
+                  "root_reserve_tao",
+                  "outside_reserves_tao",
+                  "subnet_count"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the issued TAO is held, the three parts summing to total_issuance_tao. Null when a subnet's reserve is missing from the capture or the reserves exceed the issuance: a partial sum would misplace that TAO."
+          },
+          "issued_fraction": {
+            "description": "total_issuance_tao / max_supply_tao.",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "issued_value_usd": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "total_issuance_tao x usd_per_tao; null without a price."
+          },
+          "max_supply_tao": {
+            "description": "The supply the halving curve approaches: the runtime constant 2 x 10,500,000 TAO.",
+            "type": "number"
+          },
+          "next_halving": {
+            "additionalProperties": false,
+            "description": "The next halving and the earliest it can begin.",
+            "properties": {
+              "blocks_at_current_rate": {
+                "anyOf": [
+                  {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Blocks until it begins if every block issues the current block emission; null when the emission is zero."
+              },
+              "earliest_at": {
+                "description": "captured_at plus blocks_at_current_rate 12-second blocks. Recycled and burned TAO leaves the issuance, so the halving comes no earlier than this and usually later. Null when either input is.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "halving": {
+                "description": "The next halving's number.",
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "remaining_tao": {
+                "description": "TAO still to be issued before it begins.",
+                "minimum": 0,
+                "type": "number"
+              },
+              "starts_at_issuance_tao": {
+                "description": "The total issuance at which it begins.",
+                "minimum": 0,
+                "type": "number"
+              }
+            },
+            "required": [
+              "halving",
+              "starts_at_issuance_tao",
+              "remaining_tao",
+              "blocks_at_current_rate",
+              "earliest_at"
+            ],
+            "type": "object"
+          },
+          "root_stake_tao": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "TAO staked on root, as the economics summary totals it; reported beside root_reserve_tao, which is the reserve the pallet holds for it. Null when the capture has no summary."
+          },
+          "schedule": {
+            "description": "The halving schedule from the start (halving 0) through halving 8, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/ChainTokenomicsHalving"
+            },
+            "type": "array"
+          },
+          "schema_version": {
+            "description": "The artifact's schema version.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "total_issuance_tao": {
+            "description": "SubtensorModule.TotalIssuance at `block`: every TAO issued, less what has been recycled or burned.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "unissued_tao": {
+            "description": "max_supply_tao less total_issuance_tao.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "usd_per_tao": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The capture's TAO/USD price; null when it carries none."
+          }
+        },
+        "required": [
+          "schema_version",
+          "block",
+          "captured_at",
+          "max_supply_tao",
+          "total_issuance_tao",
+          "unissued_tao",
+          "issued_fraction",
+          "halvings",
+          "block_emission_tao",
+          "daily_emission_tao",
+          "next_halving",
+          "schedule",
+          "holdings",
+          "root_stake_tao",
+          "usd_per_tao",
+          "issued_value_usd"
+        ],
+        "type": "object"
+      },
+      "ChainTokenomicsHalving": {
+        "additionalProperties": false,
+        "description": "One step of TAO's halving schedule.",
+        "properties": {
+          "block_emission_tao": {
+            "description": "TAO emitted per block from this halving on: 1 / 2^halving.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "daily_emission_tao": {
+            "description": "block_emission_tao over a day of 12-second blocks (7,200).",
+            "minimum": 0,
+            "type": "number"
+          },
+          "halving": {
+            "description": "The halving's number: 0 is the start, before any halving.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reached": {
+            "description": "True when the chain's issuance has reached this halving.",
+            "type": "boolean"
+          },
+          "starts_at_issuance_tao": {
+            "description": "The total issuance at which this halving begins: 21,000,000 x (1 - 2^-halving) TAO, the runtime's own rule.",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "halving",
+          "starts_at_issuance_tao",
+          "block_emission_tao",
+          "daily_emission_tao",
+          "reached"
         ],
         "type": "object"
       },
@@ -96903,6 +97226,105 @@
         "summary": "Fetch an estimated subnet price-share timeline",
         "tags": [
           "chain"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/chain/tokenomics": {
+      "get": {
+        "description": "Fetch TAO's supply, emission and halving schedule. TAO's supply, emission and halving schedule at one block, served live at /api/v1/chain/tokenomics (no static file). total_issuance_tao is SubtensorModule.TotalIssuance against the 21,000,000 TAO the halving curve approaches; halvings, block_emission_tao and daily_emission_tao are derived from issuance by the runtime's own rule (never the stale BlockEmission storage item, which still reads 1 TAO). schedule lists halving 0 through 8 with the issuance each begins at, 21M x (1 - 2^-n), and its emission. next_halving gives the TAO still to issue and earliest_at, the date if every 12-second block issued the current emission: recycled and burned TAO leaves the issuance, so the halving comes no earlier and usually later. holdings splits the issued TAO into the subnets' pool reserves (SubnetTAO summed over every netuid but root), root's reserve and the TAO in no reserve, the three summing to the issuance; null when a subnet's reserve is missing from the capture. Returns 503 when the capture carries no block or total issuance.",
+        "operationId": "chainTokenomics",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "ChainTokenomicsArtifactResponse": {
+                    "$ref": "#/components/examples/ChainTokenomicsArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ChainTokenomicsArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch TAO supply, emission and halving schedule",
+        "tags": [
+          "chain",
+          "analytics"
         ],
         "x-metagraphed-mainnet-only": true,
         "x-metagraphed-networks": [

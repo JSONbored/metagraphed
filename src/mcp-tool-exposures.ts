@@ -124,6 +124,7 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_deregistration_ranking: {
     operation: "deregistration-ranking",
   },
+  get_chain_tokenomics: { operation: "chain-tokenomics" },
   get_subnet_concentration: { operation: "subnet-concentration" },
   get_subnet_performance: { operation: "subnet-performance" },
   get_subnet_idle_stake: { operation: "subnet-idle-stake" },

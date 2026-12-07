@@ -469,6 +469,7 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // null schema means the router validates nothing at all -- so the route
   // would silently ACCEPT any query string instead of rejecting it.
   "/api/v1/chain/deregistration-ranking",
+  "/api/v1/chain/tokenomics",
   "/api/v1/agent-catalog/{netuid}",
   "/api/v1/providers/{slug}",
   "/api/v1/coverage",

@@ -389,6 +389,8 @@ import type {
   GammaDeposits,
   ChainEconomics,
   ChainEconomicsSample,
+  ChainTokenomics,
+  ChainTokenomicsHalving,
   SubnetPool,
   SubnetPoolSample,
   SubnetWeightDelegates,
@@ -10788,6 +10790,88 @@ export const subnetPoolQuery = (netuid: number) =>
   });
 
 /** The chain's sampled economics, newest first. */
+/**
+ * GET /api/v1/chain/tokenomics, normalized. Null when the body carries no
+ * block or issuance: every other figure is derived from those two, so a body
+ * without them has nothing true to draw.
+ */
+export function normalizeChainTokenomics(raw: unknown): ChainTokenomics | null {
+  if (!isRecord(raw)) return null;
+  const block = coerceFiniteNumber(raw.block);
+  const issued = coerceFiniteNumber(raw.total_issuance_tao);
+  const max = coerceFiniteNumber(raw.max_supply_tao);
+  if (block === undefined || issued === undefined || max === undefined || max <= 0) return null;
+  const next = isRecord(raw.next_halving) ? raw.next_halving : {};
+  const holdings = isRecord(raw.holdings) ? raw.holdings : null;
+  const num = (value: unknown) => coerceFiniteNumber(value) ?? null;
+  const schedule = (Array.isArray(raw.schedule) ? raw.schedule : [])
+    .map((row): ChainTokenomicsHalving | null => {
+      if (!isRecord(row)) return null;
+      const halving = coerceFiniteNumber(row.halving);
+      const startsAt = coerceFiniteNumber(row.starts_at_issuance_tao);
+      const perBlock = coerceFiniteNumber(row.block_emission_tao);
+      if (halving === undefined || startsAt === undefined || perBlock === undefined) return null;
+      return {
+        halving,
+        starts_at_issuance_tao: startsAt,
+        block_emission_tao: perBlock,
+        daily_emission_tao: coerceFiniteNumber(row.daily_emission_tao) ?? perBlock * 7_200,
+        reached: row.reached === true,
+      };
+    })
+    .filter((row): row is ChainTokenomicsHalving => row !== null);
+  const halvings = coerceFiniteNumber(raw.halvings) ?? 0;
+  const perBlock = coerceFiniteNumber(raw.block_emission_tao) ?? 0;
+  const subnetReserves = num(holdings?.subnet_reserves_tao);
+  const rootReserve = num(holdings?.root_reserve_tao);
+  const outside = num(holdings?.outside_reserves_tao);
+  return {
+    block,
+    captured_at: coerceString(raw.captured_at) ?? null,
+    max_supply_tao: max,
+    total_issuance_tao: issued,
+    unissued_tao: coerceFiniteNumber(raw.unissued_tao) ?? Math.max(0, max - issued),
+    issued_fraction: coerceFiniteNumber(raw.issued_fraction) ?? issued / max,
+    halvings,
+    block_emission_tao: perBlock,
+    daily_emission_tao: coerceFiniteNumber(raw.daily_emission_tao) ?? perBlock * 7_200,
+    next_halving: {
+      halving: coerceFiniteNumber(next.halving) ?? halvings + 1,
+      starts_at_issuance_tao: coerceFiniteNumber(next.starts_at_issuance_tao) ?? max,
+      remaining_tao: coerceFiniteNumber(next.remaining_tao) ?? 0,
+      blocks_at_current_rate: num(next.blocks_at_current_rate),
+      earliest_at: coerceString(next.earliest_at) ?? null,
+    },
+    schedule,
+    holdings:
+      subnetReserves === null || rootReserve === null || outside === null
+        ? null
+        : {
+            subnet_reserves_tao: subnetReserves,
+            root_reserve_tao: rootReserve,
+            outside_reserves_tao: outside,
+            subnet_count: coerceFiniteNumber(holdings?.subnet_count) ?? 0,
+          },
+    root_stake_tao: num(raw.root_stake_tao),
+    usd_per_tao: num(raw.usd_per_tao),
+    issued_value_usd: num(raw.issued_value_usd),
+  };
+}
+
+export const chainTokenomicsQuery = () =>
+  queryOptions({
+    queryKey: k("chain-tokenomics"),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<unknown>("/api/v1/chain/tokenomics", { signal });
+      return {
+        data: normalizeChainTokenomics(res.data),
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<ChainTokenomics | null>;
+    },
+    staleTime: STALE_MED,
+  });
+
 export const chainEconomicsQuery = () =>
   queryOptions({
     queryKey: k("chain-economics"),

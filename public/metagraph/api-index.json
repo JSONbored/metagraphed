@@ -308,6 +308,15 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "chain-tokenomics",
+      "path": "/metagraph/chain/tokenomics.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/ChainTokenomicsArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "deregistration-ranking",
       "path": "/metagraph/chain/deregistration-ranking.json",
       "retirement": null,
@@ -3074,7 +3083,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 236,
+    "mainnet_only_route_count": 237,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },
@@ -5676,6 +5685,22 @@
           }
         }
       ]
+    },
+    {
+      "artifact_path": "/metagraph/chain/tokenomics.json",
+      "cache": "short",
+      "description": "Fetch TAO's supply, emission and halving schedule. TAO's supply, emission and halving schedule at one block, served live at /api/v1/chain/tokenomics (no static file). total_issuance_tao is SubtensorModule.TotalIssuance against the 21,000,000 TAO the halving curve approaches; halvings, block_emission_tao and daily_emission_tao are derived from issuance by the runtime's own rule (never the stale BlockEmission storage item, which still reads 1 TAO). schedule lists halving 0 through 8 with the issuance each begins at, 21M x (1 - 2^-n), and its emission. next_halving gives the TAO still to issue and earliest_at, the date if every 12-second block issued the current emission: recycled and burned TAO leaves the issuance, so the halving comes no earlier and usually later. holdings splits the issued TAO into the subnets' pool reserves (SubnetTAO summed over every netuid but root), root's reserve and the TAO in no reserve, the three summing to the issuance; null when a subnet's reserve is missing from the capture. Returns 503 when the capture carries no block or total issuance.",
+      "id": "chain-tokenomics",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/chain/tokenomics",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": []
     },
     {
       "artifact_path": "/metagraph/chain/deregistration-ranking.json",
