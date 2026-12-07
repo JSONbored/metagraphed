@@ -15,6 +15,7 @@ import {
   DEFAULT_BURN_HISTORY_WINDOW,
   SUBNET_BURN_HISTORY_TABLE,
   buildSubnetBurnHistory,
+  burnHistoryGeneratedAt,
   captureSubnetBurnHistory,
   loadSubnetBurnHistory,
   type BurnHistoryDb,
@@ -345,6 +346,17 @@ describe("buildSubnetBurnHistory", () => {
     assert.equal(c.change_tao, 0.4);
     // In percent: 0.1 -> 0.5 is +400%.
     assert.equal(c.change_pct, 400);
+  });
+
+  test("the series is dated by its newest point, and an empty one by nothing", () => {
+    const c = buildSubnetBurnHistory(POINTS, 7, { window: "7d" });
+    assert.equal(burnHistoryGeneratedAt(c), new Date(NOW).toISOString());
+    assert.equal(
+      burnHistoryGeneratedAt(buildSubnetBurnHistory([], 7, { window: "7d" })),
+      null,
+    );
+    // A payload with no series at all is not dated either.
+    assert.equal(burnHistoryGeneratedAt({}), null);
   });
 
   test("a single point has no change to report", () => {

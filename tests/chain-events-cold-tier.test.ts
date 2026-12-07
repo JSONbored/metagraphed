@@ -5,6 +5,7 @@ import * as windows from "../src/indexed-chain-windows.ts";
 import * as seam from "../src/blocks-seam.ts";
 import * as hot from "../src/chain-core-detail.ts";
 import * as lease from "../src/lease-presence-native.ts";
+import * as leaseCounterModule from "../src/lease-counter.ts";
 import { CHAIN_EVENTS_COLUMNS } from "../generated/lakehouse/types.ts";
 import { ChainEventsRowSchema } from "../schemas-src/lakehouse.ts";
 import {
@@ -19,8 +20,10 @@ const block = vi.spyOn(history, "readSelectedHistoryBlock"),
   stats = vi.spyOn(windows, "loadIndexedChainWindowStats"),
   head = vi.spyOn(seam, "lakehouseHeadBlock"),
   hotPage = vi.spyOn(hot, "loadChainEventsHeadHotTier"),
+  hotBlock = vi.spyOn(hot, "loadBlockChainEventsHotTier"),
   hotStats = vi.spyOn(hot, "loadChainEventsStatsHotTier"),
-  presence = vi.spyOn(lease, "loadNativeLeasePresence");
+  presence = vi.spyOn(lease, "loadNativeLeasePresence"),
+  leaseCounter = vi.spyOn(leaseCounterModule, "readNextSubnetLeaseId");
 const row = (height = 10000, index = 1) =>
   ChainEventsRowSchema.required().parse({
     ...Object.fromEntries(CHAIN_EVENTS_COLUMNS.map((k) => [k, null])),
@@ -38,8 +41,10 @@ beforeEach(() => {
   stats.mockReset().mockResolvedValue([]);
   head.mockReset().mockResolvedValue(10000);
   hotPage.mockReset().mockResolvedValue(null);
+  hotBlock.mockReset().mockResolvedValue(null);
   hotStats.mockReset().mockResolvedValue(null);
   presence.mockReset().mockResolvedValue(false);
+  leaseCounter.mockReset().mockResolvedValue(null);
   vi.stubGlobal(
     "fetch",
     vi.fn(() => {
@@ -139,6 +144,112 @@ describe("native raw event feed", () => {
       (await loadChainEventsColdTier({}, { limit: 10, block: 100 }))
         ?.next_before,
       null,
+    );
+  });
+  test("a block above the archive's coverage answers from the chain core, filtered the same way", async () => {
+    block.mockResolvedValue(undefined);
+    const event = (
+      index: number,
+      extrinsic: number | null,
+      pallet = "Balances",
+    ) => ({
+      block_number: 9_668_800,
+      event_index: index,
+      pallet,
+      method: "Transfer",
+      args: {},
+      phase: extrinsic === null ? "Initialization" : "ApplyExtrinsic",
+      extrinsic_index: extrinsic,
+      observed_at: 1_796_629_788_001,
+      summary: null,
+    });
+    hotBlock.mockResolvedValue({
+      block_number: 9_668_800,
+      count: 5,
+      events: [
+        event(0, null),
+        event(3, 6),
+        event(1, 6),
+        event(2, 6, "System"),
+        event(4, 5),
+      ],
+    });
+    const page = await loadChainEventsColdTier(
+      {},
+      { limit: 50, block: 9_668_800, extrinsic: 6, pallet: "Balances" },
+    );
+    assert.deepEqual(
+      page?.events.map((e) => e.event_index),
+      [3, 1],
+    );
+    assert.equal(page?.next_before, null);
+    assert.equal(page?.next_cursor, null);
+    assert.equal(hotBlock.mock.lastCall?.[1], 9_668_800);
+    // A full page hands back the event-index cursor, and the cursor seeks below it.
+    const first = await loadChainEventsColdTier(
+      {},
+      { limit: 1, block: 9_668_800, extrinsic: 6 },
+    );
+    assert.equal(first?.next_cursor, "1796629788001.9668800.3");
+    const next = await loadChainEventsColdTier(
+      {},
+      { limit: 5, block: 9_668_800, extrinsic: 6, cursor: first?.next_cursor },
+    );
+    assert.deepEqual(
+      next?.events.map((e) => e.event_index),
+      [2, 1],
+    );
+    // An empty or unreachable core is a miss, never a quiet block.
+    for (const answer of [
+      null,
+      { block_number: 9_668_800, count: 0, events: [] },
+    ]) {
+      hotBlock.mockResolvedValue(answer);
+      assert.equal(
+        await loadChainEventsColdTier({}, { limit: 50, block: 9_668_800 }),
+        null,
+      );
+    }
+    // Another chain never reads mainnet's core.
+    hotBlock.mockClear();
+    assert.equal(
+      await loadChainEventsColdTier(
+        {},
+        { limit: 50, block: 9_668_800 },
+        "testnet",
+      ),
+      null,
+    );
+    assert.equal(hotBlock.mock.calls.length, 0);
+    // Mainnet named explicitly reads the core; an event with no index sorts
+    // last and never passes a cursor, which seeks by index.
+    hotBlock.mockResolvedValue({
+      block_number: 9_668_800,
+      count: 2,
+      events: [
+        event(1, 6),
+        { ...event(0, 6), event_index: null },
+        event(2, 6),
+        { ...event(3, 6), method: "Withdraw" },
+      ],
+    });
+    const named = await loadChainEventsColdTier(
+      {},
+      { limit: 50, block: 9_668_800, method: "Transfer" },
+      "mainnet",
+    );
+    assert.deepEqual(
+      named?.events.map((e) => e.event_index),
+      [2, 1, null],
+    );
+    const below = await loadChainEventsColdTier(
+      {},
+      { limit: 50, block: 9_668_800, cursor: "1796629788001.9668800.3" },
+      "mainnet",
+    );
+    assert.deepEqual(
+      below?.events.map((e) => e.event_index),
+      [2, 1],
     );
   });
   test("bad input, unavailable sources and malformed physical rows decline", async () => {
@@ -247,11 +358,29 @@ describe("native event stats and lease presence", () => {
       rows: [],
     });
     assert.deepEqual(presence.mock.lastCall, [{}, "testnet"]);
+    leaseCounter.mockReset().mockResolvedValue(3);
     for (const value of [true, null, undefined]) {
       presence.mockResolvedValue(value);
       assert.equal(await loadSubnetLeaseHistoryColdTier({}, 7), null);
     }
     assert.equal(await loadSubnetLeaseHistoryColdTier({}, -1), null);
+  });
+  test("with no census, a lease counter still at 0 proves the history empty", async () => {
+    presence.mockResolvedValue(undefined);
+    leaseCounter.mockReset().mockResolvedValue(0);
+    assert.deepEqual(await loadSubnetLeaseHistoryColdTier({}, 7, "testnet"), {
+      rows: [],
+    });
+    assert.deepEqual(leaseCounter.mock.lastCall, ["testnet"]);
+    // A counter that moved, or a read that failed, proves nothing.
+    for (const value of [1, null]) {
+      leaseCounter.mockResolvedValue(value);
+      assert.equal(await loadSubnetLeaseHistoryColdTier({}, 7), null);
+    }
+    // An invalid census is not overridden by the counter.
+    presence.mockResolvedValue(null);
+    leaseCounter.mockResolvedValue(0);
+    assert.equal(await loadSubnetLeaseHistoryColdTier({}, 7), null);
   });
 });
 describe("chainEventsQueryError names the unusable parameter", () => {

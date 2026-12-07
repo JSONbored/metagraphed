@@ -1733,6 +1733,12 @@ export interface SubnetEconomics {
   subnet_volume_tao?: number;
   registration_cost_tao?: number;
   registration_allowed?: boolean;
+  /**
+   * The block the subnet's emission started at, null until its owner starts
+   * it. A subnet that has not started has run no epoch, so nothing an epoch
+   * forms (alpha pools, dividends, incentive) exists for it yet.
+   */
+  first_emission_block?: number | null;
   /** Proxy metrics (#3361): alpha_price × total_stake, and alpha_price × ALPHA_MAX_SUPPLY. */
   alpha_market_cap_tao?: number;
   alpha_fdv_tao?: number;

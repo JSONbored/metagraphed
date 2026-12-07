@@ -379,6 +379,7 @@ import { selectedNeuronMetricStore } from "../../src/neuron-metric-store.ts";
 import {
   BURN_HISTORY_WINDOWS,
   buildSubnetBurnHistory,
+  burnHistoryGeneratedAt,
   loadSubnetBurnHistory,
 } from "../../src/subnet-burn-history.ts";
 import {
@@ -2021,10 +2022,12 @@ export async function handleSubnetHistory(
     request,
     {
       data,
+      // Dated by its newest snapshot day, as the performance and yield
+      // histories are: a null here left the statistics page "Updated —".
       meta: await metagraphMeta(
         env,
         `/metagraph/subnets/${netuid}/history.json`,
-        null,
+        data.newest_day ?? null,
       ),
     },
     "short",
@@ -7701,7 +7704,15 @@ export async function handleSubnetBurnHistory(
   const data = buildSubnetBurnHistory(rows, netuid, { window: label });
   return envelopeResponse(
     request,
-    { data, meta: { contract_version: contractVersion(env) } },
+    {
+      data,
+      // Dated by its newest point, so the registrations page that charts it
+      // no longer reads "Updated —".
+      meta: {
+        contract_version: contractVersion(env),
+        generated_at: burnHistoryGeneratedAt(data),
+      },
+    },
     "short",
   );
 }

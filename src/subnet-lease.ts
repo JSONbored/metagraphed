@@ -46,14 +46,13 @@
 // they're computed via that shared module rather than each hardcoded here.
 
 import { readLiveRpcCache, writeLiveRpcCache } from "./live-rpc-cache.ts";
+import { readNextSubnetLeaseId } from "./lease-counter.ts";
 import { chainRpcResult } from "./chain-rpc.ts";
 
 import { encodeAccountId32 } from "./ss58.ts";
 import { isU16Netuid } from "./subnet-recycled.ts";
 import type { FieldSources } from "./field-provenance.ts";
 import {
-  bytesToHex,
-  storageMapPrefix,
   twox64ConcatU16StorageKey,
   twox64ConcatU32StorageKey,
 } from "./twox-storage-key.ts";
@@ -391,23 +390,10 @@ async function loadSubnetLeaseSnapshot(
     "SubnetUidToLeaseId",
     netuid,
   );
-  const [leaseIdResult, nextIdResult] = await Promise.all([
+  const [leaseIdResult, nextSubnetLeaseId] = await Promise.all([
     fetchStorageRaw(leaseIdKey, timeout, network),
-    fetchStorageRaw(
-      bytesToHex(storageMapPrefix("SubtensorModule", "NextSubnetLeaseId")),
-      timeout,
-      network,
-    ),
+    readNextSubnetLeaseId(network, timeout),
   ]);
-  // ValueQuery with ConstU32<0>: absent is 0, no lease ever opened.
-  let nextSubnetLeaseId: number | null = null;
-  if (nextIdResult.ok) {
-    if (nextIdResult.raw === null) nextSubnetLeaseId = 0;
-    else {
-      const bytes = hexToBytes(nextIdResult.raw);
-      if (bytes && bytes.length === 4) nextSubnetLeaseId = readU32LE(bytes, 0);
-    }
-  }
 
   let leaseId: number | null = null;
   if (leaseIdResult.ok) {

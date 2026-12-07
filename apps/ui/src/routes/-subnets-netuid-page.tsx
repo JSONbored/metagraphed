@@ -43,6 +43,7 @@ import { ActivitySection } from "@/components/metagraphed/subnet-detail/activity
 import { ParticipationSection } from "@/components/metagraphed/subnet-detail/participation";
 import { PeersSection } from "@/components/metagraphed/subnet-detail/peers";
 import {
+  emissionNotStarted,
   emissionRank,
   subnetUptimePct,
   topValidator,
@@ -325,7 +326,11 @@ export function SubnetDetailPage() {
             sentence={<FactSentence>{sentence}</FactSentence>}
             cells={cells}
             live={{
-              updatedAt: profileResult.meta?.generated_at ?? null,
+              // The cells are the chain's live economics; the registry profile
+              // publishes daily, so dating the hero by it read "9h ago" beside
+              // a price read seconds earlier.
+              updatedAt:
+                economics.data?.meta?.generated_at ?? profileResult.meta?.generated_at ?? null,
               source: "chain + registry",
               onRefresh: () =>
                 void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
@@ -340,7 +345,7 @@ export function SubnetDetailPage() {
         >
           <PoolEvidence netuid={netuid} />
           <BasketsEvidence netuid={netuid} />
-          <AlphaPoolsEvidence netuid={netuid} />
+          <AlphaPoolsEvidence netuid={netuid} notStarted={emissionNotStarted(row, netuid)} />
         </MomentumSection>
         <EmissionSplitSection netuid={netuid} window={window}>
           <MechanismsEvidence netuid={netuid} />

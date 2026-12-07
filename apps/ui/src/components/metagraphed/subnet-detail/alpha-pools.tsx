@@ -13,6 +13,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { ErrorState } from "@/components/metagraphed/states";
+import { isDataTierUnavailable } from "./subnet-detail-logic";
 import type { AlphaPoolRow } from "@/lib/metagraphed/types";
 
 const PAGE_SIZE = 25;
@@ -110,7 +111,14 @@ function AlphaPoolDetail({ netuid, hotkey }: { netuid: number; hotkey: string })
  * Evidence under the subnet's momentum, beside its AMM pool: the stake that
  * pool's price is paid into, addressable on its own anchor.
  */
-export function AlphaPoolsEvidence({ netuid }: { netuid: number }) {
+export function AlphaPoolsEvidence({
+  netuid,
+  notStarted = false,
+}: {
+  netuid: number;
+  /** The subnet's emission has not started, so no epoch has formed a pool. */
+  notStarted?: boolean;
+}) {
   const [page, setPage] = useState(0);
   const { ref, nearViewport } = useNearViewport<HTMLDivElement>();
   useRegisterApiSource(nearViewport ? [`/api/v1/subnets/${netuid}/alpha-pools`] : []);
@@ -124,6 +132,9 @@ export function AlphaPoolsEvidence({ netuid }: { netuid: number }) {
   const rows = data?.data.rows ?? [];
   const count = data?.data.pool_count ?? null;
   const epoch = data?.data.epoch_block ?? null;
+  // A subnet whose emission has not started has run no epoch, so its pools
+  // are not formed: the API's declined read is that fact, not an outage.
+  const unformed = notStarted && isError && isDataTierUnavailable(error);
 
   return (
     <section id="alpha-pools" className="mg-section-evidence" aria-labelledby="alpha-pools-heading">
@@ -133,7 +144,12 @@ export function AlphaPoolsEvidence({ netuid }: { netuid: number }) {
         question="Which hotkeys hold this subnet's stake, and who backs them."
       />
       <div className="mg-section-visual" ref={ref}>
-        {!nearViewport ? null : isError ? (
+        {!nearViewport ? null : unformed ? (
+          <p className="mg-section-empty">
+            SN{netuid} has not started emission, so it has run no epoch and no alpha pool has formed
+            yet.
+          </p>
+        ) : isError ? (
           <ErrorState error={error} onRetry={() => void refetch()} context="alpha pools" />
         ) : (
           <DataTable
@@ -158,11 +174,13 @@ export function AlphaPoolsEvidence({ netuid }: { netuid: number }) {
           ? "alpha pools · chain state"
           : loading
             ? "Loading alpha pools · chain state"
-            : isError
-              ? "chain state · retry the affected record above"
-              : count === null
-                ? "No stake capture observed yet · chain state"
-                : `${formatNumber(count)} pools · epoch block ${formatNumber(epoch)} · chain state`}
+            : unformed
+              ? "emission not started · chain state"
+              : isError
+                ? "chain state · retry the affected record above"
+                : count === null
+                  ? "No stake capture observed yet · chain state"
+                  : `${formatNumber(count)} pools · epoch block ${formatNumber(epoch)} · chain state`}
       </p>
     </section>
   );

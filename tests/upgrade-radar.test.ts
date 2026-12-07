@@ -25,6 +25,7 @@ import {
   buildUpgradeRadar,
   appendTransitions,
   bitFeedItems,
+  bitFirstSeen,
   derivePendingUpgrade,
   githubHeaders,
   releaseFeedItems,
@@ -833,5 +834,25 @@ describe("shouldAlertSoak", () => {
         lastAlertedSpec: "441",
       }),
     ).toBe(false);
+  });
+});
+
+describe("bitFirstSeen", () => {
+  const at = "2026-12-07T08:00:00.000Z";
+
+  it("keeps a valid earlier date and stamps everything else with this capture", () => {
+    expect(
+      bitFirstSeen(
+        [{ sha: "a" }, { sha: "b" }, { sha: "c" }, { name: "no sha" }, null],
+        // Read back from KV as JSON, so a stored value of the wrong type is
+        // possible; it is read past, not trusted.
+        JSON.parse('{"a":"2026-04-13T10:00:00.000Z","b":"not a date","c":7}'),
+        at,
+      ),
+    ).toEqual({ a: "2026-04-13T10:00:00.000Z", b: at, c: at });
+  });
+
+  it("is empty for a listing that is not a list", () => {
+    expect(bitFirstSeen(null, { a: at }, at)).toEqual({});
   });
 });

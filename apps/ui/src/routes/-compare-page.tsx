@@ -14,9 +14,16 @@ import { AppShell } from "@/components/metagraphed/app-shell";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { EmptyState, ErrorState } from "@/components/metagraphed/states";
 import { compareQuery, compareValidatorsQuery } from "@/lib/metagraphed/queries";
-import { formatDecimal, formatNumber, formatPct, formatTao } from "@/lib/metagraphed/format";
+import {
+  formatAmount,
+  formatDecimal,
+  formatNumber,
+  formatPct,
+  formatTao,
+} from "@/lib/metagraphed/format";
 import { resolveAddress, truncateSs58 } from "@/lib/metagraphed/resolve-address";
 import { isPoolCapital } from "@/lib/metagraphed/validator-principal";
+import { stakeValueTao } from "@/lib/metagraphed/compare-values";
 import { Route, parseHotkeys, parseNetuids } from "./compare";
 import type { CompareSubnet, CompareValidator } from "@/lib/metagraphed/types";
 
@@ -146,7 +153,15 @@ function SubnetLedger({ netuids }: { netuids: number[] }) {
         {
           key: "stake",
           label: "Total stake",
+          // Each subnet's own alpha: one subnet's alpha is not another's, so
+          // no winner is marked here. The priced row below is comparable.
           values: at((s) => s?.economics?.total_stake_alpha ?? null),
+          format: (v) => (typeof v === "number" ? formatAmount(v, "α") : String(v)),
+        },
+        {
+          key: "stake-value",
+          label: "Stake value",
+          values: at((s) => stakeValueTao(s)),
           better: "high",
           format: tao,
         },

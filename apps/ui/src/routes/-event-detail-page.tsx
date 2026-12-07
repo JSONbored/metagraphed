@@ -80,6 +80,10 @@ export function EventDetailPage() {
       label: "Extrinsic",
       value: extrinsicHref ? (
         <RouterLink href={extrinsicHref}>#{formatNumber(event?.extrinsic_index ?? 0)}</RouterLink>
+      ) : event?.phase && event.phase !== "ApplyExtrinsic" ? (
+        // A block's own initialization and finalization events belong to no
+        // extrinsic; naming the phase says why instead of a bare "None".
+        `None · ${event.phase}`
       ) : (
         "None"
       ),

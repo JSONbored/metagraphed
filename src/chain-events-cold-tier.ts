@@ -37,7 +37,9 @@
 // the same filters and cursor before handing rows to the shared formatter.
 
 import {
+  type ChainEventApi,
   formatChainEvent,
+  loadBlockChainEventsHotTier,
   loadChainEventsHeadHotTier,
   loadChainEventsStatsHotTier,
 } from "./chain-core-detail.ts";
@@ -54,6 +56,7 @@ import {
 import { ChainEventsRowSchema } from "../schemas-src/lakehouse.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
 import { loadNativeLeasePresence } from "./lease-presence-native.ts";
+import { readNextSubnetLeaseId } from "./lease-counter.ts";
 import type { ArtifactStoreEnv } from "./projection-store.ts";
 
 /**
@@ -98,6 +101,51 @@ export interface ChainEventsPage {
  * the cursor's first component and the formatter is free to null it, which
  * would break paging at exactly the rows it cannot format.
  */
+/**
+ * One block's already formatted events as a feed page: the same filters,
+ * newest-first event order and event-index cursor the archive branch applies
+ * to its rows, and no `before`, since an exact block has no older window.
+ */
+function exactBlockPage(
+  events: ChainEventApi[],
+  filter: {
+    limit: number;
+    extrinsic: number | null;
+    pallet: unknown;
+    method: unknown;
+    cursorIndex: number | null;
+  },
+): ChainEventsPage {
+  const rows = events
+    .filter(
+      (event) =>
+        (filter.pallet == null || event.pallet === filter.pallet) &&
+        (filter.method == null || event.method === filter.method) &&
+        (filter.extrinsic === null ||
+          event.extrinsic_index === filter.extrinsic) &&
+        (filter.cursorIndex === null ||
+          (event.event_index !== null &&
+            event.event_index < filter.cursorIndex)),
+    )
+    .sort((a, b) => (b.event_index ?? -1) - (a.event_index ?? -1))
+    .slice(0, filter.limit);
+  const last = rows.length === filter.limit ? rows[rows.length - 1] : null;
+  return {
+    count: rows.length,
+    next_before: null,
+    next_cursor: last
+      ? encodeCursor([
+          safeBlockNumber(last.observed_at),
+          safeBlockNumber(last.block_number),
+          safeBlockNumber(last.event_index),
+        ])
+      : null,
+    // A spread is an anonymous object type, which carries the implicit index
+    // signature the interface itself does not.
+    events: rows.map((row) => ({ ...row })),
+  };
+}
+
 function formatEvents(rows: Record<string, unknown>[]) {
   return rows.map((row) => formatChainEvent(row) ?? row) as Record<
     string,
@@ -265,6 +313,27 @@ export async function loadChainEventsColdTier(
       ? undefined
       : await readSelectedHistoryBlock(env, "chain_events", block, network);
   if (selected === null) return null;
+  // A BLOCK NEWER THAN THE ARCHIVE'S PINNED COVERAGE is the chain core's. The
+  // archive's selection ends days behind the head, and declining every block
+  // above it emptied the decoded events of every recent extrinsic while
+  // `/blocks/{ref}/chain-events` answered the same block from the chain core.
+  // An empty core answer is not proof of a quiet block (every block emits its
+  // timestamp's ExtrinsicSuccess), so it declines like the miss it is.
+  if (
+    block !== null &&
+    selected === undefined &&
+    (network === undefined || network === DEFAULT_CHAIN_NETWORK)
+  ) {
+    const core = await loadBlockChainEventsHotTier(env, block);
+    if (!core || core.events.length === 0) return null;
+    return exactBlockPage(core.events, {
+      limit,
+      extrinsic,
+      pallet: query.pallet,
+      method: query.method,
+      cursorIndex: cursor ? (cursor[2] as number) : null,
+    });
+  }
   const parsed =
     selected === undefined
       ? undefined
@@ -418,8 +487,10 @@ export async function loadChainEventsStatsAnswer(
   };
 }
 
-/** A complete native absence proof permits a truthful empty lease history.
- * If lease events exist, decline until a per-subnet decoder can attribute them. */
+/** A complete absence proof permits a truthful empty lease history: the native
+ * census, or, where no census was published, the chain's own lease counter at
+ * 0, which only rises and so proves no lease was ever opened. If lease events
+ * exist, decline until a per-subnet decoder can attribute them. */
 export async function loadSubnetLeaseHistoryColdTier(
   env: HistoryReadEnv | null | undefined,
   netuid: number,
@@ -432,5 +503,8 @@ export async function loadSubnetLeaseHistoryColdTier(
     env as ArtifactStoreEnv | null | undefined,
     network ?? DEFAULT_CHAIN_NETWORK,
   );
-  return native === false ? { rows: [] } : null;
+  if (native === false) return { rows: [] };
+  if (native !== undefined) return null;
+  const opened = await readNextSubnetLeaseId(network ?? DEFAULT_CHAIN_NETWORK);
+  return opened === 0 ? { rows: [] } : null;
 }

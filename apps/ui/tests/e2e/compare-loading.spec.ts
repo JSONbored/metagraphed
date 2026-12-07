@@ -130,7 +130,7 @@ test.describe("comparison ledger loading", () => {
     await expect(loadingLedger).toHaveAttribute("aria-busy", "true");
     await expect(loadingLedger.getByText("Economics", { exact: true })).toBeVisible();
     await expect(loadingLedger.getByText("Emission share", { exact: true })).toBeVisible();
-    await expect(loadingLedger.locator(".animate-pulse")).toHaveCount(24);
+    await expect(loadingLedger.locator(".animate-pulse")).toHaveCount(26);
 
     const dimensions = await page.evaluate(() => ({
       viewport: window.innerWidth,

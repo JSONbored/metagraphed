@@ -5,7 +5,7 @@
  * sections stay declarative and the arithmetic that decides what a reader
  * sees -- a rank, a delta, a residual -- is testable without a DOM.
  */
-import type { FactCells } from "@jsonbored/ui-kit";
+import type { FactCellData, FactCells } from "@jsonbored/ui-kit";
 import { ROOT_NETUID } from "@/lib/metagraphed/bittensor";
 import type {
   CommitmentField,
@@ -31,6 +31,7 @@ import type {
 } from "@/lib/metagraphed/types";
 import {
   formatAmount,
+  formatAtomicAmount,
   formatDecimal,
   formatNumber,
   formatPct,
@@ -50,6 +51,33 @@ export function windowDays(window: Window): number {
   return window === "7d" ? 7 : window === "30d" ? 30 : 90;
 }
 
+const DAY_MS = 86_400_000;
+
+/**
+ * The label for a window's opening level. A series that reaches the whole
+ * window opens `window` ago; one that begins inside it (a subnet younger than
+ * the window, or a history the capture began recording days ago) opens on its
+ * first point's day, and the label names that day. Calling a six-day-old
+ * reading "30d ago" put the wrong date on a correct number.
+ */
+export function openingLabel(
+  subject: string,
+  window: Window,
+  openedAt: number | null | undefined,
+  now: number = Date.now(),
+): string {
+  if (openedAt == null || !Number.isFinite(openedAt)) return `${subject} ${window} ago`;
+  // A day of slack: a daily point stamped at 00:00 UTC thirty days back is
+  // still the window's opening.
+  if (now - openedAt >= (windowDays(window) - 1) * DAY_MS) return `${subject} ${window} ago`;
+  const day = new Date(openedAt).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+  return `${subject} on ${day}`;
+}
+
 /**
  * The subnet's position in the emission ranking, 1-based.
  *
@@ -57,6 +85,29 @@ export function windowDays(window: Window): number {
  * happen to declare a share: a subnet earning nothing is still ranked last,
  * and dropping it would silently promote everyone below it.
  */
+/**
+ * Whether the subnet's emission has not started: its economics row carries
+ * `first_emission_block` and it is null. Root has no first emission and is
+ * never "not started"; a row that omits the field (an older response) proves
+ * nothing, so it answers false.
+ */
+export function emissionNotStarted(
+  row: SubnetEconomics | null | undefined,
+  netuid: number,
+): boolean {
+  if (!row || netuid === ROOT_NETUID) return false;
+  return "first_emission_block" in row && row.first_emission_block === null;
+}
+
+/** The API declined the read as an unverified tier rather than answering. */
+export function isDataTierUnavailable(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { code?: unknown }).code === "data_tier_unavailable"
+  );
+}
+
 export function emissionRank(rows: readonly SubnetEconomics[], netuid: number): number | null {
   if (rows.length === 0) return null;
   const share = (row: SubnetEconomics) =>
@@ -606,6 +657,20 @@ function signedTao(text: string | null | undefined): string {
 /** What the subnet's pool emits and takes in per block, and where its flow
  * stands, from its newest sample, as two strips of four. Empty before a sample
  * is held. */
+/**
+ * The pool's two reserves from its newest sample: `tao_in` (`SubnetTAO`) and
+ * `alpha_in` (`SubnetAlphaIn`), whose ratio is the alpha price. A sample that
+ * has not arrived, or a field it lacks, reads as a dash, never a zero.
+ */
+export function poolReserveCells(
+  sample: SubnetPoolSample | null | undefined,
+): [FactCellData, FactCellData] {
+  return [
+    { label: "TAO in pool", value: formatAtomicAmount(sample?.values.tao_in, "τ") },
+    { label: "Alpha in pool", value: formatAtomicAmount(sample?.values.alpha_in, "α") },
+  ];
+}
+
 export function poolFlowFacts(sample: SubnetPoolSample | null | undefined): FactCells[] {
   if (!sample) return [];
   const v = sample.values;

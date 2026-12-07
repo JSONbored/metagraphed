@@ -418,6 +418,37 @@ export function transitionFeedItems(
   return items;
 }
 
+function firstSeenAt(
+  firstSeen: Record<string, string> | null | undefined,
+  sha: string,
+): string | null {
+  if (!firstSeen || !Object.hasOwn(firstSeen, sha)) return null;
+  const value = firstSeen[sha];
+  return typeof value === "string" && Number.isFinite(Date.parse(value))
+    ? value
+    : null;
+}
+
+/**
+ * Carry each listed BIT's first-seen time forward, stamping a sha this capture
+ * sees for the first time with the capture's own time. A sha no longer listed
+ * drops out, so the map stays the size of the listing.
+ */
+export function bitFirstSeen(
+  entries: readonly unknown[] | null | undefined,
+  previous: Record<string, string> | null | undefined,
+  capturedAt: string,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!Array.isArray(entries)) return out;
+  for (const entry of entries) {
+    const sha = asString((entry as Record<string, unknown> | null)?.sha);
+    if (!sha) continue;
+    out[sha] = firstSeenAt(previous, sha) ?? capturedAt;
+  }
+  return out;
+}
+
 /**
  * Feed items for BIT (Bittensor Improvement Template) documents.
  *
@@ -427,7 +458,7 @@ export function transitionFeedItems(
  */
 export function bitFeedItems(
   entries: readonly unknown[] | null | undefined,
-  options: { observedAt: string },
+  options: { observedAt: string; firstSeen?: Record<string, string> | null },
 ): UpgradeFeedItem[] {
   if (!Array.isArray(entries)) return [];
   const items: UpgradeFeedItem[] = [];
@@ -450,7 +481,7 @@ export function bitFeedItems(
       url,
       title: label,
       summary: `Bittensor improvement document ${name} in opentensor/bits.`,
-      timestamp: options.observedAt,
+      timestamp: firstSeenAt(options.firstSeen, sha) ?? options.observedAt,
       tags: ["chain", UPGRADE_FEED_TAG, "bit"],
     });
   }
@@ -566,6 +597,14 @@ export interface UpgradeRadarSources {
    * written before this field existed still reads back cleanly.
    */
   stale_upstreams?: string[];
+  /**
+   * When each BIT blob sha was first captured. The contents listing carries no
+   * per-file date, so the capture that first saw a sha is the honest date of
+   * that version; stamping every BIT with each capture's time re-announced the
+   * whole repository every 15 minutes and pushed everything else out of the
+   * capped registry feed. Optional so an earlier snapshot reads back cleanly.
+   */
+  bits_first_seen?: Record<string, string>;
 }
 
 /**
@@ -666,11 +705,18 @@ export async function refreshUpgradeRadarSources(
   const stale: string[] = [];
   if (!Array.isArray(releases)) stale.push("releases");
   if (!Array.isArray(bits)) stale.push("bits");
+  const capturedAt = new Date().toISOString();
+  const bitList = Array.isArray(bits) ? bits : (previous?.bits ?? []);
   const snapshot: UpgradeRadarSources = {
     schema_version: 1,
-    captured_at: new Date().toISOString(),
+    captured_at: capturedAt,
     releases: Array.isArray(releases) ? releases : (previous?.releases ?? []),
-    bits: Array.isArray(bits) ? bits : (previous?.bits ?? []),
+    bits: bitList,
+    bits_first_seen: bitFirstSeen(
+      bitList,
+      previous?.bits_first_seen,
+      capturedAt,
+    ),
     // Which halves are carried over from an earlier tick. `captured_at` is the
     // time of THIS refresh attempt, so without this a consumer could not tell
     // a fresh capture from one holding week-old releases.
@@ -780,8 +826,10 @@ export async function loadUpgradeFeedItems(
       ...transitionFeedItems(ledger, options),
       ...bitFeedItems(sources?.bits, {
         // BIT files carry no per-file timestamp in the contents listing, so the
-        // capture time is the only date we can honestly attach.
+        // capture that first saw each version is its date; the capture time is
+        // the fallback only for a snapshot written before that was kept.
         observedAt: sources?.captured_at ?? new Date().toISOString(),
+        firstSeen: sources?.bits_first_seen,
       }),
     ];
   } catch {

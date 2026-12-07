@@ -3,6 +3,7 @@ import type { Block, ChainEvent, Extrinsic } from "@/lib/metagraphed/types";
 import {
   CADENCE_BLOCK_LIMIT,
   CADENCE_SPAN,
+  argDisplay,
   argRows,
   blockFactCells,
   blockFacts,
@@ -156,6 +157,27 @@ describe("argRows", () => {
   it("is empty when the tier decoded no arguments", () => {
     expect(argRows(undefined)).toEqual([]);
     expect(argRows([] as Extrinsic["call_args"])).toEqual([]);
+  });
+});
+
+describe("argDisplay", () => {
+  it("summarises a list by its length and first items instead of cutting through it", () => {
+    const dests = JSON.stringify(Array.from({ length: 200 }, (_, i) => i * 3));
+    expect(argDisplay(dests)).toEqual({
+      text: "200 items: 0, 3, 6, 9, 12, 15, …",
+      identifier: false,
+    });
+    expect(argDisplay("[1,2]")).toEqual({ text: "2 items: 1, 2", identifier: false });
+    expect(argDisplay('["5Dyir2"]')).toEqual({ text: "1 item: 5Dyir2", identifier: false });
+    expect(argDisplay("[]")).toEqual({ text: "0 items", identifier: false });
+  });
+
+  it("truncates only a single hash or address token", () => {
+    expect(argDisplay(`0x${"ab".repeat(32)}`).identifier).toBe(true);
+    expect(argDisplay("5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u").identifier).toBe(true);
+    expect(argDisplay("100")).toEqual({ text: "100", identifier: false });
+    expect(argDisplay('{"netuid":8}')).toEqual({ text: '{"netuid":8}', identifier: false });
+    expect(argDisplay("[not json")).toEqual({ text: "[not json", identifier: false });
   });
 });
 

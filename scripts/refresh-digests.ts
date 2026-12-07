@@ -31,6 +31,7 @@ import {
 import {
   digestKey,
   generateDigests,
+  lastCompleteWeekWindow,
   mergeDigestStore,
   type DigestStore,
 } from "../src/weekly-digest-store.ts";
@@ -93,8 +94,28 @@ export function toDigestItem(raw: JsonFeedItem): DigestSourceItem | null {
   };
 }
 
-async function fetchFeedItems(feedPath: string): Promise<DigestSourceItem[]> {
-  const url = `${API_BASE}${feedPath}?format=json&limit=${FEED_LIMIT}`;
+/** The feed URL for one subject, windowed to the week being published. */
+export function feedUrl(
+  base: string,
+  feedPath: string,
+  week: { since: string; until: string } | null,
+): string {
+  const query = new URLSearchParams({
+    format: "json",
+    limit: String(FEED_LIMIT),
+  });
+  if (week) {
+    query.set("since", week.since);
+    query.set("until", week.until);
+  }
+  return `${base}${feedPath}?${query.toString()}`;
+}
+
+async function fetchFeedItems(
+  feedPath: string,
+  week: { since: string; until: string } | null,
+): Promise<DigestSourceItem[]> {
+  const url = feedUrl(API_BASE, feedPath, week);
   const res = await fetch(url, { headers: { accept: "application/json" } });
   if (!res.ok) {
     throw new Error(`${feedPath} -> HTTP ${res.status}`);
@@ -134,6 +155,7 @@ async function main(): Promise<void> {
   try {
     const now = new Date();
     const generatedAt = buildTimestamp();
+    const week = lastCompleteWeekWindow(now);
     const existing = (await readJson(digestsPath).catch(
       () => null,
     )) as DigestStore | null;
@@ -154,7 +176,10 @@ async function main(): Promise<void> {
 
     const perSubnet = await mapLimit(netuids, CONCURRENCY, async (netuid) => {
       try {
-        const items = await fetchFeedItems(`/api/v1/feeds/subnets/${netuid}`);
+        const items = await fetchFeedItems(
+          `/api/v1/feeds/subnets/${netuid}`,
+          week,
+        );
         return generateDigests({
           netuid,
           items,
@@ -174,10 +199,9 @@ async function main(): Promise<void> {
     });
     for (const digests of perSubnet) produced.push(...digests);
 
-    // The network-wide digest reads the registry feed -- the same window a
-    // reader of /api/v1/feeds/registry sees.
+    // The network-wide digest reads the registry feed over the same week.
     try {
-      const items = await fetchFeedItems("/api/v1/feeds/registry");
+      const items = await fetchFeedItems("/api/v1/feeds/registry", week);
       produced.push(
         ...generateDigests({
           netuid: null,

@@ -242,6 +242,17 @@ export function buildSubnetBurnHistory(
   };
 }
 
+/**
+ * When the served series was observed: its newest point's capture, the route's
+ * `meta.generated_at`. Null for an empty series, which has no observation.
+ */
+export function burnHistoryGeneratedAt(history: Row): string | null {
+  const points = history.points;
+  if (!Array.isArray(points)) return null;
+  const at = (points[0] as Row | undefined)?.observed_at;
+  return typeof at === "string" ? at : null;
+}
+
 /** One subnet's series, newest first: the state schema's metagraph once the
  * producer has observed it (ADR 0029 phase 2), the app table until then.
  * Null when the read fails. */

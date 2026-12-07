@@ -8,6 +8,10 @@ import type {
   SwapQuote,
 } from "@/lib/metagraphed/types";
 import {
+  openingLabel,
+  emissionNotStarted,
+  isDataTierUnavailable,
+  poolReserveCells,
   commitmentSummary,
   gammaNote,
   gammaPricePoints,
@@ -771,5 +775,71 @@ describe("basketsNote", () => {
     expect(basketsNote({ ...base, held_count: 12, target_count: 3 })).toBe(
       "12 funds hold this subnet at block 9625700 · 3 target it · chain-direct",
     );
+  });
+});
+
+describe("poolReserveCells", () => {
+  const sample = (values: Record<string, string | null>) => ({
+    block_number: 1,
+    observed_at: "2026-12-07T07:46:36.616Z",
+    values,
+    fee_rate: 33,
+  });
+  it("reads the pool's own reserves, the pair its price is the ratio of", () => {
+    const [tao, alpha] = poolReserveCells(
+      sample({ tao_in: "188649396303320", alpha_in: "3231359545624517" }),
+    );
+    expect(tao.label).toBe("TAO in pool");
+    expect(tao.value).toContain("188");
+    expect(tao.value).not.toBe("0τ");
+    expect(alpha.label).toBe("Alpha in pool");
+    expect(alpha.value).toContain("3.23");
+  });
+  it("a missing sample or field is a dash, never a zero", () => {
+    expect(poolReserveCells(null).map((cell) => cell.value)).toEqual(["—", "—"]);
+    expect(poolReserveCells(sample({ tao_in: null })).map((cell) => cell.value)).toEqual([
+      "—",
+      "—",
+    ]);
+  });
+});
+
+describe("emissionNotStarted", () => {
+  it("is true only for a non-root row whose first emission block is null", () => {
+    expect(emissionNotStarted({ netuid: 134, first_emission_block: null }, 134)).toBe(true);
+    expect(emissionNotStarted({ netuid: 64, first_emission_block: 4_800_000 }, 64)).toBe(false);
+    expect(emissionNotStarted({ netuid: 0, first_emission_block: null }, 0)).toBe(false);
+    // A row that omits the field proves nothing.
+    expect(emissionNotStarted({ netuid: 134 }, 134)).toBe(false);
+    expect(emissionNotStarted(null, 134)).toBe(false);
+  });
+});
+
+describe("isDataTierUnavailable", () => {
+  it("recognises only the declined-tier code", () => {
+    expect(isDataTierUnavailable({ code: "data_tier_unavailable" })).toBe(true);
+    expect(isDataTierUnavailable({ code: "not_found" })).toBe(false);
+    expect(isDataTierUnavailable(new Error("boom"))).toBe(false);
+    expect(isDataTierUnavailable(null)).toBe(false);
+  });
+});
+
+describe("openingLabel", () => {
+  const now = Date.parse("2026-12-07T08:00:00Z");
+  it("names the window when the series reaches back across it", () => {
+    expect(openingLabel("Total stake", "30d", Date.parse("2026-11-07T00:00:00Z"), now)).toBe(
+      "Total stake 30d ago",
+    );
+    expect(openingLabel("Alpha price", "7d", Date.parse("2026-12-01T00:00:00Z"), now)).toBe(
+      "Alpha price 7d ago",
+    );
+  });
+  it("names the opening day when the series begins inside the window", () => {
+    expect(openingLabel("Total stake", "30d", Date.parse("2026-12-02T00:00:00Z"), now)).toBe(
+      "Total stake on Dec 2",
+    );
+  });
+  it("falls back to the window when no opening point exists", () => {
+    expect(openingLabel("Total stake", "90d", null, now)).toBe("Total stake 90d ago");
   });
 });
