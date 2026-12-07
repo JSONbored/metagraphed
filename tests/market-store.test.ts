@@ -938,6 +938,59 @@ describe("market.candles_5m, the recent five-minute candles (migration 0125)", (
     );
     assert.equal(left.rows[0].n, 0);
   });
+
+  test("a floor past everything held starts the window again from the floor", async () => {
+    await chainCore(1650);
+    await coverChain("blocks", FIRST, FIRST + 1649);
+    await coverChain("account_events", FIRST, FIRST + 1349);
+    await trade(FIRST + 310, 1, "StakeAdded", 7, 50e9, 100e9);
+    const market = createPgMarketStore(source(db, "market"));
+    await market.buildCandles5m({ now: () => T0 + 5 * HOUR });
+    assert.equal(
+      (await market.coverage("candles_5m"))?.until_ms,
+      T0 + 4 * HOUR,
+    );
+
+    // The core reaches 05:00 and thirty days pass: the floor (04:00) is at or
+    // past the end of what was held, so nothing held is kept and the window
+    // starts again from the floor.
+    await coverChain("account_events", FIRST, FIRST + 1649);
+    const later = await market.buildCandles5m({
+      now: () => T0 + 30 * 24 * HOUR + 4 * HOUR,
+    });
+    assert.equal(later.built, 1);
+    const restarted = await market.coverage("candles_5m");
+    assert.equal(restarted?.from_ms, T0 + 4 * HOUR);
+    assert.equal(restarted?.until_ms, T0 + 5 * HOUR);
+    const left = await db.query<{ n: number }>(
+      "SELECT count(*)::integer AS n FROM market.candles_5m",
+    );
+    assert.equal(left.rows[0].n, 0);
+  });
+
+  test("a kept window whose blocks the core no longer holds keeps its block bounds", async () => {
+    await chainCore(1650);
+    await coverChain("blocks", FIRST, FIRST + 1649);
+    await coverChain("account_events", FIRST, FIRST + 1349);
+    await trade(FIRST + 310, 1, "StakeAdded", 7, 50e9, 100e9);
+    const market = createPgMarketStore(source(db, "market"));
+    await market.buildCandles5m({ now: () => T0 + 5 * HOUR });
+    const before = await market.coverage("candles_5m");
+
+    // 02:00 to 04:00, the hours the retention keeps, hold no block now.
+    await db.query(
+      "DELETE FROM chain.blocks WHERE block_number BETWEEN $1 AND $2",
+      [FIRST + 600, FIRST + 1199],
+    );
+    await market.buildCandles5m({
+      now: () => T0 + 30 * 24 * HOUR + 2 * HOUR,
+    });
+    const kept = await market.coverage("candles_5m");
+    assert.equal(kept?.from_ms, T0 + 2 * HOUR);
+    assert.equal(kept?.until_ms, T0 + 4 * HOUR);
+    assert.equal(kept?.complete_from, before?.complete_from);
+    assert.equal(kept?.complete_through, before?.complete_through);
+  });
 });
 
 describe("the market build's edges", () => {
