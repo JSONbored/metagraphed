@@ -38,9 +38,9 @@ import {
   validatorDetailQuery,
   validatorNominatorsQuery,
 } from "@/lib/metagraphed/queries";
-import { formatDecimal, formatNumber } from "@/lib/metagraphed/format";
+import { formatDecimal, formatNumber, formatPct } from "@/lib/metagraphed/format";
 import { API_BASE } from "@/lib/metagraphed/config";
-import { VALIDATOR_PRINCIPAL_UNAVAILABLE } from "@/lib/metagraphed/validator-principal";
+import { isPoolCapital, validatorCapitalNote } from "@/lib/metagraphed/validator-principal";
 import type { ValidatorDetailSubnet } from "@/lib/metagraphed/types";
 import { Route } from "./validators.$hotkey";
 
@@ -116,12 +116,26 @@ export function ValidatorDetailPage() {
     </Fact>,
   ];
 
+  const pools = isPoolCapital(detail.capital_source);
   const cells: FactCells = [
-    { label: "Capital value", value: "Unavailable" },
+    pools
+      ? { label: "Stake", value: fmtStake(detail.total_stake_tao) }
+      : { label: "Capital value", value: "Unavailable" },
     {
       label: "Est. APY",
-      value: "Unavailable",
+      // Pool-backed but blank: the value-per-share window has not filled yet,
+      // which is not the same state as a source that carries no capital.
+      value:
+        detail.apy_estimate != null
+          ? formatPct(detail.apy_estimate, 2)
+          : pools
+            ? "Pending"
+            : "Unavailable",
+      ...(detail.apy_estimate != null ? {} : { kind: "text" as const }),
     },
+    ...(pools
+      ? [{ label: "Stake share", value: formatPct(detail.stake_dominance ?? null, 2) }]
+      : []),
     {
       // One cell, not two: "Memberships 116" beside "Permits 116" reads as the
       // same number typed twice, and the fact worth having is the RATIO --
@@ -256,11 +270,15 @@ export function ValidatorDetailPage() {
           question="What the source establishes."
           visual={
             <p className="max-w-prose text-13 text-ink-muted">
-              {VALIDATOR_PRINCIPAL_UNAVAILABLE} Historical capital and yield charts are also
-              unavailable. Membership weights are shown per subnet without a currency unit. Native
-              emission uses each subnet's own units: TAO on Root and native alpha on other subnets.
-              Those units are not interchangeable. Trust, dividends and permits describe operation,
-              not an investment return.
+              {validatorCapitalNote(detail.capital_source)}{" "}
+              {pools && detail.root_stake_tao != null && detail.alpha_stake_tao != null
+                ? `Of its stake, ${fmtStake(detail.root_stake_tao)} is root and ${fmtStake(detail.alpha_stake_tao)} is alpha at pool prices${detail.stake_priced_at ? ` (priced ${detail.stake_priced_at.slice(0, 16).replace("T", " ")} UTC)` : ""}. `
+                : ""}
+              Historical capital and yield charts are not published yet. Membership weights are
+              shown per subnet without a currency unit. Native emission uses each subnet's own
+              units: TAO on Root and native alpha on other subnets. Those units are not
+              interchangeable. Trust, dividends and permits describe operation, not an investment
+              return.
             </p>
           }
         />

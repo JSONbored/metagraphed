@@ -2839,6 +2839,19 @@ export interface SubnetValidators {
   validators: MetagraphNeuron[];
 }
 
+/**
+ * Where a validator response's capital comes from. Only `stake_pools` (each
+ * validator's own pools in the stake state) carries capital the website shows;
+ * any other source leaves every capital field null.
+ */
+export interface CapitalProvenance {
+  capital_source?: "stake_pools" | null;
+  /** When the newest daily pool prices used to value alpha were read. */
+  stake_priced_at?: string | null;
+  /** The value-per-share window behind apy_estimate, in days. */
+  yield_window_days?: number | null;
+}
+
 /** Supported sort keys for GET /api/v1/validators. */
 export type GlobalValidatorSort =
   | "avg_validator_trust"
@@ -2886,14 +2899,14 @@ export interface GlobalValidator {
   uid_count: number;
   /** Validator take/commission (#2548), 0..1 fraction kept from delegator rewards. */
   take: number | null;
-  /** Unavailable: membership voting weight does not establish principal. */
+  /** The validator's own capital in the stake pools; null unless capital_source is stake_pools. */
   total_stake_tao: number | null;
   root_stake_tao: number | null;
   alpha_stake_tao: number | null;
   total_emission_tao: number;
   /** Distinct coldkeys currently staking to this hotkey, network-wide (#2549). Null when the low-frequency source table has no row for this hotkey yet. */
   nominator_count: number | null;
-  /** Unavailable without an authoritative principal denominator. */
+  /** The pools' value-per-share growth over yield_window_days, annualised; null until that history exists. */
   apy_estimate: number | null;
   /** Count of subnet memberships that contributed to apy_estimate, out of subnet_count total (#2551). */
   apy_estimate_eligible_subnet_count: number;
@@ -2931,7 +2944,7 @@ export interface OperatorValidator {
 }
 
 /** Network-wide validator leaderboard from GET /api/v1/validators. */
-export interface GlobalValidators<Validator = GlobalValidator> {
+export interface GlobalValidators<Validator = GlobalValidator> extends CapitalProvenance {
   schema_version?: number;
   sort: GlobalValidatorSort;
   limit: number;
@@ -3013,7 +3026,7 @@ export interface CompareValidator {
 }
 
 /** Validator-side comparison from GET /api/v1/compare/validators (#6325). */
-export interface CompareValidators {
+export interface CompareValidators extends CapitalProvenance {
   netuid: number | null;
   validator_count: number;
   validators: CompareValidator[];
@@ -3044,7 +3057,7 @@ export interface ValidatorDetailSubnet {
 
 /** Cross-subnet validator detail from GET /api/v1/validators/{hotkey} (#4335, 7.1).
  * A cold/unknown hotkey returns 200 with unavailable capital metrics, never 404. */
-export interface ValidatorDetail {
+export interface ValidatorDetail extends CapitalProvenance {
   schema_version?: number;
   hotkey: string;
   coldkey: string | null;
@@ -3053,10 +3066,12 @@ export interface ValidatorDetail {
   subnet_count: number;
   take: number | null;
   nominator_count: number | null;
-  /** Unavailable: membership voting weight does not establish principal. */
+  /** The validator's own capital in the stake pools; null unless capital_source is stake_pools. */
   total_stake_tao: number | null;
   root_stake_tao: number | null;
   alpha_stake_tao: number | null;
+  /** Share of all pool-backed validator capital; null unless capital_source is stake_pools. */
+  stake_dominance?: number | null;
   total_emission_tao: number;
   avg_validator_trust: number | null;
   max_validator_trust: number | null;

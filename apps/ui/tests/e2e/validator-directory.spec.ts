@@ -41,7 +41,12 @@ const operators = Array.from({ length: 56 }, (_, index) => {
   };
 });
 
-async function openDirectory(page: Page, captured_at?: string, firstName?: string) {
+async function openDirectory(
+  page: Page,
+  captured_at?: string,
+  firstName?: string,
+  capital_source?: "stake_pools",
+) {
   await gotoThroughRestart(page, "/settings");
   await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
   let operatorRequests = 0;
@@ -56,6 +61,7 @@ async function openDirectory(page: Page, captured_at?: string, firstName?: strin
             index === 0 && firstName ? { ...operator, identity_name: firstName } : operator,
           ),
           captured_at,
+          capital_source,
         },
         meta: { generated_at: new Date().toISOString() },
       },
@@ -113,6 +119,23 @@ test("search resets pagination and CSV exports every match without unsupported m
   expect(csv.split(/\r?\n/)[0]).toBe("Operator,Hotkeys,Observed take,Memberships");
   expect(csv).not.toMatch(/9000000|Total stake|APY|Dominance|TAO/);
   expect(csv).toContain("0.0% (1 of 9 hotkeys)");
+});
+
+test("pool-backed capital adds a sortable stake column and its CSV field", async ({ page }) => {
+  const table = await openDirectory(page, undefined, undefined, "stake_pools");
+  await expect(table.getByRole("columnheader", { name: /^Stake/ })).toBeVisible();
+  const sort = page.getByRole("combobox", { name: "Sort by", exact: true });
+  await sort.selectOption("stake:desc");
+  await expect(page).toHaveURL(/sort=stake/);
+  await expect(table.locator(".mg-dt-row").first()).toContainText("Operator 00");
+  await table.getByRole("button", { name: "Operators options" }).click();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download CSV", exact: true }).click();
+  const csv = await readFile((await (await downloadPromise).path())!, "utf8");
+  expect(csv.split(/\r?\n/)[0]).toBe("Operator,Hotkeys,Stake,Observed take,Memberships");
+  await expect(page.locator("section#concentration")).toContainText(
+    "Stake is each validator's own capital in the stake pools",
+  );
 });
 
 test("comparison keeps explicitly chosen members within the three-key limit", async ({ page }) => {

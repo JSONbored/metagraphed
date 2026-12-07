@@ -32,7 +32,7 @@ export interface OperatorRow {
   /** Null when no key declares one; a single value when they agree. */
   takeMin: number | null;
   takeMax: number | null;
-  /** Unavailable without an authoritative principal denominator. */
+  /** Pool-backed APY for a single-key operator; null until the yield window exists. */
   apyEstimate: number | null;
   dominance: number | null;
 }
@@ -109,24 +109,35 @@ export function operatorRows(validators: readonly OperatorValidator[]): Operator
       named,
       keys: sorted.map((validator) => ({
         hotkey: validator.hotkey,
-        totalStakeTao: null,
+        totalStakeTao: validator.total_stake_tao,
         take: validator.take,
       })),
       keyCount: sorted.length,
       primaryHotkey: primary.hotkey,
       coldkey: primary.coldkey,
-      totalStakeTao: null,
+      totalStakeTao: knownSum(sorted.map((validator) => validator.total_stake_tao)),
       totalEmissionTao: sorted.reduce((acc, validator) => acc + validator.total_emission_tao, 0),
       nominators: operatorNominatorCount(primary.nominator_count, sorted.length),
       memberships: sorted.reduce((acc, validator) => acc + (validator.subnet_count ?? 0), 0),
       uidCount: sorted.reduce((acc, validator) => acc + validator.uid_count, 0),
       takeMin: takes.length > 0 ? Math.min(...takes) : null,
       takeMax: takes.length > 0 ? Math.max(...takes) : null,
-      apyEstimate: null,
-      dominance: null,
+      apyEstimate: sorted.length === 1 ? primary.apy_estimate : null,
+      dominance: knownSum(sorted.map((validator) => validator.stake_dominance)),
     });
   }
   return rows.sort((a, b) => a.primaryHotkey.localeCompare(b.primaryHotkey));
+}
+
+/** The sum of every key's reading, or null when any key's is unknown. */
+export function knownSum(values: readonly (number | null)[]): number | null {
+  if (values.length === 0) return null;
+  let total = 0;
+  for (const value of values) {
+    if (value === null || !Number.isFinite(value)) return null;
+    total += value;
+  }
+  return total;
 }
 
 /** Per-hotkey counts cannot establish unique accounts across an operator's keys. */
@@ -150,17 +161,21 @@ export function serializeOperatorRows(rows: readonly OperatorRow[]): SerializedO
     const serialized: SerializedOperatorRow = [
       row.named ? row.name : null,
       row.keyCount > 1
-        ? row.keys.map((key) => [key.hotkey, null, compactNullableDecimal(key.take, 6)])
+        ? row.keys.map((key) => [
+            key.hotkey,
+            compactNullableDecimal(key.totalStakeTao, 2),
+            compactNullableDecimal(key.take, 6),
+          ])
         : [],
       row.primaryHotkey,
       row.coldkey,
-      null,
+      compactNullableDecimal(row.totalStakeTao, 2),
       compactDecimal(row.totalEmissionTao, 5),
       row.nominators,
       row.memberships,
       row.uidCount,
       row.keyCount === 1 ? compactNullableDecimal(row.takeMin, 6) : null,
-      null,
+      row.keyCount === 1 ? compactNullableDecimal(row.apyEstimate, 6) : null,
     ];
     // Most IDs are losslessly reconstructible from addresses already present.
     // Repeating full addresses here exceeds the directory's HTML budget.
@@ -179,10 +194,10 @@ export function deserializeOperatorRows(rows: readonly SerializedOperatorRow[]):
       row[1].length > 0
         ? row[1].map((key) => ({
             hotkey: key[0],
-            totalStakeTao: null,
+            totalStakeTao: key[1],
             take: key[2],
           }))
-        : [{ hotkey: primaryHotkey, totalStakeTao: null, take: row[9] }];
+        : [{ hotkey: primaryHotkey, totalStakeTao: row[4], take: row[9] }];
     const takes = keys
       .map((key) => key.take)
       .filter((take): take is number => typeof take === "number");
@@ -200,14 +215,15 @@ export function deserializeOperatorRows(rows: readonly SerializedOperatorRow[]):
       keyCount: keys.length,
       primaryHotkey,
       coldkey: row[3],
-      totalStakeTao: null,
+      totalStakeTao: row[4],
       totalEmissionTao: row[5],
       nominators: operatorNominatorCount(row[6], keys.length),
       memberships: row[7],
       uidCount: row[8],
       takeMin: takes.length > 0 ? Math.min(...takes) : null,
       takeMax: takes.length > 0 ? Math.max(...takes) : null,
-      apyEstimate: null,
+      apyEstimate: keys.length === 1 ? row[10] : null,
+      // Not carried across the SSR boundary: no directory view reads it.
       dominance: null,
     };
   });
