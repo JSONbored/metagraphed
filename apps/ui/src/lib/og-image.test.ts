@@ -15,6 +15,7 @@ import {
   OG_FALLBACK_PATH,
   fallbackImageResponse,
   handleOgImage,
+  serializedRender,
   fontSubsetText,
   glyphsForMarkup,
   googleFontUrl,
@@ -1677,5 +1678,27 @@ describe("edge logo compatibility", () => {
       await resolveLocalLogo(fixture.sourcePath, assets, "https://metagraph.sh", fixture.logo),
     ).toBeNull();
     expect(assets.fetch).toHaveBeenCalledOnce();
+  });
+});
+
+describe("serializedRender", () => {
+  it("runs one render at a time, in order, and a failure does not stall the queue", async () => {
+    let active = 0;
+    let peak = 0;
+    const order: string[] = [];
+    const render = (name: string, fail = false) =>
+      serializedRender(async () => {
+        active += 1;
+        peak = Math.max(peak, active);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        order.push(name);
+        active -= 1;
+        if (fail) throw new Error(`${name} failed`);
+        return name;
+      });
+    const results = await Promise.allSettled([render("a"), render("b", true), render("c")]);
+    expect(peak).toBe(1);
+    expect(order).toEqual(["a", "b", "c"]);
+    expect(results.map((r) => r.status)).toEqual(["fulfilled", "rejected", "fulfilled"]);
   });
 });

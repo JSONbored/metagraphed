@@ -969,6 +969,25 @@ export async function resolveLocalLogo(
   }
 }
 
+/** The tail of the render queue: each card waits for the one before it. */
+let renderQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Run one card render after every render already queued has settled.
+ *
+ * workers-og initialises its resvg WASM inside each render's stream and
+ * refuses a second concurrent initialisation ("Already initialized. The
+ * `initWasm()` function can be used only once"), so two crawlers asking for
+ * cards at once sent one of them the generic fallback card. The render is
+ * CPU-bound on one event loop either way, so queueing costs no throughput.
+ * A failed render does not stall the queue.
+ */
+export function serializedRender<T>(task: () => Promise<T>): Promise<T> {
+  const run = renderQueue.then(task, task);
+  renderQueue = run.catch(() => undefined);
+  return run;
+}
+
 export async function fallbackImageResponse(env: unknown, origin: string): Promise<Response> {
   try {
     const asset = await assetsBindingFrom(env)?.fetch(
@@ -1097,12 +1116,14 @@ export async function handleOgImage(
             ?.NATIVE_OG_ELEMENT,
       )
       .find((value) => typeof value === "function");
-    const image = new ImageResponse(native ? native(markup) : markup, {
-      width: 1200,
-      height: 630,
-      fonts,
+    const { image, bytes } = await serializedRender(async () => {
+      const image = new ImageResponse(native ? native(markup) : markup, {
+        width: 1200,
+        height: 630,
+        fonts,
+      });
+      return { image, bytes: await image.arrayBuffer() };
     });
-    const bytes = await image.arrayBuffer();
     const response = withOgHeaders(
       new Response(bytes, image),
       completedLogo ? CACHE_CONTROL : RETRY_CACHE_CONTROL,
