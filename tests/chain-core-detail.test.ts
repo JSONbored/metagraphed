@@ -807,7 +807,7 @@ test("a row is kept only once its block has settled", async () => {
   assert.equal(renders, 3);
 });
 
-test("the keep skips a row it cannot key or whose arguments are large, and holds EXTRINSIC_ROWS_KEPT_MAX rows, oldest use first out", async () => {
+test("the keep skips a row with no time or with large arguments, and holds EXTRINSIC_ROWS_KEPT_MAX rows, oldest use first out", async () => {
   const renders: number[] = [];
   let block = 0;
   const rowOf = (n: number, overrides: Record<string, unknown> = {}) => ({

@@ -694,17 +694,14 @@ function keptExtrinsicRow(key: readonly [number, number]): Row | undefined {
 }
 
 function keepExtrinsicRow(row: Row, settled: number): void {
-  const block = safeBlockNumber(row.block_number);
-  const index = safeBlockNumber(row.extrinsic_index);
   const time = safeBlockNumber(row.observed_at);
-  if (block === null || index === null || time === null || time > settled)
-    return;
+  if (time === null || time > settled) return;
   if (String(row.call_args ?? "").length > EXTRINSIC_ROW_KEPT_ARGS_MAX) return;
-  keptExtrinsicRows.set(`${block}:${index}`, { ...row });
-  for (const at of keptExtrinsicRows.keys()) {
-    if (keptExtrinsicRows.size <= EXTRINSIC_ROWS_KEPT_MAX) break;
-    keptExtrinsicRows.delete(at);
-  }
+  keptExtrinsicRows.set(`${row.block_number}:${row.extrinsic_index}`, {
+    ...row,
+  });
+  if (keptExtrinsicRows.size > EXTRINSIC_ROWS_KEPT_MAX)
+    keptExtrinsicRows.delete(keptExtrinsicRows.keys().next().value as string);
 }
 
 export async function loadChainEventsHeadHotTier(
