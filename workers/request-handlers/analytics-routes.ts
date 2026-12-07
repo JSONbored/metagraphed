@@ -47,6 +47,7 @@ import {
   DEREGISTRATION_UNAVAILABLE_MESSAGE,
   projectDeregistrationRanking,
 } from "../../src/subnet-deregistration-ranking.ts";
+import { buildChainTokenomics } from "../../src/chain-tokenomics.ts";
 import { economicsCurrentKvReader, type EdgeCacheCtx } from "./analytics.ts";
 import { observationsReadDb } from "../../src/observations-read-runner.ts";
 import { OBSERVATION_TABLES } from "../../src/observations-neon.ts";
@@ -1215,6 +1216,42 @@ export async function handleDeregistrationRanking(
     );
   }
 
+  return await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await analyticsMeta(env, "/metagraph/economics.json", null),
+    },
+    "short",
+  );
+}
+
+// GET /api/v1/chain/tokenomics: TAO's supply, emission, halving schedule and
+// where the issued supply is held, from the same economics capture the
+// emission pipeline reads (src/chain-tokenomics.ts). 503 when the capture
+// carries no block or issuance: a supply page without the issuance it is
+// about is not a partial answer.
+export async function handleChainTokenomics(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const economics = await resolveEmissionPipelineEconomics({
+    env,
+    readHealthKv: economicsCurrentKvReader(),
+    contractVersion: contractVersion(env),
+    readArtifact: async () => {
+      const artifact = await readArtifact(env, "/metagraph/economics.json");
+      return artifact.ok ? artifact.data : null;
+    },
+  });
+  const data = buildChainTokenomics(economics);
+  if (!data) {
+    return errorResponse(
+      "tokenomics_unavailable",
+      "The economics capture carries no block or total issuance, so the supply cannot be read.",
+      503,
+    );
+  }
   return await envelopeResponse(
     request,
     {

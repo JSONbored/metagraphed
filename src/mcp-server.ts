@@ -250,6 +250,11 @@ import {
   GetDeregistrationRankingOutputSchema,
 } from "../schemas-src/mcp-tools/get-deregistration-ranking.ts";
 import {
+  GetChainTokenomicsInputSchema,
+  GetChainTokenomicsOutputSchema,
+} from "../schemas-src/mcp-tools/get-chain-tokenomics.ts";
+import { buildChainTokenomics } from "./chain-tokenomics.ts";
+import {
   MCP_PROTOCOL_ROUTE_PREFIX,
   admitMcpRefusalCapture,
   isUsageTelemetryConfigured,
@@ -7895,6 +7900,44 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         throw toolError(
           DEREGISTRATION_UNAVAILABLE_CODE,
           DEREGISTRATION_UNAVAILABLE_MESSAGE,
+        );
+      }
+      return data;
+    },
+  },
+  {
+    name: "get_chain_tokenomics",
+    title: "Get TAO's supply, emission and halving schedule",
+    description:
+      "Fetch TAO's supply and emission at one block: total issuance " +
+      "(SubtensorModule.TotalIssuance) against the 21,000,000 TAO the halving " +
+      "curve approaches, the halvings passed and the block and daily emission, " +
+      "derived from issuance by the runtime's own rule (never the stale " +
+      "BlockEmission storage item, which still reads 1 TAO). `schedule` lists " +
+      "each halving from the start through halving 8 with the issuance it " +
+      "begins at (21M x (1 - 2^-n)) and its emission. `next_halving` gives the " +
+      "TAO still to issue and `earliest_at`, the date if every block issued " +
+      "the current emission: recycled and burned TAO leaves the issuance, so " +
+      "the halving comes no earlier and usually later. `holdings` splits the " +
+      "issued TAO into the subnets' pool reserves (SubnetTAO), root's reserve " +
+      "and the TAO in no reserve, summing to the issuance; null when a subnet's " +
+      "reserve is missing. Errors when the capture carries no block or " +
+      "issuance. Mirrors GET /api/v1/chain/tokenomics.",
+    inputSchema: inputJsonSchema(GetChainTokenomicsInputSchema),
+    async handler(_args: unknown, ctx: McpCtx) {
+      // The same economics tier and the same builder REST uses.
+      const economics = await resolveEmissionPipelineEconomics({
+        env: ctx.env,
+        readHealthKv: ctx.readHealthKv,
+        contractVersion: mcpContractVersion(ctx),
+        readArtifact: () =>
+          loadOptionalArtifact(ctx, "/metagraph/economics.json"),
+      });
+      const data = buildChainTokenomics(economics);
+      if (!data) {
+        throw toolError(
+          "tokenomics_unavailable",
+          "The economics capture carries no block or total issuance, so the supply cannot be read.",
         );
       }
       return data;
@@ -17414,6 +17457,7 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetEmissionPipelineOutputSchema),
   get_deregistration_ranking: () =>
     outputJsonSchema(GetDeregistrationRankingOutputSchema),
+  get_chain_tokenomics: () => outputJsonSchema(GetChainTokenomicsOutputSchema),
   get_subnet_concentration: () =>
     outputJsonSchema(GetSubnetConcentrationOutputSchema),
   get_subnet_performance: () =>

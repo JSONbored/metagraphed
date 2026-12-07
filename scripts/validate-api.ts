@@ -3142,6 +3142,36 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/chain/tokenomics",
+    (body) => {
+      assert.equal(body.data.block, PINNED_BLOCK);
+      assert.equal(body.data.max_supply_tao, 21_000_000);
+      // The schedule's steps are the runtime's: halving n begins at
+      // 21M x (1 - 2^-n) and emits 1 / 2^n TAO a block.
+      const schedule = body.data.schedule as Row[];
+      schedule.forEach((step, n) => {
+        assert.equal(step.halving, n);
+        assert.equal(step.starts_at_issuance_tao, 21_000_000 * (1 - 2 ** -n));
+        assert.equal(step.block_emission_tao, 2 ** -n);
+      });
+      assert.equal(
+        body.data.block_emission_tao,
+        schedule[body.data.halvings as number]!.block_emission_tao,
+      );
+      // The holdings partition the issuance, to the rao.
+      const holdings = body.data.holdings as Row | null;
+      if (holdings !== null) {
+        const sum =
+          (holdings.subnet_reserves_tao as number) +
+          (holdings.root_reserve_tao as number) +
+          (holdings.outside_reserves_tao as number);
+        assert.ok(
+          Math.abs(sum - (body.data.total_issuance_tao as number)) < 1e-6,
+        );
+      }
+    },
+  ],
+  [
     "/api/v1/chain/emission-pipeline",
     (body) => {
       assert.equal(body.data.chain_state.block, PINNED_BLOCK);

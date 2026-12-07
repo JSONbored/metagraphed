@@ -3,7 +3,7 @@ title: Chain
 description: Every Chain endpoint in the metagraphed API, with its method and path.
 ---
 
-71 endpoints.
+72 endpoints.
 
 - [Admin Actions](/docs/api-reference/chain/admin-actions) — `GET /api/v1/admin-actions`\
   Fetch the chain's admin actions: every AdminUtils call and every Sudo call — the call a Sudo call dispatched, unwrapped — with the key that signed it (the sudo key or a subnet's owner), the Sudo call it came through, its subnet, whether it took effect and its decoded arguments.
@@ -101,6 +101,8 @@ description: Every Chain endpoint in the metagraphed API, with its method and pa
   Subscribe to decoded chain activity as it is captured (#4982, ADR 0015).
 - [Chain Subnet Lifecycle](/docs/api-reference/chain/chain-subnet-lifecycle) — `GET /api/v1/chain/subnet-lifecycle`\
   Fetch every subnet's registrations and deregistrations across the network (#10263), newest first, from the subnet_lifecycle Neon table.
+- [Chain Tokenomics](/docs/api-reference/chain/chain-tokenomics) — `GET /api/v1/chain/tokenomics`\
+  Fetch TAO's supply, emission and halving schedule.
 - [Chain Transfer Pairs](/docs/api-reference/chain/chain-transfer-pairs) — `GET /api/v1/chain/transfer-pairs`\
   Fetch network-wide directed native-TAO transfer-pair analytics over a 7d or 30d window: total pairable Balances.Transfer volume + count, unique sender/receiver pairs, returned pair count, top-pair share, and top sender -> receiver pairs ranked by ?sort=volume or ?sort=count (?limit, \<=100).
 - [Chain Transfer Pairs By Network](/docs/api-reference/chain/chain-transfer-pairs-by-network) — `GET /api/v1/{network}/chain/transfer-pairs`\

@@ -571,6 +571,7 @@ import {
   handleEconomicsTrends,
   handleEmissionPipeline,
   handleDeregistrationRanking,
+  handleChainTokenomics,
   handleLeaderboards,
   handleTrajectory,
   handleUptime,
@@ -8782,6 +8783,11 @@ async function dispatchRequest(
     if (resolved.url.pathname === "/api/v1/chain/deregistration-ranking") {
       return handleDeregistrationRanking(request, env, resolved.url);
     }
+    // Same economics blob, same short cache: the body is a pure function of
+    // the capture, whose own block makes a stale response detectable.
+    if (resolved.url.pathname === "/api/v1/chain/tokenomics") {
+      return handleChainTokenomics(request, env);
+    }
     if (resolved.url.pathname === "/api/v1/economics/trends") {
       return withEdgeCache(
         request,
@@ -8910,6 +8916,7 @@ const REGISTRY_ONLY_API_PATHS = new Set([
   "/api/v1/accounts/top-holders",
   "/api/v1/chain/emission-pipeline",
   "/api/v1/chain/deregistration-ranking",
+  "/api/v1/chain/tokenomics",
   // #10447: composed from the curated per-subnet revenue SURFACES against
   // mainnet emission. The surfaces are registry records, which testnet has
   // none of, so a testnet-addressed request has no numerator to read.
