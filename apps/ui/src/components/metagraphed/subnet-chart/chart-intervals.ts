@@ -3,10 +3,11 @@
  * own module because the route's search schema reads them, and a route
  * definition loads with the global entry.
  */
-import { QUERY_ENUM_SUBNETS_BY_NETUID_OHLC__INTERVAL } from "@jsonbored/metagraphed";
-
-/** Every candle width the route serves, from its published enum. */
-export const CHART_INTERVALS = QUERY_ENUM_SUBNETS_BY_NETUID_OHLC__INTERVAL;
+/** Every candle width the route serves. Written out rather than imported
+ * from the client package because this module loads with the global entry,
+ * whose size is ratcheted; chart-logic.test.ts holds it equal to the route's
+ * published enum. */
+export const CHART_INTERVALS = ["5m", "15m", "1h", "4h", "1d", "1w"] as const;
 export type ChartInterval = (typeof CHART_INTERVALS)[number];
 
 export const CHART_RANGES = ["1d", "3d", "7d", "14d", "30d", "60d", "90d", "365d"] as const;

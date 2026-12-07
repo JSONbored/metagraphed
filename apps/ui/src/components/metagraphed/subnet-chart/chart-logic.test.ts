@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { QUERY_ENUM_SUBNETS_BY_NETUID_OHLC__INTERVAL } from "@jsonbored/metagraphed";
 import type { SubnetOhlcCandle } from "@/lib/metagraphed/types";
 import {
   RANGES_FOR,
@@ -23,6 +24,10 @@ const candle = (t: number, o: number, h: number, l: number, c: number): SubnetOh
 });
 
 describe("the windows each interval offers", () => {
+  it("offers exactly the widths the route publishes", () => {
+    expect([...CHART_INTERVALS]).toEqual([...QUERY_ENUM_SUBNETS_BY_NETUID_OHLC__INTERVAL]);
+  });
+
   it("are windows the route admits, with a default among them", () => {
     for (const interval of CHART_INTERVALS) {
       for (const range of RANGES_FOR[interval]) expect(CHART_RANGES).toContain(range);
