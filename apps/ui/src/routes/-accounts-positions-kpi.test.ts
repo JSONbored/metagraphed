@@ -31,7 +31,11 @@ describe("#8818 the /accounts figures never fabricate a zero", () => {
 
   it("withholds unqualified position amounts and does not call reserved balance free", () => {
     expect(source).not.toContain("held.reduce");
-    expect(source).toContain('{ label: "Staked value", value: "—", loading: positions.isPending }');
+    // #13718: the staked value is the portfolio's own stake-pool capital, and a
+    // dash whenever the capital is not pool-derived; never a sum of positions.
+    expect(source).toContain('label: "Staked value"');
+    expect(source).toContain("isPoolCapital(portfolio.data?.data.capital_source)");
+    expect(source).toContain(': "—",');
     expect(source).toContain('label: "Balance (free + reserved)"');
     expect(source).not.toContain('label: "Free balance"');
   });
