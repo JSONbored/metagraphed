@@ -33,6 +33,7 @@ import {
   SheetTitle,
   SheetTrigger,
   StackedColumns,
+  Treemap,
   type DataTableColumn,
 } from "@jsonbored/ui-kit";
 import { RouterLink } from "@/components/metagraphed/router-link";
@@ -52,6 +53,7 @@ import {
   LINE_SPECIMEN,
   SAMPLE_UPDATED_AT,
   STACKED_SPECIMEN,
+  TREEMAP_SPECIMEN,
   formatMillions,
   formatThousands,
   formatTokens,
@@ -148,8 +150,8 @@ export function ChartsSection() {
   return (
     <AnalyticsSection
       id="charts"
-      name="StackedColumns · LineWithWindow"
-      question="The two temporal charts: composition over periods, and one series' history with a window drawn over it."
+      name="StackedColumns · LineWithWindow · Treemap"
+      question="The two temporal charts, composition over periods and one series' history with a window drawn over it, and the size-and-change map."
       visual={
         <div className="space-y-10">
           <StackedColumns
@@ -174,6 +176,14 @@ export function ChartsSection() {
             formatValue={formatTokens}
             ariaLabel="Momentum specimen, compact"
             source="line-specimen-compact"
+          />
+          <Treemap
+            items={TREEMAP_SPECIMEN}
+            formatValue={(value) => `${value}τ`}
+            valueLabel="Market cap (TAO)"
+            changeLabel="1d price change (%)"
+            ariaLabel="Market map specimen"
+            source="treemap-specimen"
           />
         </div>
       }

@@ -139,6 +139,12 @@ export { momentumAriaLabel } from "@/components/metagraphed/charts/chart-aria";
 export { ChartMenu } from "@/components/metagraphed/charts/chart-menu";
 export { candleCsv } from "@/components/metagraphed/charts/chart-export";
 export {
+  Treemap,
+  treemapSpecimen,
+  type TreemapItem,
+  type TreemapProps,
+} from "@/components/metagraphed/charts/treemap";
+export {
   RankedRails,
   railFill,
   type RankedRailItem,

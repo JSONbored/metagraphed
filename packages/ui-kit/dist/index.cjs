@@ -3687,6 +3687,303 @@ function lineSpecimen(days = 120) {
     window: { from: t0 + (days - 56) * day, to: t0 + (days - 1) * day }
   };
 }
+
+// src/components/metagraphed/charts/treemap-geometry.ts
+function worst(row, side) {
+  let sum = 0;
+  let max = 0;
+  let min = Infinity;
+  for (const item of row) {
+    sum += item.area;
+    if (item.area > max) max = item.area;
+    if (item.area < min) min = item.area;
+  }
+  const side2 = side * side;
+  const sum2 = sum * sum;
+  return Math.max(side2 * max / sum2, sum2 / (side2 * min));
+}
+function layRow(row, rect, out) {
+  const sum = row.reduce((total, item) => total + item.area, 0);
+  if (rect.w >= rect.h) {
+    const columnWidth = sum / rect.h;
+    let y = rect.y;
+    for (const item of row) {
+      const h = item.area / columnWidth;
+      out.push({ key: item.key, x: rect.x, y, w: columnWidth, h });
+      y += h;
+    }
+    return {
+      x: rect.x + columnWidth,
+      y: rect.y,
+      w: rect.w - columnWidth,
+      h: rect.h
+    };
+  }
+  const rowHeight = sum / rect.w;
+  let x = rect.x;
+  for (const item of row) {
+    const w = item.area / rowHeight;
+    out.push({ key: item.key, x, y: rect.y, w, h: rowHeight });
+    x += w;
+  }
+  return { x: rect.x, y: rect.y + rowHeight, w: rect.w, h: rect.h - rowHeight };
+}
+function squarify(items, width, height) {
+  const positive = items.filter((item) => Number.isFinite(item.value) && item.value > 0).sort((a, b) => b.value - a.value || a.key.localeCompare(b.key));
+  const total = positive.reduce((sum, item) => sum + item.value, 0);
+  if (total <= 0 || !(width > 0) || false) return [];
+  const scale = width * height / total;
+  const sized = positive.map((item) => ({
+    key: item.key,
+    area: item.value * scale
+  }));
+  const out = [];
+  let rect = { x: 0, y: 0, w: width, h: height };
+  let row = [];
+  for (const item of sized) {
+    const side = Math.min(rect.w, rect.h);
+    if (row.length === 0 || worst([...row, item], side) <= worst(row, side)) {
+      row.push(item);
+    } else {
+      rect = layRow(row, rect, out);
+      row = [item];
+    }
+  }
+  if (row.length > 0) layRow(row, rect, out);
+  return out.map((tile) => ({
+    key: tile.key,
+    x: tile.x / width,
+    y: tile.y / height,
+    w: tile.w / width,
+    h: tile.h / height
+  }));
+}
+function changeWeight(change, saturateAt) {
+  if (change == null || !Number.isFinite(change)) return null;
+  if (!(saturateAt > 0)) return 0;
+  return Math.min(Math.abs(change) / saturateAt, 1);
+}
+var defaultChange = (change) => `${change > 0 ? "+" : change < 0 ? "\u2212" : ""}${Math.abs(change).toFixed(1)}%`;
+function Treemap({
+  items,
+  formatValue,
+  formatChange = defaultChange,
+  saturateAt = 10,
+  valueLabel,
+  changeLabel = "change",
+  ariaLabel,
+  source = "treemap",
+  aspect = 16 / 9,
+  menu = true,
+  loading = false,
+  className
+}) {
+  const rootRef = React2.useRef(null);
+  const tiles = React2.useMemo(() => squarify(items, aspect, 1), [items, aspect]);
+  const byKey = React2.useMemo(
+    () => new Map(items.map((item) => [item.key, item])),
+    [items]
+  );
+  const total = React2.useMemo(
+    () => items.reduce(
+      (sum, item) => Number.isFinite(item.value) && item.value > 0 ? sum + item.value : sum,
+      0
+    ),
+    [items]
+  );
+  const { active } = useActiveEntity();
+  const style = { "--mg-tree-aspect": String(aspect) };
+  if (loading) {
+    return /* @__PURE__ */ jsxRuntime.jsx(
+      "div",
+      {
+        className: classNames("mg-tree", className),
+        "data-mg-tree": "",
+        "data-loading": "true",
+        style,
+        children: /* @__PURE__ */ jsxRuntime.jsxs(
+          "div",
+          {
+            className: "mg-tree-plot",
+            role: "group",
+            "aria-label": ariaLabel,
+            "aria-busy": "true",
+            children: [
+              /* @__PURE__ */ jsxRuntime.jsxs("span", { className: "sr-only", children: [
+                "Loading ",
+                ariaLabel
+              ] }),
+              /* @__PURE__ */ jsxRuntime.jsx(Skeleton, { className: "h-full w-full" })
+            ]
+          }
+        )
+      }
+    );
+  }
+  const ordered = tiles.map((tile) => ({ tile, item: byKey.get(tile.key) })).filter(({ item }) => Boolean(item));
+  const share = (value) => total > 0 ? `${(value / total * 100).toFixed(1)}%` : "";
+  return /* @__PURE__ */ jsxRuntime.jsxs(
+    "div",
+    {
+      ref: rootRef,
+      className: classNames("mg-tree", className),
+      "data-mg-tree": "",
+      style,
+      children: [
+        /* @__PURE__ */ jsxRuntime.jsxs(
+          "div",
+          {
+            className: "mg-tree-plot",
+            role: "group",
+            "aria-label": ariaLabel,
+            "data-marks": true,
+            children: [
+              /* @__PURE__ */ jsxRuntime.jsx(ChartTooltip, { top: "mark" }),
+              ordered.map(({ tile, item }) => /* @__PURE__ */ jsxRuntime.jsx(
+                Tile,
+                {
+                  item,
+                  active: active?.key === item.key,
+                  source,
+                  value: formatValue(item.value),
+                  share: share(item.value),
+                  change: item.change == null || !Number.isFinite(item.change) ? null : formatChange(item.change),
+                  changeLabel,
+                  weight: changeWeight(item.change, saturateAt),
+                  rising: (item.change ?? 0) > 0,
+                  falling: (item.change ?? 0) < 0,
+                  style: {
+                    left: `${tile.x * 100}%`,
+                    top: `${tile.y * 100}%`,
+                    width: `${tile.w * 100}%`,
+                    height: `${tile.h * 100}%`
+                  }
+                },
+                item.key
+              ))
+            ]
+          }
+        ),
+        menu ? /* @__PURE__ */ jsxRuntime.jsx("div", { className: "mg-chart-foot", children: /* @__PURE__ */ jsxRuntime.jsx(
+          ChartMenu,
+          {
+            label: ariaLabel,
+            target: rootRef,
+            csv: () => csvTable(
+              ["key", "label", valueLabel, "share", changeLabel],
+              ordered.map(({ item }) => [
+                item.key,
+                item.label,
+                item.value,
+                total > 0 ? item.value / total : null,
+                item.change ?? null
+              ])
+            )
+          }
+        ) }) : null,
+        /* @__PURE__ */ jsxRuntime.jsx("div", { className: "mg-sr-table", children: /* @__PURE__ */ jsxRuntime.jsxs("table", { children: [
+          /* @__PURE__ */ jsxRuntime.jsx("caption", { children: ariaLabel }),
+          /* @__PURE__ */ jsxRuntime.jsx("thead", { children: /* @__PURE__ */ jsxRuntime.jsxs("tr", { children: [
+            /* @__PURE__ */ jsxRuntime.jsx("th", { scope: "col", children: "Name" }),
+            /* @__PURE__ */ jsxRuntime.jsx("th", { scope: "col", children: valueLabel }),
+            /* @__PURE__ */ jsxRuntime.jsx("th", { scope: "col", children: "Share" }),
+            /* @__PURE__ */ jsxRuntime.jsx("th", { scope: "col", children: changeLabel })
+          ] }) }),
+          /* @__PURE__ */ jsxRuntime.jsx("tbody", { children: ordered.map(({ item }) => /* @__PURE__ */ jsxRuntime.jsxs("tr", { children: [
+            /* @__PURE__ */ jsxRuntime.jsx("th", { scope: "row", children: item.label }),
+            /* @__PURE__ */ jsxRuntime.jsx("td", { children: formatValue(item.value) }),
+            /* @__PURE__ */ jsxRuntime.jsx("td", { children: share(item.value) }),
+            /* @__PURE__ */ jsxRuntime.jsx("td", { children: item.change == null || !Number.isFinite(item.change) ? "\u2014" : formatChange(item.change) })
+          ] }, item.key)) })
+        ] }) })
+      ]
+    }
+  );
+}
+function Tile({
+  item,
+  active,
+  source,
+  value,
+  share,
+  change,
+  changeLabel,
+  weight,
+  rising,
+  falling,
+  style
+}) {
+  const summary = [value, share, change ? `${change} ${changeLabel}` : null].filter(Boolean).join(" \xB7 ");
+  const mark = useEntityMark(item.key, {
+    source,
+    label: markAriaLabel(item.label, summary),
+    data: {
+      title: item.label,
+      total: value,
+      rows: [
+        { key: `${item.key}:share`, label: "Share", value: share },
+        {
+          key: `${item.key}:change`,
+          label: changeLabel,
+          value: change ?? "\u2014"
+        }
+      ]
+    }
+  });
+  const tone = weight === null ? "unknown" : rising ? "up" : falling ? "down" : "flat";
+  const body = /* @__PURE__ */ jsxRuntime.jsxs("span", { className: "mg-tree-body", children: [
+    /* @__PURE__ */ jsxRuntime.jsxs("span", { className: "mg-tree-name", children: [
+      item.avatar ? /* @__PURE__ */ jsxRuntime.jsx("span", { className: "mg-tree-avatar", children: item.avatar }) : null,
+      /* @__PURE__ */ jsxRuntime.jsx("span", { children: item.label })
+    ] }),
+    /* @__PURE__ */ jsxRuntime.jsxs("span", { className: "mg-tree-meta", children: [
+      /* @__PURE__ */ jsxRuntime.jsx("span", { children: value }),
+      change ? /* @__PURE__ */ jsxRuntime.jsx("span", { children: change }) : null
+    ] })
+  ] });
+  const props = {
+    className: "mg-tree-tile",
+    "data-tone": tone,
+    "data-active": active ? "true" : void 0,
+    style: {
+      ...style,
+      // Capped well short of the full colour so the tile's text keeps its
+      // contrast at the deepest move, in both themes.
+      "--mg-tree-weight": `${Math.round((weight ?? 0) * 45)}%`
+    }
+  };
+  if (item.href) {
+    const { role: _role, ...linkMark } = mark;
+    return /* @__PURE__ */ jsxRuntime.jsx("a", { ...linkMark, ...props, href: item.href, children: body });
+  }
+  return /* @__PURE__ */ jsxRuntime.jsx("button", { type: "button", ...mark, ...props, children: body });
+}
+function treemapSpecimen() {
+  const names = [
+    "Apex",
+    "Targon",
+    "Chutes",
+    "Affine",
+    "Score",
+    "Nineteen",
+    "Bitmind",
+    "Gradients",
+    "Macrocosmos",
+    "Omron",
+    "Vidaio",
+    "Dippy",
+    "Templar",
+    "Ridges",
+    "Zeus",
+    "Hone"
+  ];
+  return names.map((label, i) => ({
+    key: label.toLowerCase(),
+    label,
+    value: Math.round(4e3 / (i + 1.4)),
+    change: i === 7 ? null : Math.round(Math.sin(i * 1.7) * 140) / 10
+  }));
+}
 function railFill(value, max, scale = "linear") {
   if (!(max > 0) || !(value > 0)) return 0;
   const ratio = Math.min(1, value / max);
@@ -5293,6 +5590,7 @@ exports.Skeleton = Skeleton;
 exports.StackedColumns = StackedColumns;
 exports.TimeAgo = TimeAgo;
 exports.Toaster = Toaster;
+exports.Treemap = Treemap;
 exports.Wordmark = Wordmark;
 exports.bestIndices = bestIndices;
 exports.candleCsv = candleCsv;
@@ -5331,6 +5629,7 @@ exports.sortRows = sortRows;
 exports.stackedSpecimen = stackedSpecimen;
 exports.statusTone = statusTone;
 exports.toCsv = toCsv;
+exports.treemapSpecimen = treemapSpecimen;
 exports.truncateIdentifier = truncateIdentifier;
 exports.useActiveEntity = useActiveEntity;
 exports.useActiveSection = useActiveSection;

@@ -3563,6 +3563,7 @@
      around it, and the plot grown to the screen instead of its inline size. */
   .mg-line:fullscreen,
   .mg-stack:fullscreen,
+  .mg-tree:fullscreen,
   .mg-candles:fullscreen {
     padding: 32px;
     overflow: auto;
@@ -3574,6 +3575,105 @@
   }
   .mg-stack:fullscreen {
     --mg-stack-height: calc(100vh - 200px);
+  }
+  /* The size-and-change map (E6). Tiles are placed in percentages from a
+     layout squarified for this aspect, so the plot holds the aspect rather
+     than a height. Each tile is its own size container: the label and the
+     figures drop out as the tile gets too small to hold them, with no
+     measuring in script. */
+  .mg-tree {
+    position: relative;
+    min-width: 0;
+  }
+  .mg-tree-plot {
+    position: relative;
+    width: 100%;
+    aspect-ratio: var(--mg-tree-aspect, 1.7778);
+    min-height: 220px;
+  }
+  .mg-tree:fullscreen .mg-tree-plot {
+    max-height: calc(100vh - 140px);
+  }
+  .mg-tree-tile {
+    position: absolute;
+    box-sizing: border-box;
+    display: block;
+    padding: 6px 8px;
+    overflow: hidden;
+    container-type: size;
+    border: 1px solid var(--canvas);
+    border-radius: 2px;
+    background: color-mix(
+      in srgb,
+      var(--good) var(--mg-tree-weight),
+      var(--layer)
+    );
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .mg-tree-tile[data-tone="down"] {
+    background: color-mix(
+      in srgb,
+      var(--bad) var(--mg-tree-weight),
+      var(--layer)
+    );
+  }
+  .mg-tree-tile[data-tone="flat"] {
+    background: var(--layer);
+  }
+  .mg-tree-tile[data-tone="unknown"] {
+    background: var(--raised);
+  }
+  .mg-tree-tile:hover,
+  .mg-tree-tile:focus-visible,
+  .mg-tree-tile[data-active="true"] {
+    z-index: 1;
+    outline: 2px solid var(--ink-strong);
+    outline-offset: -2px;
+  }
+  .mg-tree-body {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .mg-tree-name {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+    overflow: hidden;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 16px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--ink-strong);
+  }
+  .mg-tree-avatar {
+    display: inline-flex;
+    flex: none;
+  }
+  .mg-tree-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    font-size: 11px;
+    line-height: 14px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  @container (max-width: 76px) or (max-height: 46px) {
+    .mg-tree-meta {
+      display: none;
+    }
+  }
+  @container (max-width: 34px) or (max-height: 24px) {
+    .mg-tree-name {
+      display: none;
+    }
   }
   .mg-line-summary {
     display: grid;
