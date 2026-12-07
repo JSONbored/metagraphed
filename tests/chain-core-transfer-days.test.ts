@@ -671,6 +671,26 @@ describe("the decline and days", () => {
     );
   });
 
+  test("a planned day the store returns no row for fails the read", async () => {
+    const store = {
+      query: async (text: string) =>
+        text.includes("generate_series(0,")
+          ? [0, 1].map((i) => ({
+              i,
+              first_block: String(2000 + i * 2000),
+              floor: "0",
+              head: "9999",
+              pending: null,
+              head_ms: "1",
+            }))
+          : [],
+    };
+    await assert.rejects(
+      readChainTransferDays(store as never, 1, NOW),
+      /a planned day came back without its row/,
+    );
+  });
+
   test("the reads for a subset of days merge only adjacent edges", () => {
     const reads = transferDayReads([
       { index: 0, from: 1_500, to: 3_500, firstSpan: 2, endSpan: 3 },
