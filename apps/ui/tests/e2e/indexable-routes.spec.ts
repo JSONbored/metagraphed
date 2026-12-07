@@ -771,7 +771,9 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(754);
     // gzip 240 -> 241: the distribution route's definition crosses the next
     // rounded KiB, as its raw size does above.
-    expect(gzipKib, `global entry grew to ${gzipKib} KiB gzip`).toBeLessThanOrEqual(241);
+    // gzip 241 -> 242: the chart menu, the same 4.4 kB of code as the raw
+    // 749 -> 754 above, compressed.
+    expect(gzipKib, `global entry grew to ${gzipKib} KiB gzip`).toBeLessThanOrEqual(242);
     const source = entry.toString("utf8");
     expect(source, "the global entry contains the full query registry").not.toContain(
       "subnet-overview",
