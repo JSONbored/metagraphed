@@ -13,7 +13,7 @@ import type { DesignToken } from "./parse-design-tokens";
 
 export const DESIGN_TOKENS: readonly DesignToken[] = [
   { name: "--radius", light: "4px", dark: null, theme: "--radius-sm", refs: 51 },
-  { name: "--canvas", light: "#f8f8f5", dark: "#161616", theme: "--color-canvas", refs: 39 },
+  { name: "--canvas", light: "#f8f8f5", dark: "#161616", theme: "--color-canvas", refs: 40 },
   { name: "--layer", light: "#f0f0ec", dark: "#1f1f1f", theme: "--color-layer", refs: 28 },
   { name: "--raised", light: "#e6e6e1", dark: "#2a2a2a", theme: "--color-raised", refs: 11 },
   { name: "--surface-card", light: "#ffffff", dark: "#1f1f1f", theme: null, refs: 3 },

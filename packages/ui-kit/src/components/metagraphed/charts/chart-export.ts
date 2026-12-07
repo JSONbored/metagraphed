@@ -5,7 +5,7 @@ import { csvField, type CellValue } from "../data-table/data-table-logic";
  * file name derived from the chart's own accessible name. Every value is the
  * raw series value, never the formatted label, and every time is an ISO-8601
  * UTC instant, so a download reads back into a spreadsheet as numbers and
- * dates instead of "1.2K τ" and "AUG 22".
+ * dates instead of a compact "1.2K" and an "AUG 22".
  */
 
 /** "Daily emission by subnet" -> "daily-emission-by-subnet.csv". */
