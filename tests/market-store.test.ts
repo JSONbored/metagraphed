@@ -871,10 +871,12 @@ describe("market.candles_5m, the recent five-minute candles (migration 0125)", (
       now: () => T0 + 5 * HOUR,
     });
     assert.equal(outcome.reason, undefined);
-    assert.equal(outcome.built, 3);
+    // Its own bins: from the first whole five minutes (00:05) to the newest
+    // (04:25, the last block at 04:29:48), not the newest whole hour.
+    assert.equal(outcome.built, 52);
     const coverage = await market.coverage("candles_5m");
-    assert.equal(coverage?.from_ms, T0 + HOUR);
-    assert.equal(coverage?.until_ms, T0 + 4 * HOUR);
+    assert.equal(coverage?.from_ms, T0 + 5 * 60_000);
+    assert.equal(coverage?.until_ms, T0 + 4 * HOUR + 25 * 60_000);
     // Its own family: the hourly table's coverage is untouched.
     assert.equal(await market.coverage("candles"), null);
 
@@ -932,7 +934,7 @@ describe("market.candles_5m, the recent five-minute candles (migration 0125)", (
     assert.equal(later.built, 0);
     const kept = await market.coverage("candles_5m");
     assert.equal(kept?.from_ms, T0 + 2 * HOUR);
-    assert.equal(kept?.until_ms, T0 + 4 * HOUR);
+    assert.equal(kept?.until_ms, T0 + 4 * HOUR + 25 * 60_000);
     const left = await db.query<{ n: number }>(
       "SELECT count(*)::integer AS n FROM market.candles_5m",
     );
@@ -948,20 +950,20 @@ describe("market.candles_5m, the recent five-minute candles (migration 0125)", (
     await market.buildCandles5m({ now: () => T0 + 5 * HOUR });
     assert.equal(
       (await market.coverage("candles_5m"))?.until_ms,
-      T0 + 4 * HOUR,
+      T0 + 4 * HOUR + 25 * 60_000,
     );
 
-    // The core reaches 05:00 and thirty days pass: the floor (04:00) is at or
-    // past the end of what was held, so nothing held is kept and the window
-    // starts again from the floor.
+    // The core reaches 05:29:48 and thirty days pass: the floor (05:00) is
+    // past the end of what was held (04:25), so nothing held is kept and the
+    // window starts again from the floor, to the newest whole five minutes.
     await coverChain("account_events", FIRST, FIRST + 1649);
     const later = await market.buildCandles5m({
-      now: () => T0 + 30 * 24 * HOUR + 4 * HOUR,
+      now: () => T0 + 30 * 24 * HOUR + 5 * HOUR,
     });
-    assert.equal(later.built, 1);
+    assert.equal(later.built, 5);
     const restarted = await market.coverage("candles_5m");
-    assert.equal(restarted?.from_ms, T0 + 4 * HOUR);
-    assert.equal(restarted?.until_ms, T0 + 5 * HOUR);
+    assert.equal(restarted?.from_ms, T0 + 5 * HOUR);
+    assert.equal(restarted?.until_ms, T0 + 5 * HOUR + 25 * 60_000);
     const left = await db.query<{ n: number }>(
       "SELECT count(*)::integer AS n FROM market.candles_5m",
     );
@@ -977,19 +979,47 @@ describe("market.candles_5m, the recent five-minute candles (migration 0125)", (
     await market.buildCandles5m({ now: () => T0 + 5 * HOUR });
     const before = await market.coverage("candles_5m");
 
-    // 02:00 to 04:00, the hours the retention keeps, hold no block now.
+    // 02:00 to 04:25, the bins the retention keeps, hold no block now.
     await db.query(
       "DELETE FROM chain.blocks WHERE block_number BETWEEN $1 AND $2",
-      [FIRST + 600, FIRST + 1199],
+      [FIRST + 600, FIRST + 1324],
     );
     await market.buildCandles5m({
       now: () => T0 + 30 * 24 * HOUR + 2 * HOUR,
     });
     const kept = await market.coverage("candles_5m");
     assert.equal(kept?.from_ms, T0 + 2 * HOUR);
-    assert.equal(kept?.until_ms, T0 + 4 * HOUR);
+    assert.equal(kept?.until_ms, T0 + 4 * HOUR + 25 * 60_000);
     assert.equal(kept?.complete_from, before?.complete_from);
     assert.equal(kept?.complete_through, before?.complete_through);
+  });
+
+  test("the newest whole five minutes is served, and each run adds only the bins the core finished", async () => {
+    await chainCore(1650);
+    await coverChain("blocks", FIRST, FIRST + 1649);
+    await coverChain("account_events", FIRST, FIRST + 1349);
+    // 04:22, inside the newest whole five minutes (04:20 to 04:25), which the
+    // hourly table, whole to 04:00, does not reach.
+    await trade(FIRST + 1310, 1, "StakeAdded", 7, 50e9, 100e9);
+    const market = createPgMarketStore(source(db, "market"));
+    await market.buildCandles5m({ now: () => T0 + 5 * HOUR });
+    await market.buildCandles({ now: () => T0 + 5 * HOUR });
+    assert.equal((await market.coverage("candles"))?.until_ms, T0 + 4 * HOUR);
+    const [newest] = await market.candles(7, {
+      bucketMs: 5 * 60_000,
+      sinceMs: T0,
+    });
+    assert.equal(newest.bucket_start, T0 + 4 * HOUR + 20 * 60_000);
+    assert.equal(Number(newest.close), 0.5);
+
+    // The core moves to 04:34:48: one more bin (04:25 to 04:30) is whole, and
+    // the run builds that bin alone.
+    await coverChain("account_events", FIRST, FIRST + 1374);
+    const next = await market.buildCandles5m({ now: () => T0 + 5 * HOUR });
+    assert.equal(next.built, 1);
+    const moved = await market.coverage("candles_5m");
+    assert.equal(moved?.from_ms, T0 + 5 * 60_000);
+    assert.equal(moved?.until_ms, T0 + 4 * HOUR + 30 * 60_000);
   });
 });
 
