@@ -385,7 +385,13 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
     ).rows;
     assert.deepEqual(read, rows);
     assert.deepEqual(
-      read.map((row) => [row.block_number, row.extrinsic_index].map(Number)),
+      read.map((row) => {
+        const { block_number, extrinsic_index } = row as Record<
+          string,
+          unknown
+        >;
+        return [block_number, extrinsic_index].map(Number);
+      }),
       keys,
     );
     measured.burst_render = { together, apart_pages: apart };
