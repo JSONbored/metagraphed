@@ -7,6 +7,7 @@
 // the most emission per unit of stake, and how is that return distributed across the set".
 // Null-safe: a cold/empty subnet yields a zeroed, empty-neuron card (never throws).
 
+import { inYieldSpread } from "./yield-stake-floor.ts";
 import { median, percentile } from "./lib/stats.ts";
 import {
   nonNegativeCellOrNull,
@@ -146,8 +147,10 @@ export function buildSubnetYield(
   const yieldStake = raoBigToTao(yieldStakeRao);
   const yieldEmission = raoBigToTao(yieldEmissionRao);
 
-  // Distribution over the UIDs that actually have a defined yield (stake > 0).
+  // Distribution over the UIDs with a defined yield whose stake reaches the
+  // spread's floor (#13736); every UID keeps its own yield below.
   const definedYields = neurons
+    .filter((n) => inYieldSpread(n.stake_tao))
     .map((n) => n.yield)
     .filter((y): y is number => y != null)
     .sort((a, b) => a - b);
@@ -278,7 +281,7 @@ function yieldHistoryPoint(date: string, dayRows: Row[]): Row {
     }
     if (Number(row?.validator_permit) === 1) validatorCount += 1;
     const y = computeYieldValue(emission, stake);
-    if (y != null) definedYields.push(y);
+    if (y != null && inYieldSpread(stake)) definedYields.push(y);
   }
   definedYields.sort((a, b) => a - b);
   const yieldStake = raoBigToTao(yieldStakeRao);

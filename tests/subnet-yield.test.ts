@@ -179,6 +179,27 @@ describe("buildSubnetYield", () => {
     assert.equal(d.median_yield, 0.2); // only the defined yield counts
   });
 
+  test("a dust-stake UID keeps its own yield but enters no spread (#13736)", () => {
+    const d = buildSubnetYield(
+      [
+        neuron(0, { stake: 10, emission: 1 }), // yield 0.1
+        neuron(1, { stake: 10, emission: 2 }), // yield 0.2
+        neuron(2, { stake: 10, emission: 3 }), // yield 0.3
+        neuron(3, { stake: 0.001, emission: 1 }), // a thousandth of an alpha: 1000
+      ],
+      7,
+    ) as Row;
+    assert.equal(d.mean_yield, 0.2);
+    assert.equal(d.median_yield, 0.2);
+    assert.equal(d.p90_yield, 0.3);
+    // Its own return is published, ranked first and read against the
+    // floored median, and the aggregate still counts its stake.
+    assert.equal(d.neurons[0].uid, 3);
+    assert.equal(d.neurons[0].yield, 1000);
+    assert.equal(d.neurons[0].vs_median, "above");
+    assert.equal(d.subnet_yield, 0.233325556); // 7 / 30.001
+  });
+
   test("skips a malformed uid and coerces non-numeric stamp to null", () => {
     const d = buildSubnetYield(
       [
@@ -502,6 +523,25 @@ describe("buildSubnetYieldHistory", () => {
     assert.equal(data.points[0].neuron_count, 2);
     assert.equal(data.points[0].yield_count, 1); // only the staked UID
     assert.equal(data.points[0].median_yield, 0.1);
+  });
+
+  test("a dust-stake UID enters no day's spread but counts as a neuron (#13736)", () => {
+    const data = buildSubnetYieldHistory(
+      [
+        { snapshot_date: "2026-06-27", stake_tao: 100, emission_tao: 10 },
+        {
+          snapshot_date: "2026-06-27",
+          stake_tao: 0.000000001,
+          emission_tao: 5,
+        },
+      ],
+      1,
+      { window: "7d" },
+    ) as Row;
+    assert.equal(data.points[0].neuron_count, 2);
+    assert.equal(data.points[0].yield_count, 1);
+    assert.equal(data.points[0].mean_yield, 0.1);
+    assert.equal(data.points[0].p90_yield, 0.1);
   });
 
   test("drops the oldest (possibly partial) day when the read was capped", () => {

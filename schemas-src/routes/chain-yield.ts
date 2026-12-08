@@ -8,6 +8,7 @@
 // grep), so the hand-edited component key becomes fully orphaned.
 import { z } from "zod";
 import { distributionStatsSchema } from "../shared.ts";
+import { YIELD_SPREAD_FLOOR_NOTE } from "../../src/yield-stake-floor.ts";
 
 /**
  * The shared count-and-spread summary, plus the one percentile this domain
@@ -27,7 +28,8 @@ import { distributionStatsSchema } from "../shared.ts";
 const YieldDistributionSchema = distributionStatsSchema(z.number())
   .extend({ p10: z.number() })
   .describe(
-    "Distribution of the per-neuron emission/stake return rate across the network.",
+    "Distribution of the per-neuron emission/stake return rate across the network. " +
+      YIELD_SPREAD_FLOOR_NOTE,
   )
   .nullable();
 

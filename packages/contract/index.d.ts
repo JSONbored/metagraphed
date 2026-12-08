@@ -17755,7 +17755,9 @@ export interface components {
         SubnetYieldArtifact: {
             block_number: number | null;
             captured_at: string | null;
+            /** @description Unweighted mean of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
             mean_yield: number | null;
+            /** @description Median of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
             median_yield: number | null;
             miner_count: number;
             netuid: number;
@@ -17772,8 +17774,11 @@ export interface components {
                 vs_median: ("above" | "below" | "at") | null;
                 yield: number | null;
             }[];
+            /** @description 25th percentile of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
             p25_yield: number | null;
+            /** @description 75th percentile of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
             p75_yield: number | null;
+            /** @description 90th percentile of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
             p90_yield: number | null;
             schema_version: number;
             subnet_yield: number | null;
@@ -17786,15 +17791,21 @@ export interface components {
             netuid: number;
             point_count: number;
             points: {
+                /** @description Unweighted mean of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
                 mean_yield?: number | null;
+                /** @description Median of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
                 median_yield?: number | null;
                 neuron_count?: number;
+                /** @description 25th percentile of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
                 p25_yield?: number | null;
+                /** @description 75th percentile of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
                 p75_yield?: number | null;
+                /** @description 90th percentile of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
                 p90_yield?: number | null;
                 snapshot_date: string;
                 subnet_yield?: number | null;
                 validator_count?: number;
+                /** @description How many UIDs enter the spread of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
                 yield_count?: number;
             }[];
             schema_version: number;

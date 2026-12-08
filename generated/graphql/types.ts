@@ -10064,14 +10064,19 @@ export type SubnetYield = {
   __typename?: 'SubnetYield';
   block_number?: Maybe<Scalars['Int']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
+  /** Unweighted mean of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
   mean_yield?: Maybe<Scalars['Float']['output']>;
+  /** Median of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
   median_yield?: Maybe<Scalars['Float']['output']>;
   miner_count: Scalars['Int']['output'];
   netuid: Scalars['Int']['output'];
   neuron_count: Scalars['Int']['output'];
   neurons: Array<SubnetYieldNeuron>;
+  /** 25th percentile of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
   p25_yield?: Maybe<Scalars['Float']['output']>;
+  /** 75th percentile of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
   p75_yield?: Maybe<Scalars['Float']['output']>;
+  /** 90th percentile of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
   p90_yield?: Maybe<Scalars['Float']['output']>;
   schema_version: Scalars['Int']['output'];
   subnet_yield?: Maybe<Scalars['Float']['output']>;
@@ -10093,15 +10098,21 @@ export type SubnetYieldHistory = {
 
 export type SubnetYieldHistoryPoint = {
   __typename?: 'SubnetYieldHistoryPoint';
+  /** Unweighted mean of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
   mean_yield?: Maybe<Scalars['Float']['output']>;
+  /** Median of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
   median_yield?: Maybe<Scalars['Float']['output']>;
   neuron_count?: Maybe<Scalars['Int']['output']>;
+  /** 25th percentile of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
   p25_yield?: Maybe<Scalars['Float']['output']>;
+  /** 75th percentile of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
   p75_yield?: Maybe<Scalars['Float']['output']>;
+  /** 90th percentile of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
   p90_yield?: Maybe<Scalars['Float']['output']>;
   snapshot_date: Scalars['String']['output'];
   subnet_yield?: Maybe<Scalars['Float']['output']>;
   validator_count?: Maybe<Scalars['Int']['output']>;
+  /** How many UIDs enter the spread of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
   yield_count?: Maybe<Scalars['Int']['output']>;
 };
 
@@ -10812,7 +10823,7 @@ export type WeightSimilarityValidator = {
   uid: Scalars['Int']['output'];
 };
 
-/** Distribution of the per-neuron emission/stake return rate across the network. */
+/** Distribution of the per-neuron emission/stake return rate across the network. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
 export type YieldDistribution = {
   __typename?: 'YieldDistribution';
   count: Scalars['Int']['output'];

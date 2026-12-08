@@ -4540,10 +4540,30 @@ type SubnetYield {
   total_stake_alpha: Float!
   total_emission_alpha: Float!
   subnet_yield: Float
+
+  """
+  Unweighted mean of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron.
+  """
   mean_yield: Float
+
+  """
+  Median of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron.
+  """
   median_yield: Float
+
+  """
+  25th percentile of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron.
+  """
   p25_yield: Float
+
+  """
+  75th percentile of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron.
+  """
   p75_yield: Float
+
+  """
+  90th percentile of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron.
+  """
   p90_yield: Float
   neurons: [SubnetYieldNeuron!]!
 }
@@ -4586,12 +4606,36 @@ type SubnetYieldHistoryPoint {
   snapshot_date: String!
   neuron_count: Int
   validator_count: Int
+
+  """
+  How many UIDs enter the spread of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron.
+  """
   yield_count: Int
   subnet_yield: Float
+
+  """
+  Unweighted mean of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron.
+  """
   mean_yield: Float
+
+  """
+  Median of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron.
+  """
   median_yield: Float
+
+  """
+  25th percentile of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron.
+  """
   p25_yield: Float
+
+  """
+  75th percentile of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron.
+  """
   p75_yield: Float
+
+  """
+  90th percentile of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron.
+  """
   p90_yield: Float
 }
 
@@ -10705,7 +10749,7 @@ type ChainYield {
 }
 
 """
-Distribution of the per-neuron emission/stake return rate across the network.
+Distribution of the per-neuron emission/stake return rate across the network. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron.
 """
 type YieldDistribution {
   count: Int!

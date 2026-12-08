@@ -8,6 +8,7 @@
 // function is pure + exported for unit tests; the Worker does the store read +
 // envelope. Null-safe: an empty snapshot yields a schema-stable zeroed card.
 
+import { inYieldSpread } from "./yield-stake-floor.ts";
 import { median, percentile } from "./lib/stats.ts";
 import {
   nonNegativeCellOrNull,
@@ -209,7 +210,8 @@ export function buildChainYield(
     }
     if (isValidator) validatorCount += 1;
     const value = computeYieldValue(emission, stake);
-    if (value != null) yields.push(value);
+    // The spread is over neurons at or above the stake floor (#13736).
+    if (value != null && inYieldSpread(stake)) yields.push(value);
   }
   const totalStake = raoBigToTao(totalStakeRao);
   const totalEmission = raoBigToTao(totalEmissionRao);
