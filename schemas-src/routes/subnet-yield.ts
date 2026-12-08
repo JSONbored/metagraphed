@@ -5,6 +5,11 @@
 // SubnetYieldArtifact/SubnetYieldHistoryArtifact components they replace.
 import { z } from "zod";
 import { subnetHistoryArtifactSchema } from "../shared.ts";
+import { YIELD_SPREAD_FLOOR_NOTE } from "../../src/yield-stake-floor.ts";
+
+/** #13736: the per-UID spread fields share one stated floor. */
+const spread = (what: string) =>
+  `${what} of the per-UID emission/stake yields. ${YIELD_SPREAD_FLOOR_NOTE}`;
 
 /** This route's own vocabulary, owned here so its MCP tool imports rather than restates it (#9799). */
 export const SUBNET_YIELD_WINDOW_VALUES = ["7d", "30d", "90d"] as const;
@@ -45,11 +50,11 @@ export const SubnetYieldArtifactSchema = z
     total_stake_alpha: z.number(),
     total_emission_alpha: z.number(),
     subnet_yield: z.number().nullable(),
-    mean_yield: z.number().nullable(),
-    median_yield: z.number().nullable(),
-    p25_yield: z.number().nullable(),
-    p75_yield: z.number().nullable(),
-    p90_yield: z.number().nullable(),
+    mean_yield: z.number().nullable().describe(spread("Unweighted mean")),
+    median_yield: z.number().nullable().describe(spread("Median")),
+    p25_yield: z.number().nullable().describe(spread("25th percentile")),
+    p75_yield: z.number().nullable().describe(spread("75th percentile")),
+    p90_yield: z.number().nullable().describe(spread("90th percentile")),
     neurons: z.array(SubnetYieldNeuronSchema),
   })
   .strict();
@@ -60,13 +65,33 @@ const SubnetYieldHistoryPointSchema = z
     snapshot_date: z.string(),
     neuron_count: z.int().min(0).optional(),
     validator_count: z.int().min(0).optional(),
-    yield_count: z.int().min(0).optional(),
+    yield_count: z
+      .int()
+      .min(0)
+      .optional()
+      .describe(spread("How many UIDs enter the spread")),
     subnet_yield: z.number().nullable().optional(),
-    mean_yield: z.number().nullable().optional(),
-    median_yield: z.number().nullable().optional(),
-    p25_yield: z.number().nullable().optional(),
-    p75_yield: z.number().nullable().optional(),
-    p90_yield: z.number().nullable().optional(),
+    mean_yield: z
+      .number()
+      .nullable()
+      .optional()
+      .describe(spread("Unweighted mean")),
+    median_yield: z.number().nullable().optional().describe(spread("Median")),
+    p25_yield: z
+      .number()
+      .nullable()
+      .optional()
+      .describe(spread("25th percentile")),
+    p75_yield: z
+      .number()
+      .nullable()
+      .optional()
+      .describe(spread("75th percentile")),
+    p90_yield: z
+      .number()
+      .nullable()
+      .optional()
+      .describe(spread("90th percentile")),
   })
   .strict();
 

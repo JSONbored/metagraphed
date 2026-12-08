@@ -136,6 +136,41 @@ describe("buildChainYield", () => {
     assert.equal(out.distribution!.max, 0.1);
   });
 
+  test("a dust-stake neuron enters no spread but stays in every stake-weighted aggregate (#13736)", () => {
+    // One rao of stake and ten alpha of emission: a return of 1e10.
+    const dust = {
+      validator_permit: 0,
+      stake_tao: 0.000000001,
+      emission_tao: 10,
+      netuid: 12,
+      captured_at: 1_750_000_000_000,
+    };
+    const d = buildChainYield([...ROWS, dust]);
+    // The discriminating state: the dust neuron has a defined return, which
+    // set the unfloored mean to about 2.5e9.
+    assert.equal(dust.emission_tao / dust.stake_tao, 1e10);
+    assert.equal(d.distribution!.count, 3);
+    assert.equal(d.distribution!.max, 0.1);
+    assert.ok(Math.abs(d.distribution!.mean - 0.063333333) < 1e-6);
+    // The aggregate counts it: 90 emission over 1600.000000001 stake.
+    assert.equal(d.network_yield, 0.05625);
+    assert.equal(d.miner_yield, 0.2); // 20 / 100.000000001
+    assert.equal(d.neuron_count, 5);
+  });
+
+  test("the spread's floor is one whole alpha, inclusive", () => {
+    const at = (stake: number) => ({
+      validator_permit: 0,
+      stake_tao: stake,
+      emission_tao: 0.5,
+      netuid: 3,
+      captured_at: 1_750_000_000_000,
+    });
+    const d = buildChainYield([at(1), at(0.999999999)]);
+    assert.equal(d.distribution!.count, 1);
+    assert.equal(d.distribution!.p50, 0.5);
+  });
+
   test("subnet_count accepts real ints + numeric strings, rejects blank/null/non-numeric", () => {
     const out = buildChainYield([
       { stake_tao: 1, emission_tao: 0, netuid: 7 }, // integer
