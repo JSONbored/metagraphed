@@ -264,6 +264,7 @@ import {
 export const BASKET_BENCHMARK_WINDOWS = ["1d", "7d", "30d"] as const;
 /** The series a basket benchmark ranks on. */
 export const BASKET_BENCHMARK_RANKINGS = [
+  "root_staker_return",
   "staker_return",
   "display_price_return",
 ] as const;
@@ -610,9 +611,12 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
       rank_by: z
         .enum(BASKET_BENCHMARK_RANKINGS)
         .describe(
-          "The return series funds rank on: staker_return (the root staker's TWR) or display_price_return (the basket holder's). Defaults to staker_return.",
+          "The return series funds rank on: root_staker_return (the shares one staked TAO earned, valued at the end's realizable NAV), staker_return (the runtime's TWR, flat for a fund paid through deferred conversions) or display_price_return (the basket holder's). Defaults to root_staker_return.",
         )
-        .meta({ default: "staker_return", examples: ["staker_return"] })
+        .meta({
+          default: "root_staker_return",
+          examples: ["root_staker_return"],
+        })
         .optional(),
     }),
   // The runtime's own swap simulation at the finalized head. Both are

@@ -33,10 +33,17 @@ const RETURN_COLUMNS: DataTableColumn<ReturnRow>[] = [
   { key: "window", label: "Window", value: (row) => row.window },
   {
     key: "staker",
-    label: "Staker return (TWR)",
+    label: "Staker return",
     kind: "number",
     value: (row) => row.staker_value,
     format: (_, row) => row.staker,
+  },
+  {
+    key: "apy",
+    label: "Staker APY",
+    kind: "number",
+    value: (row) => row.apy_value,
+    format: (_, row) => row.apy,
   },
   {
     key: "holder",
@@ -60,10 +67,17 @@ const STANDING_COLUMNS: DataTableColumn<BasketStandingRow>[] = [
   },
   {
     key: "staker",
-    label: "Staker return (TWR)",
+    label: "Staker return",
     kind: "number",
     value: (row) => row.staker_value,
     format: (_, row) => row.staker,
+  },
+  {
+    key: "apy",
+    label: "Staker APY",
+    kind: "number",
+    value: (row) => row.apy_value,
+    format: (_, row) => row.apy,
   },
   {
     key: "holder",

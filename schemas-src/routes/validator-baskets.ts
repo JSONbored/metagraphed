@@ -252,7 +252,19 @@ export const BasketHistoryPointSchema = z
       .string()
       .nullable()
       .describe(
-        "The runtime's canonical staker TWR index as raw Q64.64 bits: a level, whose ratio between two samples of one fund life is the staker's interval return.",
+        "The runtime's staker TWR index as raw Q64.64 bits. Only an inline dividend mint compounds it, so a fund paid through deferred conversions shows it flat while its stakers earn; root_staker_return reads BasketRate instead.",
+      ),
+    spot_price_q64_bits: z
+      .string()
+      .nullable()
+      .describe(
+        "The raw spot share price (spot NAV / shares) as Q64.64 bits, the price the pending-entitlement mark is valued at.",
+      ),
+    pending_entitlement_q64_bits: z
+      .string()
+      .nullable()
+      .describe(
+        "The pending-entitlement mark (BetaPricing.staker_yield = (BasketRate - rate0) * spot_price) as Q64.64 bits. Divided by spot_price_q64_bits it is BasketRate less the fund life's fixed rate0.",
       ),
     first_block: z
       .string()
@@ -328,11 +340,25 @@ export const BasketReturnWindowSchema = z
     staker_twr_end_q64_bits: z.string().nullable(),
     display_price_start_q64_bits: z.string().nullable(),
     display_price_end_q64_bits: z.string().nullable(),
+    pending_entitlement_start_q64_bits: z.string().nullable(),
+    pending_entitlement_end_q64_bits: z.string().nullable(),
     staker_return: z
       .string()
       .nullable()
       .describe(
-        "The root staker's interval return: staker_twr_end / staker_twr_start - 1, exact, as a decimal string of methodology.return_decimals places. Null unless status is served and both marks are read and the start is non-zero.",
+        "staker_twr_end / staker_twr_start - 1, exact, as a decimal string of methodology.return_decimals places. Null unless status is served and both marks are read and the start is non-zero. Understates a fund paid through deferred conversions, which never compound the TWR; root_staker_return is the staker's return.",
+      ),
+    root_staker_return: z
+      .string()
+      .nullable()
+      .describe(
+        "The root staker's interval return: the basket shares one staked TAO earned between the samples (BasketRate_end - BasketRate_start, read as pending_entitlement / spot_price at each end) times the end's realizable NAV per share, exact, as a decimal string of methodology.return_decimals places. Null unless status is served and every mark is read.",
+      ),
+    root_staker_apy: z
+      .string()
+      .nullable()
+      .describe(
+        "root_staker_return compounded to a 365-day year over the seconds between the samples, (1 + r)^(year / seconds) - 1, a float as a decimal string of 12 places. Null with root_staker_return or without both sample times.",
       ),
     display_price_return: z
       .string()
@@ -558,17 +584,31 @@ export const BasketBenchmarkFundSchema = z
     staker_twr_end_q64_bits: z.string().nullable(),
     display_price_start_q64_bits: z.string().nullable(),
     display_price_end_q64_bits: z.string().nullable(),
+    pending_entitlement_start_q64_bits: z.string().nullable(),
+    pending_entitlement_end_q64_bits: z.string().nullable(),
     staker_return: z
       .string()
       .nullable()
       .describe(
-        "staker_twr_end / staker_twr_start - 1 over the shared period.",
+        "staker_twr_end / staker_twr_start - 1 over the shared period; flat for a fund paid through deferred conversions.",
       ),
     display_price_return: z
       .string()
       .nullable()
       .describe(
         "display_price_end / display_price_start - 1 over the shared period.",
+      ),
+    root_staker_return: z
+      .string()
+      .nullable()
+      .describe(
+        "The basket shares one staked TAO earned over the shared period, valued at the end's realizable NAV per share.",
+      ),
+    root_staker_apy: z
+      .string()
+      .nullable()
+      .describe(
+        "root_staker_return compounded to a 365-day year over the period's seconds.",
       ),
   })
   .strict()
@@ -582,8 +622,10 @@ export const BasketReturnsArtifactSchema = z
     ),
     methodology: BasketReturnMethodologySchema,
     rank_by: z
-      .enum(["staker_return", "display_price_return"])
-      .describe("The return series the funds rank on."),
+      .enum(["root_staker_return", "staker_return", "display_price_return"])
+      .describe(
+        "The return series the funds rank on; root_staker_return unless the request names another.",
+      ),
     benchmark: BasketBenchmarkSchema.nullable().describe(
       "The shared period. Null with a null capture.",
     ),

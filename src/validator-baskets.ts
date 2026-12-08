@@ -307,6 +307,18 @@ export function buildValidatorBasket(
 // (`fund_life_changed`), and an unstamped (provisional) baseline names no
 // life to compare (`unstamped_fund_life`). A zero or unread start mark leaves
 // that return null; the other may still be served.
+//
+// THE ROOT STAKER'S RETURN IS READ OFF BasketRate, NOT BasketTwr. The runtime
+// names BasketTwr its canonical staker series, but only an inline dividend
+// mint compounds it: a deferred dividend's batched conversion
+// (basket_flush.rs, deferred_dividends.rs) advances BasketRate and mints the
+// shares without touching it, so a fund paid that way shows a flat TWR while
+// its stakers earn. root_staker_return is the basket shares one staked TAO
+// earned between the two samples, valued at the end's realizable NAV per
+// share: (BasketRate_end - BasketRate_start) * nav_end / shares_end. The
+// samples carry BasketRate as the pending-entitlement mark,
+// staker_yield = (BasketRate - rate0) * spot_price, and rate0 is fixed for a
+// fund life, so the difference is y_end/s_end - y_start/s_start exactly.
 
 /** The longest window, thirty days of 7,200 blocks, plus the baseline
  * tolerance: the span the market store reads (pg-market's
@@ -320,7 +332,11 @@ export const BASKET_HISTORY_SPAN_BLOCKS =
 export const BASKET_RETURN_DECIMALS = 18;
 /** The return arithmetic's version: bumped whenever a formula, the baseline
  * rule or the rounding changes, so two answers name the rule they share. */
-export const BASKET_RETURN_METHODOLOGY_VERSION = 1;
+export const BASKET_RETURN_METHODOLOGY_VERSION = 2;
+/** The seconds root_staker_apy annualizes over: 365 days. */
+export const BASKET_APY_YEAR_SECONDS = 365 * 86_400;
+/** root_staker_apy's decimal places: an annualized float, not exact. */
+export const BASKET_APY_DECIMALS = 12;
 
 export const BASKET_RETURN_WINDOWS = [
   { window: "1d", blocks: 7_200 },
@@ -358,6 +374,8 @@ type HistoryPoint = {
   display_price_q64_bits: string | null;
   stake_price_q64_bits: string | null;
   staker_twr_q64_bits: string | null;
+  spot_price_q64_bits: string | null;
+  pending_entitlement_q64_bits: string | null;
   first_block: string | null;
   provisional: boolean | null;
   trading_frozen: boolean | null;
@@ -392,6 +410,11 @@ export function formatBasketHistoryPoint(row: Row): HistoryPoint | null {
       U128_MAX,
     ),
     staker_twr_q64_bits: decimalTextOrNull(row?.staker_twr_q64_bits, U128_MAX),
+    spot_price_q64_bits: decimalTextOrNull(row?.spot_price_q64_bits, U128_MAX),
+    pending_entitlement_q64_bits: decimalTextOrNull(
+      row?.pending_entitlement_q64_bits,
+      U128_MAX,
+    ),
     // first_block '0' is the provisional baseline's placeholder, not a block.
     first_block: firstBlock === "0" ? null : firstBlock,
     provisional: flag(row?.provisional),
@@ -410,17 +433,65 @@ export function basketReturn(
   if (endBits === null || startBits === null) return null;
   const start = BigInt(startBits);
   if (start === 0n) return null;
+  return ratioText([BigInt(endBits) - start, start]);
+}
+
+/** numerator / denominator (denominator positive) as a decimal string of
+ * BASKET_RETURN_DECIMALS places rounded half away from zero. */
+export function ratioText([value, denominator]: [bigint, bigint]): string {
   const scale = 10n ** BigInt(BASKET_RETURN_DECIMALS);
-  let numerator = (BigInt(endBits) - start) * scale;
+  let numerator = value * scale;
   const negative = numerator < 0n;
   if (negative) numerator = -numerator;
-  let quotient = numerator / start;
-  if ((numerator % start) * 2n >= start) quotient += 1n;
+  let quotient = numerator / denominator;
+  if ((numerator % denominator) * 2n >= denominator) quotient += 1n;
   const whole = quotient / scale;
   const fraction = (quotient % scale)
     .toString()
     .padStart(BASKET_RETURN_DECIMALS, "0");
   return `${negative && quotient !== 0n ? "-" : ""}${whole}.${fraction}`;
+}
+
+/** The root staker's return between two samples of one fund life as an
+ * exact ratio: the basket shares one staked rao earned between them
+ * (BasketRate_end - BasketRate_start, read as y_end/s_end - y_start/s_start
+ * off the pending-entitlement and raw spot marks) times the end's realizable
+ * NAV per share. Null where a mark is unread or a divisor is zero. */
+export function rootStakerRatio(
+  start: HistoryPoint,
+  end: HistoryPoint,
+): [bigint, bigint] | null {
+  const marks = [
+    start.pending_entitlement_q64_bits,
+    start.spot_price_q64_bits,
+    end.pending_entitlement_q64_bits,
+    end.spot_price_q64_bits,
+    end.realizable_nav_rao,
+    end.shares_atomic,
+  ];
+  if (marks.some((mark) => mark === null)) return null;
+  const [y0, s0, y1, s1, nav, shares] = marks.map((mark) => BigInt(mark!));
+  if (s0 === 0n || s1 === 0n || shares === 0n) return null;
+  return [(y1 * s0 - y0 * s1) * nav, s1 * s0 * shares];
+}
+
+/** A return compounded to a year over the seconds between its samples,
+ * (1 + r)^(year / seconds) - 1, as a decimal string of BASKET_APY_DECIMALS
+ * places: a float, so not exact. Null without both times, a positive span,
+ * or a finite answer. */
+export function annualized(
+  ratio: [bigint, bigint] | null,
+  startAt: string | null,
+  endAt: string | null,
+): string | null {
+  if (ratio === null || startAt === null || endAt === null) return null;
+  const seconds = (Date.parse(endAt) - Date.parse(startAt)) / 1000;
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  const scale = 10n ** BigInt(BASKET_RETURN_DECIMALS);
+  const r = Number((ratio[0] * scale) / ratio[1]) / Number(scale);
+  if (!Number.isFinite(r) || r <= -1) return null;
+  const apy = Math.pow(1 + r, BASKET_APY_YEAR_SECONDS / seconds) - 1;
+  return Number.isFinite(apy) ? apy.toFixed(BASKET_APY_DECIMALS) : null;
 }
 
 function either(a: boolean | null, b: boolean | null): boolean | null {
@@ -467,8 +538,12 @@ function periodReturn(period: ReturnPeriod): Row {
     staker_twr_end_q64_bits: end?.staker_twr_q64_bits ?? null,
     display_price_start_q64_bits: null,
     display_price_end_q64_bits: end?.display_price_q64_bits ?? null,
+    pending_entitlement_start_q64_bits: null,
+    pending_entitlement_end_q64_bits: end?.pending_entitlement_q64_bits ?? null,
     staker_return: null,
     display_price_return: null,
+    root_staker_return: null,
+    root_staker_apy: null,
     provisional: end?.provisional ?? null,
   };
   if (end === undefined)
@@ -498,6 +573,7 @@ function periodReturn(period: ReturnPeriod): Row {
     start_observed_at: start.observed_at,
     staker_twr_start_q64_bits: start.staker_twr_q64_bits,
     display_price_start_q64_bits: start.display_price_q64_bits,
+    pending_entitlement_start_q64_bits: start.pending_entitlement_q64_bits,
     provisional: either(start.provisional, end.provisional),
   };
   if (start.first_block === null || end.first_block === null)
@@ -515,6 +591,16 @@ function periodReturn(period: ReturnPeriod): Row {
       end.display_price_q64_bits,
       start.display_price_q64_bits,
     ),
+    ...rootStakerReturns(start, end),
+  };
+}
+
+/** root_staker_return and root_staker_apy over two samples of one life. */
+function rootStakerReturns(start: HistoryPoint, end: HistoryPoint): Row {
+  const root = rootStakerRatio(start, end);
+  return {
+    root_staker_return: root === null ? null : ratioText(root),
+    root_staker_apy: annualized(root, start.observed_at, end.observed_at),
   };
 }
 
@@ -833,6 +919,7 @@ export async function loadValidatorBasketHistory(
 // them (flagged), and a fund without a return never ranks.
 
 export const BASKET_BENCHMARK_RANKINGS = [
+  "root_staker_return",
   "staker_return",
   "display_price_return",
 ] as const;
@@ -882,7 +969,8 @@ export function basketBenchmarkRequest(
     return {
       error: {
         parameter: "rank_by",
-        message: "rank_by must be staker_return or display_price_return.",
+        message:
+          "rank_by must be root_staker_return, staker_return or display_price_return.",
       },
     };
   if (window !== undefined && blockStart !== undefined)
@@ -915,7 +1003,8 @@ export function basketBenchmarkRequest(
           : null,
       blockStart: checked.range?.start ?? null,
       blockEnd: (blockEnd as number | undefined) ?? null,
-      rankBy: (rankBy as BasketBenchmarkRanking | undefined) ?? "staker_return",
+      rankBy:
+        (rankBy as BasketBenchmarkRanking | undefined) ?? "root_staker_return",
     },
   };
 }
@@ -1063,6 +1152,7 @@ export function buildBasketBenchmark(
   type Entry = {
     account: string;
     row: Row;
+    root: [bigint, bigint] | null;
     staker: [bigint, bigint] | null;
     holder: [bigint, bigint] | null;
   };
@@ -1087,6 +1177,7 @@ export function buildBasketBenchmark(
     const served = fundStatus === "served";
     entries.push({
       account,
+      root: served ? rootStakerRatio(start!, end!) : null,
       staker: served
         ? ratio(end!.staker_twr_q64_bits, start!.staker_twr_q64_bits)
         : null,
@@ -1106,8 +1197,14 @@ export function buildBasketBenchmark(
         staker_twr_end_q64_bits: end?.staker_twr_q64_bits ?? null,
         display_price_start_q64_bits: start?.display_price_q64_bits ?? null,
         display_price_end_q64_bits: end?.display_price_q64_bits ?? null,
+        pending_entitlement_start_q64_bits:
+          start?.pending_entitlement_q64_bits ?? null,
+        pending_entitlement_end_q64_bits:
+          end?.pending_entitlement_q64_bits ?? null,
         staker_return: served ? fund.staker_return : null,
         display_price_return: served ? fund.display_price_return : null,
+        root_staker_return: served ? fund.root_staker_return : null,
+        root_staker_apy: served ? fund.root_staker_apy : null,
       },
     });
   }
@@ -1115,10 +1212,20 @@ export function buildBasketBenchmark(
   // then served with no return on the ranked series, then every fund not
   // served (by status). Within a tier the ranked series' ratio decides, then
   // the other series', then the account id.
-  const primary = (e: Entry) =>
-    request.rankBy === "staker_return" ? e.staker : e.holder;
+  const series = (e: Entry, by: BasketBenchmarkRanking) =>
+    by === "root_staker_return"
+      ? e.root
+      : by === "staker_return"
+        ? e.staker
+        : e.holder;
+  const primary = (e: Entry) => series(e, request.rankBy);
   const secondary = (e: Entry) =>
-    request.rankBy === "staker_return" ? e.holder : e.staker;
+    series(
+      e,
+      request.rankBy === "display_price_return"
+        ? "staker_return"
+        : "display_price_return",
+    );
   const tier = (e: Entry) =>
     e.row.status !== "served"
       ? 3

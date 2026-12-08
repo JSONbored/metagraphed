@@ -157,7 +157,11 @@ describe("validatorBasketReturnRows", () => {
     status: "served",
     start_block: "9992800",
     end_block: "10000000",
-    staker_return: "0.012345678901234568",
+    // The runtime's TWR is flat, as it is for a fund paid in deferred
+    // batches; the staker's return is read off the entitlement instead.
+    staker_return: "0.000000000000000000",
+    root_staker_return: "0.012345678901234568",
+    root_staker_apy: "0.500000000000",
     display_price_return: "-0.250000000000000000",
     provisional: false,
     ...overrides,
@@ -176,8 +180,10 @@ describe("validatorBasketReturnRows", () => {
     expect(row).toEqual({
       window: "1d",
       staker: "1.23% (provisional)",
+      apy: "50.00% (provisional)",
       holder: "-25.00% (provisional)",
       staker_value: 0.012345678901234568,
+      apy_value: 0.5,
       holder_value: -0.25,
       baseline: "block 9992800",
     });
@@ -191,13 +197,13 @@ describe("validatorBasketReturnRows", () => {
           window: "7d",
           status: "insufficient_history",
           start_block: null,
-          staker_return: null,
+          root_staker_return: null,
         }),
-        window({ window: "30d", status: "fund_life_changed", staker_return: null }),
+        window({ window: "30d", status: "fund_life_changed", root_staker_return: null }),
         window({ window: "1d", status: "unstamped_fund_life" }),
         window({ window: "1d", status: "no_samples", start_block: null }),
         window({ window: "1d", status: "something_new" }),
-        window({ window: "1d", staker_return: null }),
+        window({ window: "1d", root_staker_return: null }),
       ],
     });
     expect(rows.map((row) => [row.window, row.staker, row.holder, row.baseline])).toEqual([

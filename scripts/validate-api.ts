@@ -2196,7 +2196,7 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
       assert.equal(body.data.benchmark, null);
       assert.equal(body.data.fund_count, null);
       assert.deepEqual(body.data.funds, []);
-      assert.equal(body.data.rank_by, "staker_return");
+      assert.equal(body.data.rank_by, "root_staker_return");
     },
   ],
   [

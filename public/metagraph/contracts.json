@@ -1148,7 +1148,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "Every Root basket fund's staker (TWR) and display-price return over one shared period (#12020): the same start and end sample blocks for all, a fixed 1d/7d/30d window before the newest capture or a custom block_start/block_end, judged by the history route's methodology. Funds not sampled at both blocks, or whose ends are different or unstamped lives, are named and never ranked; served returns on non-provisional ends rank first on rank_by, provisional ones after them. Served live from the market store at /api/v1/chain/baskets/returns (no static file). A null capture with a null benchmark is the decline.",
+      "description": "Every Root basket fund's root-staker, TWR and display-price return over one shared period (#12020), the root-staker return being the basket shares one staked TAO earned (BasketRate's growth) valued at the end's realizable NAV per share, with its 365-day annualization: the same start and end sample blocks for all, a fixed 1d/7d/30d window before the newest capture or a custom block_start/block_end, judged by the history route's methodology. Funds not sampled at both blocks, or whose ends are different or unstamped lives, are named and never ranked; served returns on non-provisional ends rank first on rank_by, provisional ones after them. Served live from the market store at /api/v1/chain/baskets/returns (no static file). A null capture with a null benchmark is the decline.",
       "id": "chain-basket-returns",
       "path": "/metagraph/chain/baskets/returns.json",
       "retirement": null,
@@ -1445,7 +1445,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "One validator's Root basket history and comparable returns (#12020): its hourly samples (NAV, shares, deposit/redemption watermarks, the display, stake and staker-TWR marks as Q64.64 bits, fund life and provisional flags) over thirty days and a tolerance, oldest first, and the 1d/7d/30d windows ending at its newest sample, each with its start and end blocks, both TWR marks, the staker return (the TWR ratio) and the display-price return, served only where two samples of one fund life bracket the window and otherwise null with the status saying why. Served live from the market store at /api/v1/validators/{hotkey}/basket/history (no static file). A null capture with a null point_count is the decline.",
+      "description": "One validator's Root basket history and comparable returns (#12020): its hourly samples (NAV, shares, deposit/redemption watermarks, the display, stake, staker-TWR, raw spot price and pending-entitlement marks as Q64.64 bits, fund life and provisional flags) over thirty days and a tolerance, oldest first, and the 1d/7d/30d windows ending at its newest sample, each with its start and end blocks, both TWR and entitlement marks, the root-staker return (the basket shares one staked TAO earned, valued at the end's realizable NAV per share) with its annualized APY, the TWR ratio and the display-price return, served only where two samples of one fund life bracket the window and otherwise null with the status saying why. Served live from the market store at /api/v1/validators/{hotkey}/basket/history (no static file). A null capture with a null point_count is the decline.",
       "id": "validator-basket-history",
       "path": "/metagraph/validators/{hotkey}/basket/history.json",
       "retirement": null,

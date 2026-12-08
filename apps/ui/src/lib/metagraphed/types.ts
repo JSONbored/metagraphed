@@ -5768,6 +5768,8 @@ export interface ValidatorBasketReturns {
     end_block: string | null;
     staker_return: string | null;
     display_price_return: string | null;
+    root_staker_return: string | null;
+    root_staker_apy: string | null;
     provisional: boolean | null;
   }[];
 }

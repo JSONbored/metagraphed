@@ -17,6 +17,8 @@ export type BasketPeriodFund = {
   status: string;
   staker_return: string | null;
   display_price_return: string | null;
+  root_staker_return: string | null;
+  root_staker_apy: string | null;
   provisional: boolean | null;
 };
 
@@ -67,6 +69,8 @@ export function basketPeriod(data: unknown): BasketPeriod | null {
         status,
         staker_return: decimal(raw.staker_return),
         display_price_return: decimal(raw.display_price_return),
+        root_staker_return: decimal(raw.root_staker_return),
+        root_staker_apy: decimal(raw.root_staker_apy),
         provisional: typeof raw.provisional === "boolean" ? raw.provisional : null,
       };
     })
@@ -134,8 +138,10 @@ export type BasketStandingRow = {
   hotkey: string;
   self: boolean;
   staker: string;
+  apy: string;
   holder: string;
   staker_value: number | null;
+  apy_value: number | null;
   holder_value: number | null;
 };
 
@@ -157,9 +163,11 @@ export function basketStandingTable(
       rank: row.rank === null ? "—" : `${row.rank}`,
       hotkey: row.hotkey,
       self: row.self,
-      staker: cell(row.staker_return),
+      staker: cell(row.root_staker_return),
+      apy: cell(row.root_staker_apy),
       holder: cell(row.display_price_return),
-      staker_value: value(row.staker_return),
+      staker_value: value(row.root_staker_return),
+      apy_value: value(row.root_staker_apy),
       holder_value: value(row.display_price_return),
     };
   });

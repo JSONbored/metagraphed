@@ -71,6 +71,8 @@ function row(byte: number, block: number, overrides: Row = {}): Row {
     display_price_q64_bits: String(ONE / 2n),
     stake_price_q64_bits: String(ONE),
     staker_twr_q64_bits: String(ONE),
+    spot_price_q64_bits: String(ONE / 2n),
+    pending_entitlement_q64_bits: "0",
     provisional: 0,
     first_block: "9000000",
     holdings_count: 2,
@@ -145,7 +147,7 @@ describe("basketBenchmarkRequest: one period, for REST and MCP alike", () => {
         window: "30d",
         blockStart: null,
         blockEnd: null,
-        rankBy: "staker_return",
+        rankBy: "root_staker_return",
       },
     });
     assert.deepEqual(
@@ -167,7 +169,7 @@ describe("basketBenchmarkRequest: one period, for REST and MCP alike", () => {
         window: null,
         blockStart: 5,
         blockEnd: null,
-        rankBy: "staker_return",
+        rankBy: "root_staker_return",
       },
     });
     assert.deepEqual(basketBenchmarkRequest({ block_start: 5, block_end: 6 }), {
@@ -175,7 +177,7 @@ describe("basketBenchmarkRequest: one period, for REST and MCP alike", () => {
         window: null,
         blockStart: 5,
         blockEnd: 6,
-        rankBy: "staker_return",
+        rankBy: "root_staker_return",
       },
     });
     // An end alone is a window before it.
@@ -184,7 +186,7 @@ describe("basketBenchmarkRequest: one period, for REST and MCP alike", () => {
         window: "30d",
         blockStart: null,
         blockEnd: 100,
-        rankBy: "staker_return",
+        rankBy: "root_staker_return",
       },
     });
   });
@@ -297,6 +299,46 @@ describe("buildBasketBenchmark: one shared period, every fund named", () => {
     assert.equal(top.display_price_return, "0.000000000000000000");
     const provisional = funds(body)[3];
     assert.equal(provisional.provisional, true);
+  });
+
+  test("ranked on the root staker's return: entitlement growth at realizable NAV, the TWR aside (MET-7896)", () => {
+    // End entitlement marks at a 0.5 spot from a zero start: BasketRate grew
+    // by 2y shares per staked rao, each worth 490 / 1000 at the end.
+    const grown: Record<number, bigint> = {
+      0x11: ONE / 100n,
+      0x22: ONE / 200n,
+      0x99: ONE / 50n,
+      0x33: ONE,
+    };
+    const rows = ROWS.map((r) => {
+      const byte = Number.parseInt(String(r.hotkey).slice(2, 4), 16);
+      return r.block_number === String(END) && grown[byte] !== undefined
+        ? { ...r, pending_entitlement_q64_bits: String(grown[byte]) }
+        : r;
+    });
+    const body = benchmark(
+      { ...DAY, rankBy: "root_staker_return" },
+      loaded({ rows }),
+    );
+    assert.equal(body.rank_by, "root_staker_return");
+    assert.deepEqual(
+      funds(body)
+        .filter((f) => f.rank !== null)
+        .map((f) => [f.rank, f.account_id, f.root_staker_return]),
+      [
+        [1, account(0x99), "0.019600000000000000"],
+        [2, account(0x11), "0.009800000000000000"],
+        [3, account(0x22), "0.004900000000000000"],
+        // A zero TWR baseline still has an entitlement to read.
+        [4, account(0x88), "0.000000000000000000"],
+        // The largest return, but from a provisional start.
+        [5, account(0x33), "0.980000000000000000"],
+      ],
+    );
+    const top = funds(body)[0];
+    assert.equal(top.pending_entitlement_start_q64_bits, "0");
+    assert.equal(top.pending_entitlement_end_q64_bits, String(ONE / 50n));
+    assert.notEqual(top.root_staker_apy, null);
   });
 
   test("ranked on the holder's return, the same funds reorder", () => {
@@ -759,7 +801,9 @@ describe("the handlers", () => {
     assert.equal(returns.headers.get(DEGRADED_HEADER), null);
     const data = ((await returns.json()) as Row).data as Row;
     BasketReturnsArtifactSchema.parse(data);
-    assert.equal(data.ranked_count, 4);
+    // Ranked on the root staker's return by default: every served fund has
+    // both entitlement marks, so 0x88 (no TWR baseline) ranks too.
+    assert.equal(data.ranked_count, 5);
     const coverage = await handleBasketCoverage(
       new Request(url("coverage")),
       boundEnv() as unknown as Env,
@@ -932,7 +976,11 @@ describe("get_basket_returns and get_basket_coverage (MCP)", () => {
     assert.notEqual(result.isError, true);
     assert.deepEqual(
       result.structuredContent,
-      buildBasketBenchmark(loaded(), { ...DAY, window: "30d" }),
+      buildBasketBenchmark(loaded(), {
+        ...DAY,
+        window: "30d",
+        rankBy: "root_staker_return",
+      }),
     );
   });
 
