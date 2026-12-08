@@ -99,6 +99,11 @@ export interface StackedColumnsProps {
   loadingColumns?: number;
   /** The chart menu (CSV, image, fullscreen) beneath the plot; on by default. */
   menu?: boolean;
+  /**
+   * What one column is, heading the screen-reader table's first column:
+   * "Period" for a time series, "Range" for a histogram's bins.
+   */
+  columnLabel?: string;
 }
 
 const defaultFormat = (v: number) => String(v);
@@ -118,6 +123,7 @@ export function StackedColumns({
   loading = false,
   loadingColumns = 30,
   menu = true,
+  columnLabel = "Period",
 }: StackedColumnsProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const ownRegistry = useRef<SeriesPaletteRegistry | null>(null);
@@ -307,7 +313,7 @@ export function StackedColumns({
             <caption>{ariaLabel}</caption>
             <thead>
               <tr>
-                <th scope="col">Period</th>
+                <th scope="col">{columnLabel}</th>
                 <th scope="col">Total</th>
                 {seriesKeys.map((k) => (
                   <th key={k} scope="col">

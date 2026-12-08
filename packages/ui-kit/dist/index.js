@@ -2957,7 +2957,8 @@ function StackedColumns({
   className,
   loading = false,
   loadingColumns = 30,
-  menu = true
+  menu = true,
+  columnLabel = "Period"
 }) {
   const rootRef = useRef(null);
   const ownRegistry = useRef(null);
@@ -3105,7 +3106,7 @@ function StackedColumns({
         !loading ? /* @__PURE__ */ jsx("div", { className: "mg-sr-table", children: /* @__PURE__ */ jsxs("table", { children: [
           /* @__PURE__ */ jsx("caption", { children: ariaLabel }),
           /* @__PURE__ */ jsx("thead", { children: /* @__PURE__ */ jsxs("tr", { children: [
-            /* @__PURE__ */ jsx("th", { scope: "col", children: "Period" }),
+            /* @__PURE__ */ jsx("th", { scope: "col", children: columnLabel }),
             /* @__PURE__ */ jsx("th", { scope: "col", children: "Total" }),
             seriesKeys.map((k) => /* @__PURE__ */ jsx("th", { scope: "col", children: k === OTHER_KEY ? other : rows.flatMap((r) => r.segments).find((s) => s.key === k)?.label ?? k }, k))
           ] }) }),
