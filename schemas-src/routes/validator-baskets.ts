@@ -8,6 +8,7 @@
 // (u64 rao / alpha atomic; Q64.64 bits as u128), never rounded through a
 // float.
 import { z } from "zod";
+import { BASKET_BENCHMARK_RANKINGS } from "../route-queries.ts";
 import { FieldSourcesSchema } from "../shared.ts";
 
 const count = (description: string) => z.int().min(0).describe(description);
@@ -622,7 +623,7 @@ export const BasketReturnsArtifactSchema = z
     ),
     methodology: BasketReturnMethodologySchema,
     rank_by: z
-      .enum(["root_staker_return", "staker_return", "display_price_return"])
+      .enum(BASKET_BENCHMARK_RANKINGS)
       .describe(
         "The return series the funds rank on; root_staker_return unless the request names another.",
       ),

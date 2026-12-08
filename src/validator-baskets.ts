@@ -13,6 +13,7 @@
 //
 // Quantities stay the canonical decimal text the capture lane stores (u64
 // rao / alpha atomic; Q64.64 bits as u128), never rounded through a float.
+import { BASKET_BENCHMARK_RANKINGS } from "../schemas-src/route-queries.ts";
 import { selectedRootBasketStore } from "./root-basket-store.ts";
 import { selectedMarketStore } from "./market-store.ts";
 import type { MarketStore } from "./pg-market.ts";
@@ -918,11 +919,7 @@ export async function loadValidatorBasketHistory(
 // returns on stamped, non-provisional ends rank first, provisional ones after
 // them (flagged), and a fund without a return never ranks.
 
-export const BASKET_BENCHMARK_RANKINGS = [
-  "root_staker_return",
-  "staker_return",
-  "display_price_return",
-] as const;
+export { BASKET_BENCHMARK_RANKINGS };
 export type BasketBenchmarkRanking = (typeof BASKET_BENCHMARK_RANKINGS)[number];
 
 export type BasketBenchmarkRequest = {
