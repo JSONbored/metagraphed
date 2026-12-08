@@ -157,14 +157,17 @@ async function expectedBody(path: string, recorded: string): Promise<string> {
 }
 /**
  * The stake capital provenance (MET-7467) the native tier adds to a capital
- * body, removed only where the recorded body has no such key at the same
- * place: the recording predates the fields. Everything else is compared as
- * recorded, so a capital value that moved still fails.
+ * body, and the stake dominance its validator detail now carries beside the
+ * directory row's (#13674), removed only where the recorded body has no such
+ * key at the same place: the recording predates the fields. Everything else is
+ * compared as recorded, so a capital value that moved still fails, and a
+ * directory row whose recording holds a dominance is compared on it.
  */
 const PROVENANCE = new Set([
   "capital_source",
   "stake_captured_at",
   "stake_priced_at",
+  "stake_dominance",
   "yield_window_days",
 ]);
 function alignedTo(actual: unknown, recorded: unknown): unknown {
