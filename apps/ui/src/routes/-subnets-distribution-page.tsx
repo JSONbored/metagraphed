@@ -152,7 +152,6 @@ export function SubnetDistributionPage() {
     [concentration, performance],
   );
   const scoreRows: ScoreRow[] = [
-    { key: "trust", label: "Trust", spread: performance?.trust },
     { key: "consensus", label: "Consensus", spread: performance?.consensus },
     { key: "validator_trust", label: "Validator trust", spread: performance?.validator_trust },
   ];

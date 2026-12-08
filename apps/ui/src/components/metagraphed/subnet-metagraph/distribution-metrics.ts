@@ -8,7 +8,6 @@ export const DISTRIBUTION_METRICS = [
   "emission",
   "incentive",
   "dividends",
-  "trust",
   "consensus",
 ] as const;
 export type DistributionMetric = (typeof DISTRIBUTION_METRICS)[number];

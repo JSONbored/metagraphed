@@ -38,7 +38,7 @@ export const Route = createFileRoute("/subnets/$netuid_/metagraph")({
     if (isNotFoundMatch(match) || !Number.isInteger(Number(params.netuid))) {
       return entityNotFoundMeta("Subnet", "This subnet identifier is not a valid netuid.");
     }
-    const title = `SN${params.netuid} metagraph — every UID's stake, trust, incentive and emission | Metagraphed`;
+    const title = `SN${params.netuid} metagraph — every UID's stake, incentive, consensus and emission | Metagraphed`;
     const description = `The live metagraph of Bittensor subnet ${params.netuid}: each UID's hotkey, coldkey, stake weight, trust, consensus, incentive, dividends, emission, validator permit and axon, searchable and exportable as CSV.`;
     return {
       meta: [

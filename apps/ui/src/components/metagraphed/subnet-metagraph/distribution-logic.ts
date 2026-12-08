@@ -32,11 +32,6 @@ export const METRIC_META: Record<DistributionMetric, MetricMeta> = {
     scale: "ratio",
     definition: "Each UID's share of validator rewards from the last epoch, 0 to 1.",
   },
-  trust: {
-    label: "Trust",
-    scale: "ratio",
-    definition: "How far validators' weights on the UID survive consensus clipping, 0 to 1.",
-  },
   consensus: {
     label: "Consensus",
     scale: "ratio",

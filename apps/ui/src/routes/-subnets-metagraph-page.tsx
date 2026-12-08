@@ -130,7 +130,6 @@ function columnsFor(netuid: number): DataTableColumn<MetagraphNeuron>[] {
       value: (row) => row.emission_tao ?? null,
       format: (value) => (typeof value === "number" ? taoCompact(value) : "—"),
     },
-    score("trust", "Trust", "How much of this miner's rank survived consensus clipping.", true),
     score(
       "consensus",
       "Consensus",
@@ -366,7 +365,6 @@ export function SubnetMetagraphPage() {
                       label: `Emission/tempo`,
                       value: `${taoCompact(n.emission_tao)} ${unit}`,
                     },
-                    { key: "trust", label: "Trust", value: scoreStr(n.trust) },
                   ],
                 }))}
                 formatValue={(value) => formatPct(value, 2)}
