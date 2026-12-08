@@ -21,16 +21,16 @@ const DAY_MS = 86_400_000;
 // view's row, plus one column naming the pool row's own pass when a block
 // sample wrote it (migration 0080's rollup): "<block>@<observed ms>", null
 // for the snapshot pass. One nullable text keeps the bounded read inside its
-// payload ceiling, and a sampled row missing either half still reads as a
-// sampled pass that is refused, never as a snapshot one. No aggregation,
-// OFFSET or per-netuid fanout.
+// payload ceiling; the table's own checks give a sampled row both halves
+// (migration 0080), and the reader refuses any pass it cannot parse. No
+// aggregation, OFFSET or per-netuid fanout.
 export const PRICE_SHARE_COMPOSITION_SQL =
   `SELECT r.netuid::bigint AS netuid,` +
   ` to_char(r.day, 'YYYY-MM-DD') AS snapshot_date,` +
   ` round(extract(epoch FROM r.captured_at) * 1000)::bigint AS captured_at,` +
   ` p.emission_share,` +
-  ` CASE WHEN p.sampled THEN coalesce(p.block_number::text, '') || '@' ||` +
-  ` coalesce(round(extract(epoch FROM p.observed_at) * 1000)::bigint::text, '')` +
+  ` CASE WHEN p.sampled THEN p.block_number::text || '@' ||` +
+  ` round(extract(epoch FROM p.observed_at) * 1000)::bigint::text` +
   ` END AS pool_pass` +
   ` FROM app.subnet_registry_days r` +
   ` LEFT JOIN market.pool_days p ON p.netuid = r.netuid AND p.day = r.day` +

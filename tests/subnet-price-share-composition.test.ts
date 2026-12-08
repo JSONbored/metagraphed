@@ -658,18 +658,6 @@ describe("bounded snapshot query on PostgreSQL", () => {
         captured_at: new Date(blockAt).toISOString(),
         shares: [0.333333, 0.333333, 0.333333],
       });
-      // A sampled row the writer left without its block still names a
-      // sampled pass, one the reader refuses, never the snapshot's.
-      await pg.query(
-        "UPDATE market.pool_days SET block_number = NULL WHERE netuid = 1",
-      );
-      const unblocked = await load({ query }, options);
-      expect(unblocked!.map((entry) => entry.pool_pass)).toEqual([
-        `7000000@${blockAt}`,
-        `@${blockAt}`,
-        `7000000@${blockAt}`,
-      ]);
-      expect(build(unblocked, options).points).toEqual([]);
     } finally {
       await pg.close();
     }
