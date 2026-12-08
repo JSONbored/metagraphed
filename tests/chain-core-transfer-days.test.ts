@@ -764,6 +764,7 @@ describe("the decline and days", () => {
         keep([day, ["2000:1000", 3, "1", 2, 1]]),
         keep([day, ["2000:2000", 3, "1", 2, 1]]),
         keep([day, ["01:2000", 3, "1", 2, 1]]),
+        keep([day, [1000, 3, "1", 2, 1]]),
         keep([day, ["1000:2000", -1, "1", 2, 1]]),
         keep([day, ["1000:2000", 1.5, "1", 2, 1]]),
         keep([day, ["1000:2000", 3, 1, 2, 1]]),
@@ -782,6 +783,38 @@ describe("the decline and days", () => {
       const parsed = parseKeptArtifact(keep(long))!;
       assert.equal(parsed.length, KEPT_MAX);
       assert.equal(parsed[0][0], "2000:3000");
+    });
+
+    test("a restore under the process's own days keeps KEPT_MAX, the stored oldest out", async () => {
+      // This process keeps a day of its own before any store is bound.
+      const own = counting(90_000_000);
+      await readChainTransferDays(own.store, 1, NOW);
+      assert.equal(own.counter.dayReads, 1);
+      // The store holds KEPT_MAX other days.
+      const artifacts = memoryArtifacts();
+      artifacts.held.set(
+        KEPT_ARTIFACT_KEY,
+        JSON.stringify({
+          version: KEPT_ARTIFACT_VERSION,
+          days: Array.from({ length: KEPT_MAX }, (_, n) => [
+            `${n * 1000 + 1000}:${n * 1000 + 2000}`,
+            3,
+            "1500000000",
+            2,
+            1,
+          ]),
+        }),
+      );
+      // The first read with the store restores it: the stored days go under
+      // the process's own, and the oldest stored one is pushed out.
+      const second = counting(2_000);
+      await readChainTransferDays(second.store, 1, NOW, artifacts.store);
+      assert.equal(second.counter.dayReads, 0);
+      await readChainTransferDays(own.store, 1, NOW, artifacts.store);
+      assert.equal(own.counter.dayReads, 1);
+      const first = counting(1_000);
+      await readChainTransferDays(first.store, 1, NOW, artifacts.store);
+      assert.equal(first.counter.dayReads, 1);
     });
 
     test("an empty keep stores as an empty list of days", () => {
