@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { formatSignificantPct } from "@/lib/metagraphed/format";
 import type { ChainHolders, ChainYield } from "@/lib/metagraphed/types";
 import {
   holdersFacts,
@@ -7,7 +8,6 @@ import {
   utcMinute,
   yieldFacts,
   yieldNote,
-  yieldPct,
 } from "./ownership-logic";
 
 function holders(overrides: Partial<ChainHolders> = {}): ChainHolders {
@@ -136,16 +136,16 @@ describe("holdersNote", () => {
   });
 });
 
-describe("yieldPct", () => {
+describe("formatSignificantPct", () => {
   it("keeps three significant digits, so a small yield does not round to zero", () => {
-    expect(yieldPct(0.000116)).toBe("0.0116%");
-    expect(yieldPct(0.0000958)).toBe("0.00958%");
-    expect(yieldPct(0.05)).toBe("5%");
-    expect(yieldPct(0)).toBe("0%");
+    expect(formatSignificantPct(0.000116)).toBe("0.0116%");
+    expect(formatSignificantPct(0.0000958)).toBe("0.00958%");
+    expect(formatSignificantPct(0.05)).toBe("5%");
+    expect(formatSignificantPct(0)).toBe("0%");
   });
   it("reads a missing value as unknown", () => {
-    expect(yieldPct(null)).toBe("—");
-    expect(yieldPct(Number.NaN)).toBe("—");
+    expect(formatSignificantPct(null)).toBe("—");
+    expect(formatSignificantPct(Number.NaN)).toBe("—");
   });
 });
 
@@ -158,8 +158,8 @@ describe("yieldFacts", () => {
     ]);
     expect(rows[1].map((cell) => cell.value)).toEqual(["0.001%", "0.008%", "0.04%", "0.2%", "5%"]);
     const values = rows.flat().map((cell) => cell.value);
-    expect(values).not.toContain(yieldPct(2_600_000));
-    expect(values).not.toContain(yieldPct(0.000116));
+    expect(values).not.toContain(formatSignificantPct(2_600_000));
+    expect(values).not.toContain(formatSignificantPct(0.000116));
   });
   it("draws nothing without a distribution", () => {
     expect(yieldFacts(null)).toEqual([]);

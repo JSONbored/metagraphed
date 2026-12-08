@@ -9,13 +9,7 @@ import { shortHash } from "@/lib/metagraphed/blocks";
 import { formatNumber, formatPct } from "@/lib/metagraphed/format";
 import { chainHoldersQuery, chainYieldQuery } from "@/lib/metagraphed/queries";
 import type { ChainHolderSubnet } from "@/lib/metagraphed/types";
-import {
-  holdersFacts,
-  holdersNote,
-  holdersRows,
-  yieldFacts,
-  yieldNote,
-} from "./ownership-logic";
+import { holdersFacts, holdersNote, holdersRows, yieldFacts, yieldNote } from "./ownership-logic";
 
 type NameOf = (netuid: number) => string;
 

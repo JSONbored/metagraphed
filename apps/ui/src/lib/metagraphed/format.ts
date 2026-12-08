@@ -402,6 +402,18 @@ export function formatPct(ratio: number | null | undefined, digits = 1, fallback
   return `${rounded.toFixed(digits)}%`;
 }
 
+const SIGNIFICANT_3 = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 3 });
+
+/**
+ * A ratio as a percent to three significant digits, for a value whose size
+ * varies by orders of magnitude: 0.000116 reads "0.0116%" where
+ * {@link formatPct} at fixed decimals would print "0.0%".
+ */
+export function formatSignificantPct(ratio: number | null | undefined, fallback = "—"): string {
+  if (ratio == null || !Number.isFinite(ratio)) return fallback;
+  return `${SIGNIFICANT_3.format(ratio * 100)}%`;
+}
+
 /**
  * A count as a compact magnitude string: `1.23M`, `4.5k`, `812`.
  *

@@ -3,7 +3,7 @@
  */
 import type { FactCells } from "@jsonbored/ui-kit";
 import type { ChainHolders, ChainHolderSubnet, ChainYield } from "@/lib/metagraphed/types";
-import { formatNumber, formatPct } from "@/lib/metagraphed/format";
+import { formatNumber, formatPct, formatSignificantPct } from "@/lib/metagraphed/format";
 
 /** An ISO stamp as minutes in UTC; a stamp that does not parse is dropped. */
 export function utcMinute(iso: string | null | undefined): string | null {
@@ -27,7 +27,10 @@ export function holdersFacts(h: ChainHolders | null | undefined): FactCells | nu
   if (!h || measured === null || measured === 0) return null;
   return [
     { label: "Subnets measured", value: formatNumber(measured) },
-    { label: "One holder owns a majority", value: countOf(h.subnets_with_majority_holder, measured) },
+    {
+      label: "One holder owns a majority",
+      value: countOf(h.subnets_with_majority_holder, measured),
+    },
     { label: "One holder owns all", value: countOf(h.subnets_with_single_holder, measured) },
     { label: "Median largest holder", value: formatPct(h.median_top1_share, 1) },
   ];
@@ -53,17 +56,6 @@ export function holdersNote(h: ChainHolders | null | undefined): string {
   ].join(" · ");
 }
 
-const SIGNIFICANT = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 3 });
-
-/**
- * A yield as a percent to three significant digits, so a ratio of 0.000116
- * reads 0.0116% rather than rounding to 0.0%.
- */
-export function yieldPct(ratio: number | null | undefined): string {
-  if (ratio == null || !Number.isFinite(ratio)) return "—";
-  return `${SIGNIFICANT.format(ratio * 100)}%`;
-}
-
 /**
  * The per-neuron yield distribution: who was measured, then its quantiles.
  *
@@ -86,11 +78,11 @@ export function yieldFacts(y: ChainYield | null | undefined): FactCells[] {
       { label: "Miners", value: formatNumber(y.miner_count) },
     ],
     [
-      { label: "10th percentile", value: yieldPct(d.p10) },
-      { label: "25th percentile", value: yieldPct(d.p25) },
-      { label: "Median", value: yieldPct(d.median) },
-      { label: "75th percentile", value: yieldPct(d.p75) },
-      { label: "90th percentile", value: yieldPct(d.p90) },
+      { label: "10th percentile", value: formatSignificantPct(d.p10) },
+      { label: "25th percentile", value: formatSignificantPct(d.p25) },
+      { label: "Median", value: formatSignificantPct(d.median) },
+      { label: "75th percentile", value: formatSignificantPct(d.p75) },
+      { label: "90th percentile", value: formatSignificantPct(d.p90) },
     ],
   ];
 }
