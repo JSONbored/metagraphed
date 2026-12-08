@@ -30,3 +30,20 @@ export function shortTenureCount(events: readonly SubnetDeregistrationEvent[]): 
       typeof event.tenure_blocks === "number" && event.tenure_blocks * BLOCK_SECONDS < 86_400,
   ).length;
 }
+
+/**
+ * The newest `observed_at` among a series' points, whatever order they arrive
+ * in, or null when none parses. The burn route dates itself by its newest
+ * point, so this is the time an envelope without `generated_at` was built at.
+ */
+export function newestObservedAt(
+  points: readonly { observed_at: string }[] | undefined,
+): string | null {
+  let newest: { at: string; ms: number } | null = null;
+  for (const point of points ?? []) {
+    const ms = Date.parse(point.observed_at);
+    if (Number.isFinite(ms) && (newest === null || ms > newest.ms))
+      newest = { at: point.observed_at, ms };
+  }
+  return newest?.at ?? null;
+}
