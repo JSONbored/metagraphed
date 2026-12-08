@@ -1,6 +1,8 @@
 # ADR 0028 — The public/private repo boundary: what lives where, and the test that decides
 
-- **Status:** Accepted
+- **Status:** Accepted · amended 2026-12-08: the private side is now one
+  operations repository, and `metagraphed-infra` is retired (see
+  [Amendment](#amendment-2026-12-08-one-private-operations-repository))
 - **Date:** 2026-08-07
 - **Supersedes:** [0016](0016-indexer-rs-consolidation.md) (indexer-rs consolidation)
 - **Relates to:** metagraphed-infra#343 phase 4, metagraphed-infra#374
@@ -111,3 +113,21 @@ and `src/poller-lane-health.ts` each carry a "MUST match" comment naming a file
 in the other repo. They agree today, nothing checks that they keep agreeing, and
 a drift fails silently as a schema-stable empty result. A boundary with no
 contract across it is the next thing to fix, tracked separately.
+
+## Amendment (2026-12-08): one private operations repository
+
+The rule is unchanged. Where its private side lives has changed.
+
+- **`metagraphed-infra` is retired.** Every producer it held (the Rust poller,
+  its lanes and the decode work), and every deployment of this project's
+  services, moved to the private operations repository that runs the rest of
+  the owner's fleet. The Cloudflare Workers it deployed are gone, and it is
+  kept read-only as a record. References to `metagraphed-infra#…` in this repository's
+  comments and ADRs are history; they are not edited.
+- **The test still decides.** Serving stays here; producing, operating a
+  machine and commercial position stay private, now in that one repository.
+- **The seam is still HTTP.** The private poller posts to the public
+  `/api/v1/internal/*-sync` routes, as above. The serving image is built from
+  a pinned revision of this repository, so a fix that serves lands here first.
+- **No byte-for-byte vendoring remains.** The daily `check-vendored-sync.py`
+  comparison described under Decision retires with `metagraphed-infra`.
