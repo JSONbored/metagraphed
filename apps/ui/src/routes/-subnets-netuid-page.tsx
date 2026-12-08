@@ -276,11 +276,15 @@ export function SubnetDetailPage() {
       value: `${API_BASE}${path}`,
       href: `${API_BASE}${path}`,
     })),
-    {
-      label: "revenue",
-      value: `${API_BASE}/api/v1/subnets/${netuid}/revenue`,
-      href: `${API_BASE}/api/v1/subnets/${netuid}/revenue`,
-    },
+    ...(netuid === ROOT_NETUID
+      ? []
+      : [
+          {
+            label: "revenue",
+            value: `${API_BASE}/api/v1/subnets/${netuid}/revenue`,
+            href: `${API_BASE}/api/v1/subnets/${netuid}/revenue`,
+          },
+        ]),
   ];
 
   return (
@@ -352,7 +356,9 @@ export function SubnetDetailPage() {
           <WeightDelegatesEvidence netuid={netuid} />
           <WeightSimilarityEvidence netuid={netuid} />
           <GammaEvidence netuid={netuid} />
-          <RevenueSection netuid={netuid} />
+          {/* Root is emitted no TAO, so a revenue-against-emission ledger has
+              nothing to measure there and could only ever read "Unavailable". */}
+          {netuid === ROOT_NETUID ? null : <RevenueSection netuid={netuid} />}
           <OwnerInsidersEvidence netuid={netuid} />
         </EmissionSplitSection>
         <ValidatorsSection netuid={netuid} />
