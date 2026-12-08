@@ -416,7 +416,7 @@ export function SubnetMetagraphPage() {
                     },
                   ],
                 }))}
-                formatValue={(value) => `${formatNumber(value)} UIDs`}
+                formatValue={(value) => `${formatNumber(value)} ${value === 1 ? "UID" : "UIDs"}`}
                 columns={{ value: "UIDs", name: "Coldkey", track: "UIDs held" }}
                 ariaLabel={`Subnet ${netuid} coldkeys holding several UIDs`}
                 source={`sn-${netuid}-coldkey`}

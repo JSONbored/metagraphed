@@ -370,8 +370,9 @@ export function SubnetDistributionPage() {
                 id={`sn-${netuid}-distribution`}
                 columns={columns}
                 seriesOrder={["validators", "miners"]}
-                formatValue={(value) => `${formatNumber(value)} UIDs`}
+                formatValue={(value) => `${formatNumber(value)} ${value === 1 ? "UID" : "UIDs"}`}
                 ariaLabel={`Subnet ${netuid} UIDs by ${meta.label.toLowerCase()}`}
+                columnLabel="Range"
                 columnSource={`sn-${netuid}-distribution-bin`}
               />
             ) : (

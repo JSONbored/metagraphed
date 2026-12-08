@@ -66,6 +66,20 @@ describe("StackedColumns", () => {
     expect(rows.length).toBe(spec.columns.length);
   });
 
+  it("heads a histogram's table by its bins, not by a period", () => {
+    const bins = render(
+      h(StackedColumns, {
+        ...spec,
+        ariaLabel: "Subnet 64 UIDs by stake weight",
+        columnLabel: "Range",
+      }),
+    );
+    expect(bins).toContain(
+      '<th scope="col">Range</th><th scope="col">Total</th>',
+    );
+    expect(bins).not.toContain('<th scope="col">Period</th>');
+  });
+
   it("makes the bars row the marks group, so one tooltip and one Tab stop serve it", () => {
     expect(html).toContain(
       'class="mg-stack-bars" role="group" aria-label="Daily emission by subnet" data-marks',
