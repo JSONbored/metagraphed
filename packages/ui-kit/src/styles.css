@@ -3602,7 +3602,7 @@
     overflow: hidden;
     container-type: size;
     border: 1px solid var(--canvas);
-    border-radius: 2px;
+    border-radius: 0;
     background: color-mix(
       in srgb,
       var(--good) var(--mg-tree-weight),
