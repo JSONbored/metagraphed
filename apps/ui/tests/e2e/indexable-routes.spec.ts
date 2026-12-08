@@ -636,7 +636,9 @@ test.describe("#11315 the hubs stay within a payload ratchet", () => {
     // the entire catalog: 4,948 KiB in the old production page -> ~58 KiB.
     "/apis/endpoints": 100,
     "/apis/schemas": 100,
-    "/chain": 100,
+    // 100 -> 101: each two-series rail row prints its second value beside the
+    // first (#13743), one short span per row across /chain's rails.
+    "/chain": 101,
   };
 
   for (const path of Object.keys(HUB_COPY) as Array<keyof typeof HUB_COPY>) {
@@ -774,7 +776,9 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // 758 -> 761: the heatmap behind the /subnets price moves, in the same
     // ui-kit module. Estimated, not measured: it grows the unminified ui-kit
     // bundle by 6.1 kB, against the treemap's 9.6 kB for 4 KiB here.
-    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(761);
+    // 761 -> 762: the rails print and name their second value (#13743), in the
+    // same ui-kit module; the entry measured 762 KiB on that build.
+    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(762);
     // gzip 240 -> 241: the distribution route's definition crosses the next
     // rounded KiB, as its raw size does above.
     // gzip 241 -> 242: the chart menu, the same 4.4 kB of code as the raw
