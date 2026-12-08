@@ -173,6 +173,37 @@ describe("root_staker_return: the shares one staked TAO earned, at realizable NA
       annualized([1n, 100n], "2026-01-02T00:00:00Z", "2026-01-02T00:00:00Z"),
       null,
     );
+    // A total loss has no annual rate, and a rate past a double's range is
+    // no number at all.
+    assert.equal(
+      annualized([-1n, 1n], "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z"),
+      null,
+    );
+    assert.equal(
+      annualized(
+        [10n ** 6n, 1n],
+        "2026-01-01T00:00:00Z",
+        "2026-01-01T00:00:01Z",
+      ),
+      null,
+    );
+  });
+
+  test("a served window whose marks were not read serves the TWR return and no root return", () => {
+    const body = buildValidatorBasketHistory(
+      {
+        capture: CAPTURE,
+        points: series(END - 216_000, () => ({ spot_price_q64_bits: null })),
+      },
+      HOTKEY,
+    );
+    ValidatorBasketHistoryArtifactSchema.parse(body);
+    const windows = body.returns as Row[];
+    assert.ok(windows.some((w) => w.staker_return !== null));
+    for (const w of windows) {
+      assert.equal(w.root_staker_return, null);
+      assert.equal(w.root_staker_apy, null);
+    }
   });
 
   test("a flat TWR beside a growing entitlement: the deferred-conversion fund the TWR misses", () => {
