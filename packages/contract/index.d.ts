@@ -18414,6 +18414,8 @@ export interface components {
             schema_version: number;
             /** @description The newest hotkey-alpha epoch the pools rest on. */
             stake_captured_at?: string | null;
+            /** @description total_stake_tao over every validator pool's TAO on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
+            stake_dominance: number | null;
             /** @description The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO). */
             stake_priced_at?: string | null;
             subnet_count: number;
@@ -66052,6 +66054,7 @@ export interface operations {
                      *         "root_stake_tao": 0.5,
                      *         "schema_version": 1,
                      *         "stake_captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "stake_dominance": 0.5,
                      *         "stake_priced_at": "2026-06-01T00:00:00.000Z",
                      *         "subnet_count": 1,
                      *         "subnets": [

@@ -719,8 +719,8 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   // `validatorNode` (src/graphql.ts) normalizes the two producers into one
   // published shape on purpose: the list entry names its timestamps
   // latest_captured_at/latest_block_number and the detail aggregate names
-  // them captured_at/block_number. Where they genuinely differ -- featured,
-  // uid_count and stake_dominance are list-only -- the SDL publishes them
+  // them captured_at/block_number. Where they genuinely differ -- featured
+  // and uid_count are list-only -- the SDL publishes them
   // nullable and documents the null, rather than declaring two types.
   GlobalValidatorsArtifactValidators: "Validator",
   ValidatorDetailArtifactColdkeyIdentity: "Identity",

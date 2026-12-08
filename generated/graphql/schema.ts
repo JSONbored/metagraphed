@@ -8239,6 +8239,11 @@ type Validator {
   apy_estimate_eligible_subnet_count: Int!
 
   """
+  total_stake_tao over every validator pool's TAO on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null.
+  """
+  stake_dominance: Float
+
+  """
   Deprecated compatibility field; always null since #12015. Changes in delegated stake include deposits, withdrawals and price moves, so the former balance-change calculation did not measure investment return. Flow-neutral performance is unavailable; do not treat null as zero.
   """
   realized_return_1d: Float
@@ -8294,11 +8299,6 @@ type Validator {
   subnets: [ValidatorSubnet!]!
   featured: Boolean
   uid_count: Int
-
-  """
-  total_stake_tao over every validator pool's TAO on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null.
-  """
-  stake_dominance: Float
 }
 
 """
