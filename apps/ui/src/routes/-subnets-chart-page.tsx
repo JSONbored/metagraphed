@@ -38,7 +38,7 @@ import {
   formatAmount,
   formatCompactUsd,
   formatNumber,
-  formatPct,
+  formatSignedPct,
   formatTao,
   formatUsd,
 } from "@/lib/metagraphed/format";
@@ -73,10 +73,7 @@ const inUnit = (
   field: "open" | "high" | "low" | "close",
 ): number | null => (unit === "usd" ? (row[`${field}_usd`] ?? null) : row[field]);
 
-const signedPct = (ratio: number | null | undefined) =>
-  typeof ratio === "number" && Number.isFinite(ratio)
-    ? `${ratio > 0 ? "+" : ""}${formatPct(ratio, 1)}`
-    : "—";
+const signedPct = (ratio: number | null | undefined) => formatSignedPct(ratio, 1);
 
 // A ratio, so the same in either unit: one rate prices a candle's every field.
 const candleChange = (row: SubnetOhlcCandle) =>

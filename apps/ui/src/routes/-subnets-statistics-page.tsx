@@ -46,7 +46,7 @@ import {
   subnetValidatorEconomicsHistoryQuery,
   subnetYieldHistoryQuery,
 } from "@/lib/metagraphed/queries";
-import { formatNumber, formatPct } from "@/lib/metagraphed/format";
+import { formatNumber, formatPct, formatSignedPct } from "@/lib/metagraphed/format";
 import { API_BASE } from "@/lib/metagraphed/config";
 import type { TrailingWindow } from "@/lib/metagraphed/url-state";
 import { Route } from "./subnets.$netuid_.statistics";
@@ -92,8 +92,7 @@ function formatterFor(format: MetricFormat, netuid: number): (value: number | nu
   };
 }
 
-const change = (value: number | null | undefined) =>
-  value == null ? "—" : `${value >= 0 ? "+" : ""}${formatPct(value, 1)}`;
+const change = (value: number | null | undefined) => formatSignedPct(value, 1);
 
 const display = (value: unknown) =>
   value == null ? "—" : typeof value === "object" ? JSON.stringify(value) : String(value);
