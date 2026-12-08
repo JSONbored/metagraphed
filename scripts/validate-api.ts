@@ -2233,7 +2233,7 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
       assert.equal(body.data.point_count, null);
       assert.deepEqual(body.data.points, []);
       assert.deepEqual(body.data.returns, []);
-      assert.equal(body.data.methodology.version, 1);
+      assert.equal(body.data.methodology.version, 2);
       assert.equal(
         body.data.hotkey,
         "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
