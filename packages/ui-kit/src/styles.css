@@ -3713,7 +3713,7 @@
     align-items: center;
     gap: 6px;
     overflow: hidden;
-    font-size: 12px;
+    font-size: 13px;
     white-space: nowrap;
     text-overflow: ellipsis;
     color: var(--ink-strong);
@@ -3736,7 +3736,7 @@
     height: 28px;
     padding: 0 6px;
     border: 0;
-    border-radius: 2px;
+    border-radius: 0;
     background: color-mix(
       in srgb,
       var(--good) var(--mg-heat-weight),
