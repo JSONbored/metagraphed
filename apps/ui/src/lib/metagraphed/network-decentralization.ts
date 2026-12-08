@@ -36,7 +36,7 @@ export interface NetworkDecentralizationModel {
   capturedAt: string | null;
   /** Stake / emission concentration tiles (Gini / HHI / Nakamoto / entropy / top-1%). */
   concentrationTiles: DecentralizationTile[];
-  /** Trust / consensus / validator-trust score-spread tiles. */
+  /** Consensus / validator-trust score-spread tiles. */
   scoreTiles: DecentralizationTile[];
 }
 
@@ -151,22 +151,15 @@ function concentrationTiles(
   ];
 }
 
+// No miner trust tile: Subtensor keeps no Trust since dTAO (the chain holds no
+// SubtensorModule.Trust entry for any subnet), so the spread is a constant zero.
 function scoreTiles(
-  trust: ScoreDistribution | null,
   consensus: ScoreDistribution | null,
   validatorTrust: ScoreDistribution | null,
 ): DecentralizationTile[] {
-  const trustMean = num(trust?.mean);
   const consensusMean = num(consensus?.mean);
   const valTrustP90 = num(validatorTrust?.p90);
   return [
-    {
-      key: "trust-median",
-      label: "Trust median",
-      value: numStr(trust?.p50),
-      hint: trustMean == null ? undefined : `mean ${formatDecimal(trustMean, 3)}`,
-      tone: "default",
-    },
     {
       key: "consensus-median",
       label: "Consensus median",
@@ -195,14 +188,12 @@ export function networkDecentralizationModel(
 ): NetworkDecentralizationModel {
   const stake = concentration?.stake ?? null;
   const emission = concentration?.emission ?? null;
-  const trust = performance?.trust ?? null;
   const consensus = performance?.consensus ?? null;
   const validatorTrust = performance?.validator_trust ?? null;
 
   const hasData =
     num(stake?.gini) != null ||
     num(emission?.gini) != null ||
-    num(trust?.p50) != null ||
     num(consensus?.p50) != null ||
     num(validatorTrust?.p50) != null;
 
@@ -210,6 +201,6 @@ export function networkDecentralizationModel(
     hasData,
     capturedAt: concentration?.captured_at ?? performance?.captured_at ?? null,
     concentrationTiles: concentrationTiles(stake, emission),
-    scoreTiles: scoreTiles(trust, consensus, validatorTrust),
+    scoreTiles: scoreTiles(consensus, validatorTrust),
   };
 }

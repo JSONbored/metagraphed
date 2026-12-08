@@ -87,7 +87,7 @@ describe("networkDecentralizationModel", () => {
     expect(model.hasData).toBe(true);
     expect(model.capturedAt).toBe("2026-07-05T08:22:10.382Z");
     expect(model.concentrationTiles).toHaveLength(6);
-    expect(model.scoreTiles).toHaveLength(3);
+    expect(model.scoreTiles).toHaveLength(2);
 
     // Stake Gini is high → "down" tone, emission Gini carried in the hint.
     const stakeGini = findTile(model, "stake-gini");
@@ -118,10 +118,8 @@ describe("networkDecentralizationModel", () => {
     expect(entropy?.hint).toBe("8.99 nats");
     expect(entropy?.tone).toBe("ok");
 
-    // Score spread reads a real zero, not a fallback.
-    const trust = findTile(model, "trust-median");
-    expect(trust?.value).toBe("0.000");
-    expect(trust?.hint).toBe("mean 0.000");
+    // The chain keeps no miner trust, so no tile shows its constant zero.
+    expect(findTile(model, "trust-median")).toBeUndefined();
     const valTrust = findTile(model, "validator-trust-median");
     expect(valTrust?.value).toBe("1.000");
   });
@@ -132,7 +130,7 @@ describe("networkDecentralizationModel", () => {
     expect(model.hasData).toBe(false);
     expect(model.capturedAt).toBe(null);
     expect(model.concentrationTiles).toHaveLength(6);
-    expect(model.scoreTiles).toHaveLength(3);
+    expect(model.scoreTiles).toHaveLength(2);
     // Every tile falls back to the "—" value and a neutral "default" tone.
     for (const tile of [...model.concentrationTiles, ...model.scoreTiles]) {
       expect(tile.value).toBe("—");
@@ -140,7 +138,7 @@ describe("networkDecentralizationModel", () => {
     }
     expect(findTile(model, "stake-gini")?.value).toBe("—");
     expect(findTile(model, "stake-top1")?.value).toBe("—");
-    expect(findTile(model, "trust-median")?.value).toBe("—");
+    expect(findTile(model, "consensus-median")?.value).toBe("—");
     // Missing hints are dropped rather than rendered as "—".
     expect(findTile(model, "stake-gini")?.hint).toBeUndefined();
   });
@@ -158,9 +156,8 @@ describe("networkDecentralizationModel", () => {
     expect(findTile(model, "emission-gini")?.value).toBe("—");
     expect(findTile(model, "emission-gini")?.tone).toBe("default");
     expect(findTile(model, "stake-gini")?.hint).toBeUndefined();
-    // Missing trust block → "—", but consensus/val-trust still render.
-    expect(findTile(model, "trust-median")?.value).toBe("—");
-    expect(findTile(model, "trust-median")?.hint).toBeUndefined();
+    // A trust block reads nothing: no tile is built from it.
+    expect(findTile(model, "trust-median")).toBeUndefined();
     expect(findTile(model, "validator-trust-median")?.value).toBe("1.000");
   });
 });

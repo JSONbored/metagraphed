@@ -10,7 +10,7 @@ describe("metricValue", () => {
     expect(metricValue(neuron({ stake_tao: 12 }), "stake")).toBe(12);
     expect(metricValue(neuron({ emission_tao: 0.5 }), "emission")).toBe(0.5);
     expect(metricValue(neuron({ incentive: -1 }), "incentive")).toBeNull();
-    expect(metricValue(neuron({}), "trust")).toBeNull();
+    expect(metricValue(neuron({}), "consensus")).toBeNull();
   });
 });
 
