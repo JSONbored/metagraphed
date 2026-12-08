@@ -944,7 +944,7 @@ export const QUERY_ENUM_CHAIN_AXON_REMOVALS__FORMAT = ["json","csv"] as const;
 /** /api/v1/chain/axon-removals `window`. */
 export const QUERY_ENUM_CHAIN_AXON_REMOVALS__WINDOW = ["7d","30d"] as const;
 /** /api/v1/chain/baskets/returns `rank_by`. */
-export const QUERY_ENUM_CHAIN_BASKETS_RETURNS__RANK_BY = ["staker_return","display_price_return"] as const;
+export const QUERY_ENUM_CHAIN_BASKETS_RETURNS__RANK_BY = ["root_staker_return","staker_return","display_price_return"] as const;
 /** /api/v1/chain/baskets/returns `window`. */
 export const QUERY_ENUM_CHAIN_BASKETS_RETURNS__WINDOW = ["1d","7d","30d"] as const;
 /** /api/v1/chain/calls `format`. */

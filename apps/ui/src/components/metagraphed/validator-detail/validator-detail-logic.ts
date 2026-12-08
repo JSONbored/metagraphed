@@ -134,12 +134,17 @@ const BASKET_RETURN_UNSERVED: Record<string, string> = {
 };
 
 /** The basket's 1d/7d/30d windows as rows: each return as a percentage where
- * the window is served, otherwise the reason it is not -- never a zero. */
+ * the window is served, otherwise the reason it is not -- never a zero. The
+ * staker's return is root_staker_return (the shares one staked TAO earned,
+ * at realizable NAV), not the runtime's TWR, which deferred conversions
+ * never compound. */
 export function validatorBasketReturnRows(returns: ValidatorBasketReturns | null | undefined): {
   window: string;
   staker: string;
+  apy: string;
   holder: string;
   staker_value: number | null;
+  apy_value: number | null;
   holder_value: number | null;
   baseline: string;
 }[] {
@@ -151,9 +156,11 @@ export function validatorBasketReturnRows(returns: ValidatorBasketReturns | null
       served ? `${formatPct(value(text), 2)}${row.provisional ? " (provisional)" : ""}` : reason;
     return {
       window: row.window,
-      staker: cell(row.staker_return),
+      staker: cell(row.root_staker_return),
+      apy: cell(row.root_staker_apy),
       holder: cell(row.display_price_return),
-      staker_value: value(row.staker_return),
+      staker_value: value(row.root_staker_return),
+      apy_value: value(row.root_staker_apy),
       holder_value: value(row.display_price_return),
       baseline: row.start_block === null ? "—" : `block ${row.start_block}`,
     };

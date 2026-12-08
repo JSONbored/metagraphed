@@ -12,9 +12,12 @@ import {
   BASKET_RETURN_BASELINE_TOLERANCE_BLOCKS,
   VALIDATOR_BASKET_HISTORY_FIELD_SOURCES,
   BASKET_GAP_THRESHOLD_BLOCKS,
+  annualized,
   basketAccountHex,
   basketReturn,
   basketReturnRange,
+  ratioText,
+  rootStakerRatio,
   buildValidatorBasketHistory,
   formatBasketHistoryPoint,
   loadValidatorBasketHistory,
@@ -57,6 +60,8 @@ function sample(block: number, overrides: Row = {}): Row {
     display_price_q64_bits: String(ONE / 2n),
     stake_price_q64_bits: String(ONE),
     staker_twr_q64_bits: String(ONE),
+    spot_price_q64_bits: String(5n * ONE),
+    pending_entitlement_q64_bits: "0",
     provisional: 0,
     first_block: "9000000",
     holdings_count: 2,
@@ -124,6 +129,133 @@ describe("basketReturn: end / start - 1, exact to 18 places", () => {
   });
 });
 
+describe("root_staker_return: the shares one staked TAO earned, at realizable NAV (MET-7896)", () => {
+  // The pending-entitlement mark is (BasketRate - rate0) * spot_price, so
+  // BasketRate - rate0 is the mark over the spot price at each sample.
+  const point = (y: bigint, spot: bigint, overrides: Row = {}) =>
+    formatBasketHistoryPoint(
+      sample(END, {
+        pending_entitlement_q64_bits: String(y),
+        spot_price_q64_bits: String(spot),
+        ...overrides,
+      }),
+    )!;
+
+  test("BasketRate's growth times the end's realizable NAV per share, exact", () => {
+    // BasketRate - rate0 is 0.02 at the start (0.01 at a 0.5 spot) and 0.05
+    // at the end (0.0125 at a 0.25 spot): 0.03 shares per staked rao, each
+    // worth 4900 / 1000 rao realizable at the end.
+    const ratio = rootStakerRatio(
+      point(ONE / 100n, ONE / 2n),
+      point(ONE / 80n, ONE / 4n),
+    );
+    assert.equal(ratioText(ratio!), "0.147000000000000000");
+  });
+
+  test("an unread mark or a zero divisor is no return", () => {
+    const good = point(ONE / 100n, ONE / 2n);
+    for (const bad of [
+      point(ONE / 100n, ONE / 2n, { pending_entitlement_q64_bits: null }),
+      point(ONE / 100n, ONE / 2n, { spot_price_q64_bits: null }),
+      point(ONE / 100n, 0n),
+      point(ONE / 100n, ONE / 2n, { shares_atomic: "0" }),
+      point(ONE / 100n, ONE / 2n, { realizable_nav_rao: null }),
+    ]) {
+      assert.equal(rootStakerRatio(good, bad), null);
+    }
+    assert.equal(rootStakerRatio(point(ONE / 100n, 0n), good), null);
+    assert.equal(
+      annualized(null, "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z"),
+      null,
+    );
+    assert.equal(annualized([1n, 100n], null, "2026-01-02T00:00:00Z"), null);
+    assert.equal(
+      annualized([1n, 100n], "2026-01-02T00:00:00Z", "2026-01-02T00:00:00Z"),
+      null,
+    );
+    // A total loss has no annual rate, and a rate past a double's range is
+    // no number at all.
+    assert.equal(
+      annualized([-1n, 1n], "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z"),
+      null,
+    );
+    assert.equal(
+      annualized(
+        [10n ** 6n, 1n],
+        "2026-01-01T00:00:00Z",
+        "2026-01-01T00:00:01Z",
+      ),
+      null,
+    );
+  });
+
+  test("a served window whose marks were not read serves the TWR return and no root return", () => {
+    const body = buildValidatorBasketHistory(
+      {
+        capture: CAPTURE,
+        points: series(END - 216_000, () => ({ spot_price_q64_bits: null })),
+      },
+      HOTKEY,
+    );
+    ValidatorBasketHistoryArtifactSchema.parse(body);
+    const windows = body.returns as Row[];
+    assert.ok(windows.some((w) => w.staker_return !== null));
+    for (const w of windows) {
+      assert.equal(w.root_staker_return, null);
+      assert.equal(w.root_staker_apy, null);
+    }
+  });
+
+  test("a flat TWR beside a growing entitlement: the deferred-conversion fund the TWR misses", () => {
+    // One hour's entitlement is 2^-20 shares per staked rao at a 1.0 spot;
+    // the TWR never moves, as it does not for a fund paid in deferred batches.
+    const base = END - 216_000;
+    const flat = series(base, (block) => ({
+      spot_price_q64_bits: String(ONE),
+      pending_entitlement_q64_bits: String(
+        (ONE >> 20n) * BigInt((block - base) / BASKET_SAMPLE_SPACING),
+      ),
+    })).map((row) => ({ ...row, staker_twr_q64_bits: String(ONE) }));
+    const flatBody = buildValidatorBasketHistory(
+      { capture: CAPTURE, points: flat },
+      HOTKEY,
+    );
+    for (const w of flatBody.returns as Row[]) {
+      assert.equal(w.staker_return, "0.000000000000000000");
+      assert.notEqual(w.root_staker_return, "0.000000000000000000");
+    }
+    const body = buildValidatorBasketHistory(
+      {
+        capture: CAPTURE,
+        points: series(base, (block) => ({
+          spot_price_q64_bits: String(ONE),
+          pending_entitlement_q64_bits: String(
+            (ONE >> 20n) * BigInt((block - base) / BASKET_SAMPLE_SPACING),
+          ),
+        })),
+      },
+      HOTKEY,
+    );
+    ValidatorBasketHistoryArtifactSchema.parse(body);
+    const byWindow = Object.fromEntries(
+      (body.returns as Row[]).map((w) => [w.window, w]),
+    );
+    // 24 and 720 hours of 2^-20, each share worth 4.9 rao per rao, whatever
+    // the TWR did (series() moves it only at the end).
+    assert.equal(byWindow["1d"].root_staker_return, "0.000112152099609375");
+    assert.equal(byWindow["30d"].root_staker_return, "0.003364562988281250");
+    // Thirty days of 12-second blocks, compounded to 365 days.
+    assert.equal(
+      byWindow["30d"].root_staker_apy,
+      (Math.pow(1 + 3528 / 1_048_576, 365 / 30) - 1).toFixed(12),
+    );
+    assert.equal(
+      byWindow["30d"].pending_entitlement_end_q64_bits,
+      String((ONE >> 20n) * 720n),
+    );
+  });
+});
+
 describe("buildValidatorBasketHistory", () => {
   test("no capture is the decline: null capture and count, nothing else", () => {
     for (const loaded of [null, { capture: null, points: [sample(END)] }]) {
@@ -162,7 +294,7 @@ describe("buildValidatorBasketHistory", () => {
     ValidatorBasketHistoryArtifactSchema.parse(body);
     assert.equal(body.point_count, 723);
     assert.deepEqual(body.methodology, {
-      version: 1,
+      version: 2,
       span_blocks: 216_600,
       baseline_tolerance_blocks: 600,
       return_decimals: 18,
@@ -438,6 +570,8 @@ describe("buildValidatorBasketHistory", () => {
       display_price_q64_bits: String(ONE / 2n),
       stake_price_q64_bits: String(ONE),
       staker_twr_q64_bits: String(ONE),
+      spot_price_q64_bits: String(5n * ONE),
+      pending_entitlement_q64_bits: "0",
       first_block: "9000000",
       provisional: false,
       trading_frozen: false,

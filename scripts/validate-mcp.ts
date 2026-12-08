@@ -1538,7 +1538,7 @@ const basketReturns = await callOk("get_basket_returns", { window: "7d" });
 assert.ok(
   basketReturns.capture === null &&
     basketReturns.benchmark === null &&
-    basketReturns.rank_by === "staker_return",
+    basketReturns.rank_by === "root_staker_return",
   "get_basket_returns must decline with no market store",
 );
 const basketCoverage = await callOk("get_basket_coverage", {});

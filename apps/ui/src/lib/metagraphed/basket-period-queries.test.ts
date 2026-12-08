@@ -13,7 +13,9 @@ const fund = (hotkey: string, rank: number | null, status = "served", staker = "
   account_id: "00",
   status,
   provisional: false,
-  staker_return: status === "served" ? staker : null,
+  staker_return: status === "served" ? "0" : null,
+  root_staker_return: status === "served" ? staker : null,
+  root_staker_apy: status === "served" ? "0.9" : null,
   display_price_return: status === "served" ? "-0.0040" : null,
 });
 
@@ -37,7 +39,8 @@ describe("basketPeriod", () => {
     expect(period?.window).toBe("7d");
     expect(period?.start_block).toBe("9575600");
     expect(period?.funds).toHaveLength(1);
-    expect(period?.funds[0]?.staker_return).toBe("0.0125");
+    expect(period?.funds[0]?.root_staker_return).toBe("0.0125");
+    expect(period?.funds[0]?.root_staker_apy).toBe("0.9");
   });
 
   it("is null when the route declined the period", () => {
@@ -81,7 +84,13 @@ describe("basketStandingRows", () => {
       staker: "Fund restarted",
       self: true,
     });
-    expect(table[0]).toMatchObject({ staker: "1.25%", holder: "-0.40%", staker_value: 0.0125 });
+    expect(table[0]).toMatchObject({
+      staker: "1.25%",
+      apy: "90.00%",
+      holder: "-0.40%",
+      staker_value: 0.0125,
+      apy_value: 0.9,
+    });
   });
 
   it("shows nothing when the period is not served", () => {

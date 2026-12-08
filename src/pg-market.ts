@@ -949,6 +949,8 @@ const HISTORY_POINT_COLUMNS =
   `${Q64("display_price")} AS display_price_q64_bits, ` +
   `${Q64("stake_price")} AS stake_price_q64_bits, ` +
   `${Q64("staker_twr")} AS staker_twr_q64_bits, ` +
+  `${Q64("spot_price")} AS spot_price_q64_bits, ` +
+  `${Q64("staker_yield")} AS pending_entitlement_q64_bits, ` +
   "provisional::int AS provisional, first_block::text AS first_block, " +
   "holdings_count, trading_frozen::int AS trading_frozen";
 

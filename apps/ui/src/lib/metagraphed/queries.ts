@@ -13454,6 +13454,8 @@ export const validatorBasketReturnsQuery = (hotkey: string) =>
             end_block: unsignedText(raw.end_block),
             staker_return: decimal(raw.staker_return),
             display_price_return: decimal(raw.display_price_return),
+            root_staker_return: decimal(raw.root_staker_return),
+            root_staker_apy: decimal(raw.root_staker_apy),
             provisional: booleanValue(raw.provisional) ?? null,
           };
         })

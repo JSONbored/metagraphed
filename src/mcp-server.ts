@@ -10334,8 +10334,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "marks as Q64.64 bits, fund life and provisional flags), oldest " +
       "first, and the 1d/7d/30d windows ending at its newest sample. Each " +
       "window names its start and end blocks and both TWR marks, and serves " +
-      "the root staker's return (the runtime's canonical TWR ratio minus " +
-      "one) and the holder's display-price return as exact decimal strings " +
+      "the root staker's return (root_staker_return: the basket shares one " +
+      "staked TAO earned, valued at the end's realizable NAV per share) " +
+      "with its annualized root_staker_apy, the runtime's TWR ratio (flat " +
+      "for a fund paid through deferred conversions) and the holder's " +
+      "display-price return as exact decimal strings " +
       "-- only where a sample near the window's start and the end share one " +
       "stamped fund life. Otherwise status says why (insufficient_history, " +
       "unstamped_fund_life, fund_life_changed, no_samples) and the returns " +
@@ -10378,11 +10381,15 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "otherwise). benchmark names the shared blocks (the newest sample " +
       "blocks at or before each target, within the history route's " +
       "baseline tolerance) and its status. Each fund serves the root " +
-      "staker's return (the TWR ratio minus one) and the holder's " +
-      "display-price return as exact decimal strings, or a status saying " +
+      "staker's return (the basket shares one staked TAO earned, valued " +
+      "at the end's realizable NAV per share) with its annualized " +
+      "root_staker_apy, the runtime's TWR ratio (flat for a fund paid " +
+      "through deferred conversions) and the holder's display-price " +
+      "return as exact decimal strings, or a status saying " +
       "why not (not_sampled_at_start, not_sampled_at_end, " +
       "unstamped_fund_life, fund_life_changed) -- never a shorter period. " +
-      "Ranked on rank_by (staker_return or display_price_return): " +
+      "Ranked on rank_by (root_staker_return by default, staker_return " +
+      "or display_price_return): " +
       "non-provisional served returns first, provisional ones after them, " +
       "the rest unranked. With no market store bound or no capture yet the " +
       "response is the decline: capture NULL, benchmark NULL. Mirrors GET " +

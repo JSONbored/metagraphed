@@ -1993,7 +1993,7 @@ export interface paths {
         };
         /**
          * List every basket fund's return over one shared period
-         * @description Fetch every Root basket fund's return over one shared period (#12020), so funds compare over identical start and end sample blocks: ?window=1d|7d|30d (default 30d) before the end, or a custom ?block_start, and an optional ?block_end (the newest capture's block otherwise). The shared blocks are the newest sample blocks at or before each target, within the history route's baseline tolerance; benchmark.status says when none is. Each fund serves the root staker's return (staker_twr_end / staker_twr_start - 1) and the holder's display-price return as exact decimal strings over that period, or a status saying why not (not_sampled_at_start, not_sampled_at_end, unstamped_fund_life, fund_life_changed) -- never a shorter period. Ranked on ?rank_by=staker_return|display_price_return: non-provisional served returns first, provisional ones after them, then the rest unranked. Served live from the market store; a null capture is the decline. 400 for window with block_start, or a start not before the end.
+         * @description Fetch every Root basket fund's return over one shared period (#12020), so funds compare over identical start and end sample blocks: ?window=1d|7d|30d (default 30d) before the end, or a custom ?block_start, and an optional ?block_end (the newest capture's block otherwise). The shared blocks are the newest sample blocks at or before each target, within the history route's baseline tolerance; benchmark.status says when none is. Each fund serves the root staker's return (the basket shares one staked TAO earned, BasketRate_end - BasketRate_start, times the end's realizable NAV per share) with its annualized root_staker_apy, the runtime's TWR ratio (staker_return, flat for a fund paid through deferred conversions) and the holder's display-price return as exact decimal strings over that period, or a status saying why not (not_sampled_at_start, not_sampled_at_end, unstamped_fund_life, fund_life_changed) -- never a shorter period. Ranked on ?rank_by=root_staker_return (default)|staker_return|display_price_return: non-provisional served returns first, provisional ones after them, then the rest unranked. Served live from the market store; a null capture is the decline. 400 for window with block_start, or a start not before the end.
          */
         get: operations["chainBasketReturns"];
         put?: never;
@@ -6817,7 +6817,7 @@ export interface paths {
         };
         /**
          * Fetch one validator's Root basket history and returns
-         * @description Fetch one validator's Root basket history and comparable returns (#12020): its hourly samples over thirty days and a tolerance, oldest first, and the 1d/7d/30d windows ending at its newest sample. Each window names its start and end blocks and both TWR marks, and serves the root staker's return (staker_twr_end / staker_twr_start - 1, the runtime's canonical TWR ratio) and the basket holder's display-price return as exact decimal strings, only where a sample within two hourly spacings of the window's start and the end share one stamped fund life; otherwise its status (insufficient_history, unstamped_fund_life, fund_life_changed, no_samples) says why and the returns are null. Fund lives are never stitched and a short history is never presented as a full window. A custom window (?block_start, optional ?block_end) follows the three under the same rules, read through the newest sample at or before each target. coverage is the fund's whole stored history: how far back it reaches, its lives and its holes. Served live from the market store; a null capture with a null point_count is the decline. Returns 400 on an invalid ss58 hotkey, a block_end without block_start, or a start not before the end.
+         * @description Fetch one validator's Root basket history and comparable returns (#12020): its hourly samples over thirty days and a tolerance, oldest first, and the 1d/7d/30d windows ending at its newest sample. Each window names its start and end blocks and both TWR marks, and serves the root staker's return (root_staker_return: BasketRate_end - BasketRate_start, read as pending_entitlement / spot_price at each end, times the end's realizable NAV per share) with root_staker_apy (its 365-day annualization), the runtime's TWR ratio (staker_return, which only inline dividend mints compound, so it stays flat for a fund paid through deferred conversions) and the basket holder's display-price return as exact decimal strings, only where a sample within two hourly spacings of the window's start and the end share one stamped fund life; otherwise its status (insufficient_history, unstamped_fund_life, fund_life_changed, no_samples) says why and the returns are null. Fund lives are never stitched and a short history is never presented as a full window. A custom window (?block_start, optional ?block_end) follows the three under the same rules, read through the newest sample at or before each target. coverage is the fund's whole stored history: how far back it reaches, its lives and its holes. Served live from the market store; a null capture with a null point_count is the decline. Returns 400 on an invalid ss58 hotkey, a block_end without block_start, or a start not before the end.
          */
         get: operations["validatorBasketHistory"];
         put?: never;
@@ -8609,10 +8609,16 @@ export interface components {
             display_price_start_q64_bits: string | null;
             fund_first_block: string | null;
             hotkey: string | null;
+            pending_entitlement_end_q64_bits: string | null;
+            pending_entitlement_start_q64_bits: string | null;
             provisional: boolean | null;
             /** @description 1 is the best return on the rank_by series. Served returns on stamped, non-provisional ends rank first, provisional ones after them; a fund with no return never ranks. */
             rank: number | null;
-            /** @description staker_twr_end / staker_twr_start - 1 over the shared period. */
+            /** @description root_staker_return compounded to a 365-day year over the period's seconds. */
+            root_staker_apy: string | null;
+            /** @description The basket shares one staked TAO earned over the shared period, valued at the end's realizable NAV per share. */
+            root_staker_return: string | null;
+            /** @description staker_twr_end / staker_twr_start - 1 over the shared period; flat for a fund paid through deferred conversions. */
             staker_return: string | null;
             staker_twr_end_q64_bits: string | null;
             staker_twr_start_q64_bits: string | null;
@@ -8756,6 +8762,8 @@ export interface components {
             holdings_count: number | null;
             /** @description When the capture observed the block (ISO 8601). */
             observed_at: string | null;
+            /** @description The pending-entitlement mark (BetaPricing.staker_yield = (BasketRate - rate0) * spot_price) as Q64.64 bits. Divided by spot_price_q64_bits it is BasketRate less the fund life's fixed rate0. */
+            pending_entitlement_q64_bits: string | null;
             provisional: boolean | null;
             realizable_nav_rao: string | null;
             /** @description Lifetime TAO redeemed from the fund in rao: an external flow, kept apart from the price marks. */
@@ -8763,8 +8771,10 @@ export interface components {
             shares_atomic: string | null;
             /** @description Spot net asset value in rao, as a u64 decimal string. */
             spot_nav_rao: string | null;
+            /** @description The raw spot share price (spot NAV / shares) as Q64.64 bits, the price the pending-entitlement mark is valued at. */
+            spot_price_q64_bits: string | null;
             stake_price_q64_bits: string | null;
-            /** @description The runtime's canonical staker TWR index as raw Q64.64 bits: a level, whose ratio between two samples of one fund life is the staker's interval return. */
+            /** @description The runtime's staker TWR index as raw Q64.64 bits. Only an inline dividend mint compounds it, so a fund paid through deferred conversions shows it flat while its stakers earn; root_staker_return reads BasketRate instead. */
             staker_twr_q64_bits: string | null;
             /** @description Whether BasketTradingFrozen held the fund at this block. */
             trading_frozen: boolean | null;
@@ -8826,10 +8836,10 @@ export interface components {
             funds: components["schemas"]["BasketBenchmarkFund"][];
             methodology: components["schemas"]["BasketReturnMethodology"];
             /**
-             * @description The return series the funds rank on.
+             * @description The return series the funds rank on; root_staker_return unless the request names another.
              * @enum {string}
              */
-            rank_by: "staker_return" | "display_price_return";
+            rank_by: "root_staker_return" | "staker_return" | "display_price_return";
             ranked_count: number | null;
             schema_version: number;
         };
@@ -8844,9 +8854,15 @@ export interface components {
             end_observed_at: string | null;
             /** @description The end sample's fund life (its first_block). */
             fund_first_block: string | null;
+            pending_entitlement_end_q64_bits: string | null;
+            pending_entitlement_start_q64_bits: string | null;
             /** @description True when either end's pricing baseline is provisional; null when neither end says. */
             provisional: boolean | null;
-            /** @description The root staker's interval return: staker_twr_end / staker_twr_start - 1, exact, as a decimal string of methodology.return_decimals places. Null unless status is served and both marks are read and the start is non-zero. */
+            /** @description root_staker_return compounded to a 365-day year over the seconds between the samples, (1 + r)^(year / seconds) - 1, a float as a decimal string of 12 places. Null with root_staker_return or without both sample times. */
+            root_staker_apy: string | null;
+            /** @description The root staker's interval return: the basket shares one staked TAO earned between the samples (BasketRate_end - BasketRate_start, read as pending_entitlement / spot_price at each end) times the end's realizable NAV per share, exact, as a decimal string of methodology.return_decimals places. Null unless status is served and every mark is read. */
+            root_staker_return: string | null;
+            /** @description staker_twr_end / staker_twr_start - 1, exact, as a decimal string of methodology.return_decimals places. Null unless status is served and both marks are read and the start is non-zero. Understates a fund paid through deferred conversions, which never compound the TWR; root_staker_return is the staker's return. */
             staker_return: string | null;
             staker_twr_end_q64_bits: string | null;
             staker_twr_start_q64_bits: string | null;
@@ -33771,8 +33787,8 @@ export interface operations {
                 block_start?: number;
                 /** @description A return's end target block: the end is the newest sample at or before it, within the methodology's baseline tolerance. Omit to end at the newest sample. Must not be earlier than the range's lower bound. */
                 block_end?: number;
-                /** @description The return series funds rank on: staker_return (the root staker's TWR) or display_price_return (the basket holder's). Defaults to staker_return. */
-                rank_by?: "staker_return" | "display_price_return";
+                /** @description The return series funds rank on: root_staker_return (the shares one staked TAO earned, valued at the end's realizable NAV), staker_return (the runtime's TWR, flat for a fund paid through deferred conversions) or display_price_return (the basket holder's). Defaults to root_staker_return. */
+                rank_by?: "root_staker_return" | "staker_return" | "display_price_return";
             };
             header?: never;
             path?: never;
@@ -33836,8 +33852,12 @@ export interface operations {
                      *             "display_price_start_q64_bits": "example",
                      *             "fund_first_block": "example",
                      *             "hotkey": "example",
+                     *             "pending_entitlement_end_q64_bits": "Example Subnet",
+                     *             "pending_entitlement_start_q64_bits": "Example Subnet",
                      *             "provisional": false,
                      *             "rank": 1,
+                     *             "root_staker_apy": "example",
+                     *             "root_staker_return": "example",
                      *             "staker_return": "example",
                      *             "staker_twr_end_q64_bits": "example",
                      *             "staker_twr_start_q64_bits": "example",
@@ -33850,7 +33870,7 @@ export interface operations {
                      *           "span_blocks": 5000000,
                      *           "version": 1
                      *         },
-                     *         "rank_by": "staker_return",
+                     *         "rank_by": "root_staker_return",
                      *         "ranked_count": 1,
                      *         "schema_version": 1
                      *       },
@@ -66425,11 +66445,13 @@ export interface operations {
                      *             "first_block": "example",
                      *             "holdings_count": 1,
                      *             "observed_at": "2026-06-01T00:00:00.000Z",
+                     *             "pending_entitlement_q64_bits": "Example Subnet",
                      *             "provisional": false,
                      *             "realizable_nav_rao": "example",
                      *             "redeemed_rao": "example",
                      *             "shares_atomic": "example",
                      *             "spot_nav_rao": "example",
+                     *             "spot_price_q64_bits": "example",
                      *             "stake_price_q64_bits": "example",
                      *             "staker_twr_q64_bits": "example",
                      *             "trading_frozen": false
@@ -66443,7 +66465,11 @@ export interface operations {
                      *             "end_block": "example",
                      *             "end_observed_at": "2026-06-01T00:00:00.000Z",
                      *             "fund_first_block": "example",
+                     *             "pending_entitlement_end_q64_bits": "Example Subnet",
+                     *             "pending_entitlement_start_q64_bits": "Example Subnet",
                      *             "provisional": false,
+                     *             "root_staker_apy": "example",
+                     *             "root_staker_return": "example",
                      *             "staker_return": "example",
                      *             "staker_twr_end_q64_bits": "example",
                      *             "staker_twr_start_q64_bits": "example",
