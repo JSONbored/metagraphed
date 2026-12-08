@@ -207,7 +207,7 @@ describe("loadExtrinsicFeedColdTier -- the hot head", () => {
       // A named signer resolves to its account id (the filter's statement,
       // which alone names its calls column).
       if (sql.endsWith(" AS calls")) return [{ signer: "7", calls: null }];
-      return sql.includes("x.extrinsic_index = ?")
+      return sql.includes("AS call_args")
         ? rows
         : rows.map((row) => ({
             block_number: row.block_number,
