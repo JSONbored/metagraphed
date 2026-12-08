@@ -58,10 +58,26 @@
 // head is not kept, so a reorg the index has yet to replay cannot pin a
 // wrong total, and the keep is bounded at KEPT_MAX days, oldest use first out.
 //
+// A KEPT DAY OUTLIVES THE PROCESS. The keep is written to the generated
+// artifact store (ops.generated_artifacts, KEPT_ARTIFACT_KEY) whenever a read
+// keeps a new day, and a process's first read restores it, so a restart or a
+// new image does not pay the whole window again: before this, every pin's
+// first read sorted a month of span rows (8.6 s on 2026-12-08). A day's
+// totals are final data, so the stored ones are the numbers a recount gives;
+// KEPT_ARTIFACT_VERSION changes with what a day's totals mean, and a stored
+// keep of another version, or one that does not parse whole, is not read.
+// Each write is a whole snapshot of this process's keep, so two processes
+// writing at once lose at most a day the other kept, which the next read
+// counts again. Neither the restore nor the write can fail a read.
+//
 // THE DECLINE IS NULL. No chain store bound, a failed read, or no
 // account-event coverage row is `rows: []` with every count null and
 // `degraded`.
 import { chainViewsStore, type ChainViewsStore } from "./chain-core-read.ts";
+import {
+  selectedGeneratedArtifactStore,
+  type GeneratedArtifactStore,
+} from "./generated-artifact-store.ts";
 import {
   CHAIN_CORE_TRANSFER_SPAN,
   wholeNumber,
@@ -86,6 +102,11 @@ const NETWORK = "finney";
 export const KEEP_BELOW_HEAD = 300;
 /** Days kept at most: the 90-day ceiling's window many times over. */
 export const KEPT_MAX = 512;
+/** Where the keep persists, in the generated artifact store. */
+export const KEPT_ARTIFACT_KEY = `chain-transfer-days/${NETWORK}`;
+/** What a stored keep's totals mean: a change to a day's definition or its
+ * counting changes this, so no total counted the old way is served. */
+export const KEPT_ARTIFACT_VERSION = 1;
 
 /**
  * The days a request resolves to: a whole number in [1, MAX], the default
@@ -317,7 +338,12 @@ type KeptTotals = Omit<TransferDayTotals, "index">;
 
 /** Held days' totals by block range, oldest use first. */
 const kept = new Map<string, KeptTotals>();
-registerModuleStateReset("src/chain-core-transfer-days.ts", () => kept.clear());
+/** The stored keep's restore, once per process. */
+let restored: Promise<void> | null = null;
+registerModuleStateReset("src/chain-core-transfer-days.ts", () => {
+  kept.clear();
+  restored = null;
+});
 
 const keptKey = (day: TransferDayRange) => `${day.from}:${day.to}`;
 
@@ -341,12 +367,96 @@ function keepDay(day: TransferDayRange, row: TransferDayTotals): void {
   if (kept.size > KEPT_MAX) kept.delete(kept.keys().next().value as string);
 }
 
+const KEPT_KEY = /^(0|[1-9]\d*):([1-9]\d*)$/;
+const RAO = /^(0|[1-9]\d*)$/;
+const isCount = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+/** The keep as the artifact stores it: each day as [key, transfers, rao,
+ * senders, receivers], oldest use first. */
+export function keptArtifact(): string {
+  return JSON.stringify({
+    version: KEPT_ARTIFACT_VERSION,
+    days: [...kept].map(([key, t]) => [
+      key,
+      t.transfer_count,
+      t.volume_rao.toString(),
+      t.unique_senders,
+      t.unique_receivers,
+    ]),
+  });
+}
+
+/** A stored keep's days, or null when it is another version or any part of
+ * it does not parse: a keep is read whole or not at all. Pure. */
+export function parseKeptArtifact(
+  value: unknown,
+): Array<[string, KeptTotals]> | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { version, days } = value as { version?: unknown; days?: unknown };
+  if (version !== KEPT_ARTIFACT_VERSION || !Array.isArray(days)) return null;
+  const parsed: Array<[string, KeptTotals]> = [];
+  for (const day of days as unknown[]) {
+    if (!Array.isArray(day) || day.length !== 5) return null;
+    const [key, transfers, rao, senders, receivers] = day as unknown[];
+    const range = typeof key === "string" ? KEPT_KEY.exec(key) : null;
+    if (!range || Number(range[1]) >= Number(range[2])) return null;
+    if (!isCount(transfers) || !isCount(senders) || !isCount(receivers))
+      return null;
+    if (typeof rao !== "string" || !RAO.test(rao)) return null;
+    parsed.push([
+      range[0],
+      {
+        transfer_count: transfers,
+        volume_rao: BigInt(rao),
+        unique_senders: senders,
+        unique_receivers: receivers,
+      },
+    ]);
+  }
+  return parsed.slice(-KEPT_MAX);
+}
+
+/** This process's first read takes the stored keep under what it has kept
+ * itself, once; an unreadable or failed store leaves the keep as it was. */
+function restoreKept(artifacts: GeneratedArtifactStore): Promise<void> {
+  restored ??= (async () => {
+    let days: Array<[string, KeptTotals]> | null = null;
+    try {
+      days = parseKeptArtifact(await artifacts.get(KEPT_ARTIFACT_KEY));
+    } catch (error) {
+      console.error("chain transfer days keep restore failed:", error);
+    }
+    if (!days) return;
+    const own = [...kept];
+    kept.clear();
+    for (const [key, totals] of [...days, ...own]) {
+      kept.delete(key);
+      kept.set(key, totals);
+    }
+    while (kept.size > KEPT_MAX)
+      kept.delete(kept.keys().next().value as string);
+  })();
+  return restored;
+}
+
+/** Store the keep after a read kept a new day. A failed write is logged:
+ * the read it follows already has its rows. */
+async function storeKept(artifacts: GeneratedArtifactStore): Promise<void> {
+  try {
+    await artifacts.put(KEPT_ARTIFACT_KEY, keptArtifact());
+  } catch (error) {
+    console.error("chain transfer days keep write failed:", error);
+  }
+}
+
 /** The requested days from the chain core, or null when it holds no
  * account-event coverage to read them against. */
 export async function readChainTransferDays(
   store: ChainViewsStore,
   days: number,
   nowMs: number,
+  artifacts?: GeneratedArtifactStore,
 ): Promise<ChainTransferDaysRead | null> {
   const { firstMs } = chainTransfersDailyWindow(days, nowMs);
   const bounds = await store.query<BoundsRow>(BOUNDS_SQL, [
@@ -372,6 +482,7 @@ export async function readChainTransferDays(
     observedMs: first.head_ms == null ? null : count(first.head_ms),
     rows: [],
   };
+  if (artifacts) await restoreKept(artifacts);
   const missing: TransferDayRange[] = [];
   for (const day of plan.days) {
     const totals = keptDay(day);
@@ -385,6 +496,7 @@ export async function readChainTransferDays(
   });
   const rows = await store.query<DayRow>(statement.text, statement.values);
   const planned = new Map(missing.map((day) => [day.index, day]));
+  let keptNew = false;
   const fresh = rows.map((row) => {
     const index = count(row.day);
     const day = planned.get(index);
@@ -398,11 +510,15 @@ export async function readChainTransferDays(
       unique_senders: count(row.unique_senders),
       unique_receivers: count(row.unique_receivers),
     };
-    if (day.to + KEEP_BELOW_HEAD <= coverage.head) keepDay(day, totals);
+    if (day.to + KEEP_BELOW_HEAD <= coverage.head) {
+      keepDay(day, totals);
+      keptNew = true;
+    }
     return totals;
   });
   if (fresh.length !== missing.length)
     throw new RangeError("a planned day came back without its row");
+  if (keptNew && artifacts) await storeKept(artifacts);
   read.rows = [...read.rows, ...fresh].sort((a, b) => a.index - b.index);
   return read;
 }
@@ -427,6 +543,7 @@ export async function loadChainTransferDays(
       store,
       chainTransfersDailyDays(days),
       nowMs,
+      selectedGeneratedArtifactStore(env),
     );
   } catch (error) {
     console.error("chain transfer days read failed:", error);

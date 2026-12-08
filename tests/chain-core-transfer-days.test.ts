@@ -15,11 +15,15 @@ import { createPgChainCore } from "../src/chain-core-pg.ts";
 import type { ChainCoreRows } from "../src/chain-core-pg.ts";
 import {
   KEEP_BELOW_HEAD,
+  KEPT_ARTIFACT_KEY,
+  KEPT_ARTIFACT_VERSION,
   KEPT_MAX,
   buildChainTransfersDaily,
   chainTransfersDailyDays,
   chainTransfersDailyWindow,
+  keptArtifact,
   loadChainTransferDays,
+  parseKeptArtifact,
   planTransferDays,
   readChainTransferDays,
   transferDayFloor,
@@ -641,6 +645,151 @@ describe("the decline and days", () => {
     assert.equal(dayReads, 1 + KEPT_MAX);
     await read(2_000);
     assert.equal(dayReads, 2 + KEPT_MAX);
+  });
+
+  describe("the keep outlives the process (#13723)", () => {
+    // One day [from, from + 1000) far below the head, counted 3 transfers.
+    const counting = (from: number, head = "99999999") => {
+      const counter = { dayReads: 0 };
+      const store = {
+        query: async (text: string) => {
+          if (text.includes("generate_series(0,"))
+            return [from, from + 1000].map((block, i) => ({
+              i,
+              first_block: String(block),
+              floor: "0",
+              head,
+              pending: null,
+              head_ms: "1",
+            }));
+          counter.dayReads += 1;
+          return [
+            {
+              day: 0,
+              transfer_count: "3",
+              volume_rao: "1500000000",
+              unique_senders: "2",
+              unique_receivers: "1",
+            },
+          ];
+        },
+      };
+      return { store: store as never, counter };
+    };
+    const memoryArtifacts = () => {
+      const held = new Map<string, string>();
+      const puts: string[] = [];
+      return {
+        held,
+        puts,
+        store: {
+          get: async (key: string) =>
+            held.has(key) ? (JSON.parse(held.get(key)!) as unknown) : null,
+          put: async (key: string, payload: string) => {
+            puts.push(key);
+            held.set(key, payload);
+          },
+        },
+      };
+    };
+
+    test("a restart reads the stored keep instead of counting the day again", async () => {
+      const artifacts = memoryArtifacts();
+      const first = counting(1_000);
+      const held = await readChainTransferDays(
+        first.store,
+        1,
+        NOW,
+        artifacts.store,
+      );
+      assert.equal(first.counter.dayReads, 1);
+      assert.deepEqual(artifacts.puts, [KEPT_ARTIFACT_KEY]);
+      assert.deepEqual(JSON.parse(artifacts.held.get(KEPT_ARTIFACT_KEY)!), {
+        version: KEPT_ARTIFACT_VERSION,
+        days: [["1000:2000", 3, "1500000000", 2, 1]],
+      });
+      resetModuleState();
+      const second = counting(1_000);
+      assert.deepEqual(
+        await readChainTransferDays(second.store, 1, NOW, artifacts.store),
+        held,
+      );
+      assert.equal(second.counter.dayReads, 0);
+      // A read that keeps nothing new writes nothing.
+      assert.deepEqual(artifacts.puts, [KEPT_ARTIFACT_KEY]);
+    });
+
+    test("a day too near the head is neither kept nor stored", async () => {
+      const artifacts = memoryArtifacts();
+      const near = counting(1_000, String(2_000 + KEEP_BELOW_HEAD - 2));
+      await readChainTransferDays(near.store, 1, NOW, artifacts.store);
+      await readChainTransferDays(near.store, 1, NOW, artifacts.store);
+      assert.equal(near.counter.dayReads, 2);
+      assert.deepEqual(artifacts.puts, []);
+    });
+
+    test("a store that fails to read or write never fails the read", async () => {
+      const broken = {
+        get: async () => {
+          throw new Error("down");
+        },
+        put: async () => {
+          throw new Error("down");
+        },
+      };
+      const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const { store, counter } = counting(1_000);
+        const read = await readChainTransferDays(store, 1, NOW, broken);
+        assert.equal(read?.rows[0]?.transfer_count, 3);
+        assert.equal(counter.dayReads, 1);
+        assert.equal(errors.mock.calls.length, 2);
+      } finally {
+        errors.mockRestore();
+      }
+    });
+
+    test("a stored keep is read whole or not at all", () => {
+      const day = ["1000:2000", 3, "1500000000", 2, 1];
+      const keep = (days: unknown[], version = KEPT_ARTIFACT_VERSION) => ({
+        version,
+        days,
+      });
+      assert.equal(parseKeptArtifact(keep([day]))?.length, 1);
+      for (const bad of [
+        null,
+        "keep",
+        keep([day], KEPT_ARTIFACT_VERSION + 1),
+        { version: KEPT_ARTIFACT_VERSION, days: "all" },
+        keep([day, ["2000:1000", 3, "1", 2, 1]]),
+        keep([day, ["2000:2000", 3, "1", 2, 1]]),
+        keep([day, ["01:2000", 3, "1", 2, 1]]),
+        keep([day, ["1000:2000", -1, "1", 2, 1]]),
+        keep([day, ["1000:2000", 1.5, "1", 2, 1]]),
+        keep([day, ["1000:2000", 3, 1, 2, 1]]),
+        keep([day, ["1000:2000", 3, "-1", 2, 1]]),
+        keep([day, ["1000:2000", 3, "1", 2]]),
+      ])
+        assert.equal(parseKeptArtifact(bad), null, JSON.stringify(bad));
+      // A keep longer than KEPT_MAX keeps its newest uses.
+      const long = Array.from({ length: KEPT_MAX + 2 }, (_, n) => [
+        `${n * 1000}:${n * 1000 + 1000}`,
+        1,
+        "1",
+        1,
+        1,
+      ]);
+      const parsed = parseKeptArtifact(keep(long))!;
+      assert.equal(parsed.length, KEPT_MAX);
+      assert.equal(parsed[0][0], "2000:3000");
+    });
+
+    test("an empty keep stores as an empty list of days", () => {
+      assert.deepEqual(JSON.parse(keptArtifact()), {
+        version: KEPT_ARTIFACT_VERSION,
+        days: [],
+      });
+    });
   });
 
   test("a row for a day the read did not plan fails the read", async () => {
