@@ -122,7 +122,7 @@ The rule is unchanged. Where its private side lives has changed.
   its lanes and the decode work), and every deployment of this project's
   services, moved to the private operations repository that runs the rest of
   the owner's fleet. The Cloudflare Workers it deployed are gone, and it is
-  archived read-only. References to `metagraphed-infra#…` in this repository's
+  kept read-only as a record. References to `metagraphed-infra#…` in this repository's
   comments and ADRs are history; they are not edited.
 - **The test still decides.** Serving stays here; producing, operating a
   machine and commercial position stay private, now in that one repository.
