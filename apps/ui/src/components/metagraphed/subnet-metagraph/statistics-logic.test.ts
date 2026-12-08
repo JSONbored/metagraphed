@@ -98,7 +98,20 @@ describe("latestReading", () => {
       { snapshot_date: "2026-12-07", total_stake_alpha: 100 },
       { snapshot_date: "2026-12-08", total_stake_alpha: 110 },
     ],
-    pipeline: [{ snapshot_date: "2026-12-07", alpha_price_tao: 0.058 }],
+    pipeline: [
+      {
+        day: "2026-12-07",
+        pipeline_block: 1,
+        repeats_previous_observation: false,
+        captured_at: null,
+        emission_share: null,
+        alpha_price_tao: 0.058,
+        tao_in_pool_tao: null,
+        tao_in_emission_tao: null,
+        miner_burned_fraction: null,
+        emission_enabled: true,
+      },
+    ],
   });
 
   it("reads each metric from its own newest day", () => {
