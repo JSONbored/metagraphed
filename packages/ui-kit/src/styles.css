@@ -4025,7 +4025,7 @@
   }
   .mg-rails[data-secondary="true"] .mg-rails-head,
   .mg-rails[data-secondary="true"] .mg-rails-row {
-    grid-template-columns: 64px 180px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: 64px 180px minmax(0, 1fr) minmax(0, 1fr) 64px;
   }
   /* Wider name column than the ranked rail: a marker row's name cell also
      carries the kind chip, and at 180px the chip left ~14 characters, which
@@ -4053,7 +4053,8 @@
     white-space: nowrap;
   }
   .mg-rails-head > span:nth-child(3),
-  .mg-rails-head > span:nth-child(4) {
+  .mg-rails-head > span:nth-child(4),
+  .mg-rails-head > span:nth-child(5) {
     text-align: right;
   }
   .mg-rails-rows {
@@ -4256,8 +4257,18 @@
       grid-template-columns: 56px minmax(0, 1fr);
     }
     .mg-rails-head > span:nth-child(3),
-    .mg-rails-head > span:nth-child(4) {
+    .mg-rails-head > span:nth-child(4),
+    .mg-rails-head > span:nth-child(5) {
       display: none;
+    }
+    /* The second figure keeps its own line under its track, so a phone still
+       reads both values, not one value and a bar. */
+    .mg-rails-value[data-secondary] {
+      grid-column: 2;
+      grid-row: auto;
+      text-align: left;
+      font-weight: 400;
+      color: var(--ink-muted);
     }
     .mg-rails-name {
       grid-column: 2;

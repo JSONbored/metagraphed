@@ -44,7 +44,9 @@ test.describe("composition cross-highlight", () => {
     const tip = rails.locator(".mg-chart-tooltip");
     await expect(tip).toBeVisible();
     await expect(tip.locator("strong")).toHaveText("Affine");
-    await expect(tip.locator(".mg-chart-tooltip-row")).toHaveCount(3);
+    // The row's two series, each named, then its three detail rows: a second
+    // series is never folded into the first's total.
+    await expect(tip.locator(".mg-chart-tooltip-row")).toHaveCount(5);
     // Polled, not read once: the fill is a `background` under a
     // `transition: … var(--mg-motion)`, so a single read taken the instant
     // after `hover()` resolves can still see the pre-transition colour. Under
