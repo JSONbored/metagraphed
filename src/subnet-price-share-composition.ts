@@ -18,15 +18,20 @@ const DAY_MS = 86_400_000;
 // can range over: the date bounds reach subnet_registry_days' (day, netuid)
 // index, which also serves the order, and pool_days' own day index. The
 // columns are derived exactly as the view derives them, so each row is the
-// view's row, plus the pool row's own pass: whether a block sample wrote it
-// (migration 0080's rollup), that block, and when it was observed. No
-// aggregation, OFFSET or per-netuid fanout.
+// view's row, plus one column naming the pool row's own pass when a block
+// sample wrote it (migration 0080's rollup): "<block>@<observed ms>", null
+// for the snapshot pass. One nullable text keeps the bounded read inside its
+// payload ceiling, and a sampled row missing either half still reads as a
+// sampled pass that is refused, never as a snapshot one. No aggregation,
+// OFFSET or per-netuid fanout.
 export const PRICE_SHARE_COMPOSITION_SQL =
   `SELECT r.netuid::bigint AS netuid,` +
   ` to_char(r.day, 'YYYY-MM-DD') AS snapshot_date,` +
   ` round(extract(epoch FROM r.captured_at) * 1000)::bigint AS captured_at,` +
-  ` p.emission_share, p.sampled, p.block_number::bigint AS pool_block,` +
-  ` round(extract(epoch FROM p.observed_at) * 1000)::bigint AS pool_observed_at` +
+  ` p.emission_share,` +
+  ` CASE WHEN p.sampled THEN coalesce(p.block_number::text, '') || '@' ||` +
+  ` coalesce(round(extract(epoch FROM p.observed_at) * 1000)::bigint::text, '')` +
+  ` END AS pool_pass` +
   ` FROM app.subnet_registry_days r` +
   ` LEFT JOIN market.pool_days p ON p.netuid = r.netuid AND p.day = r.day` +
   ` AND p.day >= ?::date AND p.day < ?::date` +
@@ -95,30 +100,25 @@ const validTime = (value: unknown, nowMs: number): value is number =>
   value > 0 &&
   value <= nowMs;
 
+const POOL_PASS = /^(0|[1-9][0-9]*)@([1-9][0-9]*)$/;
+
 /** The pass that wrote a priced row: a block sample's block, or the
  * snapshot pass's capture time. Null when the row names neither validly. */
 function rowPass(
   row: Row,
   nowMs: number,
 ): { key: string; at: number; units: number } | null {
-  if (row.sampled === true) {
-    const block = row.pool_block;
+  if (row.pool_pass != null) {
+    const match =
+      typeof row.pool_pass === "string" ? POOL_PASS.exec(row.pool_pass) : null;
     const units = sampledUnits(row.emission_share);
-    if (
-      units === null ||
-      typeof block !== "number" ||
-      !Number.isSafeInteger(block) ||
-      block < 0 ||
-      !validTime(row.pool_observed_at, nowMs)
-    )
+    const block = match ? Number(match[1]) : NaN;
+    const at = match ? Number(match[2]) : NaN;
+    if (units === null || !Number.isSafeInteger(block) || !validTime(at, nowMs))
       return null;
     // One block's samples are written under one observation time
     // (src/pg-market.ts), so both name the pass.
-    return {
-      key: `block:${block}@${row.pool_observed_at}`,
-      at: row.pool_observed_at,
-      units,
-    };
+    return { key: `block:${block}@${at}`, at, units };
   }
   const units = shareUnits(row.emission_share);
   if (units === null || !validTime(row.captured_at, nowMs)) return null;

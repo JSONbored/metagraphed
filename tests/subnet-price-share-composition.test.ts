@@ -244,13 +244,17 @@ describe("estimated price-share composition", () => {
     const sampled = (
       netuid: number,
       emission_share: unknown,
-      pool_block: unknown = 7_000_000,
-      pool_observed_at: unknown = blockAt,
+      block: number = 7_000_000,
+      at: number = blockAt,
     ): Row => ({
       ...row(netuid, emission_share, "2026-10-17", nowMs - 86_400_000 + netuid),
-      sampled: true,
-      pool_block,
-      pool_observed_at,
+      pool_pass: `${block}@${at}`,
+    });
+    // A field set after the helper, so an undefined value reaches the reader
+    // rather than a default parameter.
+    const withField = (field: string, value: unknown): Row => ({
+      ...sampled(0, 1),
+      [field]: value,
     });
     const third = 1 / 3;
 
@@ -281,22 +285,40 @@ describe("estimated price-share composition", () => {
         expect(build(rows, options).points).toEqual([]);
     });
 
-    it.each([undefined, null, "7000000", -1, 0.5, Number.MAX_SAFE_INTEGER + 1])(
-      "refuses block %s",
-      (value) => {
-        expect(build([sampled(0, 1, value)], options).points).toEqual([]);
-      },
-    );
-    it.each([undefined, null, 0, -1, nowMs + 1, "1"])(
-      "refuses observation time %s",
+    it.each([
+      "",
+      "@",
+      "7000000",
+      "7000000@",
+      `@${blockAt}`,
+      `-1@${blockAt}`,
+      `07000000@${blockAt}`,
+      `0.5@${blockAt}`,
+      `${Number.MAX_SAFE_INTEGER + 1}0@${blockAt}`,
+      "7000000@0",
+      `7000000@${nowMs + 1}`,
+      `7000000@${blockAt}.5`,
+      ` 7000000@${blockAt}`,
+      7_000_000,
+      true,
+    ])("refuses pass %s", (value) => {
+      expect(build([withField("pool_pass", value)], options).points).toEqual(
+        [],
+      );
+    });
+    it.each([undefined, null, "0.5", NaN, -0.1, 1.1])(
+      "refuses share %s",
       (value) => {
         expect(
-          build([sampled(0, 1, 7_000_000, value)], options).points,
+          build([withField("emission_share", value)], options).points,
         ).toEqual([]);
       },
     );
-    it.each([undefined, "0.5", NaN, -0.1, 1.1])("refuses share %s", (value) => {
-      expect(build([sampled(0, value)], options).points).toEqual([]);
+    it("reads block zero and the control row it is refused beside", () => {
+      expect(
+        build([withField("pool_pass", `0@${blockAt}`)], options).point_count,
+      ).toBe(1);
+      expect(build([sampled(0, 1)], options).point_count).toBe(1);
     });
     it("still refuses a block whose shares do not sum to one", () => {
       expect(build([sampled(0, 0.5), sampled(1, 0.4)], options).points).toEqual(
@@ -417,6 +439,17 @@ describe("bounded snapshot query on PostgreSQL", () => {
     return { pg, query };
   }
 
+  /** A row's pass as pool_days' columns: block, sampled, observed time. */
+  function poolPass(pass: unknown): [unknown, boolean, unknown] {
+    if (typeof pass !== "string") return [null, false, null];
+    const [block, at] = pass.split("@");
+    return [
+      block === "" ? null : Number(block),
+      true,
+      at === "" ? null : Number(at),
+    ];
+  }
+
   /** One registry day per row, and its pool reading where it has a share. */
   async function put(pg: PGlite, rows: Row[]) {
     for (const entry of rows) {
@@ -432,9 +465,7 @@ describe("bounded snapshot query on PostgreSQL", () => {
           [
             entry.netuid,
             entry.snapshot_date,
-            entry.pool_block ?? null,
-            entry.sampled === true,
-            entry.pool_observed_at ?? null,
+            ...poolPass(entry.pool_pass),
             entry.emission_share,
           ],
         );
@@ -563,13 +594,11 @@ describe("bounded snapshot query on PostgreSQL", () => {
           emission_share,
         }),
       );
-      expect(
-        loaded!.map(({ sampled, pool_block }) => [sampled, pool_block]),
-      ).toEqual([
-        [null, null],
-        [false, null],
-        [false, null],
-        [false, null],
+      expect(loaded!.map(({ pool_pass }) => pool_pass)).toEqual([
+        null,
+        null,
+        null,
+        null,
       ]);
       expect(rows).toEqual(
         await query(VIEW_SQL, [bindings[0], bindings[1], bindings[4]]),
@@ -613,19 +642,14 @@ describe("bounded snapshot query on PostgreSQL", () => {
         pg,
         [0, 1, 2].map((netuid) => ({
           ...row(netuid, 1 / 3, "2026-10-17", nowMs - 86_400_000 + netuid),
-          sampled: true,
-          pool_block: 7_000_000,
-          pool_observed_at: blockAt,
+          pool_pass: `7000000@${blockAt}`,
         })),
       );
       const rows = await load({ query }, options);
-      expect(rows!.map((entry) => entry.pool_block)).toEqual([
-        7_000_000, 7_000_000, 7_000_000,
-      ]);
-      expect(rows!.map((entry) => entry.pool_observed_at)).toEqual([
-        blockAt,
-        blockAt,
-        blockAt,
+      expect(rows!.map((entry) => entry.pool_pass)).toEqual([
+        `7000000@${blockAt}`,
+        `7000000@${blockAt}`,
+        `7000000@${blockAt}`,
       ]);
       const result = build(rows, options);
       expect(result.point_count).toBe(1);
@@ -634,6 +658,18 @@ describe("bounded snapshot query on PostgreSQL", () => {
         captured_at: new Date(blockAt).toISOString(),
         shares: [0.333333, 0.333333, 0.333333],
       });
+      // A sampled row the writer left without its block still names a
+      // sampled pass, one the reader refuses, never the snapshot's.
+      await pg.query(
+        "UPDATE market.pool_days SET block_number = NULL WHERE netuid = 1",
+      );
+      const unblocked = await load({ query }, options);
+      expect(unblocked!.map((entry) => entry.pool_pass)).toEqual([
+        `7000000@${blockAt}`,
+        `@${blockAt}`,
+        `7000000@${blockAt}`,
+      ]);
+      expect(build(unblocked, options).points).toEqual([]);
     } finally {
       await pg.close();
     }
