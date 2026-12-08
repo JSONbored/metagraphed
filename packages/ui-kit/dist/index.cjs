@@ -2274,6 +2274,11 @@ function markAriaLabel(domain, total) {
   if (total === void 0 || total === null || total === "") return domain;
   return `${domain} \xB7 ${total} total`;
 }
+function railAriaLabel(domain, value, second) {
+  if (!second) return markAriaLabel(domain, value);
+  const named = (figure, name) => name ? `${figure} ${name.toLowerCase()}` : figure;
+  return `${domain} \xB7 ${named(value, second.valueName)} \xB7 ${named(second.value, second.name)}`;
+}
 function momentumAriaLabel(unit, endValue, deltaLabel2, rangeLabel2) {
   const noun = unit.charAt(0).toUpperCase() + unit.slice(1);
   if (endValue === null) return `${noun}: no data in the window`;
@@ -4205,6 +4210,7 @@ function RankedRails({
           /* @__PURE__ */ jsxRuntime.jsx("span", { children: columns.value }),
           /* @__PURE__ */ jsxRuntime.jsx("span", { children: columns.name }),
           /* @__PURE__ */ jsxRuntime.jsx("span", { children: columns.track }),
+          hasSecondary ? /* @__PURE__ */ jsxRuntime.jsx("span", {}) : null,
           hasSecondary ? /* @__PURE__ */ jsxRuntime.jsx("span", { children: columns.secondary ?? "" }) : null
         ] }) : null,
         /* @__PURE__ */ jsxRuntime.jsxs(
@@ -4238,6 +4244,7 @@ function RankedRails({
                     formatValue,
                     formatSecondary: formatSecondary ?? formatValue,
                     hasSecondary,
+                    names: columns,
                     source,
                     onActivate
                   },
@@ -4268,7 +4275,8 @@ function RailSkeleton({ hasSecondary }) {
     /* @__PURE__ */ jsxRuntime.jsx("span", { className: "mg-rails-value", children: /* @__PURE__ */ jsxRuntime.jsx(Skeleton, { className: "ml-auto h-3 w-10" }) }),
     /* @__PURE__ */ jsxRuntime.jsx("span", { className: "mg-rails-name", children: /* @__PURE__ */ jsxRuntime.jsx(Skeleton, { className: "h-3 w-3/5" }) }),
     /* @__PURE__ */ jsxRuntime.jsx("span", { className: "mg-rails-track", children: /* @__PURE__ */ jsxRuntime.jsx(Skeleton, { className: "h-full w-3/5" }) }),
-    hasSecondary ? /* @__PURE__ */ jsxRuntime.jsx("span", { className: "mg-rails-track", "data-secondary": true, children: /* @__PURE__ */ jsxRuntime.jsx(Skeleton, { className: "h-full w-2/5" }) }) : null
+    hasSecondary ? /* @__PURE__ */ jsxRuntime.jsx("span", { className: "mg-rails-track", "data-secondary": true, children: /* @__PURE__ */ jsxRuntime.jsx(Skeleton, { className: "h-full w-2/5" }) }) : null,
+    hasSecondary ? /* @__PURE__ */ jsxRuntime.jsx("span", { className: "mg-rails-value", "data-secondary": true, children: /* @__PURE__ */ jsxRuntime.jsx(Skeleton, { className: "ml-auto h-3 w-10" }) }) : null
   ] });
 }
 function Rail({
@@ -4279,17 +4287,37 @@ function Rail({
   formatValue,
   formatSecondary,
   hasSecondary,
+  names,
   source,
   onActivate
 }) {
+  const value = formatValue(item.value);
+  const second = item.secondary === void 0 ? void 0 : formatSecondary(item.secondary);
+  const rows = second === void 0 ? item.detail : [
+    {
+      key: "value",
+      label: names?.value ?? "Value",
+      value
+    },
+    {
+      key: "secondary",
+      label: names?.secondary ?? "Second",
+      value: second
+    },
+    ...item.detail ?? []
+  ];
   const mark = useEntityMark(item.key, {
     source,
-    label: markAriaLabel(item.label, formatValue(item.value)),
-    data: item.detail ? { title: item.label, total: formatValue(item.value), rows: item.detail } : { title: item.label, total: formatValue(item.value) },
+    label: second === void 0 ? markAriaLabel(item.label, value) : railAriaLabel(item.label, value, {
+      value: second,
+      valueName: names?.value,
+      name: names?.secondary
+    }),
+    data: second !== void 0 ? { title: item.label, rows } : rows ? { title: item.label, total: value, rows } : { title: item.label, total: value },
     onActivate: item.href ? void 0 : onActivate ? () => onActivate(item) : void 0
   });
   const body = /* @__PURE__ */ jsxRuntime.jsxs(jsxRuntime.Fragment, { children: [
-    /* @__PURE__ */ jsxRuntime.jsx("span", { className: "mg-rails-value", children: formatValue(item.value) }),
+    /* @__PURE__ */ jsxRuntime.jsx("span", { className: "mg-rails-value", children: value }),
     /* @__PURE__ */ jsxRuntime.jsxs("span", { className: "mg-rails-name", children: [
       item.avatar ? /* @__PURE__ */ jsxRuntime.jsx("span", { className: "mg-rails-avatar", children: item.avatar }) : null,
       /* @__PURE__ */ jsxRuntime.jsx("span", { children: item.label })
@@ -4302,22 +4330,15 @@ function Rail({
         }
       }
     ) }),
-    hasSecondary ? /* @__PURE__ */ jsxRuntime.jsx(
-      "span",
+    hasSecondary ? /* @__PURE__ */ jsxRuntime.jsx("span", { className: "mg-rails-track", "data-secondary": true, children: /* @__PURE__ */ jsxRuntime.jsx(
+      "b",
       {
-        className: "mg-rails-track",
-        "data-secondary": true,
-        title: item.secondary === void 0 ? void 0 : formatSecondary(item.secondary),
-        children: /* @__PURE__ */ jsxRuntime.jsx(
-          "b",
-          {
-            style: {
-              "--fill": `${railFill(item.secondary ?? 0, secondaryCap, scale)}%`
-            }
-          }
-        )
+        style: {
+          "--fill": `${railFill(item.secondary ?? 0, secondaryCap, scale)}%`
+        }
       }
-    ) : null
+    ) }) : null,
+    hasSecondary ? /* @__PURE__ */ jsxRuntime.jsx("span", { className: "mg-rails-value", "data-secondary": true, children: second ?? "\u2014" }) : null
   ] });
   const { role: _role, ...linkMark } = mark;
   return item.href ? /* @__PURE__ */ jsxRuntime.jsx("a", { ...linkMark, href: item.href, className: "mg-rails-row", children: body }) : /* @__PURE__ */ jsxRuntime.jsx("button", { type: "button", ...mark, className: "mg-rails-row", children: body });
