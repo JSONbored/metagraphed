@@ -85,11 +85,12 @@ function CommitmentHistory({ netuid, hotkey }: { netuid: number; hotkey: string 
  * Value flow, and addressable on its own anchor.
  */
 export function CommitmentsEvidence({ netuid }: { netuid: number }) {
-  const [page, setPage] = useState(0);
+  // The table's pages count from one.
+  const [page, setPage] = useState(1);
   const { ref, nearViewport } = useNearViewport<HTMLDivElement>();
   useRegisterApiSource(nearViewport ? [`/api/v1/subnets/${netuid}/commitments`] : []);
   const { data, isPending, isError, error, refetch } = useQuery({
-    ...subnetCommitmentsQuery(netuid, { limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
+    ...subnetCommitmentsQuery(netuid, { limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }),
     enabled: nearViewport,
     retry: 0,
   });

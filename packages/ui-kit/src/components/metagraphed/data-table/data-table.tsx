@@ -132,7 +132,8 @@ export interface DataTableProps<Row> {
   /** Controlled sort. Omit both to let the table sort itself. */
   sort?: SortState | null;
   onSort?: (sort: SortState | null) => void;
-  /** Controlled paging. Omit both to let the table page itself. */
+  /** Controlled paging, counted from one. Omit both to let the table page
+   * itself. */
   page?: number;
   onPage?: (page: number) => void;
   pageSize?: number;

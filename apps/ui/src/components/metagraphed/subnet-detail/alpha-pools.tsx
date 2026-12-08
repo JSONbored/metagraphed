@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { DataTable, SectionHead, type DataTableColumn } from "@jsonbored/ui-kit";
@@ -119,7 +118,6 @@ export function AlphaPoolsEvidence({
   /** The subnet's emission has not started, so no epoch has formed a pool. */
   notStarted?: boolean;
 }) {
-  const [page, setPage] = useState(0);
   const { ref, nearViewport } = useNearViewport<HTMLDivElement>();
   useRegisterApiSource(nearViewport ? [`/api/v1/subnets/${netuid}/alpha-pools`] : []);
   const { data, isPending, isError, error, refetch } = useQuery({
@@ -153,15 +151,14 @@ export function AlphaPoolsEvidence({
           <ErrorState error={error} onRetry={() => void refetch()} context="alpha pools" />
         ) : (
           <DataTable
-            rows={rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)}
+            // The whole pool set is in memory, so the table owns its paging:
+            // a sort orders every pool, not one page of them.
+            rows={rows}
             columns={COLUMNS}
             rowKey={(row) => row.hotkey}
             caption={`Subnet ${netuid} alpha pools`}
             source={`sn-${netuid}-alpha-pools`}
             loading={loading}
-            total={rows.length}
-            page={page}
-            onPage={setPage}
             pageSize={PAGE_SIZE}
             expand={(row) => <AlphaPoolDetail netuid={netuid} hotkey={row.hotkey} />}
             storageKey="subnet-alpha-pools-columns"
