@@ -20,6 +20,7 @@ import {
   chainCoreExtrinsicKeys,
   chainCoreExtrinsicRows,
   CHAIN_CORE_EXTRINSIC_HASH_KEYS,
+  CHAIN_CORE_ROW_CLUSTER_BLOCKS,
   type ChainCoreExtrinsicFeed,
 } from "../src/chain-core-read.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
@@ -354,6 +355,60 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
       keyed.pages * 10 < walk.pages,
       `keys ${keyed.pages} pages, walk ${walk.pages}`,
     );
+  });
+
+  it("renders a burst of nearby keys from one decompression, not one a key (#13723)", async () => {
+    // An owner's page: bursts of extrinsics in adjacent blocks, deep in a
+    // compressed chunk. One lookup a key decompressed the same batch for
+    // every key in it.
+    const keys: [number, number][] = [];
+    for (const block of [BASE + 303, BASE + 302, BASE + 301, BASE + 300])
+      for (const index of [9, 8, 7, 6]) keys.push([block, index]);
+    assert.ok(keys[0]![0] - keys.at(-1)![0] <= CHAIN_CORE_ROW_CLUSTER_BLOCKS);
+    const render = chainCoreExtrinsicRows(COLUMNS, "finney", keys);
+    // The discriminating shape: one lookup for the run, where the old
+    // render issued sixteen.
+    assert.equal(render.sql.split(" UNION ALL ").length, 1);
+    const together = await cost(render.sql, render.params);
+    let apart = 0;
+    const rows: unknown[] = [];
+    for (const key of keys) {
+      const one = chainCoreExtrinsicRows(COLUMNS, "finney", [key]);
+      apart += (await cost(one.sql, one.params)).pages;
+      rows.push(
+        ...(await client.query(toPositionalPlaceholders(one.sql), one.params))
+          .rows,
+      );
+    }
+    const read = (
+      await client.query(toPositionalPlaceholders(render.sql), render.params)
+    ).rows;
+    assert.deepEqual(read, rows);
+    assert.deepEqual(
+      read.map((row) => {
+        const { block_number, extrinsic_index } = row as Record<
+          string,
+          unknown
+        >;
+        return [block_number, extrinsic_index].map(Number);
+      }),
+      keys,
+    );
+    measured.burst_render = { together, apart_pages: apart };
+    await plan("burst-render", render.sql, render.params);
+    // Each row's block, account and call lookups cost the same both ways;
+    // the batch is what the run reads once instead of sixteen times.
+    assert.ok(
+      together.pages * 2 < apart,
+      `one run ${together.pages} pages, one lookup a key ${apart}`,
+    );
+    // Keys farther apart than a run stay separate lookups, so a sparse
+    // account never opens the chunks between its keys.
+    const far = chainCoreExtrinsicRows(COLUMNS, "finney", [
+      [BASE + BLOCKS - 100, 13],
+      [BASE + 100, 13],
+    ]);
+    assert.equal(far.sql.split(" UNION ALL ").length, 2);
   });
 
   it("answers a rare call from its spans, touching a fraction of the walk's pages", async () => {

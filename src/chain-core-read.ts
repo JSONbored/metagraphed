@@ -618,12 +618,40 @@ export const CHAIN_CORE_EXTRINSIC_ROW =
   "LEFT JOIN LATERAL (SELECT c.pallet, c.name FROM chain.calls c WHERE c.call = x.call LIMIT 1) c ON true";
 
 /**
- * The rows for exactly the keys a page chose, newest first: one lookup a key,
- * each key's block a constant, so the columnstore opens that key's chunk and
- * batch alone. A key list under one block range instead opened every chunk
+ * How far apart, in blocks, two of a page's keys may be and still be read by
+ * one lookup. A compressed batch holds about a thousand extrinsics, which at
+ * finney's 14 to 30 a block spans 35 to 70 blocks, so keys this close share
+ * one batch, or two at a boundary.
+ */
+export const CHAIN_CORE_ROW_CLUSTER_BLOCKS = 32;
+
+/** A page's keys, newest first, in runs whose blocks lie within
+ * CHAIN_CORE_ROW_CLUSTER_BLOCKS of the run's newest. */
+function keyClusters(
+  keys: readonly (readonly [number, number])[],
+): (readonly [number, number])[][] {
+  const sorted = [...keys].sort((a, b) => b[0] - a[0] || b[1] - a[1]);
+  const runs: (readonly [number, number])[][] = [];
+  for (const key of sorted) {
+    const run = runs.at(-1);
+    if (run && run[0]![0] - key[0] <= CHAIN_CORE_ROW_CLUSTER_BLOCKS)
+      run.push(key);
+    else runs.push([key]);
+  }
+  return runs;
+}
+
+/**
+ * The rows for exactly the keys a page chose, newest first: one lookup a run
+ * of nearby keys, each run's block range constant, so the columnstore opens
+ * that run's chunk and batch alone and decompresses it once. One lookup a key
+ * decompressed the same batch once for every key in it: an owner's page of
+ * 100 keys in bursts of adjacent blocks took 10.5 s (#13723, the plan logged
+ * 2026-12-08). A key list under one block range instead opened every chunk
  * between the newest and the oldest key, which for a sparse account is the
  * window; joined to the page query, the planner hashed the whole view and
- * the plain feed timed out at 30 s (measured 2026-12-01).
+ * the plain feed timed out at 30 s (measured 2026-12-01). A run never spans
+ * more than CHAIN_CORE_ROW_CLUSTER_BLOCKS.
  */
 export function chainCoreExtrinsicRows(
   columns: string,
@@ -633,23 +661,32 @@ export function chainCoreExtrinsicRows(
   hash: string | null = null,
 ): { sql: string; params: unknown[] } {
   const check = hash === null ? "" : " AND x.extrinsic_hash = decode(?, 'hex')";
+  const runs = keyClusters(keys);
+  const params: unknown[] = [];
+  const lookups = runs.map((run) => {
+    if (run.length === 1) {
+      params.push(network, run[0]![0], run[0]![1]);
+      if (hash !== null) params.push(hash);
+      return (
+        `(${CHAIN_CORE_EXTRINSIC_ROW} WHERE x.network_id = ? AND x.block_number = ? ` +
+        `AND x.extrinsic_index = ?${check})`
+      );
+    }
+    const low = run.at(-1)![0];
+    const high = run[0]![0];
+    params.push(network, low, high, ...run.flat());
+    if (hash !== null) params.push(hash);
+    return (
+      `(${CHAIN_CORE_EXTRINSIC_ROW} WHERE x.network_id = ? AND x.block_number BETWEEN ? AND ? ` +
+      `AND (x.block_number, x.extrinsic_index) IN (${run.map(() => "(?, ?)").join(", ")})${check})`
+    );
+  });
   return {
     sql:
       `SELECT ${columns} FROM (` +
-      keys
-        .map(
-          () =>
-            `(${CHAIN_CORE_EXTRINSIC_ROW} WHERE x.network_id = ? AND x.block_number = ? ` +
-            `AND x.extrinsic_index = ?${check})`,
-        )
-        .join(" UNION ALL ") +
+      lookups.join(" UNION ALL ") +
       ") r ORDER BY block_number DESC, extrinsic_index DESC",
-    params: keys.flatMap(([block, index]) => [
-      network,
-      block,
-      index,
-      ...(hash === null ? [] : [hash]),
-    ]),
+    params,
   };
 }
 

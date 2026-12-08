@@ -101,10 +101,7 @@ function envWith({
       return [{ account_event_count: 1 }];
     if (sql.includes("chain.extrinsic_hashes"))
       return [{ block_number: RECENT, extrinsic_index: 0 }];
-    if (
-      sql.includes("chain.extrinsic_rows") ||
-      sql.includes("x.extrinsic_index = ?")
-    )
+    if (sql.includes("chain.extrinsic_rows") || sql.includes("AS call_args"))
       return [extrinsicRow(), extrinsicRow(1)];
     if (sql.includes("chain.account_event_rows")) return [accountEventRow()];
     if (sql.includes("chain.chain_event_rows")) return [chainEventRow()];
