@@ -72,7 +72,7 @@ export interface PriceMoveRow {
   cells: (number | null)[];
 }
 
-const finite = (value: number | undefined) =>
+const finite = (value: number | null | undefined) =>
   typeof value === "number" && Number.isFinite(value) ? value : null;
 
 /**
