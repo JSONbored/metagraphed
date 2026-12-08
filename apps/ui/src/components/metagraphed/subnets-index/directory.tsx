@@ -5,11 +5,10 @@ import { RouterLink } from "@/components/metagraphed/router-link";
 import { SubnetCompareBar } from "@/components/metagraphed/compare-bar";
 import { CompareToggle } from "@/components/metagraphed/compare-toggle";
 import { ShareBar } from "@/components/metagraphed/share-bar";
-import { formatDecimal, formatNumber, formatPct, formatTao } from "@/lib/metagraphed/format";
+import { formatDecimal, formatNumber, formatSignedPct, formatTao } from "@/lib/metagraphed/format";
 import { fmtAlpha, type DirectoryRow } from "./subnets-index-logic";
 
-const signedPct = (value: unknown) =>
-  typeof value === "number" ? `${value >= 0 ? "+" : ""}${formatPct(value, 1)}` : "—";
+const signedPct = (value: unknown) => formatSignedPct(typeof value === "number" ? value : null, 1);
 
 export interface DirectoryFilters {
   domain: string;

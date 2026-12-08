@@ -402,6 +402,22 @@ export function formatPct(ratio: number | null | undefined, digits = 1, fallback
   return `${rounded.toFixed(digits)}%`;
 }
 
+/**
+ * A signed percent change. The sign follows the figure the reader sees, never
+ * the raw ratio: a move that rounds to zero prints `0.0%` whichever way it
+ * went, so `+0.0%` and `0.0%` never name the same movement.
+ */
+export function formatSignedPct(
+  ratio: number | null | undefined,
+  digits = 1,
+  fallback = "—",
+): string {
+  if (ratio == null || !Number.isFinite(ratio)) return fallback;
+  const rounded = Math.round(ratio * 100 * 10 ** digits) / 10 ** digits;
+  if (rounded === 0) return `${(0).toFixed(digits)}%`;
+  return `${rounded > 0 ? "+" : ""}${rounded.toFixed(digits)}%`;
+}
+
 const SIGNIFICANT_3 = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 3 });
 
 /**

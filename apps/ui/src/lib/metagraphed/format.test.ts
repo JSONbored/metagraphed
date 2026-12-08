@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  formatSignedPct,
   deltaCell,
   durationLabel,
   formatAmount,
@@ -584,5 +585,23 @@ describe("chain integers served as decimal strings", () => {
     expect(formatTaoPerAlpha(3.5)).toBe("3.5τ");
     expect(formatTaoPerAlpha(0)).toBe("0τ");
     expect(formatTaoPerAlpha(null)).toBe("—");
+  });
+});
+
+describe("formatSignedPct", () => {
+  it("signs the figure the reader sees, so a move that rounds to zero carries no sign", () => {
+    expect(formatSignedPct(0)).toBe("0.0%");
+    expect(formatSignedPct(0.0004)).toBe("0.0%");
+    expect(formatSignedPct(-0.0004)).toBe("0.0%");
+    expect(formatSignedPct(0.0005)).toBe("+0.1%");
+    expect(formatSignedPct(-0.0006)).toBe("-0.1%");
+    expect(formatSignedPct(0.1234, 2)).toBe("+12.34%");
+    expect(formatSignedPct(-0.5)).toBe("-50.0%");
+  });
+
+  it("falls back on a missing or non-finite ratio", () => {
+    expect(formatSignedPct(null)).toBe("—");
+    expect(formatSignedPct(undefined)).toBe("—");
+    expect(formatSignedPct(Number.NaN, 1, "n/a")).toBe("n/a");
   });
 });
