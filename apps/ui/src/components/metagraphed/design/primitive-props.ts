@@ -281,6 +281,17 @@ export const TEMPORAL_PROPS: PropRow[] = [
       "The chart menu at the summary's right; never on `compact`. Default true.",
     ],
   ]),
+  ...props("Treemap", [
+    ["items", "readonly TreemapItem[]", true, "`{ key, label, value, change?, href?, avatar? }`."],
+    ["formatValue", "(value: number) => string", true, "Tile, tooltip and table formatting."],
+    ["formatChange", "(change: number) => string", false, 'Signed percent by default: "+2.4%".'],
+    ["saturateAt", "number", false, "The change at which a tile reaches full colour; default 10."],
+    ["valueLabel", "string", true, "What the area counts, for the table and the CSV."],
+    ["changeLabel", "string", false, 'What the colour is, for the table and the CSV: "1d change".'],
+    ["ariaLabel", "string", true, "Group name, the table's caption and the downloads' name."],
+    ["aspect", "number", false, "The box's aspect the layout is squarified for; default 16:9."],
+    ["menu", "boolean", false, "The chart menu beneath the map. Default true."],
+  ]),
 ];
 
 export const RANK_PROPS: PropRow[] = [

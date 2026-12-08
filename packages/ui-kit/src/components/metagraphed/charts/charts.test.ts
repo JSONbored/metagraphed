@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ActiveEntityProvider } from "../interaction/active-entity";
 import { momentumAriaLabel } from "./chart-aria";
 import { LineWithWindow, lineSpecimen } from "./line-with-window";
+import { Treemap, treemapSpecimen } from "./treemap";
 import {
   StackedColumns,
   stackScrollState,
@@ -267,6 +268,69 @@ describe("the chart menu", () => {
         loading: true,
       }),
     );
+    expect(loading).not.toContain("mg-chart-menu");
+  });
+});
+
+describe("Treemap", () => {
+  const items = treemapSpecimen();
+  const html = render(
+    h(Treemap, {
+      items,
+      formatValue: (v: number) => `${v}τ`,
+      valueLabel: "Market cap",
+      changeLabel: "1d change",
+      ariaLabel: "Market map",
+    }),
+  );
+
+  it("places one tile per item in percentages, with its tone from the change's sign", () => {
+    const tiles = html.match(/class="mg-tree-tile"/g) ?? [];
+    expect(tiles).toHaveLength(items.length);
+    expect(html).toMatch(/class="mg-tree-tile" data-tone="(up|down)"/);
+    expect(html).toContain('data-tone="unknown"');
+    expect(html).toMatch(/left:0%;top:0%;width:[\d.]+%;height:[\d.]+%/);
+  });
+
+  it("links a tile that has an href and names it by its label and figures", () => {
+    const linked = render(
+      h(Treemap, {
+        items: [
+          {
+            key: "4",
+            label: "Targon",
+            value: 10,
+            change: 2,
+            href: "/subnets/4",
+          },
+        ],
+        formatValue: (v: number) => `${v}τ`,
+        valueLabel: "Market cap",
+        ariaLabel: "Market map",
+      }),
+    );
+    expect(linked).toMatch(/<a [^>]*href="\/subnets\/4"/);
+    expect(linked).toContain("Targon");
+    expect(linked).toContain("+2.0%");
+  });
+
+  it("carries the numbers in a hidden table and offers the chart menu", () => {
+    expect(html).toContain("<caption>Market map</caption>");
+    expect(html).toContain('aria-label="Market map options"');
+  });
+
+  it("reserves the box while loading, with no tiles and no menu", () => {
+    const loading = render(
+      h(Treemap, {
+        items: [],
+        formatValue: String,
+        valueLabel: "Market cap",
+        ariaLabel: "Market map",
+        loading: true,
+      }),
+    );
+    expect(loading).toContain('aria-busy="true"');
+    expect(loading).not.toContain("mg-tree-tile");
     expect(loading).not.toContain("mg-chart-menu");
   });
 });

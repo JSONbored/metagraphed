@@ -17,7 +17,7 @@ export function chartFilename(label: string, extension: string): string {
   return `${stem || "chart"}.${extension}`;
 }
 
-function csvTable(
+export function csvTable(
   header: readonly CellValue[],
   rows: ReadonlyArray<readonly CellValue[]>,
 ): string {

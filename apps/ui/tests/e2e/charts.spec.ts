@@ -192,3 +192,26 @@ test.describe("Chart menu", () => {
     expect(header).toContain("Dippy");
   });
 });
+
+test.describe("Treemap", () => {
+  test("one tile per item, area by value, colour by change, and a tooltip on hover", async ({
+    page,
+  }) => {
+    await open(page);
+    const map = page.locator("[data-mg-tree]").first();
+    const tiles = map.locator(".mg-tree-tile");
+    await expect(tiles).toHaveCount(16);
+    // The specimen's eighth item has no change: neutral, never "unchanged".
+    await expect(map.locator('.mg-tree-tile[data-tone="unknown"]')).toHaveCount(1);
+    const box = await map.locator(".mg-tree-plot").boundingBox();
+    const first = await tiles.first().boundingBox();
+    const last = await tiles.last().boundingBox();
+    expect(box && first && last).toBeTruthy();
+    // Largest first: the leading tile outweighs the last by a wide margin.
+    expect(first!.width * first!.height).toBeGreaterThan(5 * last!.width * last!.height);
+    await tiles.first().hover();
+    const tip = map.locator(".mg-chart-tooltip");
+    await expect(tip).toBeVisible();
+    await expect(tip.locator("strong")).toHaveText("Apex");
+  });
+});
