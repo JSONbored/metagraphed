@@ -57,10 +57,16 @@ describe("RankedRails", () => {
     expect((html.match(/class="mg-rails-row"/g) ?? []).length).toBe(10);
     expect(html).toContain(">Show all 12<");
     expect(html).toContain('data-secondary="true"');
-    expect(html).toContain('aria-label="Targon · 1890k total"');
+    // Two series: each value is named by its column, neither as the total,
+    // and the second is printed on the row rather than only in a tooltip.
+    expect(html).toContain('aria-label="Targon · 1890k stake · 412k emission"');
+    expect(html).not.toContain("1890k total");
+    expect(html).toContain(
+      '<span class="mg-rails-value" data-secondary="true">412k</span>',
+    );
     expect(html).toContain("--fill:100%");
     expect(html).toContain(
-      '<div class="mg-rails-head" aria-hidden="true"><span>Stake</span>',
+      '<div class="mg-rails-head" aria-hidden="true"><span>Stake</span><span>Validator</span><span>0–100%</span><span></span><span>Emission</span></div>',
     );
     expect(html).toContain(
       'role="group" aria-label="Validators by stake" data-marks',

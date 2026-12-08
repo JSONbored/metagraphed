@@ -6,7 +6,7 @@ import {
   type ActiveEntityData,
 } from "../interaction/active-entity";
 import { ChartTooltip } from "../interaction/chart-tooltip";
-import { markAriaLabel } from "./chart-aria";
+import { markAriaLabel, railAriaLabel } from "./chart-aria";
 
 /**
  * Ranked horizontal bars (#11609): value · name · track, one 28px button
@@ -113,6 +113,9 @@ export function RankedRails({
           <span>{columns.value}</span>
           <span>{columns.name}</span>
           <span>{columns.track}</span>
+          {/* The second series' name heads its own figure, at the row's end;
+              its track sits under no heading of its own. */}
+          {hasSecondary ? <span /> : null}
           {hasSecondary ? <span>{columns.secondary ?? ""}</span> : null}
         </div>
       ) : null}
@@ -144,6 +147,7 @@ export function RankedRails({
                 formatValue={formatValue}
                 formatSecondary={formatSecondary ?? formatValue}
                 hasSecondary={hasSecondary}
+                names={columns}
                 source={source}
                 onActivate={onActivate}
               />
@@ -182,6 +186,11 @@ function RailSkeleton({ hasSecondary }: { hasSecondary: boolean }) {
           <Skeleton className="h-full w-2/5" />
         </span>
       ) : null}
+      {hasSecondary ? (
+        <span className="mg-rails-value" data-secondary>
+          <Skeleton className="ml-auto h-3 w-10" />
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -194,6 +203,7 @@ function Rail({
   formatValue,
   formatSecondary,
   hasSecondary,
+  names,
   source,
   onActivate,
 }: {
@@ -204,15 +214,47 @@ function Rail({
   formatValue: (v: number) => string;
   formatSecondary: (v: number) => string;
   hasSecondary: boolean;
+  names?: RankedRailsProps["columns"];
   source: string;
   onActivate?: (item: RankedRailItem) => void;
 }) {
+  const value = formatValue(item.value);
+  const second =
+    item.secondary === undefined ? undefined : formatSecondary(item.secondary);
+  // A second series is not part of the first's total: each is named, in the
+  // label, the tooltip and the row, rather than one read as the row's total.
+  const rows =
+    second === undefined
+      ? item.detail
+      : [
+          {
+            key: "value",
+            label: names?.value ?? "Value",
+            value,
+          },
+          {
+            key: "secondary",
+            label: names?.secondary ?? "Second",
+            value: second,
+          },
+          ...(item.detail ?? []),
+        ];
   const mark = useEntityMark(item.key, {
     source,
-    label: markAriaLabel(item.label, formatValue(item.value)),
-    data: item.detail
-      ? { title: item.label, total: formatValue(item.value), rows: item.detail }
-      : { title: item.label, total: formatValue(item.value) },
+    label:
+      second === undefined
+        ? markAriaLabel(item.label, value)
+        : railAriaLabel(item.label, value, {
+            value: second,
+            valueName: names?.value,
+            name: names?.secondary,
+          }),
+    data:
+      second !== undefined
+        ? { title: item.label, rows }
+        : rows
+          ? { title: item.label, total: value, rows }
+          : { title: item.label, total: value },
     onActivate: item.href
       ? undefined
       : onActivate
@@ -221,7 +263,7 @@ function Rail({
   });
   const body = (
     <>
-      <span className="mg-rails-value">{formatValue(item.value)}</span>
+      <span className="mg-rails-value">{value}</span>
       <span className="mg-rails-name">
         {item.avatar ? (
           <span className="mg-rails-avatar">{item.avatar}</span>
@@ -238,15 +280,7 @@ function Rail({
         />
       </span>
       {hasSecondary ? (
-        <span
-          className="mg-rails-track"
-          data-secondary
-          title={
-            item.secondary === undefined
-              ? undefined
-              : formatSecondary(item.secondary)
-          }
-        >
+        <span className="mg-rails-track" data-secondary>
           <b
             style={
               {
@@ -254,6 +288,11 @@ function Rail({
               } as CSSProperties
             }
           />
+        </span>
+      ) : null}
+      {hasSecondary ? (
+        <span className="mg-rails-value" data-secondary>
+          {second ?? "—"}
         </span>
       ) : null}
     </>

@@ -12,6 +12,22 @@ export function markAriaLabel(
 }
 
 /**
+ * A two-track rail row's label: each value named by its column, since
+ * neither is the row's total (an account's stake in is not its stake
+ * moved). A one-track row keeps the mark's own label.
+ */
+export function railAriaLabel(
+  domain: string,
+  value: string,
+  second?: { value: string; valueName?: string; name?: string },
+): string {
+  if (!second) return markAriaLabel(domain, value);
+  const named = (figure: string, name?: string) =>
+    name ? `${figure} ${name.toLowerCase()}` : figure;
+  return `${domain} · ${named(value, second.valueName)} · ${named(second.value, second.name)}`;
+}
+
+/**
  * The one-sentence reading of a `LineWithWindow` (#11608) -- its group name
  * and what a screen reader hears before the table:
  * `"Tokens: 254T, +89% over JUN 28, 2026 → AUG 22, 2026"`.
