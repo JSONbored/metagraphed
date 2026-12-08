@@ -5,6 +5,7 @@ import {
   METRIC_META,
   hyperparameterChanges,
   mergeDailyStats,
+  latestReading,
   metricChange,
   seriesFor,
 } from "./statistics-logic";
@@ -86,6 +87,33 @@ describe("seriesFor and metricChange", () => {
     expect(change?.last).toBe(110);
     expect(change?.change).toBeCloseTo(0.1, 12);
     expect(metricChange(rows, "alpha_price")).toBeNull();
+  });
+});
+
+describe("latestReading", () => {
+  // The day's history row has landed and its pipeline row has not: the newest
+  // merged day holds stake and no price.
+  const rows = mergeDailyStats({
+    history: [
+      { snapshot_date: "2026-12-07", total_stake_alpha: 100 },
+      { snapshot_date: "2026-12-08", total_stake_alpha: 110 },
+    ],
+    pipeline: [{ snapshot_date: "2026-12-07", alpha_price_tao: 0.058 }],
+  });
+
+  it("reads each metric from its own newest day", () => {
+    expect(rows.at(-1)?.alpha_price ?? null).toBeNull();
+    expect(latestReading(rows, "stake")).toEqual({ day: "2026-12-08", value: 110 });
+    expect(latestReading(rows, "alpha_price")).toEqual({ day: "2026-12-07", value: 0.058 });
+  });
+
+  it("has nothing for a metric no day reads, and keeps a zero reading", () => {
+    expect(latestReading(rows, "validators")).toBeNull();
+    expect(latestReading([], "stake")).toBeNull();
+    const zero = mergeDailyStats({
+      history: [{ snapshot_date: "2026-12-08", validator_count: 0 }],
+    });
+    expect(latestReading(zero, "validators")).toEqual({ day: "2026-12-08", value: 0 });
   });
 });
 

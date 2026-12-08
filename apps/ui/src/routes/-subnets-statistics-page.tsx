@@ -29,6 +29,7 @@ import {
 import {
   METRIC_META,
   hyperparameterChanges,
+  latestReading,
   mergeDailyStats,
   metricChange,
   seriesFor,
@@ -49,6 +50,11 @@ import { formatNumber, formatPct } from "@/lib/metagraphed/format";
 import { API_BASE } from "@/lib/metagraphed/config";
 import type { TrailingWindow } from "@/lib/metagraphed/url-state";
 import { Route } from "./subnets.$netuid_.statistics";
+
+/** "1 snapshot", "4 snapshots", or a dash while the count is unread. */
+function snapshotCount(count: number | null): string {
+  return `${formatNumber(count)} ${count === 1 ? "snapshot" : "snapshots"}`;
+}
 
 const SECTIONS = [
   { id: "trend", name: "Trend" },
@@ -193,7 +199,9 @@ export function SubnetStatisticsPage() {
 
   const cell = (key: StatMetric) => ({
     label: METRIC_META[key].label,
-    value: formats[key](latest?.[key] ?? null),
+    // Each figure is its own series' newest reading: the newest day can hold
+    // one source's row before another's has landed.
+    value: formats[key](latestReading(rows, key)?.value ?? null),
     loading: anyPending,
   });
   const cells: FactCells = [
@@ -382,7 +390,7 @@ export function SubnetStatisticsPage() {
               />
             )
           }
-          footnote={`${formatNumber(hyperparams.data?.data.entry_count ?? null)} snapshots, each a change the chain recorded · chain-direct`}
+          footnote={`${snapshotCount(hyperparams.data?.data.entry_count ?? null)}, each a change the chain recorded · chain-direct`}
         />
         <Raw rows={rawRows} title={`SN${netuid} statistics API`} />
       </AnalyticsPage>

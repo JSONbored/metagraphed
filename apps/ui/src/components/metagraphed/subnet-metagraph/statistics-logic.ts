@@ -165,6 +165,23 @@ export function seriesFor(rows: readonly DailyStat[], metric: StatMetric) {
   });
 }
 
+/**
+ * A metric's newest reading and its day. Each source writes its daily row on
+ * its own schedule, so the newest merged day can hold one source's reading and
+ * not yet another's: a figure read from that day alone would show a dash for a
+ * series that has a reading the day before.
+ */
+export function latestReading(
+  rows: readonly DailyStat[],
+  metric: StatMetric,
+): { day: string; value: number } | null {
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    const value = rows[index]![metric];
+    if (value != null) return { day: rows[index]!.day, value };
+  }
+  return null;
+}
+
 /** The first and last reading of a metric over the rows, and the change between. */
 export function metricChange(rows: readonly DailyStat[], metric: StatMetric) {
   const points = seriesFor(rows, metric);
