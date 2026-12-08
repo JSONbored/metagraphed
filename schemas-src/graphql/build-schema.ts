@@ -127,7 +127,7 @@ export function buildGeneratedSchema(
    * More than one is normal here, and load-bearing. `Validator` is published
    * over both `ValidatorDetailArtifact` and `GlobalValidatorsArtifactValidators`
    * -- the SDL's own comment says so: the list names its timestamps differently
-   * and carries `featured`/`uid_count`/`stake_dominance` the detail does not.
+   * and carries `featured`/`uid_count` the detail does not.
    * Keeping only the first published ONE producer's shape as if it described
    * both, which lost the other's fields AND promised non-null for fields the
    * other cannot answer: `Validator.schema_version` and three `ValidatorSubnet`
@@ -229,12 +229,12 @@ export function buildGeneratedSchema(
           // the other one and it answers null, which graphql-js turns into a
           // nulled parent. So the union publishes it, nullable -- which is
           // exactly what the hand-written SDL already did by hand for
-          // `featured`, `uid_count` and `stake_dominance`.
+          // `featured` and `uid_count`.
           // Two ways a promise the component makes cannot be kept here. A
           // field only SOME of the producers carry: ask the other one and it
           // answers null, which graphql-js turns into a nulled parent -- what
-          // the SDL already did by hand for `featured`, `uid_count` and
-          // `stake_dominance`. And a field a PROJECTION declares nullable,
+          // the SDL already did by hand for `featured` and `uid_count`. And a
+          // field a PROJECTION declares nullable,
           // because the resolver building the view fills fewer fields than the
           // component's own producer does (`OpportunityEntry`, measured).
           const everywhere = carriers.length === contributors.length;

@@ -864,6 +864,7 @@ describe("metagraph-neurons builders", () => {
         assert.equal(entry.apy_estimate_eligible_subnet_count, 0);
       }
       assert.equal(list.validators[0].stake_dominance, null);
+      assert.equal(detail.stake_dominance, null);
       assert.equal(list.validators[0].subnet_count, 1);
       assert.equal(detail.subnets.length, 1);
     },

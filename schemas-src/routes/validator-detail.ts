@@ -17,6 +17,7 @@ import {
   STAKE_CAPITAL_PROVENANCE_OPTIONAL,
   VALIDATOR_ALPHA_STAKE_DESCRIPTION,
   VALIDATOR_APY_COUNT_DESCRIPTION,
+  VALIDATOR_DOMINANCE_DESCRIPTION,
   VALIDATOR_APY_DESCRIPTION,
   VALIDATOR_ROOT_STAKE_DESCRIPTION,
   VALIDATOR_TOTAL_STAKE_DESCRIPTION,
@@ -104,6 +105,12 @@ export const ValidatorDetailArtifactSchema = z
       .int()
       .min(0)
       .describe(VALIDATOR_APY_COUNT_DESCRIPTION),
+    stake_dominance: z
+      .number()
+      .min(0)
+      .max(1)
+      .nullable()
+      .describe(VALIDATOR_DOMINANCE_DESCRIPTION),
     realized_return_1d: z
       .number()
       .nullable()

@@ -790,15 +790,6 @@ export function validatorCapital(
   };
 }
 
-/** validatorCapital for the detail, whose shape carries no dominance. */
-function detailCapital(rows: readonly CapitalRow[], networkTao: number): Row {
-  const { stake_dominance: _dominance, ...capital } = validatorCapital(
-    rows,
-    networkTao,
-  );
-  return capital;
-}
-
 /** The provenance fields of a body whose capital the seam produced. */
 export function validatorCapitalProvenance(
   pools: ValidatorPools | null | undefined,
@@ -1370,7 +1361,8 @@ export function buildValidatorDetail(
     subnet_count: subnets.length,
     take: round(take),
     ...unavailableValidatorCapital(),
-    ...(pools ? detailCapital(own, pools.networkTao) : {}),
+    stake_dominance: null,
+    ...(pools ? validatorCapital(own, pools.networkTao) : {}),
     ...validatorCapitalProvenance(pools, own),
     total_emission_tao: round9NonNegative(raoBigToTao(emissionTotalRao)),
     nominator_count: nominatorCount,

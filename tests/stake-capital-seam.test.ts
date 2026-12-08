@@ -182,13 +182,15 @@ describe("a validator's capital from its own pools", () => {
     assert.equal(c.total_stake_tao, 0);
   });
 
-  test("the detail carries its own pools' capital and no dominance", () => {
+  test("the detail carries its own pools' capital and its dominance", () => {
     const detail = buildValidatorDetail(
       [membership("hk-a", 1), membership("hk-a", 2)],
       "hk-a",
       { priceByNetuid: PRICES, pools },
     ) as Record<string, unknown>;
     assert.equal(detail.total_stake_tao, 150);
+    // The same share of every pool's TAO the directory gives it.
+    assert.ok(Math.abs((detail.stake_dominance as number) - 150 / 350) < 1e-9);
     assert.ok(
       Math.abs((detail.apy_estimate as number) - (0.1 * 100 + 0.2 * 50) / 150) <
         1e-12,
