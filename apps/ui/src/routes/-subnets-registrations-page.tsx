@@ -21,6 +21,7 @@ import { ErrorState } from "@/components/metagraphed/states";
 import { WINDOW_OPTIONS } from "@/components/metagraphed/subnet-detail/subnet-detail-logic";
 import {
   medianTenure,
+  newestObservedAt,
   shortTenureCount,
   tenureDays,
 } from "@/components/metagraphed/subnet-metagraph/registration-logic";
@@ -293,7 +294,10 @@ export function SubnetRegistrationsPage() {
             }
             cells={cells}
             live={{
-              updatedAt: burn.data?.meta?.generated_at ?? null,
+              // The route dates itself by its newest point. A response carrying
+              // no generated_at (a cached or degraded envelope) still has the
+              // points it was built from, so the hero reads their newest.
+              updatedAt: burn.data?.meta?.generated_at ?? newestObservedAt(burn.data?.data.points),
               source: "chain-direct",
               onRefresh: () =>
                 void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
