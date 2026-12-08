@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SubnetDeregistrationEvent } from "@/lib/metagraphed/types";
-import {
-  medianTenure,
-  newestObservedAt,
-  shortTenureCount,
-  tenureDays,
-} from "./registration-logic";
+import { medianTenure, newestObservedAt, shortTenureCount, tenureDays } from "./registration-logic";
 
 const event = (tenure_blocks: number | null): SubnetDeregistrationEvent => ({
   uid: 1,
