@@ -239,6 +239,72 @@ describe("estimated price-share composition", () => {
       expect(build(rows, options).points).toEqual([]);
   });
 
+  describe("a day the pool's block sample wrote (#13734)", () => {
+    const blockAt = nowMs - 86_400_000 + 60_000;
+    const sampled = (
+      netuid: number,
+      emission_share: unknown,
+      pool_block: unknown = 7_000_000,
+      pool_observed_at: unknown = blockAt,
+    ): Row => ({
+      ...row(netuid, emission_share, "2026-10-17", nowMs - 86_400_000 + netuid),
+      sampled: true,
+      pool_block,
+      pool_observed_at,
+    });
+    const third = 1 / 3;
+
+    it("is one observed set: its block names the pass, and exact shares round to the micro-unit", () => {
+      // The discriminating shape: a block share is off the snapshot's grid,
+      // and the registry rows beneath it carry different capture times.
+      expect(Math.round(third * 1_000_000) / 1_000_000).not.toBe(third);
+      const result = build(
+        [sampled(0, third), sampled(1, third), sampled(2, third)],
+        options,
+      );
+      expect(result.points).toEqual([
+        {
+          day: "2026-10-17",
+          captured_at: new Date(blockAt).toISOString(),
+          shares: [0.333333, 0.333333, 0.333333],
+          other_share: 0.000001,
+        },
+      ]);
+    });
+
+    it("refuses a day mixing two blocks, two observation times, or a block with the snapshot pass", () => {
+      for (const rows of [
+        [sampled(0, 0.5), sampled(1, 0.5, 7_000_001)],
+        [sampled(0, 0.5, 7_000_000, blockAt - 5), sampled(1, 0.5)],
+        [sampled(0, 0.5), row(1, 0.5)],
+      ])
+        expect(build(rows, options).points).toEqual([]);
+    });
+
+    it.each([undefined, null, "7000000", -1, 0.5, Number.MAX_SAFE_INTEGER + 1])(
+      "refuses block %s",
+      (value) => {
+        expect(build([sampled(0, 1, value)], options).points).toEqual([]);
+      },
+    );
+    it.each([undefined, null, 0, -1, nowMs + 1, "1"])(
+      "refuses observation time %s",
+      (value) => {
+        expect(
+          build([sampled(0, 1, 7_000_000, value)], options).points,
+        ).toEqual([]);
+      },
+    );
+    it.each([undefined, "0.5", NaN, -0.1, 1.1])("refuses share %s", (value) => {
+      expect(build([sampled(0, value)], options).points).toEqual([]);
+    });
+    it("still refuses a block whose shares do not sum to one", () => {
+      expect(build([sampled(0, 0.5), sampled(1, 0.4)], options).points).toEqual(
+        [],
+      );
+    });
+  });
+
   it.each([
     undefined,
     null,
@@ -361,9 +427,16 @@ describe("bounded snapshot query on PostgreSQL", () => {
       );
       if (entry.emission_share !== null)
         await pg.query(
-          "INSERT INTO market.pool_days(netuid,day,sampled,observed_at,emission_share)" +
-            " VALUES($1,$2::date,false,now(),$3)",
-          [entry.netuid, entry.snapshot_date, entry.emission_share],
+          "INSERT INTO market.pool_days(netuid,day,block_number,sampled,observed_at,emission_share)" +
+            " VALUES($1,$2::date,$3,$4,COALESCE(to_timestamp($5::double precision/1000),now()),$6)",
+          [
+            entry.netuid,
+            entry.snapshot_date,
+            entry.pool_block ?? null,
+            entry.sampled === true,
+            entry.pool_observed_at ?? null,
+            entry.emission_share,
+          ],
         );
     }
   }
@@ -479,7 +552,25 @@ describe("bounded snapshot query on PostgreSQL", () => {
         "INSERT INTO market.pool_days(netuid,day,sampled,observed_at,emission_share)" +
           " VALUES(9,'2026-10-17',false,now(),0.9)",
       );
-      const rows = await load({ query }, options);
+      const loaded = await load({ query }, options);
+      // The view's four columns, row for row; the pool pass columns beside
+      // them are the reader's own (#13734).
+      const rows = loaded!.map(
+        ({ netuid, snapshot_date, captured_at, emission_share }) => ({
+          netuid,
+          snapshot_date,
+          captured_at,
+          emission_share,
+        }),
+      );
+      expect(
+        loaded!.map(({ sampled, pool_block }) => [sampled, pool_block]),
+      ).toEqual([
+        [null, null],
+        [false, null],
+        [false, null],
+        [false, null],
+      ]);
       expect(rows).toEqual(
         await query(VIEW_SQL, [bindings[0], bindings[1], bindings[4]]),
       );
@@ -509,6 +600,40 @@ describe("bounded snapshot query on PostgreSQL", () => {
           emission_share: 0.5,
         },
       ]);
+    } finally {
+      await pg.close();
+    }
+  });
+
+  it("serves a day the block sample wrote, whose registry captures differ (#13734)", async () => {
+    const { pg, query } = await fixture();
+    try {
+      const blockAt = nowMs - 86_400_000 + 60_000;
+      await put(
+        pg,
+        [0, 1, 2].map((netuid) => ({
+          ...row(netuid, 1 / 3, "2026-10-17", nowMs - 86_400_000 + netuid),
+          sampled: true,
+          pool_block: 7_000_000,
+          pool_observed_at: blockAt,
+        })),
+      );
+      const rows = await load({ query }, options);
+      expect(rows!.map((entry) => entry.pool_block)).toEqual([
+        7_000_000, 7_000_000, 7_000_000,
+      ]);
+      expect(rows!.map((entry) => entry.pool_observed_at)).toEqual([
+        blockAt,
+        blockAt,
+        blockAt,
+      ]);
+      const result = build(rows, options);
+      expect(result.point_count).toBe(1);
+      expect(result.points[0]).toMatchObject({
+        day: "2026-10-17",
+        captured_at: new Date(blockAt).toISOString(),
+        shares: [0.333333, 0.333333, 0.333333],
+      });
     } finally {
       await pg.close();
     }
@@ -592,18 +717,30 @@ describe("bounded snapshot query on PostgreSQL", () => {
   });
 
   it("declines absent bindings, absent query capability and transport failures", async () => {
-    expect(await load(undefined, options)).toBeNull();
-    expect(await load(null, options)).toBeNull();
-    expect(await load({}, options)).toBeNull();
-    expect(
-      await load(
-        {
-          async query() {
-            throw new Error("fixture transport failure");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(await load(undefined, options)).toBeNull();
+      expect(await load(null, options)).toBeNull();
+      expect(await load({}, options)).toBeNull();
+      expect(warn).not.toHaveBeenCalled();
+      expect(
+        await load(
+          {
+            async query() {
+              throw new Error("fixture transport failure");
+            },
           },
-        },
-        options,
-      ),
-    ).toBeNull();
+          options,
+        ),
+      ).toBeNull();
+      // A failed read is named, never silently an empty window (#13734).
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(warn.mock.calls[0]![0]))).toEqual({
+        event: "price-share-composition-read-failed",
+        error: "fixture transport failure",
+      });
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

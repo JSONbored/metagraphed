@@ -18,12 +18,15 @@ const DAY_MS = 86_400_000;
 // can range over: the date bounds reach subnet_registry_days' (day, netuid)
 // index, which also serves the order, and pool_days' own day index. The
 // columns are derived exactly as the view derives them, so each row is the
-// view's row. No aggregation, OFFSET or per-netuid fanout.
+// view's row, plus the pool row's own pass: whether a block sample wrote it
+// (migration 0080's rollup), that block, and when it was observed. No
+// aggregation, OFFSET or per-netuid fanout.
 export const PRICE_SHARE_COMPOSITION_SQL =
   `SELECT r.netuid::bigint AS netuid,` +
   ` to_char(r.day, 'YYYY-MM-DD') AS snapshot_date,` +
   ` round(extract(epoch FROM r.captured_at) * 1000)::bigint AS captured_at,` +
-  ` p.emission_share` +
+  ` p.emission_share, p.sampled, p.block_number::bigint AS pool_block,` +
+  ` round(extract(epoch FROM p.observed_at) * 1000)::bigint AS pool_observed_at` +
   ` FROM app.subnet_registry_days r` +
   ` LEFT JOIN market.pool_days p ON p.netuid = r.netuid AND p.day = r.day` +
   ` AND p.day >= ?::date AND p.day < ?::date` +
@@ -49,23 +52,81 @@ export async function loadSubnetPriceShareComposition(
       to,
       PRICE_SHARE_COMPOSITION_ROWS + 1,
     ]);
-  } catch {
+  } catch (error) {
+    // The route still answers "unavailable", but a failing read is named in
+    // the log rather than indistinguishable from an empty window (#13734).
+    console.warn(
+      JSON.stringify({
+        event: "price-share-composition-read-failed",
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
     return null;
   }
 }
 
-/** The writer rounds to six decimals. Accept only its representable grid. */
+function inUnitRange(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= 1
+  );
+}
+
+/** The snapshot writer rounds to six decimals. Accept only its grid. */
 function shareUnits(value: unknown): number | null {
-  if (
-    typeof value !== "number" ||
-    !Number.isFinite(value) ||
-    value < 0 ||
-    value > 1
-  )
-    return null;
-  const scaled = value * UNIT;
-  const rounded = Math.round(scaled);
+  if (!inUnitRange(value)) return null;
+  const rounded = Math.round(value * UNIT);
   return value === rounded / UNIT ? rounded : null;
+}
+
+/** A block sample's share is one moving price over its block's sum, exact
+ * to the double (src/pg-market.ts POOL_DAY_ROLLUP), so it is never on the
+ * snapshot's grid. It is rounded here to the same micro-unit, which keeps
+ * the normalization bound below: half a micro-unit a share. */
+function sampledUnits(value: unknown): number | null {
+  return inUnitRange(value) ? Math.round(value * UNIT) : null;
+}
+
+const validTime = (value: unknown, nowMs: number): value is number =>
+  typeof value === "number" &&
+  Number.isSafeInteger(value) &&
+  value > 0 &&
+  value <= nowMs;
+
+/** The pass that wrote a priced row: a block sample's block, or the
+ * snapshot pass's capture time. Null when the row names neither validly. */
+function rowPass(
+  row: Row,
+  nowMs: number,
+): { key: string; at: number; units: number } | null {
+  if (row.sampled === true) {
+    const block = row.pool_block;
+    const units = sampledUnits(row.emission_share);
+    if (
+      units === null ||
+      typeof block !== "number" ||
+      !Number.isSafeInteger(block) ||
+      block < 0 ||
+      !validTime(row.pool_observed_at, nowMs)
+    )
+      return null;
+    // One block's samples are written under one observation time
+    // (src/pg-market.ts), so both name the pass.
+    return {
+      key: `block:${block}@${row.pool_observed_at}`,
+      at: row.pool_observed_at,
+      units,
+    };
+  }
+  const units = shareUnits(row.emission_share);
+  if (units === null || !validTime(row.captured_at, nowMs)) return null;
+  return {
+    key: `snapshot:${row.captured_at}`,
+    at: row.captured_at,
+    units,
+  };
 }
 
 interface Day {
@@ -77,6 +138,7 @@ interface Day {
 function eligibleDay(day: string, rows: Row[], nowMs: number): Day | null {
   const seen = new Set<number>();
   const shares = new Map<number, number>();
+  let pass: string | null = null;
   let captured: number | null = null;
   let total = 0;
   for (const row of rows) {
@@ -93,20 +155,14 @@ function eligibleDay(day: string, rows: Row[], nowMs: number): Day | null {
     // An unpriced row is outside the observed numeric set. It cannot enter
     // the cohort or supply a zero for a selected netuid on another day.
     if (row.emission_share === null) continue;
-    const units = shareUnits(row.emission_share);
-    const timestamp = row.captured_at;
-    if (
-      units === null ||
-      typeof timestamp !== "number" ||
-      !Number.isSafeInteger(timestamp) ||
-      timestamp <= 0 ||
-      timestamp > nowMs
-    )
-      return null;
-    if (captured !== null && captured !== timestamp) return null;
-    captured = timestamp;
-    shares.set(netuid, units);
-    total += units;
+    // Every priced row of a day comes from one pass: one block sample, or
+    // one snapshot capture. A day mixing passes is not one observed set.
+    const read = rowPass(row, nowMs);
+    if (read === null || (pass !== null && pass !== read.key)) return null;
+    pass = read.key;
+    captured = read.at;
+    shares.set(netuid, read.units);
+    total += read.units;
   }
   // Each independently rounded six-decimal share contributes at most half
   // a micro-unit of error. This detects partial normalization, not missing
