@@ -33,6 +33,7 @@ import {
   SheetTitle,
   SheetTrigger,
   StackedColumns,
+  Heatmap,
   Treemap,
   type DataTableColumn,
 } from "@jsonbored/ui-kit";
@@ -52,6 +53,7 @@ import { formatDecimal, formatPct, formatTao } from "@/lib/metagraphed/format";
 import {
   LINE_SPECIMEN,
   SAMPLE_UPDATED_AT,
+  HEATMAP_SPECIMEN,
   STACKED_SPECIMEN,
   TREEMAP_SPECIMEN,
   formatMillions,
@@ -150,8 +152,8 @@ export function ChartsSection() {
   return (
     <AnalyticsSection
       id="charts"
-      name="StackedColumns · LineWithWindow · Treemap"
-      question="The two temporal charts, composition over periods and one series' history with a window drawn over it, and the size-and-change map."
+      name="StackedColumns · LineWithWindow · Treemap · Heatmap"
+      question="The two temporal charts, composition over periods and one series' history with a window drawn over it, and the size-and-change map and the signed-change matrix."
       visual={
         <div className="space-y-10">
           <StackedColumns
@@ -184,6 +186,12 @@ export function ChartsSection() {
             changeLabel="1d price change (%)"
             ariaLabel="Market map specimen"
             source="treemap-specimen"
+          />
+          <Heatmap
+            {...HEATMAP_SPECIMEN}
+            rowLabel="Subnet"
+            ariaLabel="Price moves specimen"
+            source="heatmap-specimen"
           />
         </div>
       }

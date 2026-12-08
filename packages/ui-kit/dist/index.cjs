@@ -2699,8 +2699,8 @@ function defaultVisibleKeys(columns) {
 }
 function resolveVisibleKeys(columns, stored) {
   if (!stored) return defaultVisibleKeys(columns);
-  const known = new Set(columns.map((c) => c.key));
-  const kept = stored.filter((key) => known.has(key));
+  const known2 = new Set(columns.map((c) => c.key));
+  const kept = stored.filter((key) => known2.has(key));
   return kept.length > 0 ? kept : defaultVisibleKeys(columns);
 }
 function shouldBoundViewport(renderedRows, threshold = 20) {
@@ -3984,6 +3984,188 @@ function treemapSpecimen() {
     change: i === 7 ? null : Math.round(Math.sin(i * 1.7) * 140) / 10
   }));
 }
+var defaultCell = (value) => `${value > 0 ? "+" : value < 0 ? "\u2212" : ""}${Math.abs(value).toFixed(1)}%`;
+var known = (value) => typeof value === "number" && Number.isFinite(value);
+function Heatmap({
+  columns,
+  rows,
+  formatCell = defaultCell,
+  rowLabel,
+  ariaLabel,
+  source = "heatmap",
+  menu = true,
+  loading = false,
+  loadingRows = 8,
+  className
+}) {
+  const rootRef = React2.useRef(null);
+  const { active } = useActiveEntity();
+  const style = { "--mg-heat-cols": columns.length };
+  if (loading) {
+    return /* @__PURE__ */ jsxRuntime.jsx(
+      "div",
+      {
+        className: classNames("mg-heat", className),
+        "data-mg-heat": "",
+        "data-loading": "true",
+        style,
+        children: /* @__PURE__ */ jsxRuntime.jsxs(
+          "div",
+          {
+            className: "mg-heat-grid",
+            role: "group",
+            "aria-label": ariaLabel,
+            "aria-busy": "true",
+            children: [
+              /* @__PURE__ */ jsxRuntime.jsxs("span", { className: "sr-only", children: [
+                "Loading ",
+                ariaLabel
+              ] }),
+              Array.from({ length: loadingRows }, (_, i) => /* @__PURE__ */ jsxRuntime.jsx(Skeleton, { className: "mg-heat-skeleton h-7 w-full" }, i))
+            ]
+          }
+        )
+      }
+    );
+  }
+  return /* @__PURE__ */ jsxRuntime.jsxs(
+    "div",
+    {
+      ref: rootRef,
+      className: classNames("mg-heat", className),
+      "data-mg-heat": "",
+      style,
+      children: [
+        /* @__PURE__ */ jsxRuntime.jsxs("div", { className: "mg-heat-head", "aria-hidden": "true", children: [
+          /* @__PURE__ */ jsxRuntime.jsx("span", {}),
+          columns.map((column) => /* @__PURE__ */ jsxRuntime.jsx("span", { children: column.label }, column.key))
+        ] }),
+        /* @__PURE__ */ jsxRuntime.jsxs(
+          "div",
+          {
+            className: "mg-heat-grid",
+            role: "group",
+            "aria-label": ariaLabel,
+            "data-marks": true,
+            children: [
+              /* @__PURE__ */ jsxRuntime.jsx(ChartTooltip, { top: "mark" }),
+              rows.map((row) => /* @__PURE__ */ jsxRuntime.jsxs("div", { className: "mg-heat-row", children: [
+                /* @__PURE__ */ jsxRuntime.jsxs("span", { className: "mg-heat-label", children: [
+                  row.avatar ? /* @__PURE__ */ jsxRuntime.jsx("span", { className: "mg-heat-avatar", children: row.avatar }) : null,
+                  row.href ? /* @__PURE__ */ jsxRuntime.jsx("a", { href: row.href, children: row.label }) : /* @__PURE__ */ jsxRuntime.jsx("span", { children: row.label })
+                ] }),
+                columns.map((column, i) => /* @__PURE__ */ jsxRuntime.jsx(
+                  Cell,
+                  {
+                    entityKey: `${row.key}:${column.key}`,
+                    rowLabel: row.label,
+                    columnLabel: column.label,
+                    value: row.cells[i],
+                    saturateAt: column.saturateAt,
+                    formatCell,
+                    source,
+                    active: active?.key === `${row.key}:${column.key}`
+                  },
+                  column.key
+                ))
+              ] }, row.key))
+            ]
+          }
+        ),
+        menu ? /* @__PURE__ */ jsxRuntime.jsx("div", { className: "mg-chart-foot", children: /* @__PURE__ */ jsxRuntime.jsx(
+          ChartMenu,
+          {
+            label: ariaLabel,
+            target: rootRef,
+            csv: () => csvTable(
+              [rowLabel, ...columns.map((c) => c.label)],
+              rows.map((row) => [
+                row.label,
+                ...columns.map((_, i) => {
+                  const value = row.cells[i];
+                  return known(value) ? value : null;
+                })
+              ])
+            )
+          }
+        ) }) : null,
+        /* @__PURE__ */ jsxRuntime.jsx("div", { className: "mg-sr-table", children: /* @__PURE__ */ jsxRuntime.jsxs("table", { children: [
+          /* @__PURE__ */ jsxRuntime.jsx("caption", { children: ariaLabel }),
+          /* @__PURE__ */ jsxRuntime.jsx("thead", { children: /* @__PURE__ */ jsxRuntime.jsxs("tr", { children: [
+            /* @__PURE__ */ jsxRuntime.jsx("th", { scope: "col", children: rowLabel }),
+            columns.map((column) => /* @__PURE__ */ jsxRuntime.jsx("th", { scope: "col", children: column.label }, column.key))
+          ] }) }),
+          /* @__PURE__ */ jsxRuntime.jsx("tbody", { children: rows.map((row) => /* @__PURE__ */ jsxRuntime.jsxs("tr", { children: [
+            /* @__PURE__ */ jsxRuntime.jsx("th", { scope: "row", children: row.label }),
+            columns.map((column, i) => {
+              const value = row.cells[i];
+              return /* @__PURE__ */ jsxRuntime.jsx("td", { children: known(value) ? formatCell(value) : "\u2014" }, column.key);
+            })
+          ] }, row.key)) })
+        ] }) })
+      ]
+    }
+  );
+}
+function Cell({
+  entityKey,
+  rowLabel,
+  columnLabel,
+  value,
+  saturateAt,
+  formatCell,
+  source,
+  active
+}) {
+  const text = known(value) ? formatCell(value) : "\u2014";
+  const weight = changeWeight(value, saturateAt);
+  const tone = weight === null ? "unknown" : value > 0 ? "up" : value < 0 ? "down" : "flat";
+  const mark = useEntityMark(entityKey, {
+    source,
+    label: markAriaLabel(`${rowLabel}, ${columnLabel}`, text),
+    data: { title: rowLabel, total: `${columnLabel} ${text}` }
+  });
+  return /* @__PURE__ */ jsxRuntime.jsx(
+    "button",
+    {
+      type: "button",
+      ...mark,
+      className: "mg-heat-cell",
+      "data-tone": tone,
+      "data-active": active ? "true" : void 0,
+      style: {
+        "--mg-heat-weight": `${Math.round((weight ?? 0) * 45)}%`
+      },
+      children: text
+    }
+  );
+}
+function heatmapSpecimen() {
+  const columns = [
+    { key: "1h", label: "1h", saturateAt: 3 },
+    { key: "1d", label: "1d", saturateAt: 10 },
+    { key: "7d", label: "7d", saturateAt: 25 },
+    { key: "1m", label: "1m", saturateAt: 50 }
+  ];
+  const names = [
+    "Apex",
+    "Targon",
+    "Chutes",
+    "Affine",
+    "Score",
+    "Nineteen",
+    "Bitmind",
+    "Gradients"
+  ];
+  const rows = names.map((label, r) => ({
+    key: label.toLowerCase(),
+    label,
+    cells: columns.map(
+      (column, c) => r === 5 && c === 3 ? null : Math.round(Math.sin(r * 2.1 + c * 1.3) * column.saturateAt * 12) / 10
+    )
+  }));
+  return { columns, rows };
+}
 function railFill(value, max, scale = "linear") {
   if (!(max > 0) || !(value > 0)) return 0;
   const ratio = Math.min(1, value / max);
@@ -4848,8 +5030,8 @@ function DataTable({
   React2.useEffect(() => {
     if (storageKey) return;
     setVisibleKeys((current) => {
-      const known = new Set(columnSpec.map((c) => c.key));
-      const kept = current.filter((key) => known.has(key));
+      const known2 = new Set(columnSpec.map((c) => c.key));
+      const kept = current.filter((key) => known2.has(key));
       return kept.length === current.length ? current : kept;
     });
   }, [storageKey, columnSpec]);
@@ -5142,7 +5324,7 @@ function Row({
           const mobileLead = column.key === mobileLeadKey;
           const lead = column.key === rowLinkKey;
           return /* @__PURE__ */ jsxRuntime.jsx(
-            Cell,
+            Cell2,
             {
               row,
               column,
@@ -5181,7 +5363,7 @@ function SortIcon({ dir }) {
     }
   );
 }
-function Cell({
+function Cell2({
   row,
   column,
   label,
@@ -5550,6 +5732,7 @@ exports.FilterField = FilterField;
 exports.FilterInput = FilterInput;
 exports.FilterSelect = FilterSelect;
 exports.HealthDot = HealthDot;
+exports.Heatmap = Heatmap;
 exports.Kbd = Kbd;
 exports.LEADER_SPECIMEN = LEADER_SPECIMEN;
 exports.LINE_VIEWBOX = LINE_VIEWBOX;
@@ -5602,6 +5785,7 @@ exports.csvField = csvField;
 exports.defaultVisibleKeys = defaultVisibleKeys;
 exports.deltaLabel = deltaLabel;
 exports.formatLineDate = formatLineDate;
+exports.heatmapSpecimen = heatmapSpecimen;
 exports.isMissing = isMissing;
 exports.lineSpecimen = lineSpecimen;
 exports.markAriaLabel = markAriaLabel;

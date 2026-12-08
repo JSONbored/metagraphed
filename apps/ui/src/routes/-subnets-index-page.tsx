@@ -8,6 +8,7 @@ import { recordModifiedAt } from "@/lib/metagraphed/freshness";
 import { HubSections } from "@/components/metagraphed/hub-prose";
 import { RankingsSection } from "@/components/metagraphed/subnets-index/rankings";
 import { MarketMapSection } from "@/components/metagraphed/subnets-index/market-map";
+import { PriceMovesSection } from "@/components/metagraphed/subnets-index/price-moves";
 import { DirectorySection } from "@/components/metagraphed/subnets-index/directory";
 import { RevenueCoverageSection } from "@/components/metagraphed/subnets-index/revenue";
 import { DomainsSection } from "@/components/metagraphed/subnets-index/domains";
@@ -52,6 +53,7 @@ const SECTIONS = [
   { id: "directory", name: "Directory" },
   { id: "rankings", name: "Rankings" },
   { id: "market-map", name: "Market map" },
+  { id: "price-moves", name: "Price moves" },
   { id: "revenue", name: "Revenue" },
   { id: "domains", name: "Domains" },
   { id: "churn", name: "Churn" },
@@ -269,6 +271,7 @@ export function SubnetsPage() {
           domainOf={domainOf}
         />
         <MarketMapSection nameOf={nameOf} />
+        <PriceMovesSection nameOf={nameOf} />
         <RevenueCoverageSection nameOf={nameOf} />
         <DomainsSection onPick={(domain) => setSearch({ domain })} />
         <ChurnSection />

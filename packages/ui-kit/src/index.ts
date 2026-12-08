@@ -145,6 +145,12 @@ export {
   type TreemapProps,
 } from "@/components/metagraphed/charts/treemap";
 export {
+  Heatmap,
+  heatmapSpecimen,
+  type HeatmapColumn,
+  type HeatmapRow,
+} from "@/components/metagraphed/charts/heatmap";
+export {
   RankedRails,
   railFill,
   type RankedRailItem,

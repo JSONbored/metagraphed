@@ -3564,6 +3564,7 @@
   .mg-line:fullscreen,
   .mg-stack:fullscreen,
   .mg-tree:fullscreen,
+  .mg-heat:fullscreen,
   .mg-candles:fullscreen {
     padding: 32px;
     overflow: auto;
@@ -3674,6 +3675,98 @@
     .mg-tree-name {
       display: none;
     }
+  }
+  /* The signed-change matrix (E6): a label column and one equal column per
+     window, each cell tinted by its move with the treemap's tones. */
+  .mg-heat {
+    position: relative;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .mg-heat-head,
+  .mg-heat-row {
+    display: grid;
+    grid-template-columns: minmax(120px, 1.6fr) repeat(
+        var(--mg-heat-cols),
+        minmax(56px, 1fr)
+      );
+    gap: 2px;
+  }
+  .mg-heat-head {
+    margin-bottom: 4px;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--ink-subtle);
+  }
+  .mg-heat-head > span:not(:first-child) {
+    text-align: center;
+  }
+  .mg-heat-grid {
+    position: relative;
+    display: grid;
+    gap: 2px;
+  }
+  .mg-heat-label {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+    overflow: hidden;
+    font-size: 13px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--ink-strong);
+  }
+  .mg-heat-label a {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: inherit;
+    text-decoration: none;
+  }
+  .mg-heat-label a:hover,
+  .mg-heat-label a:focus-visible {
+    text-decoration: underline;
+  }
+  .mg-heat-avatar {
+    display: inline-flex;
+    flex: none;
+  }
+  .mg-heat-cell {
+    height: 28px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 0;
+    background: color-mix(
+      in srgb,
+      var(--good) var(--mg-heat-weight),
+      var(--layer)
+    );
+    color: var(--ink);
+    font: inherit;
+    font-size: 11px;
+    text-align: center;
+    cursor: default;
+  }
+  .mg-heat-cell[data-tone="down"] {
+    background: color-mix(
+      in srgb,
+      var(--bad) var(--mg-heat-weight),
+      var(--layer)
+    );
+  }
+  .mg-heat-cell[data-tone="flat"] {
+    background: var(--layer);
+  }
+  .mg-heat-cell[data-tone="unknown"] {
+    background: var(--raised);
+    color: var(--ink-subtle);
+  }
+  .mg-heat-cell:hover,
+  .mg-heat-cell:focus-visible,
+  .mg-heat-cell[data-active="true"] {
+    outline: 2px solid var(--ink-strong);
+    outline-offset: -2px;
   }
   .mg-line-summary {
     display: grid;

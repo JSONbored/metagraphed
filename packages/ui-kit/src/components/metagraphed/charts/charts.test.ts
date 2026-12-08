@@ -5,6 +5,7 @@ import { ActiveEntityProvider } from "../interaction/active-entity";
 import { momentumAriaLabel } from "./chart-aria";
 import { LineWithWindow, lineSpecimen } from "./line-with-window";
 import { Treemap, treemapSpecimen } from "./treemap";
+import { Heatmap, heatmapSpecimen } from "./heatmap";
 import {
   StackedColumns,
   stackScrollState,
@@ -332,5 +333,58 @@ describe("Treemap", () => {
     expect(loading).toContain('aria-busy="true"');
     expect(loading).not.toContain("mg-tree-tile");
     expect(loading).not.toContain("mg-chart-menu");
+  });
+});
+
+describe("Heatmap", () => {
+  const spec = heatmapSpecimen();
+  const html = render(
+    h(Heatmap, { ...spec, rowLabel: "Subnet", ariaLabel: "Price moves" }),
+  );
+
+  it("draws one cell per row and column, toned by sign, unknown as a dash", () => {
+    const cells = html.match(/class="mg-heat-cell"/g) ?? [];
+    expect(cells).toHaveLength(spec.rows.length * spec.columns.length);
+    expect(html).toMatch(/class="mg-heat-cell" data-tone="up"/);
+    expect(html).toMatch(/class="mg-heat-cell" data-tone="down"/);
+    expect(html.match(/data-tone="unknown"/g) ?? []).toHaveLength(1);
+    expect(html).toMatch(/data-tone="unknown"[^>]*>—<\/button>/);
+  });
+
+  it("scales each column to its own saturation", () => {
+    const one = render(
+      h(Heatmap, {
+        columns: [
+          { key: "a", label: "1h", saturateAt: 2 },
+          { key: "b", label: "1m", saturateAt: 20 },
+        ],
+        rows: [{ key: "r", label: "R", cells: [2, 2] }],
+        rowLabel: "Subnet",
+        ariaLabel: "M",
+      }),
+    );
+    expect(one).toContain("--mg-heat-weight:45%");
+    expect(one).toContain("--mg-heat-weight:5%");
+  });
+
+  it("links a row's label and carries the matrix in a hidden table", () => {
+    const linked = render(
+      h(Heatmap, {
+        columns: spec.columns,
+        rows: [
+          {
+            key: "4",
+            label: "Targon",
+            href: "/subnets/4",
+            cells: [1, 2, 3, 4],
+          },
+        ],
+        rowLabel: "Subnet",
+        ariaLabel: "Price moves",
+      }),
+    );
+    expect(linked).toContain('<a href="/subnets/4">Targon</a>');
+    expect(html).toContain("<caption>Price moves</caption>");
+    expect(html).toContain('aria-label="Price moves options"');
   });
 });
