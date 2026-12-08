@@ -33,6 +33,10 @@ import {
 } from "@/components/metagraphed/chain-hub/gamma";
 import { ChainEconomicsEvidence } from "@/components/metagraphed/chain-hub/economics";
 import { ChainSupplyEvidence } from "@/components/metagraphed/chain-hub/supply";
+import {
+  ChainHoldersEvidence,
+  ChainYieldEvidence,
+} from "@/components/metagraphed/chain-hub/ownership";
 import { EvmTransactionsTable } from "@/components/metagraphed/chain-hub/evm-transactions";
 import {
   CHAIN_WINDOWS,
@@ -721,6 +725,7 @@ export function ExplorerPage() {
                       )} — the smallest number of holders that together control half the stake · chain-direct`
                     : "No concentration reading is published for this window · chain-direct"
           }
+          after={<ChainHoldersEvidence nameOf={nameOf} />}
         />
         <AnalyticsSection
           id="emission"
@@ -792,7 +797,12 @@ export function ExplorerPage() {
                       tally.zeroWeighted,
                     )} zeroed by the weighting · chain-direct`
           }
-          after={<ChainSupplyEvidence />}
+          after={
+            <>
+              <ChainSupplyEvidence />
+              <ChainYieldEvidence />
+            </>
+          }
         />
         <AnalyticsSection
           id="emission-splits"
