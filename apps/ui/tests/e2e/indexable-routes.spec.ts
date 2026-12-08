@@ -778,7 +778,10 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // bundle by 6.1 kB, against the treemap's 9.6 kB for 4 KiB here.
     // 761 -> 762: the rails print and name their second value (#13743), in the
     // same ui-kit module; the entry measured 762 KiB on that build.
-    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(762);
+    // 762 -> 763: formatSignedPct in the entry's format module (#13749), about
+    // 0.4 kB. Estimated, not measured: alone on a base without #13743 it
+    // measured 762 KiB, so with the rails it may cross the next KiB.
+    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(763);
     // gzip 240 -> 241: the distribution route's definition crosses the next
     // rounded KiB, as its raw size does above.
     // gzip 241 -> 242: the chart menu, the same 4.4 kB of code as the raw
