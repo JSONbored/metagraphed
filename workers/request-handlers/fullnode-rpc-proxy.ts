@@ -8,9 +8,8 @@
 // 6's explicit isolation requirement).
 //
 // Auth: a caller-supplied mg_... API key travels as a `?authorization=`
-// query param, not a header (matches taostats' own convention so existing
-// WSS-client code needs minimal changes to point here instead -- ADR 0021
-// section 6), validated via src/api-key-validation.ts's KV-cache-fronted
+// query parameter so WebSocket clients can authenticate with a connection
+// URL (ADR 0021, section 6). It uses src/api-key-validation.ts's KV-cache-fronted
 // lookup -- Unkey-backed since the 2026-07-19 rework (src/unkey-client.ts),
 // not the local hash/compare ADR 0020 originally used.
 //

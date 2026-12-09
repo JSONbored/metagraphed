@@ -7,11 +7,8 @@
 
 ## Context
 
-The API is fully keyless today — no `Authorization`/API-key concept anywhere
-in `workers/`. taostats' management API lets developers self-check
-quota/usage (`management-api.taostats.io/api/v1/key/validate`,
-`docs.taostats.io/reference/get-api-usage`); metagraphed has nothing
-equivalent.
+Before this change, the API offered keyless access. This decision adds
+optional API keys and a route for callers to check their usage and quota.
 
 This is **not** about gating the open default. Keyless-by-default is the
 right call for the agent-reached-integration-devs audience this repo targets
@@ -114,8 +111,8 @@ nothing rate-limits repeat issuance from the same source):
 
 - **`owner_contact` (email) is required at issuance** — not for a login/auth
   flow (none exists), purely so an abuse report or a "we're about to
-  deprecate this tier" notice has somewhere to go, matching taostats' own
-  signup requiring an email. No verification (magic link, etc.) in v1 — an
+  deprecate this tier" notice has somewhere to go. No verification
+  (magic link, etc.) in v1 — an
   unverified contact is still strictly better than none for abuse response,
   and building verification is real added scope with no other consumer of
   it yet.

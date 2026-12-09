@@ -1,8 +1,7 @@
 # Conviction Lock Mechanism
 
-Research spike for #5303 (part of #4302, the Conviction/vesting tracker epic) — identifies
-the exact on-chain mechanism behind TaoMarketCap's "Conviction" tab, verified 2026-07-15
-against live `opentensor/subtensor` pallet source (`pallets/subtensor/src/staking/lock.rs`,
+This reference describes the on-chain conviction lock. Its observations were verified
+on 2026-07-15 against the `opentensor/subtensor` pallet source (`pallets/subtensor/src/staking/lock.rs`,
 `pallets/subtensor/src/macros/dispatches.rs`, `pallets/subtensor/src/coinbase/run_coinbase.rs`).
 Read this before re-researching any of it.
 
@@ -44,20 +43,19 @@ All three take `origin` = the coldkey; `netuid` is `NetUid` (u16 newtype), `amou
 
 Source: `pallets/subtensor/src/lib.rs`, all under `#[pallet::storage]`.
 
-| Item                                | Shape                                           | Meaning                                                                                                                                                                                                                                                                                                                          |
-| ----------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Lock`                              | NMap (coldkey, netuid, hotkey) → `LockState`    | The individual lock for one coldkey/netuid/hotkey tuple.                                                                                                                                                                                                                                                                         |
-| `DecayingLock`                      | DMap (coldkey, netuid) → `bool`                 | Presence + `false` = perpetual (non-decaying). **Missing entry = decaying (the default).** Never `true`-valued in practice — written only via `insert(..., false)` or `remove(...)`.                                                                                                                                             |
-| `HotkeyLock` / `DecayingHotkeyLock` | DMap (netuid, hotkey) → `LockState`             | Aggregate of all non-owner locks targeting that hotkey, split perpetual vs. decaying.                                                                                                                                                                                                                                            |
-| `OwnerLock` / `DecayingOwnerLock`   | Map netuid → `LockState`                        | Aggregate of locks targeting the _current subnet owner's_ hotkey specifically — tracked separately so an ownership handover can cleanly reassign the aggregate (see below).                                                                                                                                                      |
-| `LockingColdkeys`                   | NMap (netuid, hotkey, coldkey) → `()`           | Reverse index: which coldkeys have a non-zero lock on a given hotkey/subnet.                                                                                                                                                                                                                                                     |
-| `UnlockRate`                        | `StorageValue<u64>`, default **934,866 blocks** | Decay half-life for `locked_mass` — governance-adjustable, **not a hardcoded constant**. At ~12s/block, 934,866 blocks ≈ **~130 days**, not the ~90-day figure the doc comment's own label implies and not TaoMarketCap's 30/60-day UI framing — verify against live value before displaying a "days remaining" figure anywhere. |
-| `MaturityRate`                      | `StorageValue<u64>`, default **934,866 blocks** | Decay half-life for `conviction`'s _build-up_ (conviction matures toward `locked_mass` while a lock is held, then decays once mass is gone) — same live-query caveat.                                                                                                                                                            |
+| Item                                | Shape                                           | Meaning                                                                                                                                                                                                          |
+| ----------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Lock`                              | NMap (coldkey, netuid, hotkey) → `LockState`    | The individual lock for one coldkey/netuid/hotkey tuple.                                                                                                                                                         |
+| `DecayingLock`                      | DMap (coldkey, netuid) → `bool`                 | Presence + `false` = perpetual (non-decaying). **Missing entry = decaying (the default).** Never `true`-valued in practice — written only via `insert(..., false)` or `remove(...)`.                             |
+| `HotkeyLock` / `DecayingHotkeyLock` | DMap (netuid, hotkey) → `LockState`             | Aggregate of all non-owner locks targeting that hotkey, split perpetual vs. decaying.                                                                                                                            |
+| `OwnerLock` / `DecayingOwnerLock`   | Map netuid → `LockState`                        | Aggregate of locks targeting the _current subnet owner's_ hotkey specifically — tracked separately so an ownership handover can cleanly reassign the aggregate (see below).                                      |
+| `LockingColdkeys`                   | NMap (netuid, hotkey, coldkey) → `()`           | Reverse index: which coldkeys have a non-zero lock on a given hotkey/subnet.                                                                                                                                     |
+| `UnlockRate`                        | `StorageValue<u64>`, default **934,866 blocks** | Decay half-life for `locked_mass` — governance-adjustable, **not a hardcoded constant**. At ~12s/block, 934,866 blocks ≈ **~130 days**, for that default. Read the live parameter before displaying a countdown. |
+| `MaturityRate`                      | `StorageValue<u64>`, default **934,866 blocks** | Decay half-life for `conviction`'s _build-up_ (conviction matures toward `locked_mass` while a lock is held, then decays once mass is gone) — same live-query caveat.                                            |
 
 `LockState { locked_mass: AlphaBalance, conviction: U64F64, last_update: u64 }` — `conviction`
-is a literal field name in the pallet's own source (`ConvictionModel` in `lock.rs`), not just
-TaoMarketCap's UI label; it's an exponentially-smoothed integral of `locked_mass` over time, not
-`locked_mass` itself. Every read rolls the state forward from `last_update` to "now" using
+is a field of the pallet's `ConvictionModel` in `lock.rs`. It holds the
+exponentially smoothed integral of `locked_mass` over time. Every read rolls the state forward from `last_update` to "now" using
 `UnlockRate`/`MaturityRate` — there is no block-by-block storage write, so reconstructing a
 point-in-time conviction value requires replaying the roll-forward math
 (`ConvictionModel::roll_forward_lock`, `exp_decay`), not just reading the last-written row.

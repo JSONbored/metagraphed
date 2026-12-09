@@ -91,9 +91,7 @@ verify.js`) — a **pure-JS, audited implementation** ("Audited & minimal
   add `@scure/sr25519` as an explicit direct dependency (currently only a
   transitive one via `apps/ui`'s `@polkadot/util-crypto`) rather than rely on
   workspace-hoisting luck.
-- **Email/anonymous sign-in** (taostats' simpler fallback path) is **not
-  built** (owner decision, 2026-07-19) — wallet-signature login is the sole
-  identity path for this surface, not a v1-only starting point.
+- **Wallet signatures** are the identity method for this surface.
 
 ### 3. Session + account storage: Postgres row (same tier as ADR 0020's `api_keys`)
 
@@ -104,10 +102,8 @@ One account can hold multiple API keys (`api_keys.account_id` becomes a
 nullable foreign key — nullable because ADR 0020's own anonymous, contact-
 only keys keep working unchanged for the public API tier this ADR doesn't
 touch). A session (post wallet-verify) is a short-lived signed cookie or
-bearer token scoped only to the key-management UI/routes (creating/listing/
-revoking THIS account's own keys) — the actual RPC credential is still the
-`mg_...` API key, not the session, matching taostats' own "session gets you
-to the dashboard, the API key is the actual bearer credential" split.
+bearer token scoped only to the key-management UI/routes (creating, listing and revoking the
+account's keys). The RPC endpoint authenticates the `mg_...` API key.
 
 ### 4. Private-launch access gate: a shared invite code (owner decision)
 
@@ -247,11 +243,8 @@ key, enforced the same Cloudflare Workers Rate Limiting binding pattern ADR
   "self-hosted indexer box Postgres, reached via Cloudflare Tunnel"). This is
   an infra-side action (metagraphed-infra/Ansible), not application code —
   tracked as a prerequisite, not designed here.
-- **Key delivery matches taostats' own convention** (`?authorization=`
-  query param, not a header) specifically so existing WSS client code
-  written against taostats-shaped URLs needs minimal changes to point at
-  this instead — a deliberate compatibility choice, not an accidental
-  departure from ADR 0020's header-based convention for the public API.
+- **The RPC credential travels in the `?authorization=` query parameter.**
+  This supports WebSocket clients that connect using a URL.
 
 ### 7. Method scope: read-only PLUS `author_submitExtrinsic` (owner decision)
 
@@ -317,6 +310,3 @@ here rather than silently expanded.
 - `src/account-balance.ts` (the precedent for rejecting a crypto primitive
   after finding it doesn't actually work in workerd — `node:crypto`'s
   `blake2b512` — the same discipline the sr25519 open question needs)
-- taostats docs, researched live 2026-07-19: `docs.taostats.io/docs/
-getting-started-with-taostats-api`, `docs.taostats.io/reference/
-hosted-rpc-connectivity`, `taostats.io/bittensor-auth`
