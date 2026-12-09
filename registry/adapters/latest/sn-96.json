@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:37.620Z",
+      "captured_at": "2026-12-09T12:15:17.239Z",
       "captured_count": 0,
       "schema_count": 2,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:37.260Z",
+          "captured_at": "2026-12-09T12:15:16.966Z",
           "content_type": "application/json",
           "error": "HTTP 404",
-          "latency_ms": 195,
+          "latency_ms": 179,
           "name": "Verathos OpenAPI schema",
           "provider": "verathos",
           "schema_url": "https://verathos.ai/openapi.json",
@@ -23,10 +23,10 @@
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:37.620Z",
+          "captured_at": "2026-12-09T12:15:17.239Z",
           "content_type": "text/html",
           "error": "HTTP 404",
-          "latency_ms": 518,
+          "latency_ms": 406,
           "name": "Verathos validator proxy OpenAPI schema",
           "provider": "verathos",
           "schema_url": "https://api.verathos.ai/openapi.json",
@@ -41,7 +41,7 @@
       "total_path_count": 0
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:37.620Z",
+      "captured_at": "2026-12-09T12:15:17.239Z",
       "status": "captured",
       "surface_count": 56,
       "surfaces": [
@@ -608,7 +608,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-09T12:04:18.217Z",
   "netuid": 96,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:36.516Z",
+      "captured_at": "2026-12-09T12:15:15.535Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:36.516Z",
+          "captured_at": "2026-12-09T12:15:15.535Z",
           "content_type": "application/json",
-          "hash": "b3904761947a18640a6f7369d81d4108fdc8c0a7961674c83a1d9205b87f904e",
-          "latency_ms": 115,
+          "hash": "e1a33de5e91178bed437902c26d2b6c593b619dbb4acfe042f0ad526c27281a6",
+          "latency_ms": 191,
           "name": "Vidaio API (OpenAPI)",
           "provider": "vidaio",
           "schema_url": "https://api.vidaio.io/openapi.json",
@@ -65,7 +65,7 @@
       "total_path_count": 32
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:36.516Z",
+      "captured_at": "2026-12-09T12:15:15.535Z",
       "status": "captured",
       "surface_count": 11,
       "surfaces": [
@@ -182,7 +182,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-09T12:04:18.217Z",
   "netuid": 85,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

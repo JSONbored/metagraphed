@@ -3,84 +3,69 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:40.251Z",
+      "captured_at": "2026-12-09T12:15:19.787Z",
       "captured_count": 1,
-      "schema_count": 2,
+      "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:40.247Z",
-          "content_type": "application/json; charset=utf-8",
-          "error": "HTTP 521",
-          "latency_ms": 74,
+          "captured_at": "2026-12-09T12:15:19.787Z",
+          "content_type": "application/json",
+          "hash": "744a3e7804a4cd0f2ba1ff2842965b44054e818d7d26d0c2e89e30c2fbb5c213",
+          "latency_ms": 109,
           "name": "Affine API OpenAPI schema",
           "provider": "affine",
           "schema_url": "https://api.affine.io/openapi.json",
-          "status": "transient",
-          "status_code": 521,
-          "surface_id": "sn-120-affine-openapi",
-          "url": "https://api.affine.io/openapi.json"
-        },
-        {
-          "auth_required": false,
-          "captured_at": "2026-12-06T21:34:40.251Z",
-          "content_type": "application/json",
-          "hash": "d5965532c7bcd96f5b5efb19ee96f404144961065e16c08d4f60077ff5421cd3",
-          "latency_ms": 65,
-          "name": "Affine OpenAPI JSON",
-          "provider": "affine",
-          "schema_url": "https://www.affine.io/openapi.json",
           "shape": {
-            "component_schema_count": 2,
+            "component_schema_count": 5,
             "has_global_security": false,
             "method_counts": {
-              "get": 27,
-              "head": 1,
-              "post": 2
+              "get": 14,
+              "post": 7
             },
             "openapi_version": "3.1.0",
-            "operation_count": 30,
-            "path_count": 29,
+            "operation_count": 21,
+            "path_count": 20,
             "sample_paths": [
-              "/api/v1/audits",
-              "/api/v1/audits/{reign}",
-              "/api/v1/benches",
-              "/api/v1/benches/{job_id}",
-              "/api/v1/benches/{job_id}/trajectory",
-              "/api/v1/benchmarks",
-              "/api/v1/chat",
-              "/api/v1/chat/status",
-              "/api/v1/contract",
-              "/api/v1/dataset",
-              "/api/v1/dataset/turn",
-              "/api/v1/dataset/turns",
-              "/api/v1/dataset_table",
-              "/api/v1/duels/{challenge_id}",
-              "/api/v1/duels/{challenge_id}/log",
-              "/api/v1/duels/{challenge_id}/series",
-              "/api/v1/duels/{challenge_id}/turn",
-              "/api/v1/health",
-              "/api/v1/history",
-              "/api/v1/market"
+              "/",
+              "/admin",
+              "/affine",
+              "/agents/create",
+              "/agents/{agent_id}",
+              "/agents/{agent_id}/delete",
+              "/agents/{agent_id}/open",
+              "/agents/{agent_id}/restart",
+              "/agents/{agent_id}/stats.json",
+              "/auth/dev",
+              "/auth/google",
+              "/auth/google/callback",
+              "/claim/{agent_id}",
+              "/dashboard",
+              "/healthz",
+              "/keys/create",
+              "/keys/{key_id}/revoke",
+              "/logout",
+              "/v1/models",
+              "/v1/{path}"
             ],
             "security_scheme_count": 0,
             "server_count": 0,
             "tag_count": 0,
-            "title": "Affine dashboard",
+            "title": "Arbos",
             "version": "0.1.0"
           },
           "status": "captured",
           "status_code": 200,
-          "surface_id": "sn-120-website-common-openapi-json",
-          "url": "https://www.affine.io/openapi.json"
+          "surface_id": "sn-120-affine-openapi",
+          "url": "https://api.affine.io/openapi.json"
         }
       ],
-      "status": "degraded",
-      "total_operation_count": 30,
-      "total_path_count": 29
+      "status": "captured",
+      "total_operation_count": 21,
+      "total_path_count": 20
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:40.251Z",
+      "captured_at": "2026-12-09T12:15:19.787Z",
       "status": "captured",
       "surface_count": 9,
       "surfaces": [
@@ -177,7 +162,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-09T12:04:18.217Z",
   "netuid": 120,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
@@ -186,5 +171,5 @@
   "schema_version": 1,
   "slug": "sn-120",
   "source": "adapter-snapshot",
-  "status": "degraded"
+  "status": "captured"
 }

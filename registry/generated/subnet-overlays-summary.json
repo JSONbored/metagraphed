@@ -1,9 +1,9 @@
 {
-  "generated_overlay_count": 6,
+  "generated_overlay_count": 7,
   "generated_without_surfaces": [],
   "manual_overlay_count": 129,
   "mode": "write",
-  "native_subnet_count": 135,
+  "native_subnet_count": 136,
   "overlays": [
     {
       "checksum": "1467c8317b3b0e4eae8e2db06b64319824bd0b54281ab39649586ab45aad64c9",
@@ -12,38 +12,44 @@
       "surface_count": 7
     },
     {
-      "checksum": "9db6acb2716ab8b3d7f146584be5b35e503a7eafbfb925d30104d4868dca734e",
+      "checksum": "8bbc5169a36b12a6e306f8581e46cf307a8439dcb4b9f6d1725db439a2259318",
       "netuid": 130,
       "slug": "sn-130",
-      "surface_count": 3
+      "surface_count": 5
     },
     {
-      "checksum": "d963b3339e5d11460e2273921231697f20a8cb4638e55fa46fa8868e46f59bb7",
+      "checksum": "357ac48a583b44991dea725c51331978039fa369465d9725a289b6e31be0754a",
       "netuid": 131,
       "slug": "sn-131",
-      "surface_count": 8
+      "surface_count": 7
     },
     {
-      "checksum": "d9ef847c6fd3a4fcf1a38901aebe1f00b375941153c9b65bae021cdf5208cebc",
+      "checksum": "6edc33e6826de51dc985220d0c281d14f19e6d0d890662003918280f89cd2670",
       "netuid": 132,
       "slug": "sn-132",
       "surface_count": 10
     },
     {
-      "checksum": "b532dc154bf7f3084ba79dd8ac1067edd7f272d608cb82155df1021a683777f5",
+      "checksum": "7c23041fc75560c3d8382ff1a442138f923b8dd8b2277b3b36b5dcd4edc84364",
       "netuid": 133,
       "slug": "sn-133",
-      "surface_count": 8
+      "surface_count": 7
     },
     {
       "checksum": "0b2ba35c4d681e667f93cc837454599fb26809d6e2e9b2d2550e2f2c07031e94",
       "netuid": 134,
       "slug": "sn-134",
       "surface_count": 3
+    },
+    {
+      "checksum": "287c353bf5aecd3f7ad592e299343c6f18193a4f8777081e5e10ee125c7ad833",
+      "netuid": 135,
+      "slug": "sn-135",
+      "surface_count": 5
     }
   ],
-  "promoted_surface_count": 39,
+  "promoted_surface_count": 44,
   "schema_version": 1,
-  "total_overlay_count": 135,
-  "verification_result_count": 2626
+  "total_overlay_count": 136,
+  "verification_result_count": 2657
 }
