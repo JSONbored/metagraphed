@@ -208,13 +208,46 @@ describe("checkEconomicsParity", () => {
     assert.equal(result.summary.delegate_subnets, 1);
   });
 
-  test("a block the node cannot name is a hard failure", async () => {
+  test("a block the node cannot name after five asks is a hard failure", async () => {
+    const waits: number[] = [];
+    let asks = 0;
     await assert.rejects(
       checkEconomicsParity({
-        rpc: async () => null,
+        rpc: async () => {
+          asks += 1;
+          return null;
+        },
         api: api({ "/api/v1/gamma/spends": { observed_block: 100 } }),
+        wait: async (ms) => void waits.push(ms),
       }),
       /no hash for block 100/,
     );
+    assert.equal(asks, 5);
+    assert.deepEqual(waits, [12_000, 12_000, 12_000, 12_000]);
+  });
+
+  test("a block the replica has not imported yet is asked for again", async () => {
+    readers.snapshot.mockResolvedValue({ pools: [], spent: [] });
+    let misses = 2;
+    const waits: number[] = [];
+    const result = await checkEconomicsParity({
+      rpc: async (method, params) => {
+        if (method === "chain_getBlockHash" && misses > 0) {
+          misses -= 1;
+          return null;
+        }
+        return rpc(method, params);
+      },
+      api: api({
+        "/api/v1/gamma/spends": {
+          observed_block: 100,
+          spend_count: 0,
+          spends: [],
+        },
+      }),
+      wait: async (ms) => void waits.push(ms),
+    });
+    assert.deepEqual(result.reasons, []);
+    assert.equal(waits.length, 2);
   });
 });
