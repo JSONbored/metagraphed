@@ -1,11 +1,9 @@
 # ADR 0015 — Realtime firehose architecture: Postgres outbox tee, not an indexer push
 
-> **Superseded 2026-08-04 (metagraphed#9426).** Postgres is decommissioned and the estate
-> is Cloudflare-only — Workers, D1, R2 and Durable Objects. `deploy/postgres/schema.sql`,
-> the Postgres migrations and the migration runner referenced below no longer exist.
-> This ADR is kept unedited as the record of the decision as it was made.
+> The serving stack is now the native PostgreSQL application ([ADR 0029](0029-the-database-rebuilt.md), [ADR 0033](0033-one-database.md)).
 
-- **Status:** Accepted
+- **Status:** Accepted · implemented (#2114); the outbox-tee ingest has since
+  been replaced by the native chain firehose ([ADR 0029](0029-the-database-rebuilt.md))
 - **Date:** 2026-07-12
 - **Relates to:** #2114 (Durable Object firehose, the epic this ADR scopes),
   its five sub-issues #4980–#4984, #2108 (the hybrid-infra master epic),

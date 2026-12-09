@@ -91,14 +91,20 @@ writing down a rule.
 
 ## Consequences
 
-**Moved to `metagraphed-infra` with this ADR** (metagraphed-infra#374), each
-leaving a stub here so existing links land on an explanation:
+**Moved to the maintainers' private records.** ADR 0022 keeps a stub here so
+existing links land on an explanation; the rest is no longer in this repository:
 
-| Was                                       | Now                                                |
-| ----------------------------------------- | -------------------------------------------------- |
-| `docs/disaster-recovery.md`               | `docs/disaster-recovery.md` (private)              |
-| `deploy/README.md` (the operator runbook) | `docs/self-hosted-deployment-runbook.md` (private) |
-| ADR 0022, the paid-tier memo              | `docs/paid-tier-decision-memo.md` (private)        |
+| Was                                             | Now                              |
+| ----------------------------------------------- | -------------------------------- |
+| `docs/disaster-recovery.md`                     | the maintainers' private records |
+| `deploy/README.md` (the operator runbook)       | the maintainers' private records |
+| ADR 0022, the paid-tier memo                    | the maintainers' private records |
+| `docs/beta-roadmap.md`                          | the maintainers' private records |
+| `docs/vision.md`                                | the maintainers' private records |
+| `docs/domains.md`                               | the maintainers' private records |
+| `docs/tao-usd-venue-survey.md`                  | the maintainers' private records |
+| `docs/idle-stake-mechanism.md`                  | the maintainers' private records |
+| maintainer skills and commands under `.claude/` | the maintainers' private records |
 
 **Deliberately not moved.** ADR 0013 and 0014 describe the chain-data
 architecture and the reasoning behind the Postgres cutover, and ADR 0015

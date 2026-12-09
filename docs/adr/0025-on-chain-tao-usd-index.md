@@ -1,6 +1,6 @@
 # ADR 0025 — On-chain TAO/USD index: composed through ETH, read from chain state
 
-- **Status:** Proposed
+- **Status:** Accepted · implemented and live (#8600–#8602, monitored by #8603)
 - **Supersedes:** [ADR 0024](0024-first-party-tao-usd-index.md) — same goal, different basis.
 - **Date:** 2026-07-31
 - **Amended:** 2026-12-03 (MET-7458) — a third, direct wTAO/USDC pool, a two-of-three quorum,
@@ -298,7 +298,6 @@ The per-pool `twap_unavailable` rate is measured over the first 24 hours live.
 
 ## Links/resources
 
-- [`docs/tao-usd-venue-survey.md`](../tao-usd-venue-survey.md) — the measurements
 - Uniswap v3 WETH/USDC 0.05%: `0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640`
 - wTAO/WETH (deepest): `0x433a00819C771b33FA7223a5B3499b24FBCd1bBC`
 - wTAO/WETH 0.3%: `0x2982d3295a0e1a99e6e88ece0e93ffdfc5c761ae`

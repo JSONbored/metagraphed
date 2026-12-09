@@ -1,6 +1,6 @@
 # ADR 0020 — Self-serve API key issuance + storage model
 
-- **Status:** Proposed
+- **Status:** Accepted · implemented (#6734–#6736)
 - **Date:** 2026-07-19
 - **Relates to:** #6733 (epic), #6734 (this design), #6735 (key-validation
   middleware, follow-on), #6736 (usage/quota route, follow-on)

@@ -3,8 +3,7 @@
 - **Status:** Accepted · implemented (#8823)
 - **Date:** 2026-07-31
 - **Relates to:** #8823 (this ADR), #8597 (`api_usage_rollup`, the table this
-  writes and the pricing question it exists to answer), ADR 0022 (the deferred
-  paid-tier decision the rollup feeds), ADR 0014 (the self-hosted Postgres whose
+  writes), ADR 0022, ADR 0014 (the self-hosted Postgres whose
   capacity is the constraint here)
 
 ## Context
@@ -60,8 +59,7 @@ the same isolate cannot re-send the same observations.
 ### Why not B (sampling)
 
 Sampling turns `api_usage_rollup.request_count` into an estimate. The table
-exists to answer ADR 0022's deferred pricing question — "does the free tier cost
-too much" — and the answer is a cost figure someone will multiply by a rate. An
+exists for accurate per-route usage accounting, which needs exact counts. An
 estimate with an unstated confidence interval is worse than a smaller exact
 number, and the scale factor would have to be versioned into the rows to stay
 interpretable across a threshold change. Buffering gets the same write reduction
@@ -107,7 +105,7 @@ the age trigger can only fire when a later request arrives — an isolate whose
 traffic stops entirely holds its last partial buffer until eviction. Both bounds
 are why the thresholds are small rather than tuned for maximum batching. This
 under-counts; it never over-counts, so the rollup remains a floor on real
-traffic, which is the safe direction for a cost estimate.
+traffic.
 
 ### Unmatched paths are still counted
 

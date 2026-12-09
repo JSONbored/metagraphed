@@ -1,6 +1,6 @@
 # ADR 0029 — The database, rebuilt: one typed PostgreSQL model filled from the chain
 
-- **Status:** Accepted
+- **Status:** Accepted · phases landing
 - **Date:** 2026-11-27
 - **Supersedes:** the storage decisions of
   [0014](0014-chain-data-infrastructure-and-postgres-cutover.md) (D1 as the live

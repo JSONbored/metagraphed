@@ -348,8 +348,8 @@ issue's literal log-layer approach.
 Goal (the issue's own framing): expose `state_getStorage`/`state_getKeysPaged`/`state_getPairs`
 through a scoped, rate-limited public proxy — a differentiator vs. taostats gating the
 equivalent behind a paid key. **Extend the existing RPC proxy allowlist model
-(`workers/config.ts`/`workers/request-handlers/rpc-proxy.ts`, live at `POST /rpc/v1/finney`,
-`docs/operations.md` "RPC Proxy (enabled)"), not a new pipeline.** That proxy already enforces,
+(`workers/config.ts`/`workers/request-handlers/rpc-proxy.ts`, live at `POST /rpc/v1/finney`),
+not a new pipeline.** That proxy already enforces,
 today, for its `SAFE_RPC_METHODS` allowlist: a method allowlist + `DENIED_RPC_PREFIXES`, an
 upstream SSRF guard (`TRUSTED_RPC_UPSTREAM_ORIGINS`, https/wss-only, no private IPs), weighted
 load balancing across the eligible pool, a 64 KB body cap, a 10 s upstream timeout, single
@@ -459,6 +459,4 @@ Implement `SAFE_RPC_STATE_QUERY_METHODS` (2 methods only) + the param-validation
 
 - the separate `STATE_QUERY_RATE_LIMITER` binding + the response-size cap in
   `workers/request-handlers/rpc-proxy.ts`, following the exact wiring shape `RPC_RATE_LIMITER`
-  already establishes. `docs/operations.md`'s "RPC Proxy (enabled)" section and
-  `docs/beta-roadmap.md`'s "Phase 2 — RPC proxy differentiator" bullet should both gain a line once
-  shipped, matching how the existing method allowlist is documented there today.
+  already establishes.

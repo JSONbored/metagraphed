@@ -45,11 +45,11 @@ export const TIER_RATE_MULTIPLIER = {
 /**
  * Daily ceiling in COST units (src/route-cost-weights.ts), per account, across
  * all surfaces. `free` is absent -- deliberately UNCAPPED daily, for the same
- * reason its multiplier is 1x: a daily quota is a paid-model control, not a
+ * reason its multiplier is 1x: a daily quota is a higher-tier control, not a
  * new restriction on people who already hold a key. The per-minute limiter
  * still bounds free callers.
  *
- * Sized off ADR 0022's cost shapes: 250k units is ~250k cached reads or ~10k
+ * Sized off the route cost shapes (ADR 0022): 250k units is ~250k cached reads or ~10k
  * LLM-backed calls a day, which is far above any legitimate interactive use
  * and still cheap to serve; 2M is the same shape at the paid tier.
  */

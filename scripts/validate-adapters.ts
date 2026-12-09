@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Adapter data-quality guard (beta-roadmap Finding 1 — belt-and-suspenders).
+// Adapter data-quality guard (belt-and-suspenders).
 //
 // An adapter snapshot can silently degrade when GitHub auth breaks or rate
 // limits hit: dimensions fall back to unauthenticated HTML scraping and lose
