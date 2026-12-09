@@ -12,6 +12,7 @@ import {
   repoRoot,
   stableStringify,
 } from "./lib.ts";
+import { assertRegistryProfileCompatibility } from "./lib/registry-profile-contract.ts";
 import {
   configuredRegistryKvStore,
   collectRegistryKv,
@@ -96,6 +97,11 @@ export async function publishRegistryMain(
     throw new Error(
       "METAGRAPH_KV_NAMESPACE_ID and METAGRAPH_ALLOW_KV_WRITE=1 are required",
     );
+  // Data can publish before the serving code accepts a new profile field.
+  await assertRegistryProfileCompatibility(
+    [...localPaths.keys()],
+    (artifactPath) => readJson(localPaths.get(artifactPath)!),
+  );
   const store = configuredRegistryKvStore(namespace);
   const summary: Record<string, unknown> = await readJson(
     artifactFilePath("build-summary.json"),
