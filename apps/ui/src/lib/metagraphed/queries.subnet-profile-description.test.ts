@@ -46,3 +46,25 @@ describe("normalizeSubnetProfile description (#8363)", () => {
     expect(profile.notes).toBe("Curator review note only.");
   });
 });
+
+describe("normalizeSubnetProfile project publisher", () => {
+  const publisher = {
+    provider_id: "taostats",
+    name: "Taostats",
+    source_url: "https://github.com/taostat/blockmachine",
+  };
+
+  it("preserves the publisher with its public evidence", () => {
+    const profile = normalizeSubnetProfile({ profile: { project_publisher: publisher } }, 19);
+    expect(profile.project_publisher).toEqual(publisher);
+  });
+
+  it("omits a publisher when its evidence link is unsafe or missing", () => {
+    const profile = normalizeSubnetProfile(
+      { profile: { project_publisher: { ...publisher, source_url: "javascript:alert(1)" } } },
+      19,
+    );
+    expect(profile.project_publisher).toBeUndefined();
+    expect(normalizeSubnetProfile({ profile: {} }, 19).project_publisher).toBeUndefined();
+  });
+});

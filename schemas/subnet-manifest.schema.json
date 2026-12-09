@@ -62,6 +62,23 @@
     "notes": {
       "type": "string"
     },
+    "project_publisher": {
+      "type": "object",
+      "description": "Provider that publishes the subnet project's software or documentation, with public evidence.",
+      "additionalProperties": false,
+      "required": ["provider_id", "source_url"],
+      "properties": {
+        "provider_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        },
+        "source_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        }
+      }
+    },
     "revenue_search": {
       "$ref": "#/$defs/revenue_search"
     },

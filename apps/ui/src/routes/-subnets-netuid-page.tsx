@@ -261,6 +261,15 @@ export function SubnetDetailPage() {
   const rawRows: RawRow[] = [
     { label: "netuid", value: String(netuid) },
     { label: "slug", value: profile.slug ?? `sn-${netuid}` },
+    ...(profile.project_publisher
+      ? [
+          {
+            label: "Project publisher",
+            value: profile.project_publisher.name,
+            href: profile.project_publisher.source_url,
+          },
+        ]
+      : []),
     ...(row?.owner_coldkey ? [{ label: "Owner coldkey", value: String(row.owner_coldkey) }] : []),
     ...(row?.owner_hotkey ? [{ label: "Owner hotkey", value: String(row.owner_hotkey) }] : []),
     ...(profile.website

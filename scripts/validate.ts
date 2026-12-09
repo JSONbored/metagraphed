@@ -268,6 +268,17 @@ function validateSubnet(
   }
   validateCuration(subnet.slug, subnet.curation);
   validateLinks(subnet.slug, subnet.links || []);
+  if (subnet.project_publisher !== undefined) {
+    const publisher = subnet.project_publisher;
+    assert(
+      providerIds.has(publisher?.provider_id),
+      `${subnet.slug}: project_publisher must reference a registered provider`,
+    );
+    assert(
+      normalizePublicHttpUrl(publisher?.source_url)?.startsWith("https://"),
+      `${subnet.slug}: project_publisher.source_url must be a public HTTPS URL`,
+    );
+  }
   assert(
     Array.isArray(subnet.surfaces),
     `${subnet.slug}: surfaces must be an array`,
