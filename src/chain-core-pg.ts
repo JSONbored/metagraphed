@@ -757,6 +757,121 @@ export async function writeChainCoreBatch(
       ],
     );
 
+  // A held extrinsic whose signer was stored null takes the signer a re-post
+  // carries. A post-quantum account signs with a MultiAddress::Raw address
+  // (a hashed-account authorization led by its AccountId32), which the
+  // producer read as no signer until it read the authorization, so those
+  // extrinsics were written unsigned. The insert above keeps a held row
+  // (DO NOTHING) and passes a whole block by, so the fill is its own
+  // statement, over rows a re-post sends for blocks it did not insert. It
+  // keeps every derivation of a signer whole, as an insert's triggers would:
+  // the signer index (0064), and the day's signed count and distinct signers
+  // (0119) where the day fill has already folded the block; a block that
+  // fill has still to reach is counted from the table when it does, and its
+  // record is held so no slice passes the block between the two. A stored
+  // signer is never replaced: a different one is logged.
+  const refill = rows.extrinsicRows.filter(
+    (row) =>
+      !fresh.has(Number(row.block_number)) && typeof row.signer === "string",
+  );
+  if (refill.length > 0) {
+    const span = refill.map((row) => Number(row.block_number));
+    const low = String(Math.min(...span));
+    const high = String(Math.max(...span));
+    const incoming = new Map(
+      refill.map((row) => [
+        `${Number(row.block_number)}:${Number(row.extrinsic_index)}`,
+        String(account(row.signer)),
+      ]),
+    );
+    const held = await tx.query<{
+      block_number: string | number;
+      extrinsic_index: string | number;
+      signer: string | number | null;
+    }>(
+      `SELECT x.block_number, x.extrinsic_index, x.signer FROM chain.extrinsics x
+       JOIN unnest(?::bigint[], ?::integer[]) AS t(n, i) ON x.block_number = t.n AND x.extrinsic_index = t.i
+       WHERE x.network_id = ? AND x.block_number BETWEEN ? AND ?`,
+      [
+        refill.map((row) => String(row.block_number)),
+        refill.map((row) => String(row.extrinsic_index)),
+        network,
+        low,
+        high,
+      ],
+    );
+    const unsigned: [number, number, string][] = [];
+    let differing = 0;
+    for (const row of held) {
+      const key = `${Number(row.block_number)}:${Number(row.extrinsic_index)}`;
+      const signer = incoming.get(key)!;
+      if (row.signer === null)
+        unsigned.push([
+          Number(row.block_number),
+          Number(row.extrinsic_index),
+          signer,
+        ]);
+      else if (String(row.signer) !== signer) differing += 1;
+    }
+    if (unsigned.length > 0) {
+      await tx.query(
+        `SELECT FROM chain.extrinsic_day_fill
+         WHERE network_id = ? AND pending_through >= first_block FOR SHARE`,
+        [network],
+      );
+      await tx.query(
+        `WITH incoming AS (
+           SELECT n, i, s FROM unnest(?::bigint[], ?::integer[], ?::bigint[]) AS t(n, i, s)
+         ), filled AS (
+           UPDATE chain.extrinsics x SET signer = incoming.s FROM incoming
+           WHERE x.network_id = ? AND x.block_number BETWEEN ? AND ?
+             AND x.block_number = incoming.n AND x.extrinsic_index = incoming.i AND x.signer IS NULL
+           RETURNING x.network_id, x.block_number, x.extrinsic_index, x.signer
+         ), keyed AS (
+           INSERT INTO chain.extrinsic_signers (network_id, signer, block_number, extrinsic_index)
+           SELECT network_id, signer, block_number, extrinsic_index FROM filled
+           ORDER BY 1, 2, 3, 4
+           ON CONFLICT DO NOTHING
+         ), counted AS (
+           SELECT f.network_id, f.signer,
+             (chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) / 86400000)::integer AS day
+           FROM filled f
+           JOIN chain.blocks b ON b.network_id = f.network_id AND b.block_number = f.block_number
+           WHERE NOT EXISTS (SELECT FROM chain.extrinsic_day_fill d
+             WHERE d.network_id = f.network_id AND d.pending_through >= d.first_block
+               AND f.block_number BETWEEN d.first_block AND d.pending_through)
+         ), signer_days AS (
+           INSERT INTO chain.extrinsic_signer_days (network_id, day, signer)
+           SELECT DISTINCT network_id, day, signer FROM counted
+           ORDER BY 1, 2, 3
+           ON CONFLICT DO NOTHING
+         )
+         UPDATE chain.extrinsic_days t SET signed = t.signed + c.n
+         FROM (SELECT network_id, day, count(*) AS n FROM counted GROUP BY 1, 2) c
+         WHERE t.network_id = c.network_id AND t.day = c.day`,
+        [
+          unsigned.map(([n]) => String(n)),
+          unsigned.map(([, i]) => String(i)),
+          unsigned.map(([, , signer]) => signer),
+          network,
+          low,
+          high,
+        ],
+      );
+    }
+    if (unsigned.length > 0 || differing > 0)
+      log(
+        JSON.stringify({
+          event: "chain-core-held-signers",
+          network,
+          from: Number(low),
+          through: Number(high),
+          filled: unsigned.length,
+          differing,
+        }),
+      );
+  }
+
   // Events, and the kind each account event inherits from its own event
   // (a held block's too: its account events are written below).
   const ev = rows.chainEventRows.filter(unwritten);
