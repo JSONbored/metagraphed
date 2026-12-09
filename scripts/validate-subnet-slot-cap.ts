@@ -18,11 +18,14 @@ const nativeSnapshotPath = path.join(
   repoRoot,
   "registry/native/finney-subnets.json",
 );
-const nativeSnapshot = JSON.parse(fs.readFileSync(nativeSnapshotPath, "utf8")) as {
+const nativeSnapshot = JSON.parse(
+  fs.readFileSync(nativeSnapshotPath, "utf8"),
+) as {
   subnets: { netuid: number }[];
 };
-const nativeNetuids = new Set(nativeSnapshot.subnets.map(({ netuid }) => netuid));
-
+const nativeNetuids = new Set(
+  nativeSnapshot.subnets.map(({ netuid }) => netuid),
+);
 
 function registryNetuids(): number[] {
   return fs
