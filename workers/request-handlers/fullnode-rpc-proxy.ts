@@ -244,10 +244,8 @@ export async function handleFullnodeRpcProxyRequest(
   // #8607 (hygiene review): the Authorization HEADER is accepted and PREFERRED;
   // the ?authorization= query param stays supported for back-compat.
   //
-  // ADR 0021 chose the query param to match taostats' convention so existing
-  // WSS-client code could point here with minimal changes. That rationale is
-  // real but specific to WSS -- browsers cannot set headers on a WebSocket
-  // handshake. It does not apply to this HTTP path, where a query param puts a
+  // ADR 0021 chose the query parameter for browser WebSocket clients,
+  // which cannot set headers on the handshake. On this HTTP path, a query parameter puts a
   // LIVE API KEY into the URL and therefore into edge access logs, any
   // intermediary's logs, and browser history if it is ever called from one.
   //

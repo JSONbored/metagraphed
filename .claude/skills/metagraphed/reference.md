@@ -29,7 +29,7 @@ to trust a surface. "community-submitted" ≠ verified truth until the gate/buil
 `registry/subnets/sn-18.json`. The `sn-<netuid>` form is only correct as a fallback for the rare subnet
 whose name doesn't produce a usable slug — see `scripts/subnet-new.ts`, the only correct way to
 scaffold a new subnet file (`npm run subnet:new -- --netuid <n> --name "<Real Name>" --write`). Never
-hand-name a new file, including during an ad-hoc enrichment pass (e.g. a taostats identity gap-fill) run
+hand-name a new file, including during an ad-hoc identity enrichment pass run
 interactively rather than through a committed script — always scaffold through `subnet:new`. `npm run
 validate` fails CI if any subnet filename doesn't match the slugified name (the machine-owned
 `registry/subnets/generated/` directory is exempt).

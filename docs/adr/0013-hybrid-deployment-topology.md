@@ -76,8 +76,8 @@ the system is engineered around Cloudflare's ceilings rather than the data:
 - **Compute ceiling.** Daily rollups (the ~33k-row neuron rollup), uptime/event
   aggregates, and on-request `GROUP BY`s run **in the Worker isolate** with
   row-cap gymnastics and subrequest limits.
-- **Third-party dependency.** The per-UID metagraph tier is **Taostats-sourced**
-  (the only non-first-party tier) and **daily** granularity.
+- **Third-party dependency.** The per-UID metagraph tier comes from an
+  external indexer and has **daily** granularity.
 
 ADR 0012 ratified the _continuous indexer_ as the ingestion end-state but did not
 decide **where each piece runs** or **what replaces D1**. The owner's stated
@@ -128,7 +128,7 @@ event_index)`) so the serving code (`src/blocks.ts`, `extrinsics.ts`,
 
 **Gains:** deep history retained (prune-and-discard deleted); ingestion ~58 % →
 ~100 % (no trigger coalescing); heavy aggregations leave the isolate; the
-metagraph tier becomes first-party (no Taostats); the explorer becomes
+metagraph tier becomes first-party; the explorer becomes
 real-time-pushable; one operable core project.
 
 **Costs / risks (tracked, not hand-waved):**
