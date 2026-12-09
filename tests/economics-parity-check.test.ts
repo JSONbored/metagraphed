@@ -250,4 +250,32 @@ describe("checkEconomicsParity", () => {
     assert.deepEqual(result.reasons, []);
     assert.equal(waits.length, 2);
   });
+
+  test("with no wait given, a missed block is asked for again a block time later", async () => {
+    vi.useFakeTimers();
+    try {
+      readers.snapshot.mockResolvedValue({ pools: [], spent: [] });
+      let asks = 0;
+      const running = checkEconomicsParity({
+        rpc: async (method, params) => {
+          if (method === "chain_getBlockHash" && (asks += 1) === 1) return null;
+          return rpc(method, params);
+        },
+        api: api({
+          "/api/v1/gamma/spends": {
+            observed_block: 100,
+            spend_count: 0,
+            spends: [],
+          },
+        }),
+      });
+      await vi.advanceTimersByTimeAsync(11_999);
+      assert.equal(asks, 1);
+      await vi.advanceTimersByTimeAsync(1);
+      assert.deepEqual((await running).reasons, []);
+      assert.equal(asks, 2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
