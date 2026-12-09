@@ -1,18 +1,7 @@
-// Fails if registry/subnets stops being one overlay per netuid, root included,
-// with no netuid skipped below the highest one it reviews (#11320).
-//
-// It once also held the registry at exactly 128 application subnets, because
-// page titles stated that count from a constant. The chain then raised its
-// subnet limit and registered netuids past 128, which the API serves from the
-// chain as machine-verified entries before any overlay is reviewed. So the
-// count is no longer a fact the registry can pin, and no copy states it; what
-// is left is the shape: a duplicate netuid makes two overlays fight over one
-// subnet, and a gap means an overlay was dropped.
-//
-// Deliberately LOCAL: it reads registry/subnets/, not /api/v1/coverage. A
-// validator that depends on the network can fail for reasons that have nothing
-// to do with the property under test, and this one must be able to run in a
-// fork's CI with no credentials.
+// Keep one overlay per registered Finney netuid and protect the root-through-128
+// reviewed baseline (#11320). Beyond that baseline the native snapshot supplies
+// the directory before any overlay is curated. A newly verified overlay can
+// land independently of the adjacent subnets' curation.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,6 +13,16 @@ const repoRoot = path.resolve(
   "..",
 );
 const subnetsDir = path.join(repoRoot, "registry/subnets");
+const reviewedBaselineMaxNetuid = 128;
+const nativeSnapshotPath = path.join(
+  repoRoot,
+  "registry/native/finney-subnets.json",
+);
+const nativeSnapshot = JSON.parse(fs.readFileSync(nativeSnapshotPath, "utf8")) as {
+  subnets: { netuid: number }[];
+};
+const nativeNetuids = new Set(nativeSnapshot.subnets.map(({ netuid }) => netuid));
+
 
 function registryNetuids(): number[] {
   return fs
@@ -58,15 +57,20 @@ if (duplicates.size > 0) {
   );
 }
 
-// A gap below the highest reviewed netuid means an overlay was dropped, which
-// would turn a reviewed subnet back into a machine-verified one with nothing
-// failing. Checked separately from duplicates so the message names the cause.
-const highest = netuids.at(-1) ?? ROOT_NETUID;
-const missing = Array.from({ length: highest }, (_, i) => i + 1).filter(
-  (netuid) => !seen.has(netuid),
-);
-if (missing.length > 0) {
-  problems.push(`registry is missing netuid(s): ${missing.join(", ")}`);
+const missingBaseline = Array.from(
+  { length: reviewedBaselineMaxNetuid },
+  (_, i) => i + 1,
+).filter((netuid) => !seen.has(netuid));
+if (missingBaseline.length > 0) {
+  problems.push(
+    `registry is missing reviewed baseline netuid(s): ${missingBaseline.join(", ")}`,
+  );
+}
+const orphaned = netuids.filter((netuid) => !nativeNetuids.has(netuid));
+if (orphaned.length > 0) {
+  problems.push(
+    `registry has overlay netuid(s) absent from the Finney snapshot: ${orphaned.join(", ")}`,
+  );
 }
 
 if (!seen.has(ROOT_NETUID)) {
@@ -81,5 +85,5 @@ if (problems.length > 0) {
 
 console.log(
   `validate:subnet-slot-cap passed — ${seen.size} overlays, root and ` +
-    `netuid 1..${highest} each reviewed once.`,
+    `netuids 1..${reviewedBaselineMaxNetuid} covered and all overlays present in the Finney snapshot.`,
 );
