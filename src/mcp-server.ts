@@ -3447,9 +3447,8 @@ async function uncallableSurfaceError(
   // whole MCP server -- 1,244 of 1,642 errors in the week to 2026-08-01, every
   // one a DISTINCT id, none repeated more than twice. They are not typos: they
   // are the `sn-<netuid>-<provider>-<kind>` template enumerated across the
-  // provider x kind x netuid cross-product. `sn-92-taomarketcap-dashboard`
-  // exists, so a caller reasonably infers `sn-118-taomarketcap-dashboard` --
-  // which never did.
+  // provider x kind x netuid cross-product. A valid provider and kind on
+  // one subnet can lead a caller to infer the same combination on another.
   //
   // The bare "no such surface" above is a dead end: it is true, and it leaves
   // the caller with nowhere to go but another guess, which is exactly the loop

@@ -6,14 +6,10 @@
 
 ## Context
 
-metagraphed owns a unique niche: the **operational + integration layer** of
-Bittensor — what each of the ~129 subnets exposes (APIs, docs, schemas), whether
-those surfaces are healthy, and how to call them. Until now that data was
-**REST-only**: a human or program had to know the route shape, and there was no
-machine-first way for an AI agent or LLM to discover and integrate a subnet's
-services. The chain-data tools (taostats, the Bittensor SDK, RPC providers) do
-not cover this layer, and none of them are agent-consumable for _application_
-discovery.
+The registry describes Bittensor subnet APIs, documentation, schemas and
+health. At the time of this decision, consumers needed to know the registry
+routes in advance. A machine-readable discovery surface lets agents find the
+available interfaces and learn how to call them.
 
 The registry is already generated, validated, and served as a stable artifact
 contract. The opportunity is to project that same data into the three shapes an

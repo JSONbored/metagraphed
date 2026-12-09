@@ -1,9 +1,8 @@
 # Block Explorer Data Model
 
-This is the reference for "what does a block actually contain, what does a full archive
-node expose, and what does a real Bittensor block explorer need to show" — researched and
-verified 2026-07-08 (source-level, against live polkadot-sdk, plus a direct competitor
-audit of taostats.io and taomarketcap.com). Read this before re-researching any of it.
+This reference describes what a block contains, what an archive node exposes, and
+which information belongs in a block explorer. Its runtime observations were verified
+against the Polkadot SDK and the Bittensor runtime on 2026-07-08.
 
 ## Blocks, extrinsics, and events
 
@@ -82,16 +81,11 @@ Verified against live polkadot-sdk source, 2026-07-08:
   `storageDiff` as **streaming subscriptions** designed for bulk indexer reads rather than
   one-off blocking calls. Build future state-ingestion against this, not the older methods.
 
-## What a real Bittensor block explorer needs (benchmarked against taostats.io and taomarketcap.com)
-
-taostats.io is the dominant, most feature-complete explorer. TaoMarketCap is the strongest
-"second" — notably has a "Conviction" tab (subnet-owner exit-lock vesting tracker) taostats
-lacks, a real differentiator worth matching or beating.
+## Block explorer pages and data
 
 **Block/extrinsic/event pages** — foundation we already have, verified accurate:
 
-- Block page: header + Extrinsics tab + Events tab (taostats hides the first ~30 System
-  events by default — worth copying).
+- Block page: header, extrinsics and events, with controls to filter system events.
 - Extrinsic detail page: decoded call name/params, signer, fee, linked events — a full
   decoder. We already store `call_args` as JSONB, so the raw material exists.
 - Site-wide `/blocks`, `/extrinsics`, `/events`, `/runtime` (spec-version change history),
@@ -144,9 +138,7 @@ a decision on data source (on-chain bonding-curve state vs. an external price fe
 
 ## Governance/Sudo pallet audit (#4310/2.1, 2026-07-08)
 
-The competitor benchmark (taostats.io) describes a generic Substrate governance shape
-(20-member Proposer → 3-member Triumvirate 7-day vote → 16-32-voter Senate 48h 75%/51%
-thresholds) — **subtensor does not have this.** Confirmed against live finney runtime metadata
+The following pallet list was verified against Finney runtime metadata
 (bittensor 10.5.0, `SubtensorApi(network="finney").substrate.metadata`):
 
 ```
@@ -345,11 +337,10 @@ issue's literal log-layer approach.
 
 ## Design spike: rate-limited public state-query endpoint (#4344/9.1, 2026-07-09)
 
-Goal (the issue's own framing): expose `state_getStorage`/`state_getKeysPaged`/`state_getPairs`
-through a scoped, rate-limited public proxy — a differentiator vs. taostats gating the
-equivalent behind a paid key. **Extend the existing RPC proxy allowlist model
-(`workers/config.ts`/`workers/request-handlers/rpc-proxy.ts`, live at `POST /rpc/v1/finney`,
-`docs/operations.md` "RPC Proxy (enabled)"), not a new pipeline.** That proxy already enforces,
+Goal: expose `state_getStorage`, `state_getKeysPaged` and `state_getPairs`
+through a scoped, rate-limited public proxy. **Extend the existing RPC proxy allowlist model
+(`workers/config.ts`/`workers/request-handlers/rpc-proxy.ts`, live at `POST /rpc/v1/finney`),
+not a new pipeline.** That proxy already enforces,
 today, for its `SAFE_RPC_METHODS` allowlist: a method allowlist + `DENIED_RPC_PREFIXES`, an
 upstream SSRF guard (`TRUSTED_RPC_UPSTREAM_ORIGINS`, https/wss-only, no private IPs), weighted
 load balancing across the eligible pool, a 64 KB body cap, a 10 s upstream timeout, single
@@ -459,6 +450,4 @@ Implement `SAFE_RPC_STATE_QUERY_METHODS` (2 methods only) + the param-validation
 
 - the separate `STATE_QUERY_RATE_LIMITER` binding + the response-size cap in
   `workers/request-handlers/rpc-proxy.ts`, following the exact wiring shape `RPC_RATE_LIMITER`
-  already establishes. `docs/operations.md`'s "RPC Proxy (enabled)" section and
-  `docs/beta-roadmap.md`'s "Phase 2 — RPC proxy differentiator" bullet should both gain a line once
-  shipped, matching how the existing method allowlist is documented there today.
+  already establishes.

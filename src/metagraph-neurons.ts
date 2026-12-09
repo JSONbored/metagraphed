@@ -1,9 +1,5 @@
-// Shape `neurons` rows (migration 0007; also the Postgres mirror written by
-// workers/data-api.ts's handleNeuronsSync, #4771) into the per-UID metagraph
-// API responses for #1304/#1305 (epic #1302). Populated by the refresh-metagraph
-// cron first-party via the Bittensor SDK (#1348) -- no Taostats, no API key.
-// Pure + exported for tests; the Worker handlers run the store query
-// and call these builders.
+// Shapes stored neuron rows into the per-UID metagraph API responses.
+// The calling store adapter runs the query and passes the rows to these builders.
 
 import { type BurnOwner, isBurnUid } from "./burn-uids.ts";
 import {

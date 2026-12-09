@@ -1,10 +1,8 @@
 # Computed Metrics Methodology
 
-Public transparency page for #6758 (sourced from SubnetRadar's own `subnetradar.com/methodology`
-pattern: exact storage items, formulas, and self-verify-against-RPC instructions for every
-composite score metagraphed publishes). Every formula below is copied from the actual
-implementation in `src/*.ts` as of 2026-07-18, not described from memory — each section cites
-the exact function and file. Documentation only: no new capture, no new route.
+This reference describes the source storage, formulas and verification steps for
+Metagraphed's composite metrics. The formulas and source references reflect the
+implementation as of 2026-07-18.
 
 Five composite families are covered: **concentration**, **sentiment**, **market depth**,
 **health/uptime reliability**, and **OHLC**. The first four are pure statistics over data

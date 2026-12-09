@@ -19,7 +19,7 @@ description: >-
 # Contributing to metagraphed — the one-shot PR playbook
 
 metagraphed is the Bittensor subnet **integration registry** — every subnet, metagraphed. The repo
-is a Cloudflare Worker API + Node build scripts; **JSON Schema is the canonical contract** (→ OpenAPI
+is a native application on PostgreSQL + Node build scripts; **JSON Schema is the canonical contract** (→ OpenAPI
 → typed clients), and everything under `public/metagraph/` is a _generated projection_ of reviewed
 source, never hand-authored truth.
 
@@ -125,8 +125,7 @@ npm install        # required before any validator runs
 ### Phase A1 — Pick the subnet + find a real surface
 
 - **Search first.** Check open issues AND open PRs for the same subnet/surface — a duplicate is a
-  close-worthy signal. Browse [`good first issue`](https://github.com/JSONbored/metagraphed/labels/good%20first%20issue)
-  / [`help wanted`](https://github.com/JSONbored/metagraphed/labels/help%20wanted); the per-subnet
+  close-worthy signal. Browse [`help wanted`](https://github.com/JSONbored/metagraphed/labels/help%20wanted); the per-subnet
   enrichment issues (#427) each name the exact gap.
 - **Find the gap.** `npm run curation:brief` lists profile-light subnets (directory-only, no website /
   source repo, public APIs with no OpenAPI yet). See `docs/curation-playbook.md`.
@@ -279,15 +278,15 @@ Stale committed artifacts fail the **derived-artifact freshness** + **contract-d
 `npm run build` always rewrites both to reflect a full local/CI build, but neither committed copy is
 yours to move: `r2-manifest.json` is the publish lockfile, read from its committed path at publish
 time; `schemas/index.json` is a live network-capture cache whose current copy lives in the
-`generated/schemas-index.json` R2 store, written daily by a Worker cron
-(`src/schema-snapshots-sync.ts`) — the committed file is only the **fallback seed** a
+`generated/schemas-index.json` entry of the native application's PostgreSQL generated-artifact
+store, written daily by a scheduled job (`src/schema-snapshots-sync.ts`) — the committed file is only the **fallback seed** a
 credential-less build reads when it cannot reach that store. Both are excluded from the "Verify
 committed derived artifacts are fresh" step in `.github/workflows/validate.yml` for this reason. A
 contributor build will **always** show them as changed for reasons unrelated to your change.
 
 `public/metagraph/operational-surfaces.json` is the same shape of thing one rung down: also a
-fallback seed (for the health prober's cold start), also written live by an hourly Worker cron
-(`src/operational-surfaces-sync.ts` → `generated/operational-surfaces.json`), also excluded from
+fallback seed (for the health prober's cold start), also written live by an hourly scheduled job of the native
+application (`src/operational-surfaces-sync.ts` → `generated/operational-surfaces.json`), also excluded from
 that gate. It is not on the never-commit list because a normal build reproduces it deterministically
 — but if it shows up dirty in a PR that did not intend to change the surface set, revert it the same
 way.
@@ -349,7 +348,7 @@ distinct from Path A/B.
 npm install            # root install wires the apps/ui workspace too (Node 22)
 ```
 
-Pick a `gittensor:bug` / `gittensor:feature` issue scoped to `apps/ui/` (Wave 3 milestone). Keep the
+Pick a `gittensor:bug` / `gittensor:feature` issue scoped to `apps/ui/`. Keep the
 PR **narrow — aim for ≤10 files / ≤1000 LOC**; if an issue looks bigger than that once you're in the
 code, ship the smallest coherent slice and leave a follow-up note rather than bundling everything into
 one PR.
