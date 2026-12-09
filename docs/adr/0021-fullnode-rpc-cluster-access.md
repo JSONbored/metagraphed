@@ -237,12 +237,8 @@ key, enforced the same Cloudflare Workers Rate Limiting binding pattern ADR
   sounds: it's proven code, not new/untested logic, just pointed at a
   different, isolated origin set — growing the fullnode cluster later is
   purely a config change (append to the list), not a code change.
-- **Network exposure**: the fullnode(s) need a Cloudflare Tunnel hostname the
-  Worker can reach, the same mechanism already used for the archive box's
-  Postgres connection via Hyperdrive (`wrangler.data.jsonc`'s own comment:
-  "self-hosted indexer box Postgres, reached via Cloudflare Tunnel"). This is
-  an infra-side action (metagraphed-infra/Ansible), not application code —
-  tracked as a prerequisite, not designed here.
+- **Network exposure:** the gated route uses independently configured fullnode
+  origins. Route configuration assumes those origins are reachable from its runtime.
 - **The RPC credential travels in the `?authorization=` query parameter.**
   This supports WebSocket clients that connect using a URL.
 

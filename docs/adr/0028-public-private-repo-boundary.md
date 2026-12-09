@@ -1,11 +1,9 @@
 # ADR 0028 — The public/private repo boundary: what lives where, and the test that decides
 
-- **Status:** Accepted · amended 2026-12-08: the private side is now one
-  operations repository, and `metagraphed-infra` is retired (see
-  [Amendment](#amendment-2026-12-08-one-private-operations-repository))
+- **Status:** Accepted · amended 2026-12-08. See the
+  [amendment](#amendment-2026-12-08-one-private-operations-repository).
 - **Date:** 2026-08-07
 - **Supersedes:** [0016](0016-indexer-rs-consolidation.md) (indexer-rs consolidation)
-- **Relates to:** metagraphed-infra#343 phase 4, metagraphed-infra#374
 
 ## Context
 
@@ -29,6 +27,5 @@ the serving image from a pinned revision of this repository.
 ## Amendment (2026-12-08): one private operations repository
 
 The repository boundary supersedes the earlier indexer placement in
-[ADR 0016](0016-indexer-rs-consolidation.md). The former `metagraphed-infra`
-repository is retired. Its producers and deployments now belong to the fleet's
-operations repository.
+[ADR 0016](0016-indexer-rs-consolidation.md). A single operations repository
+now owns ingestion and deployments.
