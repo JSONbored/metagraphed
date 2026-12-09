@@ -211,6 +211,11 @@ export interface ReadinessSummary {
 export interface SubnetProfile extends Subnet {
   // identity
   slug?: string;
+  project_publisher?: {
+    provider_id: string;
+    name: string;
+    source_url: string;
+  };
   native_name?: string;
   description?: string;
   subnet_type?: string;

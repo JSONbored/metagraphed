@@ -6807,6 +6807,7 @@ type SubnetProfile {
   github_unreachable: Boolean
   project_name: String!
   team: String
+  project_publisher: SubnetProfileProjectPublisher
   categories: [String!]!
   derived_categories: [String!]!
   derived_description: String
@@ -6865,6 +6866,12 @@ type SubnetProfileGithubReleases {
   published_at: String!
   url: String!
   prerelease: Boolean!
+}
+
+type SubnetProfileProjectPublisher {
+  provider_id: String!
+  name: String!
+  source_url: String!
 }
 
 type SubnetProfileLineage {

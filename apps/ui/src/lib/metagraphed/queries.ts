@@ -5386,6 +5386,10 @@ export function normalizeSubnetProfile(raw: unknown, netuid: number): SubnetProf
   const docs = pickStr(links.docs_url, subnet.docs_url);
   const repo = pickStr(links.source_repo, subnet.source_repo);
   const dashboard = pickStr(links.dashboard_url, subnet.dashboard_url);
+  const publisher = isRecord(profile.project_publisher) ? profile.project_publisher : {};
+  const publisherId = pickStr(publisher.provider_id);
+  const publisherName = pickStr(publisher.name);
+  const publisherSource = pickStr(publisher.source_url);
 
   // Probe health is overlay-only (`subnetHealthMapQuery` / `subnetHealthQuery`).
   // Never map chain lifecycle `status` ("active") through statusToHealth — that
@@ -5396,6 +5400,10 @@ export function normalizeSubnetProfile(raw: unknown, netuid: number): SubnetProf
   return {
     netuid: (subnet.netuid as number) ?? (profile.netuid as number) ?? netuid,
     name: pickStr(profile.name, subnet.name, subnet.native_name, profile.native_name),
+    project_publisher:
+      publisherId && publisherName && publisherSource?.startsWith("https://")
+        ? { provider_id: publisherId, name: publisherName, source_url: publisherSource }
+        : undefined,
     slug: pickStr(profile.slug, subnet.slug, subnet.native_slug),
     native_name: pickStr(subnet.native_name, profile.native_name),
     icon_url: pickStr(profile.icon_url as string, subnet.logo_url as string),

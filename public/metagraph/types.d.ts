@@ -16972,6 +16972,12 @@ export interface components {
             /** @enum {string} */
             profile_level: "directory-only" | "identity-partial" | "identity-complete" | "operational" | "adapter-backed";
             project_name: string;
+            project_publisher?: {
+                name: string;
+                provider_id: string;
+                /** Format: uri */
+                source_url: string;
+            };
             provenance: {
                 curation_level: components["schemas"]["CurationLevel"];
                 identity_source: string;
@@ -59346,6 +59352,11 @@ export interface operations {
                      *           },
                      *           "profile_level": "directory-only",
                      *           "project_name": "example",
+                     *           "project_publisher": {
+                     *             "name": "Example Subnet",
+                     *             "provider_id": "example-provider",
+                     *             "source_url": "https://api.metagraph.sh/example"
+                     *           },
                      *           "provenance": {
                      *             "curation_level": "native",
                      *             "identity_source": "live-cron-prober",
@@ -60832,6 +60843,11 @@ export interface operations {
                      *           },
                      *           "profile_level": "directory-only",
                      *           "project_name": "example",
+                     *           "project_publisher": {
+                     *             "name": "Example Subnet",
+                     *             "provider_id": "example-provider",
+                     *             "source_url": "https://api.metagraph.sh/example"
+                     *           },
                      *           "provenance": {
                      *             "curation_level": "native",
                      *             "identity_source": "live-cron-prober",
