@@ -9387,6 +9387,7 @@ export type SubnetProfile = {
   primary_links: SubnetProfilePrimaryLinks;
   profile_level: Scalars['String']['output'];
   project_name: Scalars['String']['output'];
+  project_publisher?: Maybe<SubnetProfileProjectPublisher>;
   provenance: SubnetProfileProvenance;
   readiness?: Maybe<IntegrationReadiness>;
   review_state: Scalars['String']['output'];
@@ -9488,6 +9489,13 @@ export type SubnetProfilePrimaryLinks = {
   docs_url?: Maybe<Scalars['String']['output']>;
   source_repo?: Maybe<Scalars['String']['output']>;
   website_url?: Maybe<Scalars['String']['output']>;
+};
+
+export type SubnetProfileProjectPublisher = {
+  __typename?: 'SubnetProfileProjectPublisher';
+  name: Scalars['String']['output'];
+  provider_id: Scalars['String']['output'];
+  source_url: Scalars['String']['output'];
 };
 
 export type SubnetProfileProvenance = {
@@ -11419,6 +11427,7 @@ export type ResolversTypes = ResolversObject<{
   SubnetProfileNativeIdentity: ResolverTypeWrapper<SubnetProfileNativeIdentity>;
   SubnetProfilePrimaryAppSurface: ResolverTypeWrapper<SubnetProfilePrimaryAppSurface>;
   SubnetProfilePrimaryLinks: ResolverTypeWrapper<SubnetProfilePrimaryLinks>;
+  SubnetProfileProjectPublisher: ResolverTypeWrapper<SubnetProfileProjectPublisher>;
   SubnetProfileProvenance: ResolverTypeWrapper<SubnetProfileProvenance>;
   SubnetPrometheus: ResolverTypeWrapper<SubnetPrometheus>;
   SubnetRecycled: ResolverTypeWrapper<SubnetRecycled>;
@@ -12015,6 +12024,7 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetProfileNativeIdentity: SubnetProfileNativeIdentity;
   SubnetProfilePrimaryAppSurface: SubnetProfilePrimaryAppSurface;
   SubnetProfilePrimaryLinks: SubnetProfilePrimaryLinks;
+  SubnetProfileProjectPublisher: SubnetProfileProjectPublisher;
   SubnetProfileProvenance: SubnetProfileProvenance;
   SubnetPrometheus: SubnetPrometheus;
   SubnetRecycled: SubnetRecycled;
@@ -17648,6 +17658,7 @@ export type SubnetProfileResolvers<ContextType = GqlContext, ParentType extends 
   primary_links?: Resolver<ResolversTypes['SubnetProfilePrimaryLinks'], ParentType, ContextType>;
   profile_level?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   project_name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  project_publisher?: Resolver<Maybe<ResolversTypes['SubnetProfileProjectPublisher']>, ParentType, ContextType>;
   provenance?: Resolver<ResolversTypes['SubnetProfileProvenance'], ParentType, ContextType>;
   readiness?: Resolver<Maybe<ResolversTypes['IntegrationReadiness']>, ParentType, ContextType>;
   review_state?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -17740,6 +17751,12 @@ export type SubnetProfilePrimaryLinksResolvers<ContextType = GqlContext, ParentT
   docs_url?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   source_repo?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   website_url?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type SubnetProfileProjectPublisherResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetProfileProjectPublisher'] = ResolversParentTypes['SubnetProfileProjectPublisher']> = ResolversObject<{
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  provider_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  source_url?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
 export type SubnetProfileProvenanceResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetProfileProvenance'] = ResolversParentTypes['SubnetProfileProvenance']> = ResolversObject<{
@@ -19196,6 +19213,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetProfileNativeIdentity?: SubnetProfileNativeIdentityResolvers<ContextType>;
   SubnetProfilePrimaryAppSurface?: SubnetProfilePrimaryAppSurfaceResolvers<ContextType>;
   SubnetProfilePrimaryLinks?: SubnetProfilePrimaryLinksResolvers<ContextType>;
+  SubnetProfileProjectPublisher?: SubnetProfileProjectPublisherResolvers<ContextType>;
   SubnetProfileProvenance?: SubnetProfileProvenanceResolvers<ContextType>;
   SubnetPrometheus?: SubnetPrometheusResolvers<ContextType>;
   SubnetRecycled?: SubnetRecycledResolvers<ContextType>;

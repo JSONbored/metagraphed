@@ -14883,6 +14883,11 @@
               },
               "profile_level": "directory-only",
               "project_name": "example",
+              "project_publisher": {
+                "name": "Example Subnet",
+                "provider_id": "example-provider",
+                "source_url": "https://api.metagraph.sh/example"
+              },
               "provenance": {
                 "curation_level": "native",
                 "identity_source": "live-cron-prober",
@@ -15776,6 +15781,11 @@
               },
               "profile_level": "directory-only",
               "project_name": "example",
+              "project_publisher": {
+                "name": "Example Subnet",
+                "provider_id": "example-provider",
+                "source_url": "https://api.metagraph.sh/example"
+              },
               "provenance": {
                 "curation_level": "native",
                 "identity_source": "live-cron-prober",
@@ -69172,6 +69182,27 @@
           },
           "project_name": {
             "type": "string"
+          },
+          "project_publisher": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "provider_id": {
+                "type": "string"
+              },
+              "source_url": {
+                "format": "uri",
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider_id",
+              "name",
+              "source_url"
+            ],
+            "type": "object"
           },
           "provenance": {
             "additionalProperties": false,
