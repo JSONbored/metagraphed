@@ -146,8 +146,8 @@ describe("native raw event feed", () => {
       null,
     );
   });
-  test("a block above the archive's coverage answers from the chain core, filtered the same way", async () => {
-    block.mockResolvedValue(undefined);
+  test("a block in the chain core does not read the archive and retains exact filters", async () => {
+    block.mockResolvedValue(null);
     const event = (
       index: number,
       extrinsic: number | null,
@@ -199,7 +199,9 @@ describe("native raw event feed", () => {
       next?.events.map((e) => e.event_index),
       [2, 1],
     );
+    assert.equal(block.mock.calls.length, 0);
     // An empty or unreachable core is a miss, never a quiet block.
+    block.mockResolvedValue(undefined);
     for (const answer of [
       null,
       { block_number: 9_668_800, count: 0, events: [] },
