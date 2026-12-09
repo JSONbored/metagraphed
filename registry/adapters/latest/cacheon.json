@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:32.205Z",
+      "captured_at": "2026-12-09T12:15:11.160Z",
       "captured_count": 0,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:32.205Z",
+          "captured_at": "2026-12-09T12:15:11.160Z",
           "content_type": "application/json; charset=utf-8",
           "error": "HTTP 526",
-          "latency_ms": 156,
+          "latency_ms": 127,
           "name": "Cacheon monitoring API OpenAPI schema",
           "provider": "cacheon",
           "schema_url": "https://api.cacheon.ai/openapi.json",
@@ -27,7 +27,7 @@
       "total_path_count": 0
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:32.205Z",
+      "captured_at": "2026-12-09T12:15:11.160Z",
       "status": "captured",
       "surface_count": 14,
       "surfaces": [
@@ -174,7 +174,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-09T12:04:18.217Z",
   "netuid": 14,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

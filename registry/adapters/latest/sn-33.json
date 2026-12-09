@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:33.153Z",
+      "captured_at": "2026-12-09T12:15:11.844Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:33.153Z",
+          "captured_at": "2026-12-09T12:15:11.844Z",
           "content_type": "application/json",
           "hash": "728a2b9ccdf5ef81dfd02effde240e72eed8bff1abfb52f4509f10dee2245ba3",
-          "latency_ms": 153,
+          "latency_ms": 199,
           "name": "ReadyAI community openapi",
           "provider": "readyai",
           "schema_url": "https://api.readyai.ai/openapi.json",
@@ -55,7 +55,7 @@
       "total_path_count": 10
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:33.153Z",
+      "captured_at": "2026-12-09T12:15:11.844Z",
       "status": "captured",
       "surface_count": 13,
       "surfaces": [
@@ -192,7 +192,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-09T12:04:18.217Z",
   "netuid": 33,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

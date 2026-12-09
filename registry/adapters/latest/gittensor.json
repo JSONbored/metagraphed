@@ -12,11 +12,11 @@
       "status": "docs-only"
     },
     "master_repositories": {
-      "captured_at": "2026-12-06T21:34:30.935Z",
+      "captured_at": "2026-12-09T12:15:10.246Z",
       "config_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
       "content_type": "text/plain; charset=utf-8",
       "issue_discovery_enabled_count": 0,
-      "latency_ms": 173,
+      "latency_ms": 308,
       "maintainer_cut_repo_count": 0,
       "max_maintainer_cut": 0,
       "repository_count": 0,
@@ -34,7 +34,7 @@
     "repository_metadata": {
       "archived_count": 0,
       "auth_status": "ok",
-      "captured_at": "2026-12-06T21:34:30.936Z",
+      "captured_at": "2026-12-09T12:15:10.247Z",
       "captured_count": 0,
       "carried_forward_count": 0,
       "html_fallback_count": 0,
@@ -51,7 +51,7 @@
     "private_dashboards",
     "wallet_data"
   ],
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-09T12:04:18.217Z",
   "netuid": 74,
   "notes": [
     "Gittensor adapter publishes public repository/config aggregates only.",

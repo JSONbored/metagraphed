@@ -3,32 +3,32 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:39.867Z",
+      "captured_at": "2026-12-09T12:15:19.022Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:39.867Z",
+          "captured_at": "2026-12-09T12:15:19.022Z",
           "content_type": "application/json",
-          "hash": "0373caa29a16c29a7eb79936dd44c1e2e3ed8d33ed8e23733d1a2410e8501a8b",
-          "latency_ms": 3192,
+          "hash": "a2f5501dc187fbf17f562ac48afbb3094b91f25ae0f8a43342e83d45af1af016",
+          "latency_ms": 3241,
           "name": "Bitcast API OpenAPI schema",
           "provider": "bitcast-network",
           "schema_url": "https://bitcast-api.bitcast.network/openapi.json",
           "shape": {
-            "component_schema_count": 289,
+            "component_schema_count": 294,
             "has_global_security": false,
             "method_counts": {
               "delete": 8,
-              "get": 128,
+              "get": 129,
               "patch": 6,
-              "post": 45,
-              "put": 10
+              "post": 46,
+              "put": 11
             },
             "openapi_version": "3.1.0",
-            "operation_count": 197,
-            "path_count": 179,
+            "operation_count": 200,
+            "path_count": 181,
             "sample_paths": [
               "/",
               "/api/v2/admin/brand-dashboard-readiness",
@@ -64,11 +64,11 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 197,
-      "total_path_count": 179
+      "total_operation_count": 200,
+      "total_path_count": 181
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:39.867Z",
+      "captured_at": "2026-12-09T12:15:19.022Z",
       "status": "captured",
       "surface_count": 129,
       "surfaces": [
@@ -1365,7 +1365,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-09T12:04:18.217Z",
   "netuid": 93,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

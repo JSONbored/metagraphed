@@ -3,33 +3,33 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:35.735Z",
+      "captured_at": "2026-12-09T12:15:14.327Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:35.735Z",
+          "captured_at": "2026-12-09T12:15:14.327Z",
           "content_type": "application/json",
-          "hash": "d54583b113551423aa47a77b0015c055121b0eb64a3b093439c0dd58506e7463",
-          "latency_ms": 236,
+          "hash": "9624c2700b30af7cdccf1eb85f7607b669897be41690fcdaf5032f2021adee68",
+          "latency_ms": 194,
           "name": "Chutes OpenAPI schema",
           "provider": "chutes",
           "schema_url": "https://api.chutes.ai/openapi.json",
           "shape": {
-            "component_schema_count": 140,
+            "component_schema_count": 139,
             "has_global_security": false,
             "method_counts": {
               "delete": 22,
               "get": 138,
               "head": 1,
               "patch": 5,
-              "post": 62,
+              "post": 61,
               "put": 12
             },
             "openapi_version": "3.1.0",
-            "operation_count": 240,
-            "path_count": 197,
+            "operation_count": 239,
+            "path_count": 196,
             "sample_paths": [
               "/.well-known/openid-configuration",
               "/_metrics",
@@ -65,11 +65,11 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 240,
-      "total_path_count": 197
+      "total_operation_count": 239,
+      "total_path_count": 196
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:35.735Z",
+      "captured_at": "2026-12-09T12:15:14.327Z",
       "status": "captured",
       "surface_count": 62,
       "surfaces": [
@@ -696,7 +696,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-09T12:04:18.217Z",
   "netuid": 64,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
