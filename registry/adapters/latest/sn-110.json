@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:39.806Z",
+      "captured_at": "2026-12-09T12:15:18.281Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:39.806Z",
+          "captured_at": "2026-12-09T12:15:18.281Z",
           "content_type": "application/json",
           "hash": "a4cfe4eb20385aa740edd03ad4113b3ef835b6bb6f2be0922eaf685cbd7cf8da",
-          "latency_ms": 669,
+          "latency_ms": 665,
           "name": "Green Compute Gateway OpenAPI schema",
           "provider": "green-compute",
           "schema_url": "https://api.green-compute.com/openapi.json",
@@ -68,7 +68,7 @@
       "total_path_count": 75
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:39.806Z",
+      "captured_at": "2026-12-09T12:15:18.281Z",
       "status": "captured",
       "surface_count": 100,
       "surfaces": [
@@ -1075,7 +1075,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-09T12:04:18.217Z",
   "netuid": 110,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

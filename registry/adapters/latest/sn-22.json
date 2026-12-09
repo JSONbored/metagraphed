@@ -3,73 +3,19 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:33.639Z",
+      "captured_at": "2026-12-09T12:15:12.314Z",
       "captured_count": 3,
       "schema_count": 3,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:32.654Z",
+          "captured_at": "2026-12-09T12:15:11.422Z",
           "content_type": "application/json; charset=utf-8",
-          "hash": "8ab6f108257ec8448e074871240f10e152d9701b3cbc32fb9fb3e81180e041da",
-          "latency_ms": 216,
+          "hash": "d89584f520d32f92a16d9c845b1c4ee466e69a5bc3f1314de2e2fd166fb83f5d",
+          "latency_ms": 123,
           "name": "Desearch OpenAPI schema",
           "provider": "desearch",
           "schema_url": "https://www.desearch.ai/openapi.json",
-          "shape": {
-            "component_schema_count": 216,
-            "has_global_security": true,
-            "method_counts": {
-              "delete": 1,
-              "get": 61,
-              "patch": 1,
-              "post": 30
-            },
-            "openapi_version": "3.1.0",
-            "operation_count": 93,
-            "path_count": 90,
-            "sample_paths": [
-              "/desearch/ai/search",
-              "/desearch/ai/search/links/twitter",
-              "/desearch/ai/search/links/web",
-              "/desearch/balance",
-              "/desearch/companies/enrich",
-              "/desearch/companies/search",
-              "/desearch/companies/tasks",
-              "/desearch/companies/tasks/{task_id}",
-              "/desearch/companies/tasks/{task_id}/cancel",
-              "/desearch/companies/tasks/{task_id}/export",
-              "/desearch/companies/tasks/{task_id}/pause",
-              "/desearch/companies/tasks/{task_id}/results",
-              "/desearch/companies/tasks/{task_id}/resume",
-              "/desearch/facebook/comments/{post_id}",
-              "/desearch/facebook/hashtag/{tag}",
-              "/desearch/facebook/post/{id}",
-              "/desearch/facebook/profile/{profile_id}",
-              "/desearch/facebook/profile/{profile_id}/posts",
-              "/desearch/facebook/search",
-              "/desearch/instagram/comments/{shortcode}"
-            ],
-            "security_scheme_count": 1,
-            "server_count": 1,
-            "tag_count": 0,
-            "title": "Desearch API",
-            "version": "1.0.0"
-          },
-          "status": "captured",
-          "status_code": 200,
-          "surface_id": "sn-22-desearch-openapi",
-          "url": "https://www.desearch.ai/openapi.json"
-        },
-        {
-          "auth_required": false,
-          "captured_at": "2026-12-06T21:34:33.639Z",
-          "content_type": "application/json",
-          "hash": "d89584f520d32f92a16d9c845b1c4ee466e69a5bc3f1314de2e2fd166fb83f5d",
-          "latency_ms": 1116,
-          "name": "Desearch community openapi",
-          "provider": "desearch",
-          "schema_url": "https://api.desearch.ai/openapi.json",
           "shape": {
             "component_schema_count": 254,
             "has_global_security": true,
@@ -112,20 +58,74 @@
           },
           "status": "captured",
           "status_code": 200,
+          "surface_id": "sn-22-desearch-openapi",
+          "url": "https://www.desearch.ai/openapi.json"
+        },
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-09T12:15:12.314Z",
+          "content_type": "application/json",
+          "hash": "518a2cd1dc933efc968c0d994a964e006700a3f7b8347ccc9ce52d37f2ded837",
+          "latency_ms": 984,
+          "name": "Desearch community openapi",
+          "provider": "desearch",
+          "schema_url": "https://api.desearch.ai/openapi.json",
+          "shape": {
+            "component_schema_count": 254,
+            "has_global_security": true,
+            "method_counts": {
+              "delete": 1,
+              "get": 61,
+              "patch": 1,
+              "post": 27
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 90,
+            "path_count": 87,
+            "sample_paths": [
+              "/desearch/balance",
+              "/desearch/companies/enrich",
+              "/desearch/companies/search",
+              "/desearch/companies/tasks",
+              "/desearch/companies/tasks/{task_id}",
+              "/desearch/companies/tasks/{task_id}/cancel",
+              "/desearch/companies/tasks/{task_id}/export",
+              "/desearch/companies/tasks/{task_id}/pause",
+              "/desearch/companies/tasks/{task_id}/results",
+              "/desearch/companies/tasks/{task_id}/resume",
+              "/desearch/facebook/comments/{post_id}",
+              "/desearch/facebook/hashtag/{tag}",
+              "/desearch/facebook/post/{id}",
+              "/desearch/facebook/profile/{profile_id}",
+              "/desearch/facebook/profile/{profile_id}/posts",
+              "/desearch/facebook/search",
+              "/desearch/instagram/comments/{shortcode}",
+              "/desearch/instagram/hashtag/{tag}",
+              "/desearch/instagram/media/{id}",
+              "/desearch/instagram/profile/{username}"
+            ],
+            "security_scheme_count": 2,
+            "server_count": 1,
+            "tag_count": 0,
+            "title": "Desearch API",
+            "version": "1.0.0"
+          },
+          "status": "captured",
+          "status_code": 200,
           "surface_id": "sn-22-desearch-openapi-api-desearch-ai",
           "url": "https://api.desearch.ai/openapi.json"
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:32.836Z",
+          "captured_at": "2026-12-09T12:15:11.494Z",
           "content_type": "application/json; charset=utf-8",
-          "hash": "8ab6f108257ec8448e074871240f10e152d9701b3cbc32fb9fb3e81180e041da",
-          "latency_ms": 50,
+          "hash": "d89584f520d32f92a16d9c845b1c4ee466e69a5bc3f1314de2e2fd166fb83f5d",
+          "latency_ms": 48,
           "name": "Desearch OpenAPI JSON",
           "provider": "desearch",
           "schema_url": "https://desearch.ai/openapi.json",
           "shape": {
-            "component_schema_count": 216,
+            "component_schema_count": 254,
             "has_global_security": true,
             "method_counts": {
               "delete": 1,
@@ -158,7 +158,7 @@
               "/desearch/facebook/search",
               "/desearch/instagram/comments/{shortcode}"
             ],
-            "security_scheme_count": 1,
+            "security_scheme_count": 2,
             "server_count": 1,
             "tag_count": 0,
             "title": "Desearch API",
@@ -171,11 +171,11 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 279,
-      "total_path_count": 270
+      "total_operation_count": 276,
+      "total_path_count": 267
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:33.639Z",
+      "captured_at": "2026-12-09T12:15:12.314Z",
       "status": "captured",
       "surface_count": 40,
       "surfaces": [
@@ -582,7 +582,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-09T12:04:18.217Z",
   "netuid": 22,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

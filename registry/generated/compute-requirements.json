@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-06T21:34:45.885Z",
+  "generated_at": "2026-12-09T12:15:24.960Z",
   "requirements": [
     {
       "evidence": {
@@ -329,9 +329,9 @@
     },
     {
       "evidence": {
-        "observed_at": "2026-08-14T04:36:17.498Z",
+        "observed_at": "2026-12-09T12:15:24.960Z",
         "path": "min_compute.yml",
-        "read_at_sha": "28f2e634d01ecbd1cffa2d2291ea30ae8ec771b2",
+        "read_at_sha": "2a5273795ac5c382d1cf55b3cf9956497994ffd7",
         "source_url": "https://raw.githubusercontent.com/qbittensor-labs/enigma/main/min_compute.yml",
         "spec_version": "1.0"
       },
@@ -711,9 +711,9 @@
   "summary": {
     "files_found": 29,
     "read_without_spec": 4,
-    "repos_probed": 128,
+    "repos_probed": 130,
     "retained": 0,
     "specs_parsed": 25,
-    "uncited": 99
+    "uncited": 101
   }
 }

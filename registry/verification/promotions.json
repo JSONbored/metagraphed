@@ -1,8 +1,8 @@
 {
-  "candidate_count": 2626,
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "candidate_count": 2657,
+  "generated_at": "2026-12-09T12:04:18.217Z",
   "notes": "Compact promotion snapshot for deterministic Git review. Full latency, timestamp, and probe-detail rows are staged for R2 during refresh/publish runs.",
-  "observed_at": "2026-12-06T21:22:48.133Z",
+  "observed_at": "2026-12-09T12:04:18.217Z",
   "results": [
     {
       "candidate_id": "sn-0-backprop-dashboard",
@@ -2756,25 +2756,6 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-8-openapi-probe-api-vantanetwork-io",
-      "classification": "live",
-      "confidence_score": 85,
-      "content_type": "application/json",
-      "error": null,
-      "kind": "openapi",
-      "netuid": 8,
-      "provider": "vanta",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
       "candidate_id": "sn-8-subnetradar-dashboard",
       "classification": "live",
       "confidence_score": 77,
@@ -4769,23 +4750,23 @@
     },
     {
       "candidate_id": "sn-13-website-common-api",
-      "classification": "unsupported",
-      "confidence_score": 18,
-      "content_type": null,
-      "error": "probe-failed",
+      "classification": "content-mismatch",
+      "confidence_score": 0,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
       "kind": "subnet-api",
       "netuid": 13,
       "provider": "macrocosmos",
       "quality_signals": {
-        "content_type_matches_kind": true,
+        "content_type_matches_kind": false,
         "public_safe": true,
         "rate_limited": false,
         "redirected": true,
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://auth.cloud.macrocosmos.ai/login?error=unauthorized",
-      "status": "failed"
+      "redirect_target": "https://auth.cloud.macrocosmos.ai/en/login?error=unauthorized",
+      "status": "ok"
     },
     {
       "candidate_id": "sn-13-website-common-docs",
@@ -4887,6 +4868,26 @@
       "status": "ok"
     },
     {
+      "candidate_id": "sn-13-website-link-datauniverse-macrocosmos-ai-docs-7",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "docs",
+      "netuid": 13,
+      "provider": "macrocosmos",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://www.macrocosmos.ai/research",
+      "status": "ok"
+    },
+    {
       "candidate_id": "sn-13-website-link-datauniverse-macrocosmos-ai-website-2",
       "classification": "redirected",
       "confidence_score": 71,
@@ -4964,6 +4965,26 @@
         "transient_failure": false
       },
       "redirect_target": "https://www.macrocosmos.ai/about",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-13-website-link-datauniverse-macrocosmos-ai-website-6",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 13,
+      "provider": "macrocosmos",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://www.macrocosmos.ai/blog",
       "status": "ok"
     },
     {
@@ -5739,6 +5760,25 @@
       "classification": "live",
       "confidence_score": 76,
       "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 15,
+      "provider": "oro",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-15-website-link-oroagents-com-website-8",
+      "classification": "live",
+      "confidence_score": 68,
+      "content_type": "text/markdown; charset=utf-8",
       "error": null,
       "kind": "website",
       "netuid": 15,
@@ -8256,6 +8296,26 @@
       "status": "failed"
     },
     {
+      "candidate_id": "sn-22-website-link-desearch-ai-docs-10",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "docs",
+      "netuid": 22,
+      "provider": "desearch",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://www.desearch.ai/blog",
+      "status": "ok"
+    },
+    {
       "candidate_id": "sn-22-website-link-desearch-ai-subnet-api-1",
       "classification": "content-mismatch",
       "confidence_score": 0,
@@ -8312,7 +8372,7 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://www.desearch.ai/twitter-api",
+      "redirect_target": "https://www.desearch.ai/social-media-api",
       "status": "ok"
     },
     {
@@ -8332,7 +8392,7 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://www.desearch.ai/social-media-api",
+      "redirect_target": "https://www.desearch.ai/people-search-api",
       "status": "ok"
     },
     {
@@ -8352,7 +8412,7 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://www.desearch.ai/people-search-api",
+      "redirect_target": "https://www.desearch.ai/company-search-api",
       "status": "ok"
     },
     {
@@ -8372,51 +8432,11 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://www.desearch.ai/company-search-api",
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-22-website-link-desearch-ai-subnet-api-7",
-      "classification": "content-mismatch",
-      "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "subnet-api",
-      "netuid": 22,
-      "provider": "desearch",
-      "quality_signals": {
-        "content_type_matches_kind": false,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": true,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
       "redirect_target": "https://www.desearch.ai/monitors-api",
       "status": "ok"
     },
     {
-      "candidate_id": "sn-22-website-link-desearch-ai-website-10",
-      "classification": "redirected",
-      "confidence_score": 71,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 22,
-      "provider": "desearch",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": true,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "redirect_target": "https://www.desearch.ai/about",
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-22-website-link-desearch-ai-website-8",
+      "candidate_id": "sn-22-website-link-desearch-ai-website-7",
       "classification": "redirected",
       "confidence_score": 71,
       "content_type": "text/html; charset=utf-8",
@@ -8436,7 +8456,7 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-22-website-link-desearch-ai-website-9",
+      "candidate_id": "sn-22-website-link-desearch-ai-website-8",
       "classification": "redirected",
       "confidence_score": 71,
       "content_type": "text/html; charset=utf-8",
@@ -8453,6 +8473,26 @@
         "transient_failure": false
       },
       "redirect_target": "https://www.desearch.ai/agents",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-22-website-link-desearch-ai-website-9",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 22,
+      "provider": "desearch",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://www.desearch.ai/about",
       "status": "ok"
     },
     {
@@ -8903,25 +8943,6 @@
         "rate_limited": false,
         "redirected": false,
         "source_tier": "native-chain",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-24-openapi-probe-api-ms-computer",
-      "classification": "live",
-      "confidence_score": 85,
-      "content_type": "application/json",
-      "error": null,
-      "kind": "openapi",
-      "netuid": 24,
-      "provider": "silx-labs",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
         "transient_failure": false
       },
       "status": "ok"
@@ -11185,25 +11206,6 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-30-openapi-probe-api-endure-network",
-      "classification": "live",
-      "confidence_score": 85,
-      "content_type": "application/json",
-      "error": null,
-      "kind": "openapi",
-      "netuid": 30,
-      "provider": "endure",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
       "candidate_id": "sn-30-subnetradar-dashboard",
       "classification": "live",
       "confidence_score": 77,
@@ -12227,7 +12229,7 @@
         "source_tier": "third-party-index",
         "transient_failure": false
       },
-      "redirect_target": "https://backprop.finance/subnets/33-readyai",
+      "redirect_target": "https://backprop.finance/subnets/33-sn33",
       "status": "ok"
     },
     {
@@ -12238,7 +12240,7 @@
       "error": null,
       "kind": "data-artifact",
       "netuid": 33,
-      "provider": "readyai",
+      "provider": "tensorplex-subnet-docs",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -12257,7 +12259,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 33,
-      "provider": "readyai",
+      "provider": "tensorplex-subnet-docs",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -12267,23 +12269,6 @@
         "transient_failure": false
       },
       "status": "failed"
-    },
-    {
-      "candidate_id": "sn-33-native-chain-github",
-      "classification": "live",
-      "confidence_score": 80,
-      "error": null,
-      "kind": "source-repo",
-      "netuid": 33,
-      "provider": "readyai",
-      "quality_signals": {
-        "archived": false,
-        "has_default_branch": true,
-        "has_recent_push_metadata": true,
-        "public_safe": true,
-        "source_tier": "native-chain"
-      },
-      "status": "ok"
     },
     {
       "candidate_id": "sn-33-subnetradar-dashboard",
@@ -12377,6 +12362,23 @@
         "redirected": false,
         "source_tier": "community-docs",
         "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-33-tensorplex-source-repo-1",
+      "classification": "live",
+      "confidence_score": 80,
+      "error": null,
+      "kind": "source-repo",
+      "netuid": 33,
+      "provider": "tensorplex-subnet-docs",
+      "quality_signals": {
+        "archived": false,
+        "has_default_branch": true,
+        "has_recent_push_metadata": true,
+        "public_safe": true,
+        "source_tier": "community-docs"
       },
       "status": "ok"
     },
@@ -13090,7 +13092,7 @@
       "status": "failed"
     },
     {
-      "candidate_id": "sn-35-website-link-subnet-telureo-com-docs-7",
+      "candidate_id": "sn-35-website-link-subnet-telureo-com-docs-8",
       "classification": "redirected",
       "confidence_score": 71,
       "content_type": "text/html; charset=utf-8",
@@ -13110,7 +13112,7 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-35-website-link-subnet-telureo-com-docs-8",
+      "candidate_id": "sn-35-website-link-subnet-telureo-com-docs-9",
       "classification": "redirected",
       "confidence_score": 71,
       "content_type": "text/html; charset=utf-8",
@@ -13130,7 +13132,7 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-35-website-link-subnet-telureo-com-subnet-api-9",
+      "candidate_id": "sn-35-website-link-subnet-telureo-com-subnet-api-10",
       "classification": "content-mismatch",
       "confidence_score": 0,
       "content_type": "application/rss+xml",
@@ -13150,25 +13152,6 @@
     },
     {
       "candidate_id": "sn-35-website-link-subnet-telureo-com-website-1",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 35,
-      "provider": "oxmarkets",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-35-website-link-subnet-telureo-com-website-10",
       "classification": "live",
       "confidence_score": 76,
       "content_type": "text/html; charset=utf-8",
@@ -13244,7 +13227,26 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-35-website-link-subnet-telureo-com-website-6",
+      "candidate_id": "sn-35-website-link-subnet-telureo-com-website-5",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 35,
+      "provider": "oxmarkets",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-35-website-link-subnet-telureo-com-website-7",
       "classification": "live",
       "confidence_score": 76,
       "content_type": "text/html; charset=utf-8",
@@ -14368,6 +14370,186 @@
       "status": "ok"
     },
     {
+      "candidate_id": "sn-38-website-link-chronollm-crunchdao-com-data-artifact-6",
+      "classification": "redirected",
+      "confidence_score": 63,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "data-artifact",
+      "netuid": 38,
+      "provider": "tao-colosseum",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://chronollm.com/",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-38-website-link-chronollm-crunchdao-com-website-1",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 38,
+      "provider": "tao-colosseum",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://chronollm.com/",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-38-website-link-chronollm-crunchdao-com-website-2",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 38,
+      "provider": "tao-colosseum",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://chronollm.com/",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-38-website-link-chronollm-crunchdao-com-website-3",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 38,
+      "provider": "tao-colosseum",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://chronollm.com/",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-38-website-link-chronollm-crunchdao-com-website-4",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 38,
+      "provider": "tao-colosseum",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://chronollm.com/",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-38-website-link-chronollm-crunchdao-com-website-5",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 38,
+      "provider": "tao-colosseum",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://chronollm.com/",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-38-website-link-chronollm-crunchdao-com-website-7",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 38,
+      "provider": "tao-colosseum",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://chronollm.com/",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-38-website-link-chronollm-crunchdao-com-website-8",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 38,
+      "provider": "tao-colosseum",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://chronollm.com/",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-38-website-link-chronollm-crunchdao-com-website-9",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 38,
+      "provider": "tao-colosseum",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://chronollm.com/",
+      "status": "ok"
+    },
+    {
       "candidate_id": "sn-39-backprop-dashboard",
       "classification": "redirected",
       "confidence_score": 72,
@@ -14439,25 +14621,6 @@
         "rate_limited": false,
         "redirected": false,
         "source_tier": "native-chain",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-39-openapi-probe-api-kokoah-com",
-      "classification": "live",
-      "confidence_score": 85,
-      "content_type": "application/json; charset=utf-8",
-      "error": null,
-      "kind": "openapi",
-      "netuid": 39,
-      "provider": "one-covenant",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
         "transient_failure": false
       },
       "status": "ok"
@@ -15660,6 +15823,26 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-41-website-subdomain-docs-docs-almnc-ai",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "docs",
+      "netuid": 41,
+      "provider": "almanac",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://docs.almnc.ai/docs",
       "status": "ok"
     },
     {
@@ -17372,25 +17555,6 @@
         "rate_limited": false,
         "redirected": false,
         "source_tier": "native-chain",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-47-openapi-probe-api-hf-space",
-      "classification": "live",
-      "confidence_score": 85,
-      "content_type": "application/json",
-      "error": null,
-      "kind": "openapi",
-      "netuid": 47,
-      "provider": "evolai",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
         "transient_failure": false
       },
       "status": "ok"
@@ -19861,44 +20025,6 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-53-openapi-probe-api-engy-ai",
-      "classification": "live",
-      "confidence_score": 85,
-      "content_type": "application/json",
-      "error": null,
-      "kind": "openapi",
-      "netuid": 53,
-      "provider": "hanlinai",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-53-openapi-probe-engy-ai",
-      "classification": "live",
-      "confidence_score": 85,
-      "content_type": "application/json",
-      "error": null,
-      "kind": "openapi",
-      "netuid": 53,
-      "provider": "hanlinai",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
       "candidate_id": "sn-53-subnetradar-dashboard",
       "classification": "live",
       "confidence_score": 77,
@@ -20559,6 +20685,25 @@
       "status": "failed"
     },
     {
+      "candidate_id": "sn-54-website-link-www-yanez-ai-docs-1",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "docs",
+      "netuid": 54,
+      "provider": "yanez-compliance",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
       "candidate_id": "sn-54-website-link-www-yanez-ai-docs-8",
       "classification": "redirected",
       "confidence_score": 71,
@@ -20682,25 +20827,6 @@
       "content_type": "text/html",
       "error": null,
       "kind": "website",
-      "netuid": 54,
-      "provider": "yanez-compliance",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-54-website-subdomain-docs-docs-yanez-ai",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "docs",
       "netuid": 54,
       "provider": "yanez-compliance",
       "quality_signals": {
@@ -21337,26 +21463,7 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-56-website-link-www-sn56-io-dashboard-1",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html",
-      "error": null,
-      "kind": "dashboard",
-      "netuid": 56,
-      "provider": "gradients",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-56-website-link-www-sn56-io-subnet-api-3",
+      "candidate_id": "sn-56-website-link-www-sn56-io-subnet-api-2",
       "classification": "content-mismatch",
       "confidence_score": 0,
       "content_type": "text/html; charset=utf-8",
@@ -21375,7 +21482,7 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-56-website-link-www-sn56-io-website-2",
+      "candidate_id": "sn-56-website-link-www-sn56-io-website-1",
       "classification": "live",
       "confidence_score": 76,
       "content_type": "text/html",
@@ -24375,7 +24482,7 @@
       "candidate_id": "sn-65-native-chain-website",
       "classification": "live",
       "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
+      "content_type": "text/html",
       "error": null,
       "kind": "website",
       "netuid": 65,
@@ -24506,7 +24613,7 @@
       "candidate_id": "sn-65-website-common-api",
       "classification": "dead",
       "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
+      "content_type": "text/html",
       "error": null,
       "kind": "subnet-api",
       "netuid": 65,
@@ -24525,7 +24632,7 @@
       "candidate_id": "sn-65-website-common-docs",
       "classification": "dead",
       "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
+      "content_type": "text/html",
       "error": null,
       "kind": "docs",
       "netuid": 65,
@@ -24544,7 +24651,7 @@
       "candidate_id": "sn-65-website-common-health",
       "classification": "dead",
       "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
+      "content_type": "text/html",
       "error": null,
       "kind": "subnet-api",
       "netuid": 65,
@@ -24563,7 +24670,7 @@
       "candidate_id": "sn-65-website-common-openapi-json",
       "classification": "dead",
       "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
+      "content_type": "text/html",
       "error": null,
       "kind": "openapi",
       "netuid": 65,
@@ -24582,7 +24689,7 @@
       "candidate_id": "sn-65-website-common-swagger",
       "classification": "dead",
       "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
+      "content_type": "text/html",
       "error": null,
       "kind": "openapi",
       "netuid": 65,
@@ -24601,7 +24708,7 @@
       "candidate_id": "sn-65-website-common-swagger-json",
       "classification": "dead",
       "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
+      "content_type": "text/html",
       "error": null,
       "kind": "openapi",
       "netuid": 65,
@@ -24617,7 +24724,7 @@
       "status": "failed"
     },
     {
-      "candidate_id": "sn-65-website-link-www-trueperformancenetwork-com-dashboard-3",
+      "candidate_id": "sn-65-website-link-www-trueperformancenetwork-com-dashboard-2",
       "classification": "live",
       "confidence_score": 76,
       "content_type": "text/html; charset=utf-8",
@@ -24636,26 +24743,7 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-65-website-link-www-trueperformancenetwork-com-data-artifact-1",
-      "classification": "live",
-      "confidence_score": 68,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "data-artifact",
-      "netuid": 65,
-      "provider": "taofu-labs",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-65-website-link-www-trueperformancenetwork-com-website-2",
+      "candidate_id": "sn-65-website-link-www-trueperformancenetwork-com-website-1",
       "classification": "live",
       "confidence_score": 76,
       "content_type": "text/html; charset=utf-8",
@@ -24674,28 +24762,9 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-65-website-link-www-trueperformancenetwork-com-website-4",
+      "candidate_id": "sn-65-website-link-www-trueperformancenetwork-com-website-3",
       "classification": "live",
       "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 65,
-      "provider": "taofu-labs",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-65-website-link-www-trueperformancenetwork-com-website-5",
-      "classification": "dead",
-      "confidence_score": 0,
       "content_type": "text/html",
       "error": null,
       "kind": "website",
@@ -24709,7 +24778,7 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "status": "failed"
+      "status": "ok"
     },
     {
       "candidate_id": "sn-66-backprop-dashboard",
@@ -25468,7 +25537,7 @@
       "status": "failed"
     },
     {
-      "candidate_id": "sn-67-website-link-harnyx-ai-dashboard-3",
+      "candidate_id": "sn-67-website-link-harnyx-ai-dashboard-2",
       "classification": "live",
       "confidence_score": 76,
       "content_type": "text/html; charset=utf-8",
@@ -25487,16 +25556,16 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-67-website-link-harnyx-ai-subnet-api-1",
-      "classification": "content-mismatch",
-      "confidence_score": 0,
+      "candidate_id": "sn-67-website-link-harnyx-ai-website-3",
+      "classification": "live",
+      "confidence_score": 76,
       "content_type": "text/html",
       "error": null,
-      "kind": "subnet-api",
+      "kind": "website",
       "netuid": 67,
       "provider": "harnyx",
       "quality_signals": {
-        "content_type_matches_kind": false,
+        "content_type_matches_kind": true,
         "public_safe": true,
         "rate_limited": false,
         "redirected": false,
@@ -25506,16 +25575,16 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-67-website-link-harnyx-ai-subnet-api-4",
-      "classification": "content-mismatch",
-      "confidence_score": 0,
+      "candidate_id": "sn-67-website-link-harnyx-ai-website-4",
+      "classification": "live",
+      "confidence_score": 76,
       "content_type": "text/html",
       "error": null,
-      "kind": "subnet-api",
+      "kind": "website",
       "netuid": 67,
       "provider": "harnyx",
       "quality_signals": {
-        "content_type_matches_kind": false,
+        "content_type_matches_kind": true,
         "public_safe": true,
         "rate_limited": false,
         "redirected": false,
@@ -25527,8 +25596,8 @@
     {
       "candidate_id": "sn-67-website-link-harnyx-ai-website-5",
       "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html",
+      "confidence_score": 68,
+      "content_type": "text/markdown; charset=utf-8",
       "error": null,
       "kind": "website",
       "netuid": 67,
@@ -26555,9 +26624,9 @@
     },
     {
       "candidate_id": "sn-70-website-common-openapi-json",
-      "classification": "dead",
-      "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
+      "classification": "redirected",
+      "confidence_score": 73,
+      "content_type": "application/json",
       "error": null,
       "kind": "openapi",
       "netuid": 70,
@@ -26571,7 +26640,7 @@
         "transient_failure": false
       },
       "redirect_target": "https://fugalai.com/openapi.json",
-      "status": "failed"
+      "status": "ok"
     },
     {
       "candidate_id": "sn-70-website-common-swagger",
@@ -26614,7 +26683,7 @@
       "status": "failed"
     },
     {
-      "candidate_id": "sn-70-website-link-www-fugalai-com-dashboard-10",
+      "candidate_id": "sn-70-website-link-www-fugalai-com-dashboard-8",
       "classification": "redirected",
       "confidence_score": 71,
       "content_type": "text/html; charset=utf-8",
@@ -26670,31 +26739,11 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://fugalai.com/docs/router",
+      "redirect_target": "https://fugalai.com/docs/presets-and-pricing",
       "status": "ok"
     },
     {
-      "candidate_id": "sn-70-website-link-www-fugalai-com-docs-7",
-      "classification": "redirected",
-      "confidence_score": 71,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "docs",
-      "netuid": 70,
-      "provider": "nexisgen",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": true,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "redirect_target": "https://fugalai.com/docs/privacy-and-supply",
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-70-website-link-www-fugalai-com-example-2",
+      "candidate_id": "sn-70-website-link-www-fugalai-com-example-4",
       "classification": "redirected",
       "confidence_score": 63,
       "content_type": "text/html; charset=utf-8",
@@ -26714,6 +26763,46 @@
       "status": "ok"
     },
     {
+      "candidate_id": "sn-70-website-link-www-fugalai-com-subnet-api-10",
+      "classification": "content-mismatch",
+      "confidence_score": 0,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "subnet-api",
+      "netuid": 70,
+      "provider": "nexisgen",
+      "quality_signals": {
+        "content_type_matches_kind": false,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://fugalai.com/docs/api",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-70-website-link-www-fugalai-com-website-2",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 70,
+      "provider": "nexisgen",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://fugalai.com/pricing",
+      "status": "ok"
+    },
+    {
       "candidate_id": "sn-70-website-link-www-fugalai-com-website-3",
       "classification": "redirected",
       "confidence_score": 71,
@@ -26730,27 +26819,7 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://fugalai.com/network",
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-70-website-link-www-fugalai-com-website-4",
-      "classification": "redirected",
-      "confidence_score": 71,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 70,
-      "provider": "nexisgen",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": true,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "redirect_target": "https://fugalai.com/status",
+      "redirect_target": "https://fugalai.com/router",
       "status": "ok"
     },
     {
@@ -26774,10 +26843,10 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-70-website-link-www-fugalai-com-website-8",
+      "candidate_id": "sn-70-website-link-www-fugalai-com-website-7",
       "classification": "redirected",
-      "confidence_score": 63,
-      "content_type": "text/plain; charset=utf-8",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
       "error": null,
       "kind": "website",
       "netuid": 70,
@@ -26790,14 +26859,14 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://fugalai.com/.well-known/security.txt",
+      "redirect_target": "https://fugalai.com/status",
       "status": "ok"
     },
     {
       "candidate_id": "sn-70-website-link-www-fugalai-com-website-9",
       "classification": "redirected",
-      "confidence_score": 63,
-      "content_type": "text/plain; charset=utf-8",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
       "error": null,
       "kind": "website",
       "netuid": 70,
@@ -26810,7 +26879,7 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://fugalai.com/llms.txt",
+      "redirect_target": "https://fugalai.com/trust",
       "status": "ok"
     },
     {
@@ -27600,25 +27669,6 @@
     },
     {
       "candidate_id": "sn-72-website-link-coldev-io-dashboard-8",
-      "classification": "unsupported",
-      "confidence_score": 23,
-      "content_type": null,
-      "error": "probe-failed",
-      "kind": "dashboard",
-      "netuid": 72,
-      "provider": "natix",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "failed"
-    },
-    {
-      "candidate_id": "sn-72-website-link-coldev-io-dashboard-9",
       "classification": "redirected",
       "confidence_score": 71,
       "content_type": "text/html; charset=utf-8",
@@ -27636,6 +27686,25 @@
       },
       "redirect_target": "https://github.com/coldev-io/",
       "status": "ok"
+    },
+    {
+      "candidate_id": "sn-72-website-link-coldev-io-dashboard-9",
+      "classification": "unsupported",
+      "confidence_score": 23,
+      "content_type": null,
+      "error": "probe-failed",
+      "kind": "dashboard",
+      "netuid": 72,
+      "provider": "natix",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
     },
     {
       "candidate_id": "sn-72-website-link-coldev-io-website-1",
@@ -28900,25 +28969,6 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-76-openapi-probe-api-ormas-ai",
-      "classification": "live",
-      "confidence_score": 85,
-      "content_type": "application/json",
-      "error": null,
-      "kind": "openapi",
-      "netuid": 76,
-      "provider": "byzantium",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
       "candidate_id": "sn-76-subnetradar-dashboard",
       "classification": "live",
       "confidence_score": 77,
@@ -30167,9 +30217,9 @@
     },
     {
       "candidate_id": "sn-79-website-common-swagger",
-      "classification": "auth-required",
-      "confidence_score": 23,
-      "content_type": "text/html; charset=UTF-8",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html",
       "error": null,
       "kind": "openapi",
       "netuid": 79,
@@ -31658,7 +31708,7 @@
         "source_tier": "community-docs",
         "transient_failure": false
       },
-      "redirect_target": "https://www.chipforge.io/",
+      "redirect_target": "https://leaderboard.chipforge.io/",
       "status": "ok"
     },
     {
@@ -33590,6 +33640,26 @@
         "source_tier": "community-docs",
         "transient_failure": false
       },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-90-github-readme-kubetee-ai-kubetee-subnet-data-artifact-2",
+      "classification": "redirected",
+      "confidence_score": 53,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "data-artifact",
+      "netuid": 90,
+      "provider": "degenbrain",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "community-docs",
+        "transient_failure": false
+      },
+      "redirect_target": "https://llm.kubetee.ai/ui/model_hub_table/",
       "status": "ok"
     },
     {
@@ -36788,25 +36858,6 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-98-openapi-probe-api-neverplayalone-ai",
-      "classification": "live",
-      "confidence_score": 85,
-      "content_type": "application/json",
-      "error": null,
-      "kind": "openapi",
-      "netuid": 98,
-      "provider": "forevermoney",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
       "candidate_id": "sn-98-subnetradar-dashboard",
       "classification": "live",
       "confidence_score": 77,
@@ -37269,7 +37320,7 @@
     {
       "candidate_id": "sn-99-native-chain-website",
       "classification": "live",
-      "confidence_score": 68,
+      "confidence_score": 76,
       "content_type": "text/html; charset=utf-8",
       "error": null,
       "kind": "website",
@@ -37399,10 +37450,10 @@
     },
     {
       "candidate_id": "sn-99-website-common-api",
-      "classification": "timeout",
-      "confidence_score": 8,
+      "classification": "dead",
+      "confidence_score": 0,
       "content_type": null,
-      "error": "probe-failed",
+      "error": null,
       "kind": "subnet-api",
       "netuid": 99,
       "provider": "thirty-spokes",
@@ -37412,15 +37463,15 @@
         "rate_limited": false,
         "redirected": false,
         "source_tier": "provider-claimed",
-        "transient_failure": true
+        "transient_failure": false
       },
       "status": "failed"
     },
     {
       "candidate_id": "sn-99-website-common-docs",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": null,
       "error": null,
       "kind": "docs",
       "netuid": 99,
@@ -37433,14 +37484,14 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "status": "ok"
+      "status": "failed"
     },
     {
       "candidate_id": "sn-99-website-common-health",
-      "classification": "timeout",
-      "confidence_score": 8,
+      "classification": "dead",
+      "confidence_score": 0,
       "content_type": null,
-      "error": "probe-failed",
+      "error": null,
       "kind": "subnet-api",
       "netuid": 99,
       "provider": "thirty-spokes",
@@ -37450,16 +37501,16 @@
         "rate_limited": false,
         "redirected": false,
         "source_tier": "provider-claimed",
-        "transient_failure": true
+        "transient_failure": false
       },
       "status": "failed"
     },
     {
       "candidate_id": "sn-99-website-common-openapi-json",
-      "classification": "timeout",
-      "confidence_score": 8,
+      "classification": "dead",
+      "confidence_score": 0,
       "content_type": null,
-      "error": "probe-failed",
+      "error": null,
       "kind": "openapi",
       "netuid": 99,
       "provider": "thirty-spokes",
@@ -37469,16 +37520,16 @@
         "rate_limited": false,
         "redirected": false,
         "source_tier": "provider-claimed",
-        "transient_failure": true
+        "transient_failure": false
       },
       "status": "failed"
     },
     {
       "candidate_id": "sn-99-website-common-swagger",
-      "classification": "timeout",
-      "confidence_score": 8,
+      "classification": "dead",
+      "confidence_score": 0,
       "content_type": null,
-      "error": "probe-failed",
+      "error": null,
       "kind": "openapi",
       "netuid": 99,
       "provider": "thirty-spokes",
@@ -37488,16 +37539,16 @@
         "rate_limited": false,
         "redirected": false,
         "source_tier": "provider-claimed",
-        "transient_failure": true
+        "transient_failure": false
       },
       "status": "failed"
     },
     {
       "candidate_id": "sn-99-website-common-swagger-json",
-      "classification": "timeout",
-      "confidence_score": 8,
+      "classification": "dead",
+      "confidence_score": 0,
       "content_type": null,
-      "error": "probe-failed",
+      "error": null,
       "kind": "openapi",
       "netuid": 99,
       "provider": "thirty-spokes",
@@ -37507,9 +37558,29 @@
         "rate_limited": false,
         "redirected": false,
         "source_tier": "provider-claimed",
-        "transient_failure": true
+        "transient_failure": false
       },
       "status": "failed"
+    },
+    {
+      "candidate_id": "sn-99-website-link-axonry-ai-dashboard-1",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "dashboard",
+      "netuid": 99,
+      "provider": "thirty-spokes",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://axonry.ai/miner-dashboard/",
+      "status": "ok"
     },
     {
       "candidate_id": "sn-100-backprop-dashboard",
@@ -38272,9 +38343,9 @@
     },
     {
       "candidate_id": "sn-102-native-chain-website",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html",
+      "classification": "auth-required",
+      "confidence_score": 31,
+      "content_type": "text/html; charset=UTF-8",
       "error": null,
       "kind": "website",
       "netuid": 102,
@@ -38287,7 +38358,7 @@
         "source_tier": "native-chain",
         "transient_failure": false
       },
-      "status": "ok"
+      "status": "failed"
     },
     {
       "candidate_id": "sn-102-subnetradar-dashboard",
@@ -38424,9 +38495,9 @@
     },
     {
       "candidate_id": "sn-102-website-common-health",
-      "classification": "auth-required",
-      "confidence_score": 23,
-      "content_type": "text/html; charset=UTF-8",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": null,
       "error": null,
       "kind": "subnet-api",
       "netuid": 102,
@@ -38443,9 +38514,9 @@
     },
     {
       "candidate_id": "sn-102-website-common-openapi-json",
-      "classification": "dead",
-      "confidence_score": 0,
-      "content_type": null,
+      "classification": "auth-required",
+      "confidence_score": 23,
+      "content_type": "text/html; charset=UTF-8",
       "error": null,
       "kind": "openapi",
       "netuid": 102,
@@ -38462,9 +38533,9 @@
     },
     {
       "candidate_id": "sn-102-website-common-swagger",
-      "classification": "dead",
-      "confidence_score": 0,
-      "content_type": null,
+      "classification": "auth-required",
+      "confidence_score": 23,
+      "content_type": "text/html; charset=UTF-8",
       "error": null,
       "kind": "openapi",
       "netuid": 102,
@@ -38481,9 +38552,9 @@
     },
     {
       "candidate_id": "sn-102-website-common-swagger-json",
-      "classification": "dead",
-      "confidence_score": 0,
-      "content_type": null,
+      "classification": "auth-required",
+      "confidence_score": 23,
+      "content_type": "text/html; charset=UTF-8",
       "error": null,
       "kind": "openapi",
       "netuid": 102,
@@ -39002,44 +39073,6 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-104-openapi-probe-api-taostatus-com",
-      "classification": "live",
-      "confidence_score": 85,
-      "content_type": "application/json",
-      "error": null,
-      "kind": "openapi",
-      "netuid": 104,
-      "provider": "opentensor",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-104-openapi-probe-taostatus-com",
-      "classification": "live",
-      "confidence_score": 85,
-      "content_type": "application/json",
-      "error": null,
-      "kind": "openapi",
-      "netuid": 104,
-      "provider": "opentensor",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
       "candidate_id": "sn-104-subnetradar-dashboard",
       "classification": "live",
       "confidence_score": 77,
@@ -39268,6 +39301,25 @@
       "status": "ok"
     },
     {
+      "candidate_id": "sn-104-website-link-taostatus-com-docs-3",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "docs",
+      "netuid": 104,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
       "candidate_id": "sn-104-website-link-taostatus-com-website-1",
       "classification": "live",
       "confidence_score": 76,
@@ -39369,25 +39421,6 @@
       "content_type": "text/html; charset=utf-8",
       "error": null,
       "kind": "website",
-      "netuid": 104,
-      "provider": "opentensor",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-104-website-subdomain-docs-docs-taostatus-com",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "docs",
       "netuid": 104,
       "provider": "opentensor",
       "quality_signals": {
@@ -40782,7 +40815,7 @@
         "source_tier": "community-docs",
         "transient_failure": false
       },
-      "redirect_target": "https://www.chipforge.io/",
+      "redirect_target": "https://leaderboard.chipforge.io/",
       "status": "ok"
     },
     {
@@ -41067,9 +41100,28 @@
       "status": "failed"
     },
     {
-      "candidate_id": "sn-108-website-link-www-chipforge-io-website-2",
-      "classification": "redirected",
-      "confidence_score": 71,
+      "candidate_id": "sn-108-website-link-www-chipforge-io-docs-6",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "docs",
+      "netuid": 108,
+      "provider": "talkhead",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-108-website-link-www-chipforge-io-website-1",
+      "classification": "live",
+      "confidence_score": 76,
       "content_type": "text/html; charset=utf-8",
       "error": null,
       "kind": "website",
@@ -41079,20 +41131,76 @@
         "content_type_matches_kind": true,
         "public_safe": true,
         "rate_limited": false,
-        "redirected": true,
+        "redirected": false,
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://www.chipforge.io/",
       "status": "ok"
     },
     {
-      "candidate_id": "sn-108-website-subdomain-docs-docs-chipforge-io",
+      "candidate_id": "sn-108-website-link-www-chipforge-io-website-2",
       "classification": "live",
       "confidence_score": 76,
       "content_type": "text/html; charset=utf-8",
       "error": null,
-      "kind": "docs",
+      "kind": "website",
+      "netuid": 108,
+      "provider": "talkhead",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-108-website-link-www-chipforge-io-website-3",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 108,
+      "provider": "talkhead",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-108-website-link-www-chipforge-io-website-4",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 108,
+      "provider": "talkhead",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-108-website-link-www-chipforge-io-website-5",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
       "netuid": 108,
       "provider": "talkhead",
       "quality_signals": {
@@ -41735,6 +41843,44 @@
       "status": "ok"
     },
     {
+      "candidate_id": "sn-111-openapi-probe-api-claims111-ai",
+      "classification": "live",
+      "confidence_score": 85,
+      "content_type": "application/json",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 111,
+      "provider": "oneoneone",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-111-openapi-probe-artifacts-claims111-ai",
+      "classification": "live",
+      "confidence_score": 85,
+      "content_type": "application/json",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 111,
+      "provider": "oneoneone",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
       "candidate_id": "sn-111-subnetradar-dashboard",
       "classification": "live",
       "confidence_score": 77,
@@ -42113,25 +42259,6 @@
       "status": "failed"
     },
     {
-      "candidate_id": "sn-112-website-link-thormachines-ai-dashboard-3",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "dashboard",
-      "netuid": 112,
-      "provider": "minotaur",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
       "candidate_id": "sn-112-website-link-thormachines-ai-website-1",
       "classification": "live",
       "confidence_score": 76,
@@ -42170,7 +42297,46 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-112-website-link-thormachines-ai-website-5",
+      "candidate_id": "sn-112-website-link-thormachines-ai-website-3",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 112,
+      "provider": "minotaur",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-112-website-link-thormachines-ai-website-4",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 112,
+      "provider": "minotaur",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://thormachines.ai/sign-in?next=%2Finvestors%2Fapply",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-112-website-link-thormachines-ai-website-6",
       "classification": "live",
       "confidence_score": 76,
       "content_type": "text/html; charset=utf-8",
@@ -42829,9 +42995,9 @@
     },
     {
       "candidate_id": "sn-114-website-link-bitts-io-website-5",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html",
       "error": null,
       "kind": "website",
       "netuid": 114,
@@ -42844,7 +43010,7 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "status": "ok"
+      "status": "failed"
     },
     {
       "candidate_id": "sn-114-website-link-bitts-io-website-6",
@@ -42867,9 +43033,9 @@
     },
     {
       "candidate_id": "sn-114-website-link-bitts-io-website-7",
-      "classification": "dead",
-      "confidence_score": 0,
-      "content_type": "text/html",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html; charset=utf-8",
       "error": null,
       "kind": "website",
       "netuid": 114,
@@ -42882,7 +43048,7 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "status": "failed"
+      "status": "ok"
     },
     {
       "candidate_id": "sn-114-website-link-bitts-io-website-8",
@@ -43072,6 +43238,25 @@
         "transient_failure": false
       },
       "redirect_target": "https://backprop.finance/subnets/116-carbon",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-116-github-readme-carbonphysicsai-carbon-dashboard-1",
+      "classification": "live",
+      "confidence_score": 74,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "dashboard",
+      "netuid": 116,
+      "provider": "taolend",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "community-docs",
+        "transient_failure": false
+      },
       "status": "ok"
     },
     {
@@ -43334,25 +43519,6 @@
       "status": "failed"
     },
     {
-      "candidate_id": "sn-116-website-link-carbonphysics-ai-dashboard-4",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html",
-      "error": null,
-      "kind": "dashboard",
-      "netuid": 116,
-      "provider": "taolend",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
       "candidate_id": "sn-116-website-link-carbonphysics-ai-docs-8",
       "classification": "redirected",
       "confidence_score": 71,
@@ -43588,44 +43754,6 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-117-openapi-probe-api-everyframe-studio",
-      "classification": "live",
-      "confidence_score": 85,
-      "content_type": "application/json; charset=utf-8",
-      "error": null,
-      "kind": "openapi",
-      "netuid": 117,
-      "provider": "glyph-research",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-117-openapi-probe-everyframe-studio",
-      "classification": "live",
-      "confidence_score": 85,
-      "content_type": "application/json; charset=utf-8",
-      "error": null,
-      "kind": "openapi",
-      "netuid": 117,
-      "provider": "glyph-research",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
       "candidate_id": "sn-117-subnetradar-dashboard",
       "classification": "live",
       "confidence_score": 77,
@@ -43856,8 +43984,8 @@
     },
     {
       "candidate_id": "sn-117-website-link-everyframe-studio-website-1",
-      "classification": "live",
-      "confidence_score": 76,
+      "classification": "redirected",
+      "confidence_score": 71,
       "content_type": "text/html; charset=utf-8",
       "error": null,
       "kind": "website",
@@ -43867,10 +43995,11 @@
         "content_type_matches_kind": true,
         "public_safe": true,
         "rate_limited": false,
-        "redirected": false,
+        "redirected": true,
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
+      "redirect_target": "https://everyframe.studio/contests/christmas/",
       "status": "ok"
     },
     {
@@ -43890,11 +44019,30 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://app.everyframe.studio/gallery/rnd_Ko8CP1zp0kuesmQg",
+      "redirect_target": "https://app.everyframe.studio/gallery/rnd_bwwP1KF0mOBH8wGQ",
       "status": "ok"
     },
     {
       "candidate_id": "sn-117-website-link-everyframe-studio-website-2",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 117,
+      "provider": "glyph-research",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-117-website-link-everyframe-studio-website-3",
       "classification": "redirected",
       "confidence_score": 71,
       "content_type": "text/html; charset=utf-8",
@@ -43911,25 +44059,6 @@
         "transient_failure": false
       },
       "redirect_target": "https://everyframe.studio/contests/",
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-117-website-link-everyframe-studio-website-3",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 117,
-      "provider": "glyph-research",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
       "status": "ok"
     },
     {
@@ -43991,8 +44120,8 @@
     },
     {
       "candidate_id": "sn-117-website-link-everyframe-studio-website-7",
-      "classification": "redirected",
-      "confidence_score": 71,
+      "classification": "live",
+      "confidence_score": 76,
       "content_type": "text/html; charset=utf-8",
       "error": null,
       "kind": "website",
@@ -44002,11 +44131,10 @@
         "content_type_matches_kind": true,
         "public_safe": true,
         "rate_limited": false,
-        "redirected": true,
+        "redirected": false,
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://app.everyframe.studio/gallery/rnd_4cDsshpwa5bP91qD",
       "status": "ok"
     },
     {
@@ -44026,7 +44154,7 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://app.everyframe.studio/gallery/rnd_SjgydcSWLNDJ7Lik",
+      "redirect_target": "https://app.everyframe.studio/gallery/rnd_4cDsshpwa5bP91qD",
       "status": "ok"
     },
     {
@@ -44046,26 +44174,7 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://app.everyframe.studio/gallery/rnd_bwwP1KF0mOBH8wGQ",
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-117-website-subdomain-docs-docs-everyframe-studio",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "docs",
-      "netuid": 117,
-      "provider": "glyph-research",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
+      "redirect_target": "https://app.everyframe.studio/gallery/rnd_SjgydcSWLNDJ7Lik",
       "status": "ok"
     },
     {
@@ -44881,9 +44990,9 @@
     },
     {
       "candidate_id": "sn-120-website-common-docs",
-      "classification": "redirected",
-      "confidence_score": 71,
-      "content_type": "text/html; charset=utf-8",
+      "classification": "auth-required",
+      "confidence_score": 18,
+      "content_type": "text/plain; charset=utf-8",
       "error": null,
       "kind": "docs",
       "netuid": 120,
@@ -44897,7 +45006,7 @@
         "transient_failure": false
       },
       "redirect_target": "https://affine.io/docs",
-      "status": "ok"
+      "status": "failed"
     },
     {
       "candidate_id": "sn-120-website-common-health",
@@ -44921,9 +45030,9 @@
     },
     {
       "candidate_id": "sn-120-website-common-openapi-json",
-      "classification": "redirected",
-      "confidence_score": 73,
-      "content_type": "application/json",
+      "classification": "auth-required",
+      "confidence_score": 18,
+      "content_type": "text/plain; charset=utf-8",
       "error": null,
       "kind": "openapi",
       "netuid": 120,
@@ -44937,7 +45046,7 @@
         "transient_failure": false
       },
       "redirect_target": "https://affine.io/openapi.json",
-      "status": "ok"
+      "status": "failed"
     },
     {
       "candidate_id": "sn-120-website-common-swagger",
@@ -45116,25 +45225,6 @@
         "transient_failure": false
       },
       "status": "ok"
-    },
-    {
-      "candidate_id": "sn-120-website-subdomain-docs-docs-affine-io",
-      "classification": "transient",
-      "confidence_score": 16,
-      "content_type": "text/html; charset=UTF-8",
-      "error": null,
-      "kind": "docs",
-      "netuid": 120,
-      "provider": "affine",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": true
-      },
-      "status": "failed"
     },
     {
       "candidate_id": "sn-121-backprop-dashboard",
@@ -47157,25 +47247,6 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-126-openapi-probe-api-attelier-ai",
-      "classification": "live",
-      "confidence_score": 85,
-      "content_type": "application/json; charset=utf-8",
-      "error": null,
-      "kind": "openapi",
-      "netuid": 126,
-      "provider": "poker44",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
       "candidate_id": "sn-126-subnetradar-dashboard",
       "classification": "live",
       "confidence_score": 77,
@@ -47421,7 +47492,7 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://app.attelier.ai/signin?redirect_to=%2Fatelier%2Fv1%2Fauth%2Fconsole%2Fauthorize%3Fresponse_type%3Dcode%26client_id%3Dattelier-api-console%26redirect_uri%3Dhttps%253A%252F%252Fconsole.attelier.ai%252Fauth%252Fcallback%26code_challenge%3DHW99gx9Vwt_teXutEKK3jJ0QnjTD641F7aPw5dpJUPU%26code_challenge_method%3DS256%26state%3DrNcQjvjm8fc59f0bsRnkR5V1bF_iHTiS-CInhgb7IqQ",
+      "redirect_target": "https://app.attelier.ai/signin?redirect_to=%2Fatelier%2Fv1%2Fauth%2Fconsole%2Fauthorize%3Fresponse_type%3Dcode%26client_id%3Dattelier-api-console%26redirect_uri%3Dhttps%253A%252F%252Fconsole.attelier.ai%252Fauth%252Fcallback%26code_challenge%3D0VB9nMeq73uQdDdsoC38JpxIOAylkdgJijuud2vWh8Y%26code_challenge_method%3DS256%26state%3DZ7uLQJzodZ79IBb52njHR1dHbuQjGKZwBlPwD59_Mtw",
       "status": "ok"
     },
     {
@@ -48258,10 +48329,10 @@
     },
     {
       "candidate_id": "sn-128-website-common-health",
-      "classification": "transient",
-      "confidence_score": 18,
-      "content_type": "application/json; charset=utf-8",
-      "error": null,
+      "classification": "timeout",
+      "confidence_score": 8,
+      "content_type": null,
+      "error": "probe-failed",
       "kind": "subnet-api",
       "netuid": 128,
       "provider": "byteleap",
@@ -48579,25 +48650,6 @@
       "status": "failed"
     },
     {
-      "candidate_id": "sn-129-website-subdomain-docs-docs-microtensor-cloud",
-      "classification": "dead",
-      "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "docs",
-      "netuid": 129,
-      "provider": "opentensor",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "failed"
-    },
-    {
       "candidate_id": "sn-130-backprop-dashboard",
       "classification": "redirected",
       "confidence_score": 72,
@@ -48614,7 +48666,43 @@
         "source_tier": "third-party-index",
         "transient_failure": false
       },
-      "redirect_target": "https://backprop.finance/subnets/130-sha",
+      "redirect_target": "https://backprop.finance/subnets/130-atlas",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-130-native-chain-github",
+      "classification": "live",
+      "confidence_score": 80,
+      "error": null,
+      "kind": "source-repo",
+      "netuid": 130,
+      "provider": "opentensor",
+      "quality_signals": {
+        "archived": false,
+        "has_default_branch": true,
+        "has_recent_push_metadata": true,
+        "public_safe": true,
+        "source_tier": "native-chain"
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-130-native-chain-website",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 130,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "native-chain",
+        "transient_failure": false
+      },
       "status": "ok"
     },
     {
@@ -48670,6 +48758,311 @@
         "rate_limited": false,
         "redirected": false,
         "source_tier": "third-party-index",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-130-website-common-api",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "application/json",
+      "error": null,
+      "kind": "subnet-api",
+      "netuid": 130,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://atlasbox.cloud/api/",
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-130-website-common-docs",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "docs",
+      "netuid": 130,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-130-website-common-health",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "subnet-api",
+      "netuid": 130,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-130-website-common-openapi-json",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 130,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-130-website-common-swagger",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 130,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-130-website-common-swagger-json",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 130,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-130-website-link-atlasbox-cloud-website-1",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 130,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-130-website-link-atlasbox-cloud-website-10",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 130,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-130-website-link-atlasbox-cloud-website-2",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 130,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-130-website-link-atlasbox-cloud-website-3",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 130,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-130-website-link-atlasbox-cloud-website-4",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 130,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-130-website-link-atlasbox-cloud-website-5",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 130,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-130-website-link-atlasbox-cloud-website-6",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 130,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-130-website-link-atlasbox-cloud-website-7",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 130,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-130-website-link-atlasbox-cloud-website-8",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 130,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-130-website-link-atlasbox-cloud-website-9",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 130,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
         "transient_failure": false
       },
       "status": "ok"
@@ -48745,25 +49138,6 @@
         "rate_limited": false,
         "redirected": false,
         "source_tier": "native-chain",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-131-openapi-probe-api-unidroid-ai",
-      "classification": "live",
-      "confidence_score": 85,
-      "content_type": "application/json",
-      "error": null,
-      "kind": "openapi",
-      "netuid": 131,
-      "provider": "opentensor",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
         "transient_failure": false
       },
       "status": "ok"
@@ -48978,25 +49352,6 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-131-website-subdomain-docs-docs-unidroid-ai",
-      "classification": "unsupported",
-      "confidence_score": 23,
-      "content_type": null,
-      "error": "probe-failed",
-      "kind": "docs",
-      "netuid": 131,
-      "provider": "opentensor",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "failed"
-    },
-    {
       "candidate_id": "sn-132-backprop-dashboard",
       "classification": "redirected",
       "confidence_score": 72,
@@ -49048,25 +49403,6 @@
         "rate_limited": false,
         "redirected": false,
         "source_tier": "native-chain",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-132-openapi-probe-kitani-ai",
-      "classification": "live",
-      "confidence_score": 85,
-      "content_type": "application/json",
-      "error": null,
-      "kind": "openapi",
-      "netuid": 132,
-      "provider": "opentensor",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
         "transient_failure": false
       },
       "status": "ok"
@@ -49184,6 +49520,25 @@
         "transient_failure": false
       },
       "status": "failed"
+    },
+    {
+      "candidate_id": "sn-132-website-common-openapi-json",
+      "classification": "live",
+      "confidence_score": 78,
+      "content_type": "application/json",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 132,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
     },
     {
       "candidate_id": "sn-132-website-common-swagger",
@@ -49446,25 +49801,6 @@
         "rate_limited": false,
         "redirected": false,
         "source_tier": "native-chain",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-133-openapi-probe-signtech-ai",
-      "classification": "live",
-      "confidence_score": 85,
-      "content_type": "application/json",
-      "error": null,
-      "kind": "openapi",
-      "netuid": 133,
-      "provider": "opentensor",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
         "transient_failure": false
       },
       "status": "ok"
@@ -49811,45 +50147,310 @@
         "transient_failure": false
       },
       "status": "ok"
+    },
+    {
+      "candidate_id": "sn-135-backprop-dashboard",
+      "classification": "redirected",
+      "confidence_score": 72,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "dashboard",
+      "netuid": 135,
+      "provider": "backprop-finance",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "third-party-index",
+        "transient_failure": false
+      },
+      "redirect_target": "https://backprop.finance/subnets/135-layer-1",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-135-native-chain-github",
+      "classification": "live",
+      "confidence_score": 80,
+      "error": null,
+      "kind": "source-repo",
+      "netuid": 135,
+      "provider": "opentensor",
+      "quality_signals": {
+        "archived": false,
+        "has_default_branch": true,
+        "has_recent_push_metadata": true,
+        "public_safe": true,
+        "source_tier": "native-chain"
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-135-native-chain-website",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 135,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "native-chain",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-135-subnetradar-dashboard",
+      "classification": "live",
+      "confidence_score": 77,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "dashboard",
+      "netuid": 135,
+      "provider": "subnetradar",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "third-party-index",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-135-taomarketcap-dashboard",
+      "classification": "live",
+      "confidence_score": 77,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "dashboard",
+      "netuid": 135,
+      "provider": "taomarketcap",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "third-party-index",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-135-taostats-metagraph",
+      "classification": "live",
+      "confidence_score": 77,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "dashboard",
+      "netuid": 135,
+      "provider": "taostats",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "third-party-index",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-135-website-common-api",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "subnet-api",
+      "netuid": 135,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-135-website-common-docs",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "docs",
+      "netuid": 135,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-135-website-common-health",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "subnet-api",
+      "netuid": 135,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-135-website-common-openapi-json",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 135,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-135-website-common-swagger",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 135,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-135-website-common-swagger-json",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 135,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-135-website-link-layer1compute-com-website-1",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 135,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-135-website-link-layer1compute-com-website-2",
+      "classification": "live",
+      "confidence_score": 68,
+      "content_type": "text/plain; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 135,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
     }
   ],
   "schema_version": 1,
   "summary": {
     "by_classification": {
-      "auth-required": 22,
-      "content-mismatch": 141,
-      "dead": 542,
-      "live": 1528,
-      "redirected": 333,
-      "timeout": 8,
-      "transient": 5,
+      "auth-required": 26,
+      "content-mismatch": 140,
+      "dead": 557,
+      "live": 1535,
+      "redirected": 347,
+      "timeout": 4,
+      "transient": 3,
       "unsafe": 7,
-      "unsupported": 40
+      "unsupported": 38
     },
     "by_kind": {
-      "dashboard": 610,
-      "data-artifact": 27,
+      "dashboard": 613,
+      "data-artifact": 28,
       "docs": 455,
       "example": 10,
-      "openapi": 382,
+      "openapi": 374,
       "repo-registry": 2,
-      "source-repo": 192,
-      "subnet-api": 296,
-      "website": 652
+      "source-repo": 194,
+      "subnet-api": 298,
+      "website": 683
     },
     "by_provider": {
       "404-gen": 12,
       "actual-computer": 16,
       "adtao": 18,
-      "affine": 16,
+      "affine": 15,
       "albedo": 15,
       "allways": 9,
-      "almanac": 12,
+      "almanac": 13,
       "alphacore": 12,
       "alveus-labs": 17,
       "astrid": 19,
       "aurelius": 11,
-      "backprop-finance": 135,
+      "backprop-finance": 136,
       "beam": 18,
       "bitcast-network": 13,
       "bitmind": 13,
@@ -49857,7 +50458,7 @@
       "bitsec-ai": 9,
       "blockmachine": 19,
       "byteleap": 8,
-      "byzantium": 19,
+      "byzantium": 18,
       "cacheon": 10,
       "chipforge": 9,
       "chutes": 20,
@@ -49866,26 +50467,26 @@
       "compelle": 14,
       "compute-horde": 10,
       "connito": 9,
-      "degenbrain": 11,
+      "degenbrain": 12,
       "desearch": 20,
       "ditto-assistant": 18,
       "djinn": 17,
       "dogelayer": 8,
       "eightball": 16,
-      "endure": 14,
+      "endure": 13,
       "eni": 9,
-      "evolai": 18,
-      "forevermoney": 19,
+      "evolai": 17,
+      "forevermoney": 18,
       "gittensor": 9,
-      "glyph-research": 21,
+      "glyph-research": 18,
       "gm": 18,
       "gopher-ai": 19,
-      "gradients": 11,
+      "gradients": 10,
       "graphite-ai": 1,
       "green-compute": 16,
       "groundlayer": 9,
       "handshake58": 18,
-      "hanlinai": 18,
+      "hanlinai": 16,
       "harnyx": 15,
       "hashichain": 1,
       "herald": 14,
@@ -49899,10 +50500,10 @@
       "liquidity": 8,
       "lium": 22,
       "luminar-network": 7,
-      "macrocosmos": 63,
+      "macrocosmos": 65,
       "mantis": 11,
       "minos": 15,
-      "minotaur": 11,
+      "minotaur": 12,
       "mobiusfund": 13,
       "natix": 19,
       "nepher-robotics": 20,
@@ -49911,47 +50512,46 @@
       "nodexo": 30,
       "nova": 14,
       "numinous": 15,
-      "one-covenant": 51,
-      "oneoneone": 3,
-      "opentensor": 88,
-      "oro": 18,
+      "one-covenant": 50,
+      "oneoneone": 5,
+      "opentensor": 110,
+      "oro": 19,
       "oxmarkets": 19,
       "perturb": 8,
       "platform-network": 14,
-      "poker44": 19,
+      "poker44": 18,
       "qbittensor-labs": 37,
       "ralphlabs": 16,
-      "readyai": 3,
       "redteam": 10,
       "ridges": 15,
       "score": 9,
-      "silx-labs": 11,
+      "silx-labs": 10,
       "soma": 18,
       "sparket": 7,
-      "subnetradar": 135,
+      "subnetradar": 136,
       "sundae-bar": 18,
       "swarm": 18,
       "synth": 9,
       "talisman-ai": 8,
-      "talkhead": 12,
-      "tao-colosseum": 10,
+      "talkhead": 16,
+      "tao-colosseum": 19,
       "taofi": 8,
-      "taofu-labs": 13,
+      "taofu-labs": 11,
       "taolend": 18,
-      "taomarketcap": 137,
+      "taomarketcap": 138,
       "taopedia-articles": 128,
       "taos-im": 9,
-      "taostats": 135,
+      "taostats": 136,
       "targon": 18,
       "tensorclaw": 18,
       "tensorplex": 2,
-      "tensorplex-subnet-docs": 223,
+      "tensorplex-subnet-docs": 226,
       "tensorusd": 8,
-      "thirty-spokes": 8,
+      "thirty-spokes": 9,
       "trajectoryrl": 16,
       "trishool": 13,
       "unarbos": 18,
-      "vanta": 16,
+      "vanta": 15,
       "verathos": 11,
       "vidaio": 18,
       "vocence": 11,
@@ -49959,7 +50559,7 @@
       "zeus": 19,
       "zipcode": 17
     },
-    "promotable_count": 1861
+    "promotable_count": 1882
   },
   "verification_finished_at": null,
   "verification_started_at": null

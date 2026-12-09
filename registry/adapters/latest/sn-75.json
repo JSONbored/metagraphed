@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:38.432Z",
+      "captured_at": "2026-12-09T12:15:16.568Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:38.432Z",
+          "captured_at": "2026-12-09T12:15:16.568Z",
           "content_type": "application/json; charset=utf-8",
-          "hash": "c58f7390a5f43ebffcf2732418ad3b757896cad0597d2b5f5d85aa80ba22e3a3",
-          "latency_ms": 2392,
+          "hash": "70434561a2e315b03c8386f4d539d5e8800ac6d77244dac4a6f5b9452f44b85c",
+          "latency_ms": 1633,
           "name": "Hippius API (OpenAPI)",
           "provider": "hippius",
           "schema_url": "https://api.hippius.com/swagger.json",
@@ -20,15 +20,15 @@
             "component_schema_count": 0,
             "has_global_security": true,
             "method_counts": {
-              "delete": 48,
-              "get": 245,
+              "delete": 49,
+              "get": 247,
               "patch": 22,
-              "post": 175,
+              "post": 182,
               "put": 19
             },
             "openapi_version": "2.0",
-            "operation_count": 509,
-            "path_count": 402,
+            "operation_count": 519,
+            "path_count": 410,
             "sample_paths": [
               "/account/deletion/",
               "/account/deletion/preview/",
@@ -64,11 +64,11 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 509,
-      "total_path_count": 402
+      "total_operation_count": 519,
+      "total_path_count": 410
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:38.432Z",
+      "captured_at": "2026-12-09T12:15:16.568Z",
       "status": "captured",
       "surface_count": 38,
       "surfaces": [
@@ -455,7 +455,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-09T12:04:18.217Z",
   "netuid": 75,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

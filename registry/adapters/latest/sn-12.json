@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:31.998Z",
+      "captured_at": "2026-12-09T12:15:11.006Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:31.998Z",
+          "captured_at": "2026-12-09T12:15:11.006Z",
           "content_type": "application/json",
           "hash": "0a504a4aa6a5fdf62811f0903b4b0b284265b8a8c0ded0a289ca957b007dc47f",
-          "latency_ms": 152,
+          "latency_ms": 177,
           "name": "Compute Horde Grafana HTTP API OpenAPI",
           "provider": "compute-horde",
           "schema_url": "https://grafana.bittensor.church/public/openapi3.json",
@@ -68,7 +68,7 @@
       "total_path_count": 215
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:31.998Z",
+      "captured_at": "2026-12-09T12:15:11.006Z",
       "status": "captured",
       "surface_count": 4,
       "surfaces": [
@@ -115,7 +115,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-09T12:04:18.217Z",
   "netuid": 12,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

@@ -3,21 +3,21 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:32.868Z",
+      "captured_at": "2026-12-09T12:15:11.629Z",
       "captured_count": 2,
       "schema_count": 2,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:32.868Z",
+          "captured_at": "2026-12-09T12:15:11.629Z",
           "content_type": "application/json",
-          "hash": "e82cdebf9a6dc89240bf3b77b54b55ad80815b4f322f273c44d5b1e1042ac4a7",
-          "latency_ms": 646,
+          "hash": "be08f7654155a1428de70006c985b86c06596d115ea171cf9d5e7f8ab229c089",
+          "latency_ms": 491,
           "name": "blockmachine community openapi",
           "provider": "blockmachine",
           "schema_url": "https://api.blockmachine.io/openapi.json",
           "shape": {
-            "component_schema_count": 53,
+            "component_schema_count": 54,
             "has_global_security": false,
             "method_counts": {
               "delete": 2,
@@ -63,10 +63,10 @@
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:32.569Z",
+          "captured_at": "2026-12-09T12:15:11.478Z",
           "content_type": "application/json; charset=UTF-8",
-          "hash": "d958ae1b0e97e7638e942ce1ed4a849fd3ba3d654a5bc0586fbe2fc6d68c2079",
-          "latency_ms": 401,
+          "hash": "6cbe720af50290cf8246e0e7147ee6e7c575ec6a101ec7620c0d13fee0b12dcd",
+          "latency_ms": 374,
           "name": "blockmachine OpenAPI JSON",
           "provider": "blockmachine",
           "schema_url": "https://blockmachine.io/openapi.json",
@@ -85,7 +85,7 @@
               "/gamma/balance"
             ],
             "security_scheme_count": 5,
-            "server_count": 11,
+            "server_count": 10,
             "tag_count": 0,
             "title": "blockmachine RPC and gamma balance API",
             "version": "1.0.0"
@@ -101,7 +101,7 @@
       "total_path_count": 38
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:32.868Z",
+      "captured_at": "2026-12-09T12:15:11.629Z",
       "status": "captured",
       "surface_count": 26,
       "surfaces": [
@@ -368,7 +368,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-09T12:04:18.217Z",
   "netuid": 19,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
