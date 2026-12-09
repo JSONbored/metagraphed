@@ -1,0 +1,9 @@
+{
+  "authority": "official",
+  "github_url": "https://github.com/layer1compute/layer1",
+  "id": "layer1compute",
+  "kind": "subnet-team",
+  "name": "Layer 1",
+  "schema_version": 1,
+  "website_url": "https://github.com/layer1compute/layer1"
+}

@@ -1,9 +1,5 @@
-// Block explorer (#1345 epic, second vertical slice): the D1 `extrinsics` tier —
-// first-party per-extrinsic (transaction) records decoded DIRECTLY from finney by
-// the same chain-direct poller (scripts/fetch-events.py) that fills account_events
-// + blocks, NOT Taostats. This module holds the load contract, the row→API
-// shaping, and the retention prune. Pure + exported for tests; the Worker runs
-// the D1 I/O.
+// Shapes first-party extrinsics into the public explorer contract.
+// The module also supplies the row decoder and retention helpers.
 import { DAY_MS } from "../workers/config.ts";
 import {
   BLOCK_PAGINATION,

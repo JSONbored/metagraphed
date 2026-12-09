@@ -1,6 +1,6 @@
 # ADR 0018 — Native staking architecture: non-custodial signing, direct-to-RPC broadcast, mandatory slippage protection
 
-- **Status:** Accepted
+- **Status:** Accepted · implemented (#5229)
 - **Date:** 2026-07-14
 - **Relates to:** #5229 (native staking & delegation epic, the tracker this ADR
   unblocks), #5230 (scope-fence amendment on #2589 that authorized this epic),
@@ -65,10 +65,8 @@ to a future phase — v1 ships desktop-extension signing only. A read-only
 signer-connect flow, consistent with how every comparable Substrate dashboard
 splits the two.
 
-Build directly on `@polkadot/api` against subtensor's own runtime metadata
-rather than `opentensor/bittensor-js` (no releases, minimal activity) — every
-serious Bittensor web dApp surveyed, including Taostats itself, treats
-subtensor as "just another Substrate chain" client-side.
+Use `@polkadot/api` with Subtensor's runtime metadata for client-side
+extrinsic construction.
 
 ### 2. Broadcast path: browser signs and submits directly to a vetted third-party RPC endpoint
 

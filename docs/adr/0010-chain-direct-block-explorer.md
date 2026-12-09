@@ -16,14 +16,13 @@
 
 Developers and agents want chain-level context — recent blocks, extrinsics, an
 account's activity, per-UID metagraph history — alongside the registry's
-operational data. metagraphed had none of it first-party, and leaning on a
-third-party indexer (Taostats) makes the explorer a dependency with its own
-freshness, rate limits, and cost.
+operational data. A third-party indexer introduces a dependency with
+independent freshness, rate limits and availability.
 
 ## Decision
 
-Build a **first-party, chain-direct indexer** as the spine, with Taostats demoted
-to **backfill / fallback only**:
+Use a **first-party indexer** for live chain data. Retain the third-party
+indexer for backfill and fallback:
 
 - A poller (`scripts/fetch-events.py`, substrate-interface against public finney
   RPC) decodes a recent window of finalized blocks into the `blocks`,
@@ -38,9 +37,8 @@ to **backfill / fallback only**:
 
 ## Consequences
 
-- **No third-party dependency for the live explorer.** `/api/v1/blocks`,
-  `/extrinsics`, and `/accounts/{ss58}` are first-party and fresh; Taostats is a
-  fallback, not the source of truth.
+- **Live explorer data comes from first-party capture.** This includes
+  `/api/v1/blocks`, `/extrinsics` and `/accounts/{ss58}`.
 - **Bounded by public-RPC state pruning.** The hot window is small — the public
   node discards old state (~hundreds of blocks), so a full historical backfill
   needs the archive (Phase 2). This is _why_ entity-history depth is staged and

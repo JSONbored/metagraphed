@@ -5419,9 +5419,8 @@ async function handleUsageRollupIncrement(
 }
 
 // Internal-only READ path (#8597): "requests per route family per day, by cost
-// shape". This is the deliverable -- the point of the issue is to make the
-// pricing question cheap to RE-ASK, so it must be answerable without a deploy
-// or an SSH session.
+// shape". This is the deliverable -- per-route usage must be cheap to RE-READ,
+// so it must be answerable without a deploy or an SSH session.
 async function handleUsageRollupRead(
   request: Request,
   env: DataApiEnv,
@@ -5496,9 +5495,7 @@ async function handleUsageRollupRead(
       group_by: groupBy,
       total_requests: total,
       total_keyed: totalKeyed,
-      // The single number ADR 0022 is waiting on: what fraction of traffic is
-      // keyless. If this is overwhelming, the memo's "don't price the edge"
-      // recommendation holds; if not, Option (a) comes back into play.
+      // The fraction of traffic that presented no API key.
       keyless_share:
         total > 0 ? Number(((total - totalKeyed) / total).toFixed(4)) : null,
       rows: rows.map((row) => ({
@@ -8562,8 +8559,8 @@ async function dispatchDataApiRequest(
     ) {
       return handleApiKeyUsageIncrement(request, env, ctx);
     }
-    // Internal-only all-traffic usage rollup (#8597) -- the measurement ADR
-    // 0022's pricing decision is blocked on. Write is batched+fire-and-forget;
+    // Internal-only all-traffic usage rollup (#8597) -- per-route usage
+    // accounting across keyed and keyless traffic. Write is batched+fire-and-forget;
     // read is the maintainer's queryable readout.
     if (
       request.method === "POST" &&

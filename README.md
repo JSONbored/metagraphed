@@ -159,7 +159,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 
 <!-- BEGIN:REGISTRY-CATALOG -->
 
-**128 curated subnets** — 116 with a site, 46 with docs, 117 with a public repo. Live health, search, and the full list (every active subnet, not just the curated ones) at **[metagraph.sh](https://metagraph.sh)**; per-subnet JSON at `https://api.metagraph.sh/api/v1/subnets/{netuid}`. Root (SN0) is base-layer chain infrastructure, listed separately below, not counted as a subnet.
+**129 curated subnets** — 116 with a site, 46 with docs, 118 with a public repo. Live health, search, and the full list (every active subnet, not just the curated ones) at **[metagraph.sh](https://metagraph.sh)**; per-subnet JSON at `https://api.metagraph.sh/api/v1/subnets/{netuid}`. Root (SN0) is base-layer chain infrastructure, listed separately below, not counted as a subnet.
 
 **Focus areas:** `compute` 9 · `data` 7 · `defi` 6 · `inference` 6 · `language-models` 4 · `prediction-markets` 4 · `computer-vision` 3 · `finance` 3 · `dashboard` 2 · `data-artifact` 2 · `decentralized-training` 2 · `depin` 2
 
@@ -292,6 +292,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 - **[Attelier](https://metagraph.sh/subnets/126)** `SN126` — `security` · [site](https://attelier.ai) · [repo](https://github.com/attelierai/attelierai_subnet/)
 - **[Zils](https://metagraph.sh/subnets/127)** `SN127` — `trading-strategies` · [site](https://zils.ai) · [repo](https://github.com/ooo-hq/zils)
 - **[ByteLeap](https://metagraph.sh/subnets/128)** `SN128` — `compute` · [site](https://byteleap.ai/) · [repo](https://github.com/byteleapai/byteleap-Miner)
+- **[Layer 1](https://metagraph.sh/subnets/135)** `SN135` · [repo](https://github.com/layer1compute/layer1)
 
 <sub>Auto-generated from the curated overlays in `registry/subnets/` by `scripts/generate-registry-readme-section.ts` — enrich a subnet (one PR) and it appears here. Not the live list; browse + monitor everything at [metagraph.sh](https://metagraph.sh).</sub>
 

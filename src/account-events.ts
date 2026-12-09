@@ -1,8 +1,5 @@
-// Chain-event index (#1346, epic #1345): row->API shaping for the
-// account_events family (#1347), decoded DIRECTLY from finney by
-// scripts/fetch-events.py (substrate System.Events), NOT Taostats. D1 fully
-// eliminated (2026-07-17): account_events/account_events_daily are
-// Postgres-only now; this module is pure formatting only, no D1 I/O left.
+// Shapes first-party chain events into the public account-event contract.
+// The module defines row decoders and response formatting for the readers.
 import {
   FEED_PAGINATION,
   clampLimit,

@@ -2656,7 +2656,7 @@ export function publishedAt(): string | null {
   return value || null;
 }
 
-// Freshness auto-demotion (beta-roadmap Finding 9). Given a subnet's probed
+// Freshness auto-demotion. Given a subnet's probed
 // health rows grouped by surface kind and the probe run's reference time,
 // returns the set of operational kinds that are present but NOT currently
 // verified healthy-and-fresh (status "ok" with a last_ok within

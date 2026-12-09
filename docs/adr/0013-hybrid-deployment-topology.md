@@ -1,9 +1,6 @@
 # ADR 0013 — Hybrid deployment topology: Cloudflare edge · Railway core · Postgres migration
 
-> **Superseded 2026-08-04 (metagraphed#9426).** Postgres is decommissioned and the estate
-> is Cloudflare-only — Workers, D1, R2 and Durable Objects. `deploy/postgres/schema.sql`,
-> the Postgres migrations and the migration runner referenced below no longer exist.
-> This ADR is kept unedited as the record of the decision as it was made.
+> The serving stack is now the native PostgreSQL application ([ADR 0029](0029-the-database-rebuilt.md), [ADR 0033](0033-one-database.md)).
 
 - **Status:** Superseded by [ADR 0014](0014-chain-data-infrastructure-and-postgres-cutover.md).
   This ADR's own inline amendments (below) already tracked three real pivots
@@ -79,16 +76,12 @@ the system is engineered around Cloudflare's ceilings rather than the data:
 - **Compute ceiling.** Daily rollups (the ~33k-row neuron rollup), uptime/event
   aggregates, and on-request `GROUP BY`s run **in the Worker isolate** with
   row-cap gymnastics and subrequest limits.
-- **Third-party dependency.** The per-UID metagraph tier is **Taostats-sourced**
-  (the only non-first-party tier) and **daily** granularity.
+- **Third-party dependency.** The per-UID metagraph tier comes from an
+  external indexer and has **daily** granularity.
 
 ADR 0012 ratified the _continuous indexer_ as the ingestion end-state but did not
 decide **where each piece runs** or **what replaces D1**. The owner's stated
 direction is **"own the core, rent the edge."**
-
-A cost note that shaped this decision: a permanent **archive node is ~3.5 TB and
-growing ~1.4 TB/yr** (subtensor docs, Mar 2026), which is prohibitive on metered
-volume storage. A **lite/pruned node is only 128 GB.**
 
 ## Decision
 
@@ -131,26 +124,11 @@ event_index)`) so the serving code (`src/blocks.ts`, `extrinsics.ts`,
    `exporter` (DuckDB → Parquet/CSV → R2), and `reconciler` (folded-state vs
    runtime drift).
 
-### Why Postgres on Railway _first_ (not Hetzner immediately)
-
-The prohibitive cost was the **permanent 3.5 TB archive node**, which this design
-avoids (pruned node + transient backfill). The remaining big store is the
-**compressed Timescale history**, which compresses ~10–20× and tiers cold
-partitions to R2 — plausibly **low-hundreds of GB for years**, comfortably under
-Railway's **1 TB volume cap** at **$0.15/GB-mo**. So:
-
-- **Start with `postgres` on Railway** — in-project, all private-net, simplest.
-- **Escape hatch to a Hetzner box** when compressed history crosses ~300–500 GB
-  (where a ~€60/mo box beats metered storage) or the 1 TB cap looms. This is
-  **low-friction by construction**: the only coupling is `DATABASE_URL` + the
-  Hyperdrive config, and the schema is portable vanilla Postgres. Designed for
-  portability from day one — no Railway-specific SQL.
-
 ## Consequences
 
 **Gains:** deep history retained (prune-and-discard deleted); ingestion ~58 % →
 ~100 % (no trigger coalescing); heavy aggregations leave the isolate; the
-metagraph tier becomes first-party (no Taostats); the explorer becomes
+metagraph tier becomes first-party; the explorer becomes
 real-time-pushable; one operable core project.
 
 **Costs / risks (tracked, not hand-waved):**
