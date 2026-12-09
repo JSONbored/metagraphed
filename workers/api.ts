@@ -6012,9 +6012,8 @@ async function dispatchRequest(
   // Placed here -- the one point every request passes -- rather than at the ~6
   // sites recordApiKeyUsage is called from, because those sites are by
   // definition only reached by requests that presented a key. Keyless traffic
-  // is the majority by design and is the entire subject of ADR 0022's deferred
-  // pricing question, so counting it anywhere downstream would reproduce
-  // exactly the blind spot this issue exists to remove.
+  // is the majority by design, so counting it anywhere downstream would
+  // reproduce exactly the blind spot this issue exists to remove.
   //
   // AFTER the OPTIONS early-return: a CORS preflight is browser bookkeeping,
   // not a request for data, and counting it would inflate every browser-facing

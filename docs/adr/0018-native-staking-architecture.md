@@ -1,6 +1,6 @@
 # ADR 0018 — Native staking architecture: non-custodial signing, direct-to-RPC broadcast, mandatory slippage protection
 
-- **Status:** Accepted
+- **Status:** Accepted · implemented (#5229)
 - **Date:** 2026-07-14
 - **Relates to:** #5229 (native staking & delegation epic, the tracker this ADR
   unblocks), #5230 (scope-fence amendment on #2589 that authorized this epic),

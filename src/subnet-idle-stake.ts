@@ -1,12 +1,11 @@
 import { raoBigToTao, toRaoBig } from "./lib/rao.ts"; // Per-subnet / network-wide idle-stake rollup (#6789, follow-up to #6645's
 import { captureStamp } from "./lib/capture-stamp.ts";
-// design spike -- docs/idle-stake-mechanism.md). Dividends are the ONLY
+// design spike). Dividends are the ONLY
 // stream delegated stake ever receives in dTAO (incentive goes to the
 // hotkey owner alone, never split with delegators); dividends are zero for
 // a hotkey with no validator permit, or a permitted hotkey whose weight-
 // setting output is currently zero either way. Stake sitting on such a
-// hotkey is "idle" in the sense TaoSwap's `/idle-stakes/` endpoint implies:
-// earning nothing, right now. Pure shaping over the neurons tier's own
+// hotkey is "idle": earning nothing, right now. Pure shaping over the neurons tier's own
 // dividends/stake_tao columns -- zero new capture, mirrors src/alpha-
 // volume.mjs's own "already-captured rows, no new polling" convention.
 

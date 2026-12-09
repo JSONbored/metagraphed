@@ -10,7 +10,7 @@ account_id`, session-authed + invite-gated key mint/list/revoke
   Tunnel hostname) remains an infra prerequisite, tracked separately.
 - **Date:** 2026-07-19
 - **Relates to:** #6835 (this design), ADR 0020 (self-serve API key issuance
-  - storage, #6733), #2111 (archive node), #6646 (tiered/paid public API
+  - storage, #6733), #2111 (archive node), #6646 (tiered public API
     access model, design-spike)
 
 ## Context
@@ -23,31 +23,13 @@ rpc-proxy.ts`), a free, keyless, load-balanced-with-failover pool over
   **third-party** community RPC endpoints (`TRUSTED_RPC_UPSTREAM_ORIGINS`:
   `archive.chain.opentensor.ai`, OnFinality, Nodies, the two opentensor.ai
   entrypoints — confirmed live, none of them ours). This stays exactly as-is.
-- The dedicated bare-metal **archive node** (#2111, syncing) — owner decision
-  (2026-07-19): archive access will be **paid-only, in the future, not now**.
-  Not designed here.
+- The dedicated bare-metal **archive node** (#2111, syncing). Not designed
+  here.
 
 This ADR is about a **third** surface: a **fullnode** RPC cluster (pruned,
 recent-state — distinct from the archive node's full historical state),
 currently one instance, planned to grow into a real cluster. The owner wants
-to offer **account-gated, tiered** access to it — free tier at launch, paid
-tiers later — modeled on how taostats offers hosted RPC connectivity.
-
-### Reference model (taostats, researched live 2026-07-19)
-
-- **Sign-up**: `taostats.io/pro/` offers **both** a wallet-based flow (their
-  own "Bittensor Auth Gateway" — OAuth2/OIDC-shaped, but the identity is
-  chain-backed: the app redirects to taostats Auth, the wallet **signs an
-  authentication challenge**, taostats verifies that signature/on-chain
-  state, and issues a JWT) **and** simpler email/anonymous sign-in. A free
-  API key is available with no payment info; RBAC/billing/paid tiers are
-  themselves still listed as "coming soon" on taostats' own docs.
-- **RPC delivery**: two WSS endpoints gated by node type — light
-  (`wss://api.taostats.io/api/v1/rpc/ws/finney_lite?authorization=API_KEY`)
-  and archive (`.../finney_archive?authorization=API_KEY`). The key travels
-  as a **query parameter**, not a header — trivially compatible with any
-  WebSocket client that can't set custom headers (browsers' native
-  `WebSocket`, most Substrate client libraries).
+to offer **account-gated, tiered** access to it.
 
 Two design questions this ADR answers:
 
@@ -149,9 +131,7 @@ wallet verification, not instead of it.
 The single shared invite code above generalized, in practice, to a short
 list of independently-provisioned codes (`workers/data-api.ts`'s
 `FULLNODE_INVITE_CODE_TIERS`), each mapping to a distinct `tier` stamped on
-any key minted with it — e.g. a separate code for an owner-designated
-partner cohort onboarding its own users, distinct from the original
-private-team code. This preserves both properties section 4 required (a
+any key minted with it. This preserves both properties section 4 required (a
 single rotation kills exactly one cohort's access, never the other's; each
 is still the "delete the check, keep everything else" relax-later
 mechanism) while adding per-cohort attribution and a per-cohort rate-limit
@@ -234,13 +214,10 @@ OpenAPI contract pipeline (same reasoning: stateful POST actions with no
 backing artifact, not a resource this repo's schema-first contract exists
 to describe) — see `tests/api-coverage.test.ts`'s `NON_CONTRACT_PATHS`.
 
-### 5. Tiering: one free tier at launch, matching taostats' own current reality
+### 5. Tiering: one free tier at launch
 
-Even taostats' own RBAC/billing is "coming soon" per their docs — there is no
-working reference implementation to copy for paid tiers yet, so this ADR
-doesn't invent one. v1 ships a single `tier: "free"` on every `rpc_accounts`
-row (the column exists so a later paid tier is additive, not a schema
-migration). A rate limit distinct from (and looser than, this being the
+v1 ships a single `tier: "free"` on every `rpc_accounts` row (the column
+exists so a later tier is additive, not a schema migration). A rate limit distinct from (and looser than, this being the
 actual product) the existing anonymous `/rpc/v1` pool's limits applies per
 key, enforced the same Cloudflare Workers Rate Limiting binding pattern ADR
 0020 already establishes.
@@ -250,9 +227,9 @@ key, enforced the same Cloudflare Workers Rate Limiting binding pattern ADR
 - **`/rpc/v1/fullnode/*`** (exact path TBD in implementation, naming should
   make "this is the gated one" obvious) proxies **only** to the fullnode
   cluster — no failover into `TRUSTED_RPC_UPSTREAM_ORIGINS`'s public pool,
-  and vice versa. Mixing a best-effort public failover path with a paid/
-  gated guaranteed path in the same failover logic is a real isolation risk:
-  a public-pool degradation must never affect a paying caller's request, and
+  and vice versa. Mixing a best-effort public failover path with a gated
+  guaranteed path in the same failover logic is a real isolation risk:
+  a public-pool degradation must never affect any other caller's request, and
   a gated-tier incident must never silently fail open to public traffic.
 - **Real pool/failover architecture from day one (owner decision)**: rather
   than a single-origin proxy refactored into a pool once a second fullnode
@@ -280,8 +257,8 @@ key, enforced the same Cloudflare Workers Rate Limiting binding pattern ADR
 
 Decided during implementation (2026-07-19): the gated route allows real tx
 broadcast, not just the public proxy's read-only `SAFE_RPC_METHODS` set —
-this tier is genuine RPC access, and read-only-only would give a paying
-caller nothing the free public proxy doesn't already offer.
+this tier is genuine RPC access, and a read-only scope would offer nothing
+the public proxy doesn't already serve.
 `author_submitAndWatchExtrinsic` stays excluded (subscription-based, doesn't
 fit this proxy's single-POST/single-response model — no WSS support here,
 matching the public proxy's own HTTP-only `/rpc/v1/{network}` route); every
@@ -313,8 +290,6 @@ here rather than silently expanded.
 
 ## Open questions
 
-- **Paid tiers**: explicitly deferred to #6646 (needs the owner's pricing/
-  billing-provider call) — this ADR only reserves the `tier` column.
 - **Network exposure**: the gated cluster's actual Cloudflare Tunnel
   hostname(s) aren't provisioned yet — `FULLNODE_RPC_ORIGINS` is wired as a
   deployment secret (never a committed value) precisely so this can land

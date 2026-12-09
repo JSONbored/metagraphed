@@ -5,7 +5,7 @@
 - **Relates to:** #8967 (this ADR), #8608 / #8611 / #8812 (the tiered ceilings,
   blocklist and daily quota that landed on `/mcp` before this was written),
   #7151 / #7153 (the OAuth provider and its GitHub identity), ADR 0020 (API-key
-  issuance and storage), ADR 0022 (the deferred paid-tier decision this feeds)
+  issuance and storage), ADR 0022
 
 ## Current decision — 2026-09-30
 
@@ -119,13 +119,9 @@ longer achievable without _removing_ working code. The OAuth provider, the key
 system and the tier ceilings are deployed and serving. Model A would mean
 deleting a live resource-server posture to reach a simpler state we are not in.
 
-**Model C (authentication required).** Rejected because anonymous
-discoverability is the funnel, not an accident. 30 days of `$mcp_initialize`
-data shows the top clients are registry crawlers and probes — `glimind-probe`
-(1,912), `mcpregistry` (661), `glama` (188), `smithery-probe` (168). Those
-listings are how agent clients find the server at all. Requiring auth would
-trade the distribution channel for access control over data that is, by design,
-public: the registry exists to be read.
+**Model C (authentication required).** Rejected because anonymous discovery
+is how MCP registries and agent clients find the server at all, and the data is,
+by design, public: the registry exists to be read.
 
 The asymmetry decides it. Anonymous reads cost us rate-limited compute against
 already-public data. Anonymous _writes_ or privileged reads would cost
@@ -150,8 +146,7 @@ something real — and there are none, which is exactly why clause 4 exists.
   refuse anonymous callers outright. Clause 3 is unchanged for every other
   tool — authentication still buys throughput, and now one capability.
 - **Tier changes are now observable.** `$mcp_auth_tier` distinguishes
-  `anonymous` from `free` / `community` / `paid`, so the paid-tier question ADR
-  0022 deferred can be answered with measured MCP demand instead of a guess.
+  `anonymous` from `free` / `community` / `paid`.
 - **The server card is a contract with registries.** It said `none` for long
   enough that this ADR exists partly to record that a discovery document
   drifting from reality is a defect, not cosmetics — the same class as ADR
