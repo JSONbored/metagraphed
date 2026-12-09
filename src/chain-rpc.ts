@@ -159,7 +159,10 @@ export async function chainRpc(
       params,
     }),
   });
-  if (!res.ok) throw new Error(`${method}: HTTP ${res.status}`);
+  if (!res.ok)
+    throw new Error(`${method}: HTTP ${res.status}`, {
+      cause: { code: res.status },
+    });
 
   // safeParse over a cast: a proxy or captive portal answering 200 with HTML is
   // the case a cast cannot see, and it reaches here as a JSON parse failure or
@@ -176,7 +179,9 @@ export async function chainRpc(
     throw new Error(`${method}: response was not a JSON-RPC envelope`);
   }
   if (envelope.data.error !== undefined) {
-    throw new Error(`${method}: ${describeRpcError(envelope.data.error)}`);
+    throw new Error(`${method}: ${describeRpcError(envelope.data.error)}`, {
+      cause: envelope.data.error,
+    });
   }
   return envelope.data.result;
 }
