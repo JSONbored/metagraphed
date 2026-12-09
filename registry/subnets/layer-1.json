@@ -1,5 +1,6 @@
 {
   "categories": ["official-source-repo"],
+  "curation": { "level": "community-seeded", "review_state": "unreviewed" },
   "name": "Layer 1",
   "netuid": 135,
   "schema_version": 1,
