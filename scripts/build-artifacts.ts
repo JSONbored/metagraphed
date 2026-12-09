@@ -3609,6 +3609,9 @@ function buildSubnetProfile({
   healthByKind = new Map(),
   probeFinishedAt = null,
 }: BuildSubnetProfileOptions): Row {
+  const publisher = overlay?.project_publisher;
+  const publisherSource = normalizePublicHttpUrl(publisher?.source_url);
+  const publisherProvider = providersById.get(publisher?.provider_id);
   const archiveSupported = surfaces.some(surfaceHasArchiveSupport);
   const supportedKinds = [
     ...new Set([
@@ -3685,6 +3688,15 @@ function buildSubnetProfile({
     github_unreachable: subnet.github_unreachable,
     project_name: subnet.name,
     team: teamByNetuid.get(subnet.netuid) ?? null,
+    ...(publisherSource?.startsWith("https://") && publisherProvider
+      ? {
+          project_publisher: {
+            provider_id: publisherProvider.id,
+            name: publisherProvider.name,
+            source_url: publisherSource,
+          },
+        }
+      : {}),
     categories: subnet.categories || [],
     derived_categories: subnet.derived_categories || [],
     derived_description: derivedDescription,

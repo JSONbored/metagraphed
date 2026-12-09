@@ -32,6 +32,10 @@
     "outcome": "none-found",
     "searched_at": "2026-08-10T00:00:00Z"
   },
+  "project_publisher": {
+    "provider_id": "taostats",
+    "source_url": "https://github.com/taostat/gm-miner"
+  },
   "schema_version": 1,
   "slug": "gm",
   "social": {

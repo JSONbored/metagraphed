@@ -14883,6 +14883,11 @@
               },
               "profile_level": "directory-only",
               "project_name": "example",
+              "project_publisher": {
+                "name": "Example Subnet",
+                "provider_id": "example-provider",
+                "source_url": "https://api.metagraph.sh/example"
+              },
               "provenance": {
                 "curation_level": "native",
                 "identity_source": "live-cron-prober",
@@ -15776,6 +15781,11 @@
               },
               "profile_level": "directory-only",
               "project_name": "example",
+              "project_publisher": {
+                "name": "Example Subnet",
+                "provider_id": "example-provider",
+                "source_url": "https://api.metagraph.sh/example"
+              },
               "provenance": {
                 "curation_level": "native",
                 "identity_source": "live-cron-prober",
@@ -59247,7 +59257,7 @@
             "type": "array"
           },
           "declarations_read": {
-            "description": "How many of this subnet's registered min_compute declarations have been read. ZERO IS THE IMPORTANT VALUE: 111 of 129 subnets register none, and a card with `declarations_read: 0` makes no claim about what running here takes.",
+            "description": "How many of this subnet's registered min_compute declarations have been read. ZERO IS THE IMPORTANT VALUE: 112 of 130 subnets register none, and a card with `declarations_read: 0` makes no claim about what running here takes.",
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
@@ -69172,6 +69182,27 @@
           },
           "project_name": {
             "type": "string"
+          },
+          "project_publisher": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "provider_id": {
+                "type": "string"
+              },
+              "source_url": {
+                "format": "uri",
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider_id",
+              "name",
+              "source_url"
+            ],
+            "type": "object"
           },
           "provenance": {
             "additionalProperties": false,
@@ -115839,7 +115870,7 @@
     },
     "/api/v1/subnets/{netuid}/cost-to-participate": {
       "get": {
-        "description": "Read what one subnet says it takes to participate there, beside what the chain exactly charges to enter. THREE KINDS OF NUMBER, NOT INTERCHANGEABLE. entry_cost is MEASURED on chain and exact -- the registration burn from the burn tier and the validator permit and earning floors from validator-economics, re-served here rather than recomputed. declared_compute is what the subnet's own min_compute file SAYS, which is a declaration and not a measurement of anything: the file is an upstream template and it is filled in inconsistently across the fleet. earnings is what miners on this subnet actually earned, projected from miner-fairness, so a floor-to-run never appears on the page without the distribution that says whether running is worth it. NO COST PER DAY IS PUBLISHED. Of the 18 registered declarations 5 ask for a GPU, so crossing the fleet with a rental rate prices hardware most subnets never asked for. THE GPU ANSWER IS FOUR-VALUED: required, not-required, declared-inconsistently (a declared required:False sitting beside a non-zero minimum VRAM or CUDA-core count -- the shape an unedited template field takes, never coerced to either boolean), and null, which means no declaration has been read and is the state 111 of 129 subnets are in. A declared minimum is the floor to RUN, not the spec to EARN, and what the card does not model is served in the payload rather than left on a docs page.",
+        "description": "Read what one subnet says it takes to participate there, beside what the chain exactly charges to enter. THREE KINDS OF NUMBER, NOT INTERCHANGEABLE. entry_cost is MEASURED on chain and exact -- the registration burn from the burn tier and the validator permit and earning floors from validator-economics, re-served here rather than recomputed. declared_compute is what the subnet's own min_compute file SAYS, which is a declaration and not a measurement of anything: the file is an upstream template and it is filled in inconsistently across the fleet. earnings is what miners on this subnet actually earned, projected from miner-fairness, so a floor-to-run never appears on the page without the distribution that says whether running is worth it. NO COST PER DAY IS PUBLISHED. Of the 18 registered declarations 5 ask for a GPU, so crossing the fleet with a rental rate prices hardware most subnets never asked for. THE GPU ANSWER IS FOUR-VALUED: required, not-required, declared-inconsistently (a declared required:False sitting beside a non-zero minimum VRAM or CUDA-core count -- the shape an unedited template field takes, never coerced to either boolean), and null, which means no declaration has been read and is the state 112 of 130 subnets are in. A declared minimum is the floor to RUN, not the spec to EARN, and what the card does not model is served in the payload rather than left on a docs page.",
         "operationId": "subnetCostToParticipate",
         "parameters": [
           {

@@ -5129,7 +5129,7 @@ export type Query = {
   subnet_concentration_history: SubnetConcentrationHistory;
   /** Live per-subnet conviction leaderboard (#6638, part of the conviction/ownership-contest tracker epic #4302) -- who currently holds the most rolled conviction, i.e. how close the subnet is to an automatic ownership flip. Companion to subnet_ownership_history (that's the event log of past flips; this is the current standings). A subnet with no active challengers/owner lock returns an empty leaderboard. Reaches the Postgres-only all-events tier directly; an out-of-range netuid or an unavailable tier is a GraphQL error, never a silent empty leaderboard. Mirrors GET /api/v1/subnets/{netuid}/conviction. */
   subnet_conviction: SubnetConviction;
-  /** What one subnet says it takes to participate, and what the chain charges to enter. Three kinds of number that are not interchangeable: `entry_cost` is measured on chain and exact (the registration burn and the validator permit/earning floors, re-served from the routes that already compute them); `declared_compute` is what the subnet's own min_compute file SAYS, from a template that is filled in inconsistently; `earnings` is what miners there actually earned, projected from miner-fairness so a floor-to-run never appears without it. NO COST PER DAY IS PUBLISHED — of the 18 registered declarations 5 ask for a GPU, so crossing the fleet with a rental rate priced hardware most subnets never asked for. The GPU answer is four-valued: required, not-required, declared-inconsistently (a `required: False` beside a non-zero minimum VRAM, never coerced to either boolean) and null (no declaration read at all, which is the state 111 of 129 subnets are in). Mirrors GET /api/v1/subnets/{netuid}/cost-to-participate. */
+  /** What one subnet says it takes to participate, and what the chain charges to enter. Three kinds of number that are not interchangeable: `entry_cost` is measured on chain and exact (the registration burn and the validator permit/earning floors, re-served from the routes that already compute them); `declared_compute` is what the subnet's own min_compute file SAYS, from a template that is filled in inconsistently; `earnings` is what miners there actually earned, projected from miner-fairness so a floor-to-run never appears without it. NO COST PER DAY IS PUBLISHED — of the 18 registered declarations 5 ask for a GPU, so crossing the fleet with a rental rate priced hardware most subnets never asked for. The GPU answer is four-valued: required, not-required, declared-inconsistently (a `required: False` beside a non-zero minimum VRAM, never coerced to either boolean) and null (no declaration read at all, which is the state 112 of 130 subnets are in). Mirrors GET /api/v1/subnets/{netuid}/cost-to-participate. */
   subnet_cost_to_participate: SubnetCostToParticipate;
   /** Per-subnet neuron-deregistration activity over a 7d/30d window (distinct deregistered hotkeys, deregistration count, and deregistrations per hotkey), DERIVED from UID reuse in the NeuronRegistered stream -- NeuronDeregistered has never been emitted by the runtime (#9307). A subnet with no slot turnover in the window resolves to a schema-stable zeroed card, never null; when nothing derived the window the card carries a degraded block instead of a confident zero. Mirrors GET /api/v1/subnets/{netuid}/deregistrations. */
   subnet_deregistrations: SubnetDeregistrations;
@@ -8122,7 +8122,7 @@ export type SubnetCostToParticipate = {
   __typename?: 'SubnetCostToParticipate';
   /** Every declaration read for this subnet. A subnet registering two files that disagree keeps both here rather than being collapsed to whichever was read last. */
   declarations: Array<SubnetComputeDeclaration>;
-  /** How many of this subnet's registered min_compute declarations have been read. ZERO IS THE IMPORTANT VALUE: 111 of 129 subnets register none, and a card with `declarations_read: 0` makes no claim about what running here takes. */
+  /** How many of this subnet's registered min_compute declarations have been read. ZERO IS THE IMPORTANT VALUE: 112 of 130 subnets register none, and a card with `declarations_read: 0` makes no claim about what running here takes. */
   declarations_read: Scalars['Int']['output'];
   /** The headline declaration: the first read that found a spec. Miner and validator are kept apart because a subnet whose validator needs a GPU and whose miner does not is ordinary, and one answer for both would be wrong for one of them. A file that draws no such distinction publishes under `unscoped` instead, with both roles null — read all three, because which one carries the answer is a property of the document rather than of the subnet. */
   declared_compute: SubnetDeclaredCompute;
@@ -9387,6 +9387,7 @@ export type SubnetProfile = {
   primary_links: SubnetProfilePrimaryLinks;
   profile_level: Scalars['String']['output'];
   project_name: Scalars['String']['output'];
+  project_publisher?: Maybe<SubnetProfileProjectPublisher>;
   provenance: SubnetProfileProvenance;
   readiness?: Maybe<IntegrationReadiness>;
   review_state: Scalars['String']['output'];
@@ -9488,6 +9489,13 @@ export type SubnetProfilePrimaryLinks = {
   docs_url?: Maybe<Scalars['String']['output']>;
   source_repo?: Maybe<Scalars['String']['output']>;
   website_url?: Maybe<Scalars['String']['output']>;
+};
+
+export type SubnetProfileProjectPublisher = {
+  __typename?: 'SubnetProfileProjectPublisher';
+  name: Scalars['String']['output'];
+  provider_id: Scalars['String']['output'];
+  source_url: Scalars['String']['output'];
 };
 
 export type SubnetProfileProvenance = {
@@ -11419,6 +11427,7 @@ export type ResolversTypes = ResolversObject<{
   SubnetProfileNativeIdentity: ResolverTypeWrapper<SubnetProfileNativeIdentity>;
   SubnetProfilePrimaryAppSurface: ResolverTypeWrapper<SubnetProfilePrimaryAppSurface>;
   SubnetProfilePrimaryLinks: ResolverTypeWrapper<SubnetProfilePrimaryLinks>;
+  SubnetProfileProjectPublisher: ResolverTypeWrapper<SubnetProfileProjectPublisher>;
   SubnetProfileProvenance: ResolverTypeWrapper<SubnetProfileProvenance>;
   SubnetPrometheus: ResolverTypeWrapper<SubnetPrometheus>;
   SubnetRecycled: ResolverTypeWrapper<SubnetRecycled>;
@@ -12015,6 +12024,7 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetProfileNativeIdentity: SubnetProfileNativeIdentity;
   SubnetProfilePrimaryAppSurface: SubnetProfilePrimaryAppSurface;
   SubnetProfilePrimaryLinks: SubnetProfilePrimaryLinks;
+  SubnetProfileProjectPublisher: SubnetProfileProjectPublisher;
   SubnetProfileProvenance: SubnetProfileProvenance;
   SubnetPrometheus: SubnetPrometheus;
   SubnetRecycled: SubnetRecycled;
@@ -17648,6 +17658,7 @@ export type SubnetProfileResolvers<ContextType = GqlContext, ParentType extends 
   primary_links?: Resolver<ResolversTypes['SubnetProfilePrimaryLinks'], ParentType, ContextType>;
   profile_level?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   project_name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  project_publisher?: Resolver<Maybe<ResolversTypes['SubnetProfileProjectPublisher']>, ParentType, ContextType>;
   provenance?: Resolver<ResolversTypes['SubnetProfileProvenance'], ParentType, ContextType>;
   readiness?: Resolver<Maybe<ResolversTypes['IntegrationReadiness']>, ParentType, ContextType>;
   review_state?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -17740,6 +17751,12 @@ export type SubnetProfilePrimaryLinksResolvers<ContextType = GqlContext, ParentT
   docs_url?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   source_repo?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   website_url?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type SubnetProfileProjectPublisherResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetProfileProjectPublisher'] = ResolversParentTypes['SubnetProfileProjectPublisher']> = ResolversObject<{
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  provider_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  source_url?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
 export type SubnetProfileProvenanceResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetProfileProvenance'] = ResolversParentTypes['SubnetProfileProvenance']> = ResolversObject<{
@@ -19196,6 +19213,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetProfileNativeIdentity?: SubnetProfileNativeIdentityResolvers<ContextType>;
   SubnetProfilePrimaryAppSurface?: SubnetProfilePrimaryAppSurfaceResolvers<ContextType>;
   SubnetProfilePrimaryLinks?: SubnetProfilePrimaryLinksResolvers<ContextType>;
+  SubnetProfileProjectPublisher?: SubnetProfileProjectPublisherResolvers<ContextType>;
   SubnetProfileProvenance?: SubnetProfileProvenanceResolvers<ContextType>;
   SubnetPrometheus?: SubnetPrometheusResolvers<ContextType>;
   SubnetRecycled?: SubnetRecycledResolvers<ContextType>;
