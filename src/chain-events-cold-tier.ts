@@ -308,32 +308,29 @@ export async function loadChainEventsColdTier(
     }
   }
 
+  // The mainnet core holds each decoded block's events together. Use it
+  // first for exact-block reads, as the block detail route does. An empty
+  // core answer still needs the indexed archive to prove coverage.
+  const nativeBlock =
+    network === undefined || network === DEFAULT_CHAIN_NETWORK ? block : null;
+  if (nativeBlock !== null) {
+    const core = await loadBlockChainEventsHotTier(env, nativeBlock);
+    if (core?.events.length) {
+      return exactBlockPage(core.events, {
+        limit,
+        extrinsic,
+        pallet: query.pallet,
+        method: query.method,
+        cursorIndex: cursor ? (cursor[2] as number) : null,
+      });
+    }
+  }
   const selected =
     block === null
       ? undefined
       : await readSelectedHistoryBlock(env, "chain_events", block, network);
-  if (selected === null) return null;
-  // A BLOCK NEWER THAN THE ARCHIVE'S PINNED COVERAGE is the chain core's. The
-  // archive's selection ends days behind the head, and declining every block
-  // above it emptied the decoded events of every recent extrinsic while
-  // `/blocks/{ref}/chain-events` answered the same block from the chain core.
-  // An empty core answer is not proof of a quiet block (every block emits its
-  // timestamp's ExtrinsicSuccess), so it declines like the miss it is.
-  if (
-    block !== null &&
-    selected === undefined &&
-    (network === undefined || network === DEFAULT_CHAIN_NETWORK)
-  ) {
-    const core = await loadBlockChainEventsHotTier(env, block);
-    if (!core || core.events.length === 0) return null;
-    return exactBlockPage(core.events, {
-      limit,
-      extrinsic,
-      pallet: query.pallet,
-      method: query.method,
-      cursorIndex: cursor ? (cursor[2] as number) : null,
-    });
-  }
+  if (selected === null || (selected === undefined && nativeBlock !== null))
+    return null;
   const parsed =
     selected === undefined
       ? undefined
