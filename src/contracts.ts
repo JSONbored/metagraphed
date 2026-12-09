@@ -41,6 +41,10 @@ import {
 import { QUERY_ENUMS } from "../schemas-src/query-enums.ts";
 import { MAX_LIMIT } from "../workers/request-params.ts";
 
+/** Appended to every route that serves a per-UID emission series. */
+export const MECHANISM_EMISSION_STEP =
+  "On a subnet with more than one mechanism, a UID's emission steps up at block 9,679,903 (runtime spec 499): from that block the runtime stores each UID's emission summed across the subnet's mechanisms, where before it stored less than the UID was paid. Payouts did not change, only what the chain records, and the earlier values cannot be restated, so a series that spans the block on such a subnet shows the recording change, not a change in earnings.";
+
 // Re-exported so the 31 modules that read the filter vocabularies from here
 // keep working; the values themselves live in schemas-src so BOTH surfaces
 // can read them (#10131).
@@ -1590,7 +1594,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "validator-history",
     "/metagraph/validators/{hotkey}/history.json",
-    "Daily validator membership and emission observations, rolled up from neuron_daily at /api/v1/validators/{hotkey}/history (no static file). Capital history and principal-derived reward ratios are unavailable because historical voting weight does not establish investment principal. Per-subnet operational observations remain scoped to one netuid.",
+    `Daily validator membership and emission observations, rolled up from neuron_daily at /api/v1/validators/{hotkey}/history (no static file). Capital history and principal-derived reward ratios are unavailable because historical voting weight does not establish investment principal. Per-subnet operational observations remain scoped to one netuid. ${MECHANISM_EMISSION_STEP}`,
     "ValidatorHistoryArtifact",
     COMPUTED_LIVE,
   ),
@@ -1856,14 +1860,14 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "subnet-yield-history",
     "/metagraph/subnets/{netuid}/yield/history.json",
-    "Per-day emission-yield distribution trend (subnet-wide return plus the mean/median/p25/p75/p90 of the per-UID emission-per-stake yields) over a 7d/30d/90d window for one subnet, served live from the neuron_daily rollup at /api/v1/subnets/{netuid}/yield/history; pass ?format=csv to download the per-day series as CSV (no static file). The time-series companion to /yield and the return-rate twin of /concentration/history.",
+    `Per-day emission-yield distribution trend (subnet-wide return plus the mean/median/p25/p75/p90 of the per-UID emission-per-stake yields) over a 7d/30d/90d window for one subnet, served live from the neuron_daily rollup at /api/v1/subnets/{netuid}/yield/history; pass ?format=csv to download the per-day series as CSV (no static file). The time-series companion to /yield and the return-rate twin of /concentration/history. ${MECHANISM_EMISSION_STEP}`,
     "SubnetYieldHistoryArtifact",
     COMPUTED_LIVE,
   ),
   artifact(
     "subnet-emission-split-history",
     "/metagraph/subnets/{netuid}/emission-split/history.json",
-    "Per-day split of one subnet's emission by recipient class -- owner, validators, miners -- over a 7d/30d/90d window, served live from the neuron_daily rollup at /api/v1/subnets/{netuid}/emission-split/history; pass ?format=csv to download the per-day series as CSV (no static file). The validator/miner split is MEASURED from the per-UID rows; the owner leg and every absolute figure are RECONSTRUCTED, because the owner's cut is paid outside the UID set and SubnetOwnerCut is unset on chain. The recipient-class companion to /yield/history.",
+    `Per-day split of one subnet's emission by recipient class -- owner, validators, miners -- over a 7d/30d/90d window, served live from the neuron_daily rollup at /api/v1/subnets/{netuid}/emission-split/history; pass ?format=csv to download the per-day series as CSV (no static file). The validator/miner split is MEASURED from the per-UID rows; the owner leg and every absolute figure are RECONSTRUCTED, because the owner's cut is paid outside the UID set and SubnetOwnerCut is unset on chain. The recipient-class companion to /yield/history. ${MECHANISM_EMISSION_STEP}`,
     "SubnetEmissionSplitHistoryArtifact",
     COMPUTED_LIVE,
   ),
@@ -1912,14 +1916,14 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "subnet-neuron-history",
     "/metagraph/subnets/{netuid}/neurons/{uid}/history.json",
-    "Per-UID daily metagraph history (stake/trust/emission/rank over time) for one UID, served live from the neuron_daily rollup tier at /api/v1/subnets/{netuid}/neurons/{uid}/history (no static file).",
+    `Per-UID daily metagraph history (stake/trust/emission/rank over time) for one UID, served live from the neuron_daily rollup tier at /api/v1/subnets/{netuid}/neurons/{uid}/history (no static file). ${MECHANISM_EMISSION_STEP}`,
     "NeuronHistoryArtifact",
     COMPUTED_LIVE,
   ),
   artifact(
     "subnet-history",
     "/metagraph/subnets/{netuid}/history.json",
-    "Per-subnet daily aggregate history (neuron/validator counts + stake/emission totals) for one subnet, served live from the neuron_daily rollup tier at /api/v1/subnets/{netuid}/history (no static file).",
+    `Per-subnet daily aggregate history (neuron/validator counts + stake/emission totals) for one subnet, served live from the neuron_daily rollup tier at /api/v1/subnets/{netuid}/history (no static file). ${MECHANISM_EMISSION_STEP}`,
     "SubnetHistoryArtifact",
     COMPUTED_LIVE,
   ),
@@ -2066,7 +2070,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "account-subnet-position-history",
     "/metagraph/accounts/{ss58}/subnets/{netuid}/history.json",
-    "One wallet's position on one subnet over time (the 'Alpha Holdings chart'): one point per snapshot_date with the position's economics (stake, emission, rank, trust, incentive, dividends, coldkey, role) and yield, served live from the account_position_daily rollup tier at /api/v1/accounts/{ss58}/subnets/{netuid}/history (no static file).",
+    `One wallet's position on one subnet over time (the 'Alpha Holdings chart'): one point per snapshot_date with the position's economics (stake, emission, rank, trust, incentive, dividends, coldkey, role) and yield, served live from the account_position_daily rollup tier at /api/v1/accounts/{ss58}/subnets/{netuid}/history (no static file). ${MECHANISM_EMISSION_STEP}`,
     "AccountPositionHistoryArtifact",
     COMPUTED_LIVE,
   ),
