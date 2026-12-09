@@ -26,7 +26,15 @@ export interface EconomicsParityDeps {
   /** How many subnets and spend totals to sample. */
   sample?: number;
   random?: () => number;
+  /** Waits between asks for a block the node has not reached yet. */
+  wait?: (ms: number) => Promise<void>;
 }
+
+/** An answer's block can be newer than the archive replica a request lands
+ * on, which names no hash for it until it imports the block: asked again a
+ * block time later, up to this many times, before that is a failure. */
+const HASH_ATTEMPTS = 5;
+const BLOCK_MS = 12_000;
 
 export interface EconomicsParityResult {
   summary: Record<string, number>;
@@ -76,10 +84,17 @@ export async function checkEconomicsParity(
     spends: 0,
     delegate_subnets: 0,
   };
+  const wait =
+    deps.wait ??
+    ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const hashAt = async (block: number) => {
-    const hash = await rpc("chain_getBlockHash", [block]);
-    if (typeof hash !== "string") throw new Error(`no hash for block ${block}`);
-    return hash;
+    for (let attempt = 1; ; attempt += 1) {
+      const hash = await rpc("chain_getBlockHash", [block]);
+      if (typeof hash === "string") return hash;
+      if (attempt === HASH_ATTEMPTS)
+        throw new Error(`no hash for block ${block}`);
+      await wait(BLOCK_MS);
+    }
   };
   const compare = (what: string, served: unknown, chain: unknown) => {
     if (canonicalDecimal(served) !== canonicalDecimal(chain))
