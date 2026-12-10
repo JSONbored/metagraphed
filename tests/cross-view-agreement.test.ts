@@ -272,8 +272,8 @@ describe("a block's header and its chain-event body agree", () => {
         `from a tier that reports it answered (source ${body.meta.source})`,
     );
     assert.equal(body.data.count, advertised);
-    // And it must say which store served, not inherit the hot tier's label.
-    assert.equal(body.meta.source, "lakehouse-cold-tier");
+    // And it must say which store served: the chain core (ADR 0033).
+    assert.equal(body.meta.source, "chain-detail-hot-tier");
   });
 
   test("the MCP tool over the same block sees the same rows", async () => {
@@ -314,7 +314,7 @@ describe("a block's header and its chain-event body agree", () => {
     assert.equal(res.status, 200);
     const body = await jsonBody(res);
     assert.equal(body.data.count, 0);
-    assert.equal(body.meta.source, "lakehouse-cold-tier");
+    assert.equal(body.meta.source, "chain-detail-hot-tier");
   });
 });
 

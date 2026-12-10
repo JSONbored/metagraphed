@@ -5,7 +5,6 @@ import {
   buildBlockEvents,
   buildSubnetEvents,
 } from "./account-events.ts";
-import { formatChainEvent, type ChainEventApi } from "./chain-core-detail.ts";
 import { decodeCursor, encodeCursor } from "./cursor.ts";
 import { type ChainNetworkId } from "./chain-network.ts";
 interface FeedKeyed {
@@ -27,10 +26,7 @@ import {
   readSelectedHistoryBlock,
   readSelectedHistoryHash,
 } from "./indexed-history-store.ts";
-import {
-  AccountEventsRowSchema,
-  ChainEventsRowSchema,
-} from "../schemas-src/lakehouse.ts";
+import { AccountEventsRowSchema } from "../schemas-src/lakehouse.ts";
 import {
   parquetReadBudget,
   type ParquetReadBudget,
@@ -285,65 +281,4 @@ async function resolveBlockHeight(
   return indexed == null || Array.isArray(indexed)
     ? null
     : safeBlockNumber(indexed.block_number);
-}
-
-/** The payload `/api/v1/blocks/{n}/chain-events` has always published, built
- * here from lakehouse rows and by src/chain-core-detail.ts from store rows. */
-export interface BlockChainEventsColdResult {
-  block_number: number;
-  count: number;
-  events: ChainEventApi[];
-}
-
-/**
- * Every RAW chain event in one block, in natural read order (#9260).
- *
- * THE ROUTE THIS CLOSES WAS EMPTY FOR ALL OF HISTORY. #9240 gave
- * `/blocks/{n}/chain-events` a hot tier above the decode seam and deliberately
- * left the cold leg null, so the ~8.76M blocks at or below the seam answered
- * `ok: true` with `events: []` -- indistinguishable from a block that emitted
- * nothing, and contradicted by the block header's own `event_count` (block
- * 1,000 advertised 21 while this route served 0). The rows were there the whole
- * time: `chain.chain_events`, verified row-for-row during the migration.
- *
- * NO LIMIT, deliberately, and matching the hot tier exactly. A block is a
- * bounded unit -- the largest observed carried 667 chain events when the
- * per-block maxima were measured -- so there is no
- * page to serve, and a cap chosen "for safety" would silently truncate the one
- * block that exceeded it into a shorter feed that still looked complete.
- *
- * `args` is an opaque JSON string in Iceberg exactly as it is TEXT in D1, and
- * it is decoded ONCE, by formatChainEvent, through the serve-time normalizers
- * both tiers already share -- never a second decoder for the same bytes.
- *
- * Returns null when the lakehouse cannot answer (unconfigured, failed query,
- * or a ref that resolves to no height), so the caller keeps its own decline or
- * schema-stable empty rather than inventing one here.
- */
-export async function loadBlockChainEventsColdTier(
-  env: HistoryReadEnv | null | undefined,
-  ref: string,
-  /** Which chain's lakehouse namespace to read (#8700). */
-  network?: ChainNetworkId,
-): Promise<BlockChainEventsColdResult | null> {
-  const budget = parquetReadBudget();
-  const height = await resolveBlockHeight(env, ref, network, budget);
-  if (height === null) return null;
-
-  const indexed = await readSelectedHistoryBlock(
-    env,
-    "chain_events",
-    height,
-    network,
-    budget,
-  );
-  if (indexed == null) return null;
-  const rows = indexed;
-  const parsed = ChainEventsRowSchema.array().safeParse(rows);
-  if (!parsed.success) return null;
-  const events = parsed.data
-    .sort((a, b) => Number(a.event_index) - Number(b.event_index))
-    .map(formatChainEvent)
-    .filter((event): event is ChainEventApi => Boolean(event));
-  return { block_number: height, count: events.length, events };
 }

@@ -1,43 +1,35 @@
-// The all-events feed served from the lakehouse (#9146).
+// The all-events feed and its stats, served from the chain core (#9146, ADR
+// 0033).
 //
-// `chain.chain_events` is the COMPLETE event stream -- every pallet and method,
-// 895,485,314 rows from block 1 up to wherever the decode lane has reached
-// (8,759,336 when this was written; the ledger moves it, which is why the
-// ceiling below is read rather than assumed) -- as opposed to
-// `chain.account_events`, which decode.rs curates down to three pallets and
-// only the variants with an `extract()` arm. The complete stream remains the
-// source of record, including events outside that curated projection.
+// `chain.events` is the COMPLETE event stream -- every pallet and method, from
+// genesis to the head -- as opposed to `chain.account_events`, which keeps only
+// the variants with an account to index. The chain core holds the events
+// family whole over the range its `chain.coverage` record names, and every
+// read here answers from that one database and from nothing else.
 //
-// A BOUNDED BLOCK WINDOW, AND THAT IS THE WHOLE DESIGN.
+// COVERAGE IS THE COMPLETENESS CLAIM. A page whose block window lies inside
+// the events coverage is the whole answer for that window, short or not: an
+// empty page there is a measurement ("no event matches"), and the caller is
+// handed a continuation to the next window. A window the coverage does not
+// span is a read this tier cannot make whole, so it DECLINES (null), and the
+// route answers its marked degraded empty ("could not look") instead of an
+// empty that reads as measured. The two must never be confused: a sparse
+// filter (`NetworkAdded`) leaves almost every window empty, and each of those
+// is a real answer.
 //
-// The deleted Postgres handler ordered `observed_at` first because
-// `chain_events` was a TimescaleDB hypertable partitioned on `observed_at` --
-// its own comment says so, and on that engine the ordering let ChunkAppend
-// prune to the live head chunk. The lakehouse prunes on `block_number`
-// instead, so that ordering is exactly inverted here. Measured 2026-08-03:
+// A BOUNDED BLOCK WINDOW PER PAGE. Each page reads at most
+// CHAIN_EVENTS_BLOCK_WINDOW blocks below its ceiling, so a filter that matches
+// nothing costs one bounded index range per request rather than a scan of all
+// history. The next page's ceiling is this page's floor, so a page that does
+// not fill still emits `next_before` and the walk continues to genesis, where
+// it ends (`next_before: null`).
 //
-//   default page, ORDER BY observed_at DESC   1.93 GB
-//   ORDER BY block_number DESC, no floor      1.20 GB
-//   WHERE block_number >= head-1000             15.8 MB
-//   WHERE block_number >= head-5000             18.6 MB
-//   WHERE block_number = N (block detail)        1.55 MB
-//
-// A straight port would therefore ship a ~2 GB scan on every request, against
-// shipped cold-tier readers that live at 47-392 MB. The floor is what makes
-// this route affordable at all.
-//
-// COMPLETENESS IS PRESERVED BY THE CURSOR, not by scanning everything. Each
-// page reads one window below its ceiling; the next page's ceiling is the
-// previous page's floor. A page that does not fill still emits `next_before`
-// so a caller can keep walking backwards -- otherwise a sparse
-// pallet/method filter would look exhausted after one window when matches
-// exist deeper. Paging stops only at block 0.
-//
-// `block=` needs no window: selected history reads its block index and applies
-// the same filters and cursor before handing rows to the shared formatter.
+// `block=` needs no window: one block's events are read whole, filtered, and
+// paged by event index.
 
 import {
   type ChainEventApi,
+  chainEventsCoverage,
   formatChainEvent,
   loadBlockChainEventsHotTier,
   loadChainEventsHeadHotTier,
@@ -46,24 +38,15 @@ import {
 import { decodeCursor, encodeCursor } from "./cursor.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import { safeBlockNumber, safeNameLiteral } from "./history-readers.ts";
-import type { ChainEventsRow } from "../generated/lakehouse/types.ts";
-import { lakehouseHeadBlock } from "./blocks-seam.ts";
-import { readSelectedHistoryBlock } from "./indexed-history-store.ts";
-import {
-  loadIndexedChainWindow,
-  loadIndexedChainWindowStats,
-} from "./indexed-chain-windows.ts";
-import { ChainEventsRowSchema } from "../schemas-src/lakehouse.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
 import { loadNativeLeasePresence } from "./lease-presence-native.ts";
 import { readNextSubnetLeaseId } from "./lease-counter.ts";
 import type { ArtifactStoreEnv } from "./projection-store.ts";
 
 /**
- * How many blocks one page may scan. ~16.7 hours of chain at 12s/block, and
- * 18.6 MB measured unfiltered -- the same order as the extrinsics feed (240 MB)
- * and blocks feed (47 MB) already in production. Widening this is a linear
- * cost: 20,000 blocks measured 72.2 MB.
+ * How many blocks one page may scan: ~16.7 hours of chain at 12 s a block.
+ * One feed page is one index range scan of at most this many blocks, so a
+ * filter that matches nothing still answers in bounded time.
  */
 export const CHAIN_EVENTS_BLOCK_WINDOW = 5_000;
 
@@ -88,23 +71,9 @@ export interface ChainEventsPage {
 }
 
 /**
- * Lakehouse rows -> the published event shape.
- *
- * THE SAME FORMATTER the hot tier and `/blocks/{n}/chain-events` use, and
- * for the reason that module states: a caller must not be able to tell which
- * tier answered. Serving the raw rows instead was a live contract break --
- * `chain_events.args` is TEXT in Iceberg, so the feed published a JSON STRING
- * where `ChainEventsFeedArtifact` declares an object, and omitted `summary`
- * entirely while every sibling tier produced it.
- *
- * Cursor fields are read off the RAW rows below, not these: `observed_at` is
- * the cursor's first component and the formatter is free to null it, which
- * would break paging at exactly the rows it cannot format.
- */
-/**
  * One block's already formatted events as a feed page: the same filters,
- * newest-first event order and event-index cursor the archive branch applies
- * to its rows, and no `before`, since an exact block has no older window.
+ * newest-first event order and event-index cursor the feed applies to its
+ * rows, and no `before`, since an exact block has no older window.
  */
 function exactBlockPage(
   events: ChainEventApi[],
@@ -146,6 +115,13 @@ function exactBlockPage(
   };
 }
 
+/**
+ * Chain-core rows -> the published event shape, through THE SAME formatter
+ * `/blocks/{n}/chain-events` uses, so a caller cannot tell which read
+ * answered. Cursor fields are read off the RAW rows, not these: the formatter
+ * is free to null `observed_at`, which would break paging at exactly the rows
+ * it cannot format.
+ */
 function formatEvents(rows: Record<string, unknown>[]) {
   return rows.map((row) => formatChainEvent(row) ?? row) as Record<
     string,
@@ -159,10 +135,9 @@ function formatEvents(rows: Record<string, unknown>[]) {
  *
  * Split out because `loadChainEventsColdTier` returns null for two unrelated
  * reasons -- an unusable filter (the CALLER's error) and an unreachable tier
- * (ours) -- and collapsing them costs real fidelity: MCP surfaced the first as
- * `invalid_params` and GraphQL as BAD_USER_INPUT while the feed still went
- * through a store that answered 400. Reading it from the same guards the query
- * builder uses is what keeps the two from drifting apart.
+ * (ours) -- and collapsing them costs real fidelity: MCP surfaces the first as
+ * `invalid_params` and GraphQL as BAD_USER_INPUT. Reading it from the same
+ * guards the reader uses is what keeps the two from drifting apart.
  */
 export function chainEventsQueryError(query: ChainEventsQuery): string | null {
   const limit = safeBlockNumber(query.limit);
@@ -193,225 +168,148 @@ export function chainEventsQueryError(query: ChainEventsQuery): string | null {
 }
 
 /**
- * One page of the all-events feed, or null when the lakehouse cannot answer
- * faithfully so the caller keeps its schema-stable empty.
+ * One page of the all-events feed from the chain core, or null when it cannot
+ * answer faithfully (an unusable query, no chain core, a failed read, or a
+ * window the events coverage does not span), so the caller keeps its marked
+ * schema-stable empty.
  */
 export async function loadChainEventsColdTier(
   env: HistoryReadEnv | null | undefined,
   query: ChainEventsQuery,
-  /** Which chain's lakehouse namespace to read (#8700). */
-  network?: ChainNetworkId,
+  /** Which chain's core records to read (#8700). */
+  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
 ): Promise<ChainEventsPage | null> {
-  const limit = safeBlockNumber(query.limit);
-  if (limit === null || limit <= 0) return null;
+  return (await loadChainEventsPage(env, query, network))?.page ?? null;
+}
 
+/**
+ * A feed page and whether its whole window is final.
+ *
+ * The chain core writes finalized blocks only, so a window that lies at or
+ * below the coverage's head can never gain or lose a row: one block, and any
+ * page a cursor or `before` pins below the head. Page 1 reads down from the
+ * head itself, which moves, so it is never final.
+ */
+export interface FinalityPage {
+  page: ChainEventsPage;
+  final: boolean;
+}
+
+/** `loadChainEventsColdTier`, with the page's finality. */
+export async function loadChainEventsPage(
+  env: HistoryReadEnv | null | undefined,
+  query: ChainEventsQuery,
+  /** Which chain's core records to read (#8700). */
+  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
+): Promise<FinalityPage | null> {
   // A filter that cannot be expressed safely DECLINES rather than being
   // dropped -- silently widening a filtered feed to everything would be a
   // wrong answer that looks like a working one.
-  for (const [value] of [
-    [query.pallet, "pallet"],
-    [query.method, "method"],
-  ] as [unknown, string][]) {
-    if (value == null) continue;
-    const literal = safeNameLiteral(value);
-    if (literal === null) return null;
-  }
-
+  if (chainEventsQueryError(query) !== null) return null;
+  const limit = safeBlockNumber(query.limit)!;
   const block = query.block == null ? null : safeBlockNumber(query.block);
-  if (query.block != null && block === null) return null;
   const extrinsic =
     query.extrinsic == null ? null : safeBlockNumber(query.extrinsic);
-  if (query.extrinsic != null && extrinsic === null) return null;
-
   const cursor = decodeCursor(query.cursor, CURSOR_ARITY);
-  const before = cursor
-    ? null
-    : query.before == null
-      ? null
-      : safeBlockNumber(query.before);
-  if (query.before != null && !cursor && before === null) return null;
+  const before =
+    cursor || query.before == null ? null : safeBlockNumber(query.before);
+  const pallet = typeof query.pallet === "string" ? query.pallet : null;
+  const method = typeof query.method === "string" ? query.method : null;
 
-  let floor = 0,
-    ceiling = block ?? 0;
-  if (block === null) {
-    // The ceiling this page reads down from. A cursor seeks strictly below its
-    // own row, `before` is the legacy block-exclusive form, and page 1 reads
-    // down from the TOP OF THE LAKEHOUSE.
-    //
-    // That top is READ, not assumed. It used to be `blocksSeamFloor` -- a
-    // CONSTANT -- which is what left this feed's newest event pinned at block
-    // 8,759,336 while the decoder appended 7,200 blocks a day past it, and
-    // which would have anchored testnet at 0. A network whose head is not
-    // knowable DECLINES: no ceiling can be justified, and guessing one scans
-    // the wrong window while looking perfectly healthy.
-    const head = cursor
-      ? (cursor[1] as number)
-      : before !== null
-        ? before - 1
-        : await lakehouseHeadBlock(env, {}, network);
-    if (head === null) return null;
-    ceiling = head;
-    if (!Number.isFinite(ceiling) || ceiling < 0) {
-      return { count: 0, next_before: null, next_cursor: null, events: [] };
-    }
-    floor = Math.max(0, ceiling - CHAIN_EVENTS_BLOCK_WINDOW);
+  const coverage = await chainEventsCoverage(env, network);
+  if (!coverage) return null;
+
+  if (block !== null) {
+    // One block, read whole: inside the coverage an empty block is a quiet
+    // block; outside it nothing can say so.
+    if (block < coverage.floor || block > coverage.head) return null;
+    const core = await loadBlockChainEventsHotTier(env, block, network);
+    if (!core) return null;
+    return {
+      page: exactBlockPage(core.events, {
+        limit,
+        extrinsic,
+        pallet,
+        method,
+        cursorIndex: cursor ? cursor[2]! : null,
+      }),
+      final: true,
+    };
   }
 
-  // THE HOT STORE FIRST, and it answers this feed's common case entirely.
-  //
-  // Measured live 2026-08-17 before this: `?limit=5` took 16.9s, returned ZERO
-  // rows and set `x-metagraph-degraded` -- the lakehouse read hit its 15s
-  // ceiling even though it was already windowed to 5,000 blocks. The same rows
-  // in Neon answer in 0.030ms off the primary key, and they are NEWER: that
-  // store tracks the chain head while the ceiling above is the decode seam,
-  // ~50 minutes back.
-  //
-  // A SHORT PAGE FALLS THROUGH. The hot store is contiguous from its floor to
-  // the head, so a FULL page is provably the newest `limit` at or below the
-  // ceiling; a short one means the rest lies below that floor and only the
-  // lakehouse has it. Serving the short page would truncate the feed silently,
-  // and would also break the walk -- the cursor below is the same three-part
-  // token this function's own pages emit, so falling through is what lets
-  // pagination cross the seam instead of stopping at it.
-  //
-  // Only for the DEFAULT NETWORK: `chain_detail_*` is mainnet's hot tier and
-  // carries no network column, so another chain's feed must not read it.
-  if (
-    block === null &&
-    (network === undefined || network === DEFAULT_CHAIN_NETWORK)
-  ) {
-    const hot = await loadChainEventsHeadHotTier(env, {
+  // The ceiling this page reads down from: strictly below the cursor's row,
+  // below `before` (block-exclusive), or from the coverage's head on page 1.
+  const top = cursor
+    ? cursor[1]!
+    : before !== null
+      ? before - 1
+      : coverage.head;
+  // `before=0` asks for what lies below genesis: the feed has ended.
+  if (top < 0)
+    return {
+      page: { count: 0, next_before: null, next_cursor: null, events: [] },
+      final: true,
+    };
+  // Pinned at or below the head, the window holds finalized blocks only.
+  const final = (cursor !== null || before !== null) && top <= coverage.head;
+  // Above the head there is nothing held yet, so the read starts at the head;
+  // a cursor's own block is then above the window, and its event index no
+  // longer narrows it.
+  const ceiling = Math.min(top, coverage.head);
+  // Below the coverage's floor the core cannot make a window whole.
+  if (ceiling < coverage.floor) return null;
+  const floor = Math.max(coverage.floor, ceiling - CHAIN_EVENTS_BLOCK_WINDOW);
+  const rows = await loadChainEventsHeadHotTier(
+    env,
+    {
       limit,
-      ceiling: cursor
-        ? (cursor[1] as number)
-        : before !== null
-          ? before - 1
-          : null,
+      ceiling,
       floor,
-      cursorEventIndex: cursor ? (cursor[2] as number) : null,
-      pallet: typeof query.pallet === "string" ? query.pallet : null,
-      method: typeof query.method === "string" ? query.method : null,
-    });
-    if (hot !== null && hot.length === limit) {
-      const page = hot as ChainEventsRow[];
-      const tail = page[page.length - 1]!;
-      return {
-        count: page.length,
+      cursorEventIndex: cursor && cursor[1]! <= ceiling ? cursor[2]! : null,
+      pallet,
+      method,
+    },
+    network,
+  );
+  if (rows === null) return null;
+
+  if (rows.length === limit) {
+    const tail = rows[rows.length - 1]!;
+    return {
+      page: {
+        count: rows.length,
         next_before: safeBlockNumber(tail.block_number),
         next_cursor: encodeCursor([
           safeBlockNumber(tail.observed_at),
           safeBlockNumber(tail.block_number),
           safeBlockNumber(tail.event_index),
         ]),
-        events: formatEvents(page),
-      };
-    }
-  }
-
-  // The mainnet core holds each decoded block's events together. Use it
-  // first for exact-block reads, as the block detail route does. An empty
-  // core answer still needs the indexed archive to prove coverage.
-  const nativeBlock =
-    network === undefined || network === DEFAULT_CHAIN_NETWORK ? block : null;
-  if (nativeBlock !== null) {
-    const core = await loadBlockChainEventsHotTier(env, nativeBlock);
-    if (core?.events.length) {
-      return exactBlockPage(core.events, {
-        limit,
-        extrinsic,
-        pallet: query.pallet,
-        method: query.method,
-        cursorIndex: cursor ? (cursor[2] as number) : null,
-      });
-    }
-  }
-  const selected =
-    block === null
-      ? undefined
-      : await readSelectedHistoryBlock(env, "chain_events", block, network);
-  if (selected === null || (selected === undefined && nativeBlock !== null))
-    return null;
-  const parsed =
-    selected === undefined
-      ? undefined
-      : ChainEventsRowSchema.array().safeParse(selected);
-  if (parsed && !parsed.success) return null;
-  const indexed =
-    block === null
-      ? await loadIndexedChainWindow(
-          env,
-          {
-            first: floor,
-            last: ceiling,
-            limit,
-            pallet: typeof query.pallet === "string" ? query.pallet : undefined,
-            method: typeof query.method === "string" ? query.method : undefined,
-            cursor: cursor as number[] | undefined,
-          },
-          network,
-        )
-      : undefined;
-  if (indexed === null) return null;
-  const rows =
-    indexed ??
-    (parsed
-      ? parsed.data
-          .filter((row) => {
-            const index = safeBlockNumber(row.event_index);
-            return (
-              (query.pallet == null || row.pallet === query.pallet) &&
-              (query.method == null || row.method === query.method) &&
-              (extrinsic === null ||
-                safeBlockNumber(row.extrinsic_index) === extrinsic) &&
-              (!cursor || (index !== null && index < (cursor[2] as number)))
-            );
-          })
-          .sort(
-            (a, b) =>
-              (safeBlockNumber(b.event_index) ?? -1) -
-              (safeBlockNumber(a.event_index) ?? -1),
-          )
-          .slice(0, limit)
-      : null);
-  if (rows === null) return null;
-
-  const last = rows.length === limit ? rows[rows.length - 1] : null;
-  if (last) {
-    return {
-      count: rows.length,
-      // `before` moves a network-wide block window. An exact block lookup
-      // has no older window to hand it, and publishing it here would invite a
-      // legacy caller to repeat this same page; only the event cursor applies.
-      next_before: block === null ? safeBlockNumber(last.block_number) : null,
-      next_cursor: encodeCursor([
-        safeBlockNumber(last.observed_at),
-        safeBlockNumber(last.block_number),
-        safeBlockNumber(last.event_index),
-      ]),
-      events: formatEvents(rows),
+        events: formatEvents(rows),
+      },
+      final,
     };
   }
 
-  // A SHORT PAGE IS NOT THE END OF THE FEED. The window may simply hold no
-  // more matches; older ones can exist below it. Hand back a `before` anchored
-  // at the floor so the caller walks to the next window instead of concluding
-  // the feed is exhausted -- the difference between a slow filtered scan and a
-  // silently truncated one. Only block 0 genuinely ends it, and a single-block
-  // lookup has nothing below it to walk to.
-  const exhausted = block !== null || floor <= 0;
+  // A SHORT PAGE IS NOT THE END OF THE FEED. The window holds no more matches,
+  // and older ones can exist below it: hand back a `before` at the floor so
+  // the caller walks to the next window. Only genesis ends the feed.
   return {
-    count: rows.length,
-    next_before: exhausted ? null : floor,
-    next_cursor: null,
-    events: formatEvents(rows),
+    page: {
+      count: rows.length,
+      next_before: floor > 0 ? floor : null,
+      next_cursor: null,
+      events: formatEvents(rows),
+    },
+    final,
   };
 }
 
-/** The `?blocks=` window: default 1000, clamped to the 1-5000 bound the
- * deleted handler enforced, so a stray value cannot widen the scan. */
+/** The `?blocks=` window: default 1000, clamped to 1-5000, so a stray value
+ * cannot widen the aggregate. */
 export const CHAIN_EVENTS_STATS_BLOCKS_DEFAULT = 1_000;
 export const CHAIN_EVENTS_STATS_BLOCKS_MAX = 5_000;
-/** The deleted handler's own output cap. */
+/** The published cap on `activity` (busiest first). */
+const CHAIN_EVENTS_STATS_GROUPS_MAX = 100;
 
 export interface ChainEventsStats {
   window_blocks: number;
@@ -419,69 +317,26 @@ export interface ChainEventsStats {
   activity: Record<string, unknown>[];
 }
 
-/** The complete pallet.method distribution over the most recent N indexed blocks. */
+/** The complete pallet.method distribution over the most recent N blocks the
+ * chain core holds, or null when it cannot answer that window whole. */
 export async function loadChainEventsStatsColdTier(
   env: HistoryReadEnv | null | undefined,
   blocks?: unknown,
-  /** Which chain's lakehouse namespace to read (#8700). */
-  network?: ChainNetworkId,
+  /** Which chain's core records to read (#8700). */
+  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
 ): Promise<ChainEventsStats | null> {
-  return (
-    (await loadChainEventsStatsAnswer(env, blocks, network))?.stats ?? null
-  );
-}
-
-/** The same distribution, with the tier that answered it: the chain core
- * (`hot`) for a window it holds whole, else the lakehouse (`cold`), so a
- * response can name its source truthfully. */
-export async function loadChainEventsStatsAnswer(
-  env: HistoryReadEnv | null | undefined,
-  blocks?: unknown,
-  network?: ChainNetworkId,
-): Promise<{ stats: ChainEventsStats; tier: "hot" | "cold" } | null> {
   const requested = blocks == null ? null : safeBlockNumber(blocks);
   if (blocks != null && requested === null) return null;
   const window =
     requested === null || requested < 1
       ? CHAIN_EVENTS_STATS_BLOCKS_DEFAULT
       : Math.min(requested, CHAIN_EVENTS_STATS_BLOCKS_MAX);
-
-  // THE HOT STORE FIRST, as the feed above does: mainnet's chain core holds
-  // the newest blocks whole and tracks the chain head, so the window it
-  // answers is the recent one the route promises, and the aggregate is one
-  // grouped read rather than a scan of the archive's segments. It declines a
-  // window reaching below its floor, which falls through to the lakehouse.
-  if (network === undefined || network === DEFAULT_CHAIN_NETWORK) {
-    const hot = await loadChainEventsStatsHotTier(env, window);
-    if (hot) {
-      return {
-        stats: {
-          window_blocks: window,
-          groups: hot.groups.length,
-          activity: hot.groups.map((group) => ({ ...group })),
-        },
-        tier: "hot",
-      };
-    }
-  }
-
-  // "The most recent N blocks" means the most recent the LAKEHOUSE holds. The
-  // seam floor is a constant, so this window used to recede further into
-  // history every day while still being published as recent.
-  const head = await lakehouseHeadBlock(env, {}, network);
-  if (head === null) return null;
-  const indexed = await loadIndexedChainWindowStats(
-    env,
-    Math.max(0, head - window + 1),
-    head,
-    network,
-  );
-  if (indexed == null) return null;
-  const rows = indexed;
-  return {
-    stats: { window_blocks: window, groups: rows.length, activity: rows },
-    tier: "cold",
-  };
+  const stats = await loadChainEventsStatsHotTier(env, window, network);
+  if (!stats) return null;
+  const activity = stats.groups
+    .slice(0, CHAIN_EVENTS_STATS_GROUPS_MAX)
+    .map((group) => ({ ...group }));
+  return { window_blocks: window, groups: activity.length, activity };
 }
 
 /** A complete absence proof permits a truthful empty lease history: the native

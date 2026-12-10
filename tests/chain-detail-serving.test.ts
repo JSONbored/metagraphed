@@ -89,10 +89,18 @@ function envWith({
     (covered.length
       ? { floor: Math.min(...covered), head: Math.max(...covered) }
       : null);
+  // The events family's own record: whole from genesis through the newest
+  // covered block, or through the seam when nothing above it is held -- so a
+  // recent block outside it is a gap and an older one answers.
+  const events = {
+    floor: 0,
+    head: covered.length ? Math.max(...covered) : SEAM,
+  };
   const query = async (text: string, values: unknown[] = []) => {
     const sql = text.replace(/\s+/g, " ").trim();
     if (sql === CHAIN_CORE_DETAIL.coverage)
       return coreWindow ? [{ ...coreWindow, observed: 1_785_800_000_000 }] : [];
+    if (sql === CHAIN_CORE_DETAIL.eventsCoverage) return [events];
     if (sql === CHAIN_CORE_DETAIL.coveredHeight)
       return covered.includes(values[1] as number)
         ? [{ block_number: values[1] }]
@@ -275,7 +283,7 @@ describe("REST /blocks/{n}/chain-events", () => {
     );
   });
 
-  test("a block below the seam keeps the existing degraded empty", async () => {
+  test("an older block inside the events coverage answers from the chain core", async () => {
     const res = await handleRequest(
       req(`/api/v1/blocks/${SEAM - 5}/chain-events`),
       envWith({ covered: [] }),
@@ -283,12 +291,9 @@ describe("REST /blocks/{n}/chain-events", () => {
     );
     assert.equal(res.status, 200);
     const body = await json(res);
-    assert.deepEqual(body.data, {
-      block_number: SEAM - 5,
-      count: 0,
-      events: [],
-    });
-    assert.equal(body.meta.source, "data-worker-unavailable");
+    assert.equal(body.data.block_number, SEAM - 5);
+    assert.equal(body.data.count, 1);
+    assert.equal(body.meta.source, "chain-detail-hot-tier");
   });
 });
 

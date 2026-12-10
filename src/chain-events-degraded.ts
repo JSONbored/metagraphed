@@ -16,13 +16,12 @@
 // (markDataApiTierFallbackResponse), so the response is barred from the edge
 // cache and a caller reading headers can tell "no events" from "we could not
 // look". Silence with a marker is honest; a 502 on a route whose data still
-// exists in the lakehouse is just broken.
+// exists is just broken.
 //
-// NOT A REPLACEMENT FOR THE LAKEHOUSE PORT. `chain.chain_events` is exported
-// and current (1 -> 8,759,336), so these routes CAN be served for real -- that
-// is #9146's cold-tier work. This module is the floor underneath it: whatever
-// a future tier cannot answer, the caller gets a contract-shaped payload
-// instead of an error.
+// NOT A REPLACEMENT FOR THE REAL READERS. The chain-events routes answer from
+// the chain core, whose events coverage reaches genesis (ADR 0033). This
+// module is the floor underneath them: whatever a reader cannot answer, the
+// caller gets a contract-shaped payload instead of an error.
 //
 // Every shape here comes from the SAME builder the live path uses
 // (buildSubnetOwnershipHistory / buildSubnetLeaseHistory /
@@ -37,13 +36,13 @@ import {
   CHAIN_EVENTS_LIMIT_MAX,
 } from "./route-limits.ts";
 import {
-  answerBlockDetail,
-  isEmptyChainEventPayload,
+  chainBlockHeightByHash,
+  chainEventsCoverage,
   loadBlockChainEventsHotTier,
   type ChainDetailAnswer,
   type ChainEventApi,
 } from "./chain-core-detail.ts";
-import { loadBlockChainEventsColdTier } from "./events-cold-tier.ts";
+import { safeBlockNumber } from "./history-readers.ts";
 import { buildSubnetConviction } from "./subnet-conviction.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import { buildSubnetLeaseHistory } from "./subnet-lease-history.ts";
@@ -55,8 +54,8 @@ import {
 import { answerSubnetOwnershipHistory } from "./subnet-ownership-answer.ts";
 import {
   type ChainEventsQuery,
-  loadChainEventsColdTier,
-  loadChainEventsStatsAnswer,
+  loadChainEventsPage,
+  loadChainEventsStatsColdTier,
   loadSubnetLeaseHistoryColdTier,
 } from "./chain-events-cold-tier.ts";
 
@@ -67,9 +66,9 @@ const BLOCK_CHAIN_EVENTS = /^\/api\/v1\/blocks\/(\d+)\/chain-events$/;
  * The same route, admitting the `0x` block-hash form of `{ref}`.
  *
  * The ROUTER already accepts a hash (`BLOCK_CHAIN_EVENTS_PATH_PATTERN`,
- * workers/config.ts), and so does every reader underneath -- `answerBlockDetail`
- * resolves a hash ref, and `loadBlockChainEventsColdTier` puts it through
- * `resolveBlockHeight`. Only the tier MATCHER below was numeric-only, so a
+ * workers/config.ts), and so does the reader underneath, which resolves a
+ * hash through the chain core's block headers (`chainBlockHeightByHash`).
+ * Only the tier MATCHER below was numeric-only, so a
  * hash-form request routed in, matched no tier, asked no store, and fell out of
  * `handleChainEventsFamily` as a 503 `data_tier_unavailable` -- a status that
  * says "retry, this is temporary" for a request that could never succeed. That
@@ -217,12 +216,11 @@ export function degradedChainEventsPayload(url: URL): Row | null {
 }
 
 /**
- * The LAKEHOUSE answer for whichever proxied route this URL names, or null
- * when no cold-tier reader covers it (or the reader itself declines).
+ * The real answer for whichever proxied route this URL names, or null when no
+ * reader covers it (or the reader itself declines).
  *
  * The floor above is what a caller gets when nothing can answer; this is the
- * step before it -- #9146's "NOT A REPLACEMENT FOR THE LAKEHOUSE PORT" note
- * made concrete for the one route whose stream already has a reader. Both
+ * step before it. Both
  * live in this module so the six proxied paths are matched in exactly one
  * place: a route that gains a cold tier is a branch here, not a second URL
  * table somewhere else that can silently disagree with this one.
@@ -232,9 +230,8 @@ export function degradedChainEventsPayload(url: URL): Row | null {
  * flagging them would bar them from the edge cache for no reason.
  *
  * `/blocks/{n}/chain-events` is covered too, but by `hotTierBlockChainEvents`
- * below rather than here, because it is the one path with a hot tier to route
- * against first -- putting its cold leg in this function would give it two
- * entry points that could disagree about the same block.
+ * below rather than here, because its caller routes a block outside the
+ * events coverage as a gap rather than a miss.
  *
  * Conviction is covered too, but NOT from the lakehouse -- it reads live chain
  * storage (#9319, src/subnet-lock-state.ts). The note that stood here said
@@ -268,6 +265,10 @@ export function degradedChainEventsPayload(url: URL): Row | null {
 export interface ColdTierAnswer<T = Row> {
   data: T;
   source: string;
+  /** Every row of the answer's window is finalized, so the answer cannot
+   * change under its key: it earns the long edge TTL. Read only when the
+   * answer is written to the cache, never from a cached entry. */
+  final?: boolean;
 }
 
 /**
@@ -289,10 +290,10 @@ export function parseCachedColdTierAnswer(
   return parsed.success ? (parsed.data as ColdTierAnswer) : null;
 }
 
-/** Every branch below except conviction and the chain core's stats reads the
- * lakehouse. */
+/** The ownership and lease-history branches' label. */
 const LAKEHOUSE_TIER = "lakehouse-cold-tier";
-/** The chain core, where the stats aggregate's window lies inside it. */
+/** The chain core: the chain-events feed, its export, its stats and one
+ * block's events (ADR 0033). */
 const CHAIN_CORE_TIER = "chain-detail-hot-tier";
 /** Conviction reads chain storage at request time -- no captured tier exists. */
 const LIVE_CHAIN_TIER = "live-chain-storage";
@@ -319,32 +320,25 @@ export async function coldTierChainEventsPayload(
     // is rather than a second place that decides what the payload contains.
     return lake(await answerSubnetOwnershipHistory(env, ownership[1]));
   }
-  // #9146: the all-events feed. `chain.chain_events` carries every pallet and
-  // method -- 895M rows genesis-to-head -- including kinds the curated
-  // account_events stream drops entirely (PrometheusServed exists only here).
-  // The reader bounds each page to a block window; see its header for why an
-  // unbounded port would have scanned ~2 GB per request.
+  // #9146: the all-events feed, from the chain core's events family (ADR
+  // 0033), which holds every pallet and method genesis-to-head -- including
+  // kinds the curated account_events stream drops entirely (PrometheusServed
+  // exists only here). The reader bounds each page to a block window and
+  // declines a window the events coverage does not span.
   // The paid export tier (#11600): same reader, same rows, export bounds.
-  // Reusing loadChainEventsColdTier rather than writing a second query is the
+  // Reusing loadChainEventsPage rather than writing a second query is the
   // point -- an export that drifted from the feed it exports would be a
   // different answer sold at a higher price.
-  if (url.pathname === "/api/v1/export/chain-events") {
-    return lake(
-      (await loadChainEventsColdTier(
-        env,
-        exportChainEventsQueryFromUrl(url),
-        network,
-      )) as Row | null,
+  const core = (data: Row | null, final = false): ColdTierAnswer | null =>
+    data ? { data, source: CHAIN_CORE_TIER, final } : null;
+  const feed = url.pathname === "/api/v1/chain-events";
+  if (feed || url.pathname === "/api/v1/export/chain-events") {
+    const read = await loadChainEventsPage(
+      env,
+      feed ? chainEventsQueryFromUrl(url) : exportChainEventsQueryFromUrl(url),
+      network,
     );
-  }
-  if (url.pathname === "/api/v1/chain-events") {
-    return lake(
-      (await loadChainEventsColdTier(
-        env,
-        chainEventsQueryFromUrl(url),
-        network,
-      )) as Row | null,
-    );
+    return read ? core({ ...read.page }, read.final) : null;
   }
   const lease = SUBNET_LEASE_HISTORY.exec(url.pathname);
   if (lease) {
@@ -360,18 +354,13 @@ export async function coldTierChainEventsPayload(
       : null;
   }
   if (url.pathname === "/api/v1/chain-events/stats") {
-    // The chain core answers the recent window it holds whole (#13360); the
-    // label says which tier did, as the block route's hot answers do.
-    const stats = await loadChainEventsStatsAnswer(
+    // The chain core answers the recent window it holds whole (#13360).
+    const stats = await loadChainEventsStatsColdTier(
       env,
       url.searchParams.get("blocks"),
       network,
     );
-    if (!stats) return null;
-    return {
-      data: { ...stats.stats },
-      source: stats.tier === "hot" ? CHAIN_CORE_TIER : LAKEHOUSE_TIER,
-    };
+    return core(stats ? { ...stats } : null);
   }
   const conviction = SUBNET_CONVICTION.exec(url.pathname);
   if (conviction) {
@@ -465,27 +454,19 @@ export interface BlockChainEventsPayload {
 }
 
 /**
- * The TIERED answer for `/api/v1/blocks/{n}/chain-events` (#9208, #9260), or
- * null when this URL is not that route.
+ * The answer for `/api/v1/blocks/{ref}/chain-events` (#9208, #9260), or null
+ * when this URL is not that route.
  *
- * This is the one route in the six whose stream the live-follow lane feeds, and
- * it is the reason `chain_events` is in the hot tier at all: the two block
- * feeds above it are unfiltered scans, but this one is a single-block read that
- * a user reaches by clicking a block.
+ * From the chain core alone (ADR 0033): a numeric ref is the height itself and
+ * a 0x hash resolves through the core's block headers, which it keeps for all
+ * of history. Inside the events family's coverage the block is read whole, so
+ * an empty block is a measurement. Outside it the read DECLINES as a `gap`
+ * (the caller's typed 503) rather than an `events: []` no caller can tell from
+ * a quiet block -- which was the whole of #9260. A hash the core does not hold,
+ * an unreadable coverage or a failed read is a `miss`.
  *
- * THE COLD LEG USED TO BE NULL, and that was the whole of #9260. It was the
- * right call when #9208 shipped -- nothing read `chain.chain_events` per block
- * yet, and a null cold leg still routed correctly -- but the consequence was
- * that every one of the ~8.76M blocks at or below the seam answered `miss`,
- * which the caller turns into a schema-stable `events: []`. For a block that
- * really did emit 570 events, an empty 200 is a wrong answer wearing the shape
- * of a quiet one. It now reads the lakehouse, so the routing is what it always
- * claimed to be: hot above the seam, lakehouse at or below it, and a DECLINE
- * only for the genuine gap between them.
- *
- * The `tier` on the answer is not decoration -- callers use it to name the
- * source that actually served, so a lakehouse row is never labelled as the
- * hot tier's.
+ * The `tier` on the answer is what callers name as the source, so it is the
+ * chain core's.
  */
 export async function hotTierBlockChainEvents(
   env: Env | null | undefined,
@@ -495,17 +476,20 @@ export async function hotTierBlockChainEvents(
 ): Promise<ChainDetailAnswer<BlockChainEventsPayload> | null> {
   const block = BLOCK_CHAIN_EVENTS_REF.exec(url.pathname);
   if (!block) return null;
-  return answerBlockDetail<BlockChainEventsPayload>(
-    env,
-    block[1]!,
-    {
-      hot: (height) => loadBlockChainEventsHotTier(env, height),
-      cold: () => loadBlockChainEventsColdTier(env, block[1]!, network),
-      isEmpty: isEmptyChainEventPayload,
-      coldCoverageTable: "chain_events",
-    },
-    // The tiering itself is network-aware: off mainnet there is no D1 hot leg
-    // to route against, so `hot` above is never reached.
-    network,
-  );
+  const ref = block[1]!;
+  const height =
+    safeBlockNumber(ref) ?? (await chainBlockHeightByHash(env, ref, network));
+  if (height === null) return { kind: "miss" };
+  const coverage = await chainEventsCoverage(env, network);
+  if (!coverage) return { kind: "miss" };
+  if (height < coverage.floor || height > coverage.head) {
+    return {
+      kind: "gap",
+      block: height,
+      seam: coverage.floor - 1,
+      coverage: { ...coverage, headObservedAt: null },
+    };
+  }
+  const data = await loadBlockChainEventsHotTier(env, height, network);
+  return data ? { kind: "answer", data, tier: "hot" } : { kind: "miss" };
 }

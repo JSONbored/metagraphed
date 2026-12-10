@@ -3919,33 +3919,23 @@ const CHAIN_EVENTS_PROXY_CACHE_TTL_SECONDS = 60;
  * How long one chain-events answer may sit at the edge (#11003).
  *
  * The flat 60 s this replaces was throwing away answers incapable of changing.
- * `chainEventsCacheKey` is namespaced by contract version, network and the block
- * ref, so a LAKEHOUSE answer for ONE BLOCK cannot go stale within its own key —
- * it is decoded, settled history. Production showed the cost of pretending
- * otherwise: a `cache_status: STALE` on finalized block 8803453, i.e. an answer
- * we computed, stored, discarded 60 seconds later, and re-derived with another
- * scan.
+ * `chainEventsCacheKey` is namespaced by contract version, network and the
+ * full request, so an answer whose whole window is FINAL cannot go stale within
+ * its own key. Production showed the cost of pretending otherwise: a
+ * `cache_status: STALE` on finalized block 8803453, i.e. an answer we
+ * computed, stored, discarded 60 seconds later, and re-derived.
  *
- * BOTH conditions are required, and the second is the one that is easy to miss.
- *
- *  - COLD TIER, because a hot-window answer is still inside the live-follow
- *    range and may yet move. This is the same signal #11001's chain-detail cache
- *    reads, deliberately: the tier IS the immutability, and neither cache
- *    derives a block-depth rule of its own that would then have to agree.
- *
- *  - BLOCK-SCOPED, because this handler also serves the /api/v1/chain-events
- *    FEED and its /stats aggregate, and those are not immutable at all. A feed
- *    page is a window over a growing stream: new events land, and the same
- *    key's correct answer changes. Only a single block's events are fixed, so
- *    only they earn the long TTL — the feed keeps 60 s.
+ * FINALITY, not a tier label, decides it. The chain core writes finalized
+ * blocks only, so the reader marks an answer `final` when its window lies at
+ * or below the coverage's head: one block's events, and a feed page a cursor
+ * or `before` pins there. Page 1 reads down from the moving head, and the
+ * stats aggregate covers the newest blocks, so neither is final and both keep
+ * 60 s; so does anything the reader did not mark.
  */
 export function chainEventsCacheTtlSeconds(
-  url: URL,
-  answer: { source?: string } | null,
+  answer: { final?: boolean } | null,
 ): number {
-  const blockScoped = BLOCK_CHAIN_EVENTS_PATH_PATTERN.test(url.pathname);
-  const settled = answer?.source === "lakehouse-cold-tier";
-  return blockScoped && settled
+  return answer?.final === true
     ? CHAIN_DETAIL_EDGE_CACHE_TTL_SECONDS
     : CHAIN_EVENTS_PROXY_CACHE_TTL_SECONDS;
 }
@@ -4315,36 +4305,31 @@ export async function handleChainEventsFamily(
     : null;
 
   if (!answer) {
-    // #9208/#9260: the TIERED block-detail read first. /blocks/{n}/chain-events
-    // is the one route here a user reaches by clicking a block, so it routes
-    // hot above the decode seam, lakehouse at or below it, and DECLINES for the
-    // gap between them rather than degrading to an `events: []` no caller can
-    // tell from a quiet block. A gap is transient by definition and is returned
-    // WITHOUT being cached.
+    // #9208/#9260: the block-detail read first. /blocks/{n}/chain-events is
+    // the one route here a user reaches by clicking a block, so it answers
+    // from the chain core inside the events coverage and DECLINES outside it
+    // rather than degrading to an `events: []` no caller can tell from a quiet
+    // block. A gap is transient by definition and is returned WITHOUT being
+    // cached.
     const hot = await hotTierBlockChainEvents(env, url, chain);
     if (hot?.kind === "gap") return chainDetailGapResponse(hot);
     answer =
       hot?.kind === "answer"
-        ? {
-            data: hot.data,
-            // Name the tier that ACTUALLY served. Labelling a lakehouse row as
-            // the hot tier's would make the one thing this meta exists to
-            // report -- which store answered -- a guess.
-            source:
-              hot.tier === "cold"
-                ? "lakehouse-cold-tier"
-                : "chain-detail-hot-tier",
-          }
+        ? // The chain core holds finalized blocks only, so one block's
+          // events are final the moment they answer.
+          { data: hot.data, source: "chain-detail-hot-tier", final: true }
         : await coldTierChainEventsPayload(env, url, chain);
     if (answer && cacheable) {
+      const { data, source } = answer;
+      const ttl = chainEventsCacheTtlSeconds(answer);
       cacheWrite(ctx, () =>
         cacheable.store.put(
           cacheable.key,
-          new Response(JSON.stringify(answer), {
+          new Response(JSON.stringify({ data, source }), {
             status: 200,
             headers: {
               "content-type": "application/json",
-              "cache-control": `public, s-maxage=${chainEventsCacheTtlSeconds(url, answer)}`,
+              "cache-control": `public, s-maxage=${ttl}`,
             },
           }),
         ),

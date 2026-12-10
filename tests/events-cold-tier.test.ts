@@ -3,13 +3,10 @@ import { beforeEach, describe, test, vi } from "vitest";
 import * as feeds from "../src/indexed-account-feeds.ts";
 import * as history from "../src/indexed-history-store.ts";
 import { nativeAccountRow } from "./helpers/native-account-row.ts";
-import { CHAIN_EVENTS_COLUMNS } from "../generated/lakehouse/types.ts";
-import { ChainEventsRowSchema } from "../schemas-src/lakehouse.ts";
 import {
   loadAccountEventsColdTier,
   loadSubnetEventsColdTier,
   loadBlockEventsColdTier,
-  loadBlockChainEventsColdTier,
 } from "../src/events-cold-tier.ts";
 const ADDR = "5EYCAe5jLQhn6ofDSvqF6iY53erXNkwhyE1aCEgvi1NNs91F",
   HASH = "0x" + "ab".repeat(32);
@@ -23,17 +20,6 @@ const row = (i = 1) =>
     observed_at: 1700000000000,
     hotkey: ADDR,
     netuid: 7,
-  });
-const raw = (i = 1) =>
-  ChainEventsRowSchema.required().parse({
-    ...Object.fromEntries(CHAIN_EVENTS_COLUMNS.map((k) => [k, null])),
-    block_number: 100,
-    event_index: i,
-    extrinsic_index: 0,
-    pallet: "Balances",
-    method: "Transfer",
-    args: "[]",
-    observed_at: 1700000000000,
   });
 beforeEach(() => {
   page.mockReset().mockResolvedValue([row(2), row(1)]);
@@ -186,7 +172,6 @@ describe("native block event detail", () => {
     }
     for (const ref of ["bad", "-1"]) {
       assert.equal(await loadBlockEventsColdTier({}, ref, { limit: 2 }), null);
-      assert.equal(await loadBlockChainEventsColdTier({}, ref), null);
     }
     for (const args of [
       { limit: 0 },
@@ -200,24 +185,6 @@ describe("native block event detail", () => {
         await loadBlockEventsColdTier({}, "100", { limit: 2 }),
         null,
       );
-      assert.equal(await loadBlockChainEventsColdTier({}, "100"), null);
     }
-  });
-  test("raw block events are uncapped, validated and formatted once", async () => {
-    block.mockResolvedValue(
-      Array.from({ length: 700 }, (_, i) => raw(700 - i)),
-    );
-    const result = await loadBlockChainEventsColdTier({}, HASH, "testnet");
-    assert.equal(result?.count, 700);
-    assert.equal(result.events[0].event_index, 1);
-    assert.equal(result.events.at(-1)?.event_index, 700);
-    assert.deepEqual(result.events[0].args, []);
-    assert.equal(block.mock.lastCall?.[1], "chain_events");
-    block.mockResolvedValue([]);
-    assert.deepEqual(await loadBlockChainEventsColdTier({}, "100"), {
-      block_number: 100,
-      count: 0,
-      events: [],
-    });
   });
 });
