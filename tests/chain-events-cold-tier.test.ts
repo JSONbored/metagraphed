@@ -389,6 +389,7 @@ describe("the route dispatch labels the chain core", () => {
     assert.deepEqual(answered, {
       data: { window_blocks: 10, groups: 0, activity: [] },
       source: "chain-detail-hot-tier",
+      final: false,
     });
     coverage.mockResolvedValue(null);
     stats.mockResolvedValue(null);

@@ -226,11 +226,6 @@ async function readFileRanges(
   projection?: {
     columns: string[];
     compactAttribution?: boolean;
-    consume?(
-      rows: Record<string, unknown>[],
-      start: number,
-      identity: string,
-    ): void;
   },
 ): Promise<Record<string, unknown>[]> {
   if (
@@ -313,7 +308,7 @@ async function readFileRanges(
       : (projection?.columns ?? Object.keys(index.groups[0].columns));
 
     // Share single-page decoding, discard gaps, then restore run order.
-    // Preserve multi-page pruning and streaming memory bounds.
+    // Preserve multi-page pruning.
     const batches: {
       start: number;
       end: number;
@@ -326,7 +321,6 @@ async function readFileRanges(
       if (previous)
         while (groupEnd < previous.end) groupEnd += index.groups[++group].rows;
       if (
-        !projection?.consume &&
         previous &&
         selection.start < groupEnd &&
         Object.values(index.groups[group].columns).every(
@@ -338,37 +332,23 @@ async function readFileRanges(
       } else batches.push({ ...selection, selections: [selection] });
     }
     for (const { start, end, selections } of batches) {
-      // Streaming releases each part: bound resident batches separately
-      // from the cumulative I/O quota.
-      const partBudget = projection?.consume
-        ? { ...budget, decodedBytes: 0, values: 0 }
-        : budget;
-      let batch: Record<string, unknown>[];
-      try {
-        batch = await readIndexedParquet(
-          source,
-          index,
-          start,
-          end,
-          columns,
-          partBudget,
-        );
-      } finally {
-        budget.bytes = partBudget.bytes;
-        budget.requests = partBudget.requests;
-      }
+      let batch = await readIndexedParquet(
+        source,
+        index,
+        start,
+        end,
+        columns,
+        budget,
+      );
       if (attribution)
         batch = batch.map((row, i) => ({
           ...row,
           __economics_subnet_ids: attribution[start + i],
         }));
-      if (projection?.consume)
-        projection.consume(batch, start + part.rowStart, file.sourceIdentity);
-      else
-        for (const selection of selections)
-          rows[selection.ordinal].push(
-            ...batch.slice(selection.start - start, selection.end - start),
-          );
+      for (const selection of selections)
+        rows[selection.ordinal].push(
+          ...batch.slice(selection.start - start, selection.end - start),
+        );
     }
   }
   return rows.flat();

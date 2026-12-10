@@ -54,7 +54,7 @@ import {
 import { answerSubnetOwnershipHistory } from "./subnet-ownership-answer.ts";
 import {
   type ChainEventsQuery,
-  loadChainEventsColdTier,
+  loadChainEventsPage,
   loadChainEventsStatsColdTier,
   loadSubnetLeaseHistoryColdTier,
 } from "./chain-events-cold-tier.ts";
@@ -265,6 +265,10 @@ export function degradedChainEventsPayload(url: URL): Row | null {
 export interface ColdTierAnswer<T = Row> {
   data: T;
   source: string;
+  /** Every row of the answer's window is finalized, so the answer cannot
+   * change under its key: it earns the long edge TTL. Read only when the
+   * answer is written to the cache, never from a cached entry. */
+  final?: boolean;
 }
 
 /**
@@ -322,28 +326,19 @@ export async function coldTierChainEventsPayload(
   // exists only here). The reader bounds each page to a block window and
   // declines a window the events coverage does not span.
   // The paid export tier (#11600): same reader, same rows, export bounds.
-  // Reusing loadChainEventsColdTier rather than writing a second query is the
+  // Reusing loadChainEventsPage rather than writing a second query is the
   // point -- an export that drifted from the feed it exports would be a
   // different answer sold at a higher price.
-  const core = (data: Row | null): ColdTierAnswer | null =>
-    data ? { data, source: CHAIN_CORE_TIER } : null;
-  if (url.pathname === "/api/v1/export/chain-events") {
-    return core(
-      (await loadChainEventsColdTier(
-        env,
-        exportChainEventsQueryFromUrl(url),
-        network,
-      )) as Row | null,
+  const core = (data: Row | null, final = false): ColdTierAnswer | null =>
+    data ? { data, source: CHAIN_CORE_TIER, final } : null;
+  const feed = url.pathname === "/api/v1/chain-events";
+  if (feed || url.pathname === "/api/v1/export/chain-events") {
+    const read = await loadChainEventsPage(
+      env,
+      feed ? chainEventsQueryFromUrl(url) : exportChainEventsQueryFromUrl(url),
+      network,
     );
-  }
-  if (url.pathname === "/api/v1/chain-events") {
-    return core(
-      (await loadChainEventsColdTier(
-        env,
-        chainEventsQueryFromUrl(url),
-        network,
-      )) as Row | null,
-    );
+    return read ? core({ ...read.page }, read.final) : null;
   }
   const lease = SUBNET_LEASE_HISTORY.exec(url.pathname);
   if (lease) {

@@ -179,6 +179,29 @@ export async function loadChainEventsColdTier(
   /** Which chain's core records to read (#8700). */
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
 ): Promise<ChainEventsPage | null> {
+  return (await loadChainEventsPage(env, query, network))?.page ?? null;
+}
+
+/**
+ * A feed page and whether its whole window is final.
+ *
+ * The chain core writes finalized blocks only, so a window that lies at or
+ * below the coverage's head can never gain or lose a row: one block, and any
+ * page a cursor or `before` pins below the head. Page 1 reads down from the
+ * head itself, which moves, so it is never final.
+ */
+export interface FinalityPage {
+  page: ChainEventsPage;
+  final: boolean;
+}
+
+/** `loadChainEventsColdTier`, with the page's finality. */
+export async function loadChainEventsPage(
+  env: HistoryReadEnv | null | undefined,
+  query: ChainEventsQuery,
+  /** Which chain's core records to read (#8700). */
+  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
+): Promise<FinalityPage | null> {
   // A filter that cannot be expressed safely DECLINES rather than being
   // dropped -- silently widening a filtered feed to everything would be a
   // wrong answer that looks like a working one.
@@ -202,13 +225,16 @@ export async function loadChainEventsColdTier(
     if (block < coverage.floor || block > coverage.head) return null;
     const core = await loadBlockChainEventsHotTier(env, block, network);
     if (!core) return null;
-    return exactBlockPage(core.events, {
-      limit,
-      extrinsic,
-      pallet,
-      method,
-      cursorIndex: cursor ? cursor[2]! : null,
-    });
+    return {
+      page: exactBlockPage(core.events, {
+        limit,
+        extrinsic,
+        pallet,
+        method,
+        cursorIndex: cursor ? cursor[2]! : null,
+      }),
+      final: true,
+    };
   }
 
   // The ceiling this page reads down from: strictly below the cursor's row,
@@ -220,7 +246,12 @@ export async function loadChainEventsColdTier(
       : coverage.head;
   // `before=0` asks for what lies below genesis: the feed has ended.
   if (top < 0)
-    return { count: 0, next_before: null, next_cursor: null, events: [] };
+    return {
+      page: { count: 0, next_before: null, next_cursor: null, events: [] },
+      final: true,
+    };
+  // Pinned at or below the head, the window holds finalized blocks only.
+  const final = (cursor !== null || before !== null) && top <= coverage.head;
   // Above the head there is nothing held yet, so the read starts at the head;
   // a cursor's own block is then above the window, and its event index no
   // longer narrows it.
@@ -245,14 +276,17 @@ export async function loadChainEventsColdTier(
   if (rows.length === limit) {
     const tail = rows[rows.length - 1]!;
     return {
-      count: rows.length,
-      next_before: safeBlockNumber(tail.block_number),
-      next_cursor: encodeCursor([
-        safeBlockNumber(tail.observed_at),
-        safeBlockNumber(tail.block_number),
-        safeBlockNumber(tail.event_index),
-      ]),
-      events: formatEvents(rows),
+      page: {
+        count: rows.length,
+        next_before: safeBlockNumber(tail.block_number),
+        next_cursor: encodeCursor([
+          safeBlockNumber(tail.observed_at),
+          safeBlockNumber(tail.block_number),
+          safeBlockNumber(tail.event_index),
+        ]),
+        events: formatEvents(rows),
+      },
+      final,
     };
   }
 
@@ -260,10 +294,13 @@ export async function loadChainEventsColdTier(
   // and older ones can exist below it: hand back a `before` at the floor so
   // the caller walks to the next window. Only genesis ends the feed.
   return {
-    count: rows.length,
-    next_before: floor > 0 ? floor : null,
-    next_cursor: null,
-    events: formatEvents(rows),
+    page: {
+      count: rows.length,
+      next_before: floor > 0 ? floor : null,
+      next_cursor: null,
+      events: formatEvents(rows),
+    },
+    final,
   };
 }
 

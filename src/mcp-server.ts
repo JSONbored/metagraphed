@@ -3867,7 +3867,7 @@ async function loadSubnetEconomics(
 // DATA_API path, now reused by GraphQL's chain_events_stats field too.
 
 // One page of the raw recent chain-events feed (newest first) from the
-// the chain_events lakehouse tier — the same path
+// the chain core's events — the same path
 // loadChainActivity uses for the stats aggregate. Optional pallet/method/block/
 // extrinsic filters + an opaque keyset cursor; the data Worker validates the
 // filter combo and returns 400, surfaced here as a clean invalid_params error.
