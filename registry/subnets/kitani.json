@@ -1,0 +1,30 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "kitani",
+  "netuid": 132,
+  "registered_at_block": 9633939,
+  "schema_version": 1,
+  "slug": "sn-132",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-132-kitani-subnet-api",
+      "kind": "subnet-api",
+      "name": "kitani subnet-api",
+      "provider": "kitani",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "daronely"
+      },
+      "source_urls": ["https://kitani.ai/docs"],
+      "url": "https://api.kitani.ai/v1/models"
+    }
+  ]
+}

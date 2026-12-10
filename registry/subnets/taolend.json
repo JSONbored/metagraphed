@@ -22,13 +22,13 @@
     "source_count": 6,
     "verified_at": "2026-07-16T00:00:00.000Z"
   },
-  "name": "Carbon",
+  "name": "TaoLend",
   "netuid": 116,
-  "registered_at_block": 9210632,
-  "notes": "Reviewed overlay for SN116 TaoLend. Native chain identity has drifted again (now \"Memo\", previously \"hard_sign\"), while public subnet directories, the website, and the source repository all still identify SN116 as TaoLend. The official website is tracked but currently returns server errors to simple probes. The previously discovered source repository currently returns 404 and is not promoted. Root->128 accuracy audit re-review pass (#5903): fixed 1 missing probe block; noted subnet_emission_enabled is currently false.",
+  "registered_at_block": 8294730,
+  "notes": "Record of SN116's previous registration (block 8,294,730): TaoLend. Netuid 116 was re-registered at block 9,210,632 by a new owner, so this manifest no longer applies; the new registration is served from the chain. Reviewed overlay for SN116 TaoLend. Native chain identity has drifted again (now \"Memo\", previously \"hard_sign\"), while public subnet directories, the website, and the source repository all still identify SN116 as TaoLend. The official website is tracked but currently returns server errors to simple probes. The previously discovered source repository currently returns 404 and is not promoted. Root->128 accuracy audit re-review pass (#5903): fixed 1 missing probe block; noted subnet_emission_enabled is currently false.",
   "schema_version": 1,
   "slug": "taolend",
-  "source_repo": "https://github.com/carbonphysicsai/Carbon",
+  "source_repo": null,
   "status": "active",
   "revenue_search": {
     "searched_at": "2026-08-10T00:00:00Z",
@@ -129,5 +129,5 @@
       "url": "https://api.taomarketcap.com/public/v1/subnets/116/"
     }
   ],
-  "website_url": "https://carbonphysics.ai"
+  "website_url": "https://taolend.io/"
 }
