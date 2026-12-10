@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { parse } from "graphql";
 import { describe, test } from "vitest";
 import {
+  GRAPHQL_COST_VISIT_BUDGET,
   GRAPHQL_FIELD_COST_PATHS,
   graphqlCostUnits,
   graphqlFieldCostUnits,
@@ -85,6 +86,36 @@ describe("a document's cost", () => {
       DEEP,
     );
   });
+
+  /** Thirty fragments, each spreading the next twice, the last selecting
+   * `leaf`: expanded spread by spread, 2^30 selections. */
+  const doubling = (leaf: string) =>
+    "query { ...F0 } " +
+    Array.from(
+      { length: 30 },
+      (_, i) => `fragment F${i} on Query { ...F${i + 1} ...F${i + 1} }`,
+    ).join(" ") +
+    ` fragment F30 on Query { ${leaf} }`;
+
+  test("a doubling fragment chain is priced once per fragment, inside the visit budget", () => {
+    // Priced at all (not null) means fewer than GRAPHQL_COST_VISIT_BUDGET
+    // selections were visited, where expanding every spread visits 2^30.
+    assert.equal(
+      cost(doubling("__schema { queryType { name } }")),
+      DEFAULT_ROUTE_COST_WEIGHT,
+    );
+    // Each spread still charges the fragment's whole price.
+    assert.equal(cost(doubling("chain_stake_flow { window }")), 2 ** 30 * DEEP);
+  });
+
+  test("a document past the visit budget is not priced", () => {
+    const wide = Array.from(
+      { length: GRAPHQL_COST_VISIT_BUDGET + 1 },
+      (_, i) => `a${i}: __typename`,
+    ).join(" ");
+    assert.equal(cost(`{ ${wide} }`), null);
+    assert.equal(cost(`{ ...Wide } fragment Wide on Query { ${wide} }`), null);
+  });
 });
 
 describe("the handler", () => {
@@ -137,6 +168,26 @@ describe("the handler", () => {
     const { env, keys } = limiterEnv(false);
     const response = await handleGraphQLRequest(post("{ __typename }"), env);
     assert.equal(response.status, 200);
+    assert.deepEqual(keys, []);
+  });
+
+  test("a document too wide to price is refused, never run for free", async () => {
+    const { env, keys } = limiterEnv(true);
+    const wide = Array.from(
+      { length: GRAPHQL_COST_VISIT_BUDGET + 1 },
+      (_, i) => `a${i}: __schema { queryType { name } }`,
+    ).join(" ");
+    const response = await handleGraphQLRequest(
+      post(`{ chain_stake_flow { window } ${wide} }`),
+      env,
+    );
+    assert.equal(response.status, 400);
+    const body = (await response.json()) as {
+      errors: { extensions: { code: string } }[];
+      data?: unknown;
+    };
+    assert.equal(body.errors[0]!.extensions.code, "COMPLEXITY_LIMIT_EXCEEDED");
+    assert.equal(body.data, undefined);
     assert.deepEqual(keys, []);
   });
 });
