@@ -3,7 +3,6 @@
     "baseline-curated",
     "compute",
     "identity-drift",
-    "identity-placeholder",
     "identity-reviewed",
     "official-source-repo"
   ],
@@ -20,10 +19,11 @@
     "verified_at": "2026-07-16T01:25:00.000Z"
   },
   "dashboard_url": "https://taomarketcap.com/subnets/39",
-  "name": "deprecated",
+  "held_until_block": 9544103,
+  "name": "Basilica",
   "netuid": 39,
+  "notes": "SN39's Basilica (One Covenant) tenure: the on-chain identity read \"deprecated\" from before block 8,000,000 and named a new project, Kokoah, from block 9,544,103 under the same owner. This manifest is that tenure's record; Kokoah is described by kokoah.json. Reviewed overlay for SN39 using the live One Covenant Basilica repository and website. Native chain identity currently reports a deprecated placeholder (re-confirmed live this pass, native_name_quality: chain -- a genuine on-chain read, not a fallback), so this remains an explicit identity-drift entry rather than a silent rename. This pass fixed 3 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. Re-checked for an OpenAPI schema on api.basilica.ai (/openapi.json, /docs both still 404) -- gap_notes remain accurate. All 7 surfaces re-verified live.",
   "registered_at_block": 3280104,
-  "notes": "Reviewed overlay for SN39 using the live One Covenant Basilica repository and website. Native chain identity currently reports a deprecated placeholder (re-confirmed live this pass, native_name_quality: chain -- a genuine on-chain read, not a fallback), so this remains an explicit identity-drift entry rather than a silent rename. This pass fixed 3 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. Re-checked for an OpenAPI schema on api.basilica.ai (/openapi.json, /docs both still 404) -- gap_notes remain accurate. All 7 surfaces re-verified live.",
   "revenue_search": {
     "checked": ["docs", "website"],
     "notes": "Commerce is visible but no revenue FIGURE is published: pricing/billing signals found on this subnet's own site or docs (docs:pricing). \"No observable external revenue\" means no published amount, not no revenue.",
@@ -189,5 +189,7 @@
       ],
       "url": "https://docs.basilica.ai/llms-full.txt"
     }
-  ]
+  ],
+  "source_repo": "https://github.com/one-covenant/basilica",
+  "website_url": "https://www.basilica.ai/"
 }
