@@ -28,6 +28,7 @@ import {
   stableStringify,
   subnetSurfaceKey,
   writeRepositoryJson,
+  overlayDescribesRegistration,
 } from "./lib.ts";
 import { normalizeGitHubLogin } from "./registry-identity.ts";
 
@@ -82,7 +83,7 @@ if (sourceUrls.length === 0)
 if (!submittedBy) fail("--submitted-by or GITHUB_ACTOR is required");
 if (authRequired === null) fail("--auth-required must be true or false");
 
-const { filePath, document } = await resolveSubnetFile(netuid);
+const { filePath, document } = await resolveSubnetFile(netuid, subnet as Row);
 if (!document) {
   fail(
     `No registry/subnets file for netuid ${netuid}. Scaffold it first:\n` +
@@ -303,13 +304,21 @@ async function fetchOpenApi(
   return null;
 }
 
+// The manifest of the netuid's current registration: a previous team's
+// manifest stays as its registration's record and never takes the new
+// team's surfaces (docs/curation-playbook.md).
 async function resolveSubnetFile(
   targetNetuid: number,
+  nativeSubnet: Row,
 ): Promise<{ filePath: string | null; document: Row | null }> {
   const files = await listJsonFiles(path.join(repoRoot, "registry/subnets"));
   for (const file of files) {
     const doc = await readJson(file);
-    if (doc?.netuid === targetNetuid) return { filePath: file, document: doc };
+    if (
+      doc?.netuid === targetNetuid &&
+      overlayDescribesRegistration(doc, nativeSubnet)
+    )
+      return { filePath: file, document: doc };
   }
   return { filePath: null, document: null };
 }
