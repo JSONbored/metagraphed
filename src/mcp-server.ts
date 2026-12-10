@@ -10112,8 +10112,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "(ColdkeySwapDisputes), policy snapshot (ColdkeySwapV2PolicySnapshots) " +
       "and capture stamp, soonest-executable first, beside the chain-wide " +
       "announcement/reannouncement delays. Since runtime spec 500 the chain " +
-      "refuses new announcements (SubtensorModule.swap_coldkey swaps the " +
-      "signing coldkey directly), so this set only drains as the " +
+      "refuses new announcements (SubtensorModule.swap_coldkey now swaps at " +
+      "once, signed by the account being swapped), so this set only drains " +
+      "as the " +
       "announcements made before then are executed, disputed or cleared. " +
       "Until the engine's swap capture " +
       "lands, the state holds no rows and the response is the schema-stable " +
