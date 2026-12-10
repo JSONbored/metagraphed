@@ -23,9 +23,7 @@ const SURFACE_ID = "sn-103-djinn-health";
 
 const registry = JSON.parse(
   readFileSync(
-    fileURLToPath(
-      new URL("../registry/subnets/djinn.json", import.meta.url),
-    ),
+    fileURLToPath(new URL("../registry/subnets/djinn.json", import.meta.url)),
     "utf8",
   ),
 );
