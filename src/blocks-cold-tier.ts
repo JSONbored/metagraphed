@@ -42,9 +42,8 @@ import {
   CHAIN_CORE_BLOCK_BY_HASH,
   CHAIN_CORE_BLOCK_BY_HEIGHT,
   CHAIN_CORE_BLOCK_NEIGHBOURS,
-  CHAIN_CORE_BLOCK_OBSERVED,
+  CHAIN_CORE_INDEXED_AUTHOR_FEED,
   chainCoreBlockFeedSql,
-  chainCoreIndexedAuthorFeedSql,
   chainCoreNetwork,
   chainViewsStore,
   type ChainViewsStore,
@@ -189,40 +188,40 @@ async function chainCoreHeadRows(
   }
 }
 
+/** Only the author, height bounds and a height cursor reach the index: each
+ * is part of its key order, so a page costs the coverage check plus `want`
+ * index entries. Any other filter or an observed-time order could walk the
+ * author's whole history, and keeps the route's previous answer. */
+function indexedAuthorQuery(
+  query: BlockFeedQuery,
+  cursor: BlockFeedCursor | null,
+) {
+  if (cursor && (cursor.mode === "observed" || cursor.height == null))
+    return false;
+  return (
+    query.from == null &&
+    query.to == null &&
+    query.minExtrinsics == null &&
+    query.specVersion == null &&
+    query.minEvents == null
+  );
+}
+
 async function chainCoreIndexedAuthorRows(
   core: ChainViewsStore,
-  query: BlockFeedQuery,
   cursor: BlockFeedCursor | null,
   bounds: { author: string; from: number; through: number | null },
   want: number,
 ) {
-  const filters = blockFeedFilters(
-    query,
-    CHAIN_CORE_BLOCK_OBSERVED,
-    "event_count",
-  );
-  if (!filters || cursor?.height === null) return null;
-  const { where, params } = filters;
-  let ceiling: number | null = null;
-  if (cursor?.mode === "observed") {
-    where.push(`(${CHAIN_CORE_BLOCK_OBSERVED}, b.block_number) < (?, ?)`);
-    params.push(cursor.observed!, cursor.height);
-  } else if (cursor) {
-    ceiling = cursor.height! - 1;
-  }
   try {
     const rows = await core.query<BlockAuthorFeedRow>(
-      chainCoreIndexedAuthorFeedSql(
-        where.map((clause) => `AND ${clause}`).join(" "),
-        cursor?.mode === "observed",
-      ),
+      CHAIN_CORE_INDEXED_AUTHOR_FEED,
       [
         bounds.from,
         bounds.through,
-        ceiling,
+        cursor ? cursor.height! - 1 : null,
         chainCoreNetwork(DEFAULT_CHAIN_NETWORK),
         bounds.author,
-        ...params,
         want,
       ],
     );
@@ -336,10 +335,13 @@ export async function loadBlockFeedColdTier(
       if (rows !== null)
         return formatBlockFeedPage(rows, limit, offset, cursor);
     }
-    if (core && (cursor || !offsetBeyondEmulationCap(offset))) {
+    if (
+      core &&
+      indexedAuthorQuery(query, cursor) &&
+      (cursor || !offsetBeyondEmulationCap(offset))
+    ) {
       const rows = await chainCoreIndexedAuthorRows(
         core,
-        query,
         cursor,
         { author, from: lo ?? 0, through: hi },
         want,

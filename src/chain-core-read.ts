@@ -66,11 +66,6 @@ const BLOCK_SELECT =
   "native_transfer_tao, stake_flow_tao, economic_activity_tao, fee_tao, tip_tao, " +
   "issuance_tao, subnet_ids";
 
-/** Time reported by chain.block_rows, applied before picking an author page. */
-export const CHAIN_CORE_BLOCK_OBSERVED =
-  "chain.epoch_ms(COALESCE(b.produced_at, b.observed_at))";
-
-/** A page of blocks newest first, under the caller's bound predicates. */
 export function chainCoreBlockFeedSql(
   where: readonly string[],
   observedOrder: boolean,
@@ -97,20 +92,11 @@ export function chainCoreBlockFeedSql(
 }
 
 /** Page a known author after checking the indexed interval for missing rows
- * and missing attribution. Bind lower/upper heights, the cursor ceiling,
- * network, author, then the filters and limit. The single statement
- * avoids a race with a block inserted after the coverage check. */
-export function chainCoreIndexedAuthorFeedSql(
-  filters: string,
-  observedOrder: boolean,
-): string {
-  const keyOrder = observedOrder
-    ? `${CHAIN_CORE_BLOCK_OBSERVED} DESC, b.block_number DESC`
-    : "b.block_number DESC";
-  const pageOrder = observedOrder
-    ? "observed_at DESC, block_number DESC"
-    : "block_number DESC";
-  return `WITH bounds AS MATERIALIZED (
+ * and missing attribution. Binds: lower height, upper height (null: the held
+ * head), cursor ceiling (null: none), network, author, limit. One statement, so
+ * a block inserted after the coverage check cannot join the page. The page is
+ * an index-ordered seek on blocks_by_author (migration 0127) capped by LIMIT. */
+export const CHAIN_CORE_INDEXED_AUTHOR_FEED = `WITH bounds AS MATERIALIZED (
     SELECT c.network_id, c.complete_from, c.complete_through, ?::bigint AS requested_from,
       LEAST(COALESCE(?::bigint, (SELECT MAX(b.block_number) FROM chain.blocks b
         WHERE b.network_id = c.network_id)), ?::bigint) AS requested_through
@@ -131,14 +117,12 @@ export function chainCoreIndexedAuthorFeedSql(
       WHERE covered.complete AND b.network_id = covered.network_id
         AND b.block_number BETWEEN covered.requested_from AND covered.requested_through
         AND b.block_number > 0 AND b.author = (SELECT a.account FROM chain.accounts a WHERE a.ss58 = ?)
-        ${filters}
-      ORDER BY ${keyOrder} LIMIT ?
+      ORDER BY b.block_number DESC LIMIT ?
     ) keys CROSS JOIN LATERAL (
       SELECT * FROM chain.block_rows r WHERE r.network_id = covered.network_id
         AND r.block_number = keys.candidate_number LIMIT 1
     ) detail
-  ) feed ON covered.complete ORDER BY ${pageOrder}`;
-}
+  ) feed ON covered.complete ORDER BY block_number DESC`;
 
 /** One block by height: (network, height). */
 export const CHAIN_CORE_BLOCK_BY_HEIGHT = `SELECT ${BLOCK_SELECT} FROM chain.block_rows WHERE network_id = ? AND block_number = ? LIMIT 1`;

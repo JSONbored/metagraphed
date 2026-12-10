@@ -237,16 +237,8 @@ test("a bounded author feed distinguishes a known empty page from incomplete cov
   );
 });
 
-test("the indexed author feed handles a one-sided range with height and time cursors", async () => {
-  const query = {
-    author: AUTHOR,
-    blockStart: BASE + 2,
-    limit: 1,
-    offset: 0,
-    minEvents: 4,
-    minExtrinsics: 1,
-    specVersion: 490,
-  };
+test("the indexed author feed pages a one-sided range by height", async () => {
+  const query = { author: AUTHOR, blockStart: BASE + 2, limit: 1, offset: 0 };
   const first = await loadBlockFeedColdTier(env, query);
   assert.deepEqual(numbers(first), [BASE + 4]);
   assert.ok(first?.next_cursor);
@@ -255,20 +247,34 @@ test("the indexed author feed handles a one-sided range with height and time cur
     cursor: first.next_cursor,
   });
   assert.deepEqual(numbers(next), [BASE + 3]);
+  const unbounded = await loadBlockFeedColdTier(env, {
+    author: AUTHOR,
+    limit: 2,
+    offset: 0,
+  });
+  // Coverage starts at BASE, so the heights below it are not proven.
+  assert.equal(unbounded, null);
+  const noMatch = await loadBlockFeedColdTier(env, { ...query, author: ALICE });
+  assert.ok(noMatch);
+  assert.deepEqual(numbers(noMatch), []);
+});
+
+test("the indexed author feed leaves filters outside its key order to the previous path", async () => {
+  // Each of these could walk an author's whole history before filling a page.
+  const query = { author: AUTHOR, blockStart: BASE + 2, limit: 1, offset: 0 };
   const observed = encodeBlockFeedCursor(
     { observed_at: MS + 4 * 12_000, block_number: BASE + 4 },
     { mode: "observed", height: 0, observed: 0, source: null, ordinal: null },
   );
-  const timePage = await loadBlockFeedColdTier(env, {
-    ...query,
-    cursor: observed,
-    from: MS + 3 * 12_000,
-    to: MS + 3 * 12_000,
-  });
-  assert.deepEqual(numbers(timePage), [BASE + 3]);
-  const noMatch = await loadBlockFeedColdTier(env, { ...query, author: ALICE });
-  assert.ok(noMatch);
-  assert.deepEqual(numbers(noMatch), []);
+  for (const declined of [
+    { ...query, minEvents: 4 },
+    { ...query, minExtrinsics: 1 },
+    { ...query, specVersion: 490 },
+    { ...query, from: MS, to: MS + 4 * 12_000 },
+    { ...query, cursor: observed },
+  ]) {
+    assert.equal(await loadBlockFeedColdTier(env, declined), null);
+  }
 });
 
 test("a held genesis header needs no author to complete a bounded author scan", async () => {
