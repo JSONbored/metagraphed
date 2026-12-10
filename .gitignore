@@ -224,7 +224,7 @@ vite.config.ts.timestamp-*
 .vite/
 
 # Claude Code session directory (local, per-developer) — but version-control the
-# shared project slash commands in .claude/commands/ (e.g. /lineage-discovery) and
+# shared project slash commands in .claude/commands/ and
 # the committed contributor skill in .claude/skills/ (read by Claude Code + Codex).
 .claude/*
 !.claude/commands/

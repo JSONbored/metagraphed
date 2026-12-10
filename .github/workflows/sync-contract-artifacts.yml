@@ -43,7 +43,7 @@ on:
       artifact_preset:
         description: Fixed output family for generate-only; contracts remains the default
         type: choice
-        options: [contracts, logos]
+        options: [contracts, catalog, logos]
         default: contracts
       source_sha:
         description: Exact same-repository commit for read-only modes (empty uses dispatch SHA)
@@ -198,6 +198,7 @@ jobs:
           preset="${ARTIFACT_PRESET:-contracts}"
           case "$preset" in
             contracts) kind=contract ;;
+            catalog) kind=catalog ;;
             logos) kind=logo ;;
             *) echo "Unsupported artifact preset" >&2; exit 1 ;;
           esac
@@ -231,7 +232,7 @@ jobs:
           cache-dependency-path: package-lock.json
 
       - name: Install generation dependencies
-        if: steps.source.outputs.preset == 'contracts'
+        if: steps.source.outputs.preset != 'logos'
         run: npm ci
 
       - name: Install logo generation dependencies without lifecycle scripts
@@ -239,19 +240,25 @@ jobs:
         run: npm ci --ignore-scripts
 
       - name: Generate contracts from committed seeds
-        if: steps.source.outputs.preset == 'contracts'
+        if: steps.source.outputs.preset != 'logos'
         # Inline assignment keeps this explicitly non-production; no capture,
         # probe, publishing, observability or deployment secrets are supplied.
         run: METAGRAPH_PRODUCTION_BUILD=0 METAGRAPH_PRESERVE_PROBE_HEALTH=1 npm run build
 
       - name: Generate client bundles
-        if: steps.source.outputs.preset == 'contracts'
+        if: steps.source.outputs.preset != 'logos'
         run: npm run build --workspace=packages/client
 
       - name: Generate API reference
-        if: steps.source.outputs.preset == 'contracts'
+        if: steps.source.outputs.preset != 'logos'
         working-directory: apps/ui
         run: node scripts/generate-openapi-docs.ts
+
+      - name: Generate the registry catalog and check both published copies
+        if: steps.source.outputs.preset == 'catalog'
+        run: |
+          npm run readme:catalog
+          npm run validate:readme-catalog
 
       - name: Generate logo derivatives with the existing builder
         if: steps.source.outputs.preset == 'logos'
@@ -294,9 +301,9 @@ jobs:
           if git("rev-parse", "HEAD").decode().strip() != source:
               raise SystemExit("Generation changed source HEAD")
           preset = os.environ.get("ARTIFACT_PRESET") or "contracts"
-          if preset not in {"contracts", "logos"}:
+          if preset not in {"contracts", "catalog", "logos"}:
               raise SystemExit("Unsupported artifact preset")
-          kind = "logo" if preset == "logos" else "contract"
+          kind = {"contracts": "contract", "catalog": "catalog", "logos": "logo"}[preset]
           exact = {
               "public/metagraph/openapi.json",
               "public/metagraph/contracts.json",
@@ -310,6 +317,8 @@ jobs:
               "packages/client/dist/index.js",
               "packages/client/dist/index.cjs",
           }
+          if preset == "catalog":
+              exact.update({"README.md", "apps/ui/content/docs/catalog.mdx"})
           docs = "apps/ui/content/docs/api-reference/"
           excluded = {
               "public/metagraph/r2-manifest.json",
@@ -382,6 +391,8 @@ jobs:
           diffstat = git("diff", "--stat", "HEAD", "--", *selected) if selected else b""
           hashes = {p: sha256(pathlib.Path(p).read_bytes()) if pathlib.Path(p).exists() else None for p in selected}
           commands = ["npm ci", "METAGRAPH_PRODUCTION_BUILD=0 METAGRAPH_PRESERVE_PROBE_HEALTH=1 npm run build", "npm run build --workspace=packages/client", "cd apps/ui && node scripts/generate-openapi-docs.ts"]
+          if preset == "catalog":
+              commands.extend(["npm run readme:catalog", "npm run validate:readme-catalog"])
           logo_receipt = {}
           if preset == "logos":
               commands = ["npm ci --ignore-scripts", "npm run build:logo-thumbnails", "npm run validate:logo-thumbnails"]

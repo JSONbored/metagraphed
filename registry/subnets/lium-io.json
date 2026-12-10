@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "netuid": 51,
+  "registered_at_block": 3966206,
   "name": "lium.io",
   "slug": "sn-51",
   "status": "active",

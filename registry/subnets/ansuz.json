@@ -24,6 +24,7 @@
   "docs_url": "https://docs.chipforge.io/",
   "name": "ansuz",
   "netuid": 84,
+  "registered_at_block": 8085297,
   "notes": "Reviewed overlay for SN84 using the official ChipForge website, docs, and source repository. No machine-readable OpenAPI schema or unauthenticated public subnet API endpoint is promoted yet. Re-review pass (2026-07-15): confirmed the openapi.json the docs' own llms.txt links to returns an empty 200 response, and the API-reference stub pages don't state a base host to test the documented endpoints against.",
   "schema_version": 1,
   "slug": "sn-84",

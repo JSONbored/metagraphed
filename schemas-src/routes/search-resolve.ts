@@ -1,4 +1,4 @@
-// GET /api/v1/search/resolve (metagraphed-infra#362): what did the user paste?
+// GET /api/v1/search/resolve: what did the user paste?
 // Modeled from src/identifier-resolver.ts's resolveIdentifier().
 //
 // The shape's whole job is to carry AMBIGUITY honestly. Two inputs on this chain

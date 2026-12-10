@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:32.166Z",
+      "captured_at": "2026-12-09T12:15:11.035Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:32.166Z",
+          "captured_at": "2026-12-09T12:15:11.035Z",
           "content_type": "application/json",
           "hash": "ea48b762cef93990785cdddaeca79e217e9631dd268c1c738b114e00a6b07907",
-          "latency_ms": 149,
+          "latency_ms": 177,
           "name": "Data Universe Validator API OpenAPI schema",
           "provider": "macrocosmos",
           "schema_url": "https://sn13.api.macrocosmos.ai/openapi.json",
@@ -55,7 +55,7 @@
       "total_path_count": 10
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:32.166Z",
+      "captured_at": "2026-12-09T12:15:11.035Z",
       "status": "captured",
       "surface_count": 12,
       "surfaces": [
@@ -182,7 +182,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-09T12:04:18.217Z",
   "netuid": 13,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

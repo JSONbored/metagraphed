@@ -16,6 +16,7 @@
   "dashboard_url": "https://taomarketcap.com/subnets/76",
   "name": "Ormas",
   "netuid": 76,
+  "registered_at_block": 9003844,
   "notes": "Reviewed overlay for SN76 using the official Byzantium website and universal TaoMarketCap dashboard. Public docs/API/common-path candidates currently 404 and are not promoted. Re-review pass (2026-07-15): fixed the source-repo surface, which was misattributed to an unrelated Bittensor subnet's repository (safe-scan-ai/cancer-ai) and never matched the file's own top-level source_repo field -- now points to the correct byzantiumaitao-arch/byzantium repo.",
   "schema_version": 1,
   "slug": "sn-76",

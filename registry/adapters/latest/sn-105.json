@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:39.083Z",
+      "captured_at": "2026-12-09T12:15:17.576Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:39.083Z",
+          "captured_at": "2026-12-09T12:15:17.576Z",
           "content_type": "application/json; charset=utf-8",
-          "hash": "a1b9c4cc9a2c30fdddccf6cdc2ea09160fdd4ea53219d726ba50daa04e07ed55",
-          "latency_ms": 105,
+          "hash": "132c49b7580e6607964582ef8295aebfb90db85107eb3b49c70fb0a4c36067b7",
+          "latency_ms": 75,
           "name": "BeamCore API OpenAPI schema",
           "provider": "beam",
           "schema_url": "https://beamcore.b1m.ai/openapi.json",
@@ -23,12 +23,12 @@
               "delete": 11,
               "get": 40,
               "patch": 3,
-              "post": 28,
+              "post": 30,
               "put": 1
             },
             "openapi_version": "3.0.3",
-            "operation_count": 83,
-            "path_count": 65,
+            "operation_count": 85,
+            "path_count": 67,
             "sample_paths": [
               "/Validator/epoch-summary/latest-epoch",
               "/auth/challenge",
@@ -64,11 +64,11 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 83,
-      "total_path_count": 65
+      "total_operation_count": 85,
+      "total_path_count": 67
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:39.083Z",
+      "captured_at": "2026-12-09T12:15:17.576Z",
       "status": "captured",
       "surface_count": 29,
       "surfaces": [
@@ -365,7 +365,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-09T12:04:18.217Z",
   "netuid": 105,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

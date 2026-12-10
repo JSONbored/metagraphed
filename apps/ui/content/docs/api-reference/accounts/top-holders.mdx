@@ -13,8 +13,7 @@ _openapi:
     contents:
       - content: "Fetch the balance-based top-holder leaderboard: every account
           (coldkey) with a nonzero free balance and/or delegated stake position,
-          with free/delegated/total TAO columns matching the taostats-style
-          Account/Free/Delegated/Total benchmark /api/v1/accounts explicitly
+          with free, delegated and total TAO columns, which /api/v1/accounts
           cannot derive. Sort by total_tao (default), free_tao, delegated_tao,
           or cross-subnet stake flow over a window (net_flow_7d, net_flow_30d,
           net_flow_90d, #6886/#6887); limit caps the list (default 20, max 100).

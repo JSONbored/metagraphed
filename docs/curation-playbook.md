@@ -133,6 +133,19 @@ Health, uptime, latency, incidents, and pool eligibility are probe-derived only.
 Contributor reports can trigger review or re-probes, but they cannot set
 observed health directly.
 
+## Reused Netuids
+
+A netuid is reused: when a subnet is deregistered, the next registration takes
+its number with a new team, name, site and repository. A manifest therefore
+describes one registration, named by its `registered_at_block` (the chain's
+`NetworkRegisteredAt`, which `npm run subnet:new` fills in). When the chain's
+registration block for the netuid changes, the manifest stops applying on the
+next build: the netuid is served from the chain alone, and the manifest stays
+as the previous registration's record. A maintainer decision in
+`registry/reviews/maintainer-reviewed.json` names the same block and backs
+only that registration. Curate the new team with a new manifest
+(`npm run subnet:new`), never by editing the previous team's file.
+
 ## Curation Order
 
 1. Start with the enrichment queue from `npm run curation:brief`.

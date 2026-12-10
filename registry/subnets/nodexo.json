@@ -34,6 +34,7 @@
   "docs_url": "https://docs.nodexo.ai/",
   "name": "Nodexo",
   "netuid": 106,
+  "registered_at_block": 5558480,
   "notes": "Reviewed overlay for SN106 Nodexo Compute (on-chain SubnetIdentitiesV3 netuid 106 = subnet_name \"Nodexo\", subnet_url nodexo.ai; re-keyed from netuid 27, which on-chain is \"Team TBC\"). Root->128 accuracy audit re-review pass (#5903): the official nodexo-ai/nodexo source repository is now live (previously documented as 404) -- added as its own tracked surface, correcting a stale gap_notes claim. The main nodexo.ai website is now consistently reachable and probe-enabled; docs.nodexo.ai and console.nodexo.ai still reject simple probes. Fixed 2 missing probe blocks on the inventory and health APIs.",
   "schema_version": 1,
   "slug": "nodexo",

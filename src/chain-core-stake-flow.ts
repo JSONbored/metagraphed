@@ -24,8 +24,8 @@
 // better. tests/chain-core-stake-flow.test.ts holds both against one fixture.
 //
 // It answers only where the chain core holds the window's account events
-// (chain.coverage). Otherwise it returns null and the lane reads the rows as
-// before.
+// (chain.coverage) through the newest known block. A missing portion declines
+// so the lane keeps its last complete projection.
 import { chainCoreNetwork, chainViewsStore } from "./chain-core-read.ts";
 import type { ChainNetworkId } from "./chain-network.ts";
 import { wholeNumber } from "./chain-core-transfers.ts";
@@ -33,23 +33,29 @@ import { STAKE_ADDED_KIND, STAKE_REMOVED_KIND } from "./chain-stake-flow.ts";
 
 type Row = Record<string, unknown>;
 
-/** (network, network, cutoff ms, network): the account index's floor and
- * the window's first block, or one past the newest block when none is
- * produced inside it, so an empty window opens no chunk. */
+/** (network, cutoff ms): prove the coverage contains the cutoff through the
+ * newest held block. A cutoff before genesis can still cover all history.
+ * The first block is one past the coverage head for a known empty window. */
 const WINDOW_SQL =
-  "SELECT (SELECT complete_from FROM chain.coverage WHERE network_id = ? AND family = 'account_events') AS floor, " +
-  "COALESCE((SELECT block_number FROM chain.blocks WHERE network_id = ? " +
-  "AND produced_at >= to_timestamp(?::float8 / 1000) ORDER BY produced_at LIMIT 1), " +
-  "(SELECT COALESCE(max(block_number) + 1, 0) FROM chain.blocks WHERE network_id = ?)) AS window_first";
+  "WITH requested AS (SELECT ?::text AS network, ?::bigint AS cutoff) " +
+  "SELECT c.complete_from AS floor, c.complete_through AS through, " +
+  "COALESCE((SELECT block_number FROM chain.blocks WHERE network_id = r.network " +
+  "AND produced_at >= to_timestamp(r.cutoff::float8 / 1000) ORDER BY produced_at LIMIT 1), " +
+  "c.complete_through + 1) AS window_first " +
+  "FROM requested r JOIN chain.coverage c ON c.network_id = r.network AND c.family = 'account_events' " +
+  "JOIN chain.blocks low ON low.network_id = c.network_id AND low.block_number = c.complete_from " +
+  "JOIN chain.blocks high ON high.network_id = c.network_id AND high.block_number = c.complete_through " +
+  "WHERE (c.complete_from = 0 OR chain.epoch_ms(COALESCE(low.produced_at, low.observed_at)) <= r.cutoff) " +
+  "AND NOT EXISTS (SELECT 1 FROM chain.blocks b WHERE b.network_id = c.network_id " +
+  "AND b.block_number > c.complete_through)";
 
 /** (names x2): the ids chain.event_kinds holds under the stake kinds. */
 const KINDS_SQL = "SELECT kind FROM chain.event_kinds WHERE name IN (?, ?)";
 
-/** (network, network, first block): the lane's GROUP BY netuid, event_kind
- * over the window, read from the account index alone, and each group's last
- * block's time, one probe of blocks_pkey per group. The kind ids are checked
- * safe integers, inlined as constants so the columnstore's bloom(kind) skips
- * every batch with none. */
+/** (network, network, first block, complete through): group the covered
+ * window from the account index, with one timestamp probe per group. Pin the
+ * upper bound because a writer can add rows after the coverage read. The
+ * checked kind ids are inline constants for the columnstore's bloom filter. */
 const stakeFlowSql = (kinds: readonly number[]) =>
   "SELECT g.netuid, g.event_kind, COALESCE(g.rao::float8 / 1e9, 0) AS total_tao, " +
   "g.n AS event_count, (SELECT chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) " +
@@ -57,7 +63,7 @@ const stakeFlowSql = (kinds: readonly number[]) =>
   "FROM (SELECT e.netuid, k.name AS event_kind, count(*) AS n, sum(e.amount_rao) AS rao, " +
   "max(e.block_number) AS last_block FROM chain.account_events e " +
   "JOIN chain.event_kinds k ON k.kind = e.kind " +
-  "WHERE e.network_id = ? AND e.block_number >= ? " +
+  "WHERE e.network_id = ? AND e.block_number BETWEEN ? AND ? " +
   `AND e.kind IN (${kinds.join(", ")}) GROUP BY e.netuid, k.name) g`;
 
 /** One stake-flow window's rows, as the lane's statement returns them, or
@@ -74,11 +80,15 @@ export async function loadChainCoreStakeFlow(
   try {
     const [window] = await store.query<{
       floor?: unknown;
+      through?: unknown;
       window_first?: unknown;
-    }>(WINDOW_SQL, [core, core, cutoff, core]);
+    }>(WINDOW_SQL, [core, cutoff]);
     const floor = wholeNumber(window?.floor);
+    const through = wholeNumber(window?.through);
     const first = wholeNumber(window?.window_first);
-    if (floor === null || first === null || first < floor) return null;
+    if (floor === null || through === null || first === null || first < floor)
+      return null;
+    if (first > through) return [];
     const kinds = (
       await store.query<{ kind: unknown }>(KINDS_SQL, [
         STAKE_ADDED_KIND,
@@ -92,6 +102,7 @@ export async function loadChainCoreStakeFlow(
       core,
       core,
       first,
+      through,
     ]);
   } catch {
     return null;

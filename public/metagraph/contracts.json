@@ -1126,7 +1126,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "Daily validator membership and emission observations, rolled up from neuron_daily at /api/v1/validators/{hotkey}/history (no static file). Capital history and principal-derived reward ratios are unavailable because historical voting weight does not establish investment principal. Per-subnet operational observations remain scoped to one netuid.",
+      "description": "Daily validator membership and emission observations, rolled up from neuron_daily at /api/v1/validators/{hotkey}/history (no static file). Capital history and principal-derived reward ratios are unavailable because historical voting weight does not establish investment principal. Per-subnet operational observations remain scoped to one netuid. On a subnet with more than one mechanism, a UID's emission steps up at block 9,679,903 (runtime spec 499): from that block the runtime stores each UID's emission summed across the subnet's mechanisms, where before it stored less than the UID was paid. Payouts did not change, only what the chain records, and the earlier values cannot be restated, so a series that spans the block on such a subnet shows the recording change, not a change in earnings.",
       "id": "validator-history",
       "path": "/metagraph/validators/{hotkey}/history.json",
       "retirement": null,
@@ -1544,7 +1544,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "Per-day emission-yield distribution trend (subnet-wide return plus the mean/median/p25/p75/p90 of the per-UID emission-per-stake yields) over a 7d/30d/90d window for one subnet, served live from the neuron_daily rollup at /api/v1/subnets/{netuid}/yield/history; pass ?format=csv to download the per-day series as CSV (no static file). The time-series companion to /yield and the return-rate twin of /concentration/history.",
+      "description": "Per-day emission-yield distribution trend (subnet-wide return plus the mean/median/p25/p75/p90 of the per-UID emission-per-stake yields) over a 7d/30d/90d window for one subnet, served live from the neuron_daily rollup at /api/v1/subnets/{netuid}/yield/history; pass ?format=csv to download the per-day series as CSV (no static file). The time-series companion to /yield and the return-rate twin of /concentration/history. On a subnet with more than one mechanism, a UID's emission steps up at block 9,679,903 (runtime spec 499): from that block the runtime stores each UID's emission summed across the subnet's mechanisms, where before it stored less than the UID was paid. Payouts did not change, only what the chain records, and the earlier values cannot be restated, so a series that spans the block on such a subnet shows the recording change, not a change in earnings.",
       "id": "subnet-yield-history",
       "path": "/metagraph/subnets/{netuid}/yield/history.json",
       "retirement": null,
@@ -1555,7 +1555,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "Per-day split of one subnet's emission by recipient class -- owner, validators, miners -- over a 7d/30d/90d window, served live from the neuron_daily rollup at /api/v1/subnets/{netuid}/emission-split/history; pass ?format=csv to download the per-day series as CSV (no static file). The validator/miner split is MEASURED from the per-UID rows; the owner leg and every absolute figure are RECONSTRUCTED, because the owner's cut is paid outside the UID set and SubnetOwnerCut is unset on chain. The recipient-class companion to /yield/history.",
+      "description": "Per-day split of one subnet's emission by recipient class -- owner, validators, miners -- over a 7d/30d/90d window, served live from the neuron_daily rollup at /api/v1/subnets/{netuid}/emission-split/history; pass ?format=csv to download the per-day series as CSV (no static file). The validator/miner split is MEASURED from the per-UID rows; the owner leg and every absolute figure are RECONSTRUCTED, because the owner's cut is paid outside the UID set and SubnetOwnerCut is unset on chain. The recipient-class companion to /yield/history. On a subnet with more than one mechanism, a UID's emission steps up at block 9,679,903 (runtime spec 499): from that block the runtime stores each UID's emission summed across the subnet's mechanisms, where before it stored less than the UID was paid. Payouts did not change, only what the chain records, and the earlier values cannot be restated, so a series that spans the block on such a subnet shows the recording change, not a change in earnings.",
       "id": "subnet-emission-split-history",
       "path": "/metagraph/subnets/{netuid}/emission-split/history.json",
       "retirement": null,
@@ -1632,7 +1632,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "Per-UID daily metagraph history (stake/trust/emission/rank over time) for one UID, served live from the neuron_daily rollup tier at /api/v1/subnets/{netuid}/neurons/{uid}/history (no static file).",
+      "description": "Per-UID daily metagraph history (stake/trust/emission/rank over time) for one UID, served live from the neuron_daily rollup tier at /api/v1/subnets/{netuid}/neurons/{uid}/history (no static file). On a subnet with more than one mechanism, a UID's emission steps up at block 9,679,903 (runtime spec 499): from that block the runtime stores each UID's emission summed across the subnet's mechanisms, where before it stored less than the UID was paid. Payouts did not change, only what the chain records, and the earlier values cannot be restated, so a series that spans the block on such a subnet shows the recording change, not a change in earnings.",
       "id": "subnet-neuron-history",
       "path": "/metagraph/subnets/{netuid}/neurons/{uid}/history.json",
       "retirement": null,
@@ -1643,7 +1643,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "Per-subnet daily aggregate history (neuron/validator counts + stake/emission totals) for one subnet, served live from the neuron_daily rollup tier at /api/v1/subnets/{netuid}/history (no static file).",
+      "description": "Per-subnet daily aggregate history (neuron/validator counts + stake/emission totals) for one subnet, served live from the neuron_daily rollup tier at /api/v1/subnets/{netuid}/history (no static file). On a subnet with more than one mechanism, a UID's emission steps up at block 9,679,903 (runtime spec 499): from that block the runtime stores each UID's emission summed across the subnet's mechanisms, where before it stored less than the UID was paid. Payouts did not change, only what the chain records, and the earlier values cannot be restated, so a series that spans the block on such a subnet shows the recording change, not a change in earnings.",
       "id": "subnet-history",
       "path": "/metagraph/subnets/{netuid}/history.json",
       "retirement": null,
@@ -1874,7 +1874,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "One wallet's position on one subnet over time (the 'Alpha Holdings chart'): one point per snapshot_date with the position's economics (stake, emission, rank, trust, incentive, dividends, coldkey, role) and yield, served live from the account_position_daily rollup tier at /api/v1/accounts/{ss58}/subnets/{netuid}/history (no static file).",
+      "description": "One wallet's position on one subnet over time (the 'Alpha Holdings chart'): one point per snapshot_date with the position's economics (stake, emission, rank, trust, incentive, dividends, coldkey, role) and yield, served live from the account_position_daily rollup tier at /api/v1/accounts/{ss58}/subnets/{netuid}/history (no static file). On a subnet with more than one mechanism, a UID's emission steps up at block 9,679,903 (runtime spec 499): from that block the runtime stores each UID's emission summed across the subnet's mechanisms, where before it stored less than the UID was paid. Payouts did not change, only what the chain records, and the earlier values cannot be restated, so a series that spans the block on such a subnet shows the recording change, not a change in earnings.",
       "id": "account-subnet-position-history",
       "path": "/metagraph/accounts/{ss58}/subnets/{netuid}/history.json",
       "retirement": null,
@@ -1962,7 +1962,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "Every in-flight v2 coldkey-swap announcement (#13166) — each announcing account with its reserved destination, commitment hash, announce/execute/dispute blocks, policy snapshot and capture stamp, beside the chain-wide announcement/reannouncement delays — served live from the coldkey-swaps store at /api/v1/accounts/pending-coldkey-swaps (no static file). Empty with a null swap_count and a null policy until the engine's swap capture lands: an empty list is not a measured swap-free chain, so a zero count is never published.",
+      "description": "Every in-flight v2 coldkey-swap announcement (#13166) — each announcing account with its reserved destination, commitment hash, announce/execute/dispute blocks, policy snapshot and capture stamp, beside the chain-wide announcement/reannouncement delays — served live from the coldkey-swaps store at /api/v1/accounts/pending-coldkey-swaps (no static file). Since runtime spec 500 the chain refuses new announcements (SubtensorModule.swap_coldkey now swaps at once, signed by the account being swapped), so this set only drains as the announcements made before then are executed, disputed or cleared. Empty with a null swap_count and a null policy until the engine's swap capture lands: an empty list is not a measured swap-free chain, so a zero count is never published.",
       "id": "pending-coldkey-swaps",
       "path": "/metagraph/accounts/pending-coldkey-swaps.json",
       "retirement": null,
@@ -2270,7 +2270,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "What did the user paste (metagraphed-infra#362)? Resolves a raw query string to the chain entities it could name, with NO index lookup, no inference and no round trip. A block explorer's most common search is an IDENTIFIER rather than a question, and every one of them is recognisable from its shape: an ss58 account (CHECKSUM-VERIFIED, so a one-character typo resolves to nothing rather than to an empty account page), a 32-byte block or extrinsic hash, a 20-byte EVM address, a netuid, a block height, or netuid:uid for a neuron. AMBIGUITY IS RETURNED, NOT GUESSED, which is why `matches` is a LIST. Two inputs have more than one correct reading on this chain: a 64-hex string is a block hash OR an extrinsic hash (indistinguishable by shape -- only a lookup separates them), and a small integer is a netuid AND a block height (7 is both a real subnet and a real block). Picking one would be wrong about half the time, so every candidate is returned with an `exact` flag and the caller shows the choice. `exact: false` means another kind matches the same shape; it is NOT a claim that the entity exists, because this route never looks anything up. `unambiguous` is the single signal a UI needs to navigate directly rather than render a list. AN EMPTY `matches` IS A MEANINGFUL ANSWER, not an error: the query is not an identifier, and the caller should fall through to corpus search -- /api/v1/search for lexical, /api/v1/search/semantic for meaning. Deliberately deterministic: putting a model in front of a 64-hex string can only make a question with exactly one right answer slower and less certain. Served live on every network, since a checksum and a hash length mean the same thing on each.",
+      "description": "What did the user paste? Resolves a raw query string to the chain entities it could name, with NO index lookup, no inference and no round trip. A block explorer's most common search is an IDENTIFIER rather than a question, and every one of them is recognisable from its shape: an ss58 account (CHECKSUM-VERIFIED, so a one-character typo resolves to nothing rather than to an empty account page), a 32-byte block or extrinsic hash, a 20-byte EVM address, a netuid, a block height, or netuid:uid for a neuron. AMBIGUITY IS RETURNED, NOT GUESSED, which is why `matches` is a LIST. Two inputs have more than one correct reading on this chain: a 64-hex string is a block hash OR an extrinsic hash (indistinguishable by shape -- only a lookup separates them), and a small integer is a netuid AND a block height (7 is both a real subnet and a real block). Picking one would be wrong about half the time, so every candidate is returned with an `exact` flag and the caller shows the choice. `exact: false` means another kind matches the same shape; it is NOT a claim that the entity exists, because this route never looks anything up. `unambiguous` is the single signal a UI needs to navigate directly rather than render a list. AN EMPTY `matches` IS A MEANINGFUL ANSWER, not an error: the query is not an identifier, and the caller should fall through to corpus search -- /api/v1/search for lexical, /api/v1/search/semantic for meaning. Deliberately deterministic: putting a model in front of a 64-hex string can only make a question with exactly one right answer slower and less certain. Served live on every network, since a checksum and a hash length mean the same thing on each.",
       "id": "search-resolve",
       "path": "/metagraph/search/resolve.json",
       "retirement": null,

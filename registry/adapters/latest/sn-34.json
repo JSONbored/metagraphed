@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:33.407Z",
+      "captured_at": "2026-12-09T12:15:12.099Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:33.407Z",
+          "captured_at": "2026-12-09T12:15:12.099Z",
           "content_type": "application/json",
-          "hash": "d9b4501f2b7e6e1f91965c0e1b992d8b5cac766fd8e9ed1fd51a5e854a16730c",
-          "latency_ms": 346,
+          "hash": "ba45993382318103c5af5b742eb0776c3955516a4a3ce06bb1bd078bee14310e",
+          "latency_ms": 398,
           "name": "BitMind community openapi",
           "provider": "bitmind",
           "schema_url": "https://api.bitmind.ai/openapi.json",
@@ -56,7 +56,7 @@
       "total_path_count": 10
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:33.407Z",
+      "captured_at": "2026-12-09T12:15:12.099Z",
       "status": "captured",
       "surface_count": 11,
       "surfaces": [
@@ -173,7 +173,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-09T12:04:18.217Z",
   "netuid": 34,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

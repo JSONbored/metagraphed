@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "netuid": 109,
+  "registered_at_block": 7257480,
   "name": "Finsight",
   "slug": "sn-109",
   "status": "active",

@@ -1,8 +1,5 @@
-// Block explorer (#1345 epic, first vertical slice): the D1 `blocks` tier —
-// first-party per-block headers decoded DIRECTLY from finney by the same
-// chain-direct poller (scripts/fetch-events.py) that fills account_events, NOT
-// Taostats. This module holds the load contract, the row→API shaping, and the
-// retention prune. Pure + exported for tests; the Worker runs the D1 I/O.
+// Shapes first-party block headers into the public explorer contract.
+// The module also supplies the row decoder and retention helpers.
 import {
   DEGRADED_UNAVAILABLE,
   type EventStreamDegraded,

@@ -199,6 +199,14 @@ export const SubnetProfileSchema = z
     github_unreachable: z.boolean().optional(),
     project_name: z.string(),
     team: z.string().nullable(),
+    project_publisher: z
+      .object({
+        provider_id: z.string(),
+        name: z.string(),
+        source_url: z.url(),
+      })
+      .strict()
+      .optional(),
     categories: z.array(z.string()),
     derived_categories: z.array(z.string()),
     derived_description: z.string().nullable().optional(),

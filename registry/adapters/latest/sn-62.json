@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:35.777Z",
+      "captured_at": "2026-12-09T12:15:14.366Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:35.777Z",
+          "captured_at": "2026-12-09T12:15:14.366Z",
           "content_type": "application/json",
           "hash": "a3cfd576777012e73a7431d6cb41c4f60b4b5d179dd32563bd38134877bf6694",
-          "latency_ms": 304,
+          "latency_ms": 302,
           "name": "Ridges agent API OpenAPI spec",
           "provider": "ridges",
           "schema_url": "https://agent-upload.ridges.ai/openapi.json",
@@ -67,7 +67,7 @@
       "total_path_count": 67
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:35.777Z",
+      "captured_at": "2026-12-09T12:15:14.366Z",
       "status": "captured",
       "surface_count": 42,
       "surfaces": [
@@ -494,7 +494,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-09T12:04:18.217Z",
   "netuid": 62,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

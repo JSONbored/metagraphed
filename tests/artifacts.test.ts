@@ -237,7 +237,10 @@ test("registry validation warns but does not block on cross-netuid on-chain name
     "expected native fixture to include netuid 1",
   );
   attackerControlledSubnet.chain_identity ||= {};
-  attackerControlledSubnet.chain_identity.subnet_name = "ansuz";
+  // "Compute Horde" is netuid 12's curated name, which its own chain identity
+  // ("Horde") does not claim; naming netuid 1 that on chain makes the netuid 12
+  // manifest look mis-keyed.
+  attackerControlledSubnet.chain_identity.subnet_name = "Compute Horde";
 
   let result;
   try {
@@ -255,11 +258,11 @@ test("registry validation warns but does not block on cross-netuid on-chain name
   const output = `${result.stdout || ""}\n${result.stderr || ""}`;
   assert.match(
     output,
-    /sn-84: curated name "ansuz" .*possible mis-keyed overlay/,
+    /sn-12: curated name "Compute Horde" .*possible mis-keyed overlay/,
   );
   assert.doesNotMatch(
     output,
-    /Validation failed[^]*- sn-84: curated name "ansuz"/,
+    /Validation failed[^]*- sn-12: curated name "Compute Horde"/,
   );
 });
 
@@ -346,6 +349,16 @@ test("registry validation rejects registry-observed surfaces with only inline ve
 });
 
 function tamperedOverlayFixture(slug: string) {
+  // A manifest applies only to the registration it names, so the fixture names
+  // netuid 1's current one; otherwise it is set aside as a previous team's
+  // record and its surfaces are never validated.
+  const native = JSON.parse(
+    readFileSync(
+      path.join(sandbox.root, "registry/native/finney-subnets.json"),
+      "utf8",
+    ),
+  );
+  const current = native.subnets.find((subnet: Row) => subnet.netuid === 1);
   return {
     categories: ["test"],
     curation: {
@@ -359,6 +372,7 @@ function tamperedOverlayFixture(slug: string) {
     links: [],
     name: `Tampered ${slug}`,
     netuid: 1,
+    registered_at_block: current.registered_at_block,
     notes: "Temporary validation fixture.",
     schema_version: 1,
     slug,
@@ -488,8 +502,8 @@ test("public artifacts are internally consistent", () => {
   const rpcEndpoints = readArtifact("rpc-endpoints.json");
   const endpoints = readArtifact("endpoints.json");
   const profiles = readArtifact("profiles.json");
-  const subnetProfile = readArtifact("profiles/7.json");
-  const subnetEndpoints = readArtifact("endpoints/7.json");
+  const subnetProfile = readArtifact("profiles/19.json");
+  const subnetEndpoints = readArtifact("endpoints/19.json");
   const coverage = readArtifact("coverage.json");
   const coverageDepth = readArtifact("coverage-depth.json");
   const economics = readArtifact("economics.json");
@@ -504,7 +518,9 @@ test("public artifacts are internally consistent", () => {
   const endpointPools = readArtifact("endpoint-pools.json");
   const endpointIncidents = readArtifact("endpoint-incidents.json");
   const rpcEndpointPools = readArtifact("rpc/pools.json");
-  const providerEndpoints = readArtifact("providers/allways/endpoints.json");
+  const providerEndpoints = readArtifact(
+    "providers/blockmachine/endpoints.json",
+  );
   const providersArtifact = readArtifact("providers.json");
   const agentCatalog = readArtifact("agent-catalog.json");
   const lineage = readArtifact("lineage.json");
@@ -922,18 +938,18 @@ test("public artifacts are internally consistent", () => {
     coverageDepth.summary.tier_counts["hard-blocked"] > 0,
     "coverage-depth must separate hard-blocked subnets",
   );
-  const coverageDepthAllways = coverageDepth.rows.find(
-    (entry: Row) => entry.netuid === 7,
+  const coverageDepthBlockmachine = coverageDepth.rows.find(
+    (entry: Row) => entry.netuid === 19,
   );
-  assert.ok(coverageDepthAllways, "SN7 must have a coverage-depth row");
-  assert.equal(coverageDepthAllways.agent_status, "callable");
+  assert.ok(coverageDepthBlockmachine, "SN19 must have a coverage-depth row");
+  assert.equal(coverageDepthBlockmachine.agent_status, "callable");
   assert.ok(
-    coverageDepthAllways.dimensions.callable_service_count > 0,
-    "SN7 coverage-depth row must count callable services",
+    coverageDepthBlockmachine.dimensions.callable_service_count > 0,
+    "SN19 coverage-depth row must count callable services",
   );
   assert.ok(
-    coverageDepthAllways.top_gap_codes.includes("missing-fixture"),
-    "SN7 coverage-depth row must expose deterministic fixture absence",
+    coverageDepthBlockmachine.top_gap_codes.includes("missing-fixture"),
+    "SN19 coverage-depth row must expose deterministic fixture absence",
   );
   const coverageDepthRecall = coverageDepth.rows.find(
     (entry: Row) => entry.netuid === blockedNetuid,
@@ -970,7 +986,7 @@ test("public artifacts are internally consistent", () => {
   // so we assert the schema-projection invariants rather than freezing an
   // absolute count (a frozen count red-flagged legitimate single-file data PRs
   // for every callable surface added). The concrete projection behaviour is
-  // pinned per-surface below (SN7/56/110/64).
+  // pinned per-surface below (SN19/56/110/64).
   assert.ok(
     callableAgentServices.length > 0,
     "agent-catalog must project callable services",
@@ -1010,29 +1026,35 @@ test("public artifacts are internally consistent", () => {
     liveSchemaEntries.find((entry: Row) => entry.surface_id === schemaSurfaceId)
       ?.status === "captured";
 
-  const catalog7 = readArtifact("agent-catalog/7.json");
-  const allwaysHealth = serviceById(catalog7, "allways-api-health");
-  if (isSchemaCaptured("allways-swagger")) {
+  const catalog19 = readArtifact("agent-catalog/19.json");
+  const blockmachineHealth = serviceById(
+    catalog19,
+    "sn-19-blockmachine-health",
+  );
+  if (isSchemaCaptured("sn-19-blockmachine-openapi")) {
     assert.equal(
-      allwaysHealth.schema_artifact,
-      "/metagraph/schemas/allways-swagger.json",
-      "SN7 endpoint rows should inherit the same-origin captured OpenAPI artifact while that schema is captured",
+      blockmachineHealth.schema_artifact,
+      "/metagraph/schemas/sn-19-blockmachine-openapi.json",
+      "SN19 endpoint rows should inherit the same-origin captured OpenAPI artifact while that schema is captured",
     );
-    assert.equal(allwaysHealth.schema_source.match, "same-origin-openapi");
+    assert.equal(blockmachineHealth.schema_source.match, "same-origin-openapi");
     assert.equal(
-      allwaysHealth.schema_source.url,
-      "https://api.all-ways.io/swagger-json",
+      blockmachineHealth.schema_source.url,
+      "https://api.blockmachine.io/openapi.json",
     );
   } else {
     assert.equal(
-      allwaysHealth.schema_source,
+      blockmachineHealth.schema_source,
       null,
-      "allways-swagger is not currently captured -- same-origin resolution correctly yields no schema_source",
+      "sn-19-blockmachine-openapi is not currently captured -- same-origin resolution correctly yields no schema_source",
     );
   }
-  const allwaysSse = serviceById(catalog7, "allways-sse");
+  const chutesSse = serviceById(
+    readArtifact("agent-catalog/64.json"),
+    "sn-64-chutes-sse",
+  );
   assert.equal(
-    allwaysSse.schema_artifact,
+    chutesSse.schema_artifact,
     null,
     "SSE streams require an explicit schema match",
   );
@@ -1122,34 +1144,21 @@ test("public artifacts are internally consistent", () => {
     fixturesIndex.candidate_count,
     "deterministic no-capture builds should classify fixture candidates as missing",
   );
-  const allwaysFixtureCandidate = fixturesIndex.coverage.find(
-    (entry: Row) => entry.surface_id === "allways-api-health",
+  const blockmachineFixtureCandidate = fixturesIndex.coverage.find(
+    (entry: Row) => entry.surface_id === "sn-19-blockmachine-epochs-catalog",
   );
-  assert.equal(allwaysFixtureCandidate.status, "missing");
-  const allwaysFixtureService = readArtifact(
-    "agent-catalog/7.json",
+  assert.equal(blockmachineFixtureCandidate.status, "missing");
+  const blockmachineFixtureService = readArtifact(
+    "agent-catalog/19.json",
   ).services.find(
-    (service: Row) => service.surface_id === "allways-api-health",
+    (service: Row) =>
+      service.surface_id === "sn-19-blockmachine-epochs-catalog",
   );
-  assert.equal(allwaysFixtureService.fixture_status.status, "missing");
-  const allwaysSseFixtureService = readArtifact(
-    "agent-catalog/7.json",
-  ).services.find((service: Row) => service.surface_id === "allways-sse");
-  assert.equal(
-    allwaysSseFixtureService.fixture_status.status,
-    "unsupported-kind",
+  assert.equal(blockmachineFixtureService.fixture_status.status, "missing");
+  const sseFixtureService = readArtifact("agent-catalog/69.json").services.find(
+    (service: Row) => service.surface_id === "sn-69-ain-api-public-events",
   );
-  // allways-crown-history used to be tracked with probe.enabled: false (a
-  // blind GET 400s without the direction query param), classifying it
-  // "non-get" here. Fixed to probe `?direction=SOL-BTC` and enabled -- it's
-  // now a normal enabled GET probe with no fixture captured in this
-  // deterministic no-capture build, same as allwaysFixtureService above.
-  const allwaysHistoryFixtureService = readArtifact(
-    "agent-catalog/7.json",
-  ).services.find(
-    (service: Row) => service.surface_id === "allways-crown-history",
-  );
-  assert.equal(allwaysHistoryFixtureService.fixture_status.status, "missing");
+  assert.equal(sseFixtureService.fixture_status.status, "unsupported-kind");
 
   // AI-resources index: the copyable agent + the live MCP tool list + resources.
   // summary.subnet_count must exclude root (netuid 0, subnet_type "root") the
@@ -1280,13 +1289,52 @@ test("public artifacts are internally consistent", () => {
     const teamProviders = (providersArtifact.providers as Row[]).filter(
       (provider: Row) => provider.kind === "subnet-team",
     );
-    const withTeam = (profiles.profiles as Row[]).filter(
-      (profile: Row) => profile.team,
+    // A team is known only where a curated manifest describes the netuid's
+    // current registration; a chain-only netuid (never curated, or re-registered
+    // by a new team) has none, and naming one there is the previous team's
+    // provider leaking onto the new registration.
+    const registrationBlock = new Map(
+      (native.subnets as Row[]).map((subnet: Row) => [
+        subnet.netuid,
+        subnet.registered_at_block,
+      ]),
     );
+    const curatedNetuids = new Set(
+      readdirSync(path.join(sandbox.root, "registry/subnets"))
+        .filter((file) => file.endsWith(".json"))
+        .map((file) =>
+          JSON.parse(
+            readFileSync(
+              path.join(sandbox.root, "registry/subnets", file),
+              "utf8",
+            ),
+          ),
+        )
+        .filter(
+          (overlay: Row) =>
+            overlay.registered_at_block ===
+            registrationBlock.get(overlay.netuid),
+        )
+        .map((overlay: Row) => overlay.netuid),
+    );
+    const curatedProfiles = (profiles.profiles as Row[]).filter(
+      (profile: Row) =>
+        profile.netuid !== 0 && curatedNetuids.has(profile.netuid),
+    );
+    const withTeam = curatedProfiles.filter((profile: Row) => profile.team);
     assert.equal(
-      withTeam.length > (profiles.profiles as Row[]).length * 0.9,
+      withTeam.length > curatedProfiles.length * 0.9,
       true,
-      `expected >90% of profiles to resolve a team, got ${withTeam.length}/${(profiles.profiles as Row[]).length}`,
+      `expected >90% of curated profiles to resolve a team, got ${withTeam.length}/${curatedProfiles.length}`,
+    );
+    assert.deepEqual(
+      (profiles.profiles as Row[])
+        .filter(
+          (profile: Row) => !curatedNetuids.has(profile.netuid) && profile.team,
+        )
+        .map((profile: Row) => `${profile.netuid}: ${profile.team}`),
+      [],
+      "a chain-only profile names no team",
     );
     for (const profile of withTeam) {
       assert.equal(
@@ -1319,8 +1367,8 @@ test("public artifacts are internally consistent", () => {
     ),
     true,
   );
-  assert.equal(subnetProfile.profile.netuid, 7);
-  assert.equal(subnetProfile.profile.profile_level, "adapter-backed");
+  assert.equal(subnetProfile.profile.netuid, 19);
+  assert.equal(subnetProfile.profile.profile_level, "operational");
   assert.equal(
     subnetProfile.profile.operational_interface_kinds.includes("subnet-api"),
     true,
@@ -1369,12 +1417,12 @@ test("public artifacts are internally consistent", () => {
     true,
   );
   assert.equal(
-    subnetEndpoints.endpoints.every((endpoint: Row) => endpoint.netuid === 7),
+    subnetEndpoints.endpoints.every((endpoint: Row) => endpoint.netuid === 19),
     true,
   );
   assert.equal(
     providerEndpoints.endpoints.every(
-      (endpoint: Row) => endpoint.provider === "allways",
+      (endpoint: Row) => endpoint.provider === "blockmachine",
     ),
     true,
   );
@@ -1634,33 +1682,33 @@ test("public artifacts are internally consistent", () => {
     );
   }
   // Detail, profile, and overview agree on the deduplicated count and never
-  // re-list a candidate that collides with a curated surface. netuid 7 has
+  // re-list a candidate that collides with a curated surface. netuid 19 has
   // superseded candidates, so this exercises the dedup, not a vacuous pass.
-  const subnetDetail7 = readArtifact("subnets/7.json");
-  const overview7 = readArtifact("overview/7.json");
-  const subnet7Index = subnets.subnets.find(
-    (subnet: Row) => subnet.netuid === 7,
+  const subnetDetail19 = readArtifact("subnets/19.json");
+  const overview19 = readArtifact("overview/19.json");
+  const subnet19Index = subnets.subnets.find(
+    (subnet: Row) => subnet.netuid === 19,
   );
-  const rawCandidateCount7 = candidates.candidates.filter(
-    (candidate: Row) => candidate.netuid === 7,
+  const rawCandidateCount19 = candidates.candidates.filter(
+    (candidate: Row) => candidate.netuid === 19,
   ).length;
   assert.ok(
-    subnet7Index.candidate_count < rawCandidateCount7,
-    "netuid 7 candidate_count must drop its superseded candidates",
+    subnet19Index.candidate_count < rawCandidateCount19,
+    "netuid 19 candidate_count must drop its superseded candidates",
   );
   assert.equal(
-    subnetDetail7.candidate_surfaces.length,
-    subnet7Index.candidate_count,
+    subnetDetail19.candidate_surfaces.length,
+    subnet19Index.candidate_count,
   );
-  assert.equal(subnetDetail7.candidates.length, subnet7Index.candidate_count);
-  assert.equal(overview7.counts.candidates, subnet7Index.candidate_count);
+  assert.equal(subnetDetail19.candidates.length, subnet19Index.candidate_count);
+  assert.equal(overview19.counts.candidates, subnet19Index.candidate_count);
   assert.equal(
     subnetProfile.profile.candidate_count,
-    subnet7Index.candidate_count,
+    subnet19Index.candidate_count,
   );
   assert.equal(
     subnetProfile.candidate_surfaces.length,
-    subnet7Index.candidate_count,
+    subnet19Index.candidate_count,
   );
   assert.equal(
     subnetProfile.candidate_surfaces.every(
@@ -1669,11 +1717,11 @@ test("public artifacts are internally consistent", () => {
     true,
     "profile candidate_surfaces must exclude superseded candidates",
   );
-  for (const candidate of subnetDetail7.candidate_surfaces) {
+  for (const candidate of subnetDetail19.candidate_surfaces) {
     assert.equal(
       surfaceIdByRegistryKey.has(registrySurfaceKey(candidate)),
       false,
-      `subnets/7 candidate_surfaces must exclude candidate ${candidate.id} colliding with a curated surface`,
+      `subnets/19 candidate_surfaces must exclude candidate ${candidate.id} colliding with a curated surface`,
     );
   }
   // Leaderboards: the curation review counts the active candidates exactly; the
@@ -2153,8 +2201,10 @@ test("public artifacts are internally consistent", () => {
     ).reduce((sum, count) => sum + count, 0),
     native.subnets.length,
   );
+  // The adapter on file for SN7 describes its previous team, so it no longer
+  // counts toward a current registration's profile level.
   assert.equal(
-    profileCompleteness.summary.by_profile_level["adapter-backed"] >= 2,
+    profileCompleteness.summary.by_profile_level["adapter-backed"] >= 1,
     true,
   );
   assert.equal(genericAdapter.snapshot.adapter_kind, "generic-openapi");
@@ -2252,7 +2302,7 @@ test("public artifacts are internally consistent", () => {
     "root",
   );
   assert.equal(
-    subnets.subnets.find((subnet: Row) => subnet.netuid === 7).coverage_level,
+    subnets.subnets.find((subnet: Row) => subnet.netuid === 64).coverage_level,
     "probed",
   );
   assert.equal(

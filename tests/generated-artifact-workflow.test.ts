@@ -60,6 +60,7 @@ const CONTRACT_PATHS = [
   "packages/client/dist/index.cjs",
   "apps/ui/content/docs/api-reference/example.mdx",
 ];
+const CATALOG_PATHS = ["README.md", "apps/ui/content/docs/catalog.mdx"];
 const EXCLUDED_PATHS = [
   "public/metagraph/r2-manifest.json",
   "public/metagraph/schemas/index.json",
@@ -180,8 +181,10 @@ function execute(value: Fixture, preset?: string, source = value.source) {
   });
 }
 
-function output(value: Fixture, preset: "contracts" | "logos") {
-  const kind = preset === "logos" ? "logo" : "contract";
+function output(value: Fixture, preset: "contracts" | "catalog" | "logos") {
+  const kind = { contracts: "contract", catalog: "catalog", logos: "logo" }[
+    preset
+  ];
   const directory = path.join(value.runner, `generated-${kind}-output`);
   const receipt = JSON.parse(
     readFileSync(path.join(directory, "receipt.json"), "utf8"),
@@ -207,7 +210,7 @@ function refused(value: Fixture, preset: string, expected: RegExp): void {
   const result = execute(value, preset);
   assert.notEqual(result.status, 0, result.stdout);
   assert.match(result.stderr, expected);
-  for (const kind of ["contract", "logo"]) {
+  for (const kind of ["contract", "catalog", "logo"]) {
     assert.equal(
       existsSync(path.join(value.runner, `generated-${kind}-output`)),
       false,
@@ -228,7 +231,11 @@ test("generation presets preserve default sync and isolate exact read-only jobs"
     "resolve-lock",
   ]);
   assert.equal(inputs.mode.default, "sync");
-  assert.deepEqual(inputs.artifact_preset.options, ["contracts", "logos"]);
+  assert.deepEqual(inputs.artifact_preset.options, [
+    "contracts",
+    "catalog",
+    "logos",
+  ]);
   assert.equal(inputs.artifact_preset.default, "contracts");
   assert.deepEqual(workflow.on.push.branches, ["main"]);
   assert.deepEqual(workflow.on.schedule, [{ cron: "40 5 * * *" }]);
@@ -267,23 +274,30 @@ test("generation presets preserve default sync and isolate exact read-only jobs"
   assert.ok(commands.includes("npm ci --ignore-scripts"));
   assert.ok(commands.includes("npm run build:logo-thumbnails"));
   assert.ok(commands.includes("npm run validate:logo-thumbnails"));
+  const contractCondition = "steps.source.outputs.preset != 'logos'";
+  const logoCondition = "steps.source.outputs.preset == 'logos'";
   const fixedCommands = new Map([
-    ["npm ci", "contracts"],
+    ["npm ci", contractCondition],
     [
       "METAGRAPH_PRODUCTION_BUILD=0 METAGRAPH_PRESERVE_PROBE_HEALTH=1 npm run build",
-      "contracts",
+      contractCondition,
     ],
-    ["npm run build --workspace=packages/client", "contracts"],
-    ["node scripts/generate-openapi-docs.ts", "contracts"],
-    ["npm ci --ignore-scripts", "logos"],
-    ["npm run build:logo-thumbnails", "logos"],
-    ["npm run validate:logo-thumbnails", "logos"],
+    ["npm run build --workspace=packages/client", contractCondition],
+    ["node scripts/generate-openapi-docs.ts", contractCondition],
+    ["npm ci --ignore-scripts", logoCondition],
+    ["npm run build:logo-thumbnails", logoCondition],
+    ["npm run validate:logo-thumbnails", logoCondition],
   ]);
-  for (const [command, preset] of fixedCommands) {
+  for (const [command, condition] of fixedCommands) {
     const selected = steps.filter((step) => step.run === command);
     assert.equal(selected.length, 1);
-    assert.equal(selected[0].if, `steps.source.outputs.preset == '${preset}'`);
+    assert.equal(selected[0].if, condition);
   }
+  const catalog = steps.find((step) =>
+    step.run?.includes("npm run readme:catalog"),
+  );
+  assert.equal(catalog?.if, "steps.source.outputs.preset == 'catalog'");
+  assert.match(catalog?.run ?? "", /npm run validate:readme-catalog/);
   const check = steps.findIndex(
     (step) => step.run === "npm run validate:logo-thumbnails",
   );
@@ -354,6 +368,30 @@ for (const preset of [undefined, "", "contracts"] as const) {
     }
   });
 }
+
+test("catalog capture adds only the two curated catalog documents to the contract allowlist", async () => {
+  const value = await fixture();
+  try {
+    for (const name of CATALOG_PATHS)
+      put(value.root, name, `generated ${name}\n`);
+    refused(value, "contracts", /Unexpected generation changes/);
+    const unexpected = "apps/ui/content/docs/other.mdx";
+    put(value.root, unexpected, "unrelated content\n");
+    refused(value, "catalog", /Unexpected generation changes/);
+    rmSync(path.join(value.root, unexpected));
+
+    const result = execute(value, "catalog");
+    assert.equal(result.status, 0, result.stderr);
+    const captured = output(value, "catalog");
+    assert.deepEqual(captured.receipt.changed_paths, CATALOG_PATHS.toSorted());
+    for (const name of CATALOG_PATHS) {
+      const body = readFileSync(path.join(value.root, name));
+      assert.equal(captured.receipt.output_sha256[name], hash(body));
+    }
+  } finally {
+    rmSync(value.base, { recursive: true, force: true });
+  }
+});
 
 test("logo capture includes ignored binary additions and display deletions losslessly", async () => {
   const value = await fixture();

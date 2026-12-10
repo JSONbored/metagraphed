@@ -38,6 +38,7 @@
   "dashboard_url": "https://app.bitstarter.ai/",
   "name": "cascade",
   "netuid": 91,
+  "registered_at_block": 7633645,
   "notes": "Reviewed overlay for SN91 using the public Bitstarter website, app surface, how-it-works page, project submission page, AlphaCore source repository, and universal TaoMarketCap dashboard. Common docs/API/OpenAPI paths currently return 404 and no verified machine-readable schema, safe public subnet API endpoint, or SSE surface has been found yet. Re-review pass (2026-07-15): updated the website surface to the canonical www.bitstarter.ai URL after bitstarter.ai started 307-redirecting.",
   "schema_version": 1,
   "slug": "sn-91",

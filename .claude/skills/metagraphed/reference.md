@@ -29,7 +29,7 @@ to trust a surface. "community-submitted" ≠ verified truth until the gate/buil
 `registry/subnets/sn-18.json`. The `sn-<netuid>` form is only correct as a fallback for the rare subnet
 whose name doesn't produce a usable slug — see `scripts/subnet-new.ts`, the only correct way to
 scaffold a new subnet file (`npm run subnet:new -- --netuid <n> --name "<Real Name>" --write`). Never
-hand-name a new file, including during an ad-hoc enrichment pass (e.g. a taostats identity gap-fill) run
+hand-name a new file, including during an ad-hoc identity enrichment pass run
 interactively rather than through a committed script — always scaffold through `subnet:new`. `npm run
 validate` fails CI if any subnet filename doesn't match the slugified name (the machine-owned
 `registry/subnets/generated/` directory is exempt).
@@ -138,7 +138,7 @@ python -m unittest discover -s tests` (the `[test]` extra pulls in httpx so the 
   and `packages/client/`. Backend validation is independent; a backend-only diff that
   changes none of these paths skips the UI job, although root `npm ci` still installs
   the shared workspace dependency tree. Not part of the Gittensory contributor gate —
-  both `apps/ui/**` and `packages/**` are `blockedPaths` entries in `.gittensory.yml`, maintainer-only.
+  both `apps/ui/**` and `packages/**` are `blockedPaths` entries in `.loopover.yml`, maintainer-only.
 
 **The docs fast lane (`checks` only) — narrower than, and does not weaken, the "no reduced ugc
 fast-lane" rule above.** That rule is about _registry/community-surface_ content never getting a
@@ -199,7 +199,8 @@ are NOT: `public/datasets/` + the llms.txt catalogs are gitignored, the README c
 out-of-band by `readme-catalog-refresh.yml`, and `operational-surfaces.json` is committed-but-excluded —
 adding a probe-enabled operational-kind surface (subnet-api/sse/data-artifact) regenerates the prober's
 input list, which a one-file surface PR does not commit; since #9096 that list is written live to the
-`generated/operational-surfaces.json` R2 store by an hourly Worker cron and the committed file is just
+`generated/operational-surfaces.json` entry of the PostgreSQL generated-artifact store by an hourly
+scheduled job and the committed file is just
 the prober's cold-start seed) · `validate` ·
 `validate:schemas` · `validate:api` ·
 `validate:mcp` · `validate:ai` · `validate:openapi` · `validate:types` · `validate:artifact-budgets` ·
@@ -541,7 +542,7 @@ SDK` commit, so a hand-bump here is redundant at best and a conflicting version 
   file no longer exists in git). The card is served dynamically by `mcpServerCardResponse` in
   `workers/request-handlers/discovery.ts`.
 - **New `/api/v1` route or artifact** trips hidden gates depending on whether it's committed
-  (DUAL_PATTERNS), live-only D1 (R2_ONLY_PATTERNS, plus `COMPUTED_LIVE` on the route's own
+  (DUAL_PATTERNS), computed live from PostgreSQL (R2_ONLY_PATTERNS, plus `COMPUTED_LIVE` on the route's own
   `artifact()` entry in `src/contracts.ts` when it writes no static file — `validate:schemas`
   derives its skip set from that flag and otherwise expects a file on disk), or `/.well-known`
   worker-computed. Mirror an existing route end-to-end; the build's derived-artifact freshness gate
@@ -588,8 +589,8 @@ public/metagraph/<x>.json` that names neither the cause nor the fix; and `src/ar
   committed path by `scripts/kv-publish-pointer.ts` / `scripts/cloudflare-verify.ts` /
   `scripts/sync-summary.ts` during the actual publish, and its `*_artifact_size_bytes` totals are
   inherently non-deterministic build-to-build; `schemas/index.json` is a network-capture cache the build
-  "reconciles in place", and since #9096 its live copy lives in the `generated/schemas-index.json` R2
-  store written daily by a Worker cron (`src/schema-snapshots-sync.ts`) — the committed file is only the
+  "reconciles in place", and since #9096 its live copy lives in the `generated/schemas-index.json` entry
+  of the PostgreSQL generated-artifact store, written daily by a scheduled job (`src/schema-snapshots-sync.ts`) — the committed file is only the
   fallback seed a credential-less build reads. Both are explicitly excluded from the derived-artifact freshness gate in
   `.github/workflows/validate.yml` (see the comment above that step) — CI won't catch this, but the
   Gittensory Gate's registry-review lane will reject a PR that bundles them in. After `npm run build`,

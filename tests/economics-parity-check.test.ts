@@ -208,13 +208,144 @@ describe("checkEconomicsParity", () => {
     assert.equal(result.summary.delegate_subnets, 1);
   });
 
-  test("a block the node cannot name is a hard failure", async () => {
+  test("a block the node cannot name after five asks is a hard failure", async () => {
+    const waits: number[] = [];
+    let asks = 0;
     await assert.rejects(
       checkEconomicsParity({
-        rpc: async () => null,
+        rpc: async () => {
+          asks += 1;
+          return null;
+        },
         api: api({ "/api/v1/gamma/spends": { observed_block: 100 } }),
+        wait: async (ms) => void waits.push(ms),
       }),
       /no hash for block 100/,
     );
+    assert.equal(asks, 5);
+    assert.deepEqual(waits, [12_000, 12_000, 12_000, 12_000]);
+  });
+
+  test("a block the replica has not imported yet is asked for again", async () => {
+    readers.snapshot.mockResolvedValue({ pools: [], spent: [] });
+    let misses = 2;
+    const waits: number[] = [];
+    const result = await checkEconomicsParity({
+      rpc: async (method, params) => {
+        if (method === "chain_getBlockHash" && misses > 0) {
+          misses -= 1;
+          return null;
+        }
+        return rpc(method, params);
+      },
+      api: api({
+        "/api/v1/gamma/spends": {
+          observed_block: 100,
+          spend_count: 0,
+          spends: [],
+        },
+      }),
+      wait: async (ms) => void waits.push(ms),
+    });
+    assert.deepEqual(result.reasons, []);
+    assert.equal(waits.length, 2);
+  });
+
+  test("transient archive errors are retried at the same block", async () => {
+    readers.snapshot.mockResolvedValue({ pools: [], spent: [] });
+    const archive = vi
+      .fn(rpc)
+      .mockRejectedValueOnce(
+        new Error("chain_getBlockHash: Internal error", {
+          cause: { code: -32603 },
+        }),
+      )
+      .mockRejectedValueOnce(new DOMException("timed out", "TimeoutError"));
+    const waits: number[] = [];
+    const result = await checkEconomicsParity({
+      rpc: archive,
+      api: api({
+        "/api/v1/gamma/spends": { observed_block: 100, spend_count: 0 },
+      }),
+      wait: async (ms) => void waits.push(ms),
+    });
+    assert.deepEqual(result.reasons, []);
+    assert.deepEqual(archive.mock.calls, [
+      ["chain_getBlockHash", [100]],
+      ["chain_getBlockHash", [100]],
+      ["chain_getBlockHash", [100]],
+    ]);
+    assert.deepEqual(waits, [2_000, 4_000]);
+  });
+
+  test("a persistent rate limit still fails after the bounded retries", async () => {
+    const error = new Error("chain_getBlockHash: HTTP 429", {
+      cause: { code: 429 },
+    });
+    const archive = vi.fn(rpc).mockRejectedValue(error);
+    const waits: number[] = [];
+    await assert.rejects(
+      checkEconomicsParity({
+        rpc: archive,
+        api: api({ "/api/v1/gamma/spends": { observed_block: 100 } }),
+        wait: async (ms) => void waits.push(ms),
+      }),
+      (failure: unknown) => failure === error,
+    );
+    assert.equal(archive.mock.calls.length, 3);
+    assert.deepEqual(waits, [2_000, 4_000]);
+  });
+
+  test.each([
+    "archive response failed",
+    new Error("invalid envelope"),
+    new Error("invalid params", { cause: { code: -32602 } }),
+    new Error("null cause", { cause: null }),
+    new Error("missing code", { cause: {} }),
+    new Error("invalid code", { cause: { code: "-32603" } }),
+  ])(
+    "an unclassified or permanent failure is returned immediately",
+    async (error) => {
+      const archive = vi.fn(rpc).mockRejectedValue(error);
+      const wait = vi.fn(async () => {});
+      await assert.rejects(
+        checkEconomicsParity({
+          rpc: archive,
+          api: api({ "/api/v1/gamma/spends": { observed_block: 100 } }),
+          wait,
+        }),
+        (failure: unknown) => failure === error,
+      );
+      assert.equal(archive.mock.calls.length, 1);
+      assert.equal(wait.mock.calls.length, 0);
+    },
+  );
+
+  test("with no wait given, a missed block is asked for again a block time later", async () => {
+    vi.useFakeTimers();
+    try {
+      readers.snapshot.mockResolvedValue({ pools: [], spent: [] });
+      let asks = 0;
+      const running = checkEconomicsParity({
+        rpc: async (method, params) => {
+          if (method === "chain_getBlockHash" && (asks += 1) === 1) return null;
+          return rpc(method, params);
+        },
+        api: api({
+          "/api/v1/gamma/spends": {
+            observed_block: 100,
+            spend_count: 0,
+            spends: [],
+          },
+        }),
+      });
+      await vi.advanceTimersByTimeAsync(11_999);
+      assert.equal(asks, 1);
+      await vi.advanceTimersByTimeAsync(1);
+      assert.deepEqual((await running).reasons, []);
+      assert.equal(asks, 2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

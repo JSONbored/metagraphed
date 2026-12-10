@@ -8,9 +8,8 @@
 // 6's explicit isolation requirement).
 //
 // Auth: a caller-supplied mg_... API key travels as a `?authorization=`
-// query param, not a header (matches taostats' own convention so existing
-// WSS-client code needs minimal changes to point here instead -- ADR 0021
-// section 6), validated via src/api-key-validation.ts's KV-cache-fronted
+// query parameter so WebSocket clients can authenticate with a connection
+// URL (ADR 0021, section 6). It uses src/api-key-validation.ts's KV-cache-fronted
 // lookup -- Unkey-backed since the 2026-07-19 rework (src/unkey-client.ts),
 // not the local hash/compare ADR 0020 originally used.
 //
@@ -245,10 +244,8 @@ export async function handleFullnodeRpcProxyRequest(
   // #8607 (hygiene review): the Authorization HEADER is accepted and PREFERRED;
   // the ?authorization= query param stays supported for back-compat.
   //
-  // ADR 0021 chose the query param to match taostats' convention so existing
-  // WSS-client code could point here with minimal changes. That rationale is
-  // real but specific to WSS -- browsers cannot set headers on a WebSocket
-  // handshake. It does not apply to this HTTP path, where a query param puts a
+  // ADR 0021 chose the query parameter for browser WebSocket clients,
+  // which cannot set headers on the handshake. On this HTTP path, a query parameter puts a
   // LIVE API KEY into the URL and therefore into edge access logs, any
   // intermediary's logs, and browser history if it is ever called from one.
   //

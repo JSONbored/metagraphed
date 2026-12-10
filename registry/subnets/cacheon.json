@@ -24,6 +24,7 @@
   "docs_url": "https://cacheon.ai/docs",
   "name": "Cacheon",
   "netuid": 14,
+  "registered_at_block": 4848444,
   "notes": "Reviewed overlay for SN14 Cacheon. The public docs include miner API contract documentation for OpenAI-compatible inference endpoints, but no shared hosted public subnet API endpoint is promoted from that contract. The team renamed and archived their GitHub repo from latent-to/cacheon to latent-to/cacheon-old (2026-07-07); source_repo updated to the canonical location. Confirmed NOT a subnet rebrand: live on-chain native_name for SN14 is still \"Cacheon\", and the archived repo's own content still matches the on-chain description exactly. The org's separate 'optima' repo (very recently active) is an unrelated testnet-only project, not SN14's successor.",
   "schema_version": 1,
   "slug": "cacheon",

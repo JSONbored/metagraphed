@@ -1,0 +1,97 @@
+name: Check economics parity
+
+# Do the economics answers we SERVE match chain storage at the block each one
+# names? scripts/check-economics-parity.ts samples the gamma spend totals, a
+# few subnets' newest pool sample and weight delegates, and the chain's newest
+# economics sample, and reads the same storage from an archive node at that
+# block (src/economics-parity-check.ts). Each mismatch is an ALERT line and a
+# failed run.
+#
+# tests/economics-parity-fixture.test.ts already holds the readers against a
+# recorded run in CI with no network. This is the live half: the same check
+# over production's answers, which nothing ran.
+on:
+  # Manual qualification only, as for the MCP and response conformance sweeps:
+  # it runs to verify a release or an incident, never on a schedule that
+  # queries production with nothing to verify.
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Which sampled answers to compare with the archive
+        type: choice
+        options: [economics, stake]
+        default: economics
+      stake_netuid:
+        description: Subnet to sample when the stake suite is selected
+        type: number
+        default: 1
+      sample:
+        description: How many subnets and spend totals to sample
+        required: false
+        default: "5"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-economics-parity
+  cancel-in-progress: false
+
+jobs:
+  parity:
+    name: Hold live answers against archive storage
+    runs-on: ubuntu-latest
+    # Five subnets' pool and delegate reads plus the spend and chain samples
+    # are a few dozen archive calls at up to 30 s each; the ceiling leaves room
+    # for the archive's rate limit without letting a hung call hold a runner.
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.23.2
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Hold live economics answers against archive storage
+        if: ${{ inputs.suite != 'stake' }}
+        shell: bash
+        env:
+          ECONOMICS_PARITY_RPC_URL: https://archive.chain.opentensor.ai
+          ECONOMICS_PARITY_SAMPLE: ${{ inputs.sample }}
+        run: |
+          set -o pipefail
+          node scripts/check-economics-parity.ts 2>&1 | tee economics-parity.log
+          {
+            echo '## Economics parity'
+            echo '```'
+            cat economics-parity.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Hold live stake and balance history against archive storage
+        if: ${{ inputs.suite == 'stake' }}
+        shell: bash
+        env:
+          STAKE_PARITY_RPC_URL: https://archive.chain.opentensor.ai
+          STAKE_PARITY_NETUID: ${{ inputs.stake_netuid }}
+        run: |
+          set -o pipefail
+          stake_status=0
+          node scripts/check-stake-parity.ts 2>&1 | tee stake-parity.log || stake_status=$?
+          {
+            echo '## Stake parity'
+            echo '```'
+            cat stake-parity.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$stake_status"

@@ -436,7 +436,7 @@ type Query {
   subnet_miner_fairness(netuid: Int!, window: String): SubnetMinerFairness!
 
   """
-  What one subnet says it takes to participate, and what the chain charges to enter. Three kinds of number that are not interchangeable: \`entry_cost\` is measured on chain and exact (the registration burn and the validator permit/earning floors, re-served from the routes that already compute them); \`declared_compute\` is what the subnet's own min_compute file SAYS, from a template that is filled in inconsistently; \`earnings\` is what miners there actually earned, projected from miner-fairness so a floor-to-run never appears without it. NO COST PER DAY IS PUBLISHED — of the 18 registered declarations 5 ask for a GPU, so crossing the fleet with a rental rate priced hardware most subnets never asked for. The GPU answer is four-valued: required, not-required, declared-inconsistently (a \`required: False\` beside a non-zero minimum VRAM, never coerced to either boolean) and null (no declaration read at all, which is the state 111 of 129 subnets are in). Mirrors GET /api/v1/subnets/{netuid}/cost-to-participate.
+  What one subnet says it takes to participate, and what the chain charges to enter. Three kinds of number that are not interchangeable: \`entry_cost\` is measured on chain and exact (the registration burn and the validator permit/earning floors, re-served from the routes that already compute them); \`declared_compute\` is what the subnet's own min_compute file SAYS, from a template that is filled in inconsistently; \`earnings\` is what miners there actually earned, projected from miner-fairness so a floor-to-run never appears without it. NO COST PER DAY IS PUBLISHED — of the 18 registered declarations 5 ask for a GPU, so crossing the fleet with a rental rate priced hardware most subnets never asked for. The GPU answer is four-valued: required, not-required, declared-inconsistently (a \`required: False\` beside a non-zero minimum VRAM, never coerced to either boolean) and null (no declaration read at all, which is the state 112 of 130 subnets are in). Mirrors GET /api/v1/subnets/{netuid}/cost-to-participate.
   """
   subnet_cost_to_participate(netuid: Int!): SubnetCostToParticipate!
 
@@ -1161,7 +1161,7 @@ type Query {
   account_autostake(ss58: String!): AccountAutostake!
 
   """
-  Every in-flight v2 coldkey-swap announcement (#13166): each announcing account with its reserved destination, commitment hash, announce/execute/dispute blocks, policy snapshot and capture stamp, soonest-executable first, beside the chain-wide announcement/reannouncement delays. Until the engine's swap capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty swaps array with swap_count NULL (never 0, because an empty list is not a measured swap-free chain) and a null policy. Mirrors GET /api/v1/accounts/pending-coldkey-swaps.
+  Every in-flight v2 coldkey-swap announcement (#13166): each announcing account with its reserved destination, commitment hash, announce/execute/dispute blocks, policy snapshot and capture stamp, soonest-executable first, beside the chain-wide announcement/reannouncement delays. Since runtime spec 500 the chain refuses new announcements (SubtensorModule.swap_coldkey now swaps at once, signed by the account being swapped), so this set only drains as the announcements made before then are executed, disputed or cleared. Until the engine's swap capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty swaps array with swap_count NULL (never 0, because an empty list is not a measured swap-free chain) and a null policy. Mirrors GET /api/v1/accounts/pending-coldkey-swaps.
   """
   pending_coldkey_swaps: PendingColdkeySwaps!
 
@@ -5029,7 +5029,7 @@ type SubnetCostToParticipate {
   entry_cost: SubnetEntryCost!
 
   """
-  How many of this subnet's registered min_compute declarations have been read. ZERO IS THE IMPORTANT VALUE: 111 of 129 subnets register none, and a card with \`declarations_read: 0\` makes no claim about what running here takes.
+  How many of this subnet's registered min_compute declarations have been read. ZERO IS THE IMPORTANT VALUE: 112 of 130 subnets register none, and a card with \`declarations_read: 0\` makes no claim about what running here takes.
   """
   declarations_read: Int!
 
@@ -6807,6 +6807,7 @@ type SubnetProfile {
   github_unreachable: Boolean
   project_name: String!
   team: String
+  project_publisher: SubnetProfileProjectPublisher
   categories: [String!]!
   derived_categories: [String!]!
   derived_description: String
@@ -6865,6 +6866,12 @@ type SubnetProfileGithubReleases {
   published_at: String!
   url: String!
   prerelease: Boolean!
+}
+
+type SubnetProfileProjectPublisher {
+  provider_id: String!
+  name: String!
+  source_url: String!
 }
 
 type SubnetProfileLineage {
@@ -11803,7 +11810,7 @@ type AutostakeHistory {
 }
 
 """
-Every in-flight v2 coldkey-swap announcement on the chain (#13166). Empty with a null swap_count until the engine's swap capture lands. Mirrors GET /api/v1/accounts/pending-coldkey-swaps.
+Every in-flight v2 coldkey-swap announcement on the chain (#13166). Since runtime spec 500 the chain refuses new announcements (SubtensorModule.swap_coldkey now swaps at once, signed by the account being swapped), so this set only drains as the announcements made before then are executed, disputed or cleared. Empty with a null swap_count until the engine's swap capture lands. Mirrors GET /api/v1/accounts/pending-coldkey-swaps.
 """
 type PendingColdkeySwaps {
   schema_version: Int!

@@ -3,21 +3,21 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:34.964Z",
+      "captured_at": "2026-12-09T12:15:13.490Z",
       "captured_count": 3,
       "schema_count": 3,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:34.682Z",
+          "captured_at": "2026-12-09T12:15:13.419Z",
           "content_type": "application/json",
-          "hash": "4bd4743458140b7fb5ab4ee407c1e185075a8711b522844e2798c66d89e1682c",
+          "hash": "538353ca287a1193e056d1c8cd0d965c34e8d19b8ad40ddae5c044c0465f3ed8",
           "latency_ms": 249,
           "name": "Lium Backend API OpenAPI schema",
           "provider": "lium",
           "schema_url": "https://lium.io/api/openapi.json",
           "shape": {
-            "component_schema_count": 336,
+            "component_schema_count": 339,
             "has_global_security": false,
             "method_counts": {
               "delete": 28,
@@ -64,15 +64,15 @@
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:34.773Z",
+          "captured_at": "2026-12-09T12:15:13.490Z",
           "content_type": "application/json",
-          "hash": "4bd4743458140b7fb5ab4ee407c1e185075a8711b522844e2798c66d89e1682c",
-          "latency_ms": 226,
+          "hash": "538353ca287a1193e056d1c8cd0d965c34e8d19b8ad40ddae5c044c0465f3ed8",
+          "latency_ms": 227,
           "name": "lium.io OpenAPI JSON",
           "provider": "lium",
           "schema_url": "https://lium.io/openapi.json",
           "shape": {
-            "component_schema_count": 336,
+            "component_schema_count": 339,
             "has_global_security": false,
             "method_counts": {
               "delete": 28,
@@ -119,15 +119,15 @@
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:34.964Z",
+          "captured_at": "2026-12-09T12:15:13.464Z",
           "content_type": "application/json",
-          "hash": "4bd4743458140b7fb5ab4ee407c1e185075a8711b522844e2798c66d89e1682c",
-          "latency_ms": 425,
+          "hash": "538353ca287a1193e056d1c8cd0d965c34e8d19b8ad40ddae5c044c0465f3ed8",
+          "latency_ms": 223,
           "name": "lium.io Swagger JSON",
           "provider": "lium",
           "schema_url": "https://lium.io/swagger.json",
           "shape": {
-            "component_schema_count": 336,
+            "component_schema_count": 339,
             "has_global_security": false,
             "method_counts": {
               "delete": 28,
@@ -178,7 +178,7 @@
       "total_path_count": 735
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:34.964Z",
+      "captured_at": "2026-12-09T12:15:13.490Z",
       "status": "captured",
       "surface_count": 150,
       "surfaces": [
@@ -1685,7 +1685,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-09T12:04:18.217Z",
   "netuid": 51,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

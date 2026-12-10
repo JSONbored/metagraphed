@@ -21,6 +21,7 @@
   "docs_url": "https://docs.bitmind.ai/",
   "name": "Yugos",
   "netuid": 34,
+  "registered_at_block": 3493948,
   "notes": "Reviewed overlay for SN34 using BitMind's official website, docs, app, and subnet source repository. This pass removed sn-34-bitmind-data-artifact, a straight duplicate of sn-34-bitmind-subnet-api (identical url api.bitmind.ai/health, same submitter, mis-classified as kind data-artifact instead of subnet-api). Fixed 2 remaining surfaces having no probe config at all -- the registry-wide gap tracked in #5932. Diffed the full OpenAPI schema (10 paths): all remaining paths beyond the tracked /health are write-action detection/upload POST endpoints, so none are promoted as additional surfaces. All 9 surfaces re-verified live.",
   "revenue_search": {
     "checked": ["docs", "openapi", "website"],

@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "netuid": 86,
+  "registered_at_block": 9289319,
   "name": "OnSale",
   "slug": "sn-86",
   "status": "active",

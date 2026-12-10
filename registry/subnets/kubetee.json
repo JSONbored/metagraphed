@@ -22,6 +22,7 @@
   "dashboard_url": "https://degenbrain.com/",
   "name": "KubeTEE",
   "netuid": 90,
+  "registered_at_block": 8618670,
   "notes": "Reviewed overlay for SN90 using the live DegenBrain project website. Native chain identity currently remains ogham; the project website identifies Subnet 90 as DegenBrain/Brain. Re-review pass (2026-07-15): fixed 5 missing probe blocks and renamed the OpenAPI surface (was the placeholder-ish \"ogham community openapi\"). Diffed the Brain-API OpenAPI schema for undiscovered public GET endpoints -- full coverage already existed. GitHub repo linked from the website still 404s.",
   "schema_version": 1,
   "slug": "sn-90",

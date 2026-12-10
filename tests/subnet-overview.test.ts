@@ -36,14 +36,14 @@ describe("per-subnet overview route", () => {
     assert.equal(Array.isArray(body.data.gap_priorities), true);
   });
 
-  test("resolves through a slug alias (allways -> 7)", async () => {
-    const res = await get("/api/v1/subnets/allways/overview");
+  test("resolves through a slug alias (gm -> 28)", async () => {
+    const res = await get("/api/v1/subnets/gm/overview");
     assert.equal(res.status, 200);
     const body = await parseJsonBody(
       res,
       successEnvelopeSchema(SubnetOverviewArtifactSchema),
     );
-    assert.equal(body.data.netuid, 7);
+    assert.equal(body.data.netuid, 28);
   });
 
   test("an unknown slug returns 404 subnet_not_found", async () => {

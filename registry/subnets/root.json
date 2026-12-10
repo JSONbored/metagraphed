@@ -16,6 +16,7 @@
   "links": [],
   "name": "root",
   "netuid": 0,
+  "registered_at_block": 0,
   "notes": "Manual root/system overlay for Bittensor base-layer surfaces. Subtensor RPC endpoints are chain-level infrastructure, not subnet application APIs.",
   "schema_version": 1,
   "slug": "root",

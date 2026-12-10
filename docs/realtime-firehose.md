@@ -105,10 +105,7 @@ queue can be held back by a listener that remains in a transaction; if that
 queue fills, committing transactions that executed `NOTIFY` can fail outside a
 trigger-local exception block.
 
-The relay is deployed via the same Ansible-managed convention as the (retired)
-`streamer` role — see [`JSONbored/metagraphed-infra`](https://github.com/JSONbored/metagraphed-infra)
-— not an ad-hoc SSH-installed process. Unlike the old streamer, this relay is
-a pure consumer: it only ever writes to `chain_firehose_outbox` itself
+The retired relay was a pure outbox consumer: it only ever writes to `chain_firehose_outbox` itself
 (claiming rows via `delivered_at`, cleanup deletes), never to `indexer-rs`'s
 source tables, and is never in `indexer-rs`'s process-level critical path, so
 there is no equivalent of the old blocking-retry-starves-the-subscription

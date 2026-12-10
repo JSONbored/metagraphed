@@ -20,6 +20,7 @@
   "docs_url": "https://docs.macrocosmos.ai/product-and-services/gravity",
   "name": "Data Universe",
   "netuid": 13,
+  "registered_at_block": 1907637,
   "notes": "Reviewed overlay for SN13 using the official Macrocosmos Data Universe source repository, product site, Gravity docs, Macrocosmos MCP docs, and scraper repository. Stale generated candidates for the old SN13 API docs and sn13-dashboard API host are intentionally not promoted.",
   "schema_version": 1,
   "slug": "sn-13",

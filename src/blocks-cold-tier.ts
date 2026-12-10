@@ -42,6 +42,7 @@ import {
   CHAIN_CORE_BLOCK_BY_HASH,
   CHAIN_CORE_BLOCK_BY_HEIGHT,
   CHAIN_CORE_BLOCK_NEIGHBOURS,
+  CHAIN_CORE_INDEXED_AUTHOR_FEED,
   chainCoreBlockFeedSql,
   chainCoreNetwork,
   chainViewsStore,
@@ -51,9 +52,12 @@ import { buildBlock, buildBlockFeed, declineBlock } from "./blocks.ts";
 import {
   fetchBlockRowsFromR2Sql,
   loadBlockWithEconomicsFromR2Sql,
+  safeAuthorLiteral,
   type BlockFeedQuery,
 } from "./r2-sql-blocks.ts";
 import { safeBlockNumber, safeHexLiteral } from "./history-readers.ts";
+import { requireRetainedHistoryAnswer } from "./retained-history-store.ts";
+import { offsetBeyondEmulationCap } from "./cold-tier-offset.ts";
 import type { BlocksHead, ChainDetailBlocks } from "../generated/db/types.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import {
@@ -102,19 +106,54 @@ interface BlockSeamRow {
   subnet_ids: unknown;
 }
 
-/** Rows above the seam from the chain core, newest first: the store leg's
- * filters and cursor, plus the spec version and event floor it can answer
- * because it holds them. The caller never sends it an author filter, which it
- * cannot answer and leaves to the lakehouse rather than answering empty. */
+// Small, explicit ranges can prove coverage independently of the watermark.
+const MAX_AUTHOR_SCAN_BLOCKS = 1_024;
+
+type BlockAuthorFeedRow = BlockSeamRow & { author_coverage_complete?: boolean };
+
+function coveredAuthorRows(rows: BlockAuthorFeedRow[]) {
+  if (!rows[0]?.author_coverage_complete) return null;
+  return rows[0].block_number === null ? [] : rows.map((row) => ({ ...row }));
+}
+
+function blockFeedFilters(
+  query: BlockFeedQuery,
+  observedAt: string,
+  eventCount: string,
+) {
+  const where: string[] = [];
+  const params: number[] = [];
+  for (const [value, clause] of [
+    [query.blockStart, "block_number >= ?"],
+    [query.blockEnd, "block_number <= ?"],
+    [query.from, `${observedAt} >= ?`],
+    [query.to, `${observedAt} <= ?`],
+    [query.minExtrinsics, "extrinsic_count >= ?"],
+    [query.specVersion, "spec_version = ?"],
+    [query.minEvents, `${eventCount} >= ?`],
+  ] as const) {
+    if (value == null) continue;
+    const n = safeBlockNumber(value);
+    if (n === null) return null;
+    where.push(clause);
+    params.push(n);
+  }
+  return { where, params };
+}
+
+/** Rows from the chain core, newest first. An author scan has its own bounds
+ * and must prove coverage for the whole interval before it can serve a page. */
 async function chainCoreHeadRows(
   core: ChainViewsStore,
   query: BlockFeedQuery,
   cursor: BlockFeedCursor | null,
   seam: number,
   want: number,
+  authorScan?: { author: string; from: number; through: number },
 ): Promise<Record<string, unknown>[] | null> {
   const where: string[] = ["network_id = ?", "block_number > ?"];
-  const params: unknown[] = [chainCoreNetwork(DEFAULT_CHAIN_NETWORK), seam];
+  const network = chainCoreNetwork(DEFAULT_CHAIN_NETWORK);
+  const params: unknown[] = [network, seam];
   if (cursor) {
     if (cursor.mode === "observed") {
       where.push("(observed_at, block_number) < (?, ?)");
@@ -126,27 +165,67 @@ async function chainCoreHeadRows(
       params.push(cursor.height);
     }
   }
-  for (const [value, clause] of [
-    [query.blockStart, "block_number >= ?"],
-    [query.blockEnd, "block_number <= ?"],
-    [query.from, "observed_at >= ?"],
-    [query.to, "observed_at <= ?"],
-    [query.minExtrinsics, "extrinsic_count >= ?"],
-    [query.specVersion, "spec_version = ?"],
-    [query.minEvents, "chain_event_count >= ?"],
-  ] as [unknown, string][]) {
-    if (value == null) continue;
-    const n = safeBlockNumber(value);
-    if (n === null) return null;
-    where.push(clause);
-    params.push(n);
+  const filters = blockFeedFilters(query, "observed_at", "chain_event_count");
+  if (!filters) return null;
+  where.push(...filters.where);
+  params.push(...filters.params);
+  if (authorScan) {
+    where.push("author = ?");
+    params.push(authorScan.author);
+    const { from, through } = authorScan;
+    params.unshift(through - from + 1, network, from, through);
   }
   try {
-    const rows = await core.query<BlockSeamRow>(
-      chainCoreBlockFeedSql(where, cursor?.mode === "observed"),
+    const rows = await core.query<BlockAuthorFeedRow>(
+      chainCoreBlockFeedSql(where, cursor?.mode === "observed", !!authorScan),
       [...params, want],
     );
-    return rows.map((row) => ({ ...row }));
+    return authorScan
+      ? coveredAuthorRows(rows)
+      : rows.map((row) => ({ ...row }));
+  } catch {
+    return null;
+  }
+}
+
+/** Only the author, height bounds and a height cursor reach the index: each
+ * is part of its key order, so a page costs the coverage check plus `want`
+ * index entries. Any other filter or an observed-time order could walk the
+ * author's whole history, and keeps the route's previous answer. */
+function indexedAuthorQuery(
+  query: BlockFeedQuery,
+  cursor: BlockFeedCursor | null,
+) {
+  if (cursor && (cursor.mode === "observed" || cursor.height == null))
+    return false;
+  return (
+    query.from == null &&
+    query.to == null &&
+    query.minExtrinsics == null &&
+    query.specVersion == null &&
+    query.minEvents == null
+  );
+}
+
+async function chainCoreIndexedAuthorRows(
+  core: ChainViewsStore,
+  cursor: BlockFeedCursor | null,
+  bounds: { author: string; from: number; through: number | null },
+  want: number,
+) {
+  try {
+    const rows = await core.query<BlockAuthorFeedRow>(
+      CHAIN_CORE_INDEXED_AUTHOR_FEED,
+      [
+        bounds.from,
+        bounds.through,
+        cursor ? cursor.height! - 1 : null,
+        chainCoreNetwork(DEFAULT_CHAIN_NETWORK),
+        bounds.author,
+        want,
+      ],
+    );
+    return coveredAuthorRows(rows);
   } catch {
     return null;
   }
@@ -170,7 +249,8 @@ async function chainCoreHeadRows(
  * not recorded yet rather than blocks with a different producer. The lakehouse
  * leg answers author filters completely for all decoded history; the only
  * blocks it cannot cover are the ~10-20 minutes above the seam, and an
- * incomplete answer is recoverable where a wrong one is not.
+ * incomplete answer is recoverable where a wrong one is not. A bounded
+ * native scan can independently prove attribution for its requested span.
  */
 export function storeCanServe(query: BlockFeedQuery): boolean {
   return (
@@ -189,6 +269,18 @@ async function storeHeadRows(
 ): Promise<Record<string, unknown>[] | null> {
   const core = chainViewsStore(env);
   return core ? chainCoreHeadRows(core, query, cursor, seam, want) : null;
+}
+
+function formatBlockFeedPage(
+  rows: Record<string, unknown>[],
+  limit: number,
+  offset: number,
+  cursor: BlockFeedCursor | null,
+): ReturnType<typeof buildBlockFeed> {
+  const page = !cursor && offset > 0 ? rows.slice(offset) : rows;
+  const last = page.length === limit ? page[page.length - 1] : null;
+  const nextCursor = last ? encodeBlockFeedCursor(last, cursor) : null;
+  return buildBlockFeed(page, { limit, offset, nextCursor });
 }
 
 /**
@@ -219,29 +311,60 @@ export async function loadBlockFeedColdTier(
     return buildBlockFeed([], { limit, offset, nextCursor: null });
   }
 
+  // Cursor pages never carry an offset; the cursor already seeks past the
+  // last row. For an offset, fetch enough to slice once after the sources join.
+  const want = limit + (cursor ? 0 : offset);
+  const mainnet = network === DEFAULT_CHAIN_NETWORK;
+  const author = safeAuthorLiteral(query.author);
+  if (mainnet && author) {
+    const core = chainViewsStore(env);
+    if (
+      core &&
+      lo !== null &&
+      hi !== null &&
+      hi - lo < MAX_AUTHOR_SCAN_BLOCKS
+    ) {
+      const rows = await chainCoreHeadRows(
+        core,
+        query,
+        cursor,
+        -1,
+        Math.min(want, hi - lo + 1),
+        { author, from: lo, through: hi },
+      );
+      if (rows !== null)
+        return formatBlockFeedPage(rows, limit, offset, cursor);
+    }
+    if (
+      core &&
+      indexedAuthorQuery(query, cursor) &&
+      (cursor || !offsetBeyondEmulationCap(offset))
+    ) {
+      const rows = await chainCoreIndexedAuthorRows(
+        core,
+        cursor,
+        { author, from: lo ?? 0, through: hi },
+        want,
+      );
+      if (rows !== null)
+        return formatBlockFeedPage(rows, limit, offset, cursor);
+    }
+  }
+
   // One seam for the whole page, bounded by the range's own top: a range
   // inside the configured floor asks only the chain core's floor, never the
-  // watermark (src/blocks-seam.ts). A filter the store leg cannot answer (the
-  // chain core holds no author) keeps the archive's own seam: the blocks
-  // above the core's floor that the archive holds are still its to answer.
+  // watermark (src/blocks-seam.ts). A filter the store leg cannot answer
+  // keeps the archive's own seam, including blocks above the core's floor.
   const storeAnswers =
     storeCanServe(query) ||
     (chainViewsStore(env) !== null && query.author == null);
   const seam = storeAnswers
     ? await resolveReadBlocksSeam(env, {}, network, hi)
     : await resolveArchiveBlocksSeam(env, {}, network, hi);
-  // Cursor pages never carry an offset (the cursor already narrows past prior
-  // pages), mirroring data-api. Both legs are asked for the full window and
-  // the slice happens once, after they are concatenated, because the rows an
-  // offset skips may live in either source.
-  const paged = cursor ? 0 : offset;
-  const want = limit + paged;
-
   // The D1 leg is mainnet's alone: its rows have no network dimension, so
   // consulting it for another chain would splice mainnet blocks into that
   // chain's feed -- indistinguishable from real ones, since both are just
   // heights and hashes.
-  const mainnet = network === DEFAULT_CHAIN_NETWORK;
   const stored =
     mainnet && (hi === null || hi > seam) && storeAnswers
       ? await storeHeadRows(env, query, cursor, seam, want)
@@ -260,6 +383,12 @@ export async function loadBlockFeedColdTier(
   // from genesis). With the store leg failed too, nothing answered: decline.
   const lakeHolds =
     !mainnet || (lakeSeam >= 0 && (lo === null || lo <= lakeSeam));
+  if (!lakeHolds && author) {
+    // Neither tier covered this author request. A configured owner cannot
+    // report an empty page in place of unknown attribution.
+    await requireRetainedHistoryAnswer(env, Promise.resolve(null));
+    return null;
+  }
   if (stored === null && !lakeHolds) return null;
   if (rows.length < want && lakeHolds) {
     // Continue strictly BELOW whatever the head leg returned so a block cannot
@@ -296,10 +425,7 @@ export async function loadBlockFeedColdTier(
     if (lake) rows = rows.concat(lake.rows);
   }
 
-  const page = paged > 0 ? rows.slice(paged) : rows;
-  const last = page.length === limit ? page[page.length - 1] : null;
-  const nextCursor = last ? encodeBlockFeedCursor(last, cursor) : null;
-  return buildBlockFeed(page, { limit, offset, nextCursor });
+  return formatBlockFeedPage(rows, limit, offset, cursor);
 }
 
 /**

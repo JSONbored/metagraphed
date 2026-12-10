@@ -847,6 +847,7 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   SubnetProfileNativeIdentity: "SubnetProfileNativeIdentity",
   SubnetProfilePrimaryAppSurface: "SubnetProfilePrimaryAppSurface",
   SubnetProfilePrimaryLinks: "SubnetProfilePrimaryLinks",
+  SubnetProfileProjectPublisher: "SubnetProfileProjectPublisher",
   SubnetProfileProvenance: "SubnetProfileProvenance",
 };
 

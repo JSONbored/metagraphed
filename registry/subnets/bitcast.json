@@ -19,6 +19,7 @@
   },
   "name": "Bitcast",
   "netuid": 93,
+  "registered_at_block": 5370681,
   "notes": "First maintainer review for SN93. Fixed 10 missing probe blocks, added the main source-repo surface, corrected website_url to the canonical domain, and added 3 new surfaces from an OpenAPI diff.",
   "schema_version": 1,
   "slug": "sn-93",

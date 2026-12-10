@@ -18,6 +18,7 @@
   "docs_url": null,
   "name": "Herald",
   "netuid": 69,
+  "registered_at_block": 8138182,
   "notes": "Reviewed overlay for SN69 ain (Herald). Website and source repository now verified live and tracked as surfaces (heraldmedia.ai, HeraldMedia/herald) -- both were previously flagged as unverified. Fixed 2 missing probe blocks (#5932). No first-party API, OpenAPI schema, or docs site beyond the README has been found.",
   "revenue_search": {
     "searched_at": "2026-08-10T00:00:00Z",

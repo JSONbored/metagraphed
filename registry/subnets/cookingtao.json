@@ -23,6 +23,7 @@
   "docs_url": "https://bitrecs.gitbook.io/bitrecs-docs/",
   "name": "CookingTAO",
   "netuid": 122,
+  "registered_at_block": 8238082,
   "notes": "Reviewed overlay for SN122 using the official Bitrecs website, docs, and source repository. No machine-readable OpenAPI schema or unauthenticated public subnet API endpoint is promoted yet. Root->128 accuracy audit re-review pass (#5903): live-verified all 5 surfaces (all HTTP 200), fixed 2 missing probe blocks (amazon-fashion-sample, llms-txt), and confirmed via the official llms.txt that a REST API/MCP server are still coming soon, not yet live.",
   "schema_version": 1,
   "slug": "sn-122",

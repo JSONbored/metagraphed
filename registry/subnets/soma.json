@@ -30,6 +30,7 @@
   "dashboard_url": "https://thesoma.ai/dashboard",
   "name": "SOMA",
   "netuid": 114,
+  "registered_at_block": 7312241,
   "notes": "Reviewed overlay for SN114 SOMA using the public SOMA website, dashboard, MCP/access surfaces, and DendriteHQ source repository. Common docs/API/health/OpenAPI/Swagger probe paths currently return 404 or transient fetch failures and are not promoted. Root->128 accuracy audit re-review pass (#5903): fixed 2 missing probe blocks; diffed the 46-path platform OpenAPI schema, no new candidates promoted (both the private and \"public\"-named route groups are actually gated).",
   "schema_version": 1,
   "slug": "sn-114",

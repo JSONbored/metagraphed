@@ -20,6 +20,7 @@
   },
   "name": "Attelier",
   "netuid": 126,
+  "registered_at_block": 7525773,
   "notes": "Reviewed overlay for SN126 Poker44, a poker bot-detection subnet (security infrastructure, not a poker room). Root->128 accuracy audit first review pass (#5903): added website, source-repo, and whitepaper surfaces, fixed 3 missing probe blocks on pre-existing community-submitted surfaces, and added a new public no-param surface (benchmark/releases) explicitly documented alongside the already-tracked benchmark status endpoint.",
   "schema_version": 1,
   "slug": "sn-126",

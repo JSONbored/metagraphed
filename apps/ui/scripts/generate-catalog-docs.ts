@@ -16,7 +16,7 @@ import path from "node:path";
 import {
   CATALOG_DOCS_COMMITTED_PATH,
   curatedSubnetOverlays,
-  loadOverlays,
+  loadCatalogRows,
   renderCatalogDocsMdx,
 } from "../../../scripts/lib/readme-catalog.ts";
 
@@ -29,7 +29,7 @@ const OUTPUT_PATH = process.env.CATALOG_DOCS_OUTPUT
   : CATALOG_DOCS_COMMITTED_PATH;
 
 async function main() {
-  const overlays = loadOverlays();
+  const overlays = loadCatalogRows();
   const formatted = await renderCatalogDocsMdx(overlays);
   await writeFile(OUTPUT_PATH, formatted);
   console.log(

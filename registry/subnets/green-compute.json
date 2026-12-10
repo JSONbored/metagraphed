@@ -23,6 +23,7 @@
   "links": [],
   "name": "Green Compute",
   "netuid": 110,
+  "registered_at_block": 5606062,
   "notes": "Reviewed overlay for SN110. The official Green Compute website advertises a public model directory and API host; the discovered Rich Kids of TAO repository is retained only as registry-observed evidence pending identity review. Root->128 accuracy audit re-review pass (#5903): fixed 2 missing probe blocks; diffed the 99-path OpenAPI schema and added 2 new surfaces (readyz, Prometheus metrics) after live-testing every no-param candidate -- most declare no security but are actually 401-gated in practice.",
   "schema_version": 1,
   "slug": "sn-110",

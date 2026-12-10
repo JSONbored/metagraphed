@@ -1,0 +1,32 @@
+{
+  "categories": ["official-source-repo"],
+  "curation": { "level": "community-seeded", "review_state": "unreviewed" },
+  "name": "Layer 1",
+  "netuid": 135,
+  "registered_at_block": 9673267,
+  "schema_version": 1,
+  "slug": "sn-135",
+  "source_repo": "https://github.com/layer1compute/layer1",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "official",
+      "id": "sn-135-layer1compute-source",
+      "kind": "source-repo",
+      "name": "Layer 1 source repository",
+      "probe": {
+        "enabled": true,
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "layer1compute",
+      "public_safe": true,
+      "source_urls": [
+        "https://github.com/layer1compute/layer1/blob/main/README.md"
+      ],
+      "url": "https://github.com/layer1compute/layer1"
+    }
+  ]
+}

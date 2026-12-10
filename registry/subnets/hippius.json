@@ -25,7 +25,12 @@
   "docs_url": "https://docs.hippius.com/",
   "name": "Hippius",
   "netuid": 75,
+  "registered_at_block": 5102795,
   "notes": "Reviewed overlay for SN75 using the official Hippius website, docs, blockchain API docs, validator repository, and storage miner repository. Common API/OpenAPI paths on hippius.com currently return 404 and are not promoted as API surfaces. Re-review pass (2026-07-15): fixed 3 missing probe blocks and diffed the api.hippius.com swagger.json (204 paths) for undiscovered public GET endpoints -- most of the schema is actually auth-gated live despite declaring no security; added 4 genuinely public general-info surfaces (TAO price, VM flavor catalog, registry plans, storage-control health).",
+  "project_publisher": {
+    "provider_id": "hippius",
+    "source_url": "https://github.com/thenervelab/thebrain"
+  },
   "schema_version": 1,
   "slug": "sn-75",
   "social": {

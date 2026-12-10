@@ -1,7 +1,7 @@
 name: README catalog refresh
 
-# Regenerate the README subnet catalog (#1020) from the curated overlays whenever
-# they change on main, and accumulate any drift into a single chore/readme-catalog
+# Regenerate the README subnet catalog (#1020) from the chain snapshot and the
+# curated overlays whenever either changes on main, and accumulate any drift into a single chore/readme-catalog
 # PR (peter-evans reuses the same branch). This is the PRIMARY owner of README
 # catalog freshness: the catalog is DATA-derived and is NOT gated on contributor
 # PRs (gating it red-lined build-less surface PRs that legitimately change a
@@ -13,7 +13,9 @@ on:
     branches: [main]
     paths:
       - "registry/subnets/**"
+      - "registry/native/finney-subnets.json"
       - "scripts/generate-registry-readme-section.ts"
+      - "scripts/lib/readme-catalog.ts"
   workflow_dispatch:
 
 permissions:

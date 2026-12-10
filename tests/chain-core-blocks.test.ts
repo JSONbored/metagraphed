@@ -11,6 +11,7 @@ import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeBlockFeedCursor } from "../src/block-feed-cursor.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import { nativeDetailReaders } from "./helpers/native-detail-readers.ts";
+import { migrationBatches } from "./helpers/migration-sql.ts";
 
 // The block routes' store leg over the chain core (ADR 0029 phase 1b): the
 // same feed and detail shapes, from the typed tables through their views.
@@ -34,8 +35,9 @@ beforeAll(async () => {
     "0058_chain_core_reads.sql",
     "0059_chain_core_block_time.sql",
     "0067_chain_core_block_headers.sql",
+    "0127_chain_core_block_author_feeds.sql",
   ])
-    await db.exec(sql(file));
+    for (const batch of migrationBatches(sql(file))) await db.exec(batch);
   const core = createPgChainCore({
     transaction: (callback) =>
       db.transaction((tx) =>
@@ -133,7 +135,7 @@ test("the feed pages the chain core newest first, with a cursor to continue", as
   assert.deepEqual(numbers(next), [BASE + 2, BASE + 1]);
 });
 
-test("the feed answers the filters the chain core holds, and leaves an author filter to the lakehouse", async () => {
+test("the feed answers native filters and leaves an unbounded author filter to retained history", async () => {
   assert.deepEqual(
     numbers(
       await loadBlockFeedColdTier(env, {
@@ -165,6 +167,139 @@ test("the feed answers the filters the chain core holds, and leaves an author fi
     await loadBlockFeedColdTier(env, { limit: 10, offset: 0, author: ALICE }),
     null,
   );
+});
+
+test("a bounded author feed pages through complete headers and preserves its other filters", async () => {
+  const query = {
+    limit: 1,
+    offset: 0,
+    author: AUTHOR,
+    blockStart: BASE + 2,
+    blockEnd: BASE + 4,
+    specVersion: 490,
+  };
+  const first = await loadBlockFeedColdTier(env, query);
+  assert.deepEqual(numbers(first), [BASE + 4]);
+  assert.ok(first?.next_cursor);
+  const next = await loadBlockFeedColdTier(env, {
+    ...query,
+    cursor: first.next_cursor,
+    offset: 2,
+  });
+  assert.deepEqual(numbers(next), [BASE + 3]);
+  assert.deepEqual(
+    numbers(await loadBlockFeedColdTier(env, { ...query, offset: 1 })),
+    [BASE + 3],
+  );
+  const observed = encodeBlockFeedCursor(
+    { observed_at: MS + 4 * 12_000, block_number: BASE + 4 },
+    { mode: "observed", height: 0, observed: 0, source: null, ordinal: null },
+  );
+  assert.deepEqual(
+    numbers(await loadBlockFeedColdTier(env, { ...query, cursor: observed })),
+    [BASE + 3],
+  );
+});
+
+test("a bounded author feed distinguishes a known empty page from incomplete coverage", async () => {
+  const query = {
+    limit: 1,
+    offset: 0,
+    author: AUTHOR,
+    blockStart: BASE + 3,
+    blockEnd: BASE + 3,
+  };
+  const match = await loadBlockFeedColdTier(env, query);
+  assert.deepEqual(numbers(match), [BASE + 3]);
+  const empty = await loadBlockFeedColdTier(env, { ...query, author: ALICE });
+  assert.ok(empty);
+  assert.deepEqual(numbers(empty), []);
+  assert.equal(empty.next_cursor, null);
+  for (const incomplete of [
+    { ...query, blockStart: BASE + 1 }, // a held header with no recorded author
+    { ...query, blockEnd: BASE + 5 }, // a missing header
+    { ...query, blockEnd: BASE + 3 + 1_024 }, // exceeds the scan budget
+    { ...query, blockStart: BASE + 1, blockEnd: null }, // a pending author inside a one-sided range
+  ]) {
+    assert.equal(await loadBlockFeedColdTier(env, incomplete), null);
+  }
+  assert.equal(await loadBlockFeedColdTier({}, query), null);
+  const noReceipt: Record<string, unknown> = {
+    NATIVE_CHAIN_READ_STORE: { store: { query: async () => [] } },
+  };
+  assert.equal(await loadBlockFeedColdTier(noReceipt, query), null);
+  await assert.rejects(
+    loadBlockFeedColdTier(
+      { ...env, NATIVE_PROJECTIONS: "enabled" },
+      { ...query, blockStart: BASE + 1 },
+    ),
+    { code: "history_unavailable" },
+  );
+});
+
+test("the indexed author feed pages a one-sided range by height", async () => {
+  const query = { author: AUTHOR, blockStart: BASE + 2, limit: 1, offset: 0 };
+  const first = await loadBlockFeedColdTier(env, query);
+  assert.deepEqual(numbers(first), [BASE + 4]);
+  assert.ok(first?.next_cursor);
+  const next = await loadBlockFeedColdTier(env, {
+    ...query,
+    cursor: first.next_cursor,
+  });
+  assert.deepEqual(numbers(next), [BASE + 3]);
+  const unbounded = await loadBlockFeedColdTier(env, {
+    author: AUTHOR,
+    limit: 2,
+    offset: 0,
+  });
+  // Coverage starts at BASE, so the heights below it are not proven.
+  assert.equal(unbounded, null);
+  const noMatch = await loadBlockFeedColdTier(env, { ...query, author: ALICE });
+  assert.ok(noMatch);
+  assert.deepEqual(numbers(noMatch), []);
+});
+
+test("the indexed author feed leaves filters outside its key order to the previous path", async () => {
+  // Each of these could walk an author's whole history before filling a page.
+  const query = { author: AUTHOR, blockStart: BASE + 2, limit: 1, offset: 0 };
+  const observed = encodeBlockFeedCursor(
+    { observed_at: MS + 4 * 12_000, block_number: BASE + 4 },
+    { mode: "observed", height: 0, observed: 0, source: null, ordinal: null },
+  );
+  for (const declined of [
+    { ...query, minEvents: 4 },
+    { ...query, minExtrinsics: 1 },
+    { ...query, specVersion: 490 },
+    { ...query, from: MS, to: MS + 4 * 12_000 },
+    { ...query, cursor: observed },
+  ]) {
+    assert.equal(await loadBlockFeedColdTier(env, declined), null);
+  }
+});
+
+test("a held genesis header needs no author to complete a bounded author scan", async () => {
+  await db.query(
+    `INSERT INTO chain.blocks
+       (network_id, block_number, block_hash, spec_version, extrinsic_count,
+        event_count, fee_rao, tip_rao, observed_at)
+     VALUES ('finney', 0, decode($1, 'hex'), 0, 0, 0, 0, 0, $2)`,
+    [hash(0).slice(2), new Date(MS).toISOString()],
+  );
+  try {
+    const empty = await loadBlockFeedColdTier(env, {
+      limit: 1,
+      offset: 0,
+      author: AUTHOR,
+      blockStart: 0,
+      blockEnd: 0,
+    });
+    assert.ok(empty);
+    assert.deepEqual(numbers(empty), []);
+  } finally {
+    await db.query(
+      "DELETE FROM chain.blocks WHERE network_id = 'finney' AND block_number = 0",
+    );
+  }
 });
 
 test("a block serves its parent hash and author, the fields the archive served", async () => {

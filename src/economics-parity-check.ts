@@ -26,6 +26,43 @@ export interface EconomicsParityDeps {
   /** How many subnets and spend totals to sample. */
   sample?: number;
   random?: () => number;
+  /** Waits between archive retries, injected by tests. */
+  wait?: (ms: number) => Promise<void>;
+}
+
+/** An answer's block can be newer than the archive replica a request lands
+ * on, which names no hash for it until it imports the block: asked again a
+ * block time later, up to this many times, before that is a failure. */
+const HASH_ATTEMPTS = 5;
+const BLOCK_MS = 12_000;
+const RPC_RETRY_DELAYS_MS = [2_000, 4_000];
+const RETRYABLE_RPC_CODES = new Set([-32603, 429, 502, 503, 504]);
+
+function isTransientArchiveFailure(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (error.name === "TimeoutError") return true;
+  const { cause } = error;
+  return (
+    typeof cause === "object" &&
+    cause !== null &&
+    "code" in cause &&
+    typeof cause.code === "number" &&
+    RETRYABLE_RPC_CODES.has(cause.code)
+  );
+}
+
+function retryArchiveReads(rpc: Rpc, wait: (ms: number) => Promise<void>): Rpc {
+  return async (method, params) => {
+    for (const delay of RPC_RETRY_DELAYS_MS) {
+      try {
+        return await rpc(method, params);
+      } catch (error) {
+        if (!isTransientArchiveFailure(error)) throw error;
+      }
+      await wait(delay);
+    }
+    return rpc(method, params);
+  };
 }
 
 export interface EconomicsParityResult {
@@ -65,7 +102,7 @@ function pick<T>(
 export async function checkEconomicsParity(
   deps: EconomicsParityDeps,
 ): Promise<EconomicsParityResult> {
-  const { rpc, api } = deps;
+  const { api } = deps;
   const count = deps.sample ?? 5;
   const random = deps.random ?? Math.random;
   const reasons: string[] = [];
@@ -76,10 +113,18 @@ export async function checkEconomicsParity(
     spends: 0,
     delegate_subnets: 0,
   };
+  const wait =
+    deps.wait ??
+    ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  const rpc = retryArchiveReads(deps.rpc, wait);
   const hashAt = async (block: number) => {
-    const hash = await rpc("chain_getBlockHash", [block]);
-    if (typeof hash !== "string") throw new Error(`no hash for block ${block}`);
-    return hash;
+    for (let attempt = 1; ; attempt += 1) {
+      const hash = await rpc("chain_getBlockHash", [block]);
+      if (typeof hash === "string") return hash;
+      if (attempt === HASH_ATTEMPTS)
+        throw new Error(`no hash for block ${block}`);
+      await wait(BLOCK_MS);
+    }
   };
   const compare = (what: string, served: unknown, chain: unknown) => {
     if (canonicalDecimal(served) !== canonicalDecimal(chain))

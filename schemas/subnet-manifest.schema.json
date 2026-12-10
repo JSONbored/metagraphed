@@ -21,6 +21,11 @@
       "type": "integer",
       "minimum": 0
     },
+    "registered_at_block": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The block at which the registration this manifest describes began (the chain's `NetworkRegisteredAt` for the netuid). A netuid is reused when its subnet is deregistered and another team registers, so a manifest describes one registration, not the number: when the chain's registration block differs, the manifest is superseded and the netuid is served from the chain alone until a manifest for the new registration lands."
+    },
     "name": {
       "type": "string",
       "minLength": 1
@@ -61,6 +66,23 @@
     },
     "notes": {
       "type": "string"
+    },
+    "project_publisher": {
+      "type": "object",
+      "description": "Provider that publishes the subnet project's software or documentation, with public evidence.",
+      "additionalProperties": false,
+      "required": ["provider_id", "source_url"],
+      "properties": {
+        "provider_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        },
+        "source_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        }
+      }
     },
     "revenue_search": {
       "$ref": "#/$defs/revenue_search"

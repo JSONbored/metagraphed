@@ -69,11 +69,10 @@ export interface RateLimitTierPolicy {
   /**
    * Daily ceiling in COST units, not requests (#8608). Omit for no daily cap.
    *
-   * Cost units come from src/route-cost-weights.ts, which follows ADR 0022's
-   * four cost shapes -- a cached artifact read spends 1, a deep-history scan
-   * 5, a bulk archive pull 10, an LLM call 25. Counting requests instead would
-   * price them all identically, which ADR 0022 names as the central flaw in a
-   * flat-multiplier model.
+   * Cost units come from src/route-cost-weights.ts's four cost shapes (ADR
+   * 0022) -- a cached artifact read spends 1, a deep-history scan 5, a bulk
+   * archive pull 10, an LLM call 25. Counting requests instead would weigh
+   * them all identically.
    *
    * Enforced against `api_quota_daily` on our own indexer box (src/daily-
    * quota.ts, workers/data-api.ts's handleApiQuotaSpend), consulted ONLY when
@@ -89,15 +88,15 @@ export interface TieredRateLimitConfig {
    * Fallback for a valid key whose tier has no entry in `tiers` -- an account
    * on a tier this route has not priced yet, or a tier string we do not
    * recognise. Deliberately a fallback rather than an error: an unpriced tier
-   * must never become an outage for a paying caller.
+   * must never become an outage for any caller.
    */
   keyed: RateLimitTierPolicy;
   /**
    * Per-tier ceilings, keyed by `rpc_accounts.tier` (#8608). Before this, every
    * valid key got the single `keyed` policy no matter what tier it was on --
    * `validateApiKey` already resolved the tier and the result was thrown away,
-   * so a paid account and a free one were rate-limited identically and #6646
-   * had nothing to attach a paid model to.
+   * so accounts on every tier were rate-limited identically and #6646 had no
+   * per-tier policy to attach to.
    *
    * The tier is read from the key lookup on every request, so a server-side
    * tier change takes effect WITHOUT re-issuing the key -- bounded by the

@@ -12,6 +12,8 @@ import {
   nativeDisplayName,
   nativeNameQuality,
   normalizePublicUrl,
+  decisionDescribesRegistration,
+  partitionOverlaysByRegistration,
   readJson,
   registrySurfaceKey,
   repoRoot,
@@ -79,6 +81,9 @@ interface OverlaySet {
   manualBaselineOverlays: Row[];
   manualOverlays: Row[];
   nativeSnapshot: Row;
+  // Manifests describing a previous registration of their netuid, which no
+  // longer apply (see overlayDescribesRegistration in lib.ts).
+  supersededOverlays: Row[];
   summary: Row;
   providers: Row[];
   verification: Row;
@@ -93,8 +98,14 @@ export async function generateBaselineOverlaySet(
   const verification: Row =
     options.verification || (await loadVerification({ preferDetailed: false }));
   const providers: Row[] = options.providers || (await loadProviders());
-  const manualOverlays: Row[] =
-    options.manualOverlays || (await loadManualSubnetOverlays());
+  // Only a manifest describing the netuid's current registration applies; the
+  // rest describe a previous team, and their netuid gets the chain-derived
+  // baseline overlay below like any subnet without a manifest.
+  const { current: manualOverlays, superseded: supersededOverlays } =
+    partitionOverlaysByRegistration(
+      options.manualOverlays || (await loadManualSubnetOverlays()),
+      nativeSnapshot,
+    );
   const existingGeneratedOverlays: Row[] =
     options.existingGeneratedOverlays ||
     (await loadExistingGeneratedSubnetOverlays());
@@ -110,9 +121,20 @@ export async function generateBaselineOverlaySet(
       ).catch(() => ({ decisions: [] }))) as Row
     ).decisions as Row[] | undefined) ||
     [];
+  const nativeByNetuid = new Map(
+    ((nativeSnapshot.subnets as Row[] | undefined) || []).map((subnet) => [
+      subnet.netuid,
+      subnet,
+    ]),
+  );
   const maintainerReviewedDecisionsByNetuid = groupByNetuid(
     maintainerReviewedDecisions.filter(
-      (decision) => decision.decision === "maintainer-reviewed",
+      (decision) =>
+        decision.decision === "maintainer-reviewed" &&
+        decisionDescribesRegistration(
+          decision,
+          nativeByNetuid.get(decision.netuid),
+        ),
     ),
   );
 
@@ -169,6 +191,7 @@ export async function generateBaselineOverlaySet(
     manualBaselineOverlays,
     manualOverlays: augmentedManualOverlays,
     nativeSnapshot,
+    supersededOverlays,
     summary,
     providers,
     verification,
@@ -435,6 +458,7 @@ function buildGeneratedOverlay({
   return {
     schema_version: 1,
     netuid,
+    registered_at_block: nativeSubnet.registered_at_block,
     name,
     slug,
     status: nativeSubnet.status,
