@@ -311,18 +311,19 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
   //
   // The account-balances ledger retired with its sync lane: state.balances
   // holds every balance the producer reads, and every reader answers from it.
-  // Unwritten until a migration drops it, so no age is meaningful.
+  // Dropped by 0132; classified because the census reads every table a
+  // migration declared.
   account_balances: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired with the account-balances sync lane (state.balances)",
+    reason: "retired with its sync lane (state.balances); dropped by 0132",
   },
   account_balances_passes: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired with the account-balances sync lane (state.balances)",
+    reason: "retired with its sync lane (state.balances); dropped by 0132",
   },
   // The stake ledgers retired with their sync lanes (MET-7467): nothing
   // writes or reads them, their readers answer from the chain-derived state
@@ -737,7 +738,7 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
 
   // The retired Root basket capture receiver's tables: no writer and no
   // reader, the basket routes answering from the market store (migration
-  // 0078). Kept classified until a migration drops them.
+  // 0078). Kept, since no basket sample can hold their funds (0131).
   root_basket_captures: {
     column: "finished_at_ms",
     kind: "ms",
@@ -865,51 +866,51 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     reason: "the chain-gamma lane on SUBNET_BURN_CAPTURE_CRON, 4x hourly",
   },
   // Gamma, its deposits, the services, the oracle, the balancer and the alpha
-  // assets answer from the typed market and state tables (migration 0074).
-  // Nothing writes or reads these app tables any more, and a migration drops
-  // them once the code that wrote them is gone from every serving image.
-  // Unwritten, so no age is meaningful.
+  // assets answer from the typed market and state tables (migration 0074),
+  // and 0131 drops these app tables but chain_gamma, which it keeps.
+  // Classified as dropped because the census reads every table a migration
+  // declared.
   chain_gamma: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired: gamma is read from the typed tables (0074)",
+    reason: "retired: kept, since no typed row can hold its captures (0131)",
   },
   subnet_gamma: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired: gamma is read from the typed tables (0074)",
+    reason: "read from the typed tables (0074); dropped by 0131",
   },
   subnet_services: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired: gamma is read from the typed tables (0074)",
+    reason: "read from the typed tables (0074); dropped by 0131",
   },
   tao_usd_oracle: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired: gamma is read from the typed tables (0074)",
+    reason: "read from the typed tables (0074); dropped by 0131",
   },
   gamma_deposits: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired: gamma is read from the typed tables (0074)",
+    reason: "read from the typed tables (0074); dropped by 0131",
   },
   swap_balancer: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired: the balancer is read from the pool samples (0074)",
+    reason: "read from the typed tables (0074); dropped by 0131",
   },
   alpha_assets: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired: alpha assets are read from the pool samples (0074)",
+    reason: "read from the typed tables (0074); dropped by 0131",
   },
 
   // The poller's state-snapshots lane posts each family whole every

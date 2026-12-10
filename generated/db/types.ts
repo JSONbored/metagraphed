@@ -9,24 +9,6 @@
 // `number` would restate the assumption that produced #9782.
 
 
-/** `public.account_balances` */
-export interface AccountBalances {
-  captured_at: number | string;
-  free_tao: number;
-  reserved_tao: number;
-  ss58: string;
-}
-
-/** `public.account_balances_passes` */
-export interface AccountBalancesPasses {
-  captured_at: number | string;
-  completed_at: number | string | null;
-  expected_rows: number;
-  outcome: string | null;
-  received_rows: number;
-  scanned: number | null;
-}
-
 /** `public.account_identity` */
 export interface AccountIdentity {
   account: string;
@@ -855,8 +837,6 @@ export interface WatchPushSubscriptions {
 
 /** Every table, so a runner can be generic over one. */
 export interface DatabaseTables {
-  AccountBalances: AccountBalances;
-  AccountBalancesPasses: AccountBalancesPasses;
   AccountIdentity: AccountIdentity;
   AccountIdentityHistory: AccountIdentityHistory;
   AccountPositionDaily: AccountPositionDaily;

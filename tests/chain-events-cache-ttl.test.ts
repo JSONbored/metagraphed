@@ -1,51 +1,77 @@
 // #11003. The flat 60 s TTL was discarding answers incapable of changing:
 // production showed a `cache_status: STALE` on finalized block 8803453, an
-// answer we computed, stored, threw away 60 seconds later, and re-derived with
-// another lakehouse scan.
+// answer we computed, stored, threw away 60 seconds later, and re-derived.
 //
-// Two conditions earn the long TTL and the second is the easy one to miss — the
-// same handler serves the /api/v1/chain-events FEED, which is a window over a
-// growing stream and is not immutable at any tier.
+// Finality earns the long TTL: the chain core writes finalized blocks only, so
+// an answer whose whole window lies at or below its head is fixed. A window
+// that reads down from the moving head is not, at any tier.
 import assert from "node:assert/strict";
-import { describe, test } from "vitest";
+import { beforeEach, describe, test, vi } from "vitest";
+import * as core from "../src/chain-core-detail.ts";
+import { CHAIN_EVENTS_BLOCK_WINDOW } from "../src/chain-events-cold-tier.ts";
+import { coldTierChainEventsPayload } from "../src/chain-events-degraded.ts";
 import { chainEventsCacheTtlSeconds } from "../workers/api.ts";
 
 const SHORT = 60;
 const LONG = 3600;
+const HEAD = 9_692_949;
+const QUIET = { block_number: 100, count: 0, events: [] };
 
-const at = (pathname: string) => new URL(`https://api.metagraph.sh${pathname}`);
-const cold = { source: "lakehouse-cold-tier" };
-const hot = { source: "chain-detail-hot-tier" };
+const coverage = vi.spyOn(core, "chainEventsCoverage"),
+  feed = vi.spyOn(core, "loadChainEventsHeadHotTier"),
+  blockRead = vi.spyOn(core, "loadBlockChainEventsHotTier"),
+  stats = vi.spyOn(core, "loadChainEventsStatsHotTier");
 
-const BLOCK = "/api/v1/blocks/8803453/chain-events";
-const BLOCK_BY_HASH = `/api/v1/blocks/0x${"ab".repeat(32)}/chain-events`;
-const FEED = "/api/v1/chain-events";
-const STATS = "/api/v1/chain-events/stats";
+beforeEach(() => {
+  coverage.mockReset().mockResolvedValue({ floor: 0, head: HEAD });
+  feed.mockReset().mockResolvedValue([]);
+  blockRead.mockReset().mockResolvedValue(QUIET);
+  stats.mockReset().mockResolvedValue({ first: 0, last: HEAD, groups: [] });
+});
 
-describe("chain-events edge TTL follows the tier AND the scope (#11003)", () => {
-  test("a settled single block earns the long TTL — it cannot change in its own key", () => {
-    assert.equal(chainEventsCacheTtlSeconds(at(BLOCK), cold), LONG);
-    assert.equal(chainEventsCacheTtlSeconds(at(BLOCK_BY_HASH), cold), LONG);
+/** The TTL the handler would write for this path's answer. */
+async function ttl(path: string) {
+  const answer = await coldTierChainEventsPayload(
+    {} as never,
+    new URL(`https://api.metagraph.sh${path}`),
+  );
+  assert.ok(answer, path);
+  return chainEventsCacheTtlSeconds(answer);
+}
+
+describe("chain-events edge TTL follows finality (#11003)", () => {
+  test("a final answer earns the long TTL, anything else keeps the short one", () => {
+    assert.equal(chainEventsCacheTtlSeconds({ final: true }), LONG);
+    assert.equal(chainEventsCacheTtlSeconds({ final: false }), SHORT);
+    assert.equal(chainEventsCacheTtlSeconds({}), SHORT);
+    assert.equal(chainEventsCacheTtlSeconds(null), SHORT);
   });
 
-  test("a hot-window block keeps the short TTL — it may still move", () => {
-    assert.equal(chainEventsCacheTtlSeconds(at(BLOCK), hot), SHORT);
-  });
-
-  // The regression this file exists to prevent. Keying the TTL on the tier
-  // ALONE would pin a feed page — whose correct answer changes as events land —
-  // for an hour, which is a correctness bug, not merely a stale cache.
-  test("the feed and its stats keep the short TTL even on a cold answer", () => {
-    assert.equal(chainEventsCacheTtlSeconds(at(FEED), cold), SHORT);
-    assert.equal(chainEventsCacheTtlSeconds(at(STATS), cold), SHORT);
+  test("a page pinned at or below the head is final", async () => {
+    assert.equal(await ttl("/api/v1/chain-events?before=8000000"), LONG);
     assert.equal(
-      chainEventsCacheTtlSeconds(at(`${FEED}?limit=100&netuid=64`), cold),
-      SHORT,
+      await ttl("/api/v1/chain-events?cursor=1796524308000.9660010.228"),
+      LONG,
+    );
+    assert.equal(await ttl("/api/v1/chain-events?block=100"), LONG);
+    assert.equal(await ttl("/api/v1/export/chain-events?before=8000000"), LONG);
+    // The window that reaches genesis, and the empty one below it.
+    assert.equal(await ttl("/api/v1/chain-events?before=3000"), LONG);
+    assert.equal(await ttl("/api/v1/chain-events?before=0"), LONG);
+    assert.equal(
+      feed.mock.lastCall?.[1].floor,
+      Math.max(0, 2999 - CHAIN_EVENTS_BLOCK_WINDOW),
     );
   });
 
-  test("an answer with no source, or none at all, keeps the short TTL", () => {
-    assert.equal(chainEventsCacheTtlSeconds(at(BLOCK), {}), SHORT);
-    assert.equal(chainEventsCacheTtlSeconds(at(BLOCK), null), SHORT);
+  test("page 1, a pin above the head and the stats window move with the head", async () => {
+    assert.equal(await ttl("/api/v1/chain-events"), SHORT);
+    assert.equal(await ttl("/api/v1/export/chain-events"), SHORT);
+    assert.equal(await ttl(`/api/v1/chain-events?before=${HEAD + 2}`), SHORT);
+    assert.equal(
+      await ttl(`/api/v1/chain-events?cursor=1.${HEAD + 1}.0`),
+      SHORT,
+    );
+    assert.equal(await ttl("/api/v1/chain-events/stats"), SHORT);
   });
 });

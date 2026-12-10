@@ -129,10 +129,9 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   "0048_tao_usd_oracle.sql": {
     tables: ["app.tao_usd_oracle"],
     anchors: [
-      // Retired from the serving path: the oracle answers from
-      // market.tao_usd_feeds. Declared, and granted, until the change that
-      // drops the legacy economics tables.
-      { file: "src/native-source-manifest.ts", symbol: '"tao_usd_oracle"' },
+      // Dropped by 0131: the oracle answers from market.tao_usd_feeds, and
+      // this is the surface it serves.
+      { file: "schemas-src/routes/tao-usd.ts", symbol: "TaoUsdOracleSchema" },
     ],
   },
   "0049_swap_liquidity.sql": {
@@ -1374,6 +1373,13 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // every block route answered from the chain core (#13852), and only where
   // the chain core's coverage already holds every height the copy served.
   "0130_retained_blocks_dropped.sql": { tables: [], anchors: [] },
+  // The legacy economics tables (0047, 0048, 0049) but app.chain_gamma, which
+  // no typed row can hold, dropped once their routes answered from the typed
+  // market and state tables (0074).
+  "0131_legacy_economics_tables_dropped.sql": { tables: [], anchors: [] },
+  // The retired account balance copy, dropped with its rows only where the
+  // typed balance state holds every account of its newest pass.
+  "0132_account_balances_dropped.sql": { tables: [], anchors: [] },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

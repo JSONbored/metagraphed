@@ -456,7 +456,7 @@ describe("Worker runtime", () => {
     assert.equal(body.schema_version, 1);
     assert.equal(body.data.window_blocks, 500);
     assert.equal(body.data.activity[0].pallet, "System");
-    assert.equal(body.meta.source, "lakehouse-cold-tier");
+    assert.equal(body.meta.source, "chain-detail-hot-tier");
   });
 
   test("caches a chain-events GET at the edge and skips a second tier read (#6767)", async () => {
@@ -505,7 +505,7 @@ describe("Worker runtime", () => {
       assert.equal(body.data.window_blocks, 500);
       // The tier label survives the cache: it travels WITH the payload, so a
       // hit cannot report a different store than the miss did.
-      assert.equal(body.meta.source, "lakehouse-cold-tier");
+      assert.equal(body.meta.source, "chain-detail-hot-tier");
     } finally {
       globalWithCaches.caches = undefined;
     }
