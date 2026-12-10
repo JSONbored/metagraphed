@@ -1,12 +1,9 @@
 // GET /api/v1/chain/baskets and /api/v1/validators/{hotkey}/basket (#13163;
-// #13161, epic #13142). The Root basket capture family
-// (app.root_basket_captures / fund_snapshots / holdings / targets, migrations
-// 0020/0021/0046) has been stored but unserved: these artifacts serve the
-// newest completed finney capture through the ROOT_BASKET_STORE seam. No
-// store bound -- or no completed capture yet -- is the schema-stable decline
-// below. Quantities stay the canonical decimal text the capture lane stores
-// (u64 rao / alpha atomic; Q64.64 bits as u128), never rounded through a
-// float.
+// #13161, epic #13142). These artifacts serve the newest finney capture of
+// the beta baskets from the market store (migration 0078). No store bound --
+// or no capture yet -- is the schema-stable decline below. Quantities stay
+// the canonical decimal text the capture lane stores (u64 rao / alpha
+// atomic; Q64.64 bits as u128), never rounded through a float.
 import { z } from "zod";
 import { BASKET_BENCHMARK_RANKINGS } from "../route-queries.ts";
 import { FieldSourcesSchema } from "../shared.ts";
