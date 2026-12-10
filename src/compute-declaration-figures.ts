@@ -40,7 +40,7 @@
 // supports -- a minority -- rather than a number no build can check.
 
 /** Subnets in the registry. */
-export const SUBNETS_IN_REGISTRY = 130;
+export const SUBNETS_IN_REGISTRY = 131;
 
 /** Registered, publicly-fetchable `min_compute` surfaces -- the declarations
  * this card can ever read. Counted the way the lane itself selects them: by
@@ -55,7 +55,7 @@ export const MIN_COMPUTE_SURFACES_REGISTERED = 18;
  * the common one. Exactly SUBNETS_IN_REGISTRY - MIN_COMPUTE_SURFACES_REGISTERED;
  * stated rather than computed so the published sentence and the assertion that
  * checks it read the same way. */
-export const SUBNETS_WITHOUT_A_DECLARATION = 112;
+export const SUBNETS_WITHOUT_A_DECLARATION = 113;
 
 /** Registered surfaces whose URL points at a MOVING ref (`/main/`, `/master/`)
  * rather than a pinned commit -- the reason `read_at_sha` resolves the commit
