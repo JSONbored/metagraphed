@@ -110,6 +110,20 @@ describe("a manifest describes one registration of its netuid", () => {
   });
 });
 
+describe("a snapshot that lists no subnets", () => {
+  test("cannot set any manifest aside", () => {
+    const { current, superseded } = partitionOverlaysByRegistration(
+      [previousTeam, sameTeam],
+      {},
+    );
+    assert.deepEqual(
+      current.map((o) => o.slug),
+      ["allways", "compute-horde"],
+    );
+    assert.deepEqual(superseded, []);
+  });
+});
+
 describe("a maintainer decision backs one registration", () => {
   const decision = {
     netuid: 7,
