@@ -2406,7 +2406,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 7,
-      "provider": "allways",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -2424,7 +2424,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 7,
-      "provider": "allways",
+      "provider": "opentensor",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -2442,7 +2442,7 @@
       "error": null,
       "kind": "website",
       "netuid": 7,
-      "provider": "allways",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -2573,7 +2573,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 7,
-      "provider": "allways",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -2593,7 +2593,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 7,
-      "provider": "allways",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -2612,7 +2612,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 7,
-      "provider": "allways",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -2631,7 +2631,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 7,
-      "provider": "allways",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -2650,7 +2650,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 7,
-      "provider": "allways",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -2669,7 +2669,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 7,
-      "provider": "allways",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -9751,7 +9751,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 26,
-      "provider": "perturb",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -9769,7 +9769,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 26,
-      "provider": "perturb",
+      "provider": "opentensor",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -9787,7 +9787,7 @@
       "error": null,
       "kind": "website",
       "netuid": 26,
-      "provider": "perturb",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -9915,7 +9915,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 26,
-      "provider": "perturb",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -9934,7 +9934,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 26,
-      "provider": "perturb",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -9953,7 +9953,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 26,
-      "provider": "perturb",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -9972,7 +9972,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 26,
-      "provider": "perturb",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -9991,7 +9991,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 26,
-      "provider": "perturb",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -12799,7 +12799,7 @@
       "error": null,
       "kind": "dashboard",
       "netuid": 35,
-      "provider": "oxmarkets",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -12818,7 +12818,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 35,
-      "provider": "oxmarkets",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -12836,7 +12836,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 35,
-      "provider": "oxmarkets",
+      "provider": "opentensor",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -12854,7 +12854,7 @@
       "error": null,
       "kind": "website",
       "netuid": 35,
-      "provider": "oxmarkets",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -12985,7 +12985,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 35,
-      "provider": "oxmarkets",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13004,7 +13004,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 35,
-      "provider": "oxmarkets",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13023,7 +13023,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 35,
-      "provider": "oxmarkets",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13042,7 +13042,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 35,
-      "provider": "oxmarkets",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13061,7 +13061,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 35,
-      "provider": "oxmarkets",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13080,7 +13080,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 35,
-      "provider": "oxmarkets",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13099,7 +13099,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 35,
-      "provider": "oxmarkets",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13119,7 +13119,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 35,
-      "provider": "oxmarkets",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13139,7 +13139,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 35,
-      "provider": "oxmarkets",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -13158,7 +13158,7 @@
       "error": null,
       "kind": "website",
       "netuid": 35,
-      "provider": "oxmarkets",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13177,7 +13177,7 @@
       "error": null,
       "kind": "website",
       "netuid": 35,
-      "provider": "oxmarkets",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13196,7 +13196,7 @@
       "error": null,
       "kind": "website",
       "netuid": 35,
-      "provider": "oxmarkets",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13215,7 +13215,7 @@
       "error": null,
       "kind": "website",
       "netuid": 35,
-      "provider": "oxmarkets",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13234,7 +13234,7 @@
       "error": null,
       "kind": "website",
       "netuid": 35,
-      "provider": "oxmarkets",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13253,7 +13253,7 @@
       "error": null,
       "kind": "website",
       "netuid": 35,
-      "provider": "oxmarkets",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -17548,7 +17548,7 @@
       "error": null,
       "kind": "website",
       "netuid": 47,
-      "provider": "evolai",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -17679,7 +17679,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 47,
-      "provider": "evolai",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -17698,7 +17698,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 47,
-      "provider": "evolai",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -17717,7 +17717,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 47,
-      "provider": "evolai",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -17736,7 +17736,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 47,
-      "provider": "evolai",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -17755,7 +17755,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 47,
-      "provider": "evolai",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -17774,7 +17774,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 47,
-      "provider": "evolai",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -17793,7 +17793,7 @@
       "error": null,
       "kind": "website",
       "netuid": 47,
-      "provider": "evolai",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -17812,7 +17812,7 @@
       "error": null,
       "kind": "website",
       "netuid": 47,
-      "provider": "evolai",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -17831,7 +17831,7 @@
       "error": null,
       "kind": "website",
       "netuid": 47,
-      "provider": "evolai",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -17850,7 +17850,7 @@
       "error": null,
       "kind": "website",
       "netuid": 47,
-      "provider": "evolai",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -17870,7 +17870,7 @@
       "error": null,
       "kind": "website",
       "netuid": 47,
-      "provider": "evolai",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -17890,7 +17890,7 @@
       "error": null,
       "kind": "website",
       "netuid": 47,
-      "provider": "evolai",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -17909,7 +17909,7 @@
       "error": null,
       "kind": "website",
       "netuid": 47,
-      "provider": "evolai",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -17928,7 +17928,7 @@
       "error": null,
       "kind": "website",
       "netuid": 47,
-      "provider": "evolai",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -17947,7 +17947,7 @@
       "error": null,
       "kind": "website",
       "netuid": 47,
-      "provider": "evolai",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -17966,7 +17966,7 @@
       "error": null,
       "kind": "website",
       "netuid": 47,
-      "provider": "evolai",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -21528,7 +21528,7 @@
       "error": null,
       "kind": "website",
       "netuid": 57,
-      "provider": "sparket",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -21659,7 +21659,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 57,
-      "provider": "sparket",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -21678,7 +21678,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 57,
-      "provider": "sparket",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -21697,7 +21697,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 57,
-      "provider": "sparket",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -21716,7 +21716,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 57,
-      "provider": "sparket",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -21735,7 +21735,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 57,
-      "provider": "sparket",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -21754,7 +21754,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 57,
-      "provider": "sparket",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -29641,7 +29641,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 78,
-      "provider": "vocence",
+      "provider": "opentensor",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -29659,7 +29659,7 @@
       "error": null,
       "kind": "website",
       "netuid": 78,
-      "provider": "vocence",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29805,7 +29805,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 78,
-      "provider": "vocence",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29824,7 +29824,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 78,
-      "provider": "vocence",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29843,7 +29843,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 78,
-      "provider": "vocence",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29862,7 +29862,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 78,
-      "provider": "vocence",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29881,7 +29881,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 78,
-      "provider": "vocence",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29900,7 +29900,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 78,
-      "provider": "vocence",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29919,7 +29919,7 @@
       "error": null,
       "kind": "website",
       "netuid": 78,
-      "provider": "vocence",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29938,7 +29938,7 @@
       "error": null,
       "kind": "website",
       "netuid": 78,
-      "provider": "vocence",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29957,7 +29957,7 @@
       "error": null,
       "kind": "website",
       "netuid": 78,
-      "provider": "vocence",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -31737,7 +31737,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 84,
-      "provider": "chipforge",
+      "provider": "opentensor",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -31755,7 +31755,7 @@
       "error": null,
       "kind": "website",
       "netuid": 84,
-      "provider": "chipforge",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -31903,7 +31903,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 84,
-      "provider": "chipforge",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -31922,7 +31922,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 84,
-      "provider": "chipforge",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -31941,7 +31941,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 84,
-      "provider": "chipforge",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -31960,7 +31960,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 84,
-      "provider": "chipforge",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -31979,7 +31979,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 84,
-      "provider": "chipforge",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -31998,7 +31998,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 84,
-      "provider": "chipforge",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -32017,7 +32017,7 @@
       "error": null,
       "kind": "dashboard",
       "netuid": 84,
-      "provider": "chipforge",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -37307,7 +37307,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 99,
-      "provider": "thirty-spokes",
+      "provider": "opentensor",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -37325,7 +37325,7 @@
       "error": null,
       "kind": "website",
       "netuid": 99,
-      "provider": "thirty-spokes",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -37456,7 +37456,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 99,
-      "provider": "thirty-spokes",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -37475,7 +37475,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 99,
-      "provider": "thirty-spokes",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -37494,7 +37494,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 99,
-      "provider": "thirty-spokes",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -37513,7 +37513,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 99,
-      "provider": "thirty-spokes",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -37532,7 +37532,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 99,
-      "provider": "thirty-spokes",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -37551,7 +37551,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 99,
-      "provider": "thirty-spokes",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -37570,7 +37570,7 @@
       "error": null,
       "kind": "dashboard",
       "netuid": 99,
-      "provider": "thirty-spokes",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -42381,7 +42381,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 113,
-      "provider": "tensorusd",
+      "provider": "opentensor",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -42399,7 +42399,7 @@
       "error": null,
       "kind": "website",
       "netuid": 113,
-      "provider": "tensorusd",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -42513,7 +42513,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 113,
-      "provider": "tensorusd",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -42532,7 +42532,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 113,
-      "provider": "tensorusd",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -42551,7 +42551,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 113,
-      "provider": "tensorusd",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -42570,7 +42570,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 113,
-      "provider": "tensorusd",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -42589,7 +42589,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 113,
-      "provider": "tensorusd",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -42608,7 +42608,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 113,
-      "provider": "tensorusd",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -50444,7 +50444,6 @@
       "adtao": 18,
       "affine": 15,
       "albedo": 15,
-      "allways": 9,
       "almanac": 13,
       "alphacore": 12,
       "alveus-labs": 17,
@@ -50460,7 +50459,6 @@
       "byteleap": 8,
       "byzantium": 18,
       "cacheon": 10,
-      "chipforge": 9,
       "chutes": 20,
       "cliqueai": 8,
       "coldint": 8,
@@ -50475,7 +50473,6 @@
       "eightball": 16,
       "endure": 13,
       "eni": 9,
-      "evolai": 17,
       "forevermoney": 18,
       "gittensor": 9,
       "glyph-research": 18,
@@ -50514,10 +50511,8 @@
       "numinous": 15,
       "one-covenant": 50,
       "oneoneone": 5,
-      "opentensor": 110,
+      "opentensor": 207,
       "oro": 19,
-      "oxmarkets": 19,
-      "perturb": 8,
       "platform-network": 14,
       "poker44": 18,
       "qbittensor-labs": 37,
@@ -50527,7 +50522,6 @@
       "score": 9,
       "silx-labs": 10,
       "soma": 18,
-      "sparket": 7,
       "subnetradar": 136,
       "sundae-bar": 18,
       "swarm": 18,
@@ -50546,15 +50540,12 @@
       "tensorclaw": 18,
       "tensorplex": 2,
       "tensorplex-subnet-docs": 226,
-      "tensorusd": 8,
-      "thirty-spokes": 9,
       "trajectoryrl": 16,
       "trishool": 13,
       "unarbos": 18,
       "vanta": 15,
       "verathos": 11,
       "vidaio": 18,
-      "vocence": 11,
       "yanez-compliance": 17,
       "zeus": 19,
       "zipcode": 17

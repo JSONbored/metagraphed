@@ -2195,8 +2195,10 @@ test("public artifacts are internally consistent", () => {
     ).reduce((sum, count) => sum + count, 0),
     native.subnets.length,
   );
+  // Gittensor's is the one adapter of a current registration; the other
+  // adapter on file (SN7's previous team) no longer describes its netuid.
   assert.equal(
-    profileCompleteness.summary.by_profile_level["adapter-backed"] >= 2,
+    profileCompleteness.summary.by_profile_level["adapter-backed"] >= 1,
     true,
   );
   assert.equal(genericAdapter.snapshot.adapter_kind, "generic-openapi");
