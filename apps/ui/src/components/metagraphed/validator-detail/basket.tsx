@@ -24,6 +24,7 @@ import {
   validatorBasketFacts,
   validatorBasketReturnRows,
   basketHasTargets,
+  basketHoldingsCaption,
   validatorBasketRows,
 } from "./validator-detail-logic";
 
@@ -153,7 +154,7 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
       ? [
           {
             key: "target",
-            label: "Target weight",
+            label: "Target (reward direction)",
             kind: "number",
             value: (row) => row.target,
             format: (_, row) => formatPct(row.target, 1),
@@ -183,7 +184,7 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
                 rows={rows}
                 columns={columns}
                 rowKey={(row) => String(row.netuid)}
-                caption="Basket holdings, live from the runtime"
+                caption={basketHoldingsCaption(basketHasTargets(rows))}
                 link={RouterLink}
                 source="validator-basket"
                 pageSize={10}
