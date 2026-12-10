@@ -433,6 +433,160 @@ describe("checkEconomicsParity", () => {
     assert.equal(result.summary.alpha_asset_values, 0);
   });
 
+  test("an answer another capture stamped, or one the capture did not read whole, is skipped", async () => {
+    const OTHER = "2026-12-02T05:31:43.122Z";
+    const run = (answers: Record<string, Row | null>) =>
+      checkEconomicsParity({
+        rpc: captureRpc,
+        api: api(answers),
+        random: () => 0,
+      });
+
+    // Deposits and services stamped by a newer capture, and a pool sample
+    // from another block than the capture's: no Gamma state to hold it to.
+    const stamped = stampedCapture();
+    const moved = await run({
+      ...stamped,
+      "/api/v1/gamma/deposits": {
+        ...stamped["/api/v1/gamma/deposits"],
+        captured_at: OTHER,
+      },
+      "/api/v1/subnets/19/services": {
+        ...stamped["/api/v1/subnets/19/services"],
+        captured_at: OTHER,
+      },
+      "/api/v1/subnets/19/pool": {
+        latest: { block_number: 101, observed_at: AT, tao_in: "5" },
+      },
+    });
+    assert.deepEqual(moved.reasons, []);
+    assert.equal(moved.summary.deposits, 0);
+    assert.equal(moved.summary.service_subnets, 0);
+    assert.equal(moved.summary.gamma_values, 0);
+    assert.equal(moved.summary.swap_values, 4);
+    assert.equal(moved.summary.alpha_asset_values, 3);
+
+    // A capture whose deposits, services and subnets did not read whole.
+    const unread = stampedCapture();
+    const snapshot = await readers.snapshot();
+    snapshot.deposits = null;
+    snapshot.services = null;
+    delete snapshot.subnets;
+    const partial = await run(unread);
+    assert.deepEqual(partial.reasons, []);
+    assert.equal(partial.summary.deposits, 0);
+    assert.equal(partial.summary.service_subnets, 0);
+    assert.equal(partial.summary.gamma_values, 0);
+
+    // A deposits list at the route's cap is not the whole map.
+    const capped = stampedCapture();
+    const full = await run({
+      ...capped,
+      "/api/v1/gamma/deposits": {
+        captured_at: AT,
+        deposits: Array.from({ length: 1024 }, () => ({
+          netuid: 19,
+          hotkey: HOT,
+          coldkey: SERVICE,
+          balance: "9",
+          daily_cap: null,
+          closed_at: null,
+        })),
+      },
+    });
+    assert.deepEqual(full.reasons, []);
+    assert.equal(full.summary.deposits, 0);
+  });
+
+  test("a pool the node holds nothing for compares no balancer or asset value", async () => {
+    const answers = stampedCapture();
+    readers.pools.mockResolvedValue([]);
+    // A Gamma field the capture did not read is not compared.
+    const snapshot = await readers.snapshot();
+    delete snapshot.subnets[0].whitelisted;
+    const result = await checkEconomicsParity({
+      rpc: captureRpc,
+      api: api({
+        ...answers,
+        // A flag served as text is not the chain's flag.
+        "/api/v1/subnets/19/gamma": {
+          gamma: {
+            ...answers["/api/v1/subnets/19/gamma"].gamma,
+            enabled: "true",
+          },
+        },
+        // A services answer that lists nothing.
+        "/api/v1/subnets/19/services": { captured_at: AT },
+      }),
+      random: () => 0,
+    });
+    assert.deepEqual(result.reasons, [
+      "subnet 19 at 100 gamma enabled: served true, chain true",
+      "subnet 19 services at 100: served 0, chain 1",
+    ]);
+    assert.equal(result.summary.pools, 1);
+    assert.equal(result.summary.pool_values, 0);
+    assert.equal(result.summary.gamma_values, 4);
+    assert.equal(result.summary.swap_values, 0);
+    assert.equal(result.summary.alpha_asset_values, 0);
+    assert.equal(result.summary.deposits, 1);
+  });
+
+  test("an oracle feed storage holds nothing for is named; one with no block is skipped", async () => {
+    const answers = stampedCapture();
+    const oracle = {
+      "/api/v1/network/tao-usd": answers["/api/v1/network/tao-usd"],
+    };
+    const empty = await checkEconomicsParity({
+      rpc: async (method, params) =>
+        method === "state_queryStorageAt"
+          ? [{ block: params[1], changes: [] }]
+          : rpc(method, params),
+      api: api(oracle),
+    });
+    assert.deepEqual(empty.reasons, [
+      "oracle at 95: TaoUsdPrice was not fed at that block (fed at null)",
+    ]);
+    // A storage read that answers nothing at all reads the same way.
+    const unread = await checkEconomicsParity({ rpc, api: api(oracle) });
+    assert.deepEqual(unread.reasons, empty.reasons);
+    const unfed = await checkEconomicsParity({
+      rpc: captureRpc,
+      api: api({
+        "/api/v1/network/tao-usd": {
+          oracle: { block_number: null, price_raw: null },
+        },
+      }),
+    });
+    assert.deepEqual(unfed.reasons, []);
+    assert.equal(unfed.summary.oracle_feeds, 0);
+  });
+
+  test("a stake-flow page that lists part of the subnets is held to its rollup alone", async () => {
+    const flow = stampedCapture()["/api/v1/chain/stake-flow?limit=100"];
+    const run = (answer: Row) =>
+      checkEconomicsParity({
+        rpc,
+        api: api({ "/api/v1/chain/stake-flow?limit=100": answer }),
+      });
+    // One subnet of two listed, and no distribution: the rollup's own sums.
+    const page = await run({
+      ...flow,
+      subnets: flow.subnets.slice(0, 1),
+      net_flow_distribution: null,
+    });
+    assert.deepEqual(page.reasons, []);
+    assert.equal(page.summary.stake_flow_values, 3);
+    // No leaderboard at all: the rollup and its distribution.
+    const rollup = await run({
+      subnet_count: flow.subnet_count,
+      network: flow.network,
+      net_flow_distribution: flow.net_flow_distribution,
+    });
+    assert.deepEqual(rollup.reasons, []);
+    assert.equal(rollup.summary.stake_flow_values, 5);
+  });
+
   test("an oracle feed the chain did not make at its block is named", async () => {
     const answers = stampedCapture();
     answers["/api/v1/network/tao-usd"].oracle.block_number = 96;
