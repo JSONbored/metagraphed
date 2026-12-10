@@ -97,11 +97,14 @@ function memoizedStakeFlow(
   // A caller no cache stands in front of may not start a long window cold.
   if (!cold) return Promise.resolve(null);
   const map = kept;
-  const flight: Promise<Row[] | null> = (async () => {
+  // A named closure, not an immediately invoked one: the compiler reads an
+  // IIFE's body as running before `flight` is assigned.
+  const settle = async (): Promise<Row[] | null> => {
     const rows = await loadChainCoreStakeFlow(env, network, cutoff, netuid);
     if (rows === null && map.get(key) === flight) map.delete(key);
     return rows;
-  })();
+  };
+  const flight = settle();
   if (map.size >= STAKE_FLOW_MEMO_CAP)
     map.delete(map.keys().next().value as string);
   map.set(key, flight);
