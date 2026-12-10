@@ -40,7 +40,9 @@ const NETUID = 70;
 
 const registry = JSON.parse(
   readFileSync(
-    fileURLToPath(new URL("../registry/subnets/nexisgen.json", import.meta.url)),
+    fileURLToPath(
+      new URL("../registry/subnets/nexisgen.json", import.meta.url),
+    ),
     "utf8",
   ),
 );
