@@ -16,6 +16,7 @@ import {
 } from "../src/native-source-manifest.ts";
 import type { NativeSource } from "../src/native-api-process.ts";
 import type { NativeCronOwner } from "../src/pg-cron.ts";
+import type { NativeSettingsByOwner } from "../src/native-runtime-settings.ts";
 import { NATIVE_RATE_POLICIES } from "../src/native-rate-policies.ts";
 import { NATIVE_CONFORMANCE_CONTRACT } from "../src/native-conformance-contract.ts";
 
@@ -427,4 +428,12 @@ test("a client-credentials declaration is read and validated at start", () => {
       nativeRuntimeSettings("api", { ...api, MCP_OAUTH_CLIENTS: declaration }),
     /MCP_OAUTH_TOKEN_SECRET/,
   );
+});
+
+test("every api setting the settings module declares is a key of Env", () => {
+  // Type-level: a setting the module declares that Env does not carry makes
+  // `carried` false, which fails typecheck before the assertion runs.
+  type Uncarried = Exclude<keyof NativeSettingsByOwner["api"], keyof Env>;
+  const carried: [Uncarried] extends [never] ? true : false = true;
+  assert.equal(carried, true);
 });
