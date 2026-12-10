@@ -8,8 +8,6 @@ import type {
 export const NATIVE_SOURCE_RELATIONS = Object.freeze({
   app: Object.freeze([
     "account_api_keys",
-    "account_balances",
-    "account_balances_passes",
     "account_identity",
     "account_identity_history",
     "account_position_daily_documents",

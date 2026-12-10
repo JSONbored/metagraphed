@@ -71,7 +71,7 @@ export async function publishRegistryMain(
     return readFile(localPath);
   }
   // The old upload step becomes a local integrity gate. It never writes R2 or
-  // selects a partially uploaded publication; kv:publish owns the whole commit.
+  // selects a partially uploaded publication; registry:publish owns the whole commit.
   for (const entry of manifest.artifacts) {
     const data = await load(entry);
     if (
