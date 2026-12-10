@@ -29,6 +29,7 @@ export const PRIVACY_SECTIONS = [
   "Requests to the API and MCP server",
   "If you sign in",
   "The credential store",
+  "In your browser",
   "What we do not collect",
   "Retention",
   "Who else processes it",

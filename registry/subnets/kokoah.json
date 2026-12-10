@@ -1,0 +1,33 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "held_from_block": 9544103,
+  "name": "Kokoah",
+  "netuid": 39,
+  "registered_at_block": 3280104,
+  "schema_version": 1,
+  "slug": "sn-39",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-39-kokoah-subnet-api",
+      "kind": "subnet-api",
+      "name": "Kokoah subnet leaderboard",
+      "provider": "kokoah",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/kokoahdotcom/kokoah-subnet/blob/main/docs/miners.md"
+      ],
+      "url": "https://api.kokoah.com/subnet/leaderboard"
+    }
+  ]
+}

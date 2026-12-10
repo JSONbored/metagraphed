@@ -125,6 +125,14 @@ export function validatorBasketRows(
     .sort((a, b) => (atomicToWhole(b.spot_tao) ?? 0) - (atomicToWhole(a.spot_tao) ?? 0));
 }
 
+/** Whether any holding has a target weight to show (#12022). The runtime has
+ * exposed no basket targets since it began serving baskets, so a column of
+ * dashes would read as "every target is unknown" rather than "there are no
+ * targets"; the column appears only once a capture carries one. */
+export function basketHasTargets(rows: readonly { target: number | null }[]): boolean {
+  return rows.some((row) => row.target !== null);
+}
+
 /** Why a return window is not served, in the reader's words. */
 const BASKET_RETURN_UNSERVED: Record<string, string> = {
   insufficient_history: "Not enough history",
