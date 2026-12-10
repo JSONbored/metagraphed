@@ -21,7 +21,6 @@ const owners = {
   chain: "owner",
   jobs: "owner",
   realtime: "owner",
-  retained: "owner",
   search: "owner",
   state: "owner",
   market: "owner",
@@ -55,7 +54,7 @@ test("the serving profile reads everywhere and writes only the pinned user state
       assert.deepEqual(definition.writable, schema, definition.name);
     }
   }
-  // The split is real: serving reads retained history and search but writes
+  // The split is real: serving reads chain history and search but writes
   // neither, and the app schema's write set is a strict subset.
   const app = definitions.find((definition) => definition.name === "app")!;
   assert.ok(app.writable!.length < app.relations.length);
@@ -66,8 +65,6 @@ test("the serving profile reads everywhere and writes only the pinned user state
     "app_views",
     "ops_views",
     "registry",
-    "retained",
-    "retained_views",
     "search",
   ])
     assert.equal(

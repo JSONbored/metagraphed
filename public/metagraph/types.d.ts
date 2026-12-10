@@ -853,7 +853,7 @@ export interface paths {
         };
         /**
          * Fetch one account's live TAO balance
-         * @description Fetch the live TAO balance (free + reserved, in TAO) for one account, queried from the finney RPC at request time with 60s KV cache. Returns 400 on invalid ss58; balance_tao is null on RPC failure (200, consistent with blocks/extrinsics null-on-miss).
+         * @description Fetch the TAO balance (free + reserved, in TAO) for one account: on mainnet from the producer's newest System.Account pass in typed state, queried_at that pass's observation time; on testnet from the chain at request time with a 60s KV cache. Returns 400 on invalid ss58; balance_tao is null when no value can be read (200, consistent with blocks/extrinsics null-on-miss).
          */
         get: operations["accountBalance"];
         put?: never;

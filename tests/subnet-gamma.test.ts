@@ -1,8 +1,7 @@
 // The subnet-gamma serving family (#13164): the pure builders, the native
-// store seam, the PostgreSQL store module, and the REST handlers. The GraphQL
-// and MCP mirrors are exercised in tests/graphql.test.ts and
-// tests/mcp-neuron-hotkey-lookup.test.ts; the real PostgreSQL schema behind
-// createPgSubnetGammaStore is proven by tests/pg-gamma.pg18.ts.
+// store seam and the REST handlers. The GraphQL and MCP mirrors are exercised
+// in tests/graphql.test.ts and tests/mcp-neuron-hotkey-lookup.test.ts; the
+// typed store behind it is proven by tests/market-store.test.ts.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
@@ -17,11 +16,6 @@ import {
   u128TextOrNull,
 } from "../src/subnet-gamma.ts";
 import { selectedSubnetGammaStore } from "../src/subnet-gamma-store.ts";
-import {
-  CHAIN_GAMMA_ROW_CAP,
-  SUBNET_GAMMA_HISTORY_ROW_CAP,
-  createPgSubnetGammaStore,
-} from "../src/pg-subnet-gamma.ts";
 import {
   handleChainGamma,
   handleSubnetGamma,
@@ -330,73 +324,6 @@ describe("selectedSubnetGammaStore / the loaders", () => {
         /Invalid native subnet gamma store/,
       );
     }
-  });
-});
-
-describe("createPgSubnetGammaStore", () => {
-  function fixture() {
-    const calls: { sql: string; params?: readonly unknown[] }[] = [];
-    const store = createPgSubnetGammaStore({
-      read: {
-        async query<T>(sql: string, params?: readonly unknown[]) {
-          calls.push({ sql, params });
-          return [gammaRow()] as T[];
-        },
-        async first() {
-          throw new Error("unexpected first");
-        },
-      },
-    });
-    return { calls, store };
-  }
-
-  test("latest reads one newest capture", async () => {
-    const { calls, store } = fixture();
-    assert.deepEqual(await store.latest(64), [gammaRow()]);
-    assert.match(calls[0].sql, /FROM app\.subnet_gamma/);
-    assert.match(calls[0].sql, /ORDER BY captured_at DESC LIMIT 1$/);
-    assert.deepEqual(calls[0].params, [64]);
-  });
-
-  test("history reads the capped series, newest first", async () => {
-    const { calls, store } = fixture();
-    await store.history(64);
-    assert.match(calls[0].sql, /FROM app\.subnet_gamma/);
-    assert.match(
-      calls[0].sql,
-      new RegExp(`LIMIT ${SUBNET_GAMMA_HISTORY_ROW_CAP}$`),
-    );
-    assert.deepEqual(calls[0].params, [64]);
-  });
-
-  test("chain reads the newest capture per netuid, capped", async () => {
-    const { calls, store } = fixture();
-    await store.chain();
-    assert.match(calls[0].sql, /SELECT DISTINCT ON \(netuid\)/);
-    assert.match(calls[0].sql, new RegExp(`LIMIT ${CHAIN_GAMMA_ROW_CAP}$`));
-    assert.equal(calls[0].params, undefined);
-  });
-
-  test("enabled reads the newest global flag", async () => {
-    const { calls, store } = fixture();
-    await store.enabled();
-    assert.match(calls[0].sql, /FROM app\.chain_gamma/);
-    assert.match(calls[0].sql, /ORDER BY captured_at DESC LIMIT 1$/);
-  });
-
-  test("refuses an identity no subnet can have, before any query", async () => {
-    const { calls, store } = fixture();
-    for (const netuid of [-1, 1.5, 65536, Number.NaN]) {
-      await assert.rejects(
-        store.latest(netuid),
-        /Invalid native subnet gamma identity/,
-      );
-      await assert.rejects(
-        store.history(netuid),
-        /Invalid native subnet gamma identity/,
-      );
-    }
-    assert.equal(calls.length, 0);
   });
 });
 

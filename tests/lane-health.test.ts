@@ -236,8 +236,9 @@ describe("loadLatestLaneHealth", () => {
   // loadLatestLaneHealth now DROPS it -- and a fixture the reader discards
   // makes every assertion below pass on an empty result. The incident's own
   // `neon:validator-nominator-counts` retired with its lane (MET-7467), so the
-  // fixture is a sibling flush lane that is still watched.
-  const TIED_LANE = "neon:account-balances";
+  // fixture is a sibling flush lane that is still watched (account-balances
+  // was, until its lane retired too).
+  const TIED_LANE = "neon:account-identity";
 
   const tiedRows = (first: string, second: string) => [
     {

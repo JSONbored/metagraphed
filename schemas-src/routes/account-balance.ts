@@ -1,7 +1,8 @@
-// GET /api/v1/accounts/{ss58}/balance (types-epic B batch 4, #8058). Live
-// finney RPC (System::Account chain-state scan), 60s KV-cached -- no static
-// file. Modeled from src/account-balance.ts's loadAccountBalance() /
-// AccountBalanceResult, cross-checked against the hand-edited
+// GET /api/v1/accounts/{ss58}/balance (types-epic B batch 4, #8058). Mainnet
+// reads the producer's System.Account pass from typed state; testnet reads the
+// chain at request time, 60s KV-cached -- no static file. Modeled from
+// src/account-balance.ts's loadAccountBalance() / AccountBalanceResult,
+// cross-checked against the hand-edited
 // AccountBalanceArtifact component it replaces, and against real (mocked-
 // RPC) loadAccountBalance() output -- see tests/account-balance-loader.test.ts
 // for the same fetch-mock pattern this batch's ground-truth test reuses.

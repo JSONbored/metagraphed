@@ -129,9 +129,10 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   "0048_tao_usd_oracle.sql": {
     tables: ["app.tao_usd_oracle"],
     anchors: [
-      // Served through the economics artifact (TAO/USD cron writes, the
-      // economics read path serves); the store is the contract boundary.
-      { file: "src/pg-tao-usd-oracle.ts", symbol: "tao_usd_oracle" },
+      // Retired from the serving path: the oracle answers from
+      // market.tao_usd_feeds. Declared, and granted, until the change that
+      // drops the legacy economics tables.
+      { file: "src/native-source-manifest.ts", symbol: '"tao_usd_oracle"' },
     ],
   },
   "0049_swap_liquidity.sql": {
@@ -617,6 +618,11 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       {
         file: "src/db/state-balance-days.ts",
         symbol: "createStateBalanceDaysStore",
+      },
+      // /accounts/{ss58}/balance reads state.balances.
+      {
+        file: "src/db/state-balance-days.ts",
+        symbol: "createStateBalancesStore",
       },
     ],
   },
@@ -1364,6 +1370,10 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // The retained block copy and its schema, dropped with their rows once
+  // every block route answered from the chain core (#13852), and only where
+  // the chain core's coverage already holds every height the copy served.
+  "0130_retained_blocks_dropped.sql": { tables: [], anchors: [] },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

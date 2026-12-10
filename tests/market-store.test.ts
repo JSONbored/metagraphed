@@ -680,50 +680,22 @@ describe("gamma state as validity ranges", () => {
 });
 
 describe("the store contracts answered from the typed tables", () => {
-  const legacyRows = (rows: Record<string, unknown>[]) => async () => rows;
-  const legacy = {
-    gamma: {
-      latest: legacyRows([{ price: "legacy" }]),
-      history: legacyRows([{ price: "a" }, { price: "b" }]),
-      chain: legacyRows([{ netuid: 1, price: "legacy" }]),
-      enabled: legacyRows([{ enabled: false, captured_at: "1" }]),
-    },
-    deposits: { rows: legacyRows([{ hotkey: "legacy" }]) },
-    services: {
-      rows: legacyRows([{ hotkey: "legacy" }]),
-      observedAt: async () => "1",
-    },
-    swap: { latest: legacyRows([{ tao_reservoir: "legacy" }]) },
-    alphaAssets: { latest: legacyRows([{ total_issuance: "legacy" }]) },
-    oracle: {
-      rows: legacyRows([{ block_number: "1" }, { block_number: "2" }]),
-    },
-  };
-
-  test("each read is the app table's until the typed family holds it", async () => {
+  test("each read is empty until the typed family holds it", async () => {
     await chainCore(10);
     const { createTypedEconomicsStores } =
       await import("../src/typed-economics-stores.ts");
-    const stores = createTypedEconomicsStores(source(db, "market"), legacy);
-    // Nothing typed yet: every read is the app table's.
-    assert.deepEqual(await stores.gamma.latest(19), [{ price: "legacy" }]);
-    assert.equal((await stores.gamma.history(19)).length, 2);
-    assert.deepEqual(await stores.deposits.rows(), [{ hotkey: "legacy" }]);
-    assert.deepEqual(await stores.services.rows(3), [{ hotkey: "legacy" }]);
-    assert.equal(await stores.services.observedAt?.(), "1");
-    assert.deepEqual(await stores.swap.latest(19), [
-      { tao_reservoir: "legacy" },
-    ]);
-    assert.deepEqual(await stores.alphaAssets.latest(19), [
-      { total_issuance: "legacy" },
-    ]);
-    assert.deepEqual(await stores.gamma.chain(), [
-      { netuid: 1, price: "legacy" },
-    ]);
-    assert.deepEqual(await stores.gamma.enabled(), [
-      { enabled: false, captured_at: "1" },
-    ]);
-    assert.equal((await stores.oracle.rows()).length, 2);
+    const stores = createTypedEconomicsStores(source(db, "market"));
+    // Nothing typed yet: every read is the routes' empty decline.
+    assert.deepEqual(await stores.gamma.latest(19), []);
+    assert.deepEqual(await stores.gamma.history(19), []);
+    assert.deepEqual(await stores.deposits.rows(), []);
+    assert.deepEqual(await stores.services.rows(3), []);
+    assert.equal(await stores.services.observedAt?.(), null);
+    assert.deepEqual(await stores.swap.latest(19), []);
+    assert.deepEqual(await stores.alphaAssets.latest(19), []);
+    assert.deepEqual(await stores.gamma.chain(), []);
+    assert.deepEqual(await stores.gamma.enabled(), []);
+    assert.deepEqual(await stores.oracle.rows(), []);
 
     // One capture's worth of typed rows.
     const T = 1_796_000_000_000;
@@ -790,12 +762,12 @@ describe("the store contracts answered from the typed tables", () => {
     assert.deepEqual(await stores.gamma.enabled(), [
       { enabled: true, captured_at: String(T + 1) },
     ]);
-    // One typed point is shorter than the app table's two: still the app's.
-    assert.equal((await stores.gamma.history(19))[0].price, "a");
+    // The series is every typed point, newest first.
+    assert.equal((await stores.gamma.history(19)).length, 1);
     await market.writePoolSamples(FIRST + 7, T + 2, [sample(19)]);
-    assert.equal(
-      (await stores.gamma.history(19))[0].price,
-      "140776440917511988",
+    assert.deepEqual(
+      (await stores.gamma.history(19)).map((row) => row.captured_at),
+      [String(T + 2), String(T)],
     );
     assert.deepEqual(await stores.deposits.rows(), [
       {
@@ -835,13 +807,13 @@ describe("the store contracts answered from the typed tables", () => {
       },
     ]);
 
-    // The oracle: typed once its feeds are as many as the app table's.
+    // The oracle: every accepted feed, newest first.
     await market.anchorTaoUsdFeed({
       fedAt: FIRST + 2,
       feed: "187000000000",
       accepted: "186500000000",
     });
-    assert.equal((await stores.oracle.rows()).length, 2);
+    assert.equal((await stores.oracle.rows()).length, 1);
     await market.anchorTaoUsdFeed({
       fedAt: FIRST + 4,
       feed: "187500000000",
@@ -1181,15 +1153,7 @@ describe("the typed stores' own edges", () => {
     await chainCore(10);
     const { createTypedEconomicsStores } =
       await import("../src/typed-economics-stores.ts");
-    const none = async () => [];
-    const stores = createTypedEconomicsStores(source(db, "market"), {
-      gamma: { latest: none, history: none, chain: none, enabled: none },
-      deposits: { rows: none },
-      services: { rows: none },
-      swap: { latest: none },
-      alphaAssets: { latest: none },
-      oracle: { rows: none },
-    });
+    const stores = createTypedEconomicsStores(source(db, "market"));
     await assert.rejects(stores.gamma.latest(65_536), /subnet identity/);
     assert.equal(await stores.services.observedAt?.(), null);
     const gamma = createPgGammaStateStore(source(db, "state"));
