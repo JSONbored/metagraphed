@@ -2089,7 +2089,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "account-balance",
     "/metagraph/accounts/{ss58}/balance.json",
-    "Live TAO balance (free+reserved, in TAO) for a finney account, queried from the RPC at request time with 60s KV cache. balance_tao is null on RPC failure. (#1818)",
+    "TAO balance (free+reserved, in TAO) for an account: on mainnet the producer's newest System.Account pass from typed state (state.balances), queried_at that pass's observation time; on testnet a chain read at request time with a 60s KV cache. balance_tao is null when no value can be read. (#1818)",
     "AccountBalanceArtifact",
     COMPUTED_LIVE,
   ),
@@ -4754,7 +4754,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/accounts/{ss58}/balance",
     "/metagraph/accounts/{ss58}/balance.json",
-    "Fetch the live TAO balance (free + reserved, in TAO) for one account, queried from the finney RPC at request time with 60s KV cache. Returns 400 on invalid ss58; balance_tao is null on RPC failure (200, consistent with blocks/extrinsics null-on-miss).",
+    "Fetch the TAO balance (free + reserved, in TAO) for one account: on mainnet from the producer's newest System.Account pass in typed state, queried_at that pass's observation time; on testnet from the chain at request time with a 60s KV cache. Returns 400 on invalid ss58; balance_tao is null when no value can be read (200, consistent with blocks/extrinsics null-on-miss).",
     "short",
     ["accounts"],
     [],
