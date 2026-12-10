@@ -160,7 +160,7 @@ describe(
        INSERT INTO app.generated_artifacts (key, payload) VALUES ('default stamp', '{}');
        INSERT INTO app.native_export_revisions (family, revision) VALUES
         ('subnet_snapshots', 4), ('subnet_snapshots/2026-01-01', 2),
-        ('subnet_snapshots/2026-02-30', 1), ('account_balances', 7),
+        ('subnet_snapshots/2026-02-30', 1), ('account_identity', 7),
         ('orphan/2026-01-01', 1)`,
       );
       const held = await rows(
@@ -264,7 +264,7 @@ describe(
           "SELECT family, revision::int FROM ops.export_revisions ORDER BY family",
         ),
         [
-          { family: "account_balances", revision: 7 },
+          { family: "account_identity", revision: 7 },
           { family: "subnet_snapshots", revision: 4 },
         ],
       );

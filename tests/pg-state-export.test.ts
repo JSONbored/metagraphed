@@ -51,7 +51,7 @@ const projection: Readonly<
   Record<string, readonly (readonly [string, string, number, number])[]>
 > = EXPORT_PROJECTION.tables;
 function fixture(options: Options = {}) {
-  const table = options.table ?? "account_balances";
+  const table = options.table ?? "account_identity";
   const sources = Object.keys(D1_EXPORT_TABLES).flatMap((name) =>
     views.has(name)
       ? [name + "_members", name + "_documents"]
@@ -245,16 +245,16 @@ describe("native export protocol boundaries", () => {
         fixture({ numericAffinity: (value) => decoder.numericAffinity(value) }),
       ),
     ).not.toBe(baseline);
-    const plan = D1_EXPORT_TABLES.account_balances!;
+    const plan = D1_EXPORT_TABLES.account_identity!;
     try {
-      D1_EXPORT_TABLES.account_balances = {
+      D1_EXPORT_TABLES.account_identity = {
         ...plan,
         watermark: ["captured_at"],
       };
       expect(await identity(original)).not.toBe(baseline);
       expect(await identity(fixture())).not.toBe(baseline);
     } finally {
-      D1_EXPORT_TABLES.account_balances = plan;
+      D1_EXPORT_TABLES.account_identity = plan;
     }
   });
 
@@ -263,8 +263,8 @@ describe("native export protocol boundaries", () => {
     // not describe: no live table is in that state, so the policy is widened
     // for this case alone.
     const policies = D1_EXPORT_COLUMNS as Record<string, string>;
-    const policy = policies.account_balances!;
-    policies.account_balances = `${policy} alpha_rao`;
+    const policy = policies.account_identity!;
+    policies.account_identity = `${policy} alpha_rao`;
     try {
       const f = fixture({
         columns: (columns) => [
@@ -274,12 +274,12 @@ describe("native export protocol boundaries", () => {
       });
       expect((await f.request({ kind: "schema" })).status).toBe(503);
     } finally {
-      policies.account_balances = policy;
+      policies.account_identity = policy;
     }
   });
 
   it("refuses malformed source envelopes and non-text field representations", async () => {
-    for (const payload of ["null", "[]", "1", '{"ss58":true}', '{"ss58":{}}'])
+    for (const payload of ["null", "[]", "1", '{"account":true}', '{"account":{}}'])
       expect((await fixture({ payload }).request()).status).toBe(503);
   });
 
@@ -290,7 +290,7 @@ describe("native export protocol boundaries", () => {
     ).json<UnitReply>();
     expect(schema).toMatchObject({
       version: 1,
-      table: "account_balances",
+      table: "account_identity",
       row_count: 1,
       revision: 1,
       day_revisions: false,
@@ -303,7 +303,7 @@ describe("native export protocol boundaries", () => {
       ["value"],
     ]);
     expect(f.calls[0]!.text).toContain(
-      'LOCK TABLE "app"."account_balances" IN SHARE MODE',
+      'LOCK TABLE "app"."account_identity" IN SHARE MODE',
     );
     expect(
       (
@@ -514,10 +514,12 @@ describe("native export protocol boundaries", () => {
   });
 
   it("bounds ordinary/lossless data pages and their resumption cursor", async () => {
-    const row = {
-      ss58: "value",
-      free_tao: "0.1",
-      reserved_tao: null,
+    // The whole identity projection: a text key, seven nullable text fields
+    // and an integer capture time.
+    const all = projection["account_identity"]!.map((column) => column[0]);
+    const row: Record<string, string | null> = {
+      ...Object.fromEntries(all.map((name) => [name, null])),
+      account: "value",
       captured_at: "1",
       _key0: "value",
     };
@@ -526,28 +528,27 @@ describe("native export protocol boundaries", () => {
       (
         await (
           await f.request({
-            columns: ["free_tao", "reserved_tao", "captured_at"],
+            columns: ["name", "captured_at"],
           })
         ).json<UnitReply>()
       ).rows,
-    ).toEqual([[0.1, null, 1]]);
+    ).toEqual([[null, 1]]);
     expect(
       (
         await (
           await f.request({
-            columns: ["ss58", "free_tao", "reserved_tao", "captured_at"],
+            columns: all,
             encoding: "lossless-v1",
           })
         ).json<UnitReply>()
       ).rows[0],
     ).toMatchObject([
       { storage: "text" },
-      { storage: "real" },
-      { storage: "null" },
+      ...all.slice(1, -1).map(() => ({ storage: "null" })),
       { storage: "integer" },
     ]);
     const large = fixture({
-      rows: [{ ...row, ss58: "x".repeat(2 * 1024 * 1024) }],
+      rows: [{ ...row, account: "x".repeat(2 * 1024 * 1024) }],
     });
     expect((await large.request()).status).toBe(413);
     expect((await fixture({ rows: [], overflow: true }).request()).status).toBe(
@@ -572,7 +573,7 @@ describe("native export protocol boundaries", () => {
     expect(
       (
         await fixture({ rows: [{ ...row, _key0: "x".repeat(2049) }] }).request({
-          columns: ["ss58", "free_tao", "reserved_tao", "captured_at"],
+          columns: all,
           encoding: "lossless-v1",
         })
       ).status,
@@ -580,7 +581,7 @@ describe("native export protocol boundaries", () => {
     expect(
       (
         await fixture({ rows: [{ ...row, _key0: null }] }).request({
-          columns: ["ss58", "free_tao", "reserved_tao", "captured_at"],
+          columns: all,
           encoding: "lossless-v1",
         })
       ).status,
@@ -742,8 +743,9 @@ describe("native export protocol boundaries", () => {
         (
           await (
             await fixture({
-              rows: [{ free_tao: value, _key0: "key" }],
-            }).request({ columns: ["free_tao"] })
+              table: "subnet_burn_history",
+              rows: [{ burn_tao: value, _key0: "1", _key1: "1" }],
+            }).request({ columns: ["burn_tao"] })
           ).json<UnitReply>()
         ).rows,
       ).toEqual([[expected]]);
@@ -803,7 +805,7 @@ describe("native export protocol boundaries", () => {
     expect(
       (
         await fixture({ rows: [] }).request({
-          columns: projection["account_balances"]!.map((column) => column[0]),
+          columns: projection["account_identity"]!.map((column) => column[0]),
           encoding: "lossless-v1",
           cursor: ["key"],
           revision: 1,

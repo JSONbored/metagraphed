@@ -392,8 +392,6 @@ export const ALL_TABLES = [
   "subnet_lifecycle",
   "emission_flow_watch",
   "lane_health",
-  "account_balances",
-  "account_balances_passes",
   "hotkey_alpha",
   "hotkey_alpha_passes",
   "self_health_checks",
