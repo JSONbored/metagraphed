@@ -229,6 +229,7 @@ describe(
         "0061_subnet_commitments.sql",
         "0074_market.sql",
         "0078_market_economics.sql",
+        "0133_basket_targets_count.sql",
         "0079_tao_usd_typed_reads.sql",
         "0080_market_pool_days.sql",
         "0085_subnet_days.sql",

@@ -1377,6 +1377,15 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // no typed row can hold, dropped once their routes answered from the typed
   // market and state tables (0074).
   "0131_legacy_economics_tables_dropped.sql": { tables: [], anchors: [] },
+  // A basket sample's target count, written by the market-sync route and
+  // served by the basket routes.
+  "0133_basket_targets_count.sql": {
+    tables: [],
+    anchors: [
+      { file: "schemas-src/market-sync.ts", symbol: "targets_count" },
+      { file: "src/pg-market.ts", symbol: '["targets_count", "integer"]' },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:
