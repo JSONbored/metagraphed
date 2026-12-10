@@ -50,6 +50,7 @@ import {
   CHAIN_DEREGISTRATIONS_PROJECTION_KEY,
 } from "../src/chain-deregistrations-artifact.ts";
 import { DEREGISTRATIONS_DEGRADED_NOT_DERIVED } from "../src/uncurated-event-streams.ts";
+import { RetainedHistoryUnavailableError } from "../src/retained-history-store.ts";
 import {
   handleSubnetMetagraph,
   handleSubnetYield,
@@ -4231,62 +4232,6 @@ describe("handleBlocks", () => {
     assert.equal(body.data.blocks[0].tao_usd_unavailable, undefined);
   });
 
-  test("never applies the mainnet TAO/USD index to testnet blocks", async () => {
-    const { env } = dbWith({
-      blocksFeed: [
-        blockRow({
-          decode_status: "complete",
-          economic_activity_tao: "2.5",
-          economics_complete: true,
-        }),
-      ],
-    });
-    Object.assign(env, LAKEHOUSE_ENV);
-    const kvKeys: string[] = [];
-    env.METAGRAPH_CONTROL = {
-      get: async (key: string) => {
-        kvKeys.push(key);
-        return {
-          usd_per_tao: 240,
-          observed_at: new Date().toISOString(),
-          block_number: 9_000_000,
-          price_basis: "tao-usd-index",
-        };
-      },
-    };
-
-    const cold = nativeDetailReaders({
-      blocks: [
-        blockRow({
-          decode_status: "complete",
-          economic_activity_tao: "2.5",
-          economics_complete: true,
-        }),
-      ],
-    });
-    try {
-      const body = await json(
-        // The testnet read, through the bare route's published contract:
-        // the /{network}/ twin is not published while testnet is not
-        // ingested (src/chain-history-routes.ts).
-        await handleBlocks(
-          req("/api/v1/blocks"),
-          env as unknown as Env,
-          url("/api/v1/blocks"),
-          "testnet",
-        ),
-      );
-
-      assert.equal(kvKeys.includes("tao-usd:current"), false);
-      assert.equal(body.data.blocks[0].economic_activity_tao, 2.5);
-      assert.equal(body.data.blocks[0].economic_activity_usd, null);
-      assert.equal(body.data.blocks[0].usd_per_tao, null);
-      assert.equal(body.data.blocks[0].tao_usd_unavailable, "no_index_reading");
-    } finally {
-      cold.restore();
-    }
-  });
-
   test("empty CSV export still emits the header row", async () => {
     const { env } = dbWith({ blocksFeed: [] });
     const res = await handleBlocks(
@@ -4847,29 +4792,22 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
   };
 
   test("handleBlocks: the retired blocks flag is not consulted even when set", async () => {
-    // No head-leg fixture: the lakehouse is then the only leg that can answer,
-    // so the marker below identifies the source unambiguously.
+    // No chain core: nothing can answer the feed, so it declines -- without
+    // reading the retired tier.
     const { env } = dbWith({});
     env.METAGRAPH_BLOCKS_SOURCE = "data-api";
     const tier = forbiddenDataApi();
     env.DATA_API = tier.DATA_API;
     Object.assign(env, LAKEHOUSE_TOKEN);
-    const { restore } = nativeDetailReaders({
-      blocks: [blockRow({ author: "cold-tier" })],
-    });
-    try {
-      const body = await json(
-        await handleBlocks(
-          req("/api/v1/blocks"),
-          env as unknown as Env,
-          url("/api/v1/blocks"),
-        ),
-      );
-      assert.deepEqual(tier.paths, []); // the dead tier read is gone
-      assert.equal(body.data.blocks[0].author, "cold-tier"); // the lakehouse did
-    } finally {
-      restore();
-    }
+    await assert.rejects(
+      handleBlocks(
+        req("/api/v1/blocks"),
+        env as unknown as Env,
+        url("/api/v1/blocks"),
+      ),
+      RetainedHistoryUnavailableError,
+    );
+    assert.deepEqual(tier.paths, []); // the dead tier read is gone
   });
 
   test("handleBlock: the retired blocks flag is not consulted even when set", async () => {

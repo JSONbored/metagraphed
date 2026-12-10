@@ -9,6 +9,7 @@ import {
 } from "../src/blocks-cold-tier.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeBlockFeedCursor } from "../src/block-feed-cursor.ts";
+import { RetainedHistoryUnavailableError } from "../src/retained-history-store.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import { nativeDetailReaders } from "./helpers/native-detail-readers.ts";
 import { migrationBatches } from "./helpers/migration-sql.ts";
@@ -471,9 +472,15 @@ test("a height the chain core holds is its own inside the configured floor too; 
   };
   await loadBlockColdTier(stalled, String(BASE + 1));
   assert.equal(lake.block.mock.calls.at(-1)?.[2], BASE + 1);
-  // A feed reaching below the floor reads the archive for the rest.
-  await loadBlockFeedColdTier(floored, { limit: 10, offset: 0 });
-  assert.equal(lake.blockFeed.mock.calls.length, 1);
+  // A feed reaching below the floor has no archive leg: a configured history
+  // owner declines it rather than ending the chain at the core's floor.
+  await assert.rejects(
+    loadBlockFeedColdTier(
+      { ...floored, NATIVE_PROJECTIONS: "enabled" },
+      { limit: 10, offset: 0 },
+    ),
+    RetainedHistoryUnavailableError,
+  );
 });
 
 test("a chain core holding every block from genesis leaves the archive nothing to read", async () => {
@@ -504,28 +511,11 @@ test("a chain core holding every block from genesis leaves the archive nothing t
 });
 
 test("what the chain core cannot answer keeps the archive's own seam", async () => {
-  const floored: Record<string, unknown> = {
-    ...env,
-    ICEBERG_BLOCKS_MAX: String(BASE + 3),
-  };
   const lake = nativeDetailReaders({ blocks: [] });
-  const ceiling = () =>
-    (lake.blockFeed.mock.calls.at(-1)?.[1] as string[] | undefined)?.find(
-      (clause) => clause.includes("block_number <"),
-    );
-  // The core holds no author: an author's blocks stay the archive's through
-  // its own seam, not just below the core's floor.
-  await loadBlockFeedColdTier(floored, {
-    limit: 10,
-    offset: 0,
-    author: ALICE,
-  });
-  assert.match(ceiling() ?? "", new RegExp(`block_number < ${BASE + 4}\\b`));
-  // Every other feed reads the archive only below the core's floor.
-  await loadBlockFeedColdTier(floored, { limit: 10, offset: 0 });
-  assert.match(ceiling() ?? "", new RegExp(`block_number < ${BASE}\\b`));
-  // The core's window is readable but its rows are not: the archive answers
-  // through its own seam, and a range above that seam declines.
+  // The core's window is readable but its rows are not: one block the
+  // archive's seam covers is the archive's, and a failed read above it
+  // declines rather than reading as absent. The feed has no archive leg, so
+  // a configured history owner declines it.
   const failing: Record<string, unknown> = {
     ICEBERG_BLOCKS_MAX: String(BASE + 3),
     NATIVE_CHAIN_READ_STORE: {
@@ -539,20 +529,23 @@ test("what the chain core cannot answer keeps the archive's own seam", async () 
       },
     },
   };
-  await loadBlockFeedColdTier(failing, { limit: 10, offset: 0 });
-  assert.match(ceiling() ?? "", new RegExp(`block_number < ${BASE + 4}\\b`));
-  const feeds = lake.blockFeed.mock.calls.length;
+  await assert.rejects(
+    loadBlockFeedColdTier(
+      { ...failing, NATIVE_PROJECTIONS: "enabled" },
+      { limit: 10, offset: 0 },
+    ),
+    RetainedHistoryUnavailableError,
+  );
   assert.equal(
-    await loadBlockFeedColdTier(failing, {
-      limit: 10,
-      offset: 0,
-      blockStart: BASE + 4,
-    }),
+    await loadBlockFeedColdTier(
+      { ...env, ICEBERG_BLOCKS_MAX: String(BASE + 3) } as Record<
+        string,
+        unknown
+      >,
+      { limit: 10, offset: 0, author: ALICE },
+    ),
     null,
   );
-  assert.equal(lake.blockFeed.mock.calls.length, feeds);
-  // One block: the archive answers a height its seam covers, and a failed
-  // read above it declines rather than reading as absent.
   await loadBlockColdTier(failing, String(BASE + 2));
   assert.equal(lake.block.mock.calls.at(-1)?.[2], BASE + 2);
   const blocks = lake.block.mock.calls.length;

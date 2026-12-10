@@ -6,7 +6,7 @@ vi.mock("../src/indexed-history-store.ts", () => ({
   readSelectedHistoryHash: native.hash,
 }));
 import {
-  loadBlockFeedFromR2Sql,
+  blockFeedQueryIsExpressible,
   loadBlockFromR2Sql,
   loadBlockWithEconomicsFromR2Sql,
   OFFSET_EMULATION_CAP,
@@ -16,7 +16,6 @@ import {
 } from "../src/r2-sql-blocks.ts";
 import { declineBlock } from "../src/blocks.ts";
 import { CHAIN_EVENTS_LIMIT_MAX } from "../src/route-limits.ts";
-import { RetainedHistoryUnavailableError } from "../src/retained-history-store.ts";
 const TOKEN = {
   NATIVE_PROJECTIONS: "enabled",
   NATIVE_HISTORY_FIXTURE: "obsolete-fixture",
@@ -54,18 +53,15 @@ test("block input guards preserve their published bounds", async () => {
     { limit: 1, minEvents: -1 },
     { limit: 1, ceilingBlock: -1 },
   ])
-    assert.equal(
-      await loadBlockFeedFromR2Sql(TOKEN, { offset: 0, ...query }),
-      null,
-    );
+    assert.equal(blockFeedQueryIsExpressible({ offset: 0, ...query }), false);
+  assert.equal(
+    blockFeedQueryIsExpressible({ limit: 1, offset: 0, author: AUTHOR }),
+    true,
+  );
   for (const ref of ["bad", "-1", "0xz"])
     assert.equal(await loadBlockFromR2Sql(TOKEN, ref), null);
 });
 test("missing native ownership never invokes the obsolete transport or manufactures absence", async () => {
-  await assert.rejects(
-    loadBlockFeedFromR2Sql(TOKEN, { limit: 1, offset: 0 }),
-    RetainedHistoryUnavailableError,
-  );
   assert.deepEqual(await loadBlockFromR2Sql(TOKEN, "42"), declineBlock("42"));
   assert.equal(await loadBlockFromR2Sql(null, "42"), null);
   assert.deepEqual(

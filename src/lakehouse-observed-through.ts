@@ -39,10 +39,6 @@ import { registerModuleStateReset } from "./module-state-registry.ts";
 import { resolveDecodeWatermark } from "./decode-watermark.ts";
 import { readStore } from "./read-store.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
-import {
-  readRetainedBlockObservedAt,
-  type RetainedBlocksEnv,
-} from "./retained-blocks-read.ts";
 
 /**
  * How long a resolved horizon is reused.
@@ -83,7 +79,6 @@ export interface ObservedThroughDeps {
 async function readObservedThrough(
   env: unknown,
   network: ChainNetworkId,
-  now: number,
 ): Promise<string | null> {
   const watermark = await resolveDecodeWatermark(env, {}, network).catch(
     () => null,
@@ -96,13 +91,6 @@ async function readObservedThrough(
   ) {
     return null;
   }
-  const retained = await readRetainedBlockObservedAt(
-    env as RetainedBlocksEnv | null | undefined,
-    through,
-    network,
-    now,
-  );
-  if (retained !== undefined) return retained;
   // The legacy head register has no network column and belongs to mainnet.
   if (network !== DEFAULT_CHAIN_NETWORK) return null;
   const db = readStore(env, ["blocks_head"]);
@@ -139,10 +127,10 @@ export async function resolveObservedThrough(
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
 ): Promise<string | null> {
   const now = (deps.now ?? Date.now)();
-  if (deps.fresh) return readObservedThrough(env, network, now);
+  if (deps.fresh) return readObservedThrough(env, network);
   const cached = memo.get(network);
   if (cached && cached.expiresAt > now) return cached.value;
-  const value = readObservedThrough(env, network, now);
+  const value = readObservedThrough(env, network);
   memo.set(network, { expiresAt: now + OBSERVED_THROUGH_TTL_MS, value });
   return value;
 }

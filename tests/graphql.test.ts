@@ -5589,85 +5589,14 @@ describe("graphql — blocks / block (#5575, lakehouse feed)", () => {
     });
   });
 
-  test("blocks: resolves lakehouse rows into the block feed", async () => {
-    const lake = nativeDetailReaders({ blocks: [blockRow()] });
-    try {
-      const { status, body } = await gql(
-        "{ blocks { items { block_number block_hash extrinsic_count event_count } total next_cursor } }",
-        COLD,
-      );
-      assert.equal(status, 200);
-      assert.equal(body.data.blocks.total, 1);
-      const item = body.data.blocks.items[0];
-      assert.equal(item.block_number, 123);
-      assert.equal(item.extrinsic_count, 3);
-      assert.equal(item.event_count, 7);
-    } finally {
-      lake.restore();
-    }
-  });
-
-  test("blocks: limit/offset reach the lakehouse query", async () => {
-    const lake = nativeDetailReaders({ blocks: [] });
-    try {
-      await gql(`{ blocks(limit: 5, offset: 10) { total } }`, COLD);
-      // OFFSET is emulated by over-fetching then slicing (see
-      // OFFSET_EMULATION_CAP), so limit+offset is the LIMIT that goes out.
-      assert.equal(lake.blockFeed.mock.calls[0]![2], 15);
-      assert.equal(lake.blockFeed.mock.calls[0]![3], "mainnet");
-    } finally {
-      lake.restore();
-    }
-  });
-
-  test("blocks: the REST-parity filters all become lakehouse predicates (#7870)", async () => {
-    const lake = nativeDetailReaders({ blocks: [] });
-    try {
-      await gql(
-        `{ blocks(
-            author: "${AUTHOR}"
-            spec_version: 200
-            block_start: 100
-            block_end: 500
-            from: "1750000000000"
-            to: "1760000000000"
-            min_extrinsics: 2
-            min_events: 3
-          ) { total } }`,
-        COLD,
-      );
-      const sql = lake.blockFeed.mock.calls[0]![1].join(" AND ");
-      assert.match(sql, new RegExp(`author = '${AUTHOR}'`));
-      assert.match(sql, /spec_version = 200/);
-      assert.match(sql, /block_number >= 100/);
-      assert.match(sql, /block_number <= 500/);
-      assert.match(sql, /observed_at >= 1750000000000/);
-      assert.match(sql, /observed_at <= 1760000000000/);
-      assert.match(sql, /extrinsic_count >= 2/);
-      assert.match(sql, /event_count >= 3/);
-    } finally {
-      lake.restore();
-    }
-  });
-
-  test("blocks: a single filter is applied and the unset filters are omitted (#7870)", async () => {
-    const lake = nativeDetailReaders({ blocks: [] });
-    try {
-      await gql(`{ blocks(author: "${AUTHOR}") { total } }`, COLD);
-      // One predicate and nothing else between WHERE and ORDER BY: the unset
-      // filters are omitted rather than sent as a widening default.
-      const sql = lake.blockFeed.mock.calls[0]![1].join(" AND ");
-      // The seam ceiling is always present -- it is what keeps this leg from
-      // reading a range the head leg owns. Nothing else is.
-      assert.match(
-        sql,
-        new RegExp(
-          `^author = '${AUTHOR}' AND \\(block_number < \\d+ OR block_number IS NULL\\)$`,
-        ),
-      );
-    } finally {
-      lake.restore();
-    }
+  test("blocks: with no chain core, a configured history owner says unavailable", async () => {
+    const { status, body } = await gql(
+      `{ blocks(limit: 5, offset: 10, author: "${AUTHOR}") { total } }`,
+      COLD,
+    );
+    assert.equal(status, 200);
+    assert.equal(body.data, null);
+    assert.match(body.errors[0].message, /historical data is unavailable/);
   });
 
   test("introspection: blocks exposes the new REST-parity filter args with the right scalar types (#7870)", async () => {

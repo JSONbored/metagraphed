@@ -7,7 +7,6 @@ export const NATIVE_ROLE_DEFAULTS = Object.freeze({
   api: {
     ARCHIVE_OBJECT_STORAGE: "native",
     NATIVE_PROJECTIONS: "enabled",
-    RETAINED_BLOCKS_NETWORKS: "mainnet,testnet",
     // x402 (docs/x402-payments.md): Base Sepolia test payments only. A
     // mainnet leg is real money and resolves only when a deployment sets
     // X402_MAINNET_ENABLED to "true" together with an X402_FACILITATOR_URL
@@ -54,7 +53,6 @@ export const NATIVE_ROLE_DEFAULTS = Object.freeze({
   data: {
     ARCHIVE_OBJECT_STORAGE: "native",
     NATIVE_PROJECTIONS: "enabled",
-    RETAINED_BLOCKS_NETWORKS: "mainnet,testnet",
     UNKEY_API_ID: "api_2Dv8cVjrTSiD",
     METAGRAPH_NEURONS_SOURCE: "data-api",
     METAGRAPH_SUBNET_HYPERPARAMS_SOURCE: "data-api",
@@ -147,8 +145,6 @@ export const NATIVE_SETTING_KEYS = Object.freeze([
   "REGISTRY_SYNC_SECRET",
   "RESEND_API_KEY",
   "RESEND_FROM_ADDRESS",
-  "RETAINED_BLOCKS_NETWORKS",
-  "RETAINED_BLOCKS_SYNC_SECRET",
   "ROLLUP_SYNC_SECRET",
   "ROOT_BASKET_CAPTURE_SYNC_SECRET",
   "RPC_USAGE_SYNC_SECRET",
@@ -190,7 +186,6 @@ const fixed = {
   api: [
     "ARCHIVE_OBJECT_STORAGE",
     "NATIVE_PROJECTIONS",
-    "RETAINED_BLOCKS_NETWORKS",
     "METAGRAPH_ENABLE_RPC_PROXY",
     "METAGRAPH_VALIDATE_RESPONSES",
     "METAGRAPH_AUDIT_RESPONSES",
@@ -208,7 +203,6 @@ const fixed = {
   data: [
     "ARCHIVE_OBJECT_STORAGE",
     "NATIVE_PROJECTIONS",
-    "RETAINED_BLOCKS_NETWORKS",
     "METAGRAPH_NEURONS_SOURCE",
     "METAGRAPH_SUBNET_HYPERPARAMS_SOURCE",
     "METAGRAPH_ACCOUNT_IDENTITY_SOURCE",
@@ -229,7 +223,6 @@ export const NATIVE_REQUIRED_SECRETS = Object.freeze({
     "CHAIN_FIREHOSE_SYNC_SECRET",
     "STATE_EXPORT_SECRET",
     "HEALTH_CHECKS_SYNC_SECRET",
-    "RETAINED_BLOCKS_SYNC_SECRET",
     "ROOT_BASKET_CAPTURE_SYNC_SECRET",
     "RPC_USAGE_SYNC_SECRET",
     "WEBHOOK_DISPATCH_SECRET",

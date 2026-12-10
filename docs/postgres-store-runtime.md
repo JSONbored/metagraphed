@@ -53,14 +53,6 @@ lifecycle at `read committed`. Callbacks own their business-operation deadline
 and use the provided methods for statements. The runtime owns transaction
 terminators and connection release.
 
-`createPgRetainedBlocks(runtime)` supplies the `RETAINED_BLOCKS_STORE` capability
-used by the existing retained synchronization and read entry points. Supply
-that single capability with the existing network and synchronization-secret
-configuration so the retained family shares one owner. It uses source row locks
-for chunks, a per-network transaction lock for publication, and repeatable-read
-transactions for status, census and feed reads. The process still owns pool
-closure after request admission stops.
-
 `createPgLaneHealth(runtime)` supplies an explicit `LANE_HEALTH_STORE`
 capability to the existing lane-health selectors. Caller-supplied test injection
 keeps precedence, followed by this native capability and the existing D1 and

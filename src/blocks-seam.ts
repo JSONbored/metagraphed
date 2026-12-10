@@ -5,54 +5,16 @@ import {
   type DecodeWatermarkDeps,
 } from "./decode-watermark.ts";
 import {
-  readRetainedBlockCensus,
-  type RetainedBlocksEnv,
-} from "./retained-blocks-read.ts";
-import { RetainedHistoryUnavailableError } from "./retained-history-store.ts";
-import { registerModuleStateReset } from "./module-state-registry.ts";
-import {
   CHAIN_CORE_DETAIL,
   chainCoreNetwork,
   chainViewsStore,
 } from "./chain-core-read.ts";
 
-export const RETAINED_SEAM_TTL_MS = 5_000;
-type Census = Awaited<ReturnType<typeof readRetainedBlockCensus>>;
-let retainedMemo = new WeakMap<
-  object,
-  { expiresAt: number; value: Promise<Census> }
->();
-registerModuleStateReset("src/blocks-seam.ts", () => {
-  retainedMemo = new WeakMap();
-});
-
-/** Share in-flight reads and briefly reuse the publication census per binding.
- * The watchdog uses its own uncached census. Nulls expire too, so a failed
- * selected owner cannot turn concurrent public requests into a retry storm. */
-function retainedSeamCensus(env: unknown, deps: DecodeWatermarkDeps) {
-  const selected = env as RetainedBlocksEnv | null | undefined;
-  const now = (deps.now ?? Date.now)();
-  const store = selected?.RETAINED_BLOCKS_STORE;
-  if (
-    deps.fresh ||
-    !store ||
-    !selected?.RETAINED_BLOCKS_NETWORKS?.split(",").includes("mainnet")
-  )
-    return readRetainedBlockCensus(selected, "mainnet", now);
-  const cached = retainedMemo.get(store);
-  if (cached && cached.expiresAt > now) return cached.value;
-  const value = readRetainedBlockCensus(selected, "mainnet", now);
-  retainedMemo.set(store, { expiresAt: now + RETAINED_SEAM_TTL_MS, value });
-  return value;
-}
-
 /** Floor for the seam, overridable per environment. NOT the seam itself any
  * more: see `resolveBlocksSeam`. */
 export const BLOCKS_SEAM_ENV = "ICEBERG_BLOCKS_MAX";
 
-/** Original contiguous export ceiling (#9161), retained as a fallback floor.
- * A selected retained owner must independently prove coverage at this height;
- * this historical measurement alone cannot establish present availability. */
+/** Original contiguous export ceiling (#9161), kept as a fallback floor. */
 export const DEFAULT_BLOCKS_SEAM = 8_759_336;
 
 /** The one binding this module still reads directly, independent of the full
@@ -66,33 +28,14 @@ function bindings(env: unknown): ColdTierBindings {
   return (env ?? {}) as ColdTierBindings;
 }
 
-/** A decoded commit is not a serving publication. Keep the hot bridge until
- * the selected retained copy contains the new height. An unavailable selected
- * owner cannot fall back to a watermark that would route reads into a gap. */
-export function publishedBlocksSeam(
-  floor: number,
-  decodedThrough: number | undefined,
-  retainedThrough: number | null | undefined,
-): number {
-  const decoded = Math.max(floor, decodedThrough ?? floor);
-  if (retainedThrough === undefined) return decoded;
-  if (
-    retainedThrough === null ||
-    !Number.isSafeInteger(retainedThrough) ||
-    retainedThrough < floor
-  )
-    throw new RetainedHistoryUnavailableError();
-  return Math.min(decoded, retainedThrough);
-}
-
 /** The configured floor: the env override when it parses, else the constant. */
 export function blocksSeamFloor(env: unknown): number {
   const parsed = safeBlockNumber(bindings(env)[BLOCKS_SEAM_ENV]);
   return parsed ?? DEFAULT_BLOCKS_SEAM;
 }
 
-/** Route on the decoded height bounded by the independently published retained
- * copy. Unselected environments keep their existing watermark policy. */
+/** The archive's strict seam: the decoded height, never below the configured
+ * floor. Off mainnet there is no other source, so the seam is 0. */
 export async function resolveBlocksSeam(
   env: unknown,
   deps: DecodeWatermarkDeps = {},
@@ -105,18 +48,8 @@ export async function resolveBlocksSeam(
   // says exactly that: nothing is above the seam.
   if (network !== DEFAULT_CHAIN_NETWORK) return 0;
   const floor = blocksSeamFloor(env);
-  // The census starts inside the chain, so a synchronous throw from it is a
-  // rejection Promise.all handles, never an orphaned watermark read whose own
-  // rejection nothing awaits.
-  const [watermark, retained] = await Promise.all([
-    resolveDecodeWatermark(env, deps, network),
-    Promise.resolve().then(() => retainedSeamCensus(env, deps)),
-  ]);
-  return publishedBlocksSeam(
-    floor,
-    watermark?.decodedThrough,
-    retained === undefined ? undefined : (retained?.hi ?? null),
-  );
+  const watermark = await resolveDecodeWatermark(env, deps, network);
+  return Math.max(floor, watermark?.decodedThrough ?? floor);
 }
 
 /** The block range every chain-core detail family holds whole
@@ -145,22 +78,21 @@ async function chainCoreWindow(
  * to genesis the archive's share shrinks to nothing (the seam reaches -1 at a
  * floor of 0).
  *
- * The seam used to drop to the core's floor only when the retained copy could
- * not answer, so a height both held went to the archive: block 9,450,123 took
+ * The seam used to drop to the core's floor only when the archive could not
+ * answer, so a height both held went to the archive: block 9,450,123 took
  * 6.4 s and 59 archive reads where the chain core answers the same block in
  * under half a second (measured 2026-11-30).
  *
  * A core whose head is below the archive's seam (its follower stalled) leaves
  * the seam where it was, so the blocks between are not routed to a store that
- * lacks them. A retained owner with no census still raises
- * history_unavailable for the heights below the core's floor, and a core that
- * cannot say what it holds leaves the archive's seam standing: an unreadable
- * window is never a reason to route a height into a gap.
+ * lacks them, and a core that cannot say what it holds leaves the archive's
+ * seam standing: an unreadable window is never a reason to route a height
+ * into a gap.
  *
  * `through` is the highest height the read can reach, when it is bounded. At
  * or below the configured floor the strict seam is known to be at least that
- * floor (`publishedBlocksSeam`), so only the core's window can move the
- * routing, and neither the watermark nor the census is read.
+ * floor (`resolveBlocksSeam`), so only the core's window can move the
+ * routing, and the watermark is not read.
  *
  * READS ONLY: nothing prunes by this seam.
  */
@@ -176,9 +108,8 @@ export async function resolveReadBlocksSeam(
 /**
  * The ARCHIVE's own seam, for a read the chain core cannot answer: a filter
  * the core holds no column for (a block's author), or a core read that
- * failed. The strict seam, dropping to the core's floor only where the
- * retained copy cannot answer -- what every read routed on before the core
- * took the blocks it holds whole.
+ * failed. The strict seam -- what every read routed on before the core took
+ * the blocks it holds whole.
  */
 export async function resolveArchiveBlocksSeam(
   env: unknown,
@@ -210,16 +141,7 @@ async function resolveSeam(
   };
   const configured = blocksSeamFloor(env);
   if (through !== null && through <= configured) return below(configured);
-  let seam: number;
-  try {
-    seam = await resolveBlocksSeam(env, deps, network);
-  } catch (error) {
-    if (!(error instanceof RetainedHistoryUnavailableError)) throw error;
-    const window = await reading;
-    if (window === null) throw error;
-    return window.floor - 1;
-  }
-  return below(seam);
+  return below(await resolveBlocksSeam(env, deps, network));
 }
 
 /**

@@ -1,22 +1,10 @@
-// Retained block feeds use D1; details and economics use verified R2 indexes.
-// All rows pass through the canonical public formatters.
+// Block details and economics use verified R2 indexes. The block feed reads
+// the chain core alone (src/blocks-cold-tier.ts); this module keeps its input
+// guards. All rows pass through the canonical public formatters.
 
-import {
-  hasRetainedHistoryStore,
-  requireRetainedHistoryAnswer,
-} from "./retained-history-store.ts";
-import {
-  buildBlock,
-  buildBlockFeed,
-  declineBlock,
-  withBlockEconomics,
-} from "./blocks.ts";
+import { hasRetainedHistoryStore } from "./retained-history-store.ts";
+import { buildBlock, declineBlock, withBlockEconomics } from "./blocks.ts";
 import { summarizeBlockEconomics } from "./block-economics.ts";
-import {
-  decodeBlockFeedCursor,
-  encodeBlockFeedCursor,
-  blockFeedSeek,
-} from "./block-feed-cursor.ts";
 import { offsetBeyondEmulationCap } from "./cold-tier-offset.ts";
 import { type ChainNetworkId } from "./chain-network.ts";
 import type { BlocksRow } from "../generated/lakehouse/types.ts";
@@ -40,7 +28,6 @@ import {
   type ParquetReadBudget,
 } from "./indexed-parquet.ts";
 import { recordOrNull } from "./read-store.ts";
-import { readRetainedBlockRows } from "./retained-blocks-read.ts";
 import { HistoryEconomicsSubnetIdsSchema } from "../schemas-src/artifacts/history-generation.ts";
 
 // Keep generated catalog types while requiring every reducer input to exist.
@@ -165,108 +152,30 @@ export function safeAuthorLiteral(value: unknown): string | null {
 }
 
 /**
- * The recent-block feed. Returns the formatted payload, or null when the
- * native history cannot answer (unconfigured, failed, or a request this tier
- * cannot serve faithfully) so the caller keeps its existing fallback.
+ * Whether every filter and paging value of a block-feed query is one the
+ * feed can express: a value it cannot read faithfully declines the page
+ * rather than being dropped, which would widen the answer.
  */
-export async function loadBlockFeedFromR2Sql(
-  env: HistoryReadEnv | null | undefined,
-  query: BlockFeedQuery,
-  /** Network identity of the retained history. */
-  network?: ChainNetworkId,
-): Promise<ReturnType<typeof buildBlockFeed> | null> {
-  const page = await fetchBlockRowsFromR2Sql(env, query, network);
-  if (page === null) return null;
-  return buildBlockFeed(page.rows as never[], {
-    limit: page.limit,
-    offset: page.offset,
-    nextCursor: page.nextCursor,
-  });
-}
-
-/**
- * The same query as {@link loadBlockFeedFromR2Sql}, stopping at the RAW rows.
- *
- * Callers that stitch this tier together with another source need the rows
- * before formatting: feeding an already-formatted payload back through the
- * formatter would run it twice, and a formatter is only guaranteed to be
- * correct on the shape it was designed for. One formatting pass, at the end,
- * over rows from every source.
- */
-export async function fetchBlockRowsFromR2Sql(
-  env: HistoryReadEnv | null | undefined,
-  query: BlockFeedQuery,
-  /** Network identity of the retained history. */
-  network?: ChainNetworkId,
-): Promise<{
-  rows: Record<string, unknown>[];
-  limit: number;
-  offset: number;
-  nextCursor: string | null;
-} | null> {
+export function blockFeedQueryIsExpressible(query: BlockFeedQuery): boolean {
   const limit = safeBlockNumber(query.limit);
   const offset = safeBlockNumber(query.offset ?? 0);
-  if (limit === null || offset === null || limit <= 0) return null;
+  if (limit === null || offset === null || limit <= 0) return false;
   // Refuse rather than mis-serve: see OFFSET_EMULATION_CAP.
-  if (offsetBeyondEmulationCap(offset)) return null;
-
-  const where: string[] = [];
-  const author = safeAuthorLiteral(query.author);
-  if (query.author != null) {
-    // An author filter we cannot express safely must not silently widen the
-    // result to every author.
-    if (author === null) return null;
-    where.push(`author = '${author}'`);
-  }
-  for (const [value, clause] of [
-    [query.specVersion, "spec_version ="],
-    [query.blockStart, "block_number >="],
-    [query.blockEnd, "block_number <="],
-    [query.from, "observed_at >="],
-    [query.to, "observed_at <="],
-    [query.minExtrinsics, "extrinsic_count >="],
-    [query.minEvents, "event_count >="],
-  ] as [unknown, string][]) {
-    if (value == null) continue;
-    const n = safeBlockNumber(value);
-    if (n === null) return null;
-    where.push(`${clause} ${n}`);
-  }
-  const cursor = decodeBlockFeedCursor(query.cursor);
-  let heightUpper =
-    cursor?.mode !== "observed" && cursor?.height != null
-      ? cursor.height
-      : undefined;
-  if (query.ceilingBlock != null) {
-    const ceiling = safeBlockNumber(query.ceilingBlock);
-    if (ceiling === null) return null;
-    heightUpper = Math.min(heightUpper ?? ceiling - 1, ceiling - 1);
-    where.push(
-      cursor?.mode === "observed"
-        ? `block_number < ${ceiling}`
-        : `(block_number < ${ceiling} OR block_number IS NULL)`,
-    );
-  }
-  if (cursor) where.push(blockFeedSeek(cursor));
-
-  // Cursor pages never carry an offset (the cursor already narrows past
-  // prior pages), mirroring data-api's `OFFSET only when no cursor`.
-  const paged = cursor ? 0 : offset;
-  const rows = await requireRetainedHistoryAnswer(
-    env,
-    readRetainedBlockRows(env, where, limit + paged, network, Date.now(), {
-      heightOrder: cursor?.mode !== "observed",
-      heightUpper,
-      minEvents: query.minEvents,
-      minExtrinsics: query.minExtrinsics,
-    }),
-  );
-  if (rows == null) return null;
-
-  const page = paged > 0 ? rows.slice(paged) : rows;
-  const last = page.length === limit ? page[page.length - 1] : null;
-  const nextCursor = last ? encodeBlockFeedCursor(last, cursor) : null;
-  return { rows: page, limit, offset, nextCursor };
+  if (offsetBeyondEmulationCap(offset)) return false;
+  // An author filter we cannot express safely must not silently widen the
+  // result to every author.
+  if (query.author != null && safeAuthorLiteral(query.author) === null)
+    return false;
+  return [
+    query.specVersion,
+    query.blockStart,
+    query.blockEnd,
+    query.from,
+    query.to,
+    query.minExtrinsics,
+    query.minEvents,
+    query.ceilingBlock,
+  ].every((value) => value == null || safeBlockNumber(value) !== null);
 }
 
 /**

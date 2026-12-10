@@ -179,21 +179,11 @@ the established fixture database and immutable PostgreSQL 18.6 image.
 [Integration test](../tests/postgres-retained-schema.pg18.ts),
 [CI workflow](../.github/workflows/postgres-runtime-integration.yml)
 
-The retained runtime port follows the existing normal entry points.
-`handleRetainedBlocksSync` owns begin/chunk/publish/status behavior and HTTP
-envelopes. `readRetainedBlockRows`, `readRetainedBlockObservedAt` and
-`readRetainedBlockCensus` feed block handlers and watermark reconciliation.
-The PostgreSQL capability keeps descriptor conflicts, exact chunk replay,
-complete source census, monotonic publication and consistent reads in leased
-transactions. Existing D1 selection remains available when the native capability
-is absent. The native height-order migration names all cursor keys explicitly,
-including null placement and physical source/ordinal ties. Its plan fixture
-checks that the index can supply that order. Full-history latency, the complete
-source import and production cutover retain their separate acceptance evidence.
-[Sync owner](../src/retained-blocks-sync.ts),
-[reader owner](../src/retained-blocks-read.ts),
-[PostgreSQL capability](../src/retained-blocks-pg.ts),
-[cursor index](../migrations/postgres/0003_retained_feed_order.sql)
+The retained runtime port (its sync route, readers and PostgreSQL capability)
+is retired: the copy had no writer once the chain core held every block from
+genesis, and the block routes read the chain core alone. The `retained` tables
+stay in place until a later migration drops them.
+[Cursor index](../migrations/postgres/0003_retained_feed_order.sql)
 
 ## Raw-capture staging and archive transitions
 
