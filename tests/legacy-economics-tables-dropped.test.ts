@@ -323,16 +323,12 @@ describe("migration 0131", () => {
     assert.deepEqual(await present(), before);
   });
 
-  test("no native source declares a dropped table, and every kept one stays declared", () => {
+  test("no native source declares a dropped table", () => {
+    // The kept ones are 0133's, which holds its own declarations.
     for (const name of DROPPED)
       assert.ok(
         !NATIVE_SOURCE_RELATIONS.app.includes(name),
         `app.${name} is dropped by 0131 but still declared`,
-      );
-    for (const name of KEPT)
-      assert.ok(
-        NATIVE_SOURCE_RELATIONS.app.includes(name),
-        `app.${name} is kept by 0131 but no longer declared`,
       );
   });
 });
