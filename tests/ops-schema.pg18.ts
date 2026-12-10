@@ -66,7 +66,6 @@ const ops = scopedSource(
     chain: owner,
     jobs: owner,
     realtime: owner,
-    retained: owner,
     search: owner,
     state: owner,
     market: owner,
