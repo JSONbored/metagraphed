@@ -14,39 +14,6 @@
   "schema_version": 1,
   "slug": "sn-90",
   "status": "active",
-  "surfaces": [
-    {
-      "auth_required": false,
-      "authority": "community",
-      "id": "sn-90-kubetee-website",
-      "kind": "website",
-      "name": "KubeTEE website",
-      "notes": "Website named by SN90's on-chain identity (KubeTEE, since registration at block 8,618,670).",
-      "provider": "kubetee",
-      "public_safe": true,
-      "review": {
-        "state": "community-submitted",
-        "submitted_by": "pamanseau"
-      },
-      "source_urls": ["https://kubetee.ai/"],
-      "url": "https://kubetee.ai/"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "id": "sn-90-kubetee-source-repo",
-      "kind": "source-repo",
-      "name": "KubeTEE subnet source repository",
-      "notes": "Repository named by SN90's on-chain identity.",
-      "provider": "kubetee",
-      "public_safe": true,
-      "review": {
-        "state": "community-submitted",
-        "submitted_by": "pamanseau"
-      },
-      "source_urls": ["https://kubetee.ai/"],
-      "url": "https://github.com/KubeTEE-AI/kubetee-subnet"
-    }
-  ],
+  "surfaces": [],
   "notes": "SN90 KubeTEE: confidential AI compute on Kubernetes with Intel TDX and AMD SEV-SNP TEEs. Registered at block 8,618,670, replacing the previous registration of netuid 90 (DegenBrain/Brain, block 7,063,126, whose record is registry/subnets/degenbrain.json). Identity per the on-chain subnet identity held since registration: name KubeTEE, website https://kubetee.ai, repository https://github.com/KubeTEE-AI/kubetee-subnet."
 }
