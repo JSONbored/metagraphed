@@ -48,6 +48,8 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import {
   postRegistrySync,
+  loadNativeSnapshot,
+  overlayDescribesRegistration,
   readJson,
   repoRoot,
   stableStringify,
@@ -106,6 +108,14 @@ async function main(): Promise<void> {
   const pruneSurfaces: Row[] = [];
   const deleteSubnets: Row[] = [];
   const skippedInvalid: string[] = [];
+  // A manifest of a previous registration of its netuid no longer applies; the
+  // scheduled backfill writes that netuid's chain-derived overlay instead.
+  const skippedSuperseded: string[] = [];
+  const nativeByNetuid = new Map(
+    (((await loadNativeSnapshot()).subnets as Row[] | undefined) || []).map(
+      (subnet) => [subnet.netuid, subnet],
+    ),
+  );
 
   for (const file of changedFiles) {
     const stillExists = fileExistsAtHead(file);
@@ -136,6 +146,16 @@ async function main(): Promise<void> {
         skippedInvalid.push(file);
         continue;
       }
+      const overlay = (await readJson(absolutePath)) as Row;
+      if (
+        !overlayDescribesRegistration(
+          overlay,
+          nativeByNetuid.get(overlay.netuid),
+        )
+      ) {
+        skippedSuperseded.push(file);
+        continue;
+      }
       await collectSubnetFile(absolutePath, subnets, surfaces, pruneSurfaces);
     } else {
       await collectProviderFile(absolutePath, providers);
@@ -154,6 +174,7 @@ async function main(): Promise<void> {
     surfaces_deleted: 0,
     subnets_deleted: 0,
     skipped_invalid: skippedInvalid,
+    skipped_superseded: skippedSuperseded,
   };
 
   if (

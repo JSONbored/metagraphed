@@ -20,6 +20,7 @@
   "docs_url": "https://docs.macrocosmos.ai/subnets/subnet-1-apex",
   "name": "Apex",
   "netuid": 1,
+  "registered_at_block": 1497824,
   "notes": "Reviewed overlay for SN1 using the official Apex website, Macrocosmos docs link, and Apex source repository. Public orchestrator API (apex.api.macrocosmos.ai) has a machine-readable OpenAPI schema, healthcheck/readiness/Prometheus-metrics endpoints, and a HuggingFace data-artifact sample tracked; no verified SSE/event stream yet.",
   "schema_version": 1,
   "slug": "sn-1",

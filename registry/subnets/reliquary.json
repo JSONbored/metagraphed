@@ -24,6 +24,7 @@
   "docs_url": "https://github.com/one-covenant/grail/tree/main/docs",
   "name": "Reliquary",
   "netuid": 81,
+  "registered_at_block": 5203057,
   "notes": "Reviewed overlay for SN81 using the live One Covenant Grail repository, repository documentation, and public dashboards. Native chain identity currently reports a deprecated placeholder, so this remains an explicit identity-drift entry rather than a silent rename.",
   "revenue_search": {
     "checked": ["docs", "openapi"],

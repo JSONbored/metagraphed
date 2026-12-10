@@ -23,6 +23,7 @@
   "docs_url": "https://docs.tensorusd.com/components/subnet",
   "name": "gje",
   "netuid": 113,
+  "registered_at_block": 7119664,
   "notes": "Reviewed overlay for SN113 using the official TensorUSD website, subnet docs, and source repository. Root->128 accuracy audit re-review pass (#5903): fixed 2 missing probe blocks; added the agent-api.tensorusd.com backend health surface (TENSORUSD_SN_BACKEND_URL, the official Mechanism 1 prediction-agent backend, distinct from the already-tracked api.tensorusd.com host).",
   "schema_version": 1,
   "slug": "sn-113",

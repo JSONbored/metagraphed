@@ -10111,7 +10111,12 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "and execute block (ColdkeySwapAnnouncements), dispute state " +
       "(ColdkeySwapDisputes), policy snapshot (ColdkeySwapV2PolicySnapshots) " +
       "and capture stamp, soonest-executable first, beside the chain-wide " +
-      "announcement/reannouncement delays. Until the engine's swap capture " +
+      "announcement/reannouncement delays. Since runtime spec 500 the chain " +
+      "refuses new announcements (SubtensorModule.swap_coldkey now swaps at " +
+      "once, signed by the account being swapped), so this set only drains " +
+      "as the " +
+      "announcements made before then are executed, disputed or cleared. " +
+      "Until the engine's swap capture " +
       "lands, the state holds no rows and the response is the schema-stable " +
       "decline: an empty swaps array with swap_count NULL (never 0, because " +
       "an empty list is not a measured swap-free chain) and a null policy. " +
@@ -17254,10 +17259,10 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     title: "Decode an EVM precompile call",
     description:
       "Identify + decode a raw Ethereum.transact `to`/`input` pair against " +
-      "Bittensor's 16 fixed-address EVM precompiles (epic #6725) -- the " +
+      "Bittensor's fixed-address EVM precompiles (epic #6725) -- the " +
       "same registry src/evm-precompiles.ts uses to add a `precompile_call` " +
       "field onto captured Ethereum.transact calldata. precompile/address/" +
-      "function are all null when `to` isn't one of the 16 known precompile " +
+      "function are all null when `to` isn't one of the known precompile " +
       "addresses (an ordinary contract call). When `to` IS a known " +
       "precompile but the calldata's 4-byte selector doesn't match any of " +
       "its declared functions, function is null but precompile/address are " +

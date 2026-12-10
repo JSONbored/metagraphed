@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "netuid": 88,
+  "registered_at_block": 5299805,
   "name": "Investing",
   "slug": "sn-88",
   "status": "active",

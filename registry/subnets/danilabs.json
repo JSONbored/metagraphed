@@ -24,6 +24,7 @@
   "docs_url": "https://sn2-docs.inferencelabs.com/",
   "name": "DaniLabs",
   "netuid": 2,
+  "registered_at_block": 2734060,
   "notes": "Reviewed overlay for SN2 DSperse / Inference Labs. Official website, docs, and source repository are verified live. The main sn2-api.inferencelabs.com host has no machine-readable schema (its /stats endpoint is tracked directly), but the circuit-repository host (repository.inferencelabs.com) publishes a full OpenAPI 3.1 schema with circuit/component/model list endpoints, all tracked. No verified SSE/event stream yet.",
   "revenue_search": {
     "searched_at": "2026-08-10T00:00:00Z",

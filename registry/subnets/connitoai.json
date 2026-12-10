@@ -21,6 +21,7 @@
   "dashboard_url": "https://taomarketcap.com/subnets/102",
   "name": "ConnitoAI",
   "netuid": 102,
+  "registered_at_block": 7840965,
   "notes": "Reviewed overlay for SN102 using the official ConnitoAI website and source repository. The previously discovered miner docs URL currently returns 404 and is not promoted. Root->128 accuracy audit re-review pass (#5903): fixed 3 missing probe blocks; diffed the 7-path OpenAPI schema and added 1 new surface (root status/phase-config endpoint); excluded /get_cycle_config as currently WAF-blocked.",
   "schema_version": 1,
   "slug": "sn-102",

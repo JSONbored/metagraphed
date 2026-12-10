@@ -5,6 +5,7 @@
   "decisions": [
     {
       "netuid": 0,
+      "registered_at_block": 0,
       "slug": "root",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-06T00:00:00.000Z",
@@ -18,6 +19,7 @@
     },
     {
       "netuid": 1,
+      "registered_at_block": 1497824,
       "slug": "sn-1",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T09:50:00.000Z",
@@ -31,6 +33,7 @@
     },
     {
       "netuid": 2,
+      "registered_at_block": 2734060,
       "slug": "dsperse",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T16:10:00.000Z",
@@ -44,6 +47,7 @@
     },
     {
       "netuid": 3,
+      "registered_at_block": 4165565,
       "slug": "sn-3",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T11:05:00.000Z",
@@ -59,6 +63,7 @@
     },
     {
       "netuid": 4,
+      "registered_at_block": 1411451,
       "slug": "sn-4",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T16:10:00.000Z",
@@ -73,6 +78,7 @@
     },
     {
       "netuid": 5,
+      "registered_at_block": 2491604,
       "slug": "sn-5",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T20:25:00.000Z",
@@ -88,6 +94,7 @@
     },
     {
       "netuid": 6,
+      "registered_at_block": 3219949,
       "slug": "numinous",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T15:45:00.000Z",
@@ -104,6 +111,7 @@
     },
     {
       "netuid": 7,
+      "registered_at_block": 2627691,
       "slug": "allways",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-06T00:00:00.000Z",
@@ -117,6 +125,7 @@
     },
     {
       "netuid": 8,
+      "registered_at_block": 1477264,
       "slug": "sn-8",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T20:25:00.000Z",
@@ -132,6 +141,7 @@
     },
     {
       "netuid": 9,
+      "registered_at_block": 1489797,
       "slug": "sn-9",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T09:50:00.000Z",
@@ -145,6 +155,7 @@
     },
     {
       "netuid": 10,
+      "registered_at_block": 2869647,
       "slug": "sn-10",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T20:25:00.000Z",
@@ -158,6 +169,7 @@
     },
     {
       "netuid": 11,
+      "registered_at_block": 2918568,
       "slug": "sn-11",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T20:25:00.000Z",
@@ -175,6 +187,7 @@
     },
     {
       "netuid": 12,
+      "registered_at_block": 2256433,
       "slug": "sn-12",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T15:45:00.000Z",
@@ -188,6 +201,7 @@
     },
     {
       "netuid": 13,
+      "registered_at_block": 1907637,
       "slug": "sn-13",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T08:35:00.000Z",
@@ -206,6 +220,7 @@
     },
     {
       "netuid": 14,
+      "registered_at_block": 4848444,
       "slug": "cacheon",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T15:45:00.000Z",
@@ -220,6 +235,7 @@
     },
     {
       "netuid": 15,
+      "registered_at_block": 7366897,
       "slug": "sn-15",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T09:50:00.000Z",
@@ -233,6 +249,7 @@
     },
     {
       "netuid": 16,
+      "registered_at_block": 9392863,
       "slug": "sn-16",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T20:25:00.000Z",
@@ -246,6 +263,7 @@
     },
     {
       "netuid": 17,
+      "registered_at_block": 2840556,
       "slug": "sn-17",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T22:35:00.000Z",
@@ -261,6 +279,7 @@
     },
     {
       "netuid": 18,
+      "registered_at_block": 1604679,
       "slug": "sn-18",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T22:50:00.000Z",
@@ -275,6 +294,7 @@
     },
     {
       "netuid": 19,
+      "registered_at_block": 1956072,
       "slug": "sn-19",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T10:10:00.000Z",
@@ -288,6 +308,7 @@
     },
     {
       "netuid": 20,
+      "registered_at_block": 1970929,
       "slug": "sn-20",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T11:15:00.000Z",
@@ -301,6 +322,7 @@
     },
     {
       "netuid": 21,
+      "registered_at_block": 3156578,
       "slug": "sn-21",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T10:10:00.000Z",
@@ -313,6 +335,7 @@
     },
     {
       "netuid": 22,
+      "registered_at_block": 2009702,
       "slug": "sn-22",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T07:45:00.000Z",
@@ -331,6 +354,7 @@
     },
     {
       "netuid": 23,
+      "registered_at_block": 2063528,
       "slug": "sn-23",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T09:50:00.000Z",
@@ -344,6 +368,7 @@
     },
     {
       "netuid": 24,
+      "registered_at_block": 2538424,
       "slug": "sn-24",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T07:12:52.000Z",
@@ -362,6 +387,7 @@
     },
     {
       "netuid": 25,
+      "registered_at_block": 2998801,
       "slug": "sn-25",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T09:50:00.000Z",
@@ -371,6 +397,7 @@
     },
     {
       "netuid": 26,
+      "registered_at_block": 8123781,
       "slug": "sn-26",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T23:40:00.000Z",
@@ -384,6 +411,7 @@
     },
     {
       "netuid": 27,
+      "registered_at_block": 1727132,
       "slug": "sn-27",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T23:55:00.000Z",
@@ -398,6 +426,7 @@
     },
     {
       "netuid": 106,
+      "registered_at_block": 5558480,
       "slug": "nodexo",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -412,6 +441,7 @@
     },
     {
       "netuid": 28,
+      "registered_at_block": 4878363,
       "slug": "gm",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T15:00:00.000Z",
@@ -421,6 +451,7 @@
     },
     {
       "netuid": 29,
+      "registered_at_block": 3379782,
       "slug": "sn-29",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T08:35:00.000Z",
@@ -437,6 +468,7 @@
     },
     {
       "netuid": 30,
+      "registered_at_block": 3250216,
       "slug": "sn-30",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T10:45:00.000Z",
@@ -449,6 +481,7 @@
     },
     {
       "netuid": 31,
+      "registered_at_block": 7173591,
       "slug": "recall",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T15:00:00.000Z",
@@ -458,6 +491,7 @@
     },
     {
       "netuid": 32,
+      "registered_at_block": 2515294,
       "slug": "sn-32",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T10:10:00.000Z",
@@ -470,6 +504,7 @@
     },
     {
       "netuid": 33,
+      "registered_at_block": 2943950,
       "slug": "sn-33",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T08:35:00.000Z",
@@ -485,6 +520,7 @@
     },
     {
       "netuid": 34,
+      "registered_at_block": 3493948,
       "slug": "sn-34",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T10:35:00.000Z",
@@ -499,6 +535,7 @@
     },
     {
       "netuid": 35,
+      "registered_at_block": 3037158,
       "slug": "sn-35",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:50:00.000Z",
@@ -513,6 +550,7 @@
     },
     {
       "netuid": 36,
+      "registered_at_block": 9420559,
       "slug": "sn-36",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T01:05:00.000Z",
@@ -527,6 +565,7 @@
     },
     {
       "netuid": 37,
+      "registered_at_block": 3212175,
       "slug": "sn-37",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T01:10:00.000Z",
@@ -540,6 +579,7 @@
     },
     {
       "netuid": 38,
+      "registered_at_block": 7284230,
       "slug": "sn-38",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T01:20:00.000Z",
@@ -553,6 +593,7 @@
     },
     {
       "netuid": 39,
+      "registered_at_block": 3280104,
       "slug": "sn-39",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T11:05:00.000Z",
@@ -566,6 +607,7 @@
     },
     {
       "netuid": 40,
+      "registered_at_block": 8409860,
       "slug": "ralph",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T01:30:00.000Z",
@@ -579,6 +621,7 @@
     },
     {
       "netuid": 41,
+      "registered_at_block": 3394182,
       "slug": "sn-41",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T01:40:00.000Z",
@@ -592,6 +635,7 @@
     },
     {
       "netuid": 42,
+      "registered_at_block": 3613591,
       "slug": "sn-42",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T20:15:00.000Z",
@@ -606,6 +650,7 @@
     },
     {
       "netuid": 43,
+      "registered_at_block": 3408582,
       "slug": "sn-43",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T10:35:00.000Z",
@@ -618,6 +663,7 @@
     },
     {
       "netuid": 44,
+      "registered_at_block": 3550319,
       "slug": "sn-44",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T02:10:00.000Z",
@@ -631,6 +677,7 @@
     },
     {
       "netuid": 45,
+      "registered_at_block": 3633154,
       "slug": "sn-45",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T02:20:00.000Z",
@@ -644,6 +691,7 @@
     },
     {
       "netuid": 46,
+      "registered_at_block": 3919107,
       "slug": "sn-46",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T02:30:00.000Z",
@@ -657,6 +705,7 @@
     },
     {
       "netuid": 47,
+      "registered_at_block": 7340355,
       "slug": "sn-47",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T09:25:00.000Z",
@@ -669,6 +718,7 @@
     },
     {
       "netuid": 48,
+      "registered_at_block": 3856677,
       "slug": "sn-48",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T10:10:00.000Z",
@@ -681,6 +731,7 @@
     },
     {
       "netuid": 49,
+      "registered_at_block": 6783158,
       "slug": "sn-49",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T07:12:52.000Z",
@@ -699,6 +750,7 @@
     },
     {
       "netuid": 50,
+      "registered_at_block": 4763204,
       "slug": "sn-50",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T03:10:00.000Z",
@@ -712,6 +764,7 @@
     },
     {
       "netuid": 51,
+      "registered_at_block": 3966206,
       "slug": "sn-51",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T03:20:00.000Z",
@@ -725,6 +778,7 @@
     },
     {
       "netuid": 52,
+      "registered_at_block": 3989825,
       "slug": "sn-52",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T09:25:00.000Z",
@@ -740,6 +794,7 @@
     },
     {
       "netuid": 53,
+      "registered_at_block": 4203869,
       "slug": "efficientfrontier",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T14:15:00.000Z",
@@ -752,6 +807,7 @@
     },
     {
       "netuid": 54,
+      "registered_at_block": 4742549,
       "slug": "sn-54",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T04:30:00.000Z",
@@ -765,6 +821,7 @@
     },
     {
       "netuid": 55,
+      "registered_at_block": 4703386,
       "slug": "sn-55",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T04:40:00.000Z",
@@ -778,6 +835,7 @@
     },
     {
       "netuid": 56,
+      "registered_at_block": 4312927,
       "slug": "gradients",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T18:12:00.000Z",
@@ -796,6 +854,7 @@
     },
     {
       "netuid": 57,
+      "registered_at_block": 8057320,
       "slug": "sn-57",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T10:35:00.000Z",
@@ -808,6 +867,7 @@
     },
     {
       "netuid": 58,
+      "registered_at_block": 8511017,
       "slug": "sn-58",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T07:12:52.000Z",
@@ -826,6 +886,7 @@
     },
     {
       "netuid": 59,
+      "registered_at_block": 8938771,
       "slug": "sn-59",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T05:20:00.000Z",
@@ -839,6 +900,7 @@
     },
     {
       "netuid": 60,
+      "registered_at_block": 4796992,
       "slug": "sn-60",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T05:35:00.000Z",
@@ -852,6 +914,7 @@
     },
     {
       "netuid": 61,
+      "registered_at_block": 4457976,
       "slug": "sn-61",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T09:50:00.000Z",
@@ -866,6 +929,7 @@
     },
     {
       "netuid": 62,
+      "registered_at_block": 4474225,
       "slug": "sn-62",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T09:25:00.000Z",
@@ -875,6 +939,7 @@
     },
     {
       "netuid": 63,
+      "registered_at_block": 4885578,
       "slug": "sn-63",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T10:10:00.000Z",
@@ -887,6 +952,7 @@
     },
     {
       "netuid": 64,
+      "registered_at_block": 4531295,
       "slug": "sn-64",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T07:45:00.000Z",
@@ -905,6 +971,7 @@
     },
     {
       "netuid": 65,
+      "registered_at_block": 4950813,
       "slug": "sn-65",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T06:15:00.000Z",
@@ -918,6 +985,7 @@
     },
     {
       "netuid": 66,
+      "registered_at_block": 4958013,
       "slug": "sn-66",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T07:45:00.000Z",
@@ -936,6 +1004,7 @@
     },
     {
       "netuid": 67,
+      "registered_at_block": 7236936,
       "slug": "sn-67",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -951,6 +1020,7 @@
     },
     {
       "netuid": 68,
+      "registered_at_block": 4972413,
       "slug": "sn-68",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -964,6 +1034,7 @@
     },
     {
       "netuid": 69,
+      "registered_at_block": 8138182,
       "slug": "ain",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -976,6 +1047,7 @@
     },
     {
       "netuid": 70,
+      "registered_at_block": 9364303,
       "slug": "sn-70",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -988,6 +1060,7 @@
     },
     {
       "netuid": 71,
+      "registered_at_block": 5048438,
       "slug": "sn-71",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1000,6 +1073,7 @@
     },
     {
       "netuid": 72,
+      "registered_at_block": 5064327,
       "slug": "sn-72",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1016,6 +1090,7 @@
     },
     {
       "netuid": 73,
+      "registered_at_block": 5160047,
       "slug": "metahash",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T14:15:00.000Z",
@@ -1025,6 +1100,7 @@
     },
     {
       "netuid": 74,
+      "registered_at_block": 5086205,
       "slug": "gittensor",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1041,6 +1117,7 @@
     },
     {
       "netuid": 75,
+      "registered_at_block": 5102795,
       "slug": "sn-75",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1057,6 +1134,7 @@
     },
     {
       "netuid": 76,
+      "registered_at_block": 9003844,
       "slug": "sn-76",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1069,6 +1147,7 @@
     },
     {
       "netuid": 77,
+      "registered_at_block": 5128460,
       "slug": "sn-77",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1081,6 +1160,7 @@
     },
     {
       "netuid": 78,
+      "registered_at_block": 7966145,
       "slug": "sn-78",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1093,6 +1173,7 @@
     },
     {
       "netuid": 79,
+      "registered_at_block": 5173967,
       "slug": "sn-79",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1108,6 +1189,7 @@
     },
     {
       "netuid": 80,
+      "registered_at_block": 7151800,
       "slug": "sn-80",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1117,6 +1199,7 @@
     },
     {
       "netuid": 81,
+      "registered_at_block": 5203057,
       "slug": "sn-81",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T11:05:00.000Z",
@@ -1131,6 +1214,7 @@
     },
     {
       "netuid": 82,
+      "registered_at_block": 9155260,
       "slug": "sn-82",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T10:10:00.000Z",
@@ -1143,6 +1227,7 @@
     },
     {
       "netuid": 83,
+      "registered_at_block": 5231190,
       "slug": "sn-83",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1155,6 +1240,7 @@
     },
     {
       "netuid": 84,
+      "registered_at_block": 8085297,
       "slug": "sn-84",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1168,6 +1254,7 @@
     },
     {
       "netuid": 85,
+      "registered_at_block": 5258781,
       "slug": "sn-85",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T11:15:00.000Z",
@@ -1180,6 +1267,7 @@
     },
     {
       "netuid": 86,
+      "registered_at_block": 9289319,
       "slug": "sn-86",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T15:00:00.000Z",
@@ -1189,6 +1277,7 @@
     },
     {
       "netuid": 87,
+      "registered_at_block": 7208725,
       "slug": "sn-87",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1206,6 +1295,7 @@
     },
     {
       "netuid": 88,
+      "registered_at_block": 5299805,
       "slug": "sn-88",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1220,6 +1310,7 @@
     },
     {
       "netuid": 89,
+      "registered_at_block": 5313364,
       "slug": "sn-89",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1232,6 +1323,7 @@
     },
     {
       "netuid": 90,
+      "registered_at_block": 7063126,
       "slug": "sn-90",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1245,6 +1337,7 @@
     },
     {
       "netuid": 91,
+      "registered_at_block": 7633645,
       "slug": "sn-91",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1260,6 +1353,7 @@
     },
     {
       "netuid": 92,
+      "registered_at_block": 9247819,
       "slug": "sn-92",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1276,6 +1370,7 @@
     },
     {
       "netuid": 94,
+      "registered_at_block": 6962737,
       "slug": "sn-94",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1289,6 +1384,7 @@
     },
     {
       "netuid": 93,
+      "registered_at_block": 5370681,
       "slug": "sn-93",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1302,6 +1398,7 @@
     },
     {
       "netuid": 95,
+      "registered_at_block": 5403674,
       "slug": "actual",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1311,6 +1408,7 @@
     },
     {
       "netuid": 96,
+      "registered_at_block": 7692872,
       "slug": "sn-96",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1330,6 +1428,7 @@
     },
     {
       "netuid": 97,
+      "registered_at_block": 7735450,
       "slug": "sn-97",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1343,6 +1442,7 @@
     },
     {
       "netuid": 98,
+      "registered_at_block": 5445992,
       "slug": "sn-98",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1355,6 +1455,7 @@
     },
     {
       "netuid": 99,
+      "registered_at_block": 8572056,
       "slug": "sn-99",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1368,6 +1469,7 @@
     },
     {
       "netuid": 100,
+      "registered_at_block": 6693448,
       "slug": "sn-100",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1381,6 +1483,7 @@
     },
     {
       "netuid": 101,
+      "registered_at_block": 5481350,
       "slug": "eni",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1393,6 +1496,7 @@
     },
     {
       "netuid": 102,
+      "registered_at_block": 7840965,
       "slug": "sn-102",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1406,6 +1510,7 @@
     },
     {
       "netuid": 103,
+      "registered_at_block": 9321589,
       "slug": "sn-103",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1418,6 +1523,7 @@
     },
     {
       "netuid": 104,
+      "registered_at_block": 5528520,
       "slug": "for-sale-uid1",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1427,6 +1533,7 @@
     },
     {
       "netuid": 105,
+      "registered_at_block": 6841399,
       "slug": "sn-105",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1440,6 +1547,7 @@
     },
     {
       "netuid": 107,
+      "registered_at_block": 7457580,
       "slug": "sn-107",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1453,6 +1561,7 @@
     },
     {
       "netuid": 108,
+      "registered_at_block": 9111253,
       "slug": "sn-108",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1465,6 +1574,7 @@
     },
     {
       "netuid": 109,
+      "registered_at_block": 7257480,
       "slug": "sn-109",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T10:50:00.000Z",
@@ -1477,6 +1587,7 @@
     },
     {
       "netuid": 110,
+      "registered_at_block": 5606062,
       "slug": "sn-110",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1495,6 +1606,7 @@
     },
     {
       "netuid": 111,
+      "registered_at_block": 5615562,
       "slug": "sn-111",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1507,6 +1619,7 @@
     },
     {
       "netuid": 112,
+      "registered_at_block": 5633022,
       "slug": "sn-112",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1520,6 +1633,7 @@
     },
     {
       "netuid": 113,
+      "registered_at_block": 7119664,
       "slug": "sn-113",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1533,6 +1647,7 @@
     },
     {
       "netuid": 114,
+      "registered_at_block": 7312241,
       "slug": "sn-114",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1549,6 +1664,7 @@
     },
     {
       "netuid": 115,
+      "registered_at_block": 5683635,
       "slug": "sn-115",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1558,6 +1674,7 @@
     },
     {
       "netuid": 116,
+      "registered_at_block": 9210632,
       "slug": "taolend",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1567,6 +1684,7 @@
     },
     {
       "netuid": 117,
+      "registered_at_block": 5710859,
       "slug": "glyph",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1579,6 +1697,7 @@
     },
     {
       "netuid": 118,
+      "registered_at_block": 5724794,
       "slug": "sn-118",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1596,6 +1715,7 @@
     },
     {
       "netuid": 119,
+      "registered_at_block": 5740660,
       "slug": "satori",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T15:00:00.000Z",
@@ -1605,6 +1725,7 @@
     },
     {
       "netuid": 120,
+      "registered_at_block": 5749344,
       "slug": "sn-120",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1618,6 +1739,7 @@
     },
     {
       "netuid": 121,
+      "registered_at_block": 5766528,
       "slug": "sn-121",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1630,6 +1752,7 @@
     },
     {
       "netuid": 122,
+      "registered_at_block": 8238082,
       "slug": "sn-122",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1644,6 +1767,7 @@
     },
     {
       "netuid": 123,
+      "registered_at_block": 5794330,
       "slug": "sn-123",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1658,6 +1782,7 @@
     },
     {
       "netuid": 124,
+      "registered_at_block": 5813454,
       "slug": "sn-124",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1672,6 +1797,7 @@
     },
     {
       "netuid": 125,
+      "registered_at_block": 5834408,
       "slug": "eightball",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1685,6 +1811,7 @@
     },
     {
       "netuid": 126,
+      "registered_at_block": 7525773,
       "slug": "sn-126",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1698,6 +1825,7 @@
     },
     {
       "netuid": 127,
+      "registered_at_block": 5848837,
       "slug": "sn-127",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1711,6 +1839,7 @@
     },
     {
       "netuid": 128,
+      "registered_at_block": 5856038,
       "slug": "sn-128",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",

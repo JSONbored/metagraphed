@@ -23,6 +23,7 @@
   "links": [],
   "name": "Provenonce",
   "netuid": 87,
+  "registered_at_block": 7208725,
   "notes": "Reviewed identity overlay because live chain metadata currently reports a placeholder name for SN87. Re-review pass (2026-07-15): gave the source-repo surface a proper name/notes (was the generic placeholder \"unknown community source-repo\") and added the top-level source_repo field, which was missing despite the surface already being tracked.",
   "schema_version": 1,
   "slug": "sn-87",

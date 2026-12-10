@@ -24,6 +24,7 @@
   "docs_url": "https://docs.theredteam.io/",
   "name": "RedTeam",
   "netuid": 61,
+  "registered_at_block": 4457976,
   "notes": "Reviewed overlay for SN61 using the official RedTeam website, dashboard, documentation, and source repository. This re-review pass fixed 3 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. Diffed the Device Fingerprinter Gate OpenAPI schema; its additional routes have no documented canonical public host so none were promoted. On-chain identity re-confirmed unchanged.",
   "revenue_search": {
     "checked": ["docs", "openapi", "website"],

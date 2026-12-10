@@ -33,6 +33,7 @@
   ],
   "name": "Verathos",
   "netuid": 96,
+  "registered_at_block": 7692872,
   "notes": "Reviewed overlay for SN96 using the official Verathos website, docs, source repository, public OpenAPI schema, chat app, and model-list API. Website and docs reject HEAD but serve normally through GET, so probes use GET for those surfaces.",
   "revenue_search": {
     "searched_at": "2026-08-10T00:00:00Z",

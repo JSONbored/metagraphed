@@ -21,6 +21,7 @@
   "dashboard_url": "https://taomarketcap.com/subnets/121",
   "name": "sundae_bar",
   "netuid": 121,
+  "registered_at_block": 5766528,
   "notes": "Reviewed overlay for SN121 using the official Sundae Bar website and source repository. Root->128 accuracy audit re-review pass (#5903): fixed 2 missing probe blocks. The site's llms.txt documents its API as \"Public, read-only, and unauthenticated\" -- added 3 new no-param surfaces (categories, skill-categories, skill-creators) after live-testing; the remaining documented routes are all path-parameterized.",
   "schema_version": 1,
   "slug": "sn-121",

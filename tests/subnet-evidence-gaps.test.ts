@@ -52,14 +52,14 @@ describe("per-subnet evidence route", () => {
     assert.equal(body.meta.pagination.collection, "claims");
   });
 
-  test("resolves through a slug alias (allways -> 7)", async () => {
-    const res = await get("/api/v1/subnets/allways/evidence");
+  test("resolves through a slug alias (gm -> 28)", async () => {
+    const res = await get("/api/v1/subnets/gm/evidence");
     assert.equal(res.status, 200);
     const body = await parseJsonBody(
       res,
       successEnvelopeSchema(SubnetEvidenceArtifactSchema),
     );
-    assert.equal(body.data.netuid, 7);
+    assert.equal(body.data.netuid, 28);
   });
 
   test("a subnet with no claims still returns a valid empty payload", async () => {
@@ -101,14 +101,14 @@ describe("per-subnet gaps route", () => {
     );
   });
 
-  test("resolves through a slug alias (allways -> 7)", async () => {
-    const res = await get("/api/v1/subnets/allways/gaps");
+  test("resolves through a slug alias (gm -> 28)", async () => {
+    const res = await get("/api/v1/subnets/gm/gaps");
     assert.equal(res.status, 200);
     const body = await parseJsonBody(
       res,
       successEnvelopeSchema(SubnetGapsArtifactSchema),
     );
-    assert.equal(body.data.netuid, 7);
+    assert.equal(body.data.netuid, 28);
   });
 
   test("an unknown slug returns 404 subnet_not_found", async () => {

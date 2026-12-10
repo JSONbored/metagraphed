@@ -31,7 +31,12 @@ const subnetsDir = path.join(repoRoot, "registry/subnets");
 const files = await listJsonFiles(subnetsDir);
 for (const file of files) {
   const doc = (await readJson(file)) as Row | null;
-  if (doc?.netuid === netuid) {
+  // A manifest for a previous registration of this netuid does not block one
+  // for the current registration; it stays as that registration's record.
+  if (
+    doc?.netuid === netuid &&
+    doc?.registered_at_block === subnet.registered_at_block
+  ) {
     fail(
       `Subnet ${netuid} already has a file: ${path.relative(repoRoot, file)}. ` +
         `Add surfaces to it with \`npm run surface:add -- --netuid ${netuid} ...\`.`,
@@ -64,6 +69,7 @@ const filePath = path.join(subnetsDir, `${fileSlug}.json`);
 const document = {
   schema_version: 1,
   netuid,
+  registered_at_block: subnet.registered_at_block,
   name,
   slug: `sn-${netuid}`,
   status: subnet.status === "inactive" ? "inactive" : "active",

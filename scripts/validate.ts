@@ -33,6 +33,7 @@ import {
   stableStringify,
   subnetSurfaceKey,
   findUnmaterializedMaintainerReviews,
+  decisionDescribesRegistration,
   loadSurfaceProbeEvidence,
 } from "./lib.ts";
 import { deadLinkUrls, loadLinkStatusRecords } from "./link-status.ts";
@@ -1960,15 +1961,24 @@ for (const decision of reviewDecisionsDocument.decisions || []) {
 // was hand-edited directly in overlay files (89 overlays, only 3 backed) — silent,
 // unauditable drift. The decisions file is now the ONLY sanctioned way to reach
 // the tier, so the provenance of every top-tier subnet is recorded and reviewable.
-const maintainerReviewedNetuids = new Set(
-  ((reviewDecisionsDocument.decisions as Row[] | undefined) || [])
-    .filter((decision) => decision.decision === "maintainer-reviewed")
-    .map((decision) => decision.netuid),
-);
+// A decision reviewed one registration's team, so it backs only that
+// registration's manifest (decisionDescribesRegistration).
+const maintainerReviewedDecisions = (
+  (reviewDecisionsDocument.decisions as Row[] | undefined) || []
+).filter((decision) => decision.decision === "maintainer-reviewed");
+for (const decision of maintainerReviewedDecisions) {
+  assert(
+    Number.isInteger(decision.registered_at_block) &&
+      decision.registered_at_block >= 0,
+    `maintainer-reviewed decision for netuid ${decision.netuid} (${decision.slug}): registered_at_block must name the registration the review covered`,
+  );
+}
 for (const subnet of subnets) {
   if (subnet.curation?.level === "maintainer-reviewed") {
     assert(
-      maintainerReviewedNetuids.has(subnet.netuid),
+      maintainerReviewedDecisions.some((decision) =>
+        decisionDescribesRegistration(decision, subnet),
+      ),
       `${subnet.slug}: curation.level "maintainer-reviewed" (netuid ${subnet.netuid}) has no backing decision in registry/reviews/maintainer-reviewed.json — add a decision there instead of hand-editing the overlay level`,
     );
   }

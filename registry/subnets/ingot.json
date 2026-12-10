@@ -18,6 +18,7 @@
   },
   "name": "Ingot",
   "netuid": 97,
+  "registered_at_block": 7735450,
   "notes": "First maintainer review for SN97. Added the official source-repo surface (previously only cited, not tracked) and probe configs on all 4 existing surfaces. Live-tested the gateway source's declared /v1/models route: despite no declared auth, it resolves to the King Chat SPA's HTML shell rather than JSON, so it is not promoted.",
   "schema_version": 1,
   "slug": "sn-97",

@@ -23,7 +23,8 @@ import {
 import type { HeadBlock } from "../schemas-src/head-poller-wire.ts";
 export { HeadBlockSchema };
 export type { HeadBlock } from "../schemas-src/head-poller-wire.ts";
-import { bytesToHex, storageMapPrefix } from "./twox-storage-key.ts";
+import { blake2b } from "@noble/hashes/blake2.js";
+import { bytesToHex, storageMapPrefix, twox128 } from "./twox-storage-key.ts";
 import { chainRpc } from "./chain-rpc.ts";
 import { DEFAULT_SS58_PREFIX, encodeAccountId32 } from "./ss58.ts";
 
@@ -230,53 +231,421 @@ export function auraSlotFromDigest(logs: unknown): bigint | null {
   return null;
 }
 
+/** One Aura authority as the chain stores it. */
+export interface AuraAuthority {
+  /** Its SCALE encoding as a spec-500 `PqAuthorityId`, the AuthorityAccount map key. */
+  key: Uint8Array;
+  /** The sr25519 public key of a classical authority; null for a post-quantum one. */
+  legacy: Uint8Array | null;
+}
+
+function hexBytes(hex: unknown): Uint8Array | null {
+  if (typeof hex !== "string" || !/^0x([0-9a-fA-F]{2})*$/.test(hex)) {
+    return null;
+  }
+  const out = new Uint8Array((hex.length - 2) / 2);
+  for (let i = 0; i < out.length; i += 1) {
+    out[i] = Number.parseInt(hex.slice(2 + i * 2, 4 + i * 2), 16);
+  }
+  return out;
+}
+
+/** A SCALE compact integer at `at`, bounded to what an authority set can hold. */
+function readCompact(
+  bytes: Uint8Array,
+  at: number,
+): { value: number; next: number } | null {
+  if (at >= bytes.length) return null;
+  const mode = bytes[at]! & 0b11;
+  if (mode === 0b00) return { value: bytes[at]! >> 2, next: at + 1 };
+  if (mode === 0b01) {
+    if (at + 2 > bytes.length) return null;
+    return {
+      value: (bytes[at]! | (bytes[at + 1]! << 8)) >>> 2,
+      next: at + 2,
+    };
+  }
+  if (mode === 0b10) {
+    if (at + 4 > bytes.length) return null;
+    const value =
+      (bytes[at]! |
+        (bytes[at + 1]! << 8) |
+        (bytes[at + 2]! << 16) |
+        (bytes[at + 3]! << 24)) >>>
+      2;
+    return { value, next: at + 4 };
+  }
+  // Big-integer mode: no authority set or public key comes near 2^30.
+  return null;
+}
+
+function readU64(bytes: Uint8Array, at: number): bigint | null {
+  if (at + 8 > bytes.length) return null;
+  let value = 0n;
+  for (let i = 7; i >= 0; i -= 1)
+    value = (value << 8n) | BigInt(bytes[at + i]!);
+  return value;
+}
+
+function readU32(bytes: Uint8Array, at: number): number | null {
+  if (at + 4 > bytes.length) return null;
+  return (
+    (bytes[at]! |
+      (bytes[at + 1]! << 8) |
+      (bytes[at + 2]! << 16) |
+      (bytes[at + 3]! << 24)) >>>
+    0
+  );
+}
+
+/**
+ * One spec-500 `PqAuthorityId` at `at`: `Legacy([u8; 32])` (tag 0) or
+ * `Pq { scheme: ConsensusSchemeId, public: Vec<u8> }` (tag 1, scheme 1..=4).
+ * Null on any other tag or scheme rather than a guess at its length.
+ */
+function readPqAuthorityId(
+  bytes: Uint8Array,
+  at: number,
+): { authority: AuraAuthority; next: number } | null {
+  const tag = bytes[at];
+  if (tag === 0) {
+    if (at + 33 > bytes.length) return null;
+    return {
+      authority: {
+        key: bytes.slice(at, at + 33),
+        legacy: bytes.slice(at + 1, at + 33),
+      },
+      next: at + 33,
+    };
+  }
+  if (tag === 1) {
+    const scheme = bytes[at + 1];
+    if (scheme === undefined || scheme < 1 || scheme > 4) return null;
+    const length = readCompact(bytes, at + 2);
+    if (length === null) return null;
+    const next = length.next + length.value;
+    if (next > bytes.length) return null;
+    return { authority: { key: bytes.slice(at, next), legacy: null }, next };
+  }
+  return null;
+}
+
+function readAuthorityVec(
+  bytes: Uint8Array,
+  at: number,
+): { authorities: AuraAuthority[]; next: number } | null {
+  const count = readCompact(bytes, at);
+  if (count === null) return null;
+  const authorities: AuraAuthority[] = [];
+  let next = count.next;
+  for (let i = 0; i < count.value; i += 1) {
+    const entry = readPqAuthorityId(bytes, next);
+    if (entry === null) return null;
+    authorities.push(entry.authority);
+    next = entry.next;
+  }
+  return { authorities, next };
+}
+
+/**
+ * The `Aura.Authorities` value, in either layout the chain has stored.
+ *
+ * Through spec 499 it is `Vec<[u8; 32]>`: a compact length, then that many
+ * sr25519 keys. Spec 500's migration rewrote it as `Vec<PqAuthorityId>`, where
+ * every entry is at least 33 bytes, so for a non-empty set the two layouts never
+ * share a length and the byte count alone says which one this is. Reading the
+ * new layout at a 32-byte stride would not fail: it is longer, so it passes any
+ * truncation check, and attributes the block to the wrong key. Null on anything
+ * malformed, because a wrong author is worse than an absent one.
+ */
+export function decodeAuraAuthorities(
+  hex: unknown,
+): { pq: boolean; authorities: AuraAuthority[] } | null {
+  const bytes = hexBytes(hex);
+  if (bytes === null) return null;
+  const count = readCompact(bytes, 0);
+  if (count === null || count.value <= 0) return null;
+  if (bytes.length === count.next + count.value * 32) {
+    const authorities: AuraAuthority[] = [];
+    for (let i = 0; i < count.value; i += 1) {
+      const start = count.next + i * 32;
+      const legacy = bytes.slice(start, start + 32);
+      const key = new Uint8Array(33);
+      key.set(legacy, 1);
+      authorities.push({ key, legacy });
+    }
+    return { pq: false, authorities };
+  }
+  const decoded = readAuthorityVec(bytes, 0);
+  if (decoded === null || decoded.next !== bytes.length) return null;
+  return { pq: true, authorities: decoded.authorities };
+}
+
 /**
  * The producer of a block, given the SCALE-encoded `Aura.Authorities` value
  * and that block's slot: `authorities[slot % authorities.length]`, SS58.
  *
- * The stored value is a `Vec<AuthorityId>` — a compact length followed by that
- * many 32-byte sr25519 public keys. Null on anything malformed rather than a
- * guess, because a wrong author is worse than an absent one.
+ * This is the whole answer through spec 499, when an authority's key is its
+ * account. From spec 500 an authority may be post-quantum or mapped to another
+ * account, so a set in the new layout needs the rest of the state
+ * resolveAuraAuthor reads, and this returns null for it.
  */
 export function authorFromAuthorities(
   authoritiesHex: unknown,
   slot: bigint | null,
 ): string | null {
   if (slot === null) return null;
-  if (
-    typeof authoritiesHex !== "string" ||
-    !/^0x([0-9a-fA-F]{2})*$/.test(authoritiesHex)
-  ) {
+  const decoded = decodeAuraAuthorities(authoritiesHex);
+  if (decoded === null || decoded.pq) return null;
+  const index = Number(slot % BigInt(decoded.authorities.length));
+  return encodeAccountId32(
+    decoded.authorities[index]!.legacy!,
+    DEFAULT_SS58_PREFIX,
+  );
+}
+
+/** `Aura.PendingAuthorities` (spec 500): the set that takes over at a slot. */
+export const AURA_PENDING_AUTHORITIES_KEY = bytesToHex(
+  storageMapPrefix("Aura", "PendingAuthorities"),
+);
+/** `AdminUtils.PqAuraFromSlot` (spec 500): the first slot sealed post-quantum. */
+export const PQ_AURA_FROM_SLOT_KEY = bytesToHex(
+  storageMapPrefix("AdminUtils", "PqAuraFromSlot"),
+);
+/** `AdminUtils.PendingAuraAccounts` (spec 500): authority accounts staged for a slot. */
+export const PENDING_AURA_ACCOUNTS_KEY = bytesToHex(
+  storageMapPrefix("AdminUtils", "PendingAuraAccounts"),
+);
+/**
+ * The runtime's `AuraRotationBlockAuthor` (spec 500), a `parameter_types!`
+ * storage value, so its key is twox128(":AuraRotationBlockAuthor:"). It holds
+ * the sealing account of a block that replaced the authority set mid-execution.
+ */
+export const AURA_ROTATION_BLOCK_AUTHOR_KEY = bytesToHex(
+  twox128(":AuraRotationBlockAuthor:"),
+);
+const AUTHORITY_ACCOUNT_PREFIX = storageMapPrefix(
+  "AdminUtils",
+  "AuthorityAccount",
+);
+
+/** `AdminUtils.AuthorityAccount[authority]`: Blake2_128Concat of the SCALE key. */
+export function authorityAccountKey(authority: AuraAuthority): string {
+  const hash = blake2b(authority.key, { dkLen: 16 });
+  const key = new Uint8Array(
+    AUTHORITY_ACCOUNT_PREFIX.length + hash.length + authority.key.length,
+  );
+  key.set(AUTHORITY_ACCOUNT_PREFIX, 0);
+  key.set(hash, AUTHORITY_ACCOUNT_PREFIX.length);
+  key.set(authority.key, AUTHORITY_ACCOUNT_PREFIX.length + hash.length);
+  return bytesToHex(key);
+}
+
+function sameAuthority(a: AuraAuthority, b: AuraAuthority): boolean {
+  return (
+    a.key.length === b.key.length && a.key.every((byte, i) => byte === b.key[i])
+  );
+}
+
+/** The spec-500 state a block's author is resolved from, as raw storage hex. */
+export interface AuraAuthorState {
+  authorities: unknown;
+  pendingAuthorities?: unknown;
+  pqAuraFromSlot?: unknown;
+  pendingAuraAccounts?: unknown;
+  rotationBlockAuthor?: unknown;
+  /**
+   * `AdminUtils.AuthorityAccount` by authorityAccountKey: an AccountId32 hex,
+   * or null when the map has no entry. A key absent from the map was not read.
+   */
+  authorityAccounts: Map<string, unknown>;
+}
+
+/** The authority that sealed `slot`: the pending set once its slot arrives. */
+export function slotAuthority(
+  state: Pick<AuraAuthorState, "authorities" | "pendingAuthorities">,
+  slot: bigint,
+): AuraAuthority | null {
+  const current = decodeAuraAuthorities(state.authorities);
+  if (current === null) return null;
+  let set = current.authorities;
+  if (state.pendingAuthorities != null) {
+    const bytes = hexBytes(state.pendingAuthorities);
+    const at = bytes === null ? null : readU64(bytes, 0);
+    const pending =
+      bytes === null || at === null ? null : readAuthorityVec(bytes, 8);
+    if (pending === null || pending.next !== bytes!.length) return null;
+    if (slot >= at! && pending.authorities.length > 0) {
+      set = pending.authorities;
+    }
+  }
+  // Both sets are non-empty here (a decoded set has at least one entry, and an
+  // empty pending set never takes over), so the index always names one.
+  return set[Number(slot % BigInt(set.length))]!;
+}
+
+/**
+ * A spec-500 block's author, the way the runtime pays it
+ * (`BlockAuthorFromAura::get_block_author` and
+ * `AdminUtils::resolve_authority_account`):
+ *
+ * 1. A block that replaced the authority set mid-execution recorded its own
+ *    sealing account in `AuraRotationBlockAuthor`; that wins for this block.
+ * 2. Otherwise the sealing authority is `set[slot % n]`, where the set is
+ *    `Aura.PendingAuthorities` once its slot has arrived, else
+ *    `Aura.Authorities`.
+ * 3. Its account is the `AdminUtils.PendingAuraAccounts` entry once that slot
+ *    has arrived. Otherwise, after post-quantum activation
+ *    (`PqAuraFromSlot <= slot`), it is the `AuthorityAccount` mapping, and a
+ *    classical key still in the roster keeps its own account. Before
+ *    activation it is the mapping if there is one, else the classical key.
+ *
+ * Null whenever the state is malformed, incomplete, or names no account.
+ */
+export function resolveAuraAuthor(
+  state: AuraAuthorState,
+  slot: bigint | null,
+  blockNumber: number,
+): string | null {
+  if (slot === null) return null;
+  if (state.rotationBlockAuthor != null) {
+    const bytes = hexBytes(state.rotationBlockAuthor);
+    if (bytes === null) return null;
+    const number = readU32(bytes, 0);
+    const savedSlot = readU64(bytes, 4);
+    if (number === null || savedSlot === null) return null;
+    if (number === blockNumber && savedSlot === slot) {
+      if (bytes.length === 13 && bytes[12] === 0) return null;
+      if (bytes.length !== 45 || bytes[12] !== 1) return null;
+      return encodeAccountId32(bytes.slice(13, 45), DEFAULT_SS58_PREFIX);
+    }
+  }
+  const authority = slotAuthority(state, slot);
+  if (authority === null) return null;
+
+  if (state.pendingAuraAccounts != null) {
+    const bytes = hexBytes(state.pendingAuraAccounts);
+    const enactSlot = bytes === null ? null : readU64(bytes, 0);
+    const count = bytes === null ? null : readCompact(bytes, 8);
+    if (bytes === null || enactSlot === null || count === null) return null;
+    let next = count.next;
+    for (let i = 0; i < count.value; i += 1) {
+      const entry = readPqAuthorityId(bytes, next);
+      if (entry === null || entry.next + 32 > bytes.length) return null;
+      if (slot >= enactSlot && sameAuthority(entry.authority, authority)) {
+        return encodeAccountId32(
+          bytes.slice(entry.next, entry.next + 32),
+          DEFAULT_SS58_PREFIX,
+        );
+      }
+      next = entry.next + 32;
+    }
+    if (next !== bytes.length) return null;
+  }
+
+  const accountKey = authorityAccountKey(authority);
+  if (!state.authorityAccounts.has(accountKey)) return null;
+  const mapped = state.authorityAccounts.get(accountKey);
+  const mappedBytes = mapped == null ? null : hexBytes(mapped);
+  if (mapped != null && (mappedBytes === null || mappedBytes.length !== 32)) {
     return null;
   }
-  const body = authoritiesHex.slice(2);
-  const count = scaleCompactLength(authoritiesHex);
-  const prefix = scaleCompactPrefixBytes(body);
-  if (count === null || prefix === null || count <= 0) return null;
-  // Refuse a truncated set: picking from a short read would silently attribute
-  // the block to whichever key happened to survive.
-  if (body.length < (prefix + count * 32) * 2) return null;
-  const index = Number(slot % BigInt(count));
-  const start = (prefix + index * 32) * 2;
-  const key = body.slice(start, start + 64);
-  const bytes: number[] = [];
-  for (let i = 0; i < 32; i += 1) {
-    bytes.push(Number.parseInt(key.slice(i * 2, i * 2 + 2), 16));
+  if (mappedBytes !== null) {
+    return encodeAccountId32(mappedBytes, DEFAULT_SS58_PREFIX);
   }
-  return encodeAccountId32(bytes, DEFAULT_SS58_PREFIX);
+
+  let pqActive = false;
+  if (state.pqAuraFromSlot != null) {
+    const bytes = hexBytes(state.pqAuraFromSlot);
+    const from =
+      bytes === null || bytes.length !== 8 ? null : readU64(bytes, 0);
+    if (from === null) return null;
+    pqActive = slot >= from;
+  }
+  if (authority.legacy === null) return null;
+  if (pqActive) {
+    const current = decodeAuraAuthorities(state.authorities);
+    if (
+      current === null ||
+      !current.authorities.some((entry) => sameAuthority(entry, authority))
+    ) {
+      return null;
+    }
+  }
+  return encodeAccountId32(authority.legacy, DEFAULT_SS58_PREFIX);
+}
+
+/**
+ * Every value a spec-500 author needs beyond `Aura.Authorities`, in one
+ * `state_queryStorageAt`: the four plain values and the AuthorityAccount entry
+ * of each authority either set could seal with. A pending set adds its own
+ * entries in a second call only in the slots before it takes over, when it
+ * holds keys the current set does not.
+ */
+async function fetchAuraAuthorState(
+  url: string,
+  hash: string,
+  authoritiesHex: unknown,
+  authorities: AuraAuthority[],
+  slot: bigint,
+  fetchImpl: typeof fetch,
+): Promise<AuraAuthorState> {
+  const read = async (keys: string[]) => {
+    const result = (await rpc(
+      url,
+      "state_queryStorageAt",
+      [keys, hash],
+      fetchImpl,
+    )) as { changes?: [string, string | null][] }[] | null;
+    const values = new Map<string, unknown>(keys.map((key) => [key, null]));
+    for (const set of result ?? []) {
+      for (const [key, value] of set.changes ?? []) {
+        values.set(key.toLowerCase(), value);
+      }
+    }
+    return values;
+  };
+  const plainKeys = [
+    AURA_PENDING_AUTHORITIES_KEY,
+    PQ_AURA_FROM_SLOT_KEY,
+    PENDING_AURA_ACCOUNTS_KEY,
+    AURA_ROTATION_BLOCK_AUTHOR_KEY,
+  ];
+  const accountKeys = authorities.map(authorityAccountKey);
+  const values = await read([...plainKeys, ...accountKeys]);
+  const state: AuraAuthorState = {
+    authorities: authoritiesHex,
+    pendingAuthorities: values.get(AURA_PENDING_AUTHORITIES_KEY),
+    pqAuraFromSlot: values.get(PQ_AURA_FROM_SLOT_KEY),
+    pendingAuraAccounts: values.get(PENDING_AURA_ACCOUNTS_KEY),
+    rotationBlockAuthor: values.get(AURA_ROTATION_BLOCK_AUTHOR_KEY),
+    authorityAccounts: new Map(
+      accountKeys.map((key) => [key, values.get(key) ?? null]),
+    ),
+  };
+  const sealing = slotAuthority(state, slot);
+  if (sealing !== null) {
+    const key = authorityAccountKey(sealing);
+    if (!state.authorityAccounts.has(key)) {
+      state.authorityAccounts.set(key, (await read([key])).get(key));
+    }
+  }
+  return state;
 }
 
 /**
  * This block's author, or null when it cannot be derived.
  *
- * One extra `state_getStorage`, and fail-SOFT for the same reason
- * fetchEventCountAt is: the block row matters, its author does not. The
- * authority set is read at this block's hash rather than at head, so a set
- * rotation between the poll and the read cannot mis-attribute the block.
+ * One extra `state_getStorage` through spec 499, and one more
+ * `state_queryStorageAt` for a spec-500 authority set (fetchAuraAuthorState).
+ * Fail-SOFT for the same reason fetchEventCountAt is: the block row matters,
+ * its author does not. State is read at this block's hash rather than at head,
+ * so a set rotation between the poll and the read cannot mis-attribute the block.
  */
 async function fetchAuthorAt(
   url: string,
   hash: string,
+  number: number,
   logs: unknown,
   fetchImpl: typeof fetch,
 ): Promise<string | null> {
@@ -289,7 +658,18 @@ async function fetchAuthorAt(
       [AURA_AUTHORITIES_KEY, hash],
       fetchImpl,
     );
-    return authorFromAuthorities(raw, slot);
+    const decoded = decodeAuraAuthorities(raw);
+    if (decoded === null) return null;
+    if (!decoded.pq) return authorFromAuthorities(raw, slot);
+    const state = await fetchAuraAuthorState(
+      url,
+      hash,
+      raw,
+      decoded.authorities,
+      slot,
+      fetchImpl,
+    );
+    return resolveAuraAuthor(state, slot, number);
   } catch {
     return null;
   }
@@ -353,7 +733,7 @@ export async function fetchBlockAt(
     // Same posture as event_count: awaited (it needs the hash above), never
     // throws, and degrades to null rather than costing the height.
     author: withAuthor
-      ? await fetchAuthorAt(url, hash, header.digest?.logs, fetchImpl)
+      ? await fetchAuthorAt(url, hash, number, header.digest?.logs, fetchImpl)
       : null,
     observed_at: now(),
   };

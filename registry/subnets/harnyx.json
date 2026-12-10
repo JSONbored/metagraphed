@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "netuid": 67,
+  "registered_at_block": 7236936,
   "name": "Harnyx",
   "slug": "sn-67",
   "status": "active",

@@ -659,7 +659,14 @@ describe("loadBlockFeedColdTier", () => {
         author: "5EYCAe5jLQhn6ofDSvqF6iY53erXNkwhyE1aCEgvi1NNs91F",
       } as never,
     );
-    assert.equal(sql.length, 0, "D1 was never queried");
+    // The store is asked once, for the indexed author proof, which this
+    // mock leaves unproven; its head leg never runs the filter.
+    assert.equal(
+      sql.length,
+      1,
+      "only the indexed author proof reached the store",
+    );
+    assert.match(sql[0]!, /AS author_coverage_complete/);
     assert.equal(data!.blocks.length, 1);
     assert.match(
       queries.blockFeed.mock.calls[0]![1].join(" AND "),

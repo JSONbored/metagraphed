@@ -24,6 +24,7 @@
   "docs_url": null,
   "name": "TAOstatus",
   "netuid": 104,
+  "registered_at_block": 5528520,
   "notes": "Reviewed overlay for SN104. The current chain identity is a sale/placeholder-style name and no official project website, source repository, API, OpenAPI schema, or docs site has been verified. Root->128 accuracy audit re-review pass (#5903): still genuinely parked (subnet_emission_enabled false, sale-placeholder identity unchanged); fixed the candle-chart URL to the canonical trailing-slash form.",
   "schema_version": 1,
   "slug": "masx-ai",

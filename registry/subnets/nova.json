@@ -16,6 +16,7 @@
   },
   "name": "NOVA",
   "netuid": 68,
+  "registered_at_block": 4972413,
   "schema_version": 1,
   "slug": "sn-68",
   "status": "active",

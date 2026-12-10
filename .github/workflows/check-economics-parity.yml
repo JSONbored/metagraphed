@@ -16,6 +16,15 @@ on:
   # queries production with nothing to verify.
   workflow_dispatch:
     inputs:
+      suite:
+        description: Which sampled answers to compare with the archive
+        type: choice
+        options: [economics, stake]
+        default: economics
+      stake_netuid:
+        description: Subnet to sample when the stake suite is selected
+        type: number
+        default: 1
       sample:
         description: How many subnets and spend totals to sample
         required: false
@@ -30,7 +39,7 @@ concurrency:
 
 jobs:
   parity:
-    name: Hold live economics answers against archive storage
+    name: Hold live answers against archive storage
     runs-on: ubuntu-latest
     # Five subnets' pool and delegate reads plus the spend and chain samples
     # are a few dozen archive calls at up to 30 s each; the ceiling leaves room
@@ -54,6 +63,7 @@ jobs:
         run: npm ci
 
       - name: Hold live economics answers against archive storage
+        if: ${{ inputs.suite != 'stake' }}
         shell: bash
         env:
           ECONOMICS_PARITY_RPC_URL: https://archive.chain.opentensor.ai
@@ -67,3 +77,21 @@ jobs:
             cat economics-parity.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Hold live stake and balance history against archive storage
+        if: ${{ inputs.suite == 'stake' }}
+        shell: bash
+        env:
+          STAKE_PARITY_RPC_URL: https://archive.chain.opentensor.ai
+          STAKE_PARITY_NETUID: ${{ inputs.stake_netuid }}
+        run: |
+          set -o pipefail
+          stake_status=0
+          node scripts/check-stake-parity.ts 2>&1 | tee stake-parity.log || stake_status=$?
+          {
+            echo '## Stake parity'
+            echo '```'
+            cat stake-parity.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$stake_status"

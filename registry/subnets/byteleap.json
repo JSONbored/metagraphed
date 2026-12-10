@@ -20,6 +20,7 @@
   },
   "name": "ByteLeap",
   "netuid": 128,
+  "registered_at_block": 5856038,
   "notes": "Reviewed overlay for SN128 ByteLeap, the distributed compute-resource network on Bittensor SN128. Root->128 accuracy audit first review pass (#5903): added website and source-repo surfaces, previously not tracked despite the top-level website_url/source_repo fields already existing. Reverse-engineered the official byteleap.ai frontend bundle to find its backend API host (host-api.byteleap.ai/podsail/api) and confirmed via live-testing that it is entirely auth-gated (every path, including nonsense ones, returns the identical 406 \"Token not provided\" response) -- not promotable. The already-tracked TaoMarketCap indexed feed remains the only public API surface for this subnet.",
   "schema_version": 1,
   "slug": "sn-128",

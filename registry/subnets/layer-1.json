@@ -3,6 +3,7 @@
   "curation": { "level": "community-seeded", "review_state": "unreviewed" },
   "name": "Layer 1",
   "netuid": 135,
+  "registered_at_block": 9673267,
   "schema_version": 1,
   "slug": "sn-135",
   "source_repo": "https://github.com/layer1compute/layer1",

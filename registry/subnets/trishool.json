@@ -22,6 +22,7 @@
   "dashboard_url": "https://trishool.ai/dashboard",
   "name": "Trishool",
   "netuid": 23,
+  "registered_at_block": 2063528,
   "notes": "Reviewed overlay for SN23 using the official Trishool dashboard, phase-two source repository, and public API landing URL. The API root returns a public landing response, but OpenAPI and docs paths currently require auth or return 404, so no schema-backed API is promoted (re-tested live, still accurate). 3 community-submitted surfaces had no probe config at all -- the registry-wide gap tracked in #5932 -- fixed. All 6 surfaces re-verified live.",
   "schema_version": 1,
   "slug": "sn-23",

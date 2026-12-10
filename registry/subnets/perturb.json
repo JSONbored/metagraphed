@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "netuid": 26,
+  "registered_at_block": 8123781,
   "name": "Perturb",
   "slug": "sn-26",
   "status": "active",

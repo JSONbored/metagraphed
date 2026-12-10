@@ -22,6 +22,7 @@
   "dashboard_url": "https://taomarketcap.com/subnets/47",
   "name": "condense",
   "netuid": 47,
+  "registered_at_block": 7340355,
   "notes": "Reviewed overlay for SN47 using the official EvolAI source repository, referenced public Hugging Face dataset, and universal TaoMarketCap dashboard. This pass corrected stale top-level notes text that claimed no website or subnet-api surface existed despite both already being tracked (community-submitted, on-chain website_url now confirms evolai.ai). Also found and documented two live regressions: the universal_qa dataset now requires authentication (previously public), and the EvolAI Proxy API Space is currently down (503 Backend unavailable). No verified official OpenAPI, docs site, or SSE surface has been promoted yet.",
   "revenue_search": {
     "checked": ["website"],

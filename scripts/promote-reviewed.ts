@@ -1,7 +1,10 @@
 import path from "node:path";
 import {
+  decisionDescribesRegistration,
   listJsonFiles,
+  loadNativeSnapshot,
   loadSubnets,
+  overlayDescribesRegistration,
   readJson,
   repoRoot,
   buildSubnetOverlaysByNetuid,
@@ -23,11 +26,22 @@ const decisionsDocument: Row = await readJson(decisionsPath);
 const manualOverlayFiles: string[] = await listJsonFiles(
   path.join(repoRoot, "registry/subnets"),
 );
-const manualOverlays = await Promise.all(
-  manualOverlayFiles.map(async (filePath) => ({
-    filePath,
-    overlay: (await readJson(filePath)) as Row,
-  })),
+const nativeByNetuid = new Map(
+  (((await loadNativeSnapshot()).subnets as Row[] | undefined) || []).map(
+    (subnet) => [subnet.netuid, subnet],
+  ),
+);
+// Only the manifest of a netuid's current registration can take a decision; a
+// previous registration's manifest is that team's record and stays as it was.
+const manualOverlays = (
+  await Promise.all(
+    manualOverlayFiles.map(async (filePath) => ({
+      filePath,
+      overlay: (await readJson(filePath)) as Row,
+    })),
+  )
+).filter(({ overlay }) =>
+  overlayDescribesRegistration(overlay, nativeByNetuid.get(overlay.netuid)),
 );
 const allOverlays: Row[] = await loadSubnets();
 const overlaysByNetuid = buildSubnetOverlaysByNetuid({
@@ -44,6 +58,14 @@ for (const decision of (decisionsDocument.decisions as Row[] | undefined) ||
       netuid: decision.netuid,
       slug: decision.slug,
       status: "missing-overlay",
+    });
+    continue;
+  }
+  if (!decisionDescribesRegistration(decision, entry.overlay)) {
+    results.push({
+      netuid: decision.netuid,
+      slug: decision.slug,
+      status: "previous-registration",
     });
     continue;
   }

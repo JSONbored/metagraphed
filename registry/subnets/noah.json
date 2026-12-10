@@ -20,6 +20,7 @@
   "dashboard_url": "https://compelle.com/status",
   "name": "Noah",
   "netuid": 82,
+  "registered_at_block": 9155260,
   "notes": "Reviewed overlay for SN82 using the official Compelle website and validator repository.",
   "schema_version": 1,
   "slug": "sn-82",
