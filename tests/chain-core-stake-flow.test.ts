@@ -314,7 +314,7 @@ describe("one subnet's groups", () => {
     assert.ok(all.some((row) => row.netuid === null));
     const at = () => FLOOR_TIME + 30 * DAY;
     for (const netuid of [0, 1, 2, 3]) {
-      const own = all.filter(
+      const own: Row[] = all.filter(
         (row) => row.netuid !== null && Number(row.netuid) === netuid,
       );
       assert.ok(own.length);
@@ -389,7 +389,7 @@ describe("the route cards", () => {
     const { db, env } = await fixture();
     const all = await loadChainCoreStakeFlow(env, "mainnet", FLOOR_TIME);
     assert.ok(all);
-    const rows = all.filter(
+    const rows: Row[] = all.filter(
       (row) => row.netuid !== null && Number(row.netuid) === 2,
     );
     assert.ok(rows.length);
