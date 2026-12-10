@@ -32,10 +32,13 @@ const recorded = (): Recorded =>
     ).toString(),
   );
 
-/** The routes the check reads that this recording predates: each answers
- * as its route's decline, so its check is skipped and tests/
- * economics-parity-check.test.ts holds it instead. Any other read the run
- * did not record still fails by name. */
+/** The routes the check reads that this recording predates. Each answers
+ * as its route's decline, so its check is skipped. They are not re-recorded:
+ * the public API serves only its newest captures, so no answer at the
+ * recorded block exists to pair with that block's storage. They are held by
+ * tests/economics-parity-check.test.ts, and live by the daily scheduled run
+ * (.github/workflows/check-economics-parity.yml). Any other read the run did
+ * not record still fails by name. */
 const SINCE_RECORDING = [
   /^\/api\/v1\/subnets\/\d+\/(gamma|swap|alpha-assets|services)$/,
   /^\/api\/v1\/gamma\/deposits$/,
