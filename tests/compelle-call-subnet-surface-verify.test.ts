@@ -31,7 +31,9 @@ const SURFACE_ID = "sn-82-compelle-health";
 
 const registry: Row = JSON.parse(
   readFileSync(
-    fileURLToPath(new URL("../registry/subnets/compelle.json", import.meta.url)),
+    fileURLToPath(
+      new URL("../registry/subnets/compelle.json", import.meta.url),
+    ),
     "utf8",
   ),
 );
