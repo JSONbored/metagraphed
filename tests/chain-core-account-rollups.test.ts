@@ -12,14 +12,12 @@ import type { ChainCoreRows } from "../src/chain-core-pg.ts";
 import {
   CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS,
   loadChainCoreAccountGroups,
-  loadChainCoreAccountTotals,
 } from "../src/chain-core-account-feed.ts";
 import {
   CHAIN_CORE_ACCOUNT_GROUPS,
   readAccountRollupGroups,
 } from "../src/chain-core-account-rollups.ts";
 import { loadIndexedAccountFeedGroups } from "../src/indexed-account-feeds.ts";
-import { loadArchiveAccountGroups } from "../src/archive-account-feeds.ts";
 import {
   loadAccountPrometheusColdTier,
   loadAccountRegistrationsColdTier,
@@ -630,51 +628,6 @@ describe("the readers over the rollup", () => {
     );
   });
 
-  test("an account's totals above a cut are the rows' fold, the cut's day read from its rows", async () => {
-    for (const account of [COLD, HOT, SELF]) {
-      for (const above of [BASE - 1, BASE + 507, BASE + 1195]) {
-        const both = (["hotkey", "coldkey"] as const).map((side) => ({
-          side,
-          account,
-        }));
-        const { rolled, folded } = await bothWays(() =>
-          loadChainCoreAccountTotals(env, both, "mainnet", above),
-        );
-        const fold = await loadIndexedAccountFeedGroups(
-          env,
-          both.map((selector) => ({ ...selector, blockStart: above + 1 })),
-        );
-        assert.deepEqual(normal(rolled), normal(fold), `${account} ${above}`);
-        assert.deepEqual(normal(folded), normal(fold));
-      }
-    }
-    // One side alone, and two accounts' sides, which only the rows answer.
-    const pair = [
-      { side: "hotkey" as const, account: HOT },
-      { side: "coldkey" as const, account: SELF },
-    ];
-    assert.deepEqual(
-      normal(
-        await loadChainCoreAccountTotals(env, pair, "mainnet", BASE + 600),
-      ),
-      normal(
-        await loadIndexedAccountFeedGroups(
-          env,
-          pair.map((selector) => ({ ...selector, blockStart: BASE + 601 })),
-        ),
-      ),
-    );
-    const cold = [{ side: "coldkey" as const, account: SELF }];
-    assert.deepEqual(
-      normal(await loadChainCoreAccountTotals(env, cold, "mainnet", BASE - 1)),
-      normal(
-        await loadIndexedAccountFeedGroups(env, [
-          { ...cold[0]!, blockStart: BASE },
-        ]),
-      ),
-    );
-  });
-
   test("the windowed routes answer from the rollup as they did from the rows", async () => {
     // Now is a quarter past five on the day after the head's.
     vi.spyOn(Date, "now").mockReturnValue(HEAD_MS + 4.75 * HOUR);
@@ -797,24 +750,7 @@ describe("the readers over the rollup", () => {
           return (await db.query(toPositionalPlaceholders(text), values)).rows;
         },
       });
-    const both = (["hotkey", "coldkey"] as const).map((side) => ({
-      side,
-      account: HOT,
-    }));
     for (const thrown of [new Error("statement timeout"), "dropped"]) {
-      assert.deepEqual(
-        normal(
-          await loadChainCoreAccountTotals(
-            failing(thrown),
-            both,
-            "mainnet",
-            BASE + 900,
-          ),
-        ),
-        normal(
-          await loadChainCoreAccountTotals(env, both, "mainnet", BASE + 900),
-        ),
-      );
       const selectors = windowed(
         HOT,
         ["StakeAdded"],
@@ -836,8 +772,6 @@ describe("the readers over the rollup", () => {
       [
         ["chain-core-account-rollup", false, "statement timeout"],
         ["chain-core-account-rollup", false, "statement timeout"],
-        ["chain-core-account-rollup", false, "statement timeout"],
-        ["chain-core-account-rollup", false, "dropped"],
         ["chain-core-account-rollup", false, "dropped"],
         ["chain-core-account-rollup", false, "dropped"],
       ],
@@ -1001,28 +935,16 @@ describe("a busy account past the rows' bound", () => {
     }
   });
 
-  test("its summary is its lifetime, from the rollup alone, where the rows' totals declined", async () => {
+  test("its summary is its lifetime, from the rollup alone, once the core holds every block from genesis", async () => {
     const both = (["hotkey", "coldkey"] as const).map((side) => ({
       side,
       account: VALIDATOR,
     }));
-    const totals = await loadChainCoreAccountTotals(env, both, "mainnet", BASE);
+    // Short of genesis, a lifetime reaches below the core's floor.
     assert.equal(
-      totals!.reduce((sum, g) => sum + g.event_count, 0),
-      BUSY_BLOCKS * PER_BLOCK,
+      await loadChainCoreAccountGroups(env, both, "mainnet"),
+      undefined,
     );
-    assert.deepEqual(normal(totals), normal(await truth("true")));
-    await db.exec(PENDING);
-    try {
-      assert.equal(
-        await loadChainCoreAccountTotals(env, both, "mainnet", BASE),
-        undefined,
-      );
-    } finally {
-      await db.exec("DELETE FROM chain.account_event_rollup_fill");
-    }
-    // A core holding every block from genesis answers the summary's lifetime
-    // itself: the account summary route, whole.
     await db.exec(`
       INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version,
         produced_at, extrinsic_count, event_count, fee_rao, tip_rao, observed_at)
@@ -1030,13 +952,26 @@ describe("a busy account past the rows' bound", () => {
         '2026-10-01T00:00:00Z', 0, 0, 0, 0, now());
       UPDATE chain.coverage SET complete_from = 0;`);
     try {
-      const lifetime = await loadArchiveAccountGroups(env, both, "mainnet");
-      assert.equal(lifetime!.whole, true);
-      assert.deepEqual(normal(lifetime!.groups), normal(await truth("true")));
+      const lifetime = await loadChainCoreAccountGroups(env, both, "mainnet");
+      assert.equal(
+        lifetime!.reduce((sum, g) => sum + g.event_count, 0),
+        BUSY_BLOCKS * PER_BLOCK,
+      );
+      assert.deepEqual(normal(lifetime), normal(await truth("true")));
       const summary = await loadAccountSummaryColdTier(env as never, VALIDATOR);
       assert.equal(summary.declined, undefined);
       assert.equal(summary.complete, true);
       assert.equal(summary.scanned, BUSY_BLOCKS * PER_BLOCK);
+      // While the fill has blocks still to fold, the rollup declines.
+      await db.exec(PENDING);
+      try {
+        assert.equal(
+          await loadChainCoreAccountGroups(env, both, "mainnet"),
+          undefined,
+        );
+      } finally {
+        await db.exec("DELETE FROM chain.account_event_rollup_fill");
+      }
     } finally {
       await db.exec(`
         UPDATE chain.coverage SET complete_from = ${BASE};

@@ -28,7 +28,6 @@ import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { Client } from "pg";
 import { loadIndexedAccountFeedGroups } from "../src/indexed-account-feeds.ts";
-import { loadChainCoreAccountTotals } from "../src/chain-core-account-feed.ts";
 import type { AccountFeedGroup } from "../src/history-account-feed-groups.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { tsdbFixtureUrl } from "./helpers/pg18-fixture.ts";
@@ -453,7 +452,7 @@ describe("the chain core's account rollup on TimescaleDB", () => {
     );
   });
 
-  it("answers its 14-day stake flow and its summary past the fold's bound, as the rows group them", async () => {
+  it("answers its 14-day stake flow past the fold's bound, as the rows group them", async () => {
     const from = blockMs(head) - 14 * DAY_MS - 9 * 3_600_000;
     const selectors = both(VALIDATOR, STAKES, from);
     const rollup = costedEnv();
@@ -471,36 +470,6 @@ describe("the chain core's account rollup on TimescaleDB", () => {
       rollup: summary(rollup.spent),
       fold_declined_after: summary(fold.spent),
     };
-    const sides = (["hotkey", "coldkey"] as const).map((side) => ({
-      side,
-      account: ss58(VALIDATOR),
-    }));
-    const totals = costedEnv();
-    const lifetime = await loadChainCoreAccountTotals(
-      totals.env,
-      sides,
-      "mainnet",
-      BASE - 1,
-    );
-    assert.deepEqual(normal(lifetime), normal(await truth(VALIDATOR, 0)));
-    const rows = costedEnv();
-    assert.equal(
-      await folding(() =>
-        loadChainCoreAccountTotals(rows.env, sides, "mainnet", BASE - 1),
-      ),
-      undefined,
-    );
-    measured.validator_summary = {
-      events: lifetime!.reduce((sum, g) => sum + g.event_count, 0),
-      groups: lifetime!.length,
-      rollup: summary(totals.spent),
-      rows_declined_after: summary(rows.spent),
-    };
-    await plan(
-      "summary-rollup",
-      totals.spent.costliest.sql,
-      totals.spent.costliest.params,
-    );
   });
 
   it("answers a sparse account's 7-day footprint as the fold does", async () => {

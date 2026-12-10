@@ -236,6 +236,8 @@ export function SubnetsPage() {
             q: search.q,
           }}
           onFilter={setSearch}
+          sort={search.sort ? { key: search.sort, dir: search.order } : null}
+          onSort={(next) => setSearch({ sort: next?.key ?? "", order: next?.dir ?? "desc" })}
           unknownApiCount={
             catalog.data ? rows.filter((row) => row.api_spec === "unknown").length : 0
           }

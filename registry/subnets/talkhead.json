@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "netuid": 108,
-  "registered_at_block": 9111253,
-  "name": "ChipForge",
+  "registered_at_block": 7105263,
+  "name": "TalkHead",
   "slug": "sn-108",
   "status": "active",
   "categories": [
@@ -143,8 +143,8 @@
       "url": "https://github.com/talkheadai/talkhead-subnet"
     }
   ],
-  "source_repo": "https://github.com/TatsuProject/ChipForge_SN108",
-  "website_url": "https://www.chipforge.io/",
+  "source_repo": "https://github.com/talkheadai/talkhead-subnet",
+  "website_url": "https://www.talkhead.ai/",
   "contact": "contact@talkhead.ai",
-  "notes": "First maintainer review for SN108. Added website + source-repo surfaces (previously only cited via top-level fields) and fixed 3 missing probe blocks on the existing surfaces. No OpenAPI/Swagger schema or additional API routes found."
+  "notes": "Record of SN108's previous registration (block 7,105,263): TalkHead. Netuid 108 was re-registered at block 9,111,253 by a new owner, so this manifest no longer applies; the new registration is served from the chain. First maintainer review for SN108. Added website + source-repo surfaces (previously only cited via top-level fields) and fixed 3 missing probe blocks on the existing surfaces. No OpenAPI/Swagger schema or additional API routes found."
 }

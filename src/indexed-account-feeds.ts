@@ -15,10 +15,6 @@ import {
   readChainCoreAccountFeed,
 } from "./chain-core-account-feed.ts";
 import {
-  loadArchiveAccountFeed,
-  loadArchiveAccountGroups,
-} from "./archive-account-feeds.ts";
-import {
   loadRuntimeAccountCuration,
   readRuntimeCurationObject,
   excludeRuntimeCorrectedRows,
@@ -67,11 +63,8 @@ export async function loadIndexedAccountFeedGroups(
   selectors: readonly AccountFeedSelector[],
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
 ): Promise<AccountFeedGroup[] | null | undefined> {
-  // An account's lifetime groups come from the archive's postings totals
-  // (ADR 0032) when they reach genesis; a fold wholly inside the chain core's
-  // window from its day rollup (migration 0093); every other fold reads rows.
-  const totals = await loadArchiveAccountGroups(env, selectors, network);
-  if (totals) return totals.groups;
+  // A fold wholly inside the chain core's window comes from its day rollup
+  // (migration 0093); every other fold reads rows.
   const rolled = await loadChainCoreAccountGroups(env, selectors, network);
   if (rolled) return rolled;
   return requireRetainedHistoryAnswer(
@@ -84,18 +77,6 @@ export async function loadIndexedAccountFeedGroups(
       foldAccountFeedGroups,
     ),
   );
-}
-
-/** An account's groups over the archive's indexed window and the chain core
- * above it, when its lifetime is not indexed whole yet: what the account
- * summary answers, labelled as a window, until the archive reaches genesis. */
-export async function loadIndexedAccountWindowGroups(
-  env: unknown,
-  selectors: readonly AccountFeedSelector[],
-  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
-): Promise<AccountFeedGroup[] | undefined> {
-  return (await loadArchiveAccountGroups(env, selectors, network, true))
-    ?.groups;
 }
 
 /** Stream one complete qualified selection into a bounded route aggregate. */
@@ -125,9 +106,8 @@ async function loadSelectedAccountFeed<T>(
     if (selectors.length < 1 || selectors.length > (aggregate ? 4 : 2))
       throw new Error("Account feed selector count exceeds budget");
     // The chain core first, wherever it answers whole: a page it fills, or a
-    // request inside its window (src/chain-core-account-feed.ts). The archive
-    // is opened only for what lies below the core's floor. The core is read
-    // ONCE: every fallback below answers from this read, never a second one.
+    // request inside its window (src/chain-core-account-feed.ts). The core is
+    // read ONCE: every fallback below answers from this read, never a second one.
     // An aggregate it declines (past its row bound, or reaching below its
     // floor) is declined in every mode, and a short page reaching below the
     // floor holds exactly the rows the labelled answer serves; reading them
@@ -141,30 +121,16 @@ async function loadSelectedAccountFeed<T>(
     );
     const covered = await answerChainCoreAccountFeed(core, consume, true);
     if (covered !== undefined) return covered;
-    // The archive's account index below the chain core's floor, with the core
-    // above it (ADR 0031), when the two answer this request; otherwise the
-    // reads below.
-    const archived = await loadArchiveAccountFeed(
-      env,
-      selectors,
-      network,
-      aggregate,
-      consume,
-      pageSize,
-    );
-    if (archived !== undefined) return archived;
     const segments = await readSelectedHistorySegments(
       env,
       "account_events",
       network,
     );
     // The chain core's own window (ADR 0029 phase 1b) answers what the
-    // archive's account feeds cannot, and declines whatever it cannot answer
-    // whole: while no account_events generation is selected, and while the
-    // selected ones are not yet an account index. The archive tier selects
-    // account_events by block before it publishes their account feeds or a
-    // source ceiling, and before it reaches the request's start; answering
-    // "unavailable" there turned every account timeline into a 503.
+    // indexed segments cannot, and declines whatever it cannot answer whole:
+    // while no account_events generation is selected, and while the selected
+    // ones are not yet an account index; answering "unavailable" there turned
+    // every account timeline into a 503.
     const chainCore = async () =>
       answerChainCoreAccountFeed(core, consume, false);
     if (!segments) return await chainCore();
@@ -192,8 +158,8 @@ async function loadSelectedAccountFeed<T>(
       ceiling.through,
       Math.max(...selectors.map((s) => s.blockEnd ?? ceiling.through)),
     );
-    // No store holds rows past the newest segment: the archive answers only
-    // windows it covers, and declines the rest to the caller's own owner.
+    // No store holds rows past the newest segment: the segments answer only
+    // windows they cover, and declines the rest to the caller's own owner.
     if (requestedEnd > segments.at(-1)!.lastBlock) return undefined;
     const source = historyAssetSource(
       env,

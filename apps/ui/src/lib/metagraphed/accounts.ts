@@ -65,3 +65,23 @@ export function isChecksumValidSs58(address: unknown): boolean {
   if (!trimmed) return false;
   return decodeSs58(trimmed)?.checksumValid === true;
 }
+
+/**
+ * True when a query is shaped like an ss58 address but fails its checksum
+ * (#12025): almost always a typo or a truncated paste. The search boxes name
+ * that instead of answering "no results", which reads as a fact about an
+ * address rather than "you mistyped it".
+ */
+export function isMistypedSs58(query: unknown): boolean {
+  if (typeof query !== "string") return false;
+  const trimmed = query.trim();
+  return SS58.test(trimmed) && !isChecksumValidSs58(trimmed);
+}
+
+/** What a search box says when the query is a mistyped address. */
+export const MISTYPED_ADDRESS_NOTE =
+  "That looks like a wallet address, but its checksum does not match. Check it for a typo or paste it again.";
+
+/** What a search box says when suggestions are slow to arrive. */
+export const SLOW_SEARCH_NOTE =
+  "Still searching. Pasting an address, block number or hash still goes straight to it.";
