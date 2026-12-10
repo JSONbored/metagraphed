@@ -4,6 +4,10 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterEach, beforeAll, describe, test } from "vitest";
 import { createPgChainCore } from "../src/chain-core-pg.ts";
 import {
+  chainBlockHeightByHash,
+  chainEventsCoverage,
+} from "../src/chain-core-detail.ts";
+import {
   CHAIN_EVENTS_BLOCK_WINDOW,
   loadChainEventsColdTier,
   loadChainEventsStatsColdTier,
@@ -266,5 +270,41 @@ describe("stats and the block route read the same records", () => {
     assert.equal(byHeight?.kind === "answer" ? byHeight.data.count : null, 2);
     assert.deepEqual(await route(hash(10)), byHeight);
     assert.equal((await route(HEAD + 1))?.kind, "gap");
+  });
+});
+
+describe("the coverage and hash reads say only what the core holds", () => {
+  const record = (row: Record<string, unknown> | null) =>
+    storeOver(async (text, values) => {
+      if (text.includes("family = 'events'")) return row ? [row] : [];
+      return live(text, values);
+    });
+
+  test("the events record is its own range, or nothing usable", async () => {
+    assert.deepEqual(await chainEventsCoverage(env), { floor: 0, head: HEAD });
+    for (const row of [
+      null,
+      { floor: 0, head: null },
+      { floor: null, head: HEAD },
+      { floor: HEAD + 1, head: HEAD },
+    ])
+      assert.equal(await chainEventsCoverage(record(row)), null);
+    const failing = storeOver(async () => {
+      throw new Error("timeout");
+    });
+    assert.equal(await chainEventsCoverage(failing), null);
+    assert.equal(await chainEventsCoverage({}), null);
+  });
+
+  test("a hash names its height; anything else is null", async () => {
+    assert.equal(await chainBlockHeightByHash(env, hash(6_010)), 6_010);
+    const upper = `0x${hash(6_010).slice(2).toUpperCase()}`;
+    assert.equal(await chainBlockHeightByHash(env, upper), 6_010);
+    assert.equal(await chainBlockHeightByHash(env, hash(5)), null);
+    assert.equal(await chainBlockHeightByHash(env, "6010"), null);
+    const failing = storeOver(async () => {
+      throw new Error("timeout");
+    });
+    assert.equal(await chainBlockHeightByHash(failing, hash(10)), null);
   });
 });
