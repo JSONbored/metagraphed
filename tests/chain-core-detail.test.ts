@@ -630,11 +630,9 @@ test("an account's events merge both sides of the key, newest first", async () =
   );
 });
 
-test("a covered block answers hot, and a block the window does not hold declines", async () => {
+test("a covered block answers, and a block the window does not hold declines", async () => {
   const ops = {
     hot: (height: number) => loadBlockChainEventsHotTier(env, height),
-    cold: async () => null,
-    isEmpty: () => true,
   };
   const covered = await answerBlockDetail(env, String(BASE + 1), ops);
   assert.equal(covered.kind, "answer");
@@ -644,44 +642,23 @@ test("a covered block answers hot, and a block the window does not hold declines
   assert.equal(outside.kind, "gap");
 });
 
-test("a block the chain core holds whole answers hot even below the archive's own seam", async () => {
-  // The archive's seam (here the configured floor) sat above the core's floor,
-  // and every height between them read the archive although the core held it.
+test("a block the chain core holds whole answers even below the configured seam", async () => {
+  // The configured floor sits above the core's floor; the core answers every
+  // height it holds, and one it does not hold declines, with nothing else read.
   const archived = { ...env, ICEBERG_BLOCKS_MAX: String(BASE + 2) };
-  let coldReads = 0;
   const ops = {
     hot: (height: number) => loadBlockChainEventsHotTier(archived, height),
-    cold: async () => {
-      coldReads += 1;
-      return null;
-    },
-    isEmpty: () => true,
   };
   const covered = await answerBlockDetail(archived, String(BASE + 2), ops);
   assert.equal(covered.kind, "answer");
-  assert.equal(covered.kind === "answer" && covered.tier, "hot");
-  assert.equal(coldReads, 0);
-  // Below the core's floor the archive still answers.
-  assert.equal(
-    (await answerBlockDetail(archived, String(BASE - 1), ops)).kind,
-    "miss",
-  );
-  assert.equal(coldReads, 1);
-  // With no chain core bound, the archive keeps every height under its seam.
+  const below = await answerBlockDetail(archived, String(BASE - 1), ops);
+  assert.equal(below.kind, "gap");
+  // With no chain core bound there is nothing to answer from.
   const unbound = { ICEBERG_BLOCKS_MAX: String(BASE + 2) };
-  await answerBlockDetail(unbound, String(BASE + 2), {
-    ...ops,
+  const none = await answerBlockDetail(unbound, String(BASE + 2), {
     hot: (height: number) => loadBlockChainEventsHotTier(unbound, height),
   });
-  assert.equal(coldReads, 2);
-  // A core whose head is below the archive's seam leaves the archive the
-  // heights it holds.
-  await answerBlockDetail(
-    { ...env, ICEBERG_BLOCKS_MAX: String(BASE + 100) },
-    String(BASE + 2),
-    ops,
-  );
-  assert.equal(coldReads, 3);
+  assert.equal(none.kind, "gap");
 });
 
 test("a failed chain-core read answers nothing rather than guessing", async () => {

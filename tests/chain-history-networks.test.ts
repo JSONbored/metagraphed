@@ -32,9 +32,9 @@ vi.mock("pg", () => pg.module);
 const native = vi.hoisted(() => ({
   block: vi.fn(),
 }));
-vi.mock("../src/indexed-history-store.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/indexed-history-store.ts")>()),
-  readSelectedHistoryBlock: native.block,
+vi.mock("../src/chain-core-block.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/chain-core-block.ts")>()),
+  readChainCoreBlock: native.block,
 }));
 beforeEach(() => {
   native.block.mockReset().mockResolvedValue(undefined);
@@ -58,7 +58,6 @@ import {
 import { isMainnetOnlyApiPath } from "../workers/api.ts";
 import { API_ROUTES, MAINNET_ONLY_ROUTE_PATHS } from "../src/contracts.ts";
 import { concretePath } from "./concrete-path.ts";
-import { loadBlockFromR2Sql } from "../src/r2-sql-blocks.ts";
 import { RetainedHistoryUnavailableError } from "../src/retained-history-store.ts";
 import {
   loadBlockFeedColdTier,
@@ -166,7 +165,7 @@ describe("every chain-history reader targets its network's namespace", () => {
   ][] = [
     [
       "block detail",
-      (network) => loadBlockFromR2Sql(mockEnv(TOKEN), "100", network),
+      (network) => loadBlockColdTier(mockEnv(TOKEN), "100", network),
     ],
     [
       "chain events",
@@ -191,7 +190,11 @@ describe("every chain-history reader targets its network's namespace", () => {
           native.block.mockClear();
           await run(network);
           assert.ok(native.block.mock.calls.length > 0);
-          assert.ok(native.block.mock.calls.every((c) => c[3] === network));
+          assert.ok(
+            native.block.mock.calls.every(
+              (c) => c[1] === (network ?? "mainnet"),
+            ),
+          );
         }
         return;
       }
@@ -329,7 +332,7 @@ describe("the hot tier is mainnet's alone", () => {
       observed_at: 1_700_000_000_000,
     };
     resetDecodeWatermarkCache();
-    native.block.mockResolvedValue([row]);
+    native.block.mockResolvedValue({ row, neighbours: {} });
     await withSql([row], async (queries) => {
       const block = (await loadBlockColdTier(
         mockEnv(TOKEN),
@@ -338,7 +341,7 @@ describe("the hot tier is mainnet's alone", () => {
       )) as Record<string, unknown> | null;
       assert.equal(queries.length, 0);
       assert.ok(native.block.mock.calls.length > 0);
-      assert.ok(native.block.mock.calls.every((c) => c[3] === "testnet"));
+      assert.ok(native.block.mock.calls.every((c) => c[1] === "testnet"));
       const inner = (block?.block ?? block) as Record<string, unknown> | null;
       assert.equal(
         inner?.block_hash,

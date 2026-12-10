@@ -5,7 +5,7 @@
 - **Amends:** [0029](0029-the-database-rebuilt.md) §7 (hot and cold) and §10
   (phase 8 moves first for the chain core).
 - **Relates to:** [0028](0028-public-private-repo-boundary.md),
-  [indexed Parquet history](../indexed-parquet-history.md)
+  indexed Parquet history (retired with its reader; ADR 0033)
 
 ## Context
 
@@ -62,7 +62,7 @@ whole. Per network, family and partition:
 - **Data:** Parquet, rows sorted by `(block_number, index)`, ZSTD, dictionary
   encoding for kinds, calls and accounts. Row groups of at most 32 MiB
   uncompressed, so the reader's decoded-memory budget holds (see
-  [indexed Parquet history](../indexed-parquet-history.md)).
+  indexed Parquet history (retired with its reader; ADR 0033)).
 - **Page index:** the physical index `scripts/build-parquet-page-index.ts`
   already builds (schema `schemas-src/artifacts/parquet-page-index.ts`), stored
   beside each object.

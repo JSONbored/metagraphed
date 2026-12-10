@@ -1,7 +1,6 @@
 import * as identities from "../../src/indexed-subnet-identities.ts";
 import { afterEach, beforeEach, vi } from "vitest";
 import * as accounts from "../../src/indexed-account-feeds.ts";
-import * as history from "../../src/indexed-history-store.ts";
 import * as core from "../../src/chain-core-detail.ts";
 import { blocksSeamFloor } from "../../src/blocks-seam.ts";
 import type { ChainNetworkId } from "../../src/chain-network.ts";
@@ -29,8 +28,6 @@ export function installNativeSurfaceFixtures() {
   const originals = {
     page: accounts.loadIndexedAccountFeedPage,
     groups: accounts.loadIndexedAccountFeedGroups,
-    block: history.readSelectedHistoryBlock,
-    hash: history.readSelectedHistoryHash,
     coverage: core.chainEventsCoverage,
     feed: core.loadChainEventsHeadHotTier,
     blockEvents: core.loadBlockChainEventsHotTier,
@@ -210,38 +207,6 @@ export function installNativeSurfaceFixtures() {
               last_observed: r.last_observed ?? r.lo ?? 0,
             })) as AccountFeedGroup[] | undefined) ?? null
           );
-        }).mockRestore,
-    );
-    restores.push(
-      vi
-        .spyOn(history, "readSelectedHistoryBlock")
-        .mockImplementation(async (...args) => {
-          const [env, name, block, network] = args;
-          if (!active(env)) return originals.block(...args);
-          const result = await rows(
-            `SELECT * FROM ${table(name, network)} WHERE block_number = ${block}`,
-          );
-          return (
-            result?.map((r) =>
-              name === "account_events"
-                ? accountRow(r)
-                : name === "chain_events"
-                  ? chainRow(r)
-                  : r,
-            ) ?? null
-          );
-        }).mockRestore,
-    );
-    restores.push(
-      vi
-        .spyOn(history, "readSelectedHistoryHash")
-        .mockImplementation(async (...args) => {
-          const [env, name, hash, network] = args;
-          if (!active(env)) return originals.hash(...args);
-          const result = await rows(
-            `SELECT * FROM ${table(name, network)} WHERE ${name === "blocks" ? "block_hash" : "extrinsic_hash"} = '${hash}' LIMIT 1`,
-          );
-          return result === null ? null : (result[0] ?? []);
         }).mockRestore,
     );
     // The chain-events reads, at the chain core's boundary (ADR 0033): the

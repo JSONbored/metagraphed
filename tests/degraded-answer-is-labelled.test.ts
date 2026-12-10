@@ -30,7 +30,7 @@ import {
 import * as indexedHistoryStatus from "../src/indexed-history-status.ts";
 import { recordChainCoreWindowAnswer } from "../src/chain-core-window.ts";
 import { degradedSince } from "../workers/edge-cache.ts";
-import { OFFSET_EMULATION_CAP } from "../src/r2-sql-blocks.ts";
+import { OFFSET_EMULATION_CAP } from "../src/block-feed-query.ts";
 import { API_ROUTES, FEED_ROUTES } from "../src/contracts.ts";
 import { concretePath } from "./concrete-path.ts";
 

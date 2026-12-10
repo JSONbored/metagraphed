@@ -322,28 +322,6 @@ describe("resolveBlocksSeam — the constant is a FLOOR, never a ceiling", () =>
 });
 
 describe("the resolved seam actually routes the request", () => {
-  test("a block above the constant but below the watermark reads from the lake", async () => {
-    // The production bug, as a test: block SEAM+3264 was served from D1 with
-    // null author/spec_version/event_count while the lakehouse held it.
-    const above = SEAM + 3_264;
-    const { db, sql } = runner([headRow(above)]);
-    const queries = lakeFetch([lakeRow(above)]);
-    const data = await loadBlockColdTier(
-      {
-        ...TOKEN,
-        ...archive({ decoded_through: above }),
-        ...db,
-      } as never,
-      String(above),
-    );
-    assert.deepEqual(sql, [], "D1 must not be asked for a decoded block");
-    // The range #11462 widened the point lookup to -- the block and both
-    // neighbours in one query. Matched on the lower bound so this keeps
-    // asserting WHICH height was asked for, which is what this test is about.
-    assert.equal(queries.block.mock.calls[0]![2], above);
-    assert.equal(data!.block!.author, lakeRow(above).author);
-  });
-
   test("the D1 leg's floor moves with the watermark, not with the constant", async () => {
     const { db, params } = runner([headRow(SEAM + 5_000)]);
     lakeFetch([]);
@@ -685,111 +663,62 @@ describe("loadBlockFeedColdTier", () => {
 });
 
 describe("loadBlockColdTier", () => {
-  test("a height above the seam resolves from D1", async () => {
-    const { db, params } = runner([headRow(SEAM + 5)]);
-    const queries = lakeFetch([]);
-    const data = await loadBlockColdTier(
-      { ...TOKEN, ...db } as never,
-      String(SEAM + 5),
-    );
-    assert.equal(data!.block!.block_number, SEAM + 5);
-    assert.equal(params[0]![1], SEAM + 5);
-    assert.equal(queries.length, 0, "never touched the lakehouse");
+  test("a height resolves from the chain core, at any height", async () => {
+    for (const height of [SEAM - 5_000, SEAM, SEAM + 5]) {
+      const { db, params } = runner([headRow(height)]);
+      const data = await loadBlockColdTier(
+        { ...TOKEN, ...db } as never,
+        String(height),
+      );
+      assert.equal(data!.block!.block_number, height);
+      assert.equal(params[0]![1], height);
+    }
   });
 
-  test("a height at or below the seam goes straight to the lakehouse", async () => {
-    const { db, sql } = runner([]);
-    const queries = lakeFetch([lakeRow(SEAM)]);
-    const data = await loadBlockColdTier(
-      { ...TOKEN, ...db } as never,
-      String(SEAM),
-    );
-    assert.equal(data!.block!.block_number, SEAM);
-    assert.equal(sql.length, 0, "D1 cannot own this height, so is not asked");
-    assert.equal(queries.block.mock.calls[0]![2], SEAM);
-  });
-
-  test("a verified-floor height does not read the moving watermark first", async () => {
-    const { db, sql } = runner([]);
-    const watermarks: string[] = [];
-    const queries = lakeFetch([lakeRow(SEAM)]);
-    const data = await loadBlockColdTier(
-      {
-        ...TOKEN,
-        ...db,
-        // Even a newer watermark cannot change ownership of this verified
-        // range, so this would be a redundant R2 request on every cold link.
-        ...archive({ decoded_through: SEAM + 4_000 }, watermarks),
-      } as never,
-      String(SEAM),
-    );
-    assert.equal(data!.block!.block_number, SEAM);
-    assert.equal(watermarks.length, 0, "the stable floor needs no seam read");
-    assert.equal(sql.length, 0, "the store still does not own this height");
-    assert.equal(
-      queries.length,
-      5,
-      "header, two navigation points, and both economics companions",
-    );
-  });
-
-  test("a height above the seam that D1 lacks is a real absence, not a scan", async () => {
+  test("a height the chain core lacks is a real absence, not a decline", async () => {
     const { db } = runner([]);
-    const queries = lakeFetch([]);
     const data = await loadBlockColdTier(
       { ...TOKEN, ...db } as never,
       String(SEAM + 99),
     );
     assert.ok(data, "an absence is an answer");
     assert.equal(data!.block ?? null, null);
-    assert.equal(
-      queries.length,
-      0,
-      "the lakehouse cannot contain a block above the seam",
-    );
+    assert.equal("degraded" in data!, false);
   });
 
-  test("a hash is asked of the chain core first, then the lakehouse", async () => {
+  test("a hash is asked of the chain core by its bytes", async () => {
     const hash = `0x${"ab".repeat(32)}`;
-    const { db, sql, params } = runner([]);
-    const queries = lakeFetch([{ ...lakeRow(42), block_hash: hash }]);
+    const { db, sql, params } = runner([{ ...headRow(42), block_hash: hash }]);
     const data = await loadBlockColdTier(
       { ...TOKEN, ...db } as never,
       hash.toUpperCase().replace("0X", "0x"),
     );
     assert.match(sql[0]!, /block_hash = decode\(\?, 'hex'\)/);
     assert.equal(params[0]![2], "ab".repeat(32));
-    assert.equal(queries.hash.mock.calls[0]![2], hash);
     assert.equal(data!.block!.block_number, 42);
   });
 
-  // The hot tier's coverage register (chain_detail_blocks) carries the two
-  // columns blocks_head lacks. Before the join, a block above the seam always
-  // published `event_count: null`, which the explorer rendered as "Events 0" --
-  // on block 8,771,446 the same page's pallet breakdown said 320.
-  test("a block the hot tier covers reports its event_count and spec_version", async () => {
+  // The core's block view carries the columns blocks_head lacked. Before the
+  // join, a block above the seam always published `event_count: null`, which
+  // the explorer rendered as "Events 0" -- on block 8,771,446 the same page's
+  // pallet breakdown said 320.
+  test("a block reports its event_count and spec_version", async () => {
     const { db } = runner([
       { ...headRow(SEAM + 4), spec_version: 442, event_count: 320 },
     ]);
-    const queries = lakeFetch([]);
     const data = await loadBlockColdTier(
       { ...TOKEN, ...db } as never,
       String(SEAM + 4),
     );
     assert.equal(data!.block!.event_count, 320);
     assert.equal(data!.block!.spec_version, 442);
-    // Answered entirely above the seam -- the lakehouse is never asked.
-    assert.equal(queries.length, 0);
   });
 
-  // LEFT join: the hot tier keeps a shorter window than blocks_head, so a block
-  // it has pruned past still resolves -- with an honest null, never a zero. A
-  // count we do not have is not a count of zero.
-  test("a block the hot tier has pruned past keeps a null count, not a zero", async () => {
+  // A count we do not have is not a count of zero.
+  test("a block without a count keeps a null count, not a zero", async () => {
     const { db } = runner([
       { ...headRow(SEAM + 4), spec_version: null, event_count: null },
     ]);
-    lakeFetch([]);
     const data = await loadBlockColdTier(
       { ...TOKEN, ...db } as never,
       String(SEAM + 4),
@@ -799,77 +728,34 @@ describe("loadBlockColdTier", () => {
     assert.equal(data!.block!.spec_version, null);
   });
 
-  test("a hash the chain core holds is served without touching the lakehouse", async () => {
-    const { db } = runner([headRow(SEAM + 7)]);
-    const queries = lakeFetch([]);
+  test("off mainnet no chain core holds the block, so it declines unread", async () => {
+    const { db, sql } = runner([headRow(42)]);
     const data = await loadBlockColdTier(
       { ...TOKEN, ...db } as never,
-      `0x${"c1".repeat(32)}`,
-    );
-    assert.equal(data!.block!.block_number, SEAM + 7);
-    assert.equal(queries.length, 0);
-  });
-
-  test("an off-mainnet hash bypasses the mainnet seam and hot store", async () => {
-    const { db, sql } = runner([]);
-    const watermarks: string[] = [];
-    const queries = lakeFetch([{ ...lakeRow(42), block_hash: "0xabcd" }]);
-    const data = await loadBlockColdTier(
-      {
-        ...TOKEN,
-        ...db,
-        ...archive({ decoded_through: SEAM + 4_000 }, watermarks),
-      } as never,
-      "0xABCD",
+      `0x${"ab".repeat(32)}`,
       "testnet",
-    );
-    assert.equal(data!.block!.block_number, 42);
-    assert.equal(sql.length, 0, "the mainnet-only store is never queried");
-    assert.equal(watermarks.length, 0, "hash fallback needs no seam lookup");
-    assert.ok(queries.length > 0, "the lakehouse remains testnet's source");
-  });
-
-  test("refuses a ref that is neither a height nor a hash", async () => {
-    const { db, sql } = runner([]);
-    const queries = lakeFetch([]);
-    assert.equal(
-      await loadBlockColdTier({ ...TOKEN, ...db } as never, "'; DROP TABLE --"),
-      null,
-    );
-    assert.equal(sql.length, 0);
-    assert.equal(queries.length, 0);
-  });
-
-  test("a throwing D1 falls through to the lakehouse", async () => {
-    const { db } = runner([], { throws: true });
-    lakeFetch([lakeRow(SEAM)]);
-    const data = await loadBlockColdTier(
-      { ...TOKEN, ...db } as never,
-      String(SEAM),
-    );
-    assert.equal(data!.block!.block_number, SEAM);
-  });
-
-  test("a failed hot-only read declines instead of claiming the block is absent", async () => {
-    const { db } = runner([], { throws: true });
-    const queries = lakeFetch([]);
-    const data = await loadBlockColdTier(
-      { ...TOKEN, ...db } as never,
-      String(SEAM + 1),
     );
     assert.equal(data?.block, null);
     assert.equal(data?.degraded?.reason, "unavailable");
-    assert.equal(queries.length, 0);
+    assert.equal(sql.length, 0, "the mainnet-only store is never queried");
   });
 
-  test("a failed hash read can still use retained history", async () => {
-    const { db } = runner([], { throws: true });
-    const queries = lakeFetch([{ ...lakeRow(SEAM), block_hash: "0xabcd" }]);
-    const data = await loadBlockColdTier(
-      { ...TOKEN, ...db } as never,
-      "0xabcd",
-    );
-    assert.equal(data?.block?.block_number, SEAM);
-    assert.ok(queries.length > 0);
+  test("refuses a ref that is neither a height nor a full hash", async () => {
+    const { db, sql } = runner([]);
+    for (const ref of ["'; DROP TABLE --", "0xabcd"])
+      assert.equal(
+        await loadBlockColdTier({ ...TOKEN, ...db } as never, ref),
+        null,
+      );
+    assert.equal(sql.length, 0);
+  });
+
+  test("a failed read declines instead of claiming the block is absent", async () => {
+    for (const ref of [String(SEAM + 1), `0x${"ab".repeat(32)}`]) {
+      const { db } = runner([], { throws: true });
+      const data = await loadBlockColdTier({ ...TOKEN, ...db } as never, ref);
+      assert.equal(data?.block, null);
+      assert.equal(data?.degraded?.reason, "unavailable");
+    }
   });
 });

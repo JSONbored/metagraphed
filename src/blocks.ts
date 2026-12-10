@@ -434,7 +434,7 @@ export async function loadBlock(
  * The decline payload: a configured lakehouse that could not answer (#11424).
  *
  * `/blocks/{ref}` was measured at 15,085ms -- AT the 15s `QUERY_TIMEOUT_MS` --
- * on 2026-08-16, and `loadBlockFromR2Sql` already draws half this distinction:
+ * on 2026-08-16, and the block reader already draws half this distinction:
  * it returns `buildBlock(undefined, ref)` for a confirmed absence, with the
  * comment "A confirmed absence is an ANSWER", and a bare `null` for a failed
  * read. The caller turned that null back into the same "no such block" payload,

@@ -309,8 +309,6 @@ import {
 import { answerBlock, answerBlockFeed } from "./blocks-answer.ts";
 import {
   loadAccountExtrinsicsColdTier,
-  loadBlockExtrinsicsColdTier,
-  loadExtrinsicColdTier,
   loadExtrinsicFeedColdTier,
 } from "./extrinsics-cold-tier.ts";
 import { loadSudoFeed } from "./root-calls.ts";
@@ -327,10 +325,7 @@ import {
   loadValidatorNominatorsColdTier,
 } from "./account-feeds-cold-tier.ts";
 import { loadAccountPositionsFromStore } from "./nominator-positions-hot-tier.ts";
-import {
-  loadAccountEventsColdTier,
-  loadBlockEventsColdTier,
-} from "./events-cold-tier.ts";
+import { loadAccountEventsColdTier } from "./events-cold-tier.ts";
 import { answerSubnetEvents } from "./subnet-events-answer.ts";
 import { mcpBatchCostUnits } from "./mcp-tool-cost.ts";
 import {
@@ -342,8 +337,6 @@ import {
   answerBlockDetail,
   answerExtrinsicDetail,
   chainDetailGapMessage,
-  isEmptyEventPayload,
-  isEmptyExtrinsicPayload,
   loadBlockEventsHotTier,
   loadBlockExtrinsicsHotTier,
   type ChainDetailAnswer,
@@ -14449,10 +14442,6 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
                   limit,
                   offset,
                 }),
-              cold: () =>
-                loadBlockExtrinsicsColdTier(ctx.env, ref, { limit, offset }),
-              isEmpty: isEmptyExtrinsicPayload,
-              coldCoverageTable: "extrinsics",
             }),
             () => buildBlockExtrinsics([], ref, null, { limit, offset }),
           ),
@@ -14495,10 +14484,6 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
             await answerBlockDetail(ctx.env, ref, {
               hot: (height) =>
                 loadBlockEventsHotTier(ctx.env, ref, height, { limit, offset }),
-              cold: () =>
-                loadBlockEventsColdTier(ctx.env, ref, { limit, offset }),
-              isEmpty: isEmptyEventPayload,
-              coldCoverageTable: "account_events",
             }),
             () => buildBlockEvents([], ref, null, { limit, offset }),
           ),
@@ -14627,13 +14612,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       // NO TIER READ (#10190): METAGRAPH_EXTRINSICS_SOURCE reads "retired" in wrangler.jsonc
       // and is absent from FORWARDABLE_TIER_FLAGS, so the tier read this branch
       // guarded resolved to null before it could touch DATA_API.
-      // #9208: hot tier ahead of the lakehouse, and a DECLINE when a composite
-      // `<block>-<index>` ref names a position neither tier can answer. A HASH
+      // #9208: the chain core answers, and a DECLINE when a composite
+      // `<block>-<index>` ref names a position it cannot answer. A HASH
       // ref keeps the schema-stable empty -- see answerExtrinsicDetail.
       return chainDetailAnswerOrThrow(
-        await answerExtrinsicDetail(ctx.env, ref, () =>
-          loadExtrinsicColdTier(ctx.env, ref),
-        ),
+        await answerExtrinsicDetail(ctx.env, ref),
         () => buildExtrinsic(undefined, ref),
       );
     },

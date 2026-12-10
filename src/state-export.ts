@@ -1,9 +1,8 @@
 import { boundedInternalJson, internalJson } from "./internal-json.ts";
 // The authenticated internal export entrance: the native export and its sibling
-// native-history and dead-letter routes.
+// dead-letter route.
 import { z } from "zod";
 import { timingSafeEqual } from "./webhooks.ts";
-import { handleNativeHistoryExport } from "./native-history-export.ts";
 import { handleSyncDeadLetterExport } from "./sync-dead-letter-export.ts";
 import { selectedNativeStateExport } from "./native-state-export.ts";
 import { D1_EXPORT_TABLES } from "./d1-export-tables.ts";
@@ -82,8 +81,6 @@ export async function handleStateExport(
   const inputBody = await boundedInternalJson(request, 8192).catch(() => null);
   if (inputBody && typeof inputBody === "object") {
     const kind = (inputBody as { kind?: unknown }).kind;
-    if (kind === "native-history")
-      return handleNativeHistoryExport(inputBody, env);
     if (kind === "dead-letter")
       return handleSyncDeadLetterExport(inputBody, env);
   }

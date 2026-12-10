@@ -7,7 +7,6 @@ import type {
 import { registerModuleStateReset } from "./module-state-registry.ts";
 import { chainViewsStore } from "./chain-core-read.ts";
 import { CHAIN_FIREHOSE_TOPICS } from "./chain-firehose-topics.ts";
-import { HistoryObjectSchema } from "../schemas-src/artifacts/history-generation.ts";
 
 export const NATIVE_PROJECTION_FILES = [
   "blocks-summary.json",
@@ -40,7 +39,13 @@ const SourceSchema = z.strictObject({
   sequence: z.number().int().nonnegative(),
   coverage: z.string().nullable(),
   cutoff: z.number().int().nonnegative(),
-  runtimeCuration: HistoryObjectSchema.optional(),
+  runtimeCuration: z
+    .strictObject({
+      key: z.string().min(1),
+      etag: z.string().min(1),
+      bytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    })
+    .optional(),
 });
 const ManifestSchema = z.strictObject({
   version: z.literal(1),
