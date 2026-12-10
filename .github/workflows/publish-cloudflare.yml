@@ -304,7 +304,7 @@ jobs:
       # The validate/test steps above rebuild artifacts in-place WITHOUT the
       # probe-result cache, which clobbers the probe-derived health/pools/
       # freshness the refresh job built (real probe_finished_at + "ok" statuses
-      # become the 1970 epoch placeholder + all "unknown"). r2:upload/kv:publish
+      # become the 1970 epoch placeholder + all "unknown"). registry:stage/registry:publish
       # below would then publish that unprobed dataset — leaving every RPC pool
       # with zero eligible endpoints. Re-restore the immutable reviewed artifacts
       # so we publish exactly what was reviewed, then re-run publish-critical
@@ -381,7 +381,7 @@ jobs:
           PUBLISH_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_mode || 'publish' }}
 
       # Compute the real "what changed since last publish" changelog by diffing
-      # the staged build against the previous R2 publish — BEFORE r2:upload
+      # the staged build against the previous R2 publish — BEFORE registry:stage
       # overwrites latest/. The build emits only an empty placeholder (subnets/
       # coverage are R2-only, #1003); this fills it in. Best-effort: it never
       # fails the publish (a stale changelog for one run is recoverable).
@@ -418,7 +418,7 @@ jobs:
 
       - name: Upload artifact history to R2
         if: steps.cloudflare-secrets.outputs.publish == 'true' && steps.cloudflare-secrets.outputs.dry_run != 'true'
-        run: npm run r2:upload
+        run: npm run registry:stage
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           # Optional: a store serving the same KV REST calls; its session comes from
@@ -430,7 +430,7 @@ jobs:
 
       - name: Publish KV latest pointer
         if: steps.cloudflare-secrets.outputs.kv_publish == 'true' && steps.cloudflare-secrets.outputs.dry_run != 'true'
-        run: npm run kv:publish
+        run: npm run registry:publish
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           # Optional: a store serving the same KV REST calls; its session comes from
@@ -457,14 +457,14 @@ jobs:
       - name: Smoke live API
         if: steps.cloudflare-secrets.outputs.publish == 'true' && steps.cloudflare-secrets.outputs.dry_run != 'true'
         run: |
-          # Smoke runs immediately after kv:publish, during the edge-cache
+          # Smoke runs immediately after registry:publish, during the edge-cache
           # revalidation window (routes are 300s-cached + stale-while-revalidate),
           # so it can briefly see in-transition responses. The data publish
-          # (r2:upload + kv:publish) has already succeeded by here; retry through
+          # (registry:stage + registry:publish) has already succeeded by here; retry through
           # the window before failing the run.
           for attempt in 1 2 3 4; do
             if npm run smoke:live; then exit 0; fi
-            echo "::warning::smoke:live attempt $attempt failed; edge cache may still be revalidating after kv:publish — retrying in 90s"
+            echo "::warning::smoke:live attempt $attempt failed; edge cache may still be revalidating after registry:publish — retrying in 90s"
             sleep 90
           done
           echo "::error::smoke:live still failing after retries"

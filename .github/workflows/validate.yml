@@ -815,7 +815,7 @@ jobs:
         run: |
           npm run r2:manifest:dry-run
           npm run r2:download:dry-run
-          npm run kv:publish:dry-run
+          npm run registry:publish:dry-run
 
       - name: Worker bundle-size budget
         if: env.DOCS_ONLY != 'true'
