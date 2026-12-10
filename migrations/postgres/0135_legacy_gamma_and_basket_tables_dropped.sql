@@ -17,8 +17,9 @@
 -- chain instead of from these rows, and this file drops them only once it has:
 --
 --   app.chain_gamma's earliest capture must not be older than
---   state.gamma_network's earliest range (dated by the chain core's block, or
---   by the pool samples written at it), and its newest not newer than the
+--   state.gamma_network's earliest range (dated by the chain core's block, the
+--   time the history walk recorded for it (state.block_times, 0128),
+--   or the pool samples written at it), and its newest not newer than the
 --   gamma_network family's watermark, the last capture that read it whole.
 --
 --   Every Root basket capture's finalized block must lie inside the blocks
@@ -51,13 +52,14 @@ BEGIN
     SELECT min(captured_at), max(captured_at) INTO legacy_low, legacy_high
       FROM app.chain_gamma;
     IF legacy_low IS NOT NULL THEN
-      SELECT (extract(epoch FROM coalesce(b.produced_at, p.observed_at)) * 1000)::bigint,
+      SELECT (extract(epoch FROM coalesce(b.produced_at, t.block_time, p.observed_at)) * 1000)::bigint,
              (SELECT (extract(epoch FROM observed_at) * 1000)::bigint
                 FROM state.observations WHERE family = 'gamma_network')
         INTO typed_low, typed_high
         FROM (SELECT min(valid_from) AS block FROM state.gamma_network) s
         LEFT JOIN chain.blocks b
           ON b.network_id = 'finney' AND b.block_number = s.block
+        LEFT JOIN state.block_times t ON t.block_number = s.block
         LEFT JOIN LATERAL (SELECT min(observed_at) AS observed_at
                              FROM market.pool_samples
                             WHERE block_number = s.block) p ON true;

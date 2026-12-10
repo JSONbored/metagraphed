@@ -1379,7 +1379,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   "0131_legacy_economics_tables_dropped.sql": { tables: [], anchors: [] },
   // app.chain_gamma and the Root basket receiver's tables, dropped once
   // state.gamma_network and market.basket_samples hold their history.
-  "0134_legacy_gamma_and_basket_tables_dropped.sql": {
+  "0135_legacy_gamma_and_basket_tables_dropped.sql": {
     tables: [],
     anchors: [],
   },

@@ -324,7 +324,7 @@ describe("migration 0131", () => {
   });
 
   test("no native source declares a dropped table", () => {
-    // The kept ones are 0134's, which holds its own declarations.
+    // The kept ones are 0135's, which holds its own declarations.
     for (const name of DROPPED)
       assert.ok(
         !NATIVE_SOURCE_RELATIONS.app.includes(name),

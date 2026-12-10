@@ -4,7 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterEach, beforeEach, describe, test } from "vitest";
 import { NATIVE_SOURCE_RELATIONS } from "../src/native-source-manifest.ts";
 
-// Migration 0134 drops app.chain_gamma and the Root basket receiver's tables
+// Migration 0135 drops app.chain_gamma and the Root basket receiver's tables
 // and functions, which 0131 kept, once state.gamma_network and
 // market.basket_samples hold their history: a store with history outside its
 // replacement's span, a basket capture of another network, or a fund with
@@ -14,7 +14,7 @@ const sql = (name: string) =>
     new URL(`../migrations/postgres/${name}`, import.meta.url),
     "utf8",
   );
-const drop = sql("0134_legacy_gamma_and_basket_tables_dropped.sql");
+const drop = sql("0135_legacy_gamma_and_basket_tables_dropped.sql");
 const DROPPED = [
   "chain_gamma",
   "root_basket_capture_completions",
@@ -148,6 +148,8 @@ beforeEach(async () => {
     "0073_state_chain_census.sql",
     "0074_market.sql",
     "0078_market_economics.sql",
+    "0089_state_param_scopes.sql",
+    "0128_state_subnet_history.sql",
     "0131_legacy_economics_tables_dropped.sql",
   ])
     await db.transaction(async (tx) => {
@@ -158,7 +160,7 @@ afterEach(async () => {
   await db.close();
 });
 
-describe("migration 0134", () => {
+describe("migration 0135", () => {
   test("with every typed table reaching as far, the stores and their functions go", async () => {
     await covered();
     const before = await present();
@@ -208,6 +210,25 @@ describe("migration 0134", () => {
       ),
     );
     assert.ok((await present()).includes("chain_gamma"));
+  });
+
+  test("a history range below the chain core's headers is dated by the walk's block time", async () => {
+    await covered();
+    // The history walk landed a range from block 10, which neither the chain
+    // core nor a pool sample dates, and recorded its time.
+    await db.exec(
+      "INSERT INTO state.gamma_network (valid_from, valid_to, enabled) " +
+        "VALUES (10, 50, false)",
+    );
+    await db.query(
+      "INSERT INTO state.block_times (block_number, block_time) VALUES (10, $1)",
+      [at(T - 60_000)],
+    );
+    await db.exec(
+      `INSERT INTO app.chain_gamma (enabled, captured_at) VALUES (false, ${T - 30_000})`,
+    );
+    await apply();
+    assert.ok(!(await present()).includes("chain_gamma"));
   });
 
   test("chain_gamma with no dated typed range refuses the file", async () => {
@@ -294,7 +315,7 @@ describe("migration 0134", () => {
     for (const name of DROPPED)
       assert.ok(
         !NATIVE_SOURCE_RELATIONS.app.includes(name),
-        `app.${name} is dropped by 0134 but still declared`,
+        `app.${name} is dropped by 0135 but still declared`,
       );
   });
 });
