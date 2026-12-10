@@ -1,0 +1,9 @@
+{
+  "authority": "community",
+  "id": "kokoah",
+  "kind": "subnet-team",
+  "name": "Kokoah",
+  "public_notes": "Team behind SN39 Kokoah, a subnet that rewards trading through Kokoah on Hyperliquid.",
+  "schema_version": 1,
+  "website_url": "https://kokoah.com/"
+}
