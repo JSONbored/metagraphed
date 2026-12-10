@@ -27459,7 +27459,7 @@
       "error": null,
       "kind": "data-artifact",
       "netuid": 72,
-      "provider": "natix",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -27477,7 +27477,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 72,
-      "provider": "natix",
+      "provider": "opentensor",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -27495,7 +27495,7 @@
       "error": null,
       "kind": "website",
       "netuid": 72,
-      "provider": "natix",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -27610,7 +27610,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 72,
-      "provider": "natix",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -27630,7 +27630,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 72,
-      "provider": "natix",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -27650,7 +27650,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 72,
-      "provider": "natix",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -27670,7 +27670,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 72,
-      "provider": "natix",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -27690,7 +27690,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 72,
-      "provider": "natix",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -27710,7 +27710,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 72,
-      "provider": "natix",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -27730,7 +27730,7 @@
       "error": null,
       "kind": "dashboard",
       "netuid": 72,
-      "provider": "natix",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -27750,7 +27750,7 @@
       "error": "probe-failed",
       "kind": "dashboard",
       "netuid": 72,
-      "provider": "natix",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -27769,7 +27769,7 @@
       "error": null,
       "kind": "dashboard",
       "netuid": 72,
-      "provider": "natix",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -27789,7 +27789,7 @@
       "error": "probe-failed",
       "kind": "website",
       "netuid": 72,
-      "provider": "natix",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -27808,7 +27808,7 @@
       "error": "probe-failed",
       "kind": "website",
       "netuid": 72,
-      "provider": "natix",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -27827,7 +27827,7 @@
       "error": "probe-failed",
       "kind": "website",
       "netuid": 72,
-      "provider": "natix",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -27846,7 +27846,7 @@
       "error": "probe-failed",
       "kind": "website",
       "netuid": 72,
-      "provider": "natix",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -27865,7 +27865,7 @@
       "error": "probe-failed",
       "kind": "website",
       "netuid": 72,
-      "provider": "natix",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -27884,7 +27884,7 @@
       "error": "probe-failed",
       "kind": "website",
       "netuid": 72,
-      "provider": "natix",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -27903,7 +27903,7 @@
       "error": "probe-failed",
       "kind": "website",
       "netuid": 72,
-      "provider": "natix",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -50827,7 +50827,6 @@
       "minos": 15,
       "minotaur": 12,
       "mobiusfund": 13,
-      "natix": 19,
       "nepher-robotics": 20,
       "nexisgen": 18,
       "niome": 12,
@@ -50836,7 +50835,7 @@
       "numinous": 15,
       "one-covenant": 51,
       "oneoneone": 3,
-      "opentensor": 201,
+      "opentensor": 220,
       "oro": 19,
       "platform-network": 14,
       "poker44": 19,
