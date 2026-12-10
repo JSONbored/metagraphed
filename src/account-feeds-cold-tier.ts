@@ -29,10 +29,7 @@ import {
   COUNTERPARTIES_SCAN_CAP,
   type CounterpartyRelationshipResult,
 } from "./counterparties.ts";
-import {
-  ACCOUNT_EVENT_SUMMARY_SCAN_CAP,
-  ACCOUNT_SUMMARY_RECENT_LIMIT,
-} from "./account-events.ts";
+import { ACCOUNT_SUMMARY_RECENT_LIMIT } from "./account-events.ts";
 import {
   buildAccountRegistrations,
   REGISTRATION_EVENT_KIND,
@@ -72,7 +69,6 @@ import { loadNativeAccountWeightSetters } from "./account-weight-setters-native.
 import {
   loadIndexedAccountFeedPage,
   loadIndexedAccountFeedGroups,
-  loadIndexedAccountWindowGroups,
 } from "./indexed-account-feeds.ts";
 import type { AccountFeedSelector } from "./history-account-feed.ts";
 
@@ -909,33 +905,6 @@ export async function loadAccountSummaryColdTier(
       loadIndexedAccountFeedPage(env, selectors, limit),
     ),
   ]);
-  // Until the archive's postings reach genesis, the lifetime cannot be read
-  // whole. The indexed window and the chain core above it can: they answer
-  // as a capped summary (counts over that window, no first block or time),
-  // where a decline answered 503 for every account.
-  const windowGroups =
-    indexedGroups == null && indexedRecent != null && foldFloor === undefined
-      ? await loadIndexedAccountWindowGroups(env, selectors)
-      : undefined;
-  if (windowGroups && indexedRecent) {
-    const folded = foldSummaryGroups(
-      windowGroups.map((row) => ({
-        kind: row.event_kind,
-        netuid: row.netuid,
-        count: row.event_count,
-        fb: row.first_block,
-        lb: row.last_block,
-        fo: row.first_observed,
-        lo: row.last_observed,
-      })),
-    );
-    return {
-      ...folded,
-      scanned: ACCOUNT_EVENT_SUMMARY_SCAN_CAP + 1,
-      complete: false,
-      recent: indexedRecent,
-    };
-  }
   if (indexedGroups == null || indexedRecent == null)
     return { declined: ["indexed history: account summary read failed"] };
   const folded = foldSummaryGroups([

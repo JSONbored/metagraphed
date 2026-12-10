@@ -33,14 +33,11 @@
 //
 // The core is asked FIRST (src/indexed-account-feeds.ts), in its complete
 // mode: a page it fills, or a request inside its window, is answered from it
-// alone and the archive is never opened. Only what reaches below its floor
-// goes to the archive, which then reads just the blocks below that floor
-// (src/archive-account-feeds.ts), so a block both hold is always the core's.
-// Measured 2026-11-30 before this: an account's events for 9,440,000 to
-// 9,460,000, all inside the core's window, took 6.5 s and 128 archive reads.
+// alone. Only what reaches below its floor goes to the indexed segments, so a
+// block both hold is always the core's. With the core's coverage at genesis,
+// every account read is the core's.
 import type { ChainNetworkId } from "./chain-network.ts";
 import {
-  CHAIN_CORE_ACCOUNT_ID,
   CHAIN_CORE_DETAIL,
   chainCoreNetwork,
   chainViewsStore,
@@ -64,10 +61,7 @@ import {
   type SpanRow,
 } from "./chain-core-account-spans.ts";
 import {
-  accountGroup,
-  CHAIN_CORE_ACCOUNT_GROUPS,
   readAccountRollupGroups,
-  type AccountGroupRow,
   type AccountRollupRequest,
   type AccountRollupSide,
 } from "./chain-core-account-rollups.ts";
@@ -126,7 +120,7 @@ async function readAccountRows(
 }
 
 /** The block range the core's account index holds whole, or null: below its
- * floor an account's history is the archive's, from it up the core's. */
+ * floor an account's history is the indexed segments', from it up the core's. */
 export async function chainCoreAccountWindow(
   env: unknown,
   network: ChainNetworkId,
@@ -180,9 +174,6 @@ function entry(record: ChainCoreAccountEventRecord): IndexedAccountFeedEntry {
 export function chainCoreAccountEventRow(record: SpanRow): AccountEventsRow {
   return entry({ ...record }).row;
 }
-
-/** An account's id, from its address (src/chain-core-read.ts). */
-const ACCOUNT_ID = CHAIN_CORE_ACCOUNT_ID;
 
 /**
  * Whether every selector starts inside the window: at or above the floor by
@@ -266,8 +257,8 @@ export async function readChainCoreAccountFeed(
  * A read's answer. A short page for a request reaching below the floor is the
  * newest rows the window holds, labelled, never presented as the account's
  * whole history -- or, asked for a `complete` answer, none, so the caller can
- * read the rest from the archive and come back to this same read, rather than
- * read the core twice.
+ * read the rest from the indexed segments and come back to this same read,
+ * rather than read the core twice.
  */
 export function answerChainCoreAccountFeed<T>(
   read: ChainCoreAccountFeedRead | undefined,
@@ -315,61 +306,6 @@ export async function loadChainCoreAccountFeed<T>(
   );
 }
 
-/**
- * The core's rows above `above`, the newest block the archive's account index
- * holds (src/archive-account-feeds.ts), through the request's end: newest
- * first, as many as a page needs, or every one for an aggregate. Undefined
- * when the core does not reach down to `above + 1`, so a block between the
- * two would go unread, or when an aggregate's rows exceed its bound.
- */
-export async function loadChainCoreAccountTail(
-  env: unknown,
-  selectors: readonly AccountFeedSelector[],
-  network: ChainNetworkId,
-  above: number,
-  aggregate: boolean,
-  pageSize?: number,
-): Promise<IndexedAccountFeedEntry[] | undefined> {
-  const window = await accountWindow(env, network);
-  if (!window || window.floor > above + 1) return undefined;
-  const { head } = window;
-  const requestedEnd = Math.min(
-    head,
-    Math.max(...selectors.map((selector) => selector.blockEnd ?? head)),
-  );
-  if (requestedEnd <= above) return [];
-  const limit = aggregate
-    ? CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS
-    : (pageSize ?? CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS);
-  const rows = await readAccountRows(
-    window,
-    selectors,
-    above + 1,
-    requestedEnd,
-    aggregate ? limit + 1 : limit,
-    aggregate,
-  );
-  if (aggregate && rows.length > limit) return undefined;
-  return rows.map((record) => entry({ ...record }));
-}
-
-/** The selectors a total reads: sides of one account, with no other bound. */
-function accountSides(
-  selectors: readonly AccountFeedSelector[],
-): { column: "hotkey" | "coldkey"; account: string }[] | null {
-  const sides = [];
-  for (const selector of selectors) {
-    const { side, account, ...rest } = selector;
-    if (
-      (side !== "hotkey" && side !== "coldkey") ||
-      Object.values(rest).some((value) => value != null)
-    )
-      return null;
-    sides.push({ column: side, account });
-  }
-  return sides;
-}
-
 /** A failed rollup read, logged: the caller reads as it did before. */
 function rollupDeclined(error: unknown): undefined {
   const reason = error instanceof Error ? error.message : String(error);
@@ -381,97 +317,6 @@ function rollupDeclined(error: unknown): undefined {
     }),
   );
   return undefined;
-}
-
-/** The rollup's answer, or undefined when it has none or its read failed. */
-async function rollupGroups(
-  store: NonNullable<ReturnType<typeof chainViewsStore>>,
-  core: string,
-  request: AccountRollupRequest,
-): Promise<AccountFeedGroup[] | undefined> {
-  try {
-    return await readAccountRollupGroups(store, core, request);
-  } catch (error) {
-    return rollupDeclined(error);
-  }
-}
-
-/**
- * The core's (kind, subnet) totals above `above`, through its head: the
- * account summary's fold (src/history-account-feed-groups.ts).
- *
- * From the day rollup (migration 0093) once its fill has folded every block
- * above `above`, whatever the account's rows
- * (src/chain-core-account-rollups.ts).
- * Until then, or for selectors naming more than one account, as one grouped
- * read of the base table, its account named by id on each side's index, the
- * view's renderings (the kind's name, the TAO text, the block's time) applied
- * once a group rather than once a row. Bounded like any aggregate it reads:
- * at most CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS rows enter the grouping, and one
- * more declines, so no caller can make it scan an account's whole history.
- * Undefined for selectors other than one account's sides, when the core does
- * not reach down to `above + 1`, or when the rows or groups exceed their
- * bounds.
- */
-export async function loadChainCoreAccountTotals(
-  env: unknown,
-  selectors: readonly AccountFeedSelector[],
-  network: ChainNetworkId,
-  above: number,
-): Promise<AccountFeedGroup[] | undefined> {
-  const sides = accountSides(selectors);
-  if (!sides?.length) return undefined;
-  const window = await accountWindow(env, network);
-  if (!window || window.floor > above + 1) return undefined;
-  const { store, core, head } = window;
-  if (head <= above) return [];
-  const accounts = new Set(sides.map(({ account }) => account));
-  if (accounts.size === 1) {
-    const rolled = await rollupGroups(store, core, {
-      account: sides[0]!.account,
-      sides: new Set(sides.map(({ column }) => column)),
-      kinds: null,
-      low: above + 1,
-      head,
-    });
-    if (rolled) return rolled;
-  }
-  const rows = await store.query<AccountGroupRow>(
-    "SELECT t.event_kind, t.netuid, t.event_count, t.total_tao, t.total_alpha, " +
-      "t.first_block, t.last_block, " +
-      "chain.epoch_ms(COALESCE(f.produced_at, f.observed_at)) AS first_observed, " +
-      "chain.epoch_ms(COALESCE(l.produced_at, l.observed_at)) AS last_observed " +
-      "FROM (SELECT k.name AS event_kind, g.netuid, SUM(g.n)::integer AS event_count, " +
-      "(SUM(g.tao) / 1000000000)::text AS total_tao, " +
-      "(SUM(g.alpha) / 1000000000)::text AS total_alpha, " +
-      "MIN(g.first_block) AS first_block, MAX(g.last_block) AS last_block " +
-      "FROM (SELECT kind, netuid, COUNT(*) AS n, SUM(amount_rao) AS tao, SUM(alpha_rao) AS alpha, " +
-      "MIN(block_number) AS first_block, MAX(block_number) AS last_block " +
-      "FROM (SELECT kind, netuid, amount_rao, alpha_rao, block_number FROM chain.account_events " +
-      "WHERE network_id = ? AND block_number > ? AND block_number <= ? AND (" +
-      sides.map(({ column }) => `${column} = ${ACCOUNT_ID}`).join(" OR ") +
-      ") LIMIT ?) e GROUP BY kind, netuid) g " +
-      "JOIN chain.event_kinds k ON k.kind = g.kind GROUP BY k.name, g.netuid) t " +
-      "JOIN chain.blocks f ON f.network_id = ? AND f.block_number = t.first_block " +
-      "JOIN chain.blocks l ON l.network_id = ? AND l.block_number = t.last_block LIMIT ?",
-    [
-      core,
-      above,
-      head,
-      ...sides.map(({ account }) => account),
-      CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS + 1,
-      core,
-      core,
-      CHAIN_CORE_ACCOUNT_GROUPS + 1,
-    ],
-  );
-  if (
-    rows.length > CHAIN_CORE_ACCOUNT_GROUPS ||
-    rows.reduce((sum, row) => sum + Number(row.event_count), 0) >
-      CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS
-  )
-    return undefined;
-  return rows.map(accountGroup);
 }
 
 /**

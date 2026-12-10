@@ -2,10 +2,6 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { registerModuleStateReset } from "./module-state-registry.ts";
-import {
-  historyOriginBucket,
-  withHistoryOrigin,
-} from "./archive-history-origin.ts";
 import type { ArtifactReadBudget } from "./artifact-read-budget.ts";
 import type {
   ArchiveCatalogStore,
@@ -689,26 +685,7 @@ export function withArchiveObjects<T extends object>(env: T): T {
     throw new Error("Unknown archive storage mode");
   const cached = environments.get(env);
   if (cached) return cached as T;
-  const store = archiveObjectStore(config);
-  const history = env as {
-    ARCHIVE_HISTORY_ENDPOINT?: string;
-    ARCHIVE_HISTORY_HOSTNAME?: string;
-  };
-  const origin = history.ARCHIVE_HISTORY_ENDPOINT;
-  const wrapped = {
-    ...env,
-    // Indexed history (ADR 0030) is read from the archive tier's origin; every
-    // other archive key stays in the native store.
-    METAGRAPH_ARCHIVE: origin
-      ? withHistoryOrigin(
-          store,
-          historyOriginBucket({
-            origin,
-            host: history.ARCHIVE_HISTORY_HOSTNAME || undefined,
-          }),
-        )
-      : store,
-  };
+  const wrapped = { ...env, METAGRAPH_ARCHIVE: archiveObjectStore(config) };
   environments.set(env, wrapped);
   environments.set(wrapped, wrapped);
   return wrapped;

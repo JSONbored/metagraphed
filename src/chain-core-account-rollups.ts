@@ -66,7 +66,7 @@ const blockDay = (alias: string) =>
   `(COALESCE(${alias}.produced_at, ${alias}.observed_at) AT TIME ZONE 'UTC')::date`;
 
 /** A grouped row as the driver returns it: numbers possibly as text. */
-export type AccountGroupRow = {
+type AccountGroupRow = {
   [
     Column in
       | "event_kind"
@@ -82,7 +82,7 @@ export type AccountGroupRow = {
 };
 
 /** A (kind, subnet) group in the fold's shape, from its grouped row. */
-export function accountGroup(row: AccountGroupRow): AccountFeedGroup {
+function accountGroup(row: AccountGroupRow): AccountFeedGroup {
   return {
     event_kind: typeof row.event_kind === "string" ? row.event_kind : null,
     netuid: numberOrNull(row.netuid),

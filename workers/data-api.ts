@@ -73,10 +73,6 @@ import {
   stateSnapshotFamily,
 } from "../src/state-snapshot-sync.ts";
 import { handleStateSync, stateSyncFamily } from "../src/state-sync-route.ts";
-import {
-  archiveSyncAction,
-  handleArchiveSync,
-} from "../src/archive-history-sync.ts";
 import { handleStateExport } from "../src/state-export.ts";
 import { handleRetainedBlocksSync } from "../src/retained-blocks-sync.ts";
 import {
@@ -8505,12 +8501,6 @@ async function dispatchDataApiRequest(
       url.pathname === "/api/v1/internal/poller-lane-health-sync"
     ) {
       return handlePollerLaneHealthSync(request, env);
-    }
-    const archiveAction = archiveSyncAction(url.pathname);
-    if (archiveAction !== null) {
-      return handleArchiveSync(request, env, archiveAction, {
-        onError: (error) => captureDataApiError(error, "archive-sync", env),
-      });
     }
     const stateFamily =
       request.method === "POST" ? stateSnapshotFamily(url.pathname) : null;

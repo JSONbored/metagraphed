@@ -26,7 +26,6 @@ import {
 } from "../src/counterparties.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
 import { currentChainCoreWindowAnswerGeneration } from "../src/chain-core-window.ts";
-import { accountIndexKey } from "../src/archive-account-index.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import { migrationBatches } from "./helpers/migration-sql.ts";
@@ -221,31 +220,6 @@ function archived(first: number) {
   };
 }
 
-/** The deployment with an archive whose account index holds one partition,
- * blocks `first` to `first + 99`, and nothing else. */
-function indexed(first: number) {
-  const index = stored({
-    version: 1,
-    network: "mainnet",
-    partitions: [
-      {
-        partition: 0,
-        firstBlock: first,
-        lastBlock: first + 99,
-        manifest: { key: "m", etag: "e", bytes: 1 },
-      },
-    ],
-    groups: [],
-  });
-  return {
-    ...env,
-    METAGRAPH_ARCHIVE: {
-      get: async (key: string) =>
-        key === accountIndexKey("mainnet") ? index : null,
-    },
-  };
-}
-
 /** The card the account feed's rows give: what the route answered before. */
 async function fromRows(ss58: string, limit?: number) {
   const rows = await loadIndexedAccountFeedPage(
@@ -346,8 +320,8 @@ describe("an account's counterparties from its transfer spans", () => {
 
   test("short of the cap above a floor nothing else holds below, the spans answer the rows' window", async () => {
     const peer = PEERS[3]!;
-    // No archive, and an archive whose rows are all above the floor.
-    for (const bound of [env, archived(BASE + 100), indexed(BASE + 100)]) {
+    // No selection, and a selection whose rows are all above the floor.
+    for (const bound of [env, archived(BASE + 100)]) {
       sent.length = 0;
       const before = currentChainCoreWindowAnswerGeneration();
       const keyed = await loadAccountCounterpartiesKeyed(bound, peer, 20);
@@ -382,7 +356,7 @@ describe("an account's counterparties from its transfer spans", () => {
 
   test("short of the cap with the archive holding rows below the floor, the spans decline and the rows answer", async () => {
     const peer = PEERS[3]!;
-    for (const bound of [archived(100), indexed(100)]) {
+    for (const bound of [archived(100)]) {
       const before = currentChainCoreWindowAnswerGeneration();
       assert.equal(
         await loadAccountCounterpartiesKeyed(bound, peer, 20),
