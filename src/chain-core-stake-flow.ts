@@ -61,6 +61,9 @@ const DAY_MS = 86_400_000;
 export const STAKE_FLOW_MEMO_MS = 60_000;
 /** Windows kept per store: every subnet's and some subnets' in each bucket. */
 export const STAKE_FLOW_MEMO_CAP = 256;
+/** The longest subnet window a caller with no response cache in front of it
+ * (GraphQL, MCP) may aggregate cold; a longer one answers only from the memo. */
+export const UNCACHED_STAKE_FLOW_COLD_DAYS = 30;
 
 // The route cards' groups, per bound store and keyed by (network, subnet,
 // cutoff minute), so repeated reads of one window share one aggregate, and
@@ -71,12 +74,14 @@ registerModuleStateReset("src/chain-core-stake-flow.ts", () => {
   memos = new WeakMap();
 });
 
-/** loadChainCoreStakeFlow, one flight per window and minute. */
+/** loadChainCoreStakeFlow, one flight per window and minute; with `cold`
+ * false, only a window a flight already holds answers, and nothing starts. */
 function memoizedStakeFlow(
   env: unknown,
   network: ChainNetworkId,
   cutoff: number,
   netuid?: number,
+  cold = true,
 ): Promise<Row[] | null> {
   const store = chainViewsStore(env);
   if (!store) return Promise.resolve(null);
@@ -89,16 +94,19 @@ function memoizedStakeFlow(
   const key = `${network}|${netuid ?? "*"}|${bucket}`;
   const held = kept.get(key);
   if (held) return held;
+  // A caller no cache stands in front of may not start a long window cold.
+  if (!cold) return Promise.resolve(null);
   const map = kept;
-  const flight: Promise<Row[] | null> = (async () => {
+  // A named closure, not an immediately invoked one: the compiler reads an
+  // IIFE's body as running before `flight` is assigned.
+  const settle = async (): Promise<Row[] | null> => {
     const rows = await loadChainCoreStakeFlow(env, network, cutoff, netuid);
     if (rows === null && map.get(key) === flight) map.delete(key);
     return rows;
-  })();
-  if (map.size >= STAKE_FLOW_MEMO_CAP) {
-    const oldest = map.keys().next().value;
-    if (oldest !== undefined) map.delete(oldest);
-  }
+  };
+  const flight = settle();
+  if (map.size >= STAKE_FLOW_MEMO_CAP)
+    map.delete(map.keys().next().value as string);
   map.set(key, flight);
   return flight;
 }
@@ -249,12 +257,19 @@ function latestObserved(rows: Row[]): string | null {
  * the window is not one the route takes or the chain core cannot answer it
  * whole. `direction` narrows to one kind's row, exact because the builder
  * attributes each kind on its own. A subnet with no stake event in a covered
- * window is a measured zero, not a decline.
+ * window is a measured zero, not a decline. A window longer than
+ * `coldDaysMax` days answers only from an aggregate the memo already holds,
+ * for a caller no response cache stands in front of: it declines rather than
+ * start one.
  */
 export async function loadSubnetStakeFlowFromChainCore(
   env: unknown,
   netuid: number,
-  query: { window?: string | null; direction?: string | null } = {},
+  query: {
+    window?: string | null;
+    direction?: string | null;
+    coldDaysMax?: number;
+  } = {},
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
   now: () => number = Date.now,
 ): Promise<SubnetStakeFlowRead | null> {
@@ -266,6 +281,7 @@ export async function loadSubnetStakeFlowFromChainCore(
     network,
     now() - days * DAY_MS,
     netuid,
+    days <= (query.coldDaysMax ?? Infinity),
   );
   if (rows === null) return null;
   const wanted = kindForDirection(query.direction);

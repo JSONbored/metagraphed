@@ -32,6 +32,20 @@ const recorded = (): Recorded =>
     ).toString(),
   );
 
+/** The routes the check reads that this recording predates. Each answers
+ * as its route's decline, so its check is skipped. They are not re-recorded:
+ * the public API serves only its newest captures, so no answer at the
+ * recorded block exists to pair with that block's storage. They are held by
+ * tests/economics-parity-check.test.ts, and live by the daily scheduled run
+ * (.github/workflows/check-economics-parity.yml). Any other read the run did
+ * not record still fails by name. */
+const SINCE_RECORDING = [
+  /^\/api\/v1\/subnets\/\d+\/(gamma|swap|alpha-assets|services)$/,
+  /^\/api\/v1\/gamma\/deposits$/,
+  /^\/api\/v1\/network\/tao-usd$/,
+  /^\/api\/v1\/chain\/stake-flow\?limit=100$/,
+];
+
 function replay(run: Recorded) {
   return checkEconomicsParity({
     rpc: async (method, params) => {
@@ -40,6 +54,8 @@ function replay(run: Recorded) {
       return run.rpc[key];
     },
     api: async (path) => {
+      if (!(path in run.api) && SINCE_RECORDING.some((re) => re.test(path)))
+        return null;
       if (!(path in run.api)) throw new Error(`not recorded: ${path}`);
       return structuredClone(run.api[path]);
     },
@@ -74,7 +90,10 @@ describe("economics parity against a recorded block", () => {
     const run = recorded();
     const { summary, reasons } = await replay(run);
     assert.deepEqual(reasons, []);
-    assert.deepEqual(summary, run.summary);
+    // The recorded families compare as recorded; the ones it predates are
+    // skipped.
+    for (const [family, compared] of Object.entries(summary))
+      assert.equal(compared, run.summary[family] ?? 0, family);
     // A floor on what was compared, so a reader that stopped returning a
     // column reads as less compared, not as a pass.
     assert.equal(summary.pools, 2);

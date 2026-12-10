@@ -13,6 +13,7 @@ import {
   loadSubnetStakeFlowFromChainCore,
   STAKE_FLOW_MEMO_CAP,
   STAKE_FLOW_MEMO_MS,
+  UNCACHED_STAKE_FLOW_COLD_DAYS,
 } from "../src/chain-core-stake-flow.ts";
 import { buildChainStakeFlow } from "../src/chain-stake-flow.ts";
 import { buildStakeFlow } from "../src/stake-flow.ts";
@@ -495,5 +496,54 @@ describe("the route cards' memo", () => {
     assert.equal(queries.length, 3 * (STAKE_FLOW_MEMO_CAP + 1));
     await read(0);
     assert.equal(queries.length, 3 * (STAKE_FLOW_MEMO_CAP + 2));
+  });
+
+  test("a decline evicted before it settles leaves the newer window kept", async () => {
+    const { queries, ...none } = chainCoreStakeFlowEnv(null);
+    const read = (netuid: number) =>
+      loadSubnetStakeFlowFromChainCore(none, netuid, {}, "mainnet", () => NOW);
+    // Every flight starts before any settles, so the first is evicted by the
+    // last while still in flight, and its decline finds no entry of its own.
+    const all = await Promise.all(
+      Array.from({ length: STAKE_FLOW_MEMO_CAP + 1 }, (_, netuid) =>
+        read(netuid),
+      ),
+    );
+    assert.ok(all.every((card) => card === null));
+    assert.equal(queries.length, STAKE_FLOW_MEMO_CAP + 1);
+    await read(0);
+    assert.equal(queries.length, STAKE_FLOW_MEMO_CAP + 2);
+  });
+
+  test("an uncached caller's 90-day window answers only from the memo", async () => {
+    const { queries, ...env } = chainCoreStakeFlowEnv([flowRow]);
+    const uncached = (window: string) =>
+      loadSubnetStakeFlowFromChainCore(
+        env,
+        7,
+        { window, coldDaysMax: UNCACHED_STAKE_FLOW_COLD_DAYS },
+        "mainnet",
+        () => NOW,
+      );
+    // Cold, it declines and starts nothing, however often it is asked.
+    assert.equal(await uncached("90d"), null);
+    assert.equal(await uncached("90d"), null);
+    assert.equal(queries.length, 0);
+    // Within the cap it still aggregates cold, once per minute.
+    assert.equal((await uncached("30d"))?.data.stake_events, 3);
+    await uncached("30d");
+    assert.equal(queries.length, 3);
+    // A cached route's read of the same minute warms it, and the uncached
+    // caller then answers from that aggregate without another.
+    const warm = await loadSubnetStakeFlowFromChainCore(
+      env,
+      7,
+      { window: "90d" },
+      "mainnet",
+      () => NOW,
+    );
+    assert.equal(queries.length, 6);
+    assert.deepEqual((await uncached("90d"))?.data, warm?.data);
+    assert.equal(queries.length, 6);
   });
 });

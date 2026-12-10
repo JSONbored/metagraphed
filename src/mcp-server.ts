@@ -360,6 +360,7 @@ import {
 import {
   loadChainStakeFlow,
   loadSubnetStakeFlowFromChainCore,
+  UNCACHED_STAKE_FLOW_COLD_DAYS,
 } from "./chain-core-stake-flow.ts";
 import { loadChainActivityFromArtifact } from "./chain-activity-artifact.ts";
 import { loadChainCallsFromArtifact } from "./chain-calls-artifact.ts";
@@ -9185,6 +9186,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
           await loadSubnetStakeFlowFromChainCore(ctx.env, netuid, {
             window,
             direction,
+            coldDaysMax: UNCACHED_STAKE_FLOW_COLD_DAYS,
           })
         )?.data ?? buildStakeFlow([], netuid, { window })
       );

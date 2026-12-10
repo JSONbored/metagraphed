@@ -15,9 +15,8 @@
 // 2026-08-02T07:50Z -- so without this, `neurons` simply stops advancing and
 // every metagraph route freezes at whatever the final box run wrote.
 //
-// The split matches sample-emission-gate.ts's, which restored a box timer the
-// same way: **the producer keeps all chain I/O, the Worker route keeps all
-// persistence.** scripts/fetch-metagraph-native.py already owns the chain read
+// The split is the emission-gate lane's (src/emission-gate-sampler.ts):
+// **the producer keeps all chain I/O, the route keeps all persistence.** scripts/fetch-metagraph-native.py already owns the chain read
 // (one get_all_metagraphs_info call plus the two SubtensorModule storage maps
 // MetagraphInfo omits) and writes NEURON_INSERT_COLUMNS-shaped rows; this file
 // only ships them. Nothing here reimplements a decode, a unit conversion, or

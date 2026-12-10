@@ -17,11 +17,9 @@ import type {
 // which forwards the request here unchanged. This Worker's shared-secret
 // check below is the only auth gate in the whole path.
 //
-// This is the write path scripts/sync-registry-to-postgres.ts (merge-
-// triggered) and scripts/backfill-registry-postgres.ts (scheduled full
-// resync) call over HTTPS from GitHub Actions. GitHub Actions only ever needs
-// a REGISTRY_SYNC_SECRET value and the public HTTPS endpoint -- it never had,
-// and still does not have, any direct network path to the database.
+// Its callers are the application's own registry lanes: the incremental
+// src/registry-sync-lane.ts and the full src/registry-resync-lane.ts. A
+// caller holds only REGISTRY_SYNC_SECRET, never a path to the database.
 import { SELF_HEALTH_PROBE_CRON } from "./config.ts";
 import { runSelfHealthProbe } from "../src/self-health-prober.ts";
 import { recordExceptionEvent } from "../src/usage-telemetry.ts";

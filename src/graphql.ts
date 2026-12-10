@@ -16,6 +16,7 @@ import {
 import {
   GraphQLBoolean,
   GraphQLError,
+  type DocumentNode,
   type GraphQLArgument,
   type GraphQLObjectType,
   buildSchema,
@@ -27,6 +28,13 @@ import {
   specifiedRules,
   validate,
 } from "graphql";
+import {
+  applyTieredRateLimit,
+  tieredRejectionResponse,
+} from "../workers/tiered-rate-limit.ts";
+import { DATA_TIERED_RATE_LIMIT } from "./api-tiers.ts";
+import { graphqlCostUnits } from "./graphql-field-cost.ts";
+import { DEFAULT_ROUTE_COST_WEIGHT } from "./route-cost-weights.ts";
 // Extracted to keep the firehose hub off this module at startup (#10900);
 // re-exported so every pre-existing importer keeps working.
 export * from "./graphql-limits.ts";
@@ -682,6 +690,7 @@ import {
 import {
   loadChainStakeFlow,
   loadSubnetStakeFlowFromChainCore,
+  UNCACHED_STAKE_FLOW_COLD_DAYS,
 } from "./chain-core-stake-flow.ts";
 import { buildAccountPortfolio } from "./account-portfolio.ts";
 import { YIELD_WINDOW_DAYS } from "./stake-capital-store.ts";
@@ -4320,6 +4329,7 @@ const rootValue = {
         await loadSubnetStakeFlowFromChainCore(context.env, netuid, {
           window: windowParam,
           direction: directionParam,
+          coldDaysMax: UNCACHED_STAKE_FLOW_COLD_DAYS,
         })
       )?.data as Row | undefined) ??
       buildStakeFlow([], netuid, { window: windowParam });
@@ -10470,6 +10480,47 @@ const graphqlHeaders = (extra = {}) => ({
   ...extra,
 });
 
+/**
+ * A document selecting a costly root field (src/graphql-field-cost.ts) is
+ * held to the data routes' per-client limits and charged its cost against
+ * the caller's daily quota, as the same work over REST is; any other
+ * document is left to the GraphQL request limiter alone. Null when it may
+ * run, else the refusal.
+ */
+async function chargeCostlyDocument(
+  request: Request,
+  env: Env,
+  document: DocumentNode,
+): Promise<Response | null> {
+  const costUnits = graphqlCostUnits(document);
+  if (costUnits <= DEFAULT_ROUTE_COST_WEIGHT) return null;
+  const rateLimit = await applyTieredRateLimit(
+    request,
+    env,
+    DATA_TIERED_RATE_LIMIT,
+    { costUnits },
+  );
+  const rejection = tieredRejectionResponse(rateLimit, {
+    code: "graphql_rate_limited",
+    message: "Too many costly GraphQL reads from this client; slow down.",
+  });
+  if (!rejection) return null;
+  return new Response(
+    JSON.stringify({
+      errors: [
+        { message: rejection.message, extensions: { code: rejection.code } },
+      ],
+    }),
+    {
+      status: rejection.status,
+      headers: graphqlHeaders({
+        ...rejection.headers,
+        "x-metagraph-error-code": rejection.code,
+      }),
+    },
+  );
+}
+
 // --- Handler ---
 
 async function readLimitedJson(request: Request) {
@@ -10668,6 +10719,9 @@ export async function handleGraphQLRequest(
       },
     );
   }
+
+  const costly = await chargeCostlyDocument(request, env, document);
+  if (costly) return costly;
 
   const result = await execute({
     schema,

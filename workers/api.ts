@@ -1019,7 +1019,7 @@ import {
   type TieredRateLimitConfig,
   type TieredRateLimitResult,
 } from "./tiered-rate-limit.ts";
-import { buildTierPolicies } from "../src/api-tiers.ts";
+import { buildTierPolicies, DATA_TIERED_RATE_LIMIT } from "../src/api-tiers.ts";
 import {
   API_KEY_LOOKUP_TOKEN_HEADER,
   API_KEY_REFUSAL_MESSAGES,
@@ -1104,21 +1104,7 @@ import { ENTITY_LABELS_ARTIFACT } from "../src/entity-labels.ts";
 import { LIVE_CRON_PROBER } from "../src/field-provenance.ts";
 import { readStore, recordOrNull } from "../src/read-store.ts";
 
-// #8386: anonymous stays the existing, regression-tested DATA_RATE_LIMITER
-// policy (60/60s, unchanged); a caller with a valid mg_... key gets 5x via a
-// SEPARATE Cloudflare Rate Limiting binding (DATA_RATE_LIMITER_KEYED,
-// wrangler.jsonc), never the same binding with a different number -- one
-// named binding is always one fixed limit/period pair.
-// Exported for tests/api-tiers.test.ts, which pins every tier's advertised
-// limit against the wrangler.jsonc binding that actually enforces it.
-export const DATA_TIERED_RATE_LIMIT: TieredRateLimitConfig = {
-  anonymous: { envVar: "DATA_RATE_LIMITER", limit: 60, windowSeconds: 60 },
-  keyed: { envVar: "DATA_RATE_LIMITER_KEYED", limit: 300, windowSeconds: 60 },
-  // #8608: per-tier ceilings. `free` keeps DATA_RATE_LIMITER_KEYED's existing
-  // 300/min; community and paid get their own bindings (src/api-tiers.ts).
-  tiers: buildTierPolicies("DATA_RATE_LIMITER", 300),
-  keyPrefix: "data",
-};
+export { DATA_TIERED_RATE_LIMIT } from "../src/api-tiers.ts";
 
 // Route-template matchers for #8597's usage rollup, built once at module load
 // from the SAME API_ROUTES table the dispatcher uses. Reusing that table is the
