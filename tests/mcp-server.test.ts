@@ -25749,11 +25749,11 @@ describe("MCP get_account_extrinsics — Postgres tier wiring", () => {
       );
       assert.deepEqual(tier.paths, []);
       assert.equal(res.body.result.structuredContent.extrinsics.length, 1);
-      const [, selector, limit] = lake.extrinsicFeed.mock.calls[0]!;
+      const [, selector] = lake.extrinsicFeed.mock.calls[0]!;
       assert.equal(selector.signer, SS58);
       assert.equal(selector.blockStart, 100);
       assert.equal(selector.blockEnd, 200);
-      assert.equal(limit, 5);
+      assert.equal(selector.limit, 5);
     } finally {
       lake.restore();
     }
@@ -25777,7 +25777,7 @@ describe("MCP get_account_extrinsics — Postgres tier wiring", () => {
         paged.extrinsicFeed.mock.calls[0]![1].cursor,
         [1750009000000, 4200000, 3],
       );
-      assert.equal(paged.extrinsicFeed.mock.calls[0]![3], 0);
+      assert.equal(paged.extrinsicFeed.mock.calls[0]![1].limit, 5);
     } finally {
       paged.restore();
     }

@@ -39,13 +39,12 @@
 //
 // The spans answer only what the rows' read would answer from the core alone:
 // the cap reached inside the window, a window that starts at genesis, or a
-// window short of the cap with nothing below its floor in any other store.
+// window short of the cap (no other store holds rows below the floor).
 // That last one is the rows' own answer there (the feed's window answer,
 // labelled degraded through src/chain-core-window.ts as the feed labels it),
 // read without the feed's walk of every span the account has, which took 37 s
 // for an account of 39 transfers while the backfill was lowering the floor
-// (2026-12-04). Otherwise -- an account whose transfers below the floor are
-// an indexed segment's, or a fill that has not folded the blocks read --
+// (2026-12-04). Otherwise -- a fill that has not folded the blocks read --
 // this declines (undefined) and the caller reads as before. A failed read is
 // logged and declines too.
 import { chainCoreNetwork, chainViewsStore } from "./chain-core-read.ts";
@@ -62,7 +61,6 @@ import {
 } from "./counterparties.ts";
 import { taoCellOrNull, toRaoBig } from "./lib/rao.ts";
 import { recordChainCoreWindowAnswer } from "./chain-core-window.ts";
-import { readSelectedHistorySegments } from "./indexed-history-store.ts";
 
 /** Blocks per row of chain.transfer_pair_spans (migration 0105). */
 const SPAN = 1000;
@@ -233,7 +231,6 @@ export async function readAccountCounterpartiesKeyed(
       chainCoreNetwork(network),
       ss58,
       limit,
-      () => heldBelow(env, network),
     );
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
@@ -246,23 +243,6 @@ export async function readAccountCounterpartiesKeyed(
     );
     return undefined;
   }
-}
-
-/** The lowest block another store holds account events from: the selected
- * indexed segments (lowest first, never empty), which the rows' read opens
- * below the core's floor. Null when none is selected, which is nothing below
- * any floor.
- * One that cannot be read throws, and the read declines. */
-async function heldBelow(
-  env: unknown,
-  network: ChainNetworkId,
-): Promise<number | null> {
-  const segments = await readSelectedHistorySegments(
-    env,
-    "account_events",
-    network,
-  );
-  return segments ? segments[0]!.firstBlock : null;
 }
 
 /** The window's own answer: nothing below its floor is the card's, so it is
@@ -279,14 +259,7 @@ async function readCounterparties(
   core: string,
   ss58: string,
   limit: number | undefined,
-  lowestHeld: () => Promise<number | null>,
 ): Promise<ChainCoreCounterparties | undefined> {
-  // Whether rows below the floor are another store's: then only the rows'
-  // read can give the card short of the cap.
-  const below = async (floor: number) => {
-    const lowest = await lowestHeld();
-    return lowest !== null && lowest < floor;
-  };
   const cap = COUNTERPARTIES_SCAN_CAP;
   const spans = await store.query<SpanRow>(SPANS_SQL, [
     core,
@@ -314,7 +287,7 @@ async function readCounterparties(
       generatedAt: null,
     };
     if (floor === 0) return empty;
-    return (await below(floor)) ? undefined : windowAnswer(empty);
+    return windowAnswer(empty);
   }
   const account = window.account;
   const fold = new Fold(account);
@@ -393,10 +366,9 @@ async function readCounterparties(
       );
     }
   }
-  // Short of the cap above a floor: the segments' to read where they hold
-  // rows below the floor, and otherwise the window's answer.
+  // Short of the cap above a floor: the window's answer, labelled, since
+  // no other store holds the rows below it.
   const windowed = fold.scanned < cap && floor > 0;
-  if (windowed && (await below(floor))) return undefined;
   const answer = windowed
     ? windowAnswer
     : (read: ChainCoreCounterparties) => read;

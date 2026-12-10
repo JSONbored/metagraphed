@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AccountEventsRow } from "../generated/lakehouse/types.ts";
 import {
   RUNTIME_CURATED_EVENT_KINDS,
@@ -11,18 +11,12 @@ import {
   loadRuntimeAccountCuration,
   readRuntimeCurationObject,
   isRuntimeCorrectedRow,
-  excludeRuntimeCorrectedRows,
-  validateRuntimeCorrectedRows,
 } from "../src/runtime-account-curation.ts";
-import {
-  loadIndexedAccountFeedPage,
-  loadIndexedAccountFeedAggregate,
-  loadRuntimeAccountSummaryGroups,
-} from "../src/indexed-account-feeds.ts";
+import * as feeds from "../src/indexed-account-feeds.ts";
+import * as coreFeed from "../src/chain-core-account-feed.ts";
+import type { AccountFeedGroup } from "../src/history-account-feed-groups.ts";
 import { readSelectedHistoryBlock } from "../src/indexed-history-store.ts";
 import { parquetReadBudget, r2ParquetSource } from "../src/indexed-parquet.ts";
-import { currentIndexedHistoryFailureGeneration } from "../src/indexed-history-status.ts";
-import type { IndexedAccountFeedEntry } from "../src/history-account-feed.ts";
 import * as generationReader from "../src/history-generation.ts";
 
 import {
@@ -48,10 +42,7 @@ const original = JSON.parse(
   objects: Record<string, { etag: string; base64: string }>;
 };
 const first = RUNTIME_CURATION_FIRST_BLOCK.mainnet;
-const selector = { side: "all" as const, account: "*" };
 const pointerKey = "metagraph/runtime-account-curation/v1/mainnet/current.json";
-const ceilingKey =
-  "metagraph/indexed-history/v1/mainnet/account_events/source-ceiling.json";
 const compare = (a: AccountEventsRow, b: AccountEventsRow) =>
   b.observed_at! - a.observed_at! ||
   b.block_number! - a.block_number! ||
@@ -121,65 +112,7 @@ function fixture() {
   };
 }
 
-describe("qualified runtime account corrections", () => {
-  it("merges exact native pages without losing physical duplicates, legacy unknowns or forward rows", async () => {
-    const f = fixture();
-    expect(await loadIndexedAccountFeedPage(f.env, [selector], 20)).toEqual(
-      expected,
-    );
-    expect(await loadIndexedAccountFeedPage(f.env, [selector], 3, 2)).toEqual(
-      expected.slice(2, 5),
-    );
-    const after = expected[1];
-    expect(
-      await loadIndexedAccountFeedPage(
-        f.env,
-        [
-          {
-            ...selector,
-            cursor: [
-              after.observed_at!,
-              after.block_number!,
-              after.event_index!,
-            ],
-          },
-        ],
-        20,
-      ),
-    ).toEqual(expected.filter((r) => compare(r, after) > 0));
-    expect(
-      await loadIndexedAccountFeedPage(
-        f.env,
-        [{ ...selector, kind: "BasketDeposited" }],
-        20,
-      ),
-    ).toEqual(expected.filter((r) => r.event_kind === "BasketDeposited"));
-    expect(
-      await loadIndexedAccountFeedPage(
-        f.env,
-        [
-          { side: "hotkey", account: "alice" },
-          { side: "coldkey", account: "bob" },
-        ],
-        20,
-      ),
-    ).toEqual(expected);
-    const rows = await loadIndexedAccountFeedAggregate(
-      f.env,
-      [selector],
-      async (stream) => {
-        const result: AccountEventsRow[] = [];
-        for await (const row of stream) result.push(row);
-        return result;
-      },
-    );
-    expect(rows).toEqual(expected);
-    expect(expected.filter((r) => r.event_kind === "Transfer")).toHaveLength(2);
-    expect(
-      expected.find((r) => r.block_number === first - 1)?.amount_tao,
-    ).toBeNull();
-  });
-
+describe("runtime account corrections in archived block reads", () => {
   it("uses the same corrected Parquet for block reads on both sides of the closed range", async () => {
     const f = fixture();
     for (const block of [
@@ -226,64 +159,12 @@ describe("qualified runtime account corrections", () => {
     );
   });
 
-  it("preserves the prior contract before selection and skips nonintersecting correction feeds", async () => {
+  it("preserves the prior block contract before selection", async () => {
     const f = fixture();
     f.objects.delete(pointerKey);
     expect(
-      await loadIndexedAccountFeedPage(
-        f.env,
-        [{ ...selector, kind: "BasketDeposited" }],
-        20,
-      ),
-    ).toBeUndefined();
-    expect(
-      await loadIndexedAccountFeedPage(
-        f.env,
-        [{ ...selector, kind: "RootClaimed" }],
-        20,
-      ),
-    ).toEqual(
-      [...original.old, ...original.tail]
-        .filter((r) => r.event_kind === "RootClaimed")
-        .sort(compare),
-    );
-    expect(await loadIndexedAccountFeedPage(f.env, [selector], 20)).toEqual(
-      [...original.old, ...original.tail].sort(compare),
-    );
-    expect(
       await readSelectedHistoryBlock(f.env, "account_events", first),
     ).toEqual(original.old.filter((r) => r.block_number === first));
-    f.save();
-    f.objects.delete(f.manifest.accountManifest.key);
-    for (const bounds of [
-      { blockStart: 0, blockEnd: first - 1 },
-      { blockStart: first + 4, blockEnd: first + 5 },
-    ])
-      expect(
-        await loadIndexedAccountFeedPage(
-          f.env,
-          [{ ...selector, ...bounds }],
-          20,
-        ),
-      ).toEqual(
-        expected.filter(
-          (r) =>
-            r.block_number! >= bounds.blockStart &&
-            r.block_number! <= bounds.blockEnd,
-        ),
-      );
-  });
-
-  it("declines publication that outruns ordinary account coverage", async () => {
-    const f = fixture();
-    const ceiling = JSON.parse(f.objects.get(ceilingKey)!.raw.toString()) as {
-      through: number;
-    };
-    ceiling.through = first + 2;
-    f.put(ceilingKey, ceiling);
-    expect(
-      await loadIndexedAccountFeedPage(f.env, [selector], 20),
-    ).toBeUndefined();
   });
 
   it("fails explicitly on malformed, oversized or out-of-scope selected metadata", async () => {
@@ -356,55 +237,35 @@ describe("qualified runtime account corrections", () => {
     for (const mutate of mutations) {
       const f = fixture();
       mutate(f);
-      const before = currentIndexedHistoryFailureGeneration();
-      expect(
-        await loadIndexedAccountFeedPage(f.env, [selector], 20),
-      ).toBeNull();
-      expect(currentIndexedHistoryFailureGeneration()).toBeGreaterThan(before);
+      await expect(
+        loadRuntimeAccountCuration(
+          f.bucket,
+          f.source,
+          "mainnet",
+          parquetReadBudget(),
+        ),
+      ).rejects.toThrow();
     }
   });
 
-  it("requires matching source snapshots and physical row censuses for both corrected indexes", async () => {
-    for (const which of [
-      "feed-rows",
-      "feed-snapshot",
-      "block-rows",
-      "block-snapshot",
-    ] as const) {
+  it("requires matching source snapshots and physical row censuses for the corrected block index", async () => {
+    for (const which of ["block-rows", "block-snapshot"] as const) {
       const f = fixture();
-      const descriptor = which.startsWith("feed")
-        ? f.manifest.accountManifest
-        : f.manifest.selection.blockManifest;
+      const descriptor = f.manifest.selection.blockManifest;
       const value = JSON.parse(
         f.objects.get(descriptor.key)!.raw.toString(),
       ) as { rows: number; sourceSnapshot: string };
       if (which.endsWith("rows")) value.rows++;
       else value.sourceSnapshot = "123";
-      const updated = f.put(descriptor.key, value);
-      if (which.startsWith("feed")) f.manifest.accountManifest = updated;
-      else {
-        f.manifest.selection.blockManifest = updated;
-        const feed = JSON.parse(
-          f.objects.get(f.manifest.accountManifest.key)!.raw.toString(),
-        ) as { selection: RuntimeAccountCuration["selection"] };
-        feed.selection = f.manifest.selection;
-        f.manifest.accountManifest = f.put(
-          f.manifest.accountManifest.key,
-          feed,
-        );
-      }
+      f.manifest.selection.blockManifest = f.put(descriptor.key, value);
       f.save();
       expect(
-        await loadIndexedAccountFeedPage(f.env, [selector], 20),
+        await readSelectedHistoryBlock(f.env, "account_events", first),
       ).toBeNull();
-      if (which.startsWith("block"))
-        expect(
-          await readSelectedHistoryBlock(f.env, "account_events", first),
-        ).toBeNull();
     }
   });
 
-  it("checks testnet's independent runtime floor and closes filtered streams on early exit", async () => {
+  it("checks testnet's independent runtime floor", async () => {
     const f = fixture();
     const correction = structuredClone(f.manifest);
     correction.network = correction.selection.network = "testnet";
@@ -429,18 +290,6 @@ describe("qualified runtime account corrections", () => {
         parquetReadBudget(),
       ),
     ).toEqual(correction);
-    let closed = false;
-    async function* entries() {
-      try {
-        for (const row of original.old) yield { row, token: "entry" };
-      } finally {
-        closed = true;
-      }
-    }
-    const stream = excludeRuntimeCorrectedRows(entries(), f.manifest);
-    expect((await stream.next()).value?.row.block_number).toBe(first - 1);
-    await stream.return(undefined);
-    expect(closed).toBe(true);
   });
 
   it("keeps unknown legacy values and rejects unrelated correction rows without masking failure", async () => {
@@ -458,21 +307,6 @@ describe("qualified runtime account corrections", () => {
       expect(
         isRuntimeCorrectedRow(f.manifest, { block_number: first, event_kind }),
       ).toBe(true);
-    async function* entries(
-      rows: AccountEventsRow[],
-    ): AsyncGenerator<IndexedAccountFeedEntry> {
-      for (const row of rows) yield { row, token: "entry" };
-    }
-    const valid: AccountEventsRow[] = [];
-    for await (const entry of validateRuntimeCorrectedRows(
-      entries(original.corrected),
-      f.manifest,
-    ))
-      valid.push(entry.row);
-    expect(valid).toEqual(original.corrected);
-    await expect(
-      validateRuntimeCorrectedRows(entries(original.old), f.manifest).next(),
-    ).rejects.toThrow("unrelated");
     await expect(
       readRuntimeCurationObject(
         f.source,
@@ -521,90 +355,125 @@ const legacyGroup = {
   lo: original.old[2].observed_at,
 };
 
-describe("runtime corrections and legacy lifetime summaries", () => {
-  it("adds recovered kinds to an existing lifetime fold without recounting root claims", async () => {
-    const f = summaryFixture({
-      alice: [legacyGroup],
-      bob: [{ ...legacyGroup, kind: "RootClaimed", count: 3 }],
-    });
-    const summary = await loadAccountSummaryProjection(f.env, "alice");
-    expect(summary).toMatchObject({
+/** A (kind, subnet) group as the chain core folds it. */
+const coreGroup = (
+  event_kind: string,
+  event_count: number,
+  observed = original.corrected[1].observed_at!,
+): AccountFeedGroup => ({
+  event_kind,
+  netuid: null,
+  event_count,
+  total_tao: null,
+  total_alpha: null,
+  first_block: first,
+  last_block: first,
+  first_observed: observed,
+  last_observed: observed,
+});
+
+describe("the runtime's newer kinds beside a legacy lifetime summary", () => {
+  // The day rollup declines a block-bounded fold, so the rows answer it.
+  const spies: { mockRestore(): void }[] = [];
+  const rolled = () =>
+    spies.push(
+      vi
+        .spyOn(coreFeed, "loadChainCoreAccountGroups")
+        .mockResolvedValue(undefined),
+    );
+  const coreRows = (groups: AccountFeedGroup[] | Error) => {
+    const spy = vi
+      .spyOn(coreFeed, "loadChainCoreAccountFeed")
+      .mockImplementation(async () => {
+        if (groups instanceof Error) throw groups;
+        return groups as never;
+      });
+    spies.push(spy);
+    return spy;
+  };
+  afterEach(() => {
+    for (const spy of spies.splice(0)) spy.mockRestore();
+  });
+
+  it("adds the chain core's recovered kinds to an existing fold without recounting root claims", async () => {
+    rolled();
+    const read = coreRows([
+      coreGroup("BasketDeposited", 1),
+      coreGroup("RootClaimed", 3),
+      coreGroup("Transfer", 2),
+    ]);
+    const f = summaryFixture({ alice: [legacyGroup] });
+    expect(await loadAccountSummaryProjection(f.env, "alice")).toMatchObject({
       groups: [legacyGroup, { kind: "BasketDeposited", count: 1 }],
       recent: null,
     });
     expect(await accountHistoryFloorMs(f.env, "alice")).toBe(legacyGroup.fo);
+    // Both sides of the account, from the first block that emits the kinds.
+    const [, selectors] = read.mock.calls[0]!;
+    expect(selectors).toEqual(
+      (["hotkey", "coldkey"] as const).map((side) => ({
+        side,
+        account: "alice",
+        blockStart: first,
+        observedEnd: expect.any(Number),
+      })),
+    );
+  });
+
+  it("keeps the fold whole when the core holds none of the newer kinds", async () => {
+    rolled();
+    coreRows([coreGroup("RootClaimed", 3)]);
+    const f = summaryFixture({
+      bob: [{ ...legacyGroup, kind: "RootClaimed" }],
+    });
     expect(await loadAccountSummaryProjection(f.env, "bob")).toMatchObject({
-      groups: [{ kind: "RootClaimed", count: 3 }],
+      groups: [{ kind: "RootClaimed" }],
       recent: null,
     });
     expect(await loadAccountSummaryProjection(f.env, "absent")).toMatchObject({
       absent: true,
     });
     expect(
-      await loadRuntimeAccountSummaryGroups(
-        f.env,
-        "alice",
-        original.corrected[0].observed_at!,
-      ),
+      await feeds.loadRuntimeAccountSummaryGroups(f.env, "bob", Date.now()),
     ).toEqual([]);
   });
 
-  it("replaces an old absence receipt with recovered historical activity and its true floor", async () => {
+  it("replaces an old absence receipt with recovered activity and its true floor", async () => {
+    rolled();
+    coreRows([coreGroup("BasketDeposited", 1)]);
     const f = summaryFixture({});
-    const summary = await loadAccountSummaryProjection(f.env, "alice");
-    expect(summary).toMatchObject({
+    expect(await loadAccountSummaryProjection(f.env, "alice")).toMatchObject({
       groups: [{ kind: "BasketDeposited", count: 1 }],
       recent: null,
     });
     expect(await accountHistoryFloorMs(f.env, "alice")).toBe(
       original.corrected[1].observed_at,
     );
-    f.objects.delete(pointerKey);
-    expect(await loadAccountSummaryProjection(f.env, "alice")).toMatchObject({
-      absent: true,
-    });
   });
 
-  it("keeps unavailable corrections distinct from unselected and empty corrections", async () => {
+  it("keeps a core that cannot answer distinct from a failed read", async () => {
+    // No chain core bound: the fold stands as it is.
     expect(
-      await loadRuntimeAccountSummaryGroups(undefined, "alice", Date.now()),
+      await feeds.loadRuntimeAccountSummaryGroups({}, "alice", Date.now()),
     ).toBeUndefined();
+    // A configured history owner the core cannot answer for is a failure.
     expect(
-      await loadRuntimeAccountSummaryGroups({}, "alice", Date.now()),
-    ).toBeUndefined();
-    const f = summaryFixture({ alice: [legacyGroup] });
-    f.objects.delete(f.manifest.accountManifest.key);
-    expect(
-      await loadRuntimeAccountSummaryGroups(f.env, "alice", Date.now()),
+      await feeds.loadRuntimeAccountSummaryGroups(
+        { NATIVE_PROJECTIONS: "enabled" },
+        "alice",
+        Date.now(),
+      ),
     ).toBeNull();
-    expect(await loadAccountSummaryProjection(f.env, "alice")).toBeNull();
-    f.objects.delete(pointerKey);
+    const f = summaryFixture({ alice: [legacyGroup] });
     expect(await loadAccountSummaryProjection(f.env, "alice")).toMatchObject({
       groups: [legacyGroup],
     });
-  });
-
-  it("requires matching correction and block-feed censuses for lifetime augmentation", async () => {
-    for (const [field, value] of [
-      ["rows", 9],
-      ["sourceSnapshot", "changed"],
-    ] as const) {
-      for (const key of [
-        original.correction.accountManifest.key,
-        original.correction.selection.blockManifest.key,
-      ]) {
-        const f = fixture();
-        const body = JSON.parse(f.objects.get(key)!.raw.toString());
-        body[field] = value;
-        const descriptor = f.put(key, body);
-        if (key === f.manifest.accountManifest.key)
-          f.manifest.accountManifest = descriptor;
-        else f.manifest.selection.blockManifest = descriptor;
-        f.save();
-        expect(
-          await loadRuntimeAccountSummaryGroups(f.env, "alice", Date.now()),
-        ).toBeNull();
-      }
-    }
+    // A failed core read fails the summary rather than serving a short fold.
+    rolled();
+    coreRows(new Error("canceling statement due to statement timeout"));
+    expect(
+      await feeds.loadRuntimeAccountSummaryGroups(f.env, "alice", Date.now()),
+    ).toBeNull();
+    expect(await loadAccountSummaryProjection(f.env, "alice")).toBeNull();
   });
 });

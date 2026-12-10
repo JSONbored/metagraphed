@@ -102,31 +102,6 @@ export async function resolveReadBlocksSeam(
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
   through: number | null = null,
 ): Promise<number> {
-  return resolveSeam(env, deps, network, through, true);
-}
-
-/**
- * The ARCHIVE's own seam, for a read the chain core cannot answer: a filter
- * the core holds no column for (a block's author), or a core read that
- * failed. The strict seam -- what every read routed on before the core took
- * the blocks it holds whole.
- */
-export async function resolveArchiveBlocksSeam(
-  env: unknown,
-  deps: DecodeWatermarkDeps = {},
-  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
-  through: number | null = null,
-): Promise<number> {
-  return resolveSeam(env, deps, network, through, false);
-}
-
-async function resolveSeam(
-  env: unknown,
-  deps: DecodeWatermarkDeps,
-  network: ChainNetworkId,
-  through: number | null,
-  coreFirst: boolean,
-): Promise<number> {
   // Off mainnet there is one source and the seam is 0 (resolveBlocksSeam).
   if (network !== DEFAULT_CHAIN_NETWORK)
     return resolveBlocksSeam(env, deps, network);
@@ -134,7 +109,7 @@ async function resolveSeam(
   // window at all.
   const reading = chainCoreWindow(env, network).catch(() => null);
   const below = async (seam: number) => {
-    const window = coreFirst ? await reading : null;
+    const window = await reading;
     return window && window.head !== null && window.head >= seam
       ? Math.min(seam, window.floor - 1)
       : seam;

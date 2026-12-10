@@ -31,18 +31,13 @@ vi.mock("pg", () => pg.module);
 
 const native = vi.hoisted(() => ({
   block: vi.fn(),
-  extrinsics: vi.fn(),
 }));
 vi.mock("../src/indexed-history-store.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/indexed-history-store.ts")>()),
   readSelectedHistoryBlock: native.block,
 }));
-vi.mock("../src/indexed-extrinsic-feeds.ts", () => ({
-  loadIndexedExtrinsicFeedPage: native.extrinsics,
-}));
 beforeEach(() => {
   native.block.mockReset().mockResolvedValue(undefined);
-  native.extrinsics.mockReset().mockResolvedValue([]);
 });
 
 import {
@@ -174,15 +169,6 @@ describe("every chain-history reader targets its network's namespace", () => {
       (network) => loadBlockFromR2Sql(mockEnv(TOKEN), "100", network),
     ],
     [
-      "extrinsics feed",
-      (network) =>
-        loadExtrinsicFeedColdTier(
-          mockEnv(TOKEN),
-          { limit: 5, offset: 0 },
-          network,
-        ),
-    ],
-    [
       "chain events",
       (network) => loadChainEventsColdTier(decodedEnv(), { limit: 5 }, network),
     ],
@@ -200,22 +186,12 @@ describe("every chain-history reader targets its network's namespace", () => {
 
   for (const [name, run] of cases) {
     test(`${name}: testnet reads chain_testnet, default reads chain`, async () => {
-      const nativeReader =
-        name === "block detail"
-          ? native.block
-          : name === "extrinsics feed"
-            ? native.extrinsics
-            : null;
-      if (nativeReader) {
+      if (name === "block detail") {
         for (const network of ["testnet", undefined] as const) {
-          nativeReader.mockClear();
+          native.block.mockClear();
           await run(network);
-          assert.ok(nativeReader.mock.calls.length > 0);
-          assert.ok(
-            nativeReader.mock.calls.every(
-              (c) => c[name === "extrinsics feed" ? 4 : 3] === network,
-            ),
-          );
+          assert.ok(native.block.mock.calls.length > 0);
+          assert.ok(native.block.mock.calls.every((c) => c[3] === network));
         }
         return;
       }
@@ -274,6 +250,15 @@ describe("the hot tier is mainnet's alone", () => {
       queries,
     };
   }
+
+  test("a testnet extrinsic feed declines without reading mainnet's core", async () => {
+    const { env, queries } = hotTierEnv();
+    assert.equal(
+      await loadExtrinsicFeedColdTier(env, { limit: 5, offset: 0 }, "testnet"),
+      null,
+    );
+    assert.deepEqual(queries, []);
+  });
 
   test("the seam is 0 off mainnet, so nothing is 'above' it", async () => {
     // blocks_head has no network column, so there are no non-mainnet hot rows
