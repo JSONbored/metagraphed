@@ -84,6 +84,8 @@ async function decode(compressed: ArrayBuffer, size: number) {
   );
 }
 
+type ByteRange = { offset?: number; length?: number };
+
 /** One pack's range, read only while the object is still the one the manifest
  * names: a changed ETag, another range or a short body refuses it. */
 async function readRange(
@@ -97,9 +99,7 @@ async function readRange(
       range: { offset, length },
     }),
   );
-  const range = found?.range as
-    | { offset?: number; length?: number }
-    | undefined;
+  const range = found?.range as ByteRange | undefined;
   if (
     !found ||
     !("body" in found) ||

@@ -120,9 +120,23 @@ describe("/accounts/{ss58}/stake-moves", () => {
 
 describe("/blocks/{ref}", () => {
   test("a failed read is marked, and is NOT the same as no such block", async () => {
-    native.block.mockRejectedValue(new Error("chain core unavailable"));
+    // The real reader over a chain core whose every query fails.
+    const actual = await vi.importActual<
+      typeof import("../src/chain-core-block.ts")
+    >("../src/chain-core-block.ts");
+    native.block.mockImplementation(actual.readChainCoreBlock);
+    const failing = {
+      ...(CONFIGURED as object),
+      NATIVE_CHAIN_READ_STORE: {
+        store: {
+          query: async () => {
+            throw new Error("chain core unavailable");
+          },
+        },
+      },
+    } as never;
     const out = await withFetch(refusing, () =>
-      loadBlockColdTier(CONFIGURED, "8848204"),
+      loadBlockColdTier(failing, "8848204"),
     );
     assert.ok(out, "a decline still answers");
     assert.deepEqual(out.degraded, DEGRADED);

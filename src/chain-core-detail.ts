@@ -32,6 +32,7 @@ import {
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import { loadAccountKindEventsKeyed } from "./chain-core-basket-claims.ts";
 import { safeBlockNumber } from "./history-readers.ts";
+import { hasRetainedHistoryStore } from "./retained-history-store.ts";
 import { registerModuleStateReset } from "./module-state-registry.ts";
 import { summarizeEvent } from "@jsonbored/chain-summaries";
 
@@ -1005,6 +1006,10 @@ export async function answerBlockDetail<T>(
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
 ): Promise<ChainDetailAnswer<T>> {
   if (network !== DEFAULT_CHAIN_NETWORK) return { kind: "miss" };
+  // No chain core and no history owner (a self-hosted deployment, CI): there
+  // is nothing to decline for, so the route keeps its schema-stable empty.
+  if (!chainViewsStore(env) && !hasRetainedHistoryStore(env))
+    return { kind: "miss" };
   const resolved = await resolveHotRef(env, ref);
   if (!resolved) return { kind: "miss" };
   if (resolved.covered) {

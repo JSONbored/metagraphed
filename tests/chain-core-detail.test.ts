@@ -653,12 +653,12 @@ test("a block the chain core holds whole answers even below the configured seam"
   assert.equal(covered.kind, "answer");
   const below = await answerBlockDetail(archived, String(BASE - 1), ops);
   assert.equal(below.kind, "gap");
-  // With no chain core bound there is nothing to answer from.
+  // With no chain core and no history owner the route keeps its empty answer.
   const unbound = { ICEBERG_BLOCKS_MAX: String(BASE + 2) };
   const none = await answerBlockDetail(unbound, String(BASE + 2), {
     hot: (height: number) => loadBlockChainEventsHotTier(unbound, height),
   });
-  assert.equal(none.kind, "gap");
+  assert.equal(none.kind, "miss");
 });
 
 test("a failed chain-core read answers nothing rather than guessing", async () => {

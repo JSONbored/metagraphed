@@ -152,9 +152,7 @@ describe("the runtime's newer kinds beside a legacy lifetime summary", () => {
       groups: [{ kind: "BasketDeposited", count: 1 }],
       recent: null,
     });
-    expect(await accountHistoryFloorMs(f.env, "alice")).toBe(
-      RECOVERED_AT,
-    );
+    expect(await accountHistoryFloorMs(f.env, "alice")).toBe(RECOVERED_AT);
   });
 
   it("keeps a core that cannot answer distinct from a failed read", async () => {

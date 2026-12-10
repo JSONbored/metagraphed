@@ -62,4 +62,3 @@ export function blockFeedQueryIsExpressible(query: BlockFeedQuery): boolean {
     query.ceilingBlock,
   ].every((value) => value == null || safeBlockNumber(value) !== null);
 }
-

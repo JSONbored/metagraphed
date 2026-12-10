@@ -505,12 +505,16 @@ describe("answerBlockDetail: the chain core answers, and a gap DECLINES", () => 
     assert.equal(answer.kind === "gap" && answer.coverage?.head, ABOVE);
   });
 
-  test("an empty or unbound core still reports the gap, with a null window", async () => {
-    for (const env of [runner(registry([])).env, {}]) {
+  test("an empty core, or none behind a history owner, reports the gap", async () => {
+    const owner = { NATIVE_PROJECTIONS: "enabled" };
+    for (const env of [runner(registry([])).env, owner]) {
       const answer = await answerBlockDetail(env, String(ABOVE), hot(null));
       assert.equal(answer.kind, "gap");
       assert.equal(answer.kind === "gap" && answer.coverage, null);
     }
+    // With neither a core nor an owner the route keeps its empty answer.
+    const bare = await answerBlockDetail({}, String(ABOVE), hot(null));
+    assert.equal(bare.kind, "miss");
   });
 
   test("a HASH routes by the height the core resolves it to", async () => {

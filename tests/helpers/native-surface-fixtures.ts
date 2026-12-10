@@ -10,6 +10,10 @@ import * as subnet from "../../src/subnet-indexed-aggregates.ts";
 import * as weights from "../../src/account-weight-setters-native.ts";
 import * as nominators from "../../src/validator-nominators-indexed.ts";
 import { nativeAccountRow } from "./native-account-row.ts";
+import {
+  chainCoreDetailDouble,
+  type ChainCoreDetailSource,
+} from "./native-detail-readers.ts";
 import { timed, TIMING_R2 } from "../../src/request-timing.ts";
 import * as lease from "../../src/lease-presence-native.ts";
 import { recordIndexedHistoryFailure } from "../../src/indexed-history-status.ts";
@@ -114,7 +118,33 @@ export function installNativeSurfaceFixtures() {
       ...row,
     });
   }
+  // One block's detail at the chain core's boundary, held whole from genesis:
+  // each read is a fixture query for the block's rows, or a hash's row.
+  const detail: ChainCoreDetailSource = {
+    block: async (_env, name, height) => {
+      const result = await rows(
+        `SELECT * FROM ${table(name)} WHERE block_number = ${height}`,
+      );
+      return (
+        result?.map((r) =>
+          name === "account_events"
+            ? accountRow(r)
+            : name === "chain_events"
+              ? chainRow(r)
+              : r,
+        ) ?? null
+      );
+    },
+    hash: async (_env, name, hash) => {
+      const key = name === "blocks" ? "block_hash" : "extrinsic_hash";
+      const result = await rows(
+        `SELECT * FROM ${table(name)} WHERE ${key} = '${hash}' LIMIT 1`,
+      );
+      return result?.[0] ?? null;
+    },
+  };
   beforeEach(() => {
+    restores.push(chainCoreDetailDouble(detail, active));
     const originalIdentity = identities.loadIndexedSubnetIdentities;
     restores.push(
       vi

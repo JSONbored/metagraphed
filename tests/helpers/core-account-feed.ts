@@ -74,8 +74,7 @@ export function coreAccountFeed(rows: readonly AccountEventsRow[]) {
           selector,
         ): AsyncGenerator<IndexedAccountFeedEntry> {
           for (const row of ordered)
-            if (selects(selector, row))
-              yield { token: tokens.get(row)!, row };
+            if (selects(selector, row)) yield { token: tokens.get(row)!, row };
         }),
       );
     });
