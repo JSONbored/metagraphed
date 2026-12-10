@@ -222,7 +222,7 @@ test("a bounded author feed distinguishes a known empty page from incomplete cov
     assert.equal(await loadBlockFeedColdTier(env, incomplete), null);
   }
   assert.equal(await loadBlockFeedColdTier({}, query), null);
-  const noReceipt = {
+  const noReceipt: Record<string, unknown> = {
     NATIVE_CHAIN_READ_STORE: { store: { query: async () => [] } },
   };
   assert.equal(await loadBlockFeedColdTier(noReceipt, query), null);
