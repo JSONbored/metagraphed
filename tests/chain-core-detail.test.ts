@@ -495,8 +495,8 @@ test("the chain-activity aggregate counts the newest window's events by pallet a
     { pallet: "System", method: "ExtrinsicFailed", count: 1 },
     { pallet: "System", method: "ExtrinsicSuccess", count: 1 },
   ]);
-  // A window reaching below the core's floor declines, so the caller asks the
-  // lakehouse for the older blocks instead of under-counting.
+  // A window reaching below the events coverage's floor declines rather than
+  // under-counting.
   assert.equal(await loadChainEventsStatsHotTier(env, 5), null);
   assert.equal(await loadChainEventsStatsHotTier(env, 0), null);
 });

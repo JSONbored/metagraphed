@@ -324,7 +324,7 @@ describe("coldTierChainEventsPayload", () => {
     }
   });
 
-  test("the all-events feed reads the lakehouse and clamps ?limit=", async () => {
+  test("the all-events feed reads the chain core and clamps ?limit=", async () => {
     // #9146: the feed now has a reader. The limit is clamped to the same
     // 1-100 range data-api enforced, so a caller cannot widen the page.
     const env = lakehouse([]);
@@ -338,7 +338,7 @@ describe("coldTierChainEventsPayload", () => {
     assert.ok("next_before" in payload);
   });
 
-  test("the stats aggregate reads the lakehouse", async () => {
+  test("the stats aggregate reads the chain core", async () => {
     const env = lakehouse([]);
     const answer = (await coldTierChainEventsPayload(
       env,
@@ -348,7 +348,7 @@ describe("coldTierChainEventsPayload", () => {
     assert.ok(payload, "stats must be covered, not fall through to null");
     assert.equal(payload.window_blocks, 500);
     assert.equal(payload.groups, 0);
-    assert.equal(answer.source, "lakehouse-cold-tier");
+    assert.equal(answer.source, "chain-detail-hot-tier");
   });
 
   test("the stats aggregate the chain core answers says so", async () => {
@@ -567,10 +567,10 @@ describe("branches with no network-aware reader decline off mainnet", () => {
   });
 });
 
-// The lakehouse leg answers every non-mainnet block, whatever the seam says.
-// answerBlockDetail owns that rule so a testnet ref is never resolved against
-// mainnet's D1 by resolveHotRef -- a leak no per-caller hot-leg guard catches.
-describe("block chain-events routes to the lakehouse off mainnet", () => {
+// A testnet block reads the chain core's testnet records, never mainnet's:
+// the network travels with every read, so a testnet ref cannot resolve
+// against finney -- a leak no per-caller guard would catch.
+describe("block chain-events reads the network's own records off mainnet", () => {
   test("a testnet block reads chain_testnet, and the D1 tier is never asked", async () => {
     const queries: string[] = [];
     globalThis.fetch = (async (_u: string, init: RequestInit) => {
@@ -621,8 +621,8 @@ describe("block chain-events routes to the lakehouse off mainnet", () => {
       "testnet",
     );
     assert.equal(answer?.kind, "answer");
-    assert.equal(answer?.tier, "cold");
-    assert.ok(queries.length > 0, "the lakehouse was never queried");
+    assert.equal(answer?.tier, "hot");
+    assert.ok(queries.length > 0, "the chain core was never queried");
     for (const q of queries) assert.match(q, /\bchain_testnet\.\w+/);
     assert.equal(d1Reads, 0, "the mainnet D1 tier must not be consulted");
   });
