@@ -26,7 +26,6 @@ to the former buffer.
 
 | Lane                                | Required source tables                                          |
 | ----------------------------------- | --------------------------------------------------------------- |
-| `account-balances`                  | Account balance rows and pass ledger                            |
 | `hotkey-alpha`                      | Alpha rows, pass ledger and referenced nominator positions      |
 | `validator-nominator-counts`        | Count rows and pass ledger                                      |
 | `subnet-hyperparams`                | Latest rows and history                                         |

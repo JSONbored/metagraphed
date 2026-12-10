@@ -31,36 +31,22 @@ vi.mock("pg", () => pg.module);
 
 const { default: worker } = await import("../workers/data-api.ts");
 
-const SCHEMA =
-  fs.readFileSync(
-    path.join(
-      process.cwd(),
-      "tests/fixtures/sqlite-schema/0017_account_balances.sql",
-    ),
-    "utf8",
-  ) +
-  fs.readFileSync(
-    path.join(
-      process.cwd(),
-      "tests/fixtures/sqlite-schema/0020_account_balances_passes.sql",
-    ),
-    "utf8",
-  ) +
-  fs.readFileSync(
-    path.join(
-      process.cwd(),
-      "tests/fixtures/sqlite-schema/0010_chain_detail.sql",
-    ),
-    "utf8",
-  );
+const SCHEMA = fs.readFileSync(
+  path.join(
+    process.cwd(),
+    "tests/fixtures/sqlite-schema/0010_chain_detail.sql",
+  ),
+  "utf8",
+);
 
 const COLDKEY = "5CXRfP2ekFhYQ6BCwEy5V8YyxgLmUmTNzHZTKAfTHKhKPBqE";
 
 let db: InstanceType<typeof DatabaseSync>;
 
-/** Make the next statement fail, so the retry path is reachable. */
+/** Make the next chain-core write fail, so the retry path is reachable. */
+let failNextCore: Error | null = null;
 function failNextWrite() {
-  pg.control.failNext = new Error("connection terminated");
+  failNextCore = new Error("connection terminated");
 }
 
 function message(body: unknown) {
@@ -75,20 +61,27 @@ function message(body: unknown) {
 
 // The vehicle lane (#10131). These tests are about the CONSUMER -- ack vs
 // retry, per-message disposal, decompression -- not about any lane's SQL, so
-// any lane with a real writer will do: account-balances since hotkey-alpha
-// retired (MET-7467).
+// any lane with a real writer will do: chain-detail, whose write the chain
+// core double below records, since the account-balances lane retired
+// (state.balances).
 function positionMessage(overrides: Record<string, unknown> = {}) {
   return message({
-    lane: "account-balances",
+    lane: "chain-detail",
     captured_at: 1_780_000_000_000,
-    rows: [
-      {
-        ss58: COLDKEY,
-        free_tao: 12.5,
-        reserved_tao: 0,
-        captured_at: 1_780_000_000_000,
-      },
-    ],
+    families: {
+      blockRows: [
+        {
+          block_number: 6_200_000,
+          block_hash: `0x${"aa".repeat(32)}`,
+          spec_version: 441,
+          extrinsic_count: 0,
+          chain_event_count: 0,
+          account_event_count: 0,
+          observed_at: 1_780_000_000_000,
+          synced_at: 1_780_000_000_000,
+        },
+      ],
+    },
     ...overrides,
   });
 }
@@ -100,6 +93,11 @@ const CHAIN_CORE_STORE = {
     _network: string,
     rows: Record<string, Record<string, unknown>[]>,
   ) {
+    if (failNextCore) {
+      const error = failNextCore;
+      failNextCore = null;
+      throw error;
+    }
     coreWrites.push(rows);
     return {
       blocks: rows.blockRows!.length,
@@ -134,6 +132,8 @@ beforeEach(() => {
   // primed failure would leak into the next one.
   pg.control.queries.length = 0;
   pg.control.failNext = null;
+  failNextCore = null;
+  coreWrites = [];
   db = new DatabaseSync(":memory:");
   db.exec(SCHEMA);
 });
@@ -157,37 +157,10 @@ function inserts(table: string) {
   );
 }
 
-const rows = () => inserts("account_balances");
+/** Every write the vehicle lane reached the chain core with. */
+const rows = () => coreWrites;
 
 describe("the sync queue consumer", () => {
-  test("writes account-balances and credits its declared pass", async () => {
-    // The lane whose truncation started all of this. The tally has to survive
-    // the transport: a queue knows a message arrived, not whether the whole
-    // scan did, and only the second fact catches a short pass.
-    const m = message({
-      lane: "account-balances",
-      captured_at: 1_780_000_000_000,
-      pass_total: 2,
-      rows: [
-        {
-          ss58: COLDKEY,
-          free_tao: 1000.5,
-          reserved_tao: 25.25,
-          captured_at: 1_780_000_000_000,
-        },
-      ],
-    });
-    await consume([m]);
-    assert.deepEqual(m.calls, ["ack"]);
-    assert.equal(rows().length, 1);
-    const tally = inserts("account_balances_passes");
-    assert.equal(tally.length, 1, "no tally statement was issued");
-    assert.ok(
-      tally[0]!.values.includes(2),
-      `the declared total did not reach the tally: ${JSON.stringify(tally[0]!.values)}`,
-    );
-  });
-
   test("writes a valid message and acks it", async () => {
     const m = positionMessage();
     await consume([m]);
@@ -253,7 +226,7 @@ describe("the sync queue consumer", () => {
     // meant an EMPTY writer map, and an empty map acks every message for every
     // lane and drops the rows. The Neon writers never needed that binding.
     const m = positionMessage();
-    await consume([m], { ...NO_NATIVE_WRITERS });
+    await consume([m], { ...NO_NATIVE_WRITERS, CHAIN_CORE_STORE: undefined });
     assert.deepEqual(m.calls, ["retry"]);
   });
 
@@ -300,7 +273,7 @@ describe("the sync queue consumer", () => {
 
     assert.deepEqual(m.calls, ["ack"]);
     assert.deepEqual(neighbour.calls, ["ack"], "and its batch-mate is fine");
-    assert.equal(coreWrites.length, 1, "written, not acked into the void");
+    assert.equal(coreWrites.length, 2, "written, not acked into the void");
     assert.equal(
       coreWrites[0]!.blockRows![0]!.block_number,
       6_100_001,
@@ -368,25 +341,6 @@ describe("the sync queue consumer", () => {
     assert.deepEqual(refused.calls, ["retry"]);
     assert.deepEqual(neighbour.calls, ["ack"]);
     assert.equal(rows().length, 1);
-  });
-
-  test("carries a declared pass through the queue to a tally write (metagraphed#9783)", async () => {
-    // The declaration has to survive the queue: a queue knows a message
-    // arrived, not whether the whole scan did.
-    //
-    // What this proves is that the QUEUE carries `pass_total` through to a
-    // tally write -- not what the tally statement itself computes, which is
-    // tests/pass-tally-neon's job. So the evidence is the statement and its
-    // bound values, for the reason `inserts` explains.
-    const m = positionMessage({ pass_total: 2 });
-    await consume([m]);
-    assert.deepEqual(m.calls, ["ack"]);
-    const tally = inserts("account_balances_passes");
-    assert.equal(tally.length, 1, "no tally statement was issued");
-    assert.ok(
-      tally[0]!.values.includes(2),
-      `the declared total did not survive the queue: ${JSON.stringify(tally[0]!.values)}`,
-    );
   });
 
   test("a dead-letter batch preserves observed bytes in KV while the lane-health store is full", async () => {
@@ -494,7 +448,7 @@ describe("the sync queue consumer", () => {
     const m = positionMessage();
     await worker.queue!(
       { queue: "sync-batches", messages: [m] } as never,
-      { ...pgMockEnv(), ...mockNativeWriters() } as never,
+      { ...pgMockEnv(), ...mockNativeWriters(), CHAIN_CORE_STORE } as never,
       { waitUntil: () => {} } as never,
     );
     assert.deepEqual(m.calls, ["ack"]);
@@ -549,8 +503,7 @@ describe("the sync queue consumer", () => {
 
     assert.deepEqual(chainDetail.calls, ["ack"]);
     assert.deepEqual(neighbour.calls, ["ack"], "the batch-mate still landed");
-    assert.equal(rows().length, 1, "and its rows were written");
-    assert.equal(coreWrites.length, 1);
+    assert.equal(coreWrites.length, 2, "and its rows were written");
     assert.equal(coreWrites[0]!.blockRows![0]!.block_number, 6_100_000);
     assert.equal(
       coreWrites[0]!.extrinsicRows!.length,

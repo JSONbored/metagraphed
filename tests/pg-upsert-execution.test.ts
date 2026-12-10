@@ -50,7 +50,7 @@ const MIGRATIONS = [
 const COLUMNS = ["hotkey", "netuid", "total_alpha", "captured_at"] as const;
 const CONFLICT = ["hotkey", "netuid"] as const;
 
-/** The predicate src/ledger-neon-write.ts carries, verbatim. */
+/** The predicate the retired ledger writer's hotkey-alpha plan carried, verbatim. */
 const FILTER =
   "EXISTS (SELECT 1 FROM nominator_positions np" +
   " WHERE np.hotkey = src.hotkey AND np.netuid = src.netuid::int)";

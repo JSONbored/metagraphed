@@ -129,7 +129,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   "0048_tao_usd_oracle.sql": {
     tables: ["app.tao_usd_oracle"],
     anchors: [
-      // Dropped by 0130: the oracle answers from market.tao_usd_feeds, and
+      // Dropped by 0131: the oracle answers from market.tao_usd_feeds, and
       // this is the surface it serves.
       { file: "schemas-src/routes/tao-usd.ts", symbol: "TaoUsdOracleSchema" },
     ],
@@ -617,6 +617,11 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       {
         file: "src/db/state-balance-days.ts",
         symbol: "createStateBalanceDaysStore",
+      },
+      // /accounts/{ss58}/balance reads state.balances.
+      {
+        file: "src/db/state-balance-days.ts",
+        symbol: "createStateBalancesStore",
       },
     ],
   },

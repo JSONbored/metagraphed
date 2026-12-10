@@ -9,7 +9,6 @@ import { producerStore } from "../workers/api.ts";
 import { persistSweep } from "../src/attribution-sweep.ts";
 import { persistComputeDeclaration } from "../src/compute-declarations-lane.ts";
 import { captureSubnetBurnHistory } from "../src/subnet-burn-history.ts";
-import { mirrorLedgerToNeon } from "../src/ledger-neon-write.ts";
 import { mirrorFamilyToNeon } from "../src/hyperparams-identity-neon-write.ts";
 import {
   mirrorBlocksHeadToNeon,
@@ -41,7 +40,6 @@ const stamp = 1790000000000;
 const lanes = [
   "blocks-head",
   "raw-capture-state",
-  "account-balances",
   "subnet-hyperparams",
   "account-identity",
   "subnet-identity",
@@ -51,13 +49,6 @@ let relations: string[];
 let bindings: ReturnType<typeof createPgProducerBindings>;
 let ownsSchema = false;
 const deps = { laneHealthDb: null };
-const pass = {
-  capturedAt: stamp,
-  expectedRows: 1,
-  receivedRows: 1,
-  nowMs: stamp,
-};
-
 describe(
   "native producer selectors on PostgreSQL 18",
   { concurrency: false },
@@ -207,17 +198,6 @@ describe(
     });
 
     it("executes every supported relational mirror with native source types and direct verdicts", async () => {
-      const outcomes = [];
-      outcomes.push(
-        await mirrorLedgerToNeon(
-          bindings,
-          null,
-          "account-balances",
-          [{ ss58: "a", free_tao: 2, reserved_tao: 0, captured_at: stamp }],
-          deps,
-          pass,
-        ),
-      );
       const families = [
         {
           lane: "subnet-hyperparams",
@@ -289,8 +269,6 @@ describe(
           JSON.stringify(result),
         );
       }
-      for (const outcome of outcomes)
-        assert.equal(outcome.result?.ok, true, JSON.stringify(outcome));
       assert.equal(
         (
           await runtime.read.first<{ registration_allowed: boolean }>(

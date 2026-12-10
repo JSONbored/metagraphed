@@ -7381,10 +7381,11 @@ export async function handleSubnetEventSummary(
 
 export const BALANCE_RATE_LIMIT = { limit: 100, windowSeconds: 60 };
 
-// GET /api/v1/accounts/{ss58}/balance (#1818): live TAO balance (free+reserved)
-// for one account, queried from the finney RPC at request time. 60s KV cache via
-// METAGRAPH_CONTROL. Returns 400 on invalid ss58; 200 with balance_tao:null on
-// RPC failure (schema-stable, consistent with blocks/extrinsics null-on-miss).
+// GET /api/v1/accounts/{ss58}/balance (#1818): TAO balance (free+reserved)
+// for one account, from typed state on mainnet and a chain read on testnet (60s
+// KV cache via METAGRAPH_CONTROL). Returns 400 on invalid ss58; 200 with
+// balance_tao:null when no value can be read (schema-stable, consistent with
+// blocks/extrinsics null-on-miss).
 // Served through the shared envelopeResponse so it carries the same ok/data
 // envelope, weak ETag, contract-version header, and 304/HEAD handling as every
 // other route — the body matches the AccountBalanceArtifact data schema.

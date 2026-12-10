@@ -36,7 +36,7 @@ import { compressSyncBatchMessage } from "./sync-batch-compress.ts";
 
 /** One chunk of a lane's pass, as producers enqueue it. */
 export interface SyncBatchMessage {
-  /** Which lane produced it -- `account-balances`, `neurons`, … */
+  /** Which lane produced it -- `neurons`, `chain-detail`, … */
   lane: string;
   /** The pass this chunk belongs to, stamped once by the producer at scan
    * start and repeated across every chunk. The completeness contract keys on
@@ -145,7 +145,6 @@ export type SyncBatchRowsMessage = SyncBatchMessage & {
  * list is what the consumer can accept, not what is currently routed.
  */
 export const SYNC_BATCH_LANES = [
-  "account-balances",
   "neurons",
   "account-identity",
   "chain-detail",

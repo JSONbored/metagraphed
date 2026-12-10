@@ -339,7 +339,6 @@ export function mockLaneHealthStore(): LaneHealthDb {
 export const ALL_LANES = [
   "neurons",
   "nominator-positions",
-  "account-balances",
   "hotkey-alpha",
   "validator-nominator-counts",
   "subnet-hyperparams",

@@ -228,7 +228,7 @@ describe("syncLaneUsesQueue", () => {
   test("selects per lane, so a cutover is one lane at a time", () => {
     const env = { ...bound, SYNC_QUEUE_LANES: "subnet-hyperparams" };
     assert.equal(syncLaneUsesQueue(env, "subnet-hyperparams"), true);
-    assert.equal(syncLaneUsesQueue(env, "account-balances"), false);
+    assert.equal(syncLaneUsesQueue(env, "account-identity"), false);
   });
 
   test("tolerates spacing in the list", () => {
@@ -459,7 +459,7 @@ describe("packSyncBatchMessages", () => {
 
   test("carries no pass declaration when the producer made none", () => {
     const messages = packSyncBatchMessages({
-      lane: "account-balances",
+      lane: "subnet-hyperparams",
       capturedAt: 1_785_970_245_474,
       rows: realisticChunk(10),
     });
