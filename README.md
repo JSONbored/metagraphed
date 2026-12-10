@@ -159,7 +159,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 
 <!-- BEGIN:REGISTRY-CATALOG -->
 
-**136 subnets registered on chain**, each under its on-chain name; **113 with a curated profile** — 97 with a site, 40 with docs, 101 with a public repo. Live health, search and history at **[metagraph.sh](https://metagraph.sh)**; per-subnet JSON at `https://api.metagraph.sh/api/v1/subnets/{netuid}`. Root (SN0) is base-layer chain infrastructure, listed below but not counted as a subnet.
+**136 subnets registered on chain**, each under its on-chain name; **112 with a curated profile** — 96 with a site, 40 with docs, 100 with a public repo. Live health, search and history at **[metagraph.sh](https://metagraph.sh)**; per-subnet JSON at `https://api.metagraph.sh/api/v1/subnets/{netuid}`. Root (SN0) is base-layer chain infrastructure, listed below but not counted as a subnet.
 
 **Focus areas:** `compute` 9 · `data` 5 · `inference` 5 · `language-models` 4 · `defi` 3 · `finance` 3 · `tee` 3 · `dashboard` 2 · `decentralized-training` 2 · `distributed-training` 2 · `mcp` 2 · `prediction-markets` 2
 
@@ -239,7 +239,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 - **[Elenost](https://metagraph.sh/subnets/73)** `SN73` — `defi` `otc` `treasury` · [site](https://elenost.ai/)
 - **[Gittensor](https://metagraph.sh/subnets/74)** `SN74` — `developer-tools` `repositories` · [site](https://gittensor.io) · [docs](https://docs.gittensor.io/) · [repo](https://github.com/entrius/gittensor/tree/main)
 - **[Hippius](https://metagraph.sh/subnets/75)** `SN75` — `depin` `storage` · [site](https://hippius.com/) · [docs](https://docs.hippius.com/) · [repo](https://github.com/thenervelab/thebrain)
-- **[Ormas](https://metagraph.sh/subnets/76)** `SN76` · [site](https://ormas.ai) · [repo](https://github.com/heroncovelabs/ormas-subnet)
+- **[Ormas](https://metagraph.sh/subnets/76)** `SN76`
 - **[Liquidity](https://metagraph.sh/subnets/77)** `SN77` — `defi` · [site](https://sn77.xyz) · [repo](https://github.com/creativebuilds/sn77)
 - **[Sentinel](https://metagraph.sh/subnets/78)** `SN78`
 - **[MVTRX](https://metagraph.sh/subnets/79)** `SN79` · [site](https://taos.im/) · [docs](https://simulate.trading/taos-im-paper) · [repo](https://github.com/taos-im/sn-79)
