@@ -216,7 +216,7 @@ type Fixed<O extends NativeCronOwner> = (typeof fixed)[O][number];
 /** One owner's default settings as its environment carries them, for the
  * application's Env (workers/native-env.d.ts): a fixed setting is typed as
  * its one value, and any other as a string a deployment may override. */
-export type NativeOwnerSettings<O extends NativeCronOwner> = {
+type NativeOwnerSettings<O extends NativeCronOwner> = {
   -readonly [K in keyof Defaults[O]]: K extends Fixed<O>
     ? Defaults[O][K]
     : string;
