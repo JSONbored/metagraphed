@@ -81,7 +81,7 @@ describe("loadExtrinsicFeedColdTier reads the chain core", () => {
       env: { ...TOKEN, NATIVE_CHAIN_READ_STORE: { store: { query } } } as never,
     };
   }
-  const pages = (seen: { sql: string }[]) =>
+  const pages = <T extends { sql: string }>(seen: T[]) =>
     seen.filter((read) => !read.sql.includes("FROM chain.coverage"));
 
   test("a full page comes from the chain core, in the feed's order", async () => {
