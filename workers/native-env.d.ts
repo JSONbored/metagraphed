@@ -351,16 +351,25 @@ interface ArchiveObjectEnv {
 }
 
 /** The realtime services that replaced the Durable Object hubs. */
+type SubnetStatusService =
+  import("../src/subnet-status-service.ts").SubnetStatusService;
+type McpSessionService =
+  import("../src/mcp-session-service.ts").McpSessionService;
+type NativeProducerSelection =
+  import("../src/native-producer-store.ts").NativeProducerSelection;
+type ProducerStoreEnv =
+  import("../src/native-producer-store.ts").NativeProducerEnv;
+
 interface NativeRealtimeEnv {
-  ALERTER_SERVICE?: import("../src/subnet-status-service.ts").SubnetStatusService;
-  MCP_SESSION_SERVICE?: import("../src/mcp-session-service.ts").McpSessionService;
-  CHAIN_FIREHOSE_SERVICE?: import("../src/subnet-status-service.ts").SubnetStatusService;
-  SUBNET_STATUS_SERVICE?: import("../src/subnet-status-service.ts").SubnetStatusService;
+  ALERTER_SERVICE?: SubnetStatusService;
+  MCP_SESSION_SERVICE?: McpSessionService;
+  CHAIN_FIREHOSE_SERVICE?: SubnetStatusService;
+  SUBNET_STATUS_SERVICE?: SubnetStatusService;
 }
 
 interface NativeProducerBindingEnv {
-  NATIVE_PRODUCER_STORE?: import("../src/native-producer-store.ts").NativeProducerSelection;
-  NATIVE_WRITE_RUNNERS?: import("../src/native-producer-store.ts").NativeProducerEnv["NATIVE_WRITE_RUNNERS"];
+  NATIVE_PRODUCER_STORE?: NativeProducerSelection;
+  NATIVE_WRITE_RUNNERS?: ProducerStoreEnv["NATIVE_WRITE_RUNNERS"];
 }
 
 /** The chain-detail sync POST's speed bump, which the data owner takes after
