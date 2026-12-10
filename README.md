@@ -159,9 +159,9 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 
 <!-- BEGIN:REGISTRY-CATALOG -->
 
-**136 subnets registered on chain**, each under its on-chain name; **120 with a curated profile** — 106 with a site, 42 with docs, 110 with a public repo. Live health, search and history at **[metagraph.sh](https://metagraph.sh)**; per-subnet JSON at `https://api.metagraph.sh/api/v1/subnets/{netuid}`. Root (SN0) is base-layer chain infrastructure, listed below but not counted as a subnet.
+**136 subnets registered on chain**, each under its on-chain name; **112 with a curated profile** — 96 with a site, 40 with docs, 100 with a public repo. Live health, search and history at **[metagraph.sh](https://metagraph.sh)**; per-subnet JSON at `https://api.metagraph.sh/api/v1/subnets/{netuid}`. Root (SN0) is base-layer chain infrastructure, listed below but not counted as a subnet.
 
-**Focus areas:** `compute` 9 · `data` 6 · `inference` 6 · `defi` 4 · `language-models` 4 · `finance` 3 · `prediction-markets` 3 · `computer-vision` 2 · `dashboard` 2 · `decentralized-training` 2 · `depin` 2 · `distributed-training` 2
+**Focus areas:** `compute` 9 · `data` 5 · `inference` 5 · `language-models` 4 · `defi` 3 · `finance` 3 · `tee` 3 · `dashboard` 2 · `decentralized-training` 2 · `distributed-training` 2 · `mcp` 2 · `prediction-markets` 2
 
 - **[root](https://metagraph.sh/subnets/0)** `SN0` — `chain-rpc` · [site](https://bittensor.com) · [docs](https://docs.learnbittensor.org/concepts/bittensor-networks) · [repo](https://github.com/opentensor/subtensor)
 - **[Apex](https://metagraph.sh/subnets/1)** `SN1` · [site](https://apex.macrocosmos.ai) · [docs](https://docs.macrocosmos.ai/subnets/subnet-1-apex) · [repo](https://github.com/macrocosm-os/apex)
@@ -202,7 +202,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 - **[Weir](https://metagraph.sh/subnets/36)** `SN36` · [site](https://weircompute.com) · [repo](https://github.com/weircompute/weir-subnet)
 - **[Aurelius](https://metagraph.sh/subnets/37)** `SN37` — `alignment` · [site](https://aureliusaligned.ai) · [repo](https://github.com/Aurelius-Protocol/Aurelius-Protocol)
 - **[ChronoLLM](https://metagraph.sh/subnets/38)** `SN38` — `language-models` · [site](https://chronollm.crunchdao.com/) · [docs](https://github.com/chronollm/sn38/blob/main/docs/miner.md) · [repo](https://github.com/chronollm/sn38)
-- **[Kokoah](https://metagraph.sh/subnets/39)** `SN39` — `compute`
+- **[Kokoah](https://metagraph.sh/subnets/39)** `SN39`
 - **[Ralph](https://metagraph.sh/subnets/40)** `SN40` — `distributed-training` `language-models` · [site](https://ralphlabs.ai) · [docs](https://github.com/RalphLabsAI/ralph/blob/main/docs/Ralph-Whitepaper-v1.3.pdf) · [repo](https://github.com/RalphLabsAI/ralph)
 - **[Almanac](https://metagraph.sh/subnets/41)** `SN41` — `prediction-markets` · [site](https://almnc.ai) · [repo](https://github.com/corvxai/almanac)
 - **[CADmind](https://metagraph.sh/subnets/42)** `SN42` — `data` `tee` · [site](https://cadmind.ai) · [docs](https://developers.gopher-ai.com/docs/subnet/intro) · [repo](https://github.com/cadmindai/cadmind-einstein)
@@ -221,8 +221,8 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 - **[NIOME](https://metagraph.sh/subnets/55)** `SN55` — `genomics` `synthetic-data` · [site](https://niome.genomes.io) · [repo](https://github.com/genomesio/subnet-niome)
 - **[Gradients](https://metagraph.sh/subnets/56)** `SN56` — `ai-training` `operational-interface` · [site](https://www.gradients.io/) · [docs](https://api.gradients.io/docs) · [repo](https://github.com/gradients-ai/G.O.D)
 - **[Roa](https://metagraph.sh/subnets/57)** `SN57`
-- **[Attune](https://metagraph.sh/subnets/58)** `SN58` — `ai-marketplace` `payments` · [site](https://attune.robotensor.ai) · [docs](https://handshake58.com/skill.md) · [repo](https://github.com/robotensor/attune-subnet)
-- **[agent-arena](https://metagraph.sh/subnets/59)** `SN59` — `language` · [site](https://babelbit.ai/) · [repo](https://github.com/babelbit/babelbit_subnet)
+- **[Attune](https://metagraph.sh/subnets/58)** `SN58`
+- **[Subnet 59](https://metagraph.sh/subnets/59)** `SN59`
 - **[Bitsec.ai](https://metagraph.sh/subnets/60)** `SN60` — `security` · [site](https://bitsec.ai) · [repo](https://github.com/Bitsec-AI/sandbox)
 - **[RedTeam](https://metagraph.sh/subnets/61)** `SN61` — `cybersecurity` · [site](https://www.theredteam.io/) · [docs](https://docs.theredteam.io/) · [repo](https://github.com/RedTeamSubnet/RedTeam)
 - **[Ridges](https://metagraph.sh/subnets/62)** `SN62` — `agents` · [site](https://www.ridges.ai/) · [repo](https://github.com/ridgesai/ridges)
@@ -233,9 +233,9 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 - **[Harnyx](https://metagraph.sh/subnets/67)** `SN67` · [site](https://harnyx.ai/) · [repo](https://github.com/harnyx/harnyx)
 - **[NOVA](https://metagraph.sh/subnets/68)** `SN68` · [site](https://www.metanova-labs.ai) · [repo](https://github.com/metanova-labs/nova/)
 - **[Herald](https://metagraph.sh/subnets/69)** `SN69` · [site](https://www.heraldmedia.ai) · [repo](https://github.com/HeraldMedia/herald)
-- **[Fugal](https://metagraph.sh/subnets/70)** `SN70` · [site](https://www.fugalai.com) · [repo](https://github.com/fugal-ai/fugal-subnet)
+- **[Fugal](https://metagraph.sh/subnets/70)** `SN70`
 - **[Leadpoet](https://metagraph.sh/subnets/71)** `SN71` · [site](https://leadpoet.com) · [repo](https://github.com/leadpoet/leadpoet)
-- **[coldev](https://metagraph.sh/subnets/72)** `SN72` — `computer-vision` `data` `depin` · [site](https://www.natix.network/?utm_source=bittensor) · [docs](https://docs.natix.network/whitepaper) · [repo](https://github.com/natixnetwork/streetvision-subnet)
+- **[coldev](https://metagraph.sh/subnets/72)** `SN72`
 - **[Elenost](https://metagraph.sh/subnets/73)** `SN73` — `defi` `otc` `treasury` · [site](https://elenost.ai/)
 - **[Gittensor](https://metagraph.sh/subnets/74)** `SN74` — `developer-tools` `repositories` · [site](https://gittensor.io) · [docs](https://docs.gittensor.io/) · [repo](https://github.com/entrius/gittensor/tree/main)
 - **[Hippius](https://metagraph.sh/subnets/75)** `SN75` — `depin` `storage` · [site](https://hippius.com/) · [docs](https://docs.hippius.com/) · [repo](https://github.com/thenervelab/thebrain)
@@ -245,7 +245,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 - **[MVTRX](https://metagraph.sh/subnets/79)** `SN79` · [site](https://taos.im/) · [docs](https://simulate.trading/taos-im-paper) · [repo](https://github.com/taos-im/sn-79)
 - **[OpenRoboto](https://metagraph.sh/subnets/80)** `SN80` · [site](https://www.openroboto.ai/) · [repo](https://github.com/openroboto-ai/openroboto-subnet)
 - **[Reliquary](https://metagraph.sh/subnets/81)** `SN81` — `decentralized-training` · [site](https://www.reliqua.ai/) · [docs](https://github.com/one-covenant/grail/tree/main/docs) · [repo](https://github.com/reliquadotai/reliquary)
-- **[Noah](https://metagraph.sh/subnets/82)** `SN82` · [site](https://subnet82.com) · [repo](https://github.com/Vora-Inc/NOAH)
+- **[Noah](https://metagraph.sh/subnets/82)** `SN82`
 - **[CliqueAI](https://metagraph.sh/subnets/83)** `SN83` · [site](https://cliqueai.toptensor.ai/) · [repo](https://github.com/toptensor/CliqueAI)
 - **[Soren](https://metagraph.sh/subnets/84)** `SN84`
 - **[Vidaio](https://metagraph.sh/subnets/85)** `SN85` · [site](https://vidaio.io/) · [repo](https://github.com/vidaio-subnet/vidaio-subnet)
@@ -253,9 +253,9 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 - **[Provenonce](https://metagraph.sh/subnets/87)** `SN87` — `video-intelligence` `vision` · [site](https://provenonce.ai) · [docs](https://docs.luminar.network/)
 - **[Investing](https://metagraph.sh/subnets/88)** `SN88` — `data-artifact` `finance` · [site](https://Investing88.ai) · [repo](https://github.com/mobiusfund/investing)
 - **[InfiniteQuant](https://metagraph.sh/subnets/89)** `SN89` · [site](https://infinitequant.app) · [docs](https://github.com/backend-developers-ltd/InfiniteHash/blob/master/docs/subnet_auction_incentive_system.md) · [repo](https://github.com/DeltaCompute24/InfiniteQuant-Subnet)
-- **[KubeTEE](https://metagraph.sh/subnets/90)** `SN90` — `prediction-markets` `verification` · [site](https://kubetee.ai) · [repo](https://github.com/KubeTEE-AI/kubetee-subnet)
+- **[KubeTEE](https://metagraph.sh/subnets/90)** `SN90` — `compute` `tee`
 - **[cascade](https://metagraph.sh/subnets/91)** `SN91` · [site](https://www.cascade.industries/) · [repo](https://github.com/TensorLink-AI/cascade)
-- **[REAX](https://metagraph.sh/subnets/92)** `SN92` — `inference` `stale-source-restored` · [site](https://reax.co/) · [repo](https://github.com/reaxlabs/reax-subnet)
+- **[REAX](https://metagraph.sh/subnets/92)** `SN92`
 - **[Bitcast](https://metagraph.sh/subnets/93)** `SN93` · [site](https://stats.bitcast.network/) · [repo](https://github.com/bitcast-network/bitcast)
 - **[Cathedral](https://metagraph.sh/subnets/94)** `SN94` · [site](https://cathedral.computer/) · [repo](https://github.com/cathedralai/cathedral-sandbox)
 - **[Actual](https://metagraph.sh/subnets/95)** `SN95` — `inference` `model-registry` · [site](https://actual.inc) · [repo](https://github.com/actual-computer/actual-subnet-95)
@@ -266,12 +266,12 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 - **[Cortex](https://metagraph.sh/subnets/100)** `SN100` — `ai-research` · [site](https://network.cortex.foundation) · [docs](https://www.platform.network/docs) · [repo](https://github.com/CortexLM/cortex)
 - **[Tag101](https://metagraph.sh/subnets/101)** `SN101` · [site](http://tag101.ai) · [repo](https://github.com/tag101-ai/tag101)
 - **[ConnitoAI](https://metagraph.sh/subnets/102)** `SN102` · [site](https://connito.ai/) · [repo](https://github.com/Connito-AI/Connito)
-- **[Terza Inference](https://metagraph.sh/subnets/103)** `SN103` · [site](https://terza.si) · [repo](https://github.com/terza-labs/terza-miner)
+- **[Terza Inference](https://metagraph.sh/subnets/103)** `SN103`
 - **[TAOstatus](https://metagraph.sh/subnets/104)** `SN104` — `no-public-project-surface` · [site](https://taostatus.com/) · [repo](https://github.com/taostatus/taostatus-subnet)
 - **[Beam](https://metagraph.sh/subnets/105)** `SN105` · [site](https://b1m.ai) · [repo](https://github.com/orgs/Beam-Network/repositories)
 - **[Nodexo](https://metagraph.sh/subnets/106)** `SN106` — `compute` `gpu` · [site](https://nodexo.ai) · [docs](https://docs.nodexo.ai/) · [repo](https://github.com/nodexo-ai/nodexo)
 - **[Minos](https://metagraph.sh/subnets/107)** `SN107` · [site](https://theminos.ai) · [repo](https://github.com/minos-protocol/minos_subnet)
-- **[ChipForge](https://metagraph.sh/subnets/108)** `SN108` · [site](https://www.chipforge.io/) · [repo](https://github.com/TatsuProject/ChipForge_SN108)
+- **[ChipForge](https://metagraph.sh/subnets/108)** `SN108`
 - **[Subnet 109](https://metagraph.sh/subnets/109)** `SN109`
 - **[Green Compute](https://metagraph.sh/subnets/110)** `SN110` — `model-directory` · [site](https://www.green-compute.com/) · [docs](https://github.com/e35ventura/taopedia-articles/blob/main/content/pages/subnet_110/index.mdx)
 - **[Claims](https://metagraph.sh/subnets/111)** `SN111` — `data` `ugc` · [repo](https://github.com/DeSciClaims/Claims)
@@ -279,7 +279,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 - **[Elo](https://metagraph.sh/subnets/113)** `SN113`
 - **[bitts.io](https://metagraph.sh/subnets/114)** `SN114` — `mcp` · [site](https://thesoma.ai) · [repo](https://github.com/DendriteHQ/SOMA)
 - **[MoirAI](https://metagraph.sh/subnets/115)** `SN115` · [repo](https://github.com/moirai115/MoirAI)
-- **[Carbon](https://metagraph.sh/subnets/116)** `SN116` — `defi` `lending` · [site](https://carbonphysics.ai) · [repo](https://github.com/carbonphysicsai/Carbon)
+- **[Carbon](https://metagraph.sh/subnets/116)** `SN116`
 - **[everyframe.studio](https://metagraph.sh/subnets/117)** `SN117` · [site](https://everyframe.studio/) · [repo](https://github.com/everyframe-studios/everyframe-miner)
 - **[Ditto](https://metagraph.sh/subnets/118)** `SN118` — `agent-memory` · [site](https://heyditto.ai) · [docs](https://heyditto.ai/docs/) · [repo](https://github.com/orgs/ditto-assistant/repositories)
 - **[CapabilityForge Next](https://metagraph.sh/subnets/119)** `SN119` — `virtual-world` · [repo](https://github.com/capabilityforge-next/capabilityforge)

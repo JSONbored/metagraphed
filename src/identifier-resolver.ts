@@ -159,31 +159,32 @@ export function resolveIdentifier(query: unknown): ResolvedIdentifier[] {
   }
 
   // --- a bare integer: a block height AND possibly a netuid -----------------
-  // The genuinely ambiguous case. `7` is subnet 7 and block 7, both real. The
-  // block reading is listed first because block heights span the whole range
-  // while netuids stop at a few hundred, so a large number is unambiguous and a
-  // small one is the case that needs the choice shown.
+  // The genuinely ambiguous case. `7` is subnet 7 and block 7, both real. In
+  // netuid range the subnet reading is listed first: a small number typed into
+  // an explorer's search is far more often a subnet than one of the chain's
+  // first thousand blocks, and the header palette and the homepage omnibox
+  // order it the same way (`apps/ui/src/lib/metagraphed/numeric-query.ts`,
+  // #12025). Above the ceiling the number is a block alone, and exact.
   if (/^\d{1,12}$/.test(q)) {
     const n = Number(q);
-    const out: ResolvedIdentifier[] = [
+    const block: ResolvedIdentifier = {
+      kind: "block",
+      value: String(n),
+      api_path: `/api/v1/blocks/${n}`,
+      ui_path: `/blocks/${n}`,
+      exact: n > RESOLVER_MAX_NETUID,
+    };
+    if (n > RESOLVER_MAX_NETUID) return [block];
+    return [
       {
-        kind: "block",
-        value: String(n),
-        api_path: `/api/v1/blocks/${n}`,
-        ui_path: `/blocks/${n}`,
-        exact: n > RESOLVER_MAX_NETUID,
-      },
-    ];
-    if (n <= RESOLVER_MAX_NETUID) {
-      out.push({
         kind: "subnet",
         value: String(n),
         api_path: `/api/v1/subnets/${n}`,
         ui_path: `/subnets/${n}`,
         exact: false,
-      });
-    }
-    return out;
+      },
+      block,
+    ];
   }
 
   return [];

@@ -19,10 +19,10 @@
     "source_count": 4,
     "verified_at": "2026-07-16T05:20:00.000Z"
   },
-  "name": "agent-arena",
+  "name": "Babelbit",
   "netuid": 59,
-  "registered_at_block": 8938771,
-  "notes": "Maintainer-reviewed pass for SN59. The registry/reviews/maintainer-reviewed.json decision ledger already records this subnet as maintainer-reviewed (elevated 2026-06-20 via the provenance review queue, #1235), but this overlay's own curation.level had drifted and still read community-seeded/unreviewed with categories empty and no website/source-repo surfaces despite website_url/source_repo already being set -- this pass reconciles the file to match the recorded decision. Added the missing website and source-repo surfaces. Fixed 3 surfaces having no probe config at all -- the registry-wide gap tracked in #5932; /health rejects HEAD (405) so its probe uses GET. Diffed the full 16-path OpenAPI schema: added one new no-auth no-param surface, /debug/network (chain connectivity, neuron count, sample hotkeys -- already-public on-chain identifiers). All other undiscovered routes require HTTPBearer auth.",
+  "registered_at_block": 4401833,
+  "notes": "Record of SN59's previous registration (block 4,401,833): Babelbit. Netuid 59 was re-registered at block 8,938,771 by a new owner, so this manifest no longer applies; the new registration is served from the chain. Maintainer-reviewed pass for SN59. The registry/reviews/maintainer-reviewed.json decision ledger already records this subnet as maintainer-reviewed (elevated 2026-06-20 via the provenance review queue, #1235), but this overlay's own curation.level had drifted and still read community-seeded/unreviewed with categories empty and no website/source-repo surfaces despite website_url/source_repo already being set -- this pass reconciles the file to match the recorded decision. Added the missing website and source-repo surfaces. Fixed 3 surfaces having no probe config at all -- the registry-wide gap tracked in #5932; /health rejects HEAD (405) so its probe uses GET. Diffed the full 16-path OpenAPI schema: added one new no-auth no-param surface, /debug/network (chain connectivity, neuron count, sample hotkeys -- already-public on-chain identifiers). All other undiscovered routes require HTTPBearer auth.",
   "schema_version": 1,
   "slug": "sn-59",
   "social": {
