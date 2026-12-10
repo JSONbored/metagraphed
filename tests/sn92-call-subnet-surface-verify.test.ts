@@ -26,7 +26,9 @@ const SURFACE_ID = "sn-92-taomarketcap-subnet-api";
 
 const registry = JSON.parse(
   readFileSync(
-    fileURLToPath(new URL("../registry/subnets/tensorclaw.json", import.meta.url)),
+    fileURLToPath(
+      new URL("../registry/subnets/tensorclaw.json", import.meta.url),
+    ),
     "utf8",
   ),
 );
