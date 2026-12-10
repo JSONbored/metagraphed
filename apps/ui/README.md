@@ -23,9 +23,9 @@ holds **no** subnet data; it renders what the
 
 ## Stack
 
-Vite · React 19 · [TanStack Start](https://tanstack.com/start) (SSR via Nitro's
-`cloudflare-module` preset) · [TanStack Router/Query](https://tanstack.com) · Tailwind ·
-Radix/shadcn. Deploys as a Cloudflare Worker — see [DEPLOY.md](./DEPLOY.md).
+Vite · React 19 · [TanStack Start](https://tanstack.com/start) (SSR via Nitro; the deployed
+build is its `node-server` preset) · [TanStack Router/Query](https://tanstack.com) · Tailwind ·
+Radix/shadcn. Served by the application image as a Node server — see [DEPLOY.md](./DEPLOY.md).
 
 ## Getting started
 

@@ -1,8 +1,7 @@
 // The gamma-deposits serving family (#13164): the pure builder, the native
-// store seam, the PostgreSQL store module, and the REST handler. The GraphQL
-// and MCP mirrors are exercised in tests/graphql.test.ts and
-// tests/mcp-neuron-hotkey-lookup.test.ts; the real PostgreSQL schema behind
-// createPgGammaDepositsStore is proven by tests/pg-gamma.pg18.ts.
+// store seam and the REST handler. The GraphQL and MCP mirrors are exercised
+// in tests/graphql.test.ts and tests/mcp-neuron-hotkey-lookup.test.ts; the
+// typed store behind it is proven by tests/market-store.test.ts.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
@@ -10,10 +9,6 @@ import {
   loadGammaDeposits,
 } from "../src/gamma-deposits.ts";
 import { selectedGammaDepositsStore } from "../src/gamma-deposits-store.ts";
-import {
-  GAMMA_DEPOSITS_ROW_CAP,
-  createPgGammaDepositsStore,
-} from "../src/pg-gamma-deposits.ts";
 import { handleGammaDeposits } from "../workers/request-handlers/entities.ts";
 import { handleRequest } from "../workers/api.ts";
 import type { Row } from "./row-type.ts";
@@ -177,29 +172,6 @@ describe("selectedGammaDepositsStore / loadGammaDeposits", () => {
         /Invalid native gamma deposits store/,
       );
     }
-  });
-});
-
-describe("createPgGammaDepositsStore", () => {
-  test("reads the chain's deposits, largest first, capped", async () => {
-    const calls: { sql: string; params?: readonly unknown[] }[] = [];
-    const store = createPgGammaDepositsStore({
-      read: {
-        async query<T>(sql: string, params?: readonly unknown[]) {
-          calls.push({ sql, params });
-          return [depositRow()] as T[];
-        },
-        async first() {
-          throw new Error("unexpected first");
-        },
-      },
-    });
-    assert.deepEqual(await store.rows(), [depositRow()]);
-    assert.equal(calls.length, 1);
-    assert.match(calls[0].sql, /FROM app\.gamma_deposits/);
-    assert.match(calls[0].sql, /ORDER BY length\(balance\) DESC, balance DESC/);
-    assert.match(calls[0].sql, new RegExp(`LIMIT ${GAMMA_DEPOSITS_ROW_CAP}$`));
-    assert.equal(calls[0].params, undefined);
   });
 });
 

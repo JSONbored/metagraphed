@@ -21,9 +21,6 @@ import { createPgSubnetAlphaDividendsStore } from "./pg-subnet-alpha-dividends.t
 import { createPgColdkeySwapsStore } from "./pg-coldkey-swaps.ts";
 import { createPgAccountProxiesStore } from "./pg-proxies.ts";
 import { createPgAccountMultisigsStore } from "./pg-multisigs.ts";
-import { createPgSubnetGammaStore } from "./pg-subnet-gamma.ts";
-import { createPgGammaDepositsStore } from "./pg-gamma-deposits.ts";
-import { createPgSubnetServicesStore } from "./pg-subnet-services.ts";
 import { createPgSubnetEmissionStore } from "./pg-subnet-emission.ts";
 import { createPgMarketStore } from "./pg-market.ts";
 import { createPgMarketEconomicsStore } from "./pg-market-economics.ts";
@@ -77,11 +74,8 @@ import {
   withStateOwnerColdkey,
   withStateTempos,
 } from "./db/subnet-state.ts";
-import { createPgSubnetSwapStore } from "./pg-subnet-swap.ts";
-import { createPgSubnetAlphaAssetsStore } from "./pg-subnet-alpha-assets.ts";
 import { createPgSubnetLimitOrdersStore } from "./pg-subnet-limit-orders.ts";
 import { createPgEvmAssociationsStore } from "./pg-evm-associations.ts";
-import { createPgTaoUsdOracleStore } from "./pg-tao-usd-oracle.ts";
 import {
   createPgNeuronCaptureStore,
   type PgNeuronCaptureOptions,
@@ -139,16 +133,9 @@ export function createNativeStateBindings(
   // Phase 2's subnet reads answer from the state schema once the producer
   // has observed each family (src/db/subnet-state.ts).
   const subnets = createPgSubnetStateStore(state.read, chain.read);
-  // Phase 4's store contracts read the typed tables wherever they hold what
-  // the app tables do (src/typed-economics-stores.ts).
-  const economics = createTypedEconomicsStores(market, {
-    gamma: createPgSubnetGammaStore(app),
-    deposits: createPgGammaDepositsStore(app),
-    services: createPgSubnetServicesStore(app),
-    swap: createPgSubnetSwapStore(app),
-    alphaAssets: createPgSubnetAlphaAssetsStore(app),
-    oracle: createPgTaoUsdOracleStore(app),
-  });
+  // Phase 4's store contracts read the typed tables
+  // (src/typed-economics-stores.ts).
+  const economics = createTypedEconomicsStores(market);
   const stateViews = nativeSource(sources, "state_views");
   const identityState = createPgAccountIdentityStateStore({
     state,

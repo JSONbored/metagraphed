@@ -6517,9 +6517,9 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   "/api/v1/chain/baskets/coverage",
   "/api/v1/validators/{hotkey}/basket",
   "/api/v1/validators/{hotkey}/basket/history",
-  // #13164: app.subnet_gamma, app.chain_gamma, app.gamma_deposits and
-  // app.subnet_services have no network column -- a testnet-addressed
-  // request would be served MAINNET Gamma state the day the captures fill.
+  // #13164: market.pool_samples and state.gamma_network, gamma_deposits and
+  // subnet_services have no network column -- a testnet-addressed request
+  // would be served MAINNET Gamma state.
   "/api/v1/subnets/{netuid}/gamma",
   "/api/v1/subnets/{netuid}/gamma/history",
   "/api/v1/chain/gamma",
@@ -6559,9 +6559,8 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // state.metagraph_epochs and state.weights carry no network dimension,
   // and the funder read is finney's.
   "/api/v1/subnets/{netuid}/insider-signals",
-  // #13165: app.swap_balancer and app.alpha_assets have no network column --
-  // a testnet-addressed request would be served MAINNET balancer state the
-  // day the captures fill.
+  // #13165: market.pool_samples has no network column -- a testnet-addressed
+  // request would be served MAINNET balancer state.
   "/api/v1/subnets/{netuid}/swap",
   "/api/v1/subnets/{netuid}/alpha-assets",
   // #13165: the LimitOrders relation events have no network column either.

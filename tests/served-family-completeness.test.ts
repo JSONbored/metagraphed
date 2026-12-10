@@ -129,9 +129,10 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   "0048_tao_usd_oracle.sql": {
     tables: ["app.tao_usd_oracle"],
     anchors: [
-      // Served through the economics artifact (TAO/USD cron writes, the
-      // economics read path serves); the store is the contract boundary.
-      { file: "src/pg-tao-usd-oracle.ts", symbol: "tao_usd_oracle" },
+      // Retired from the serving path: the oracle answers from
+      // market.tao_usd_feeds. Declared, and granted, until the change that
+      // drops the legacy economics tables.
+      { file: "src/native-source-manifest.ts", symbol: '"tao_usd_oracle"' },
     ],
   },
   "0049_swap_liquidity.sql": {

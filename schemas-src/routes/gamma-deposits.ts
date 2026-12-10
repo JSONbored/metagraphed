@@ -1,6 +1,6 @@
 // GET /api/v1/gamma/deposits (#13164; #13161, epic #13142). The chain's
-// Gamma deposit state, served live from app.gamma_deposits (migration 0047)
-// through the native store seam. The burn tick's Gamma capture
+// Gamma deposit state, served live from state.gamma_deposits (migration
+// 0074) through the native store seam. The burn tick's Gamma capture
 // (src/chain-gamma-capture.ts) fills it from SubtensorModule.GammaDeposits,
 // so until a store is bound and a capture observed this route serves the
 // schema-stable decline below, never a fabricated deposit-free chain.

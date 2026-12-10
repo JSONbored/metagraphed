@@ -58,5 +58,5 @@ distribution mirrors, not the source of truth.
 
 ## Frontend
 
-The UI lives in [metagraphed-ui](https://github.com/JSONbored/metagraphed-ui) and
-deploys via Cloudflare Workers Builds (Bun) on push to its `main`.
+The UI lives in [`apps/ui`](apps/ui) and is built into the application image as a
+Node server; see [`apps/ui/DEPLOY.md`](apps/ui/DEPLOY.md).
