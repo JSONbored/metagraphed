@@ -80,6 +80,18 @@ describe("evm-precompiles registry", () => {
     const swap = neuron.functions.find((f) => f.name === "swapColdkey")!;
     assert.equal(swap.signature, "swapColdkey(bytes32)");
     assert.deepEqual(swap.argNames, ["new_coldkey"]);
+    // Upstream's neuron.rs set_identity parameter order, which the table
+    // takes from the identity vocabulary's owner.
+    const identity = neuron.functions.find((f) => f.name === "setIdentity")!;
+    assert.deepEqual(identity.argNames, [
+      "name",
+      "url",
+      "github_repo",
+      "image",
+      "discord",
+      "description",
+      "additional",
+    ]);
     assert.deepEqual(
       [2063, 2064, 2065, 2066, 2067, 2068].map(
         (index) =>

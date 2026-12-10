@@ -27,6 +27,8 @@
 // file) cover every ABI-dispatched precompile call subtensor's EVM exposes.
 import { keccak_256 } from "@noble/hashes/sha3.js";
 
+import { IDENTITY_FIELDS } from "./relations-store.ts";
+
 const WORD_BYTES = 32;
 
 // The one call site (decodeAbiArgs below) always passes an even-length
@@ -803,15 +805,9 @@ export const EVM_PRECOMPILES: EvmPrecompileEntry[] = [
           "string",
           "string",
         ],
-        argNames: [
-          "name",
-          "url",
-          "github_repo",
-          "image",
-          "discord",
-          "description",
-          "additional",
-        ],
+        // The chain identity's own fields, in the precompile's parameter
+        // order: the owner is the identity vocabulary, not this table.
+        argNames: [...IDENTITY_FIELDS],
       },
       {
         name: "tryAssociateHotkey",
