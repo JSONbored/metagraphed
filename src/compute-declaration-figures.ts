@@ -29,18 +29,21 @@
 //
 // ## WHICH OF THESE CAN GO STALE, AND WHAT STOPS THEM
 //
-// The first three are properties of the REGISTRY, so they are re-derived from
-// registry/subnets/*.json by tests/compute-declaration-figures.test.ts, which
-// fails the moment a subnet or a min_compute surface is added or removed. They
-// cannot drift silently.
+// The registered-declaration counts are properties of the REGISTRY, so they are
+// re-derived from registry/subnets/*.json by
+// tests/compute-declaration-figures.test.ts, which fails the moment a
+// min_compute surface is added or removed. They cannot drift silently.
 //
-// The fourth cannot be derived that way: whether a declaration asks for a GPU
+// The published sentences say "most subnets" register no declaration rather
+// than quoting a total. A total of manifests moved with every subnet a
+// contributor added, so every registry PR had to edit this file and seven
+// generated contracts, and each one conflicted with the next. It also read as
+// the chain's subnet count, which it never was: it counted curated manifests.
+//
+// The GPU count cannot be derived that way: whether a declaration asks for a GPU
 // is a property of the fetched DOCUMENT, not of the registry, so it is a
 // measurement with a date on it. Its test asserts the shape of the claim it
 // supports -- a minority -- rather than a number no build can check.
-
-/** Subnets in the registry. */
-export const SUBNETS_IN_REGISTRY = 130;
 
 /** Registered, publicly-fetchable `min_compute` surfaces -- the declarations
  * this card can ever read. Counted the way the lane itself selects them: by
@@ -50,12 +53,6 @@ export const SUBNETS_IN_REGISTRY = 130;
  * URL 404s, and it was dropped from the count at some point rather than counted
  * as registered-but-dead. It is registered. The prober owns whether it answers. */
 export const MIN_COMPUTE_SURFACES_REGISTERED = 18;
-
-/** Subnets registering no `min_compute` surface at all -- the `null` state, and
- * the common one. Exactly SUBNETS_IN_REGISTRY - MIN_COMPUTE_SURFACES_REGISTERED;
- * stated rather than computed so the published sentence and the assertion that
- * checks it read the same way. */
-export const SUBNETS_WITHOUT_A_DECLARATION = 112;
 
 /** Registered surfaces whose URL points at a MOVING ref (`/main/`, `/master/`)
  * rather than a pinned commit -- the reason `read_at_sha` resolves the commit

@@ -64,8 +64,6 @@ import { GraphqlResponsePayloadSchema } from "../schemas-src/internal-wire.ts";
 import {
   DECLARATIONS_REQUIRING_A_GPU,
   MIN_COMPUTE_SURFACES_REGISTERED,
-  SUBNETS_IN_REGISTRY,
-  SUBNETS_WITHOUT_A_DECLARATION,
 } from "./compute-declaration-figures.ts";
 import { isMcpCorePath } from "./github-oauth.ts";
 import { loadSubnetWeightSetters } from "./subnet-weight-setters-loader.ts";
@@ -9018,7 +9016,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "sitting beside a non-zero minimum VRAM or CUDA-core count -- the shape " +
       "an unedited template field takes beside an edited one -- and you must " +
       "NOT report it as either boolean. `null` means NO DECLARATION HAS BEEN " +
-      `READ, which is the state ${SUBNETS_WITHOUT_A_DECLARATION} of ${SUBNETS_IN_REGISTRY} subnets are in, and is never a ` +
+      `READ, which is the state most subnets are in, and is never a ` +
       "'this subnet needs no GPU'. A CPU-only subnet reports no GPU cost " +
       "rather than a zero: those are different claims. " +
       "READ ALL THREE OF `miner`, `validator` AND `unscoped`. Some subnets " +
