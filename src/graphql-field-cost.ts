@@ -53,40 +53,64 @@ export function graphqlFieldCostUnits(name: string): number {
   return path ? routeCost(path).weight : 0;
 }
 
+/** The most selections one document's pricing visits, each fragment once. */
+export const GRAPHQL_COST_VISIT_BUDGET = 4096;
+
 /**
  * What one document spends in total: each priced root field's weight for every
  * time an operation selects it, so aliasing one costly field ten times costs
  * ten times, or the default when it selects none. Only root fields are
  * priced, since a nested field of the same name is not the same read; a root
  * selection inside a fragment, spread or inline, is still a root selection.
+ *
+ * Each fragment is priced once and its price reused at every spread, as
+ * src/graphql-limits.ts's selectionComplexity counts it, so a chain of
+ * fragments each spreading the next twice is priced in time linear in the
+ * document, not exponential; `seen` only stops a cycle on the current path.
+ * The selections visited are bounded too (GRAPHQL_COST_VISIT_BUDGET): a
+ * document past it is not priced at all, and null says the caller must
+ * refuse it, never run it for free.
  */
-export function graphqlCostUnits(document: DocumentNode): number {
+export function graphqlCostUnits(document: DocumentNode): number | null {
   const fragments = new Map<string, FragmentDefinitionNode>();
   for (const definition of document.definitions)
     if (definition.kind === Kind.FRAGMENT_DEFINITION)
       fragments.set(definition.name.value, definition);
+  const memo = new Map<string, number>();
   const seen = new Set<string>();
-  const price = (selections: readonly SelectionNode[]): number => {
+  let visits = 0;
+  const price = (selections: readonly SelectionNode[]): number | null => {
     let units = 0;
     for (const selection of selections) {
+      if (++visits > GRAPHQL_COST_VISIT_BUDGET) return null;
+      let spent: number | null;
       if (selection.kind === Kind.FIELD) {
-        units += graphqlFieldCostUnits(selection.name.value);
+        spent = graphqlFieldCostUnits(selection.name.value);
       } else if (selection.kind === Kind.INLINE_FRAGMENT) {
-        units += price(selection.selectionSet.selections);
+        spent = price(selection.selectionSet.selections);
       } else {
         const name = selection.name.value;
         const fragment = fragments.get(name);
         if (!fragment || seen.has(name)) continue;
-        seen.add(name);
-        units += price(fragment.selectionSet.selections);
-        seen.delete(name);
+        spent = memo.get(name) ?? null;
+        if (spent === null) {
+          seen.add(name);
+          spent = price(fragment.selectionSet.selections);
+          seen.delete(name);
+          if (spent !== null) memo.set(name, spent);
+        }
       }
+      if (spent === null) return null;
+      units += spent;
     }
     return units;
   };
   let priced = 0;
   for (const definition of document.definitions)
-    if (definition.kind === Kind.OPERATION_DEFINITION)
-      priced += price(definition.selectionSet.selections);
+    if (definition.kind === Kind.OPERATION_DEFINITION) {
+      const units = price(definition.selectionSet.selections);
+      if (units === null) return null;
+      priced += units;
+    }
   return priced > 0 ? priced : DEFAULT_ROUTE_COST_WEIGHT;
 }

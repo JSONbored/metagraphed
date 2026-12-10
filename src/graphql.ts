@@ -10493,6 +10493,24 @@ async function chargeCostlyDocument(
   document: DocumentNode,
 ): Promise<Response | null> {
   const costUnits = graphqlCostUnits(document);
+  // Too many selections to price is too complex to run: refused, never free.
+  if (costUnits === null)
+    return new Response(
+      JSON.stringify({
+        errors: [
+          {
+            message: "Query is too complex to price; simplify its fragments.",
+            extensions: { code: "COMPLEXITY_LIMIT_EXCEEDED" },
+          },
+        ],
+      }),
+      {
+        status: 400,
+        headers: graphqlHeaders({
+          "x-metagraph-error-code": "graphql_validation_error",
+        }),
+      },
+    );
   if (costUnits <= DEFAULT_ROUTE_COST_WEIGHT) return null;
   const rateLimit = await applyTieredRateLimit(
     request,
