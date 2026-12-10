@@ -222,6 +222,11 @@ export type NativeOwnerSettings<O extends NativeCronOwner> = {
     : string;
 };
 
+/** Every owner's settings, keyed by owner. */
+export type NativeSettingsByOwner = {
+  [O in NativeCronOwner]: NativeOwnerSettings<O>;
+};
+
 export const NATIVE_REQUIRED_SECRETS = Object.freeze({
   api: [
     "MCP_SURFACE_CREDENTIAL_SECRET",

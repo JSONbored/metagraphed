@@ -371,9 +371,11 @@ interface ChainDetailSyncLimitEnv {
 
 // --- What each owner's environment carries ----------------------------------
 
-/** One owner's default settings, typed by the settings module. */
-type NativeSettingsEnv<O extends "api" | "data" | "registry"> =
-  import("../src/native-runtime-settings.ts").NativeOwnerSettings<O>;
+/** Each owner's default settings, typed by the settings module. */
+interface NativeSettingsImport {
+  owners: import("../src/native-runtime-settings.ts").NativeSettingsByOwner;
+}
+type NativeSettingsEnv = NativeSettingsImport["owners"];
 
 /** Settings a concern above declares itself, as a value a deployment may leave
  * unset; an owner's defaults do not restate them. */
@@ -453,7 +455,7 @@ interface RetiringHubEnv {
 /** The API owner carries every concern. */
 interface Env
   extends
-    Omit<NativeSettingsEnv<"api">, NativeConcernSetting>,
+    Omit<NativeSettingsEnv["api"], NativeConcernSetting>,
     NativeBindingEnv,
     NativeRateLimiterEnv,
     NativeApiBindingEnv,
@@ -471,7 +473,7 @@ interface Env
  * secrets. */
 interface DataApiEnv
   extends
-    Omit<NativeSettingsEnv<"data">, NativeConcernSetting>,
+    Omit<NativeSettingsEnv["data"], NativeConcernSetting>,
     NativeBindingEnv,
     NativeRateLimiterEnv,
     RetiringVersionEnv,
