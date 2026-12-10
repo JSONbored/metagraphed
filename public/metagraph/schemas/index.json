@@ -1576,19 +1576,6 @@
       "url": "https://vali-score-share-api.metanova-labs.ai/openapi.json"
     },
     {
-      "drift_status": "not-captured",
-      "error": "no machine-readable OpenAPI JSON found",
-      "hash": null,
-      "netuid": 70,
-      "path": null,
-      "previous_hash": null,
-      "schema_url": "https://api.nexisgen.ai/openapi.json",
-      "status": "not-found",
-      "subnet_slug": "sn-70",
-      "surface_id": "sn-70-nexisgen-openapi",
-      "url": "https://api.nexisgen.ai/openapi.json"
-    },
-    {
       "content_type": "application/json",
       "drift_status": "unchanged",
       "hash": "7b37fd4a8756be892ead936d123e80f51a078e279f89d2477827d21080450377",
@@ -2393,15 +2380,15 @@
       "changed": 2,
       "missing-after-previous-capture": 1,
       "new": 2,
-      "not-captured": 14,
+      "not-captured": 13,
       "unchanged": 46
     },
     "by_status": {
       "captured": 50,
-      "not-found": 12,
+      "not-found": 11,
       "unsafe": 3
     },
     "schema_count": 50,
-    "surface_count": 65
+    "surface_count": 64
   }
 }

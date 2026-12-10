@@ -26475,7 +26475,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 70,
-      "provider": "nexisgen",
+      "provider": "opentensor",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -26493,7 +26493,7 @@
       "error": null,
       "kind": "website",
       "netuid": 70,
-      "provider": "nexisgen",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -26608,7 +26608,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 70,
-      "provider": "nexisgen",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -26628,7 +26628,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 70,
-      "provider": "nexisgen",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -26648,7 +26648,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 70,
-      "provider": "nexisgen",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -26668,7 +26668,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 70,
-      "provider": "nexisgen",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -26688,7 +26688,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 70,
-      "provider": "nexisgen",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -26708,7 +26708,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 70,
-      "provider": "nexisgen",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -26728,7 +26728,7 @@
       "error": null,
       "kind": "dashboard",
       "netuid": 70,
-      "provider": "nexisgen",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -26748,7 +26748,7 @@
       "error": null,
       "kind": "data-artifact",
       "netuid": 70,
-      "provider": "nexisgen",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -26768,7 +26768,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 70,
-      "provider": "nexisgen",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -26788,7 +26788,7 @@
       "error": null,
       "kind": "example",
       "netuid": 70,
-      "provider": "nexisgen",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -26808,7 +26808,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 70,
-      "provider": "nexisgen",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -26828,7 +26828,7 @@
       "error": null,
       "kind": "website",
       "netuid": 70,
-      "provider": "nexisgen",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -26848,7 +26848,7 @@
       "error": null,
       "kind": "website",
       "netuid": 70,
-      "provider": "nexisgen",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -26868,7 +26868,7 @@
       "error": null,
       "kind": "website",
       "netuid": 70,
-      "provider": "nexisgen",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -26888,7 +26888,7 @@
       "error": null,
       "kind": "website",
       "netuid": 70,
-      "provider": "nexisgen",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -26908,7 +26908,7 @@
       "error": null,
       "kind": "website",
       "netuid": 70,
-      "provider": "nexisgen",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -50634,14 +50634,13 @@
       "minotaur": 12,
       "mobiusfund": 13,
       "nepher-robotics": 20,
-      "nexisgen": 18,
       "niome": 12,
       "nodexo": 30,
       "nova": 14,
       "numinous": 15,
       "one-covenant": 50,
       "oneoneone": 5,
-      "opentensor": 330,
+      "opentensor": 348,
       "oro": 19,
       "platform-network": 14,
       "poker44": 18,
