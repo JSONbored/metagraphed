@@ -43362,7 +43362,7 @@
       "error": null,
       "kind": "dashboard",
       "netuid": 116,
-      "provider": "taolend",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -43380,7 +43380,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 116,
-      "provider": "taolend",
+      "provider": "opentensor",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -43398,7 +43398,7 @@
       "error": null,
       "kind": "website",
       "netuid": 116,
-      "provider": "taolend",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -43526,7 +43526,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 116,
-      "provider": "taolend",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -43545,7 +43545,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 116,
-      "provider": "taolend",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -43564,7 +43564,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 116,
-      "provider": "taolend",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -43583,7 +43583,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 116,
-      "provider": "taolend",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -43602,7 +43602,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 116,
-      "provider": "taolend",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -43621,7 +43621,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 116,
-      "provider": "taolend",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -43640,7 +43640,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 116,
-      "provider": "taolend",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -43660,7 +43660,7 @@
       "error": null,
       "kind": "website",
       "netuid": 116,
-      "provider": "taolend",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -43680,7 +43680,7 @@
       "error": null,
       "kind": "website",
       "netuid": 116,
-      "provider": "taolend",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -43699,7 +43699,7 @@
       "error": null,
       "kind": "website",
       "netuid": 116,
-      "provider": "taolend",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -43719,7 +43719,7 @@
       "error": null,
       "kind": "website",
       "netuid": 116,
-      "provider": "taolend",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -43739,7 +43739,7 @@
       "error": null,
       "kind": "website",
       "netuid": 116,
-      "provider": "taolend",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -43759,7 +43759,7 @@
       "error": null,
       "kind": "website",
       "netuid": 116,
-      "provider": "taolend",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -43779,7 +43779,7 @@
       "error": null,
       "kind": "website",
       "netuid": 116,
-      "provider": "taolend",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -43799,7 +43799,7 @@
       "error": null,
       "kind": "website",
       "netuid": 116,
-      "provider": "taolend",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
