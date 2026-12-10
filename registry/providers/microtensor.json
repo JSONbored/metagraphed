@@ -1,0 +1,9 @@
+{
+  "authority": "community",
+  "id": "microtensor",
+  "kind": "subnet-team",
+  "name": "Microtensor",
+  "public_notes": "Team behind SN129 Microtensor, a subnet of verified task-specific small models.",
+  "schema_version": 1,
+  "website_url": "https://www.microtensor.cloud/"
+}
