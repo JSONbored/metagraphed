@@ -159,7 +159,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 
 <!-- BEGIN:REGISTRY-CATALOG -->
 
-**136 subnets registered on chain**, each under its on-chain name; **121 with a curated profile** — 105 with a site, 41 with docs, 109 with a public repo. Live health, search and history at **[metagraph.sh](https://metagraph.sh)**; per-subnet JSON at `https://api.metagraph.sh/api/v1/subnets/{netuid}`. Root (SN0) is base-layer chain infrastructure, listed below but not counted as a subnet.
+**136 subnets registered on chain**, each under its on-chain name; **120 with a curated profile** — 104 with a site, 41 with docs, 108 with a public repo. Live health, search and history at **[metagraph.sh](https://metagraph.sh)**; per-subnet JSON at `https://api.metagraph.sh/api/v1/subnets/{netuid}`. Root (SN0) is base-layer chain infrastructure, listed below but not counted as a subnet.
 
 **Focus areas:** `compute` 9 · `inference` 6 · `data` 5 · `defi` 4 · `language-models` 4 · `finance` 3 · `tee` 3 · `dashboard` 2 · `decentralized-training` 2 · `distributed-training` 2 · `mcp` 2 · `prediction-markets` 2
 
@@ -266,7 +266,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 - **[Cortex](https://metagraph.sh/subnets/100)** `SN100` — `ai-research` · [site](https://network.cortex.foundation) · [docs](https://www.platform.network/docs) · [repo](https://github.com/CortexLM/cortex)
 - **[Tag101](https://metagraph.sh/subnets/101)** `SN101` · [site](http://tag101.ai) · [repo](https://github.com/tag101-ai/tag101)
 - **[ConnitoAI](https://metagraph.sh/subnets/102)** `SN102` · [site](https://connito.ai/) · [repo](https://github.com/Connito-AI/Connito)
-- **[Terza Inference](https://metagraph.sh/subnets/103)** `SN103` · [site](https://terza.si) · [repo](https://github.com/terza-labs/terza-miner)
+- **[Terza Inference](https://metagraph.sh/subnets/103)** `SN103`
 - **[TAOstatus](https://metagraph.sh/subnets/104)** `SN104` — `no-public-project-surface` · [site](https://taostatus.com/) · [repo](https://github.com/taostatus/taostatus-subnet)
 - **[Beam](https://metagraph.sh/subnets/105)** `SN105` · [site](https://b1m.ai) · [repo](https://github.com/orgs/Beam-Network/repositories)
 - **[Nodexo](https://metagraph.sh/subnets/106)** `SN106` — `compute` `gpu` · [site](https://nodexo.ai) · [docs](https://docs.nodexo.ai/) · [repo](https://github.com/nodexo-ai/nodexo)

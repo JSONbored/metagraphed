@@ -38634,7 +38634,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 103,
-      "provider": "djinn",
+      "provider": "opentensor",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -38652,7 +38652,7 @@
       "error": null,
       "kind": "website",
       "netuid": 103,
-      "provider": "djinn",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -38766,7 +38766,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 103,
-      "provider": "djinn",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -38786,7 +38786,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 103,
-      "provider": "djinn",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -38806,7 +38806,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 103,
-      "provider": "djinn",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -38825,7 +38825,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 103,
-      "provider": "djinn",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -38844,7 +38844,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 103,
-      "provider": "djinn",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -38863,7 +38863,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 103,
-      "provider": "djinn",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -38882,7 +38882,7 @@
       "error": null,
       "kind": "dashboard",
       "netuid": 103,
-      "provider": "djinn",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -38902,7 +38902,7 @@
       "error": null,
       "kind": "dashboard",
       "netuid": 103,
-      "provider": "djinn",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -38922,7 +38922,7 @@
       "error": null,
       "kind": "dashboard",
       "netuid": 103,
-      "provider": "djinn",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -38942,7 +38942,7 @@
       "error": null,
       "kind": "dashboard",
       "netuid": 103,
-      "provider": "djinn",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -38962,7 +38962,7 @@
       "error": null,
       "kind": "dashboard",
       "netuid": 103,
-      "provider": "djinn",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -38982,7 +38982,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 103,
-      "provider": "djinn",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -39002,7 +39002,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 103,
-      "provider": "djinn",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -39022,7 +39022,7 @@
       "error": null,
       "kind": "example",
       "netuid": 103,
-      "provider": "djinn",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -39042,7 +39042,7 @@
       "error": null,
       "kind": "website",
       "netuid": 103,
-      "provider": "djinn",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -50601,7 +50601,6 @@
       "connito": 9,
       "desearch": 20,
       "ditto-assistant": 18,
-      "djinn": 17,
       "dogelayer": 8,
       "eightball": 16,
       "endure": 13,
@@ -50644,7 +50643,7 @@
       "numinous": 15,
       "one-covenant": 50,
       "oneoneone": 5,
-      "opentensor": 229,
+      "opentensor": 246,
       "oro": 19,
       "platform-network": 14,
       "poker44": 18,
