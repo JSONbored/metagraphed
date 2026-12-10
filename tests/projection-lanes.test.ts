@@ -931,11 +931,9 @@ describe("chain-stake-flow lane compute", () => {
       NATIVE_CHAIN_READ_STORE: { tables: [], store: { query } },
     } as unknown as Env;
 
-    const result = await runProjectionLane(
-      env,
-      laneNamed("chain-stake-flow"),
-      { recordException: record },
-    );
+    const result = await runProjectionLane(env, laneNamed("chain-stake-flow"), {
+      recordException: record,
+    });
     assert.equal(result.reason, "compute_declined");
     assert.equal(query.mock.calls.length, 1);
     assert.equal(fallbackQueries.length, 0);
