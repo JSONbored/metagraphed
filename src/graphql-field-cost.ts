@@ -53,8 +53,12 @@ export function graphqlFieldCostUnits(name: string): number {
   return path ? routeCost(path).weight : 0;
 }
 
-/** The most selections one document's pricing visits, each fragment once. */
-export const GRAPHQL_COST_VISIT_BUDGET = 4096;
+/** The most selections one document's pricing visits, each fragment once.
+ * Every visited selection is at least four bytes (`...a`), so the 16 KiB
+ * query limit alone admits about 4,000: the budget sits well under that,
+ * where a document can reach it, and well over any real one, which the
+ * complexity limit holds to 50 priced fields. */
+export const GRAPHQL_COST_VISIT_BUDGET = 1024;
 
 /**
  * What one document spends in total: each priced root field's weight for every

@@ -10,6 +10,7 @@ import {
   graphqlFieldCostUnits,
 } from "../src/graphql-field-cost.ts";
 import { handleGraphQLRequest, schema } from "../src/graphql.ts";
+import { GRAPHQL_MAX_QUERY_BYTES } from "../src/graphql-limits.ts";
 import {
   DEFAULT_ROUTE_COST_WEIGHT,
   routeCost,
@@ -173,20 +174,23 @@ describe("the handler", () => {
 
   test("a document too wide to price is refused, never run for free", async () => {
     const { env, keys } = limiterEnv(true);
-    const wide = Array.from(
-      { length: GRAPHQL_COST_VISIT_BUDGET + 1 },
-      (_, i) => `a${i}: __schema { queryType { name } }`,
-    ).join(" ");
-    const response = await handleGraphQLRequest(
-      post(`{ chain_stake_flow { window } ${wide} }`),
-      env,
-    );
+    // One fragment spread past the budget: four bytes a spread keeps the
+    // document under the query limit, and an introspection fragment costs
+    // nothing against the complexity limit, so only the cost walk refuses.
+    const query =
+      `{ chain_stake_flow { window } ` +
+      `${"...S ".repeat(GRAPHQL_COST_VISIT_BUDGET + 1)}} ` +
+      `fragment S on Query { __schema { queryType { name } } }`;
+    assert.ok(query.length < GRAPHQL_MAX_QUERY_BYTES);
+    const response = await handleGraphQLRequest(post(query), env);
     assert.equal(response.status, 400);
     const body = (await response.json()) as {
-      errors: { extensions: { code: string } }[];
+      errors: { message: string; extensions: { code: string } }[];
       data?: unknown;
     };
     assert.equal(body.errors[0]!.extensions.code, "COMPLEXITY_LIMIT_EXCEEDED");
+    // The cost walk's own refusal, not the complexity rule's.
+    assert.match(body.errors[0]!.message, /too complex to price/);
     assert.equal(body.data, undefined);
     assert.deepEqual(keys, []);
   });
