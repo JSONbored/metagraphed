@@ -36,7 +36,7 @@ describe("every cadence-derived bound", () => {
     // A typo'd lane would otherwise be a silent `undefined` cadence and the
     // checks below would compare against NaN, which passes nothing and fails
     // nothing.
-    assert.ok(derived.length >= 9, `only ${derived.length} derived bounds`);
+    assert.ok(derived.length >= 8, `only ${derived.length} derived bounds`);
     for (const [table, spec] of derived) {
       assert.ok(
         spec.producer in PRODUCER_CADENCE_SECS,

@@ -80,8 +80,7 @@ export interface BalanceStore {
 }
 
 export function selectedBalanceStore(env: unknown): BalanceStore | null {
-  if (!env || typeof env !== "object" || !("BALANCE_STORE" in env))
-    return null;
+  if (!env || typeof env !== "object" || !("BALANCE_STORE" in env)) return null;
   const store = (env as Record<string, unknown>).BALANCE_STORE;
   if (
     !store ||

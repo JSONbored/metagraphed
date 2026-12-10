@@ -150,9 +150,10 @@ describe("the staleness watchdog registry", () => {
     );
     // Eight consolidated lanes, three of which (hotkey-alpha,
     // nominator-positions, validator-nominator-counts) retired with their sync
-    // lanes (MET-7467). `container-lanes`, which joined the heartbeat rather
-    // than claiming a cron minute, retired with the decode container whose
-    // five status objects it read.
-    assert.equal(STALENESS_WATCHDOGS.length, 5);
+    // lanes (MET-7467), and account-balances with its own (state.balances).
+    // `container-lanes`, which joined the heartbeat rather than claiming a
+    // cron minute, retired with the decode container whose five status
+    // objects it read.
+    assert.equal(STALENESS_WATCHDOGS.length, 4);
   });
 });

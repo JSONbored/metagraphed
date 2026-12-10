@@ -35,9 +35,8 @@ const HOUR = 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
 
 /** Every pass window, with the producer whose cadence bounds it. */
-const WINDOWS: [string, ProducerLane, number][] = [
-  ["neurons", "metagraph", NEURONS_PASS_WINDOW_MS],
-];
+type PassWindow = [string, ProducerLane, number];
+const WINDOWS: PassWindow[] = [["neurons", "metagraph", NEURONS_PASS_WINDOW_MS]];
 
 describe("a pass window must stay under its producer's cadence", () => {
   // The rule this file exists for. A window at or above the cadence merges two
