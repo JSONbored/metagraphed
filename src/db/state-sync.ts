@@ -47,6 +47,7 @@ import {
   netuidIn,
   netuidScope,
   NONE,
+  SUBNET_IDENTITY_FIELDS,
   paramIds,
   typedArray,
   WHOLE,
@@ -70,6 +71,7 @@ import {
   writeGammaDepositSeed,
   writeStorageValues,
 } from "./state-sync-storage.ts";
+import { writeSubnetHistory } from "./state-sync-history.ts";
 import {
   STATE_SYNC_CONFLICT,
   STATE_SYNC_INVALID,
@@ -109,6 +111,7 @@ const FAMILIES: Readonly<
   "storage-values": { name: "storage_values", lock: 74_660_712 },
   "account-info": { name: "account_info", lock: 74_660_713 },
   "gamma-deposit-seed": { name: "gamma_deposit_seed", lock: 74_660_714 },
+  "subnet-history": { name: "subnet_history", lock: 74_660_715 },
 });
 
 async function writeSubnets(
@@ -145,17 +148,6 @@ async function writeSubnets(
   );
 }
 
-const IDENTITY_FIELDS = [
-  "subnet_name",
-  "github_repo",
-  "subnet_contact",
-  "subnet_url",
-  "discord",
-  "description",
-  "logo_url",
-  "additional",
-] as const;
-
 async function writeSubnetIdentities(
   tx: StateSyncQuery,
   body: z.infer<typeof SubnetIdentitiesSyncSchema>,
@@ -167,7 +159,7 @@ async function writeSubnetIdentities(
   );
   // An identity that declares nothing is no identity.
   const rows = body.rows.filter((row) =>
-    IDENTITY_FIELDS.some((field) => row[field] !== null),
+    SUBNET_IDENTITY_FIELDS.some((field) => row[field] !== null),
   );
   return add(
     NONE,
@@ -175,9 +167,11 @@ async function writeSubnetIdentities(
       tx,
       {
         table: "subnet_identities",
-        record: `netuid integer, ${IDENTITY_FIELDS.map((field) => `${field} text`).join(", ")}`,
+        record: `netuid integer, ${SUBNET_IDENTITY_FIELDS.map((field) => `${field} text`).join(", ")}`,
         keys: [["netuid", "r.netuid"]],
-        values: IDENTITY_FIELDS.map((field) => [field, `r.${field}`] as const),
+        values: SUBNET_IDENTITY_FIELDS.map(
+          (field) => [field, `r.${field}`] as const,
+        ),
         ...netuidScope(body.range),
       },
       rows,
@@ -784,6 +778,8 @@ function apply(
       return writeAccountInfo(tx, body);
     case "gamma-deposit-seed":
       return writeGammaDepositSeed(tx, body);
+    case "subnet-history":
+      return writeSubnetHistory(tx, body);
   }
 }
 

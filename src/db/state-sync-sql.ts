@@ -13,6 +13,18 @@ export const fail = (kind: string, reason: string): never => {
   throw new Error(`${kind}: ${reason}`);
 };
 
+/** SubnetIdentitiesV3's fields, as state.subnet_identities' columns. */
+export const SUBNET_IDENTITY_FIELDS = [
+  "subnet_name",
+  "github_repo",
+  "subnet_contact",
+  "subnet_url",
+  "discord",
+  "description",
+  "logo_url",
+  "additional",
+] as const;
+
 export const ZERO_KEY = `0x${"0".repeat(64)}`;
 const KEY_FLOOR = ZERO_KEY;
 const KEY_CEILING = `0x${"f".repeat(64)}`;
