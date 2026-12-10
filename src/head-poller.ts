@@ -479,7 +479,9 @@ export function slotAuthority(
       set = pending.authorities;
     }
   }
-  return set[Number(slot % BigInt(set.length))] ?? null;
+  // Both sets are non-empty here (a decoded set has at least one entry, and an
+  // empty pending set never takes over), so the index always names one.
+  return set[Number(slot % BigInt(set.length))]!;
 }
 
 /**
@@ -584,11 +586,10 @@ async function fetchAuraAuthorState(
   url: string,
   hash: string,
   authoritiesHex: unknown,
+  authorities: AuraAuthority[],
   slot: bigint,
   fetchImpl: typeof fetch,
-): Promise<AuraAuthorState | null> {
-  const current = decodeAuraAuthorities(authoritiesHex);
-  if (current === null) return null;
+): Promise<AuraAuthorState> {
   const read = async (keys: string[]) => {
     const result = (await rpc(
       url,
@@ -610,7 +611,7 @@ async function fetchAuraAuthorState(
     PENDING_AURA_ACCOUNTS_KEY,
     AURA_ROTATION_BLOCK_AUTHOR_KEY,
   ];
-  const accountKeys = current.authorities.map(authorityAccountKey);
+  const accountKeys = authorities.map(authorityAccountKey);
   const values = await read([...plainKeys, ...accountKeys]);
   const state: AuraAuthorState = {
     authorities: authoritiesHex,
@@ -626,7 +627,7 @@ async function fetchAuraAuthorState(
   if (sealing !== null) {
     const key = authorityAccountKey(sealing);
     if (!state.authorityAccounts.has(key)) {
-      state.authorityAccounts.set(key, (await read([key])).get(key) ?? null);
+      state.authorityAccounts.set(key, (await read([key])).get(key));
     }
   }
   return state;
@@ -660,8 +661,15 @@ async function fetchAuthorAt(
     const decoded = decodeAuraAuthorities(raw);
     if (decoded === null) return null;
     if (!decoded.pq) return authorFromAuthorities(raw, slot);
-    const state = await fetchAuraAuthorState(url, hash, raw, slot, fetchImpl);
-    return state === null ? null : resolveAuraAuthor(state, slot, number);
+    const state = await fetchAuraAuthorState(
+      url,
+      hash,
+      raw,
+      decoded.authorities,
+      slot,
+      fetchImpl,
+    );
+    return resolveAuraAuthor(state, slot, number);
   } catch {
     return null;
   }

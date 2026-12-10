@@ -289,3 +289,208 @@ test("fetchBlockAt reads a spec-500 author in one more call", async () => {
   // And every authority's AuthorityAccount entry beside them.
   assert.equal(queried.length, 4 + 5);
 });
+
+test("every compact width an id's length can use is read, and a short or big one refused", () => {
+  // A two-byte public key with its length in the four-byte mode.
+  const fourByte = decodeAuraAuthorities(vec(["01010a000000aabb"]));
+  assert.equal(fourByte?.pq, true);
+  assert.equal(fourByte?.authorities[0]?.key.length, 8);
+  assert.equal(fourByte?.authorities[0]?.legacy, null);
+  for (const bad of [
+    "0x", // no length at all
+    "zz", // not hex
+    "0x00", // an empty set seals nothing
+    "0x03", // a big-integer count
+    vec(["0101"]), // a post-quantum id with no length
+    vec(["010101"]), // a two-byte length cut short
+    vec(["01010a00"]), // a four-byte length cut short
+    vec(["010103"]), // a big-integer length
+    vec([`0101${compact(10)}aa`]), // a key shorter than its length
+  ]) {
+    assert.equal(decodeAuraAuthorities(bad), null, bad);
+  }
+});
+
+test("a pending set that cannot be read names no author, and an empty one never takes over", () => {
+  const set = vec([legacy(1)]);
+  for (const pendingAuthorities of [
+    "0xzz",
+    "0x0102", // no slot
+    `0x${u64(4n)}`, // no set
+    `0x${u64(4n)}${vec([legacy(2)]).slice(2)}00`, // trailing bytes
+  ]) {
+    assert.equal(
+      resolveAuraAuthor(stateOf(set, { pendingAuthorities }), 4n, 10),
+      null,
+      pendingAuthorities,
+    );
+  }
+  assert.equal(
+    resolveAuraAuthor(
+      stateOf(set, { pendingAuthorities: `0x${u64(4n)}00` }),
+      4n,
+      10,
+    ),
+    ss58(1),
+  );
+});
+
+test("no slot, or a set that cannot be read, names no author", () => {
+  assert.equal(resolveAuraAuthor(stateOf(vec([legacy(1)])), null, 10), null);
+  assert.equal(
+    resolveAuraAuthor(
+      { authorities: "0x00", authorityAccounts: new Map() },
+      1n,
+      10,
+    ),
+    null,
+  );
+});
+
+test("a rotation record that cannot be read names no author, and another slot's is ignored", () => {
+  const set = vec([legacy(1)]);
+  for (const rotationBlockAuthor of [
+    "0xzz",
+    "0x0102", // shorter than its block and slot
+    `0x${u32(100)}${u64(7n)}01${key32(1).slice(0, 10)}`, // a cut account
+    `0x${u32(100)}${u64(7n)}02`, // no Option has a third tag
+  ]) {
+    assert.equal(
+      resolveAuraAuthor(stateOf(set, { rotationBlockAuthor }), 7n, 100),
+      null,
+      rotationBlockAuthor,
+    );
+  }
+  assert.equal(
+    resolveAuraAuthor(
+      stateOf(set, {
+        rotationBlockAuthor: `0x${u32(100)}${u64(8n)}01${key32(0x44)}`,
+      }),
+      7n,
+      100,
+    ),
+    ss58(1),
+  );
+});
+
+test("staged accounts that cannot be read name no author", () => {
+  const set = vec([legacy(1)]);
+  for (const pendingAuraAccounts of [
+    "0xzz",
+    "0x01", // no slot
+    `0x${u64(10n)}`, // no count
+    `0x${u64(10n)}${compact(1)}02`, // no third id variant
+    `0x${u64(10n)}${compact(1)}${legacy(1)}`, // an id with no account
+    `0x${u64(10n)}${compact(1)}${legacy(5)}${key32(0x77)}00`, // trailing bytes
+  ]) {
+    assert.equal(
+      resolveAuraAuthor(stateOf(set, { pendingAuraAccounts }), 10n, 10),
+      null,
+      pendingAuraAccounts,
+    );
+  }
+});
+
+test("a mapping or activation slot that is not its type names no author", () => {
+  const set = vec([legacy(1)]);
+  for (const account of ["1234", "zz"]) {
+    const state = stateOf(set);
+    state.authorityAccounts.set(
+      authorityAccountKey(decodeAuraAuthorities(set)!.authorities[0]!),
+      account === "zz" ? "zz" : `0x${account}`,
+    );
+    assert.equal(resolveAuraAuthor(state, 1n, 10), null, account);
+  }
+  for (const pqAuraFromSlot of ["0xzz", "0x0102"]) {
+    assert.equal(
+      resolveAuraAuthor(stateOf(set, { pqAuraFromSlot }), 1n, 10),
+      null,
+      pqAuraFromSlot,
+    );
+  }
+});
+
+/** A node answering a block's reads, its state given per queried key set. */
+function nodeWith(
+  authorities: string,
+  state: (keys: string[]) => unknown,
+  calls: string[] = [],
+): typeof fetch {
+  return (async (_url: unknown, init?: { body?: string }) => {
+    const req = JSON.parse(init?.body ?? "{}") as {
+      method: string;
+      params: unknown[];
+    };
+    calls.push(req.method);
+    const results: Record<string, () => unknown> = {
+      chain_getBlockHash: () => "0xabc",
+      chain_getBlock: () => ({
+        block: {
+          header: { parentHash: "0xdef", digest: { logs: [TESTNET_AURA_LOG] } },
+          extrinsics: [],
+        },
+      }),
+      state_getStorage: () => authorities,
+      state_queryStorageAt: () => state(req.params[0] as string[]),
+    };
+    return {
+      ok: true,
+      json: async () => ({ result: results[req.method]!() }),
+    } as unknown as Response;
+  }) as typeof fetch;
+}
+
+const authorOf = async (node: typeof fetch) =>
+  (
+    await fetchBlockAt(
+      "https://rpc.example",
+      TESTNET_BLOCK,
+      node,
+      () => 1,
+      false,
+      true,
+    )
+  ).author;
+
+test("an author whose set cannot be read is absent, never guessed", async () => {
+  assert.equal(await authorOf(nodeWith("0x00", () => [])), null);
+});
+
+test("a node answering no changes reads every value as absent", async () => {
+  assert.equal(
+    await authorOf(nodeWith(TESTNET_AUTHORITIES, () => null)),
+    TESTNET_AUTHOR,
+  );
+  assert.equal(
+    await authorOf(nodeWith(TESTNET_AUTHORITIES, () => [{ block: "0xabc" }])),
+    TESTNET_AUTHOR,
+  );
+});
+
+test("a pending set that has taken over has its sealer's mapping read too", async () => {
+  const sealer = decodeAuraAuthorities(vec([legacy(9)]))!.authorities[0]!;
+  const sealerKey = authorityAccountKey(sealer);
+  const calls: string[] = [];
+  const node = nodeWith(
+    TESTNET_AUTHORITIES,
+    (keys) => [
+      {
+        block: "0xabc",
+        changes: keys.map((key) => [
+          key,
+          key === AURA_PENDING_AUTHORITIES_KEY
+            ? `0x${u64(1n)}${vec([legacy(9)]).slice(2)}`
+            : key === sealerKey
+              ? `0x${key32(0x66)}`
+              : null,
+        ]),
+      },
+    ],
+    calls,
+  );
+  assert.equal(await authorOf(node), ss58(0x66));
+  assert.deepEqual(
+    calls.filter((method) => method === "state_queryStorageAt").length,
+    2,
+  );
+});
