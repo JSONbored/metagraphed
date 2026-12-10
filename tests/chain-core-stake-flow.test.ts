@@ -17,6 +17,7 @@ const NOW = Date.UTC(2026, 11, 4, 0);
 const FIRST = 9_590_000;
 /** Blocks 12 s apart ending at NOW: 10,000 of them, about 33 hours. */
 const COUNT = 10_000;
+const FLOOR_TIME = NOW - (COUNT - 1) * 12_000;
 const CUTOFF = NOW - DAY;
 
 /** The lane's statement, as computeChainStakeFlow issues it. */
@@ -196,6 +197,14 @@ describe("loadChainCoreStakeFlow", () => {
     assert.equal(await loadChainCoreStakeFlow({}, "mainnet", CUTOFF), null);
     assert.equal(await loadChainCoreStakeFlow(env, "mainnet", -1), null);
     assert.equal(await loadChainCoreStakeFlow(env, "mainnet", 1.5), null);
+    // The block table itself begins at the coverage floor. Finding the
+    // first held block is not proof that the older part of a window exists.
+    assert.equal(
+      await loadChainCoreStakeFlow(env, "mainnet", FLOOR_TIME - 1),
+      null,
+    );
+    const atFloor = await loadChainCoreStakeFlow(env, "mainnet", FLOOR_TIME);
+    assert.ok(atFloor?.length);
     // A window below the account index's floor.
     await db.exec(
       `UPDATE chain.coverage SET complete_from = ${FIRST + COUNT - 10} WHERE family = 'account_events'`,
@@ -205,13 +214,15 @@ describe("loadChainCoreStakeFlow", () => {
     await db.exec("DELETE FROM chain.coverage");
     assert.equal(await loadChainCoreStakeFlow(env, "mainnet", CUTOFF), null);
     await db.close();
-    const fake = (kinds: Row[] | Error) => ({
+    const fake = (
+      kinds: Row[] | Error,
+      window: Row = { floor: 1, through: 3, window_first: 2 },
+    ) => ({
       NATIVE_CHAIN_READ_STORE: {
         tables: [],
         store: {
           query: async (text: string) => {
-            if (text.includes("AS window_first"))
-              return [{ floor: 1, window_first: 2 }];
+            if (text.includes("AS window_first")) return [window];
             if (kinds instanceof Error) throw kinds;
             return kinds;
           },
@@ -230,5 +241,55 @@ describe("loadChainCoreStakeFlow", () => {
       await loadChainCoreStakeFlow(fake(new Error("down")), "mainnet", CUTOFF),
       null,
     );
+    for (const window of [
+      { floor: 1, through: null, window_first: 2 },
+      { floor: 1, through: 3, window_first: null },
+      { floor: 2, through: 3, window_first: 1 },
+    ]) {
+      assert.equal(
+        await loadChainCoreStakeFlow(fake([], window), "mainnet", CUTOFF),
+        null,
+      );
+    }
+  });
+
+  test("pins the checked head during aggregation and declines a known incomplete head", async () => {
+    const { db, store, env } = await fixture();
+    const before = await loadChainCoreStakeFlow(env, "mainnet", CUTOFF);
+    assert.ok(before?.length);
+    const nextBlock = FIRST + COUNT;
+    const racingStore = {
+      query: async <R>(text: string, values: unknown[] = []) => {
+        if (text.startsWith("SELECT g.netuid")) {
+          // A backfill or follower can write a known block above a gap.
+          // Here it arrives after the reader captured coverage.
+          await db.exec(`
+            INSERT INTO chain.blocks (network_id, block_number, block_hash,
+              spec_version, produced_at, extrinsic_count, event_count, fee_rao,
+              tip_rao, observed_at)
+            VALUES ('finney', ${nextBlock},
+              decode(lpad(to_hex(${nextBlock}), 64, '0'), 'hex'), 497,
+              to_timestamp((${NOW} + 12000) / 1000.0), 1, 1, 0, 0, now());
+            INSERT INTO chain.account_events (network_id, block_number,
+              event_index, kind, hotkey, netuid, amount_rao)
+            VALUES ('finney', ${nextBlock}, 0,
+              (SELECT kind FROM chain.event_kinds WHERE name = 'StakeAdded'),
+              1, 42, 1000000000);
+          `);
+        }
+        return store.query<R>(text, values);
+      },
+    };
+    const after = await loadChainCoreStakeFlow(
+      { NATIVE_CHAIN_READ_STORE: { store: racingStore } },
+      "mainnet",
+      CUTOFF,
+    );
+    assert.ok(after);
+    assert.deepEqual(lines(after), lines(before));
+    // At the next coverage read the upper gap is known, so a truncated
+    // answer would be misleading even though the previous snapshot was valid.
+    assert.equal(await loadChainCoreStakeFlow(env, "mainnet", CUTOFF), null);
+    await db.close();
   });
 });
