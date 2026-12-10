@@ -10,7 +10,6 @@ const env = { ...process.env };
 // The upstream preset forces Cloudflare when either sandbox marker is set.
 delete env.LOVABLE_SANDBOX;
 delete env.DEV_SERVER__PROJECT_PATH;
-env.METAGRAPHED_UI_BUILD_TARGET = "node";
 env.NITRO_PRESET = "node-server";
 env.NODE_OPTIONS = "--max-old-space-size=4096";
 env.UV_THREADPOOL_SIZE = "2";

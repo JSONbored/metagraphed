@@ -7,7 +7,6 @@ const NEURON_FIELDS =
 const HYPERPARAMETER_FIELDS =
   "kappa_ratio immunity_period min_allowed_weights max_weight_limit_ratio tempo weights_version weights_rate_limit activity_cutoff activity_cutoff_factor registration_allowed target_regs_per_interval min_burn_tao max_burn_tao burn_half_life burn_increase_mult bonds_moving_avg_raw max_regs_per_block serving_rate_limit max_validators commit_reveal_period commit_reveal_enabled alpha_high_ratio alpha_low_ratio liquid_alpha_enabled alpha_sigmoid_steepness yuma_version subnet_is_active transfers_enabled bonds_reset_enabled user_liquidity_enabled owner_cut_enabled owner_cut_auto_lock_enabled min_childkey_take_ratio";
 export const D1_EXPORT_COLUMNS: Readonly<Record<string, string>> = {
-  account_balances: "ss58 free_tao reserved_tao captured_at",
   account_identity:
     "account name url github image discord description additional captured_at",
   neurons: NEURON_FIELDS,

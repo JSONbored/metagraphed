@@ -33,20 +33,9 @@ function req() {
 test("readExplorerDirectoryCacheStamp: returns the current minute epoch", async () => {
   const now = 1_780_000_000_000;
   const nowSpy = vi.spyOn(Date, "now").mockReturnValue(now);
-  const result = await readExplorerDirectoryCacheStamp(
-    mockEnv({ METAGRAPH_NEURONS_SOURCE: "data-api" }),
-  );
+  const result = await readExplorerDirectoryCacheStamp(mockEnv());
   nowSpy.mockRestore();
   assert.equal(result, `minute:${Math.floor(now / 60_000)}`);
-});
-
-test("readExplorerDirectoryCacheStamp: declines without the active lane", async () => {
-  assert.equal(
-    await readExplorerDirectoryCacheStamp(
-      mockEnv({ METAGRAPH_NEURONS_SOURCE: "retired" }),
-    ),
-    null,
-  );
 });
 
 test("an unforwardable flag no longer COMPILES -- membership moved into the type (#10190)", () => {

@@ -36,6 +36,8 @@ The contract is generated, so you never edit it by hand:
 
 Skipping the rebuild trips `validate:contract-drift` in CI. Schemas are the source of truth; everything downstream follows.
 
+A maintainer can have CI write step 3 instead: dispatch [`sync-contract-artifacts.yml`](.github/workflows/sync-contract-artifacts.yml) with `mode=commit-to-branch` and `branch=<your PR branch>` (for example `gh workflow run sync-contract-artifacts.yml --ref main -f mode=commit-to-branch -f branch=<branch>`). It runs the same `npm ci` + `npm run build` as the post-merge sync, and pushes one commit, `chore(contracts): regenerate for <branch>`, holding only the contract artifacts that sync stages (`openapi.json`, `contracts.json`, `api-index.json`, `types.d.ts` under `public/metagraph/`, and `packages/contract/index.d.ts`). The push starts the PR's checks again. It does nothing when those files already match, and it refuses a fork's branch, `main` or any protected branch, and a branch without exactly one open PR into `main`. Nobody downloads an artifact or hand-edits a generated file.
+
 There is exactly **one** place a published component can be declared, and `validate:single-schema-source` fails the build if a second one appears. Until [#9830](https://github.com/JSONbored/metagraphed/issues/9830) there were two — a hand-written JSON Schema layer merged under the Zod one — and an edit to the wrong one silently changed nothing at all.
 
 ## Don't hand-bump version fields

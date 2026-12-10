@@ -123,12 +123,3 @@ CREATE TABLE IF NOT EXISTS validator_nominator_counts (
   nominator_count INTEGER NOT NULL,
   captured_at     BIGINT  NOT NULL
 );
-
-CREATE TABLE IF NOT EXISTS account_balances (
-  ss58         TEXT   NOT NULL PRIMARY KEY,
-  free_tao     DOUBLE PRECISION NOT NULL,
-  reserved_tao DOUBLE PRECISION NOT NULL,
-  captured_at  BIGINT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_account_balances_free
-  ON account_balances (free_tao DESC);
