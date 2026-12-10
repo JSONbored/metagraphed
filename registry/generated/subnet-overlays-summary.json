@@ -54,7 +54,7 @@
       "surface_count": 7
     },
     {
-      "checksum": "c33fc1bd57b6148e832c8fa00fb912b3a3ce2147eb08bad955cacf4240b2a04f",
+      "checksum": "6206a0e8b4e3a048c7c686b450737f8f331c00e063e0c7a17364a96de88016d3",
       "netuid": 109,
       "slug": "sn-109",
       "surface_count": 5
@@ -78,10 +78,10 @@
       "surface_count": 5
     },
     {
-      "checksum": "8ae64eb9e5aa0f42e1720b3f92904dba15e3a98853138b1d1411bfac07ff5e0f",
+      "checksum": "d377eafe71a3f2d7fb5492c8b93f245f5c3c96282d6a9f871e19386dab7be2bf",
       "netuid": 131,
       "slug": "sn-131",
-      "surface_count": 8
+      "surface_count": 7
     },
     {
       "checksum": "557f02c8c7eb35bec7f5ab5f888aff48160f5bd5a717a2d5ae6a28def977802e",
@@ -90,26 +90,26 @@
       "surface_count": 8
     },
     {
-      "checksum": "505ccf5346bd462e560f50a16d71b1ac23a03e13c482b5b916e09444cc5290c5",
+      "checksum": "1d917eb35757a1a0c6b1e9997d669516fae1774ccc98e952177a238e6a2b35c7",
       "netuid": 133,
       "slug": "sn-133",
       "surface_count": 8
     },
     {
-      "checksum": "93c98a50f5678b489f4f88e81f5f09ae89c31824cbbe94f275a98a7605bcf8fc",
+      "checksum": "6df68984d45c3132118ea2216f444f729cef1df161796ccfaac116c40509fe8f",
       "netuid": 134,
       "slug": "sn-134",
       "surface_count": 3
     },
     {
-      "checksum": "d74d181cd15bd7d50e44ec1073083c3b5b3f8dec582ba117352b001fb15c007a",
+      "checksum": "07850d1f352d4ed5eddce264400658c91474c5fafa7fa05dce40549306040332",
       "netuid": 136,
       "slug": "sn-136",
       "surface_count": 3
     }
   ],
-  "promoted_surface_count": 115,
+  "promoted_surface_count": 114,
   "schema_version": 1,
   "total_overlay_count": 137,
-  "verification_result_count": 2674
+  "verification_result_count": 2664
 }

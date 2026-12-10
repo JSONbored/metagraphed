@@ -10,7 +10,7 @@
     "subtensor-wss"
   ],
   "schema_version": 1,
-  "surface_count": 478,
+  "surface_count": 452,
   "surfaces": [
     {
       "auth_required": false,
@@ -187,9 +187,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-1-apex-orchestrator-openapi.json",
-        "hash": "2977201128aec25fdc55c4733a16006fe729c574ba8f7372ca736f1a0f6871db",
+        "hash": "33830c6457b621963c16ef737f38e86b0d4d4c257ea32a1926c8c346b39fb78b",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-1-apex-orchestrator-openapi",
         "url": "https://apex.api.macrocosmos.ai/openapi.json"
@@ -215,9 +215,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-1-apex-orchestrator-openapi.json",
-        "hash": "2977201128aec25fdc55c4733a16006fe729c574ba8f7372ca736f1a0f6871db",
+        "hash": "33830c6457b621963c16ef737f38e86b0d4d4c257ea32a1926c8c346b39fb78b",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-1-apex-orchestrator-openapi",
         "url": "https://apex.api.macrocosmos.ai/openapi.json"
@@ -243,9 +243,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-1-apex-orchestrator-openapi.json",
-        "hash": "2977201128aec25fdc55c4733a16006fe729c574ba8f7372ca736f1a0f6871db",
+        "hash": "33830c6457b621963c16ef737f38e86b0d4d4c257ea32a1926c8c346b39fb78b",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-1-apex-orchestrator-openapi",
         "url": "https://apex.api.macrocosmos.ai/openapi.json"
@@ -281,6 +281,26 @@
     },
     {
       "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "data-artifact",
+      "netuid": 3,
+      "probe": {
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "one-covenant",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "Teutonic",
+      "subnet_slug": "sn-3",
+      "surface_id": "sn-3-github-readme-unarbos-teutonic-data-artifact-1",
+      "surface_key": "srf-66acf0fe3ea28900",
+      "url": "https://pub-41c7413282854bc5816ba78e1e21eec8.r2.dev/teutonic-text/manifest.json"
+    },
+    {
+      "auth_required": false,
       "authority": "community",
       "kind": "subnet-api",
       "netuid": 3,
@@ -296,7 +316,7 @@
         "artifact": "/metagraph/schemas/sn-3-templar-grafana-openapi.json",
         "hash": "9cb1924711c887d988dea8f6c32c1899cc7357f194e52de30b721e09dd7fff33",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-3-templar-grafana-openapi",
         "url": "https://grafana.tplr.ai/public/openapi3.json"
@@ -324,7 +344,7 @@
         "artifact": "/metagraph/schemas/sn-3-templar-grafana-openapi.json",
         "hash": "9cb1924711c887d988dea8f6c32c1899cc7357f194e52de30b721e09dd7fff33",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-3-templar-grafana-openapi",
         "url": "https://grafana.tplr.ai/public/openapi3.json"
@@ -352,7 +372,7 @@
         "artifact": "/metagraph/schemas/sn-3-templar-grafana-openapi.json",
         "hash": "9cb1924711c887d988dea8f6c32c1899cc7357f194e52de30b721e09dd7fff33",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-3-templar-grafana-openapi",
         "url": "https://grafana.tplr.ai/public/openapi3.json"
@@ -380,7 +400,7 @@
         "artifact": "/metagraph/schemas/sn-3-templar-grafana-openapi.json",
         "hash": "9cb1924711c887d988dea8f6c32c1899cc7357f194e52de30b721e09dd7fff33",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-3-templar-grafana-openapi",
         "url": "https://grafana.tplr.ai/public/openapi3.json"
@@ -408,7 +428,7 @@
         "artifact": "/metagraph/schemas/sn-3-templar-grafana-openapi.json",
         "hash": "9cb1924711c887d988dea8f6c32c1899cc7357f194e52de30b721e09dd7fff33",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-3-templar-grafana-openapi",
         "url": "https://grafana.tplr.ai/public/openapi3.json"
@@ -436,7 +456,7 @@
         "artifact": "/metagraph/schemas/sn-3-templar-grafana-openapi.json",
         "hash": "9cb1924711c887d988dea8f6c32c1899cc7357f194e52de30b721e09dd7fff33",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-3-templar-grafana-openapi",
         "url": "https://grafana.tplr.ai/public/openapi3.json"
@@ -466,6 +486,26 @@
       "surface_id": "sn-3-templar-min-compute-spec",
       "surface_key": "srf-3c91dc30d6e9ffef",
       "url": "https://raw.githubusercontent.com/one-covenant/templar/main/min_compute.yml"
+    },
+    {
+      "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "data-artifact",
+      "netuid": 3,
+      "probe": {
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "one-covenant",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "Teutonic",
+      "subnet_slug": "sn-3",
+      "surface_id": "sn-3-website-link-www-teutonic-ai-data-artifact-3",
+      "surface_key": "srf-f81852862a2a675a",
+      "url": "https://www.teutonic.ai/datasets/inventory.json"
     },
     {
       "auth_required": false,
@@ -545,9 +585,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-6-numinous-openapi-schema.json",
-        "hash": "b61f37458ac6d799c38ad8c06df2ffd776473b7f3544c75debc09a4e669ac570",
+        "hash": "03aafca18ccc6ebb21b05e3d20a12219b640e4013a322374b686f5689b19d8e6",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-6-numinous-openapi-schema",
         "url": "https://api.numinouslabs.io/api/openapi.json"
@@ -560,810 +600,23 @@
     },
     {
       "auth_required": false,
-      "authority": "provider-claimed",
+      "authority": "registry-observed",
       "kind": "subnet-api",
       "netuid": 7,
       "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": null
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-api-health",
-      "surface_key": "srf-e81528d66302ee51",
-      "url": "https://api.all-ways.io/health"
-    },
-    {
-      "auth_required": false,
-      "authority": "provider-claimed",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": null
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-crown",
-      "surface_key": "srf-b4011f2dcaf520b8",
-      "url": "https://api.all-ways.io/crown"
-    },
-    {
-      "auth_required": false,
-      "authority": "provider-claimed",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": null
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-crown-history",
-      "surface_key": "srf-1c507e95e9b90ef3",
-      "url": "https://api.all-ways.io/crown/history?direction=SOL-BTC"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
+        "expect": "any",
         "method": "GET",
         "timeout_ms": 10000
       },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-crown-rate-history",
-      "surface_key": "srf-7d2a3a092e2f4288",
-      "url": "https://api.all-ways.io/crown/rate-history?direction=SOL-BTC"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-crown-time",
-      "surface_key": "srf-565238052b5d145d",
-      "url": "https://api.all-ways.io/crown/time?direction=SOL-BTC"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-events",
-      "surface_key": "srf-9f537fe97d9e4b4b",
-      "url": "https://api.all-ways.io/events"
-    },
-    {
-      "auth_required": false,
-      "authority": "provider-claimed",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": null
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-events-latest",
-      "surface_key": "srf-cc1a1ad8cf1170b7",
-      "url": "https://api.all-ways.io/events/latest"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-history-rate",
-      "surface_key": "srf-b12a1b63c48a3b03",
-      "url": "https://api.all-ways.io/history/rate?direction=SOL-BTC"
-    },
-    {
-      "auth_required": false,
-      "authority": "provider-claimed",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": null
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-miners",
-      "surface_key": "srf-d4a66107344a3f28",
-      "url": "https://api.all-ways.io/miners"
-    },
-    {
-      "auth_required": false,
-      "authority": "provider-claimed",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": null
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-miners-leaderboard",
-      "surface_key": "srf-611e6482fd15f376",
-      "url": "https://api.all-ways.io/miners/leaderboard"
-    },
-    {
-      "auth_required": false,
-      "authority": "provider-claimed",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": null
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-miners-reliability",
-      "surface_key": "srf-7f553de2b7ed71ea",
-      "url": "https://api.all-ways.io/miners/reliability"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-network-halt-state",
-      "surface_key": "srf-f0a104b03ec0cb95",
-      "url": "https://api.all-ways.io/network/halt-state"
-    },
-    {
-      "auth_required": false,
-      "authority": "provider-claimed",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": null
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-network-overview",
-      "surface_key": "srf-3517b995dfdb719a",
-      "url": "https://api.all-ways.io/network/overview"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-network-scoring-state",
-      "surface_key": "srf-1c7162d58d41d2ac",
-      "url": "https://api.all-ways.io/network/scoring-state"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": {
-        "provenance": "probe-derived",
-        "role": "usage-proxy"
-      },
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-network-stats",
-      "surface_key": "srf-be707e5c5525070f",
-      "url": "https://api.all-ways.io/stats"
-    },
-    {
-      "auth_required": false,
-      "authority": "provider-claimed",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": null
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-protocol-chain-state",
-      "surface_key": "srf-117ca13385677b0a",
-      "url": "https://api.all-ways.io/protocol/chain-state"
-    },
-    {
-      "auth_required": false,
-      "authority": "provider-claimed",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": null
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-protocol-constants",
-      "surface_key": "srf-cc58e48f67eab560",
-      "url": "https://api.all-ways.io/protocol/constants"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-reservations",
-      "surface_key": "srf-22ad2af21ecd6626",
-      "url": "https://api.all-ways.io/reservations"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-reservations-active",
-      "surface_key": "srf-c81433df18ed23d4",
-      "url": "https://api.all-ways.io/reservations/active"
-    },
-    {
-      "auth_required": false,
-      "authority": "provider-claimed",
-      "kind": "sse",
-      "netuid": 7,
-      "probe": {
-        "expect": "sse",
-        "method": "GET",
-        "timeout_ms": 5000
-      },
-      "provider": "allways",
+      "provider": "opentensor",
       "public_safe": true,
       "revenue": null,
       "schema_source": null,
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-sse",
-      "surface_key": "srf-9a3013f8b54338b4",
-      "url": "https://api.all-ways.io/sse"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-swaps-active",
-      "surface_key": "srf-abf0965c49081975",
-      "url": "https://api.all-ways.io/swaps/active"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "allways-swaps-count",
-      "surface_key": "srf-b1738ebcc631a0d2",
-      "url": "https://api.all-ways.io/swaps/count"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "sn-7-allways-history-api",
-      "surface_key": "srf-9eafa27eb224284e",
-      "url": "https://api.all-ways.io/history"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "sn-7-allways-history-state-api",
-      "surface_key": "srf-9a044887ca43513b",
-      "url": "https://api.all-ways.io/history/state"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "any",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "sn-7-allways-og-image",
-      "surface_key": "srf-4ed7a5cd6eeb1337",
-      "url": "https://api.all-ways.io/og-image"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "any",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "sn-7-allways-subnet-api",
-      "surface_key": "srf-7ae24ec1e4ae7d50",
-      "url": "https://api.all-ways.io/swaps"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "sn-7-allways-treasury",
-      "surface_key": "srf-5d7b238b56a5d0bc",
-      "url": "https://api.all-ways.io/treasury"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "sn-7-allways-treasury-churn",
-      "surface_key": "srf-9c3d60a36aa7e742",
-      "url": "https://api.all-ways.io/treasury/churn"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 7,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "allways",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/allways-swagger.json",
-        "hash": "326cfedd9bf7a0427c9439a9f5865571eb49981e333d9699c9034a9da8ee2b9c",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "allways-swagger",
-        "url": "https://api.all-ways.io/swagger-json"
-      },
-      "subnet_name": "Allways",
-      "subnet_slug": "allways",
-      "surface_id": "sn-7-allways-treasury-routers",
-      "surface_key": "srf-66d877aafb940d14",
-      "url": "https://api.all-ways.io/treasury/routers"
+      "subnet_name": "Tensorader",
+      "subnet_slug": "sn-7",
+      "surface_id": "sn-7-website-common-api",
+      "surface_key": "srf-42ab52f37a7fba42",
+      "url": "https://tensorader.com/api"
     },
     {
       "auth_required": false,
@@ -1420,9 +673,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-9-iota-openapi.json",
-        "hash": "a8dd900bd799255b212d2fc9e5af493eda96ea4523f51cefe1ff38b27a74ee73",
+        "hash": "9114ba74ad919e53af93b98ec9937506eb444f3b8f499904ea70779bd6fea5ef",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-9-iota-openapi",
         "url": "https://iota.api.macrocosmos.ai/openapi.json"
@@ -1448,9 +701,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-9-iota-openapi.json",
-        "hash": "a8dd900bd799255b212d2fc9e5af493eda96ea4523f51cefe1ff38b27a74ee73",
+        "hash": "9114ba74ad919e53af93b98ec9937506eb444f3b8f499904ea70779bd6fea5ef",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-9-iota-openapi",
         "url": "https://iota.api.macrocosmos.ai/openapi.json"
@@ -1476,9 +729,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-9-iota-openapi.json",
-        "hash": "a8dd900bd799255b212d2fc9e5af493eda96ea4523f51cefe1ff38b27a74ee73",
+        "hash": "9114ba74ad919e53af93b98ec9937506eb444f3b8f499904ea70779bd6fea5ef",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-9-iota-openapi",
         "url": "https://iota.api.macrocosmos.ai/openapi.json"
@@ -1504,9 +757,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-9-iota-openapi.json",
-        "hash": "a8dd900bd799255b212d2fc9e5af493eda96ea4523f51cefe1ff38b27a74ee73",
+        "hash": "9114ba74ad919e53af93b98ec9937506eb444f3b8f499904ea70779bd6fea5ef",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-9-iota-openapi",
         "url": "https://iota.api.macrocosmos.ai/openapi.json"
@@ -1577,12 +830,12 @@
         "artifact": "/metagraph/schemas/sn-12-compute-horde-grafana-openapi.json",
         "hash": "c26d1fcb920e4cf3da3b55dab3d2eac30e2f13321a32c6fcca10e0837bdb93ec",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-12-compute-horde-grafana-openapi",
         "url": "https://grafana.bittensor.church/public/openapi3.json"
       },
-      "subnet_name": "Compute Horde",
+      "subnet_name": "Horde",
       "subnet_slug": "sn-12",
       "surface_id": "sn-12-compute-horde-grafana-dashboard-subnet",
       "surface_key": "srf-43adf78e67118ec4",
@@ -1605,12 +858,12 @@
         "artifact": "/metagraph/schemas/sn-12-compute-horde-grafana-openapi.json",
         "hash": "c26d1fcb920e4cf3da3b55dab3d2eac30e2f13321a32c6fcca10e0837bdb93ec",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-12-compute-horde-grafana-openapi",
         "url": "https://grafana.bittensor.church/public/openapi3.json"
       },
-      "subnet_name": "Compute Horde",
+      "subnet_name": "Horde",
       "subnet_slug": "sn-12",
       "surface_id": "sn-12-compute-horde-grafana-org",
       "surface_key": "srf-90d65d4b51e9a7c3",
@@ -1633,12 +886,12 @@
         "artifact": "/metagraph/schemas/sn-12-compute-horde-grafana-openapi.json",
         "hash": "c26d1fcb920e4cf3da3b55dab3d2eac30e2f13321a32c6fcca10e0837bdb93ec",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-12-compute-horde-grafana-openapi",
         "url": "https://grafana.bittensor.church/public/openapi3.json"
       },
-      "subnet_name": "Compute Horde",
+      "subnet_name": "Horde",
       "subnet_slug": "sn-12",
       "surface_id": "sn-12-compute-horde-grafana-search",
       "surface_key": "srf-a16edf62c329cdee",
@@ -1658,7 +911,7 @@
       "public_safe": true,
       "revenue": null,
       "schema_source": null,
-      "subnet_name": "Compute Horde",
+      "subnet_name": "Horde",
       "subnet_slug": "sn-12",
       "surface_id": "sn-12-computehorde-collateral-abi",
       "surface_key": "srf-8b567d64fac472c2",
@@ -1717,15 +970,7 @@
       "provider": "cacheon",
       "public_safe": true,
       "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-14-cacheon-openapi.json",
-        "hash": "05d256d9a6306f8184cd8c1ba5a1ce905ccda4100c2ced6f5f850aec27eeb9c4",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-14-cacheon-openapi",
-        "url": "https://api.cacheon.ai/openapi.json"
-      },
+      "schema_source": null,
       "subnet_name": "Cacheon",
       "subnet_slug": "cacheon",
       "surface_id": "sn-14-cacheon-eval-job",
@@ -1745,15 +990,7 @@
       "provider": "cacheon",
       "public_safe": true,
       "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-14-cacheon-openapi.json",
-        "hash": "05d256d9a6306f8184cd8c1ba5a1ce905ccda4100c2ced6f5f850aec27eeb9c4",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-14-cacheon-openapi",
-        "url": "https://api.cacheon.ai/openapi.json"
-      },
+      "schema_source": null,
       "subnet_name": "Cacheon",
       "subnet_slug": "cacheon",
       "surface_id": "sn-14-cacheon-eval-progress",
@@ -1773,15 +1010,7 @@
       "provider": "cacheon",
       "public_safe": true,
       "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-14-cacheon-openapi.json",
-        "hash": "05d256d9a6306f8184cd8c1ba5a1ce905ccda4100c2ced6f5f850aec27eeb9c4",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-14-cacheon-openapi",
-        "url": "https://api.cacheon.ai/openapi.json"
-      },
+      "schema_source": null,
       "subnet_name": "Cacheon",
       "subnet_slug": "cacheon",
       "surface_id": "sn-14-cacheon-evaluations",
@@ -1801,15 +1030,7 @@
       "provider": "cacheon",
       "public_safe": true,
       "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-14-cacheon-openapi.json",
-        "hash": "05d256d9a6306f8184cd8c1ba5a1ce905ccda4100c2ced6f5f850aec27eeb9c4",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-14-cacheon-openapi",
-        "url": "https://api.cacheon.ai/openapi.json"
-      },
+      "schema_source": null,
       "subnet_name": "Cacheon",
       "subnet_slug": "cacheon",
       "surface_id": "sn-14-cacheon-subnet-api",
@@ -1829,15 +1050,7 @@
       "provider": "cacheon",
       "public_safe": true,
       "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-14-cacheon-openapi.json",
-        "hash": "05d256d9a6306f8184cd8c1ba5a1ce905ccda4100c2ced6f5f850aec27eeb9c4",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-14-cacheon-openapi",
-        "url": "https://api.cacheon.ai/openapi.json"
-      },
+      "schema_source": null,
       "subnet_name": "Cacheon",
       "subnet_slug": "cacheon",
       "surface_id": "sn-14-cacheon-validator-logs",
@@ -1859,9 +1072,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-15-oro-openapi.json",
-        "hash": "fee4bb6ca817388f538d1221938fd65820dce75999734710fe2f92096ca5e43e",
+        "hash": "9e5cfbbf429face9d067de4eca18d30fec238dccf227d6bce2ff06def5ba986c",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-15-oro-openapi",
         "url": "https://api.oroagents.com/openapi.json"
@@ -1907,9 +1120,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-15-oro-openapi.json",
-        "hash": "fee4bb6ca817388f538d1221938fd65820dce75999734710fe2f92096ca5e43e",
+        "hash": "9e5cfbbf429face9d067de4eca18d30fec238dccf227d6bce2ff06def5ba986c",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-15-oro-openapi",
         "url": "https://api.oroagents.com/openapi.json"
@@ -1935,9 +1148,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-15-oro-openapi.json",
-        "hash": "fee4bb6ca817388f538d1221938fd65820dce75999734710fe2f92096ca5e43e",
+        "hash": "9e5cfbbf429face9d067de4eca18d30fec238dccf227d6bce2ff06def5ba986c",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-15-oro-openapi",
         "url": "https://api.oroagents.com/openapi.json"
@@ -1963,9 +1176,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-15-oro-openapi.json",
-        "hash": "fee4bb6ca817388f538d1221938fd65820dce75999734710fe2f92096ca5e43e",
+        "hash": "9e5cfbbf429face9d067de4eca18d30fec238dccf227d6bce2ff06def5ba986c",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-15-oro-openapi",
         "url": "https://api.oroagents.com/openapi.json"
@@ -1991,9 +1204,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-15-oro-openapi.json",
-        "hash": "fee4bb6ca817388f538d1221938fd65820dce75999734710fe2f92096ca5e43e",
+        "hash": "9e5cfbbf429face9d067de4eca18d30fec238dccf227d6bce2ff06def5ba986c",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-15-oro-openapi",
         "url": "https://api.oroagents.com/openapi.json"
@@ -2019,9 +1232,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-15-oro-openapi.json",
-        "hash": "fee4bb6ca817388f538d1221938fd65820dce75999734710fe2f92096ca5e43e",
+        "hash": "9e5cfbbf429face9d067de4eca18d30fec238dccf227d6bce2ff06def5ba986c",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-15-oro-openapi",
         "url": "https://api.oroagents.com/openapi.json"
@@ -2047,9 +1260,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-15-oro-openapi.json",
-        "hash": "fee4bb6ca817388f538d1221938fd65820dce75999734710fe2f92096ca5e43e",
+        "hash": "9e5cfbbf429face9d067de4eca18d30fec238dccf227d6bce2ff06def5ba986c",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-15-oro-openapi",
         "url": "https://api.oroagents.com/openapi.json"
@@ -2075,9 +1288,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-15-oro-openapi.json",
-        "hash": "fee4bb6ca817388f538d1221938fd65820dce75999734710fe2f92096ca5e43e",
+        "hash": "9e5cfbbf429face9d067de4eca18d30fec238dccf227d6bce2ff06def5ba986c",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-15-oro-openapi",
         "url": "https://api.oroagents.com/openapi.json"
@@ -2103,9 +1316,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-15-oro-openapi.json",
-        "hash": "fee4bb6ca817388f538d1221938fd65820dce75999734710fe2f92096ca5e43e",
+        "hash": "9e5cfbbf429face9d067de4eca18d30fec238dccf227d6bce2ff06def5ba986c",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-15-oro-openapi",
         "url": "https://api.oroagents.com/openapi.json"
@@ -2171,9 +1384,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-15-oro-openapi.json",
-        "hash": "fee4bb6ca817388f538d1221938fd65820dce75999734710fe2f92096ca5e43e",
+        "hash": "9e5cfbbf429face9d067de4eca18d30fec238dccf227d6bce2ff06def5ba986c",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-15-oro-openapi",
         "url": "https://api.oroagents.com/openapi.json"
@@ -2199,9 +1412,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-15-oro-openapi.json",
-        "hash": "fee4bb6ca817388f538d1221938fd65820dce75999734710fe2f92096ca5e43e",
+        "hash": "9e5cfbbf429face9d067de4eca18d30fec238dccf227d6bce2ff06def5ba986c",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-15-oro-openapi",
         "url": "https://api.oroagents.com/openapi.json"
@@ -2230,9 +1443,9 @@
       },
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-15-oro-openapi.json",
-        "hash": "fee4bb6ca817388f538d1221938fd65820dce75999734710fe2f92096ca5e43e",
+        "hash": "9e5cfbbf429face9d067de4eca18d30fec238dccf227d6bce2ff06def5ba986c",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-15-oro-openapi",
         "url": "https://api.oroagents.com/openapi.json"
@@ -2258,9 +1471,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-15-oro-openapi.json",
-        "hash": "fee4bb6ca817388f538d1221938fd65820dce75999734710fe2f92096ca5e43e",
+        "hash": "9e5cfbbf429face9d067de4eca18d30fec238dccf227d6bce2ff06def5ba986c",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-15-oro-openapi",
         "url": "https://api.oroagents.com/openapi.json"
@@ -2285,7 +1498,7 @@
       "public_safe": true,
       "revenue": null,
       "schema_source": null,
-      "subnet_name": "bitads",
+      "subnet_name": "BitAds",
       "subnet_slug": "sn-16",
       "surface_id": "sn-16-bitads-min-compute",
       "surface_key": "srf-95c25fd9f99e8706",
@@ -2305,7 +1518,7 @@
       "public_safe": true,
       "revenue": null,
       "schema_source": null,
-      "subnet_name": "bitads",
+      "subnet_name": "BitAds",
       "subnet_slug": "sn-16",
       "surface_id": "sn-16-taomarketcap-subnet-api",
       "surface_key": "srf-e6c715c17db67d32",
@@ -2393,6 +1606,26 @@
     },
     {
       "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "data-artifact",
+      "netuid": 18,
+      "probe": {
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "zeus",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "Zeus",
+      "subnet_slug": "sn-18",
+      "surface_id": "sn-18-github-readme-orpheus-ai-zeus-data-artifact-1",
+      "surface_key": "srf-be2105b49d689f82",
+      "url": "https://huggingface.co/orpheus-zeus"
+    },
+    {
+      "auth_required": false,
       "authority": "community",
       "kind": "data-artifact",
       "netuid": 18,
@@ -2428,7 +1661,7 @@
         "artifact": "/metagraph/schemas/sn-18-zeus-openapi.json",
         "hash": "dc5ab82127e355c98fb7329edd91bd1c916fd002fa23f9a74cbc19b6e17f905a",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-18-zeus-openapi",
         "url": "https://api.zeussubnet.com/openapi.json"
@@ -2456,7 +1689,7 @@
         "artifact": "/metagraph/schemas/sn-18-zeus-openapi.json",
         "hash": "dc5ab82127e355c98fb7329edd91bd1c916fd002fa23f9a74cbc19b6e17f905a",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-18-zeus-openapi",
         "url": "https://api.zeussubnet.com/openapi.json"
@@ -2484,7 +1717,7 @@
         "artifact": "/metagraph/schemas/sn-18-zeus-openapi.json",
         "hash": "dc5ab82127e355c98fb7329edd91bd1c916fd002fa23f9a74cbc19b6e17f905a",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-18-zeus-openapi",
         "url": "https://api.zeussubnet.com/openapi.json"
@@ -2570,9 +1803,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-19-blockmachine-openapi.json",
-        "hash": "ee9d2b6f00e593b189ce382ae78e9cf7352b2fd91d9819037ef167ce3e3ac5d7",
+        "hash": "30bfe622240e4edb6ff97a217437cfb29a698d621b28ca32b3cdbc57b735374e",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-19-blockmachine-openapi",
         "url": "https://api.blockmachine.io/openapi.json"
@@ -2598,9 +1831,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-19-blockmachine-openapi.json",
-        "hash": "ee9d2b6f00e593b189ce382ae78e9cf7352b2fd91d9819037ef167ce3e3ac5d7",
+        "hash": "30bfe622240e4edb6ff97a217437cfb29a698d621b28ca32b3cdbc57b735374e",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-19-blockmachine-openapi",
         "url": "https://api.blockmachine.io/openapi.json"
@@ -2626,9 +1859,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-19-blockmachine-openapi.json",
-        "hash": "ee9d2b6f00e593b189ce382ae78e9cf7352b2fd91d9819037ef167ce3e3ac5d7",
+        "hash": "30bfe622240e4edb6ff97a217437cfb29a698d621b28ca32b3cdbc57b735374e",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-19-blockmachine-openapi",
         "url": "https://api.blockmachine.io/openapi.json"
@@ -2714,9 +1947,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-21-adtao-validator-openapi.json",
-        "hash": "7b222bfc845bb7b441f3493ab957906fe684e5e74769cd61f02fe194bb599416",
+        "hash": "6d5f23c025329d65f4ed03b4b816ebb3eec77fd88d863e3dde2fe5dab543877f",
         "match": "schema-url",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-21-adtao-validator-openapi",
         "url": "https://validator.adtao.io/openapi.json"
@@ -2742,9 +1975,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-22-desearch-openapi.json",
-        "hash": "4b0f0742c087e8bfae13ca5759ad5f744f997a1134baed15597b44eaf34519e9",
+        "hash": "9ccebd917c7f2f0db55995d08d97d5017a813181d7d7ed000e3e53eef6d71f13",
         "match": "schema-url",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-22-desearch-openapi",
         "url": "https://www.desearch.ai/openapi.json"
@@ -2790,9 +2023,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-22-desearch-openapi-api-desearch-ai.json",
-        "hash": "28aa16b011ee3b16161972764cd1f8762eb831e981b2075fd1867a892fd40c77",
+        "hash": "88c81d6f29c466c2276d88c57de1b37e7d87cc1206235035484ef6ce95673907",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-22-desearch-openapi-api-desearch-ai",
         "url": "https://api.desearch.ai/openapi.json"
@@ -2822,6 +2055,26 @@
       "surface_id": "sn-22-desearch-search-evals",
       "surface_key": "srf-8efc81833817d125",
       "url": "https://huggingface.co/datasets/desearch/desearch-search-evals"
+    },
+    {
+      "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "subnet-api",
+      "netuid": 22,
+      "probe": {
+        "expect": "any",
+        "method": "GET",
+        "timeout_ms": 10000
+      },
+      "provider": "desearch",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "Desearch",
+      "subnet_slug": "sn-22",
+      "surface_id": "sn-22-github-readme-datura-ai-desearch-subnet-api-1",
+      "surface_key": "srf-a9a24d0c31721fb4",
+      "url": "https://api-22.desearch.ai/v1/tasks"
     },
     {
       "auth_required": false,
@@ -2862,6 +2115,26 @@
       "surface_id": "sn-23-trishool-submission-schema",
       "surface_key": "srf-c1aaa6aede0e3c28",
       "url": "https://raw.githubusercontent.com/TrishoolAI/trishool-phase2/main/tri-check/data/submission_schema.json"
+    },
+    {
+      "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "data-artifact",
+      "netuid": 24,
+      "probe": {
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "tensorplex-subnet-docs",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "ms.computer",
+      "subnet_slug": "sn-24",
+      "surface_id": "sn-24-github-readme-silx-labs-quasar-subnet-data-artifact-1",
+      "surface_key": "srf-d8c319da303033c3",
+      "url": "https://huggingface.co/silx-ai/Quasar-Preview"
     },
     {
       "auth_required": false,
@@ -2965,26 +2238,6 @@
     },
     {
       "auth_required": false,
-      "authority": "registry-observed",
-      "kind": "data-artifact",
-      "netuid": 24,
-      "probe": {
-        "expect": "any",
-        "method": "HEAD",
-        "timeout_ms": 10000
-      },
-      "provider": "silx-labs",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "ms.computer",
-      "subnet_slug": "sn-24",
-      "surface_id": "sn-24-website-link-silxinc-com-data-artifact-3",
-      "surface_key": "srf-319b61d8ff50a870",
-      "url": "https://silxinc.com/blog/silx-ai-partners-with-adaption-labs"
-    },
-    {
-      "auth_required": false,
       "authority": "community",
       "kind": "data-artifact",
       "netuid": 25,
@@ -3002,46 +2255,6 @@
       "surface_id": "sn-25-macrocosm-os-macrobench-benchmark-dataset",
       "surface_key": "srf-2c94a06dbd4dc428",
       "url": "https://huggingface.co/datasets/macrocosm-os/macrobench-bittensor-01"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "data-artifact",
-      "netuid": 26,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "perturb",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "Perturb",
-      "subnet_slug": "sn-26",
-      "surface_id": "sn-26-perturb-data-artifact",
-      "surface_key": "srf-93a99fb7593a4bf5",
-      "url": "https://api.perturbai.io/api/v1/burn-rate"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 26,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "perturb",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "Perturb",
-      "subnet_slug": "sn-26",
-      "surface_id": "sn-26-perturb-subnet-api",
-      "surface_key": "srf-43db9970eda54936",
-      "url": "https://api.perturbai.io/health"
     },
     {
       "auth_required": false,
@@ -3098,9 +2311,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-28-gm-openapi.json",
-        "hash": "a4c11d714e97682e266fa37fd52f676fdc53c493c5cbc13f4690efdac44c7b32",
+        "hash": "ac15b9aeb238917dfa9bd08496ff7ebd0470dead3f7cbc4c3882681b5085a5ce",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-28-gm-openapi",
         "url": "https://saygm.com/openapi.json"
@@ -3130,6 +2343,26 @@
       "surface_id": "sn-28-gm-subnet-api",
       "surface_key": "srf-f7b80bdc1145be6d",
       "url": "https://api.saygm.com/v1/models"
+    },
+    {
+      "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "data-artifact",
+      "netuid": 28,
+      "probe": {
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "gm",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "SayGM",
+      "subnet_slug": "gm",
+      "surface_id": "sn-28-website-link-saygm-com-data-artifact-2",
+      "surface_key": "srf-db7ecbbea0e4a5b2",
+      "url": "https://saygm.com/models"
     },
     {
       "auth_required": false,
@@ -3265,7 +2498,7 @@
       "public_safe": true,
       "revenue": null,
       "schema_source": null,
-      "subnet_name": "ReadyAI",
+      "subnet_name": "SN33",
       "subnet_slug": "sn-33",
       "surface_id": "sn-33-readyai-hf-dataset",
       "surface_key": "srf-1e2a3e1a34a5a2b9",
@@ -3285,7 +2518,7 @@
       "public_safe": true,
       "revenue": null,
       "schema_source": null,
-      "subnet_name": "ReadyAI",
+      "subnet_name": "SN33",
       "subnet_slug": "sn-33",
       "surface_id": "sn-33-readyai-llms-data-repo",
       "surface_key": "srf-369814c5b1cde9c3",
@@ -3305,7 +2538,7 @@
       "public_safe": true,
       "revenue": null,
       "schema_source": null,
-      "subnet_name": "ReadyAI",
+      "subnet_name": "SN33",
       "subnet_slug": "sn-33",
       "surface_id": "sn-33-readyai-organic-query-results",
       "surface_key": "srf-e231f6acc8bcb7e0",
@@ -3326,14 +2559,14 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-33-readyai-openapi.json",
-        "hash": "824b617328a81e246dd32d2a96b70ffafa46ef39a0cb698b50a4a723890ad8f0",
+        "hash": "615f6770ad72119d0e329776b12093f46405e261eb529ad290a610a85c1e77ec",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-33-readyai-openapi",
         "url": "https://api.readyai.ai/openapi.json"
       },
-      "subnet_name": "ReadyAI",
+      "subnet_name": "SN33",
       "subnet_slug": "sn-33",
       "surface_id": "sn-33-readyai-subnet-api",
       "surface_key": "srf-64549ab07f522cc6",
@@ -3374,9 +2607,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-34-bitmind-openapi.json",
-        "hash": "aef69620e15ba03aecec8c2ee7a83ffb796a76a5f28399370e983eeb78bb70e2",
+        "hash": "25917624833dfcecee18b0a22bd68a994292d834526ba09d24fbd24e90fcffeb",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-34-bitmind-openapi",
         "url": "https://api.bitmind.ai/openapi.json"
@@ -3406,277 +2639,6 @@
       "surface_id": "sn-34-gasstation-datasets",
       "surface_key": "srf-9d7e24605089755c",
       "url": "https://huggingface.co/gasstation"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "data-artifact",
-      "netuid": 36,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "leoma",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "Weir",
-      "subnet_slug": "sn-36",
-      "surface_id": "sn-36-leoma-blacklist",
-      "surface_key": "srf-a89ba777448af7d7",
-      "url": "https://api.leoma.ai/blacklist"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "data-artifact",
-      "netuid": 36,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "leoma",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "Weir",
-      "subnet_slug": "sn-36",
-      "surface_id": "sn-36-leoma-blacklist-miners",
-      "surface_key": "srf-66dd1295a640da34",
-      "url": "https://api.leoma.ai/blacklist/miners"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 36,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "leoma",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-36-leoma-openapi.json",
-        "hash": "59f418a51a0d96947a8404b9c5fb7e09f03a131429035859f032938fcd47ff76",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-36-leoma-openapi",
-        "url": "https://api.leoma.ai/openapi.json"
-      },
-      "subnet_name": "Weir",
-      "subnet_slug": "sn-36",
-      "surface_id": "sn-36-leoma-health",
-      "surface_key": "srf-73e93032ef3adcd3",
-      "url": "https://api.leoma.ai/health"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 36,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "leoma",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-36-leoma-openapi.json",
-        "hash": "59f418a51a0d96947a8404b9c5fb7e09f03a131429035859f032938fcd47ff76",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-36-leoma-openapi",
-        "url": "https://api.leoma.ai/openapi.json"
-      },
-      "subnet_name": "Weir",
-      "subnet_slug": "sn-36",
-      "surface_id": "sn-36-leoma-miners-list",
-      "surface_key": "srf-9e102fbe535390e7",
-      "url": "https://api.leoma.ai/miners/list"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 36,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "leoma",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-36-leoma-openapi.json",
-        "hash": "59f418a51a0d96947a8404b9c5fb7e09f03a131429035859f032938fcd47ff76",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-36-leoma-openapi",
-        "url": "https://api.leoma.ai/openapi.json"
-      },
-      "subnet_name": "Weir",
-      "subnet_slug": "sn-36",
-      "surface_id": "sn-36-leoma-samples-list",
-      "surface_key": "srf-547a6ee518d2e499",
-      "url": "https://api.leoma.ai/samples/list"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "data-artifact",
-      "netuid": 36,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "leoma",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "Weir",
-      "subnet_slug": "sn-36",
-      "surface_id": "sn-36-leoma-scores",
-      "surface_key": "srf-af172550c17591ed",
-      "url": "https://api.leoma.ai/scores"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "data-artifact",
-      "netuid": 36,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "leoma",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "Weir",
-      "subnet_slug": "sn-36",
-      "surface_id": "sn-36-leoma-scores-rank",
-      "surface_key": "srf-1018d0be95283542",
-      "url": "https://api.leoma.ai/scores/rank"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "data-artifact",
-      "netuid": 36,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "leoma",
-      "public_safe": true,
-      "revenue": {
-        "provenance": "probe-derived",
-        "role": "usage-proxy"
-      },
-      "schema_source": null,
-      "subnet_name": "Weir",
-      "subnet_slug": "sn-36",
-      "surface_id": "sn-36-leoma-scores-stats",
-      "surface_key": "srf-ac99acf86edaea09",
-      "url": "https://api.leoma.ai/scores/stats"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 36,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "leoma",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-36-leoma-openapi.json",
-        "hash": "59f418a51a0d96947a8404b9c5fb7e09f03a131429035859f032938fcd47ff76",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-36-leoma-openapi",
-        "url": "https://api.leoma.ai/openapi.json"
-      },
-      "subnet_name": "Weir",
-      "subnet_slug": "sn-36",
-      "surface_id": "sn-36-leoma-scores-validators",
-      "surface_key": "srf-aae0d956b62064c1",
-      "url": "https://api.leoma.ai/scores/validators"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 36,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "leoma",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-36-leoma-openapi.json",
-        "hash": "59f418a51a0d96947a8404b9c5fb7e09f03a131429035859f032938fcd47ff76",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-36-leoma-openapi",
-        "url": "https://api.leoma.ai/openapi.json"
-      },
-      "subnet_name": "Weir",
-      "subnet_slug": "sn-36",
-      "surface_id": "sn-36-leoma-tasks-latest",
-      "surface_key": "srf-f627579577249db4",
-      "url": "https://api.leoma.ai/tasks/latest"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 36,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "leoma",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-36-leoma-openapi.json",
-        "hash": "59f418a51a0d96947a8404b9c5fb7e09f03a131429035859f032938fcd47ff76",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-36-leoma-openapi",
-        "url": "https://api.leoma.ai/openapi.json"
-      },
-      "subnet_name": "Weir",
-      "subnet_slug": "sn-36",
-      "surface_id": "sn-36-leoma-weights",
-      "surface_key": "srf-1c5c8db9c0b83a74",
-      "url": "https://api.leoma.ai/weights"
     },
     {
       "auth_required": false,
@@ -3720,6 +2682,26 @@
     },
     {
       "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "subnet-api",
+      "netuid": 38,
+      "probe": {
+        "expect": "any",
+        "method": "GET",
+        "timeout_ms": 10000
+      },
+      "provider": "tao-colosseum",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "ChronoLLM",
+      "subnet_slug": "sn-38",
+      "surface_id": "sn-38-github-readme-chronollm-sn38-subnet-api-2",
+      "surface_key": "srf-6f3fcb7e4725a01b",
+      "url": "https://api.sn38.chronollm.com/config"
+    },
+    {
+      "auth_required": false,
       "authority": "community",
       "kind": "data-artifact",
       "netuid": 38,
@@ -3740,6 +2722,26 @@
     },
     {
       "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "data-artifact",
+      "netuid": 38,
+      "probe": {
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "tao-colosseum",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "ChronoLLM",
+      "subnet_slug": "sn-38",
+      "surface_id": "sn-38-website-link-chronollm-crunchdao-com-data-artifact-6",
+      "surface_key": "srf-887883d189ac80be",
+      "url": "https://chronollm.crunchdao.com/blog/quantify-the-lookahead-bias-in-your-existing-pipeline"
+    },
+    {
+      "auth_required": false,
       "authority": "community",
       "kind": "data-artifact",
       "netuid": 39,
@@ -3752,7 +2754,7 @@
       "public_safe": true,
       "revenue": null,
       "schema_source": null,
-      "subnet_name": "deprecated",
+      "subnet_name": "Kokoah",
       "subnet_slug": "sn-39",
       "surface_id": "sn-39-basilica-docs-llms-full-txt",
       "surface_key": "srf-9df3fdf20968afb3",
@@ -3772,7 +2774,7 @@
       "public_safe": true,
       "revenue": null,
       "schema_source": null,
-      "subnet_name": "deprecated",
+      "subnet_name": "Kokoah",
       "subnet_slug": "sn-39",
       "surface_id": "sn-39-basilica-subnet-api",
       "surface_key": "srf-ad13fec1c0760161",
@@ -3792,11 +2794,31 @@
       "public_safe": true,
       "revenue": null,
       "schema_source": null,
-      "subnet_name": "deprecated",
+      "subnet_name": "Kokoah",
       "subnet_slug": "sn-39",
       "surface_id": "sn-39-one-covenant-data-artifact",
       "surface_key": "srf-c2c6098d9592ba96",
       "url": "https://raw.githubusercontent.com/one-covenant/basilica/1a75c1cb7c62caabe929b280931f0e074e2757f2/crates/basilica-validator/tests/fixtures/lshw/a100_sxm5_30vcpu.json"
+    },
+    {
+      "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "data-artifact",
+      "netuid": 40,
+      "probe": {
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "ralphlabs",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "Ralph",
+      "subnet_slug": "ralph",
+      "surface_id": "sn-40-github-readme-ralphlabsai-ralph-data-artifact-1",
+      "surface_key": "srf-98e14c9feb05b9ea",
+      "url": "https://huggingface.co/datasets/RalphLabsAI/ralph-v2-rounds/blob/main/rounds/round-00000007-f42ae20c6ed2a796.json"
     },
     {
       "auth_required": false,
@@ -3817,6 +2839,26 @@
       "surface_id": "sn-40-taomarketcap-subnet-api",
       "surface_key": "srf-be94bfd7653fc801",
       "url": "https://api.taomarketcap.com/public/v1/subnets/40/"
+    },
+    {
+      "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "data-artifact",
+      "netuid": 40,
+      "probe": {
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "ralphlabs",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "Ralph",
+      "subnet_slug": "ralph",
+      "surface_id": "sn-40-website-link-ralphlabs-ai-data-artifact-1",
+      "surface_key": "srf-9d0358d223a1e0f8",
+      "url": "https://ralphlabs.ai/models"
     },
     {
       "auth_required": false,
@@ -3977,15 +3019,7 @@
         "provenance": "probe-derived",
         "role": "not-revenue"
       },
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-43-graphite-ai-openapi.json",
-        "hash": "46cb94ecdbe833d387bbb64348b235071a941e5c00ca4037c0178f654169fb06",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-43-graphite-ai-openapi",
-        "url": "https://api.graphite-ai.net/openapi.json"
-      },
+      "schema_source": null,
       "subnet_name": "Graphite",
       "subnet_slug": "sn-43",
       "surface_id": "sn-43-graphite-ai-subnet-api",
@@ -4025,15 +3059,7 @@
       "provider": "graphite-ai",
       "public_safe": true,
       "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-43-graphite-ai-openapi.json",
-        "hash": "46cb94ecdbe833d387bbb64348b235071a941e5c00ca4037c0178f654169fb06",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-43-graphite-ai-openapi",
-        "url": "https://api.graphite-ai.net/openapi.json"
-      },
+      "schema_source": null,
       "subnet_name": "Graphite",
       "subnet_slug": "sn-43",
       "surface_id": "sn-43-graphite-health",
@@ -4076,15 +3102,7 @@
         "provenance": "probe-derived",
         "role": "usage-proxy"
       },
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-43-graphite-ai-openapi.json",
-        "hash": "46cb94ecdbe833d387bbb64348b235071a941e5c00ca4037c0178f654169fb06",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-43-graphite-ai-openapi",
-        "url": "https://api.graphite-ai.net/openapi.json"
-      },
+      "schema_source": null,
       "subnet_name": "Graphite",
       "subnet_slug": "sn-43",
       "surface_id": "sn-43-graphite-miners-stats-api",
@@ -4126,9 +3144,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-44-score-openapi.json",
-        "hash": "8fd6a8db8e728f669db3c180fb467f5aba51122a363e000d7cd034a8f95a25cf",
+        "hash": "318ee7fd47f9ff9d240a2ca2b9de16f610723befed97a3e3d3ffcd80aa1a54ef",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-44-score-openapi",
         "url": "https://api.scorevision.io/openapi.json"
@@ -4194,9 +3212,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-45-talisman-openapi.json",
-        "hash": "b4592458148604ef604a90dcc10300157b38c00acd8fb46e2c2eee0bbea05617",
+        "hash": "487c2ffc21cfede84822f3c1bc9b6c4adeffe34c578f78a2e6eb0476021e8be0",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-45-talisman-openapi",
         "url": "https://api.alpharidge.ai/openapi.json"
@@ -4209,23 +3227,23 @@
     },
     {
       "auth_required": false,
-      "authority": "community",
+      "authority": "registry-observed",
       "kind": "subnet-api",
-      "netuid": 47,
+      "netuid": 45,
       "probe": {
-        "expect": "json",
+        "expect": "any",
         "method": "GET",
         "timeout_ms": 10000
       },
-      "provider": "evolai",
+      "provider": "talisman-ai",
       "public_safe": true,
       "revenue": null,
       "schema_source": null,
-      "subnet_name": "condense",
-      "subnet_slug": "sn-47",
-      "surface_id": "sn-47-evolai-subnet-api",
-      "surface_key": "srf-ee8180c137f9a543",
-      "url": "https://evolai-gate.hf.space/datasets"
+      "subnet_name": "AlphaRidge.ai",
+      "subnet_slug": "sn-45",
+      "surface_id": "sn-45-website-common-health",
+      "surface_key": "srf-7e935d206e486f0a",
+      "url": "https://alpharidge.ai/health"
     },
     {
       "auth_required": false,
@@ -4282,9 +3300,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-50-synth-openapi.json",
-        "hash": "bc41fa70270bc8f1a7d638bfaaa5b69578a558fbf4bb592b78972117f2ab6e5f",
+        "hash": "2b8ed2f1ea8db5c8eb2c4a23e25934af48a19b77aaf92bbafabc42b7a88149eb",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-50-synth-openapi",
         "url": "https://api.synthdata.co/swagger.json"
@@ -4310,9 +3328,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-50-synth-openapi.json",
-        "hash": "bc41fa70270bc8f1a7d638bfaaa5b69578a558fbf4bb592b78972117f2ab6e5f",
+        "hash": "2b8ed2f1ea8db5c8eb2c4a23e25934af48a19b77aaf92bbafabc42b7a88149eb",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-50-synth-openapi",
         "url": "https://api.synthdata.co/swagger.json"
@@ -4338,9 +3356,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-50-synth-openapi.json",
-        "hash": "bc41fa70270bc8f1a7d638bfaaa5b69578a558fbf4bb592b78972117f2ab6e5f",
+        "hash": "2b8ed2f1ea8db5c8eb2c4a23e25934af48a19b77aaf92bbafabc42b7a88149eb",
         "match": "schema-url",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-50-synth-openapi",
         "url": "https://api.synthdata.co/swagger.json"
@@ -4388,15 +3406,7 @@
       "provider": "lium",
       "public_safe": true,
       "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-51-lium-io-openapi.json",
-        "hash": "11c2b6b85a0a9f4a9a708f3bc96920e2a254b40bdd6de53c2738d3cc16bddf47",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-51-lium-io-openapi",
-        "url": "https://lium.io/api/openapi.json"
-      },
+      "schema_source": null,
       "subnet_name": "lium.io",
       "subnet_slug": "sn-51",
       "surface_id": "sn-51-lium-executors",
@@ -4416,15 +3426,7 @@
       "provider": "lium",
       "public_safe": true,
       "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-51-lium-io-openapi.json",
-        "hash": "11c2b6b85a0a9f4a9a708f3bc96920e2a254b40bdd6de53c2738d3cc16bddf47",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-51-lium-io-openapi",
-        "url": "https://lium.io/api/openapi.json"
-      },
+      "schema_source": null,
       "subnet_name": "lium.io",
       "subnet_slug": "sn-51",
       "surface_id": "sn-51-lium-executors-count",
@@ -4444,15 +3446,7 @@
       "provider": "lium",
       "public_safe": true,
       "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-51-lium-io-openapi.json",
-        "hash": "11c2b6b85a0a9f4a9a708f3bc96920e2a254b40bdd6de53c2738d3cc16bddf47",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-51-lium-io-openapi",
-        "url": "https://lium.io/api/openapi.json"
-      },
+      "schema_source": null,
       "subnet_name": "lium.io",
       "subnet_slug": "sn-51",
       "surface_id": "sn-51-lium-executors-total-count",
@@ -4474,9 +3468,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-51-lium-io-openapi.json",
-        "hash": "11c2b6b85a0a9f4a9a708f3bc96920e2a254b40bdd6de53c2738d3cc16bddf47",
+        "hash": "c4119c6fadb6beda457499886a2d13a53051348331fb23cf1eee293c19248231",
         "match": "schema-url",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-51-lium-io-openapi",
         "url": "https://lium.io/api/openapi.json"
@@ -4502,9 +3496,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-51-lium-io-openapi.json",
-        "hash": "11c2b6b85a0a9f4a9a708f3bc96920e2a254b40bdd6de53c2738d3cc16bddf47",
+        "hash": "c4119c6fadb6beda457499886a2d13a53051348331fb23cf1eee293c19248231",
         "match": "schema-url",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-51-lium-io-openapi",
         "url": "https://lium.io/api/openapi.json"
@@ -4528,15 +3522,7 @@
       "provider": "lium",
       "public_safe": true,
       "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-51-lium-io-openapi.json",
-        "hash": "11c2b6b85a0a9f4a9a708f3bc96920e2a254b40bdd6de53c2738d3cc16bddf47",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-51-lium-io-openapi",
-        "url": "https://lium.io/api/openapi.json"
-      },
+      "schema_source": null,
       "subnet_name": "lium.io",
       "subnet_slug": "sn-51",
       "surface_id": "sn-51-lium-latest-set-weights",
@@ -4558,9 +3544,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-51-lium-io-openapi.json",
-        "hash": "11c2b6b85a0a9f4a9a708f3bc96920e2a254b40bdd6de53c2738d3cc16bddf47",
+        "hash": "c4119c6fadb6beda457499886a2d13a53051348331fb23cf1eee293c19248231",
         "match": "schema-url",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-51-lium-io-openapi",
         "url": "https://lium.io/api/openapi.json"
@@ -4612,15 +3598,7 @@
       "provider": "lium",
       "public_safe": true,
       "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-51-lium-io-openapi.json",
-        "hash": "11c2b6b85a0a9f4a9a708f3bc96920e2a254b40bdd6de53c2738d3cc16bddf47",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-51-lium-io-openapi",
-        "url": "https://lium.io/api/openapi.json"
-      },
+      "schema_source": null,
       "subnet_name": "lium.io",
       "subnet_slug": "sn-51",
       "surface_id": "sn-51-lium-root",
@@ -4660,15 +3638,7 @@
       "provider": "lium",
       "public_safe": true,
       "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-51-lium-io-openapi.json",
-        "hash": "11c2b6b85a0a9f4a9a708f3bc96920e2a254b40bdd6de53c2738d3cc16bddf47",
-        "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-51-lium-io-openapi",
-        "url": "https://lium.io/api/openapi.json"
-      },
+      "schema_source": null,
       "subnet_name": "lium.io",
       "subnet_slug": "sn-51",
       "surface_id": "sn-51-lium-templates",
@@ -4918,7 +3888,7 @@
         "artifact": "/metagraph/schemas/sn-54-yanez-compliance-openapi.json",
         "hash": "85f7d4fc8e614e1f8b588e5851cfe5170c7c22454dbf3d80fb65ac4aa8a6e6c9",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-54-yanez-compliance-openapi",
         "url": "https://miners-stats.yanezcompliance.net/openapi.json"
@@ -4946,7 +3916,7 @@
         "artifact": "/metagraph/schemas/sn-54-yanez-compliance-openapi.json",
         "hash": "85f7d4fc8e614e1f8b588e5851cfe5170c7c22454dbf3d80fb65ac4aa8a6e6c9",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-54-yanez-compliance-openapi",
         "url": "https://miners-stats.yanezcompliance.net/openapi.json"
@@ -4974,7 +3944,7 @@
         "artifact": "/metagraph/schemas/sn-54-yanez-compliance-openapi.json",
         "hash": "85f7d4fc8e614e1f8b588e5851cfe5170c7c22454dbf3d80fb65ac4aa8a6e6c9",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-54-yanez-compliance-openapi",
         "url": "https://miners-stats.yanezcompliance.net/openapi.json"
@@ -5040,9 +4010,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-56-gradients-openapi.json",
-        "hash": "25a7e4ab1326194e7196cce4ce1f55130b8d88889e086951306a5fd09adf2c8f",
+        "hash": "9b7706b11714438772062748adbb70fa07e33d9538835f380254b878df4231a7",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-56-gradients-openapi",
         "url": "https://api.gradients.io/openapi.json"
@@ -5088,9 +4058,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-56-gradients-openapi.json",
-        "hash": "25a7e4ab1326194e7196cce4ce1f55130b8d88889e086951306a5fd09adf2c8f",
+        "hash": "9b7706b11714438772062748adbb70fa07e33d9538835f380254b878df4231a7",
         "match": "schema-url",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-56-gradients-openapi",
         "url": "https://api.gradients.io/openapi.json"
@@ -5116,9 +4086,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-56-gradients-openapi.json",
-        "hash": "25a7e4ab1326194e7196cce4ce1f55130b8d88889e086951306a5fd09adf2c8f",
+        "hash": "9b7706b11714438772062748adbb70fa07e33d9538835f380254b878df4231a7",
         "match": "schema-url",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-56-gradients-openapi",
         "url": "https://api.gradients.io/openapi.json"
@@ -5164,9 +4134,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-56-gradients-openapi.json",
-        "hash": "25a7e4ab1326194e7196cce4ce1f55130b8d88889e086951306a5fd09adf2c8f",
+        "hash": "9b7706b11714438772062748adbb70fa07e33d9538835f380254b878df4231a7",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-56-gradients-openapi",
         "url": "https://api.gradients.io/openapi.json"
@@ -5192,9 +4162,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-56-gradients-openapi.json",
-        "hash": "25a7e4ab1326194e7196cce4ce1f55130b8d88889e086951306a5fd09adf2c8f",
+        "hash": "9b7706b11714438772062748adbb70fa07e33d9538835f380254b878df4231a7",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-56-gradients-openapi",
         "url": "https://api.gradients.io/openapi.json"
@@ -5220,9 +4190,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-56-gradients-openapi.json",
-        "hash": "25a7e4ab1326194e7196cce4ce1f55130b8d88889e086951306a5fd09adf2c8f",
+        "hash": "9b7706b11714438772062748adbb70fa07e33d9538835f380254b878df4231a7",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-56-gradients-openapi",
         "url": "https://api.gradients.io/openapi.json"
@@ -5248,9 +4218,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-56-gradients-openapi.json",
-        "hash": "25a7e4ab1326194e7196cce4ce1f55130b8d88889e086951306a5fd09adf2c8f",
+        "hash": "9b7706b11714438772062748adbb70fa07e33d9538835f380254b878df4231a7",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-56-gradients-openapi",
         "url": "https://api.gradients.io/openapi.json"
@@ -5276,9 +4246,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-56-gradients-openapi.json",
-        "hash": "25a7e4ab1326194e7196cce4ce1f55130b8d88889e086951306a5fd09adf2c8f",
+        "hash": "9b7706b11714438772062748adbb70fa07e33d9538835f380254b878df4231a7",
         "match": "schema-url",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-56-gradients-openapi",
         "url": "https://api.gradients.io/openapi.json"
@@ -5288,46 +4258,6 @@
       "surface_id": "sn-56-gradients-weight-projection-static",
       "surface_key": "srf-5aa367d8193a4a6a",
       "url": "https://api.gradients.io/v1/performance/weight-projection-static"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "data-artifact",
-      "netuid": 57,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "sparket",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "gaia",
-      "subnet_slug": "sn-57",
-      "surface_id": "sn-57-sparket-leaderboard",
-      "surface_key": "srf-efd52b6b3868d683",
-      "url": "https://sparket.ai/api/v1/leaderboard"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 57,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "sparket",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "gaia",
-      "subnet_slug": "sn-57",
-      "surface_id": "sn-57-sparket-subnet-api",
-      "surface_key": "srf-8c2c15f893a1216d",
-      "url": "https://sparket.ai/api/v1/health"
     },
     {
       "auth_required": false,
@@ -5364,9 +4294,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-60-bitsec-ai-openapi.json",
-        "hash": "6592641d3c0b790834ee1994ed4562ecf37b4fce4c2bd0d4cfc1e91458736ce1",
+        "hash": "db25faa3f5f047b120f3f6ac7aaa8ec5c35d5881288e562c6daf3523040d9397",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-60-bitsec-ai-openapi",
         "url": "https://bitsec.ai/api/openapi.json"
@@ -5392,9 +4322,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-60-bitsec-ai-openapi.json",
-        "hash": "6592641d3c0b790834ee1994ed4562ecf37b4fce4c2bd0d4cfc1e91458736ce1",
+        "hash": "db25faa3f5f047b120f3f6ac7aaa8ec5c35d5881288e562c6daf3523040d9397",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-60-bitsec-ai-openapi",
         "url": "https://bitsec.ai/api/openapi.json"
@@ -5420,9 +4350,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-60-bitsec-ai-openapi.json",
-        "hash": "6592641d3c0b790834ee1994ed4562ecf37b4fce4c2bd0d4cfc1e91458736ce1",
+        "hash": "db25faa3f5f047b120f3f6ac7aaa8ec5c35d5881288e562c6daf3523040d9397",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-60-bitsec-ai-openapi",
         "url": "https://bitsec.ai/api/openapi.json"
@@ -5448,9 +4378,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-60-bitsec-ai-openapi.json",
-        "hash": "6592641d3c0b790834ee1994ed4562ecf37b4fce4c2bd0d4cfc1e91458736ce1",
+        "hash": "db25faa3f5f047b120f3f6ac7aaa8ec5c35d5881288e562c6daf3523040d9397",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-60-bitsec-ai-openapi",
         "url": "https://bitsec.ai/api/openapi.json"
@@ -5476,9 +4406,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-60-bitsec-ai-openapi.json",
-        "hash": "6592641d3c0b790834ee1994ed4562ecf37b4fce4c2bd0d4cfc1e91458736ce1",
+        "hash": "db25faa3f5f047b120f3f6ac7aaa8ec5c35d5881288e562c6daf3523040d9397",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-60-bitsec-ai-openapi",
         "url": "https://bitsec.ai/api/openapi.json"
@@ -5504,9 +4434,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-60-bitsec-ai-openapi.json",
-        "hash": "6592641d3c0b790834ee1994ed4562ecf37b4fce4c2bd0d4cfc1e91458736ce1",
+        "hash": "db25faa3f5f047b120f3f6ac7aaa8ec5c35d5881288e562c6daf3523040d9397",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-60-bitsec-ai-openapi",
         "url": "https://bitsec.ai/api/openapi.json"
@@ -5532,9 +4462,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-60-bitsec-ai-openapi.json",
-        "hash": "6592641d3c0b790834ee1994ed4562ecf37b4fce4c2bd0d4cfc1e91458736ce1",
+        "hash": "db25faa3f5f047b120f3f6ac7aaa8ec5c35d5881288e562c6daf3523040d9397",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-60-bitsec-ai-openapi",
         "url": "https://bitsec.ai/api/openapi.json"
@@ -5563,9 +4493,9 @@
       },
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-60-bitsec-ai-openapi.json",
-        "hash": "6592641d3c0b790834ee1994ed4562ecf37b4fce4c2bd0d4cfc1e91458736ce1",
+        "hash": "db25faa3f5f047b120f3f6ac7aaa8ec5c35d5881288e562c6daf3523040d9397",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-60-bitsec-ai-openapi",
         "url": "https://bitsec.ai/api/openapi.json"
@@ -5591,9 +4521,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-60-bitsec-ai-openapi.json",
-        "hash": "6592641d3c0b790834ee1994ed4562ecf37b4fce4c2bd0d4cfc1e91458736ce1",
+        "hash": "db25faa3f5f047b120f3f6ac7aaa8ec5c35d5881288e562c6daf3523040d9397",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-60-bitsec-ai-openapi",
         "url": "https://bitsec.ai/api/openapi.json"
@@ -5622,9 +4552,9 @@
       },
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-60-bitsec-ai-openapi.json",
-        "hash": "6592641d3c0b790834ee1994ed4562ecf37b4fce4c2bd0d4cfc1e91458736ce1",
+        "hash": "db25faa3f5f047b120f3f6ac7aaa8ec5c35d5881288e562c6daf3523040d9397",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-60-bitsec-ai-openapi",
         "url": "https://bitsec.ai/api/openapi.json"
@@ -5710,9 +4640,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-62-ridges-openapi.json",
-        "hash": "93a8c9914d9b46f9a42adb3d9154d95b5fa44dcd287eaf15b688886a03a10679",
+        "hash": "f4dd95b14925bb92c5e78b29e771b219c0e1e4b46e410145aa032135465b1dab",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-62-ridges-openapi",
         "url": "https://agent-upload.ridges.ai/openapi.json"
@@ -5741,9 +4671,9 @@
       },
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-62-ridges-openapi.json",
-        "hash": "93a8c9914d9b46f9a42adb3d9154d95b5fa44dcd287eaf15b688886a03a10679",
+        "hash": "f4dd95b14925bb92c5e78b29e771b219c0e1e4b46e410145aa032135465b1dab",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-62-ridges-openapi",
         "url": "https://agent-upload.ridges.ai/openapi.json"
@@ -5809,9 +4739,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-62-ridges-openapi.json",
-        "hash": "93a8c9914d9b46f9a42adb3d9154d95b5fa44dcd287eaf15b688886a03a10679",
+        "hash": "f4dd95b14925bb92c5e78b29e771b219c0e1e4b46e410145aa032135465b1dab",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-62-ridges-openapi",
         "url": "https://agent-upload.ridges.ai/openapi.json"
@@ -5837,9 +4767,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-62-ridges-openapi.json",
-        "hash": "93a8c9914d9b46f9a42adb3d9154d95b5fa44dcd287eaf15b688886a03a10679",
+        "hash": "f4dd95b14925bb92c5e78b29e771b219c0e1e4b46e410145aa032135465b1dab",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-62-ridges-openapi",
         "url": "https://agent-upload.ridges.ai/openapi.json"
@@ -5865,9 +4795,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-62-ridges-openapi.json",
-        "hash": "93a8c9914d9b46f9a42adb3d9154d95b5fa44dcd287eaf15b688886a03a10679",
+        "hash": "f4dd95b14925bb92c5e78b29e771b219c0e1e4b46e410145aa032135465b1dab",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-62-ridges-openapi",
         "url": "https://agent-upload.ridges.ai/openapi.json"
@@ -5893,9 +4823,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-62-ridges-openapi.json",
-        "hash": "93a8c9914d9b46f9a42adb3d9154d95b5fa44dcd287eaf15b688886a03a10679",
+        "hash": "f4dd95b14925bb92c5e78b29e771b219c0e1e4b46e410145aa032135465b1dab",
         "match": "schema-url",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-62-ridges-openapi",
         "url": "https://agent-upload.ridges.ai/openapi.json"
@@ -6021,9 +4951,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-64-chutes-openapi.json",
-        "hash": "9272861dcc98a2a0a2793461cc6e960f51a794e94a891794f07f850fe4fb91f1",
+        "hash": "5601e9a87ce33dda7e8b517bf66db27de55f1050899b2d2e4cfcec8fd9b8e809",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-64-chutes-openapi",
         "url": "https://api.chutes.ai/openapi.json"
@@ -6049,9 +4979,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-64-chutes-openapi.json",
-        "hash": "9272861dcc98a2a0a2793461cc6e960f51a794e94a891794f07f850fe4fb91f1",
+        "hash": "5601e9a87ce33dda7e8b517bf66db27de55f1050899b2d2e4cfcec8fd9b8e809",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-64-chutes-openapi",
         "url": "https://api.chutes.ai/openapi.json"
@@ -6200,9 +5130,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-64-chutes-openapi.json",
-        "hash": "9272861dcc98a2a0a2793461cc6e960f51a794e94a891794f07f850fe4fb91f1",
+        "hash": "5601e9a87ce33dda7e8b517bf66db27de55f1050899b2d2e4cfcec8fd9b8e809",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-64-chutes-openapi",
         "url": "https://api.chutes.ai/openapi.json"
@@ -6288,9 +5218,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-64-chutes-openapi.json",
-        "hash": "9272861dcc98a2a0a2793461cc6e960f51a794e94a891794f07f850fe4fb91f1",
+        "hash": "5601e9a87ce33dda7e8b517bf66db27de55f1050899b2d2e4cfcec8fd9b8e809",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-64-chutes-openapi",
         "url": "https://api.chutes.ai/openapi.json"
@@ -6351,9 +5281,9 @@
       },
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-64-chutes-openapi.json",
-        "hash": "9272861dcc98a2a0a2793461cc6e960f51a794e94a891794f07f850fe4fb91f1",
+        "hash": "5601e9a87ce33dda7e8b517bf66db27de55f1050899b2d2e4cfcec8fd9b8e809",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-64-chutes-openapi",
         "url": "https://api.chutes.ai/openapi.json"
@@ -6399,9 +5329,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-64-chutes-openapi.json",
-        "hash": "9272861dcc98a2a0a2793461cc6e960f51a794e94a891794f07f850fe4fb91f1",
+        "hash": "5601e9a87ce33dda7e8b517bf66db27de55f1050899b2d2e4cfcec8fd9b8e809",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-64-chutes-openapi",
         "url": "https://api.chutes.ai/openapi.json"
@@ -6427,9 +5357,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-64-chutes-openapi.json",
-        "hash": "9272861dcc98a2a0a2793461cc6e960f51a794e94a891794f07f850fe4fb91f1",
+        "hash": "5601e9a87ce33dda7e8b517bf66db27de55f1050899b2d2e4cfcec8fd9b8e809",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-64-chutes-openapi",
         "url": "https://api.chutes.ai/openapi.json"
@@ -6455,9 +5385,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-64-chutes-openapi.json",
-        "hash": "9272861dcc98a2a0a2793461cc6e960f51a794e94a891794f07f850fe4fb91f1",
+        "hash": "5601e9a87ce33dda7e8b517bf66db27de55f1050899b2d2e4cfcec8fd9b8e809",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-64-chutes-openapi",
         "url": "https://api.chutes.ai/openapi.json"
@@ -6536,9 +5466,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-64-chutes-openapi.json",
-        "hash": "9272861dcc98a2a0a2793461cc6e960f51a794e94a891794f07f850fe4fb91f1",
+        "hash": "5601e9a87ce33dda7e8b517bf66db27de55f1050899b2d2e4cfcec8fd9b8e809",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-64-chutes-openapi",
         "url": "https://api.chutes.ai/openapi.json"
@@ -6655,9 +5585,9 @@
       },
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-64-chutes-openapi.json",
-        "hash": "9272861dcc98a2a0a2793461cc6e960f51a794e94a891794f07f850fe4fb91f1",
+        "hash": "5601e9a87ce33dda7e8b517bf66db27de55f1050899b2d2e4cfcec8fd9b8e809",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-64-chutes-openapi",
         "url": "https://api.chutes.ai/openapi.json"
@@ -6724,9 +5654,9 @@
       "schema_source": null,
       "subnet_name": "Chutes",
       "subnet_slug": "sn-64",
-      "surface_id": "sn-64-website-link-chutes-ai-data-artifact-5",
-      "surface_key": "srf-9e534fe113c5b86a",
-      "url": "https://chutes.ai/app?type=llm"
+      "surface_id": "sn-64-website-link-chutes-ai-data-artifact-10",
+      "surface_key": "srf-be64786443ccdea0",
+      "url": "https://chutes.ai/models?q=DeepSeek"
     },
     {
       "auth_required": false,
@@ -6744,9 +5674,49 @@
       "schema_source": null,
       "subnet_name": "Chutes",
       "subnet_slug": "sn-64",
-      "surface_id": "sn-64-website-link-chutes-ai-data-artifact-6",
-      "surface_key": "srf-dea1477f513710c8",
-      "url": "https://chutes.ai/app?type=diffusion"
+      "surface_id": "sn-64-website-link-chutes-ai-data-artifact-2",
+      "surface_key": "srf-3f81f65e784f3f55",
+      "url": "https://chutes.ai/models"
+    },
+    {
+      "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "data-artifact",
+      "netuid": 64,
+      "probe": {
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "chutes",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "Chutes",
+      "subnet_slug": "sn-64",
+      "surface_id": "sn-64-website-link-chutes-ai-data-artifact-8",
+      "surface_key": "srf-3a58a19fb2681444",
+      "url": "https://chutes.ai/models?q=Kimi"
+    },
+    {
+      "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "data-artifact",
+      "netuid": 64,
+      "probe": {
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "chutes",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "Chutes",
+      "subnet_slug": "sn-64",
+      "surface_id": "sn-64-website-link-chutes-ai-data-artifact-9",
+      "surface_key": "srf-3c1218d16846c934",
+      "url": "https://chutes.ai/models?q=GLM"
     },
     {
       "auth_required": false,
@@ -6765,7 +5735,7 @@
         "artifact": "/metagraph/schemas/sn-65-taofu-labs-openapi.json",
         "hash": "76c9a9b6c92a64295ad2071c5f92830c70673a36ed7ebeffcb18069ad4a58754",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-65-taofu-labs-openapi",
         "url": "https://api.taoprivatenetwork.com/api-docs/openapi.json"
@@ -6813,7 +5783,7 @@
         "artifact": "/metagraph/schemas/sn-65-taofu-labs-openapi.json",
         "hash": "76c9a9b6c92a64295ad2071c5f92830c70673a36ed7ebeffcb18069ad4a58754",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-65-taofu-labs-openapi",
         "url": "https://api.taoprivatenetwork.com/api-docs/openapi.json"
@@ -7001,7 +5971,7 @@
         "artifact": "/metagraph/schemas/sn-68-nova-score-share-openapi.json",
         "hash": "5a2c0cb553927829f271cbf06db7c12d899696e80abaa1af942590f116dcca82",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-68-nova-score-share-openapi",
         "url": "https://vali-score-share-api.metanova-labs.ai/openapi.json"
@@ -7031,26 +6001,6 @@
       "surface_id": "sn-68-submission-archive",
       "surface_key": "srf-6ec30efc5ef504a9",
       "url": "https://huggingface.co/datasets/Metanova/Submission-Archive"
-    },
-    {
-      "auth_required": false,
-      "authority": "registry-observed",
-      "kind": "data-artifact",
-      "netuid": 68,
-      "probe": {
-        "expect": "any",
-        "method": "HEAD",
-        "timeout_ms": 10000
-      },
-      "provider": "opentensor",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "NOVA",
-      "subnet_slug": "sn-68",
-      "surface_id": "sn-68-website-link-www-metanova-labs-ai-data-artifact-4",
-      "surface_key": "srf-1216a921c8908de5",
-      "url": "https://www.metanova-labs.ai/models"
     },
     {
       "auth_required": false,
@@ -7398,6 +6348,34 @@
     {
       "auth_required": false,
       "authority": "registry-observed",
+      "kind": "subnet-api",
+      "netuid": 70,
+      "probe": {
+        "expect": "any",
+        "method": "GET",
+        "timeout_ms": 10000
+      },
+      "provider": "nexisgen",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": {
+        "artifact": "/metagraph/schemas/sn-70-website-common-openapi-json.json",
+        "hash": "7b37fd4a8756be892ead936d123e80f51a078e279f89d2477827d21080450377",
+        "match": "same-origin-openapi",
+        "observed_at": "2026-12-10T11:45:50.179Z",
+        "status": "captured",
+        "surface_id": "sn-70-website-common-openapi-json",
+        "url": "https://www.fugalai.com/openapi.json"
+      },
+      "subnet_name": "Fugal",
+      "subnet_slug": "sn-70",
+      "surface_id": "sn-70-website-common-health",
+      "surface_key": "srf-3f695f21afd50d73",
+      "url": "https://www.fugalai.com/health"
+    },
+    {
+      "auth_required": false,
+      "authority": "registry-observed",
       "kind": "data-artifact",
       "netuid": 70,
       "probe": {
@@ -7405,15 +6383,15 @@
         "method": "HEAD",
         "timeout_ms": 10000
       },
-      "provider": "opentensor",
+      "provider": "nexisgen",
       "public_safe": true,
       "revenue": null,
       "schema_source": null,
       "subnet_name": "Fugal",
       "subnet_slug": "sn-70",
-      "surface_id": "sn-70-website-link-nexisgen-ai-data-artifact-5",
-      "surface_key": "srf-009a5089d0e13e24",
-      "url": "https://nexisgen.ai/commission"
+      "surface_id": "sn-70-website-link-www-fugalai-com-data-artifact-1",
+      "surface_key": "srf-459fdad7ea7a6028",
+      "url": "https://www.fugalai.com/models"
     },
     {
       "auth_required": false,
@@ -7432,7 +6410,7 @@
         "artifact": "/metagraph/schemas/sn-71-leadpoet-openapi.json",
         "hash": "199aed05e24411566bcda9f0306c4143fa58fe42d0c0ca574af30316197070f1",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-71-leadpoet-openapi",
         "url": "https://leadpoet.com/api/openapi.json"
@@ -7480,7 +6458,7 @@
         "artifact": "/metagraph/schemas/sn-71-leadpoet-openapi.json",
         "hash": "199aed05e24411566bcda9f0306c4143fa58fe42d0c0ca574af30316197070f1",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-71-leadpoet-openapi",
         "url": "https://leadpoet.com/api/openapi.json"
@@ -7508,7 +6486,7 @@
         "artifact": "/metagraph/schemas/sn-71-leadpoet-openapi.json",
         "hash": "199aed05e24411566bcda9f0306c4143fa58fe42d0c0ca574af30316197070f1",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-71-leadpoet-openapi",
         "url": "https://leadpoet.com/api/openapi.json"
@@ -7533,7 +6511,7 @@
       "public_safe": true,
       "revenue": null,
       "schema_source": null,
-      "subnet_name": "StreetVision by NATIX",
+      "subnet_name": "coldev",
       "subnet_slug": "sn-72",
       "surface_id": "sn-72-natix-huggingface",
       "surface_key": "srf-f58da177e29ec502",
@@ -7553,7 +6531,7 @@
       "public_safe": true,
       "revenue": null,
       "schema_source": null,
-      "subnet_name": "StreetVision by NATIX",
+      "subnet_name": "coldev",
       "subnet_slug": "sn-72",
       "surface_id": "sn-72-taomarketcap-subnet-api",
       "surface_key": "srf-6ae95b304e50f763",
@@ -7885,7 +6863,7 @@
         "artifact": "/metagraph/schemas/sn-74-gittensor-openapi.json",
         "hash": "06d69c7648941b9dff160ea9fa21129d449f326e6508ba719be9060d154b3547",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-74-gittensor-openapi",
         "url": "https://api.gittensor.io/swagger-json"
@@ -7993,7 +6971,7 @@
         "artifact": "/metagraph/schemas/sn-74-gittensor-openapi.json",
         "hash": "06d69c7648941b9dff160ea9fa21129d449f326e6508ba719be9060d154b3547",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-74-gittensor-openapi",
         "url": "https://api.gittensor.io/swagger-json"
@@ -8019,9 +6997,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-75-hippius-openapi.json",
-        "hash": "07f3f7838c46f470964fca29137c512b9d617be034963818c7e3694847246eae",
+        "hash": "5bcb0e23ef96157304d2d5240382623d1577ea61374b9c2fb3c7c4dd544f09b6",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-75-hippius-openapi",
         "url": "https://api.hippius.com/swagger.json"
@@ -8067,9 +7045,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-75-hippius-openapi.json",
-        "hash": "07f3f7838c46f470964fca29137c512b9d617be034963818c7e3694847246eae",
+        "hash": "5bcb0e23ef96157304d2d5240382623d1577ea61374b9c2fb3c7c4dd544f09b6",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-75-hippius-openapi",
         "url": "https://api.hippius.com/swagger.json"
@@ -8115,9 +7093,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-75-hippius-openapi.json",
-        "hash": "07f3f7838c46f470964fca29137c512b9d617be034963818c7e3694847246eae",
+        "hash": "5bcb0e23ef96157304d2d5240382623d1577ea61374b9c2fb3c7c4dd544f09b6",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-75-hippius-openapi",
         "url": "https://api.hippius.com/swagger.json"
@@ -8373,6 +7351,26 @@
     },
     {
       "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "data-artifact",
+      "netuid": 81,
+      "probe": {
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "one-covenant",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "Reliquary",
+      "subnet_slug": "sn-81",
+      "surface_id": "sn-81-github-readme-reliquadotai-reliquary-data-artifact-1",
+      "surface_key": "srf-ecb6ab222f36853f",
+      "url": "https://huggingface.co/ReliquaryForge/Teutonic-I-Reliquary"
+    },
+    {
+      "auth_required": false,
       "authority": "community",
       "kind": "data-artifact",
       "netuid": 83,
@@ -8430,26 +7428,6 @@
       "surface_id": "sn-83-taomarketcap-subnet-api",
       "surface_key": "srf-c1417e6d024cc754",
       "url": "https://api.taomarketcap.com/public/v1/subnets/83/"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 84,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "taomarketcap",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "ansuz",
-      "subnet_slug": "sn-84",
-      "surface_id": "sn-84-taomarketcap-subnet-api",
-      "surface_key": "srf-b9fe06ee8f3992f1",
-      "url": "https://api.taomarketcap.com/public/v1/subnets/84/"
     },
     {
       "auth_required": false,
@@ -8668,7 +7646,7 @@
         "artifact": "/metagraph/schemas/sn-90-degenbrain-openapi.json",
         "hash": "d8beda16e5e6228216d2ccca4ebd09f6d600ad266eeb1963f7163a58058bdac3",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-90-degenbrain-openapi",
         "url": "https://api.subnet90.com/openapi.json"
@@ -8716,7 +7694,7 @@
         "artifact": "/metagraph/schemas/sn-90-degenbrain-openapi.json",
         "hash": "d8beda16e5e6228216d2ccca4ebd09f6d600ad266eeb1963f7163a58058bdac3",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-90-degenbrain-openapi",
         "url": "https://api.subnet90.com/openapi.json"
@@ -8744,7 +7722,7 @@
         "artifact": "/metagraph/schemas/sn-90-degenbrain-openapi.json",
         "hash": "d8beda16e5e6228216d2ccca4ebd09f6d600ad266eeb1963f7163a58058bdac3",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-90-degenbrain-openapi",
         "url": "https://api.subnet90.com/openapi.json"
@@ -8772,7 +7750,7 @@
         "artifact": "/metagraph/schemas/sn-90-degenbrain-openapi.json",
         "hash": "d8beda16e5e6228216d2ccca4ebd09f6d600ad266eeb1963f7163a58058bdac3",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-90-degenbrain-openapi",
         "url": "https://api.subnet90.com/openapi.json"
@@ -8800,7 +7778,7 @@
         "artifact": "/metagraph/schemas/sn-90-degenbrain-openapi.json",
         "hash": "d8beda16e5e6228216d2ccca4ebd09f6d600ad266eeb1963f7163a58058bdac3",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-90-degenbrain-openapi",
         "url": "https://api.subnet90.com/openapi.json"
@@ -8810,6 +7788,26 @@
       "surface_id": "sn-90-degenbrain-test-next-chunk",
       "surface_key": "srf-778baba2e90c2bca",
       "url": "https://api.subnet90.com/api/test/next-chunk?validator_id=test"
+    },
+    {
+      "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "data-artifact",
+      "netuid": 90,
+      "probe": {
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "degenbrain",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "KubeTEE",
+      "subnet_slug": "sn-90",
+      "surface_id": "sn-90-github-readme-kubetee-ai-kubetee-subnet-data-artifact-2",
+      "surface_key": "srf-ec59ab1be498cd5b",
+      "url": "https://llm.kubetee.ai/ui/model_hub_table"
     },
     {
       "auth_required": false,
@@ -8833,6 +7831,26 @@
     },
     {
       "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "data-artifact",
+      "netuid": 91,
+      "probe": {
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "alphacore",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "cascade",
+      "subnet_slug": "sn-91",
+      "surface_id": "sn-91-github-readme-tensorlink-ai-cascade-data-artifact-1",
+      "surface_key": "srf-1a04856777299d74",
+      "url": "https://huggingface.co/datasets/Tensor-Link/cascade-eval-pool"
+    },
+    {
+      "auth_required": false,
       "authority": "community",
       "kind": "subnet-api",
       "netuid": 92,
@@ -8853,6 +7871,26 @@
     },
     {
       "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "data-artifact",
+      "netuid": 92,
+      "probe": {
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "tensorclaw",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "REAX",
+      "subnet_slug": "sn-92",
+      "surface_id": "sn-92-website-link-reax-co-data-artifact-10",
+      "surface_key": "srf-9e6420c7b621ea7d",
+      "url": "https://reax.co/competitions/generalist"
+    },
+    {
+      "auth_required": false,
       "authority": "community",
       "kind": "subnet-api",
       "netuid": 93,
@@ -8866,9 +7904,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-93-bitcast-network-openapi.json",
-        "hash": "ad6736dcde5e41e16a9b37f0a04fcdde39c2c2c090ed4d7618336c0a7f1749f7",
+        "hash": "830350f836c490fd8d92397c21f7ce93c5e4e51a173de4ec8a788fbfd3fff7e3",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-93-bitcast-network-openapi",
         "url": "https://bitcast-api.bitcast.network/openapi.json"
@@ -8894,9 +7932,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-93-bitcast-network-openapi.json",
-        "hash": "ad6736dcde5e41e16a9b37f0a04fcdde39c2c2c090ed4d7618336c0a7f1749f7",
+        "hash": "830350f836c490fd8d92397c21f7ce93c5e4e51a173de4ec8a788fbfd3fff7e3",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-93-bitcast-network-openapi",
         "url": "https://bitcast-api.bitcast.network/openapi.json"
@@ -8922,9 +7960,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-93-bitcast-network-openapi.json",
-        "hash": "ad6736dcde5e41e16a9b37f0a04fcdde39c2c2c090ed4d7618336c0a7f1749f7",
+        "hash": "830350f836c490fd8d92397c21f7ce93c5e4e51a173de4ec8a788fbfd3fff7e3",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-93-bitcast-network-openapi",
         "url": "https://bitcast-api.bitcast.network/openapi.json"
@@ -8970,9 +8008,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-93-bitcast-network-openapi.json",
-        "hash": "ad6736dcde5e41e16a9b37f0a04fcdde39c2c2c090ed4d7618336c0a7f1749f7",
+        "hash": "830350f836c490fd8d92397c21f7ce93c5e4e51a173de4ec8a788fbfd3fff7e3",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-93-bitcast-network-openapi",
         "url": "https://bitcast-api.bitcast.network/openapi.json"
@@ -8998,9 +8036,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-93-bitcast-network-openapi.json",
-        "hash": "ad6736dcde5e41e16a9b37f0a04fcdde39c2c2c090ed4d7618336c0a7f1749f7",
+        "hash": "830350f836c490fd8d92397c21f7ce93c5e4e51a173de4ec8a788fbfd3fff7e3",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-93-bitcast-network-openapi",
         "url": "https://bitcast-api.bitcast.network/openapi.json"
@@ -9026,9 +8064,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-93-bitcast-network-openapi.json",
-        "hash": "ad6736dcde5e41e16a9b37f0a04fcdde39c2c2c090ed4d7618336c0a7f1749f7",
+        "hash": "830350f836c490fd8d92397c21f7ce93c5e4e51a173de4ec8a788fbfd3fff7e3",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-93-bitcast-network-openapi",
         "url": "https://bitcast-api.bitcast.network/openapi.json"
@@ -9074,9 +8112,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-93-bitcast-network-openapi.json",
-        "hash": "ad6736dcde5e41e16a9b37f0a04fcdde39c2c2c090ed4d7618336c0a7f1749f7",
+        "hash": "830350f836c490fd8d92397c21f7ce93c5e4e51a173de4ec8a788fbfd3fff7e3",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-93-bitcast-network-openapi",
         "url": "https://bitcast-api.bitcast.network/openapi.json"
@@ -9122,9 +8160,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-93-bitcast-network-openapi.json",
-        "hash": "ad6736dcde5e41e16a9b37f0a04fcdde39c2c2c090ed4d7618336c0a7f1749f7",
+        "hash": "830350f836c490fd8d92397c21f7ce93c5e4e51a173de4ec8a788fbfd3fff7e3",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-93-bitcast-network-openapi",
         "url": "https://bitcast-api.bitcast.network/openapi.json"
@@ -9257,6 +8295,26 @@
     },
     {
       "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "data-artifact",
+      "netuid": 95,
+      "probe": {
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "actual-computer",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "Actual",
+      "subnet_slug": "actual",
+      "surface_id": "sn-95-website-link-actual-inc-data-artifact-6",
+      "surface_key": "srf-7b22f9388a07bfc8",
+      "url": "https://actual.inc/models"
+    },
+    {
+      "auth_required": false,
       "authority": "community",
       "kind": "data-artifact",
       "netuid": 96,
@@ -9288,15 +8346,7 @@
       "provider": "verathos",
       "public_safe": true,
       "revenue": null,
-      "schema_source": {
-        "artifact": "/metagraph/schemas/sn-96-verathos-openapi.json",
-        "hash": "c6d9b04b2e9582f1f21caae8a80b0d607e5d24f402bdec92c3b6095ed1303463",
-        "match": "schema-url",
-        "observed_at": "2026-08-02T07:31:05.148Z",
-        "status": "captured",
-        "surface_id": "sn-96-verathos-openapi",
-        "url": "https://verathos.ai/openapi.json"
-      },
+      "schema_source": null,
       "subnet_name": "Verathos",
       "subnet_slug": "sn-96",
       "surface_id": "sn-96-verathos-models-api",
@@ -9362,6 +8412,66 @@
       "surface_id": "sn-97-albedo-subnet-api",
       "surface_key": "srf-45ab8fb11301cd1e",
       "url": "https://chat.albedo.tech/api/config"
+    },
+    {
+      "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "subnet-api",
+      "netuid": 97,
+      "probe": {
+        "expect": "any",
+        "method": "GET",
+        "timeout_ms": 10000
+      },
+      "provider": "albedo",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "Ingot",
+      "subnet_slug": "sn-97",
+      "surface_id": "sn-97-website-link-theingot-ai-subnet-api-2",
+      "surface_key": "srf-8e6b91370fcb639e",
+      "url": "https://theingot.ai/api/state.json"
+    },
+    {
+      "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "subnet-api",
+      "netuid": 97,
+      "probe": {
+        "expect": "any",
+        "method": "GET",
+        "timeout_ms": 10000
+      },
+      "provider": "albedo",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "Ingot",
+      "subnet_slug": "sn-97",
+      "surface_id": "sn-97-website-link-theingot-ai-subnet-api-3",
+      "surface_key": "srf-505302e8aa3fd8e0",
+      "url": "https://theingot.ai/api/benchmarks.json"
+    },
+    {
+      "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "subnet-api",
+      "netuid": 97,
+      "probe": {
+        "expect": "any",
+        "method": "GET",
+        "timeout_ms": 10000
+      },
+      "provider": "albedo",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "Ingot",
+      "subnet_slug": "sn-97",
+      "surface_id": "sn-97-website-link-theingot-ai-subnet-api-4",
+      "surface_key": "srf-7fad909dd2ab6492",
+      "url": "https://theingot.ai/api/noise.json"
     },
     {
       "auth_required": false,
@@ -9438,9 +8548,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-100-platform-network-openapi.json",
-        "hash": "bfd08d0ddd8dc157e3a7884c462fa8b42faab8a77976eadf81dfa61225d8c411",
+        "hash": "a80516648bd7ab3b0ee2db47ce3f0a89eca15a34c9af4415403f199e0febf8a1",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-100-platform-network-openapi",
         "url": "https://chain.joinbase.ai/openapi.json"
@@ -9793,6 +8903,26 @@
     },
     {
       "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "data-artifact",
+      "netuid": 104,
+      "probe": {
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "opentensor",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "TAOstatus",
+      "subnet_slug": "masx-ai",
+      "surface_id": "sn-104-website-link-taostatus-com-data-artifact-6",
+      "surface_key": "srf-56db6519a5670e72",
+      "url": "https://taostatus.com/datasets"
+    },
+    {
+      "auth_required": false,
       "authority": "community",
       "kind": "subnet-api",
       "netuid": 105,
@@ -9806,9 +8936,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-105-beam-openapi.json",
-        "hash": "a86b61663eedc69bdf40819a7798e008c559fbfb9225aa5650bf2e9fd08ddf69",
+        "hash": "b9bedae573a26388642a4160bdfc31906d50f55ad127127ba56e5af5d18459a8",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-105-beam-openapi",
         "url": "https://beamcore.b1m.ai/openapi.json"
@@ -9921,6 +9051,26 @@
     },
     {
       "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "subnet-api",
+      "netuid": 107,
+      "probe": {
+        "expect": "any",
+        "method": "GET",
+        "timeout_ms": 10000
+      },
+      "provider": "minos",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "Minos",
+      "subnet_slug": "sn-107",
+      "surface_id": "sn-107-github-readme-minos-protocol-minos-subnet-subnet-api-1",
+      "surface_key": "srf-3462824e2b9e0eed",
+      "url": "https://api.theminos.ai/"
+    },
+    {
+      "auth_required": false,
       "authority": "community",
       "kind": "subnet-api",
       "netuid": 107,
@@ -9981,46 +9131,6 @@
     },
     {
       "auth_required": false,
-      "authority": "official",
-      "kind": "data-artifact",
-      "netuid": 109,
-      "probe": {
-        "expect": "html",
-        "method": "HEAD",
-        "timeout_ms": 10000
-      },
-      "provider": "academia",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "Finsight",
-      "subnet_slug": "sn-109",
-      "surface_id": "sn-109-academia-archives",
-      "surface_key": "srf-0070df9e44e7d65b",
-      "url": "https://github.com/fx-integral/academia-archives"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 109,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "taomarketcap",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "Finsight",
-      "subnet_slug": "sn-109",
-      "surface_id": "sn-109-taomarketcap-subnet-api",
-      "surface_key": "srf-ce233a7d0edee916",
-      "url": "https://api.taomarketcap.com/public/v1/subnets/109/"
-    },
-    {
-      "auth_required": false,
       "authority": "community",
       "kind": "subnet-api",
       "netuid": 110,
@@ -10037,9 +9147,9 @@
       },
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-110-green-compute-openapi.json",
-        "hash": "0c150038ecde26f07837e3b4b77f3e699143ede4fb0d5d6dec9913c342f6bb45",
+        "hash": "d62e69320f5ca3f837a5b9051b69d70562b7916fb0a788a0e3ce66a6eab9ca09",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-110-green-compute-openapi",
         "url": "https://api.green-compute.com/openapi.json"
@@ -10065,9 +9175,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-110-green-compute-openapi.json",
-        "hash": "0c150038ecde26f07837e3b4b77f3e699143ede4fb0d5d6dec9913c342f6bb45",
+        "hash": "d62e69320f5ca3f837a5b9051b69d70562b7916fb0a788a0e3ce66a6eab9ca09",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-110-green-compute-openapi",
         "url": "https://api.green-compute.com/openapi.json"
@@ -10133,9 +9243,9 @@
       "revenue": null,
       "schema_source": {
         "artifact": "/metagraph/schemas/sn-110-green-compute-openapi.json",
-        "hash": "0c150038ecde26f07837e3b4b77f3e699143ede4fb0d5d6dec9913c342f6bb45",
+        "hash": "d62e69320f5ca3f837a5b9051b69d70562b7916fb0a788a0e3ce66a6eab9ca09",
         "match": "same-origin-openapi",
-        "observed_at": "2026-08-02T07:31:05.148Z",
+        "observed_at": "2026-12-10T11:45:50.179Z",
         "status": "captured",
         "surface_id": "sn-110-green-compute-openapi",
         "url": "https://api.green-compute.com/openapi.json"
@@ -10145,46 +9255,6 @@
       "surface_id": "sn-110-green-compute-readyz",
       "surface_key": "srf-c418ab24298ccf75",
       "url": "https://api.green-compute.com/readyz"
-    },
-    {
-      "auth_required": false,
-      "authority": "registry-observed",
-      "kind": "data-artifact",
-      "netuid": 110,
-      "probe": {
-        "expect": "any",
-        "method": "HEAD",
-        "timeout_ms": 10000
-      },
-      "provider": "green-compute",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "Green Compute",
-      "subnet_slug": "sn-110",
-      "surface_id": "sn-110-website-link-www-green-compute-com-data-artifact-10",
-      "surface_key": "srf-4956e665c57320f3",
-      "url": "https://www.green-compute.com/models?prefill=Qwen%2FQwen2.5-7B-Instruct"
-    },
-    {
-      "auth_required": false,
-      "authority": "registry-observed",
-      "kind": "data-artifact",
-      "netuid": 110,
-      "probe": {
-        "expect": "any",
-        "method": "HEAD",
-        "timeout_ms": 10000
-      },
-      "provider": "green-compute",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "Green Compute",
-      "subnet_slug": "sn-110",
-      "surface_id": "sn-110-website-link-www-green-compute-com-data-artifact-9",
-      "surface_key": "srf-ae90870b3452e032",
-      "url": "https://www.green-compute.com/models?prefill=meta-llama%2FMeta-Llama-3.1-8B-Instruct"
     },
     {
       "auth_required": false,
@@ -10348,86 +9418,6 @@
     },
     {
       "auth_required": false,
-      "authority": "official",
-      "kind": "subnet-api",
-      "netuid": 113,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "tensorusd",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "gje",
-      "subnet_slug": "sn-113",
-      "surface_id": "sn-113-tensorusd-agent-api-health",
-      "surface_key": "srf-e68a18650b90e407",
-      "url": "https://agent-api.tensorusd.com/health"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "data-artifact",
-      "netuid": 113,
-      "probe": {
-        "expect": "any",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "tensorusd",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "gje",
-      "subnet_slug": "sn-113",
-      "surface_id": "sn-113-tensorusd-llms-txt",
-      "surface_key": "srf-9a1e2a4909f003e4",
-      "url": "https://docs.tensorusd.com/llms.txt"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "subnet-api",
-      "netuid": 113,
-      "probe": {
-        "expect": "json",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "tensorusd",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "gje",
-      "subnet_slug": "sn-113",
-      "surface_id": "sn-113-tensorusd-subnet-api",
-      "surface_key": "srf-af3de99ed4db3abf",
-      "url": "https://api.tensorusd.com/health"
-    },
-    {
-      "auth_required": false,
-      "authority": "community",
-      "kind": "data-artifact",
-      "netuid": 113,
-      "probe": {
-        "expect": "any",
-        "method": "GET",
-        "timeout_ms": 10000
-      },
-      "provider": "tensorusd",
-      "public_safe": true,
-      "revenue": null,
-      "schema_source": null,
-      "subnet_name": "gje",
-      "subnet_slug": "sn-113",
-      "surface_id": "sn-113-tensorusd-vault-abi",
-      "surface_key": "srf-69ae5bf2b7317204",
-      "url": "https://raw.githubusercontent.com/TensorUSD/subnet/main/tensorusd/common/abis/tusdt_vault.json"
-    },
-    {
-      "auth_required": false,
       "authority": "community",
       "kind": "subnet-api",
       "netuid": 114,
@@ -10440,7 +9430,7 @@
       "public_safe": true,
       "revenue": null,
       "schema_source": null,
-      "subnet_name": "SOMA",
+      "subnet_name": "bitts.io",
       "subnet_slug": "sn-114",
       "surface_id": "sn-114-soma-health",
       "surface_key": "srf-dd3315221eb03364",
@@ -10460,7 +9450,7 @@
       "public_safe": true,
       "revenue": null,
       "schema_source": null,
-      "subnet_name": "SOMA",
+      "subnet_name": "bitts.io",
       "subnet_slug": "sn-114",
       "surface_id": "sn-114-soma-mcp",
       "surface_key": "srf-71dfb5eb3db2406d",
@@ -10582,9 +9572,9 @@
       "schema_source": null,
       "subnet_name": "Ditto",
       "subnet_slug": "sn-118",
-      "surface_id": "sn-118-website-link-heyditto-ai-data-artifact-3",
-      "surface_key": "srf-eeeec504a19120d3",
-      "url": "https://heyditto.ai/ditto-vs-frontier-open-models"
+      "surface_id": "sn-118-website-link-heyditto-ai-data-artifact-8",
+      "surface_key": "srf-6283d3f49c0475d6",
+      "url": "https://heyditto.ai/product"
     },
     {
       "auth_required": false,
@@ -10908,6 +9898,26 @@
     },
     {
       "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "subnet-api",
+      "netuid": 123,
+      "probe": {
+        "expect": "any",
+        "method": "GET",
+        "timeout_ms": 10000
+      },
+      "provider": "mantis",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "MANTIS",
+      "subnet_slug": "sn-123",
+      "surface_id": "sn-123-website-common-health",
+      "surface_key": "srf-4f9c5bb6ee873413",
+      "url": "https://mantis123.com/health"
+    },
+    {
+      "auth_required": false,
       "authority": "community",
       "kind": "subnet-api",
       "netuid": 124,
@@ -11008,6 +10018,46 @@
     },
     {
       "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "data-artifact",
+      "netuid": 126,
+      "probe": {
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "poker44",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "Attelier",
+      "subnet_slug": "sn-126",
+      "surface_id": "sn-126-website-link-attelier-ai-data-artifact-9",
+      "surface_key": "srf-c3c27ea7569b1814",
+      "url": "https://attelier.ai/pricing"
+    },
+    {
+      "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "data-artifact",
+      "netuid": 127,
+      "probe": {
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "astrid",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "Zils",
+      "subnet_slug": "sn-127",
+      "surface_id": "sn-127-github-readme-ooo-hq-zils-data-artifact-1",
+      "surface_key": "srf-cb9d92e71de2f27a",
+      "url": "https://zils.ai/model"
+    },
+    {
+      "auth_required": false,
       "authority": "community",
       "kind": "subnet-api",
       "netuid": 128,
@@ -11025,6 +10075,46 @@
       "surface_id": "sn-128-taomarketcap-subnet-api",
       "surface_key": "srf-354766fe868cfcc5",
       "url": "https://api.taomarketcap.com/public/v1/subnets/128/"
+    },
+    {
+      "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "data-artifact",
+      "netuid": 131,
+      "probe": {
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "opentensor",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "Unidroid",
+      "subnet_slug": "sn-131",
+      "surface_id": "sn-131-website-link-unidroid-ai-data-artifact-1",
+      "surface_key": "srf-67e9fdb5a6bf4114",
+      "url": "https://unidroid.ai/datasets"
+    },
+    {
+      "auth_required": false,
+      "authority": "registry-observed",
+      "kind": "data-artifact",
+      "netuid": 132,
+      "probe": {
+        "expect": "any",
+        "method": "HEAD",
+        "timeout_ms": 10000
+      },
+      "provider": "opentensor",
+      "public_safe": true,
+      "revenue": null,
+      "schema_source": null,
+      "subnet_name": "kitani",
+      "subnet_slug": "sn-132",
+      "surface_id": "sn-132-website-link-kitani-ai-data-artifact-10",
+      "surface_key": "srf-512fce995e79ecb5",
+      "url": "https://kitani.ai/models/qwen/qwen4-35b-a3b-uncensored"
     }
   ]
 }
