@@ -4617,7 +4617,7 @@ export type PendingChildKeyEntry = {
   proportion_fraction: Scalars['Float']['output'];
 };
 
-/** Every in-flight v2 coldkey-swap announcement on the chain (#13166). Empty with a null swap_count until the engine's swap capture lands. Mirrors GET /api/v1/accounts/pending-coldkey-swaps. */
+/** Every in-flight v2 coldkey-swap announcement on the chain (#13166). Since runtime spec 500 the chain refuses new announcements (SubtensorModule.swap_coldkey swaps the signing coldkey directly), so this set only drains as the announcements made before then are executed, disputed or cleared. Empty with a null swap_count until the engine's swap capture lands. Mirrors GET /api/v1/accounts/pending-coldkey-swaps. */
 export type PendingColdkeySwaps = {
   __typename?: 'PendingColdkeySwaps';
   captured_at?: Maybe<Scalars['String']['output']>;
@@ -5053,7 +5053,7 @@ export type Query = {
   neuron_history: NeuronHistory;
   /** Cross-subnet economic opportunity boards (where to register, what it costs, where the emission and validator headroom are). Each board is a FIELD here, so the route's board selector is the selection set's job. Mirrors GET /api/v1/registry/leaderboards. */
   opportunity_boards: OpportunityBoards;
-  /** Every in-flight v2 coldkey-swap announcement (#13166): each announcing account with its reserved destination, commitment hash, announce/execute/dispute blocks, policy snapshot and capture stamp, soonest-executable first, beside the chain-wide announcement/reannouncement delays. Until the engine's swap capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty swaps array with swap_count NULL (never 0, because an empty list is not a measured swap-free chain) and a null policy. Mirrors GET /api/v1/accounts/pending-coldkey-swaps. */
+  /** Every in-flight v2 coldkey-swap announcement (#13166): each announcing account with its reserved destination, commitment hash, announce/execute/dispute blocks, policy snapshot and capture stamp, soonest-executable first, beside the chain-wide announcement/reannouncement delays. Since runtime spec 500 the chain refuses new announcements (SubtensorModule.swap_coldkey swaps the signing coldkey directly), so this set only drains as the announcements made before then are executed, disputed or cleared. Until the engine's swap capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty swaps array with swap_count NULL (never 0, because an empty list is not a measured swap-free chain) and a null policy. Mirrors GET /api/v1/accounts/pending-coldkey-swaps. */
   pending_coldkey_swaps: PendingColdkeySwaps;
   /** Public-safe subnet profile index -- completeness scores, surface/interface counts, curation level, review state, and confidence for every registered subnet. Filter by netuid/subnet_type/curation_level/review_state/confidence/profile_level, search name/slug/project/team/categories with q, sort with sort/order, and page with limit (1-1000)/cursor. An invalid filter/sort/limit/cursor is a GraphQL error, not a silently substituted default. Mirrors GET /api/v1/profiles. */
   profiles: ProfileList;

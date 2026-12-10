@@ -1161,7 +1161,7 @@ type Query {
   account_autostake(ss58: String!): AccountAutostake!
 
   """
-  Every in-flight v2 coldkey-swap announcement (#13166): each announcing account with its reserved destination, commitment hash, announce/execute/dispute blocks, policy snapshot and capture stamp, soonest-executable first, beside the chain-wide announcement/reannouncement delays. Until the engine's swap capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty swaps array with swap_count NULL (never 0, because an empty list is not a measured swap-free chain) and a null policy. Mirrors GET /api/v1/accounts/pending-coldkey-swaps.
+  Every in-flight v2 coldkey-swap announcement (#13166): each announcing account with its reserved destination, commitment hash, announce/execute/dispute blocks, policy snapshot and capture stamp, soonest-executable first, beside the chain-wide announcement/reannouncement delays. Since runtime spec 500 the chain refuses new announcements (SubtensorModule.swap_coldkey swaps the signing coldkey directly), so this set only drains as the announcements made before then are executed, disputed or cleared. Until the engine's swap capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty swaps array with swap_count NULL (never 0, because an empty list is not a measured swap-free chain) and a null policy. Mirrors GET /api/v1/accounts/pending-coldkey-swaps.
   """
   pending_coldkey_swaps: PendingColdkeySwaps!
 
@@ -11810,7 +11810,7 @@ type AutostakeHistory {
 }
 
 """
-Every in-flight v2 coldkey-swap announcement on the chain (#13166). Empty with a null swap_count until the engine's swap capture lands. Mirrors GET /api/v1/accounts/pending-coldkey-swaps.
+Every in-flight v2 coldkey-swap announcement on the chain (#13166). Since runtime spec 500 the chain refuses new announcements (SubtensorModule.swap_coldkey swaps the signing coldkey directly), so this set only drains as the announcements made before then are executed, disputed or cleared. Empty with a null swap_count until the engine's swap capture lands. Mirrors GET /api/v1/accounts/pending-coldkey-swaps.
 """
 type PendingColdkeySwaps {
   schema_version: Int!

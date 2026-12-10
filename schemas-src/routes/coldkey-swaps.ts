@@ -123,7 +123,7 @@ export const PendingColdkeySwapsArtifactSchema = z
   })
   .strict()
   .describe(
-    "Every in-flight v2 coldkey-swap announcement on the chain (#13166). Empty with a null swap_count until the engine's swap capture lands. Mirrors GET /api/v1/accounts/pending-coldkey-swaps.",
+    "Every in-flight v2 coldkey-swap announcement on the chain (#13166). Since runtime spec 500 the chain refuses new announcements (SubtensorModule.swap_coldkey swaps the signing coldkey directly), so this set only drains as the announcements made before then are executed, disputed or cleared. Empty with a null swap_count until the engine's swap capture lands. Mirrors GET /api/v1/accounts/pending-coldkey-swaps.",
   );
 
 export const ColdkeyLineageSchema = z
