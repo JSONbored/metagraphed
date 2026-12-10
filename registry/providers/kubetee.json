@@ -1,0 +1,10 @@
+{
+  "authority": "community",
+  "github_url": "https://github.com/KubeTEE-AI",
+  "id": "kubetee",
+  "kind": "subnet-team",
+  "name": "KubeTEE",
+  "public_notes": "Team behind SN90 KubeTEE (registered at block 8,618,670): confidential AI compute on Kubernetes with TEEs. Identity from SN90's on-chain subnet identity.",
+  "schema_version": 1,
+  "website_url": "https://kubetee.ai/"
+}

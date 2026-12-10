@@ -781,7 +781,10 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // 762 -> 763: formatSignedPct in the entry's format module (#13749), about
     // 0.4 kB. Estimated, not measured: alone on a base without #13743 it
     // measured 762 KiB, so with the rails it may cross the next KiB.
-    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(763);
+    // 763 -> 767: seroval 1.8.1 -> 1.9.1 (#13721), the serializer every
+    // hydrated route ships, whose 1.8.4 hardens the deserializer's RegExp
+    // validation; the entry measured 767 KiB on that build, gzip within 246.
+    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(767);
     // gzip 240 -> 241: the distribution route's definition crosses the next
     // rounded KiB, as its raw size does above.
     // gzip 241 -> 242: the chart menu, the same 4.4 kB of code as the raw

@@ -603,7 +603,7 @@
         "https://www.basilica.ai/",
         "https://github.com/one-covenant/basilica/tree/main/examples"
       ],
-      "notes": "Backfilled during the maintainer-reviews consolidation: this overlay was hand-curated to the maintainer-reviewed tier directly in registry/subnets/deprecated.json (reviewed_at 2026-06-08T11:05:00.000Z). Recording the decision here so the trust tier has an auditable backing — not a fresh re-review."
+      "notes": "Backfilled during the maintainer-reviews consolidation: this overlay was hand-curated to the maintainer-reviewed tier directly in registry/subnets/basilica.json (reviewed_at 2026-06-08T11:05:00.000Z). Recording the decision here so the trust tier has an auditable backing — not a fresh re-review."
     },
     {
       "netuid": 40,
@@ -1214,7 +1214,7 @@
     },
     {
       "netuid": 82,
-      "registered_at_block": 9155260,
+      "registered_at_block": 8026517,
       "slug": "sn-82",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-06-08T10:10:00.000Z",
@@ -1323,7 +1323,7 @@
     },
     {
       "netuid": 90,
-      "registered_at_block": 8618670,
+      "registered_at_block": 7063126,
       "slug": "sn-90",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1353,7 +1353,7 @@
     },
     {
       "netuid": 92,
-      "registered_at_block": 9247819,
+      "registered_at_block": 8352006,
       "slug": "sn-92",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-15T00:00:00.000Z",
@@ -1510,7 +1510,7 @@
     },
     {
       "netuid": 103,
-      "registered_at_block": 9321589,
+      "registered_at_block": 5515448,
       "slug": "sn-103",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1561,7 +1561,7 @@
     },
     {
       "netuid": 108,
-      "registered_at_block": 9111253,
+      "registered_at_block": 7105263,
       "slug": "sn-108",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",
@@ -1674,7 +1674,7 @@
     },
     {
       "netuid": 116,
-      "registered_at_block": 9210632,
+      "registered_at_block": 8294730,
       "slug": "taolend",
       "decision": "maintainer-reviewed",
       "reviewed_at": "2026-07-16T00:00:00.000Z",

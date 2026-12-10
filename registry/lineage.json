@@ -172,14 +172,6 @@
       "notes": "Approved cross-network lineage for ansuz ↔ ansuz; generated equality alone must not create new public lineage links."
     },
     {
-      "mainnet_netuid": 90,
-      "testnet_netuid": 90,
-      "matched_by": "chain_name",
-      "review_state": "maintainer-approved",
-      "reviewed_at": "2026-06-12T00:00:00.000Z",
-      "notes": "Approved cross-network lineage for DegenBrain ↔ ogham; generated equality alone must not create new public lineage links."
-    },
-    {
       "mainnet_netuid": 96,
       "testnet_netuid": 405,
       "matched_by": "chain_name",
