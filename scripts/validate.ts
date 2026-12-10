@@ -1972,6 +1972,14 @@ for (const decision of maintainerReviewedDecisions) {
       decision.registered_at_block >= 0,
     `maintainer-reviewed decision for netuid ${decision.netuid} (${decision.slug}): registered_at_block must name the registration the review covered`,
   );
+  // A team that took the netuid over within its registration is reviewed as
+  // its own tenure (held_from_block), never inherited from the previous team.
+  assert(
+    decision.held_from_block === undefined ||
+      (Number.isInteger(decision.held_from_block) &&
+        decision.held_from_block >= decision.registered_at_block),
+    `maintainer-reviewed decision for netuid ${decision.netuid} (${decision.slug}): held_from_block must be a block at or after registered_at_block`,
+  );
 }
 for (const subnet of subnets) {
   if (subnet.curation?.level === "maintainer-reviewed") {
