@@ -30,7 +30,9 @@ const NETUID = 76;
 
 const registry = JSON.parse(
   readFileSync(
-    fileURLToPath(new URL("../registry/subnets/byzantium.json", import.meta.url)),
+    fileURLToPath(
+      new URL("../registry/subnets/byzantium.json", import.meta.url),
+    ),
     "utf8",
   ),
 );
