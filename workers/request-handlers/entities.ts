@@ -122,6 +122,10 @@ import {
   loadSubnetOwnerLinks,
 } from "../../src/owner-links.ts";
 import {
+  buildSubnetTimeline,
+  loadSubnetTimeline,
+} from "../../src/subnet-timeline.ts";
+import {
   buildAccountFunding,
   loadAccountFunding,
 } from "../../src/chain-core-account-funding.ts";
@@ -4345,6 +4349,33 @@ export async function handleSubnetOwnerLinks(
       meta: await metagraphMeta(
         env,
         `/metagraph/subnets/${netuid}/owner-links.json`,
+        data.captured_at as string | null,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/subnets/{netuid}/timeline: one netuid's registrations,
+// owners, tokens and identities over time, read through the subnet state
+// seam. No store bound, a failed read, or the subnets family unobserved is
+// the same schema-stable decline -- entry_count null, never 0 -- marked as
+// a tier fallback.
+export async function handleSubnetTimeline(
+  request: Request,
+  env: Env,
+  netuid: number,
+) {
+  const read = await loadSubnetTimeline(env, netuid);
+  const data = buildSubnetTimeline(read, netuid);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/timeline.json`,
         data.captured_at as string | null,
       ),
     },

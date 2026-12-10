@@ -1681,6 +1681,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "subnet-timeline",
+    "/metagraph/subnets/{netuid}/timeline.json",
+    "One netuid's whole record since genesis, oldest first: each registration (NetworkRegisteredAt, with its owner keys and token symbol) and its end, each owner change (`cause` `transfer` within a registration, `registration` for the owner a re-registration installed, which no SubnetOwnerChanged event describes), each token symbol change, and each identity change as a diff of its fields, every entry with its block and time. `block_exact` says whether an entry's block is the change's own (a registration, a change the subnet-history walk bisected or read from the chain's events) or the state lane pass that first saw it. `complete_from` is the first block the record is whole from: the walk's first block once a walk has landed, else the first block the state lanes hold for the netuid, and an entry before it is `predates_capture`. At most 2,000 entries, with entry_count counting every one. Served live from the state schema (no static file). Until the producer has observed the subnets family entry_count is null, never 0.",
+    "SubnetTimelineArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "subnet-insider-score",
     "/metagraph/subnets/{netuid}/insider-score.json",
     "A subnet's insider score under method insider-v1: the measured insider signals weighted into one number from 0 to 100 -- control 30 (C1 12, C2 10, C3 8), self-dealing 30 (D1 12, D2 8, D3 7, D4 3), exit 25 (E1 18, E2 7), levers 10 (G1 5, G2 3, G3 2) and ownership 5 (O1) -- each signal scoring 0 to 1 linearly between two published anchors. A signal that is unmeasured scores nothing and the remaining weights rescale; below 70% of the weight measured the score is withheld with its reason. On a subnet under 60 days old the control signals weigh half. Bands: low under 25, moderate to 50, elevated to 75, high from 75. Every factor's value, weight, anchors and points are listed so the score can be recomputed or reweighted; the weights are a judgement, and the score measures what the owner-linked set holds, not intent. Served live from the insider-signals reads (no static file). Until the signals are observed the score is null with an empty factor list.",
@@ -4071,6 +4078,17 @@ export const API_ROUTES = [
     "/api/v1/subnets/{netuid}/owner-links",
     "/metagraph/subnets/{netuid}/owner-links.json",
     "Fetch a subnet owner's keys and the accounts one on-chain step from the owner account: SubtensorModule.SubnetOwner and SubnetOwnerHotkey, every hotkey registered on the subnet under the owner account, the owner hotkeys' current child keys, and each account that swapped from or to the owner account (ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey) or received TAO or stake (StakeTransferred) from it and holds a UID or stake on the subnet. Each such account is `affiliated` with one evidence entry per link (`key-rotation` or `funding-path`), cited to the event's explorer page; links never chain, so nothing two steps away is listed. At most 500 accounts, the newest link first, with account_count counting every one. `coverage` states the block ranges the relation and transfer reads are complete over, `transfers_capped` whether the owner account's newest 5,000 transfer spans bounded the read, `stake_transfers_capped` whether its newest 5,000 stake transfers did, and `cannot_see` what the reads do not reach; an account not listed is unresolved, which is not a finding. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets, metagraph and stake families account_count is null, never 0.",
+    "short",
+    ["subnets", "analytics"],
+    [],
+    [{ name: "netuid", schema: { type: "integer", minimum: 0 } }],
+  ),
+  route(
+    "subnet-timeline",
+    "GET",
+    "/api/v1/subnets/{netuid}/timeline",
+    "/metagraph/subnets/{netuid}/timeline.json",
+    "Fetch one netuid's whole record since genesis, oldest first: each registration (NetworkRegisteredAt, with its owner keys and token symbol) and its end, each owner change (`cause` `transfer` within a registration, `registration` for the owner a re-registration installed, which no SubnetOwnerChanged event describes), each token symbol change, and each identity change as a diff of its fields, every entry with its block and time. `block_exact` says whether an entry's block is the change's own (a registration, a change the subnet-history walk bisected or read from the chain's events) or the state lane pass that first saw it. `complete_from` is the first block the record is whole from: the walk's first block once a walk has landed, else the first block the state lanes hold for the netuid, and an entry before it is `predates_capture`. At most 2,000 entries, with entry_count counting every one. Served live from the state schema (no static file). Until the producer has observed the subnets family entry_count is null, never 0.",
     "short",
     ["subnets", "analytics"],
     [],
@@ -6550,6 +6568,8 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // state.subnets, state.neuron_registrations and state.relation_events
   // carry no network dimension, and the transfer read is finney's.
   "/api/v1/subnets/{netuid}/owner-links",
+  // state.subnets and state.subnet_identities carry no network dimension.
+  "/api/v1/subnets/{netuid}/timeline",
   // The insider score rests on the insider signals, mainnet only.
   "/api/v1/subnets/{netuid}/insider-score",
   // The insider daily lane reads mainnet's signals into a table with no
@@ -7495,6 +7515,8 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "alpha-pool-history": "Fetch a hotkey's alpha pool over recent epochs",
   "subnet-owner-links":
     "Fetch a subnet owner's keys and its on-chain linked accounts",
+  "subnet-timeline":
+    "Fetch a subnet's registrations, owners, tokens and identities over time",
   "subnet-insider-score":
     "Fetch a subnet's insider score and the factors behind it",
   "subnet-insider-score-history": "Fetch a subnet's insider score by day",
