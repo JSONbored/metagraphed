@@ -1364,6 +1364,10 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // The retained block copy and its schema, dropped with their rows once
+  // every block route answered from the chain core (#13852), and only where
+  // the chain core's coverage already holds every height the copy served.
+  "0130_retained_blocks_dropped.sql": { tables: [], anchors: [] },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:
