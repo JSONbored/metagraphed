@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T10:38:29.705Z",
+      "captured_at": "2026-12-10T11:56:48.184Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:29.705Z",
+          "captured_at": "2026-12-10T11:56:48.184Z",
           "content_type": "application/vnd.oai.openapi+json; charset=utf-8",
           "hash": "70d476e55a3ac956d2aac4e3736ce8adc6ef5ebe21353629d1099548dfa9bd27",
-          "latency_ms": 104,
+          "latency_ms": 196,
           "name": "Leadpoet public web API OpenAPI schema",
           "provider": "leadpoet",
           "schema_url": "https://leadpoet.com/api/openapi.json",
@@ -50,7 +50,7 @@
       "total_path_count": 5
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T10:38:29.705Z",
+      "captured_at": "2026-12-10T11:56:48.184Z",
       "status": "captured",
       "surface_count": 5,
       "surfaces": [
@@ -107,7 +107,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-10T10:26:54.500Z",
+  "generated_at": "2026-12-10T11:45:50.179Z",
   "netuid": 71,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
