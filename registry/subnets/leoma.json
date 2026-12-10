@@ -16,10 +16,10 @@
     "source_count": 6,
     "verified_at": "2026-07-16T00:00:00.000Z"
   },
-  "name": "Weir",
+  "name": "Leoma",
   "netuid": 36,
-  "registered_at_block": 9420559,
-  "notes": "Re-keyed from netuid 99 to netuid 36 on 2026-08-13. Leoma moved netuids: SubnetIdentitiesV3 at block 8823651 names netuid 36 \"Leoma\", and RendixNetwork/leoma's own docker-compose.yml defaults NETUID to 36. Netuid 99 is now Thirty Spokes, which states in its docs that it is \"registered on Bittensor as Subnet 99\" -- see registry/subnets/thirty-spokes.json. The previous netuid-36 overlay (Eirel, RendixNetwork/eirel-ai, also RendixNetwork) is retired: eirel.ai, leaderboard.eirel.ai and eirel.ai/whitepaper.pdf all return 404 and api.eirel.ai returns 521, and no Eirel source declares a netuid. Prior review notes for this manifest: First maintainer review for SN99. Added website + source-repo surfaces, fixed 2 missing probe blocks. Diffed the 28-path OpenAPI schema for undiscovered public GET endpoints -- added 6 new surfaces (scores, scores/rank, blacklist, blacklist/miners, tasks/latest, weights); 2 candidates (miners/valid, miners/all) turned out to require validator-signed headers despite the schema saying no auth.",
+  "registered_at_block": 7894898,
+  "notes": "Record of SN36's previous registration (block 7,894,898): Leoma. Netuid 36 was re-registered at block 9,420,559 by a new owner, so this manifest no longer applies; the new registration is served from the chain. Re-keyed from netuid 99 to netuid 36 on 2026-08-13. Leoma moved netuids: SubnetIdentitiesV3 at block 8823651 names netuid 36 \"Leoma\", and RendixNetwork/leoma's own docker-compose.yml defaults NETUID to 36. Netuid 99 is now Thirty Spokes, which states in its docs that it is \"registered on Bittensor as Subnet 99\" -- see registry/subnets/thirty-spokes.json. The previous netuid-36 overlay (Eirel, RendixNetwork/eirel-ai, also RendixNetwork) is retired: eirel.ai, leaderboard.eirel.ai and eirel.ai/whitepaper.pdf all return 404 and api.eirel.ai returns 521, and no Eirel source declares a netuid. Prior review notes for this manifest: First maintainer review for SN99. Added website + source-repo surfaces, fixed 2 missing probe blocks. Diffed the 28-path OpenAPI schema for undiscovered public GET endpoints -- added 6 new surfaces (scores, scores/rank, blacklist, blacklist/miners, tasks/latest, weights); 2 candidates (miners/valid, miners/all) turned out to require validator-signed headers despite the schema saying no auth.",
   "revenue_search": {
     "checked": ["website", "docs", "openapi", "dashboard", "source-repo"],
     "outcome": "none-found",
@@ -30,7 +30,7 @@
   "social": {
     "x": "https://x.com/leoma_ai"
   },
-  "source_repo": "https://github.com/weircompute/weir-subnet",
+  "source_repo": "https://github.com/RendixNetwork/leoma",
   "status": "active",
   "surfaces": [
     {
@@ -722,5 +722,5 @@
       "url": "https://api.leoma.ai/tasks/%7Btask_id%7D/miner/%7Bminer_hotkey%7D"
     }
   ],
-  "website_url": "https://weircompute.com"
+  "website_url": "https://leoma.ai/"
 }

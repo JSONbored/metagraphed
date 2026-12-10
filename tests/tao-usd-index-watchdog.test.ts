@@ -12,6 +12,7 @@ import {
   OUTLIER_THRESHOLD,
 } from "../src/tao-usd-index.ts";
 import {
+  BELOW_TVL_FLOOR,
   evaluateTaoUsdIndex,
   poolDeviation,
   POOL_DEVIATION_WARN,
@@ -25,6 +26,7 @@ const MINUTE = 60_000;
 
 const A = "0x433a00819c771b33fa7223a5b3499b24fbcd1bbc";
 const B = "0x2982d3295a0e1a99e6e88ece0e93ffdfc5c761ae";
+const C = "0xf763bb342eb3d23c02ccb86312422fe0c1c17e94";
 
 /** A healthy tick, shaped exactly as production stores it (pools as TEXT). */
 const tick = (
@@ -262,7 +264,67 @@ describe("requirement 1 — per-pool health, by last success", () => {
     const b = v.pools.find((p) => p.address === B);
     assert.equal(b?.lastIncludedAt, null);
     assert.equal(b?.lastReason, "below_tvl_floor");
-    assert.ok(v.alerts.some((a) => a.includes("no tick in the window")));
+  });
+
+  test("a pool the liquidity floor leaves out is reported, not alerted (#13630)", () => {
+    // Production since 2026-12-03: two pools price every tick and the third sits
+    // under ADR 0025's TVL floor. That is the market's depth, not a fault, and
+    // an alarm on it fires on every tick until the market moves.
+    const rows = Array.from({ length: 60 }, (_, i) =>
+      tick(i, {
+        pools: JSON.stringify([
+          { address: A, included: true, eth_per_tao: 0.106, liquidity_usd: 1 },
+          { address: C, included: true, eth_per_tao: 0.106, liquidity_usd: 1 },
+          { address: B, included: false, reason: "below_tvl_floor" },
+        ]),
+      }),
+    );
+    const v = evaluateTaoUsdIndex({ rows, nowMs: NOW });
+    const b = v.pools.find((p) => p.address === B);
+    assert.equal(b?.failing, false);
+    assert.equal(b?.includedTicks, 0);
+    assert.equal(b?.lastReason, BELOW_TVL_FLOOR);
+    assert.deepEqual(v.alerts, []);
+    assert.equal(v.verdict, "ok");
+    assert.equal(v.noRedundancy, true, "the lost spare is still reported");
+  });
+
+  test("the same pool out for any other reason still fails", () => {
+    const rows = Array.from({ length: 60 }, (_, i) =>
+      tick(i, {
+        pools: JSON.stringify([
+          { address: A, included: true, eth_per_tao: 0.106, liquidity_usd: 1 },
+          { address: C, included: true, eth_per_tao: 0.106, liquidity_usd: 1 },
+          { address: B, included: false, reason: "unusable_reading" },
+        ]),
+      }),
+    );
+    const v = evaluateTaoUsdIndex({ rows, nowMs: NOW });
+    assert.equal(v.pools.find((p) => p.address === B)?.failing, true);
+    assert.equal(v.verdict, "fail");
+    assert.ok(
+      v.alerts.some(
+        (a) => a.includes(B) && a.includes("no tick in the window"),
+      ),
+    );
+  });
+
+  test("a floor exclusion that leaves too few pools to price still fails", () => {
+    const rows = Array.from({ length: 60 }, (_, i) =>
+      tick(i, {
+        basis: "insufficient_pools",
+        usd: null,
+        poolCount: 1,
+        pools: JSON.stringify([
+          { address: A, included: false, reason: "below_quorum" },
+          { address: B, included: false, reason: "below_tvl_floor" },
+        ]),
+      }),
+    );
+    const v = evaluateTaoUsdIndex({ rows, nowMs: NOW });
+    assert.equal(v.pools.find((p) => p.address === B)?.failing, false);
+    assert.equal(v.verdict, "fail");
+    assert.equal(v.degradedTicks, 60);
   });
 
   test("the failing bound is sized to the producer, not to a round number", () => {

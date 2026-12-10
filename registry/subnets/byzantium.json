@@ -14,16 +14,16 @@
     "verified_at": "2026-07-15T00:00:00.000Z"
   },
   "dashboard_url": "https://taomarketcap.com/subnets/76",
-  "name": "Ormas",
+  "name": "Byzantium",
   "netuid": 76,
-  "registered_at_block": 9003844,
-  "notes": "Reviewed overlay for SN76 using the official Byzantium website and universal TaoMarketCap dashboard. Public docs/API/common-path candidates currently 404 and are not promoted. Re-review pass (2026-07-15): fixed the source-repo surface, which was misattributed to an unrelated Bittensor subnet's repository (safe-scan-ai/cancer-ai) and never matched the file's own top-level source_repo field -- now points to the correct byzantiumaitao-arch/byzantium repo.",
+  "registered_at_block": 7574784,
+  "notes": "Record of SN76's previous registration (block 7,574,784): Byzantium. Netuid 76 was re-registered at block 9,003,844 by a new owner, so this manifest no longer applies; the new registration is served from the chain. Reviewed overlay for SN76 using the official Byzantium website and universal TaoMarketCap dashboard. Public docs/API/common-path candidates currently 404 and are not promoted. Re-review pass (2026-07-15): fixed the source-repo surface, which was misattributed to an unrelated Bittensor subnet's repository (safe-scan-ai/cancer-ai) and never matched the file's own top-level source_repo field -- now points to the correct byzantiumaitao-arch/byzantium repo.",
   "schema_version": 1,
   "slug": "sn-76",
   "social": {
     "x": "https://x.com/byzantiumai"
   },
-  "source_repo": "https://github.com/heroncovelabs/ormas-subnet",
+  "source_repo": "https://github.com/praxi-labs/phylax-subnet",
   "status": "active",
   "revenue_search": {
     "searched_at": "2026-08-10T00:00:00Z",
@@ -127,5 +127,5 @@
       "url": "https://api.taomarketcap.com/public/v1/subnets/76/"
     }
   ],
-  "website_url": "https://ormas.ai"
+  "website_url": "https://www.byzantiumai.net/"
 }
