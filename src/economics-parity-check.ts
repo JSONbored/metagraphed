@@ -306,9 +306,8 @@ export async function checkEconomicsParity(
       const at = `subnet ${netuid} at ${latest.block_number}`;
       const sampled = (answer: Row | null | undefined) =>
         answer && answer.captured_at === latest.observed_at ? answer : null;
-      const gamma = sampled(
-        (await api(`/api/v1/subnets/${netuid}/gamma`))?.gamma as Row | null,
-      );
+      const gammaAnswer = await api(`/api/v1/subnets/${netuid}/gamma`);
+      const gamma = sampled(gammaAnswer?.gamma as Row | null);
       const subnetGamma =
         capture && latest.block_number === capture.block
           ? capture.snapshot.subnets?.find((row) => row.netuid === netuid)
@@ -320,9 +319,8 @@ export async function checkEconomicsParity(
           gamma,
           subnetGamma,
         );
-      const swap = sampled(
-        (await api(`/api/v1/subnets/${netuid}/swap`))?.swap as Row | null,
-      );
+      const swapAnswer = await api(`/api/v1/subnets/${netuid}/swap`);
+      const swap = sampled(swapAnswer?.swap as Row | null);
       if (swap && chain)
         summary.swap_values += compareFields(
           `${at} swap`,
@@ -407,16 +405,15 @@ export async function checkEconomicsParity(
   }
 
   // The oracle's newest feed against TaoUsdPrice at the block it was fed.
-  const oracle = (await api("/api/v1/network/tao-usd"))?.oracle as
-    | Row
-    | null
-    | undefined;
+  const taoUsd = await api("/api/v1/network/tao-usd");
+  const oracle = taoUsd?.oracle as Row | null | undefined;
   if (oracle && typeof oracle.block_number === "number") {
     const fed = oracle.block_number;
-    const changes = (await rpc("state_queryStorageAt", [
+    const read = await rpc("state_queryStorageAt", [
       [TAO_USD_PRICE_KEY],
       await hashAt(fed),
-    ])) as { changes?: [string, string | null][] }[] | null;
+    ]);
+    const changes = read as { changes?: [string, string | null][] }[] | null;
     const value = changes?.[0]?.changes?.[0]?.[1] ?? null;
     const chain = value === null ? null : decodeTaoUsdPrice(value);
     if (chain === null || chain.fedAt !== fed)
@@ -434,9 +431,7 @@ export async function checkEconomicsParity(
   const flow = await api("/api/v1/chain/stake-flow?limit=100");
   const rollup = flow?.network as Row | null | undefined;
   if (rollup) {
-    const listed = Array.isArray(flow!.subnets)
-      ? (flow!.subnets as Row[])
-      : [];
+    const listed = Array.isArray(flow!.subnets) ? (flow!.subnets as Row[]) : [];
     const spread = flow!.net_flow_distribution as Row | null | undefined;
     const value = (row: Row, field: string) => Number(row[field]);
     const sum = (field: string) =>
