@@ -40844,7 +40844,7 @@
       "error": null,
       "kind": "dashboard",
       "netuid": 108,
-      "provider": "talkhead",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -40864,7 +40864,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 108,
-      "provider": "talkhead",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -40882,7 +40882,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 108,
-      "provider": "talkhead",
+      "provider": "opentensor",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -40900,7 +40900,7 @@
       "error": null,
       "kind": "website",
       "netuid": 108,
-      "provider": "talkhead",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -41031,7 +41031,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 108,
-      "provider": "talkhead",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -41050,7 +41050,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 108,
-      "provider": "talkhead",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -41069,7 +41069,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 108,
-      "provider": "talkhead",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -41088,7 +41088,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 108,
-      "provider": "talkhead",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -41107,7 +41107,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 108,
-      "provider": "talkhead",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -41126,7 +41126,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 108,
-      "provider": "talkhead",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -41145,7 +41145,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 108,
-      "provider": "talkhead",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -41164,7 +41164,7 @@
       "error": null,
       "kind": "website",
       "netuid": 108,
-      "provider": "talkhead",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -41183,7 +41183,7 @@
       "error": null,
       "kind": "website",
       "netuid": 108,
-      "provider": "talkhead",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -41202,7 +41202,7 @@
       "error": null,
       "kind": "website",
       "netuid": 108,
-      "provider": "talkhead",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -41221,7 +41221,7 @@
       "error": null,
       "kind": "website",
       "netuid": 108,
-      "provider": "talkhead",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -41240,7 +41240,7 @@
       "error": null,
       "kind": "website",
       "netuid": 108,
-      "provider": "talkhead",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -50642,7 +50642,7 @@
       "numinous": 15,
       "one-covenant": 50,
       "oneoneone": 5,
-      "opentensor": 260,
+      "opentensor": 276,
       "oro": 19,
       "platform-network": 14,
       "poker44": 18,
@@ -50658,7 +50658,6 @@
       "swarm": 18,
       "synth": 9,
       "talisman-ai": 8,
-      "talkhead": 16,
       "tao-colosseum": 19,
       "taofi": 10,
       "taofu-labs": 11,
