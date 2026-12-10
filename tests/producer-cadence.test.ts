@@ -58,7 +58,10 @@ describe("a pass window must stay under its producer's cadence", () => {
     // and the rule is invisible again. Counted rather than described.
     // The hotkey-alpha and validator-nominator-counts windows retired with
     // their lanes (MET-7467), and the account-balances one with its own.
-    assert.deepEqual(WINDOWS.map(([name]) => name), ["neurons"]);
+    assert.deepEqual(
+      WINDOWS.map(([name]) => name),
+      ["neurons"],
+    );
   });
 });
 
