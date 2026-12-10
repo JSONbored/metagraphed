@@ -630,7 +630,7 @@ function jobStep(job: string, name: string): Step {
   return selected[0];
 }
 
-function bash(script: string, cwd: string, env: NodeJS.ProcessEnv) {
+function bash(script: string, cwd: string, env: Record<string, string>) {
   // Actions' `shell: bash` is `bash --noprofile --norc -eo pipefail {0}`.
   const args = ["--noprofile", "--norc", "-eo", "pipefail", "-c", script];
   return spawnSync("bash", args, {
