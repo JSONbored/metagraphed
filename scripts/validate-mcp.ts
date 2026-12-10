@@ -863,7 +863,7 @@ assert.ok(
   "list_endpoint_incidents must return incidents[]",
 );
 const providerEndpointsPage = await callOk("list_provider_endpoints", {
-  slug: "allways",
+  slug: "gittensor",
   limit: 3,
 });
 assert.ok(
@@ -872,7 +872,7 @@ assert.ok(
 );
 assert.equal(
   providerEndpointsPage.slug,
-  "allways",
+  "gittensor",
   "list_provider_endpoints must echo the requested slug",
 );
 await callOk("registry_summary", {});
