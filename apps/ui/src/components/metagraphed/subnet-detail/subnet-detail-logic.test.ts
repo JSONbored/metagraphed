@@ -8,6 +8,8 @@ import type {
   SwapQuote,
 } from "@/lib/metagraphed/types";
 import {
+  emissionSplitEmptyReason,
+  sectionEmpty,
   openingLabel,
   emissionNotStarted,
   isDataTierUnavailable,
@@ -841,5 +843,27 @@ describe("openingLabel", () => {
   });
   it("falls back to the window when no opening point exists", () => {
     expect(openingLabel("Total stake", "90d", null, now)).toBe("Total stake 90d ago");
+  });
+});
+
+describe("sectionEmpty (#12026)", () => {
+  it("says nothing while the read is loading, so no absence is shown before hydration", () => {
+    expect(sectionEmpty(true, "No hotkey holds a validator permit here.")).toBe(false);
+  });
+
+  it("gives the reason once the read has answered empty", () => {
+    expect(sectionEmpty(false, "No hotkey holds a validator permit here.")).toBe(
+      "No hotkey holds a validator permit here.",
+    );
+  });
+});
+
+describe("emissionSplitEmptyReason (#12026)", () => {
+  it("says root has no alpha emission rather than reporting missing data", () => {
+    expect(emissionSplitEmptyReason(0)).toBe("Root has no alpha emission to split.");
+  });
+
+  it("reports an empty window for any other subnet", () => {
+    expect(emissionSplitEmptyReason(19)).toBe("No emission recorded in this window.");
   });
 });
