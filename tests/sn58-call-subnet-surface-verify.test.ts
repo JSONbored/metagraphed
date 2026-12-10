@@ -47,7 +47,9 @@ const NETUID = 58;
 
 const registry = JSON.parse(
   readFileSync(
-    fileURLToPath(new URL("../registry/subnets/handshake58.json", import.meta.url)),
+    fileURLToPath(
+      new URL("../registry/subnets/handshake58.json", import.meta.url),
+    ),
     "utf8",
   ),
 );
