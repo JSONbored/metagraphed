@@ -29,6 +29,13 @@ export const ChainHoldersSubnetSchema = z
       .string()
       .nullable()
       .describe("The largest holder's coldkey (an ss58 address)."),
+    observed_block: z
+      .int()
+      .min(1)
+      .nullable()
+      .describe(
+        "The block this answer was read at: the subnet's newest epoch observation at or before the newest whole stake-shares pass. The shares (SubtensorModule.AlphaV2) and the pools (TotalHotkeyAlpha, TotalHotkeySharesV2) are both read at this block, so each alpha here is AlphaV2 x TotalHotkeyAlpha / TotalHotkeySharesV2 in chain storage there. Each subnet has its own block.",
+      ),
   })
   .strict()
   .describe("One subnet's alpha-ownership concentration.");
@@ -71,8 +78,18 @@ export const ChainHoldersArtifactSchema = z
         "Subnets measured -- NOT the length of the subnets list when limit bites.",
       ),
     network: ChainHoldersNetworkSchema,
-    captured_at: z.iso.datetime().nullable(),
-    positions_captured_at: z.iso.datetime().nullable(),
+    captured_at: z.iso
+      .datetime()
+      .nullable()
+      .describe(
+        "The time of the oldest block any subnet was read at; each subnet names its own in observed_block.",
+      ),
+    positions_captured_at: z.iso
+      .datetime()
+      .nullable()
+      .describe(
+        "The time of the newest block any subnet was read at. Shares are read at each subnet's observed_block with its pools.",
+      ),
     subnets: z.array(ChainHoldersSubnetSchema),
     /** Present ONLY on a decline; its absence says the ranking is real. */
     degraded: z

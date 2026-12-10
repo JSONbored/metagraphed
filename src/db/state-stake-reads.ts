@@ -8,18 +8,22 @@
 // reading the ledgers, which retired with their sync lanes (MET-7467).
 //
 // The pricing. state.stake_shares holds every coldkey's AlphaV2 shares of a
-// hotkey's pool, current as of the newest stake_shares pass, and
+// hotkey's pool as validity ranges over the stake_shares passes, and
 // state.hotkey_alpha_epochs each pool's TotalHotkeyAlpha and
-// TotalHotkeySharesV2 at the first observation after each epoch. Stake and
-// unstake move a pool's alpha and shares together, and only an epoch's
-// emission moves alpha per share, so a position's alpha is
-// shares x total_alpha / total_shares from its subnet's newest epoch row --
-// exact for the current shares. An account's positions carry that alpha too,
-// so they are never priced off the neuron's runtime stake, which adds the
-// stake a hotkey inherits from its parents and weighted root stake, and
-// which a hotkey holding no UID does not have. Its share fraction is shares
-// over the pool's current shares, which is TotalHotkeySharesV2 at the same
-// pass, the normalisation the app ledger's producer applied.
+// TotalHotkeySharesV2 at the first pass after each epoch. One pass walks both
+// at one block, so a subnet's answer is read at ONE block: its newest epoch
+// row at or before the newest whole stake_shares pass, with the shares as
+// they stood at that row's block (the current rows begun by then and the
+// closed rows still open at it). A position's alpha is
+// shares x total_alpha / total_shares, AlphaV2 x TotalHotkeyAlpha /
+// TotalHotkeySharesV2 at that block, and each answer names the block
+// (`block`, served as `observed_block`) so it can be held against chain
+// storage there. Subnets differ in block: each subnet's newest epoch row is
+// its own. An account's positions carry that alpha too, so they are never
+// priced off the neuron's runtime stake, which adds the stake a hotkey
+// inherits from its parents and weighted root stake, and which a hotkey
+// holding no UID does not have. Its share fraction is shares over the
+// pool's shares at the same block.
 //
 // The top-holder leaderboard's holdings add state.balances' free balance and
 // price each position's alpha in TAO at its subnet's newest daily price
@@ -85,8 +89,38 @@ const ss58 = (hex: string) =>
 const byText = (left: string, right: string) =>
   left < right ? -1 : left > right ? 1 : 0;
 
+/** (stake_shares block): each subnet's answer block -- its newest epoch row
+ * at or before the newest whole stake_shares pass -- found by a skip scan of
+ * the primary key, as `b(netuid, block_number, block_time)`. Root is left
+ * out, as every holder and position read here leaves it. */
+const ANSWER_BLOCKS =
+  "n AS ((SELECT netuid FROM hotkey_alpha_epochs WHERE netuid > 0 ORDER BY netuid LIMIT 1) " +
+  "UNION ALL SELECT (SELECT x.netuid FROM hotkey_alpha_epochs x WHERE x.netuid > n.netuid " +
+  "ORDER BY x.netuid LIMIT 1) FROM n WHERE n.netuid IS NOT NULL), " +
+  "b AS (SELECT e.* FROM n CROSS JOIN LATERAL (SELECT netuid, block_number, block_time " +
+  "FROM hotkey_alpha_epochs x WHERE x.netuid = n.netuid AND x.block_number <= ?::bigint " +
+  "ORDER BY x.block_number DESC LIMIT 1) e)";
+
+/** The stake_shares rows `where` selects as they stood at `block`: the
+ * current rows begun by then and the closed rows still open at it. Each arm
+ * has its own index (the current rows' partial indexes; the closed rows'
+ * (netuid, valid_to) and the primary key's coldkey prefix). */
+const sharesAt = (columns: string, where: string, block: string) =>
+  `(SELECT ${columns} FROM stake_shares WHERE ${where} AND valid_to IS NULL ` +
+  `AND valid_from <= ${block} UNION ALL SELECT ${columns} FROM stake_shares ` +
+  `WHERE ${where} AND valid_to > ${block} AND valid_from <= ${block})`;
+
+/** The pools of the epoch row at (netuid, block_number) of each `from` row,
+ * one row per hotkey with shares. */
+const poolsOf = (from: string) =>
+  `SELECT w.netuid, p.hotkey, p.alpha, p.shares FROM ${from} w ` +
+  "JOIN hotkey_alpha_epochs e ON e.netuid = w.netuid AND e.block_number = w.block_number " +
+  "CROSS JOIN LATERAL unnest(e.hotkeys, e.total_alpha, e.total_shares) AS p(hotkey, alpha, shares) " +
+  "WHERE p.shares > 0";
+
 /** Each subnet's newest epoch row, found by a skip scan of the primary key
- * rather than a pass over every epoch's arrays. */
+ * rather than a pass over every epoch's arrays: the top-holder holdings'
+ * pricing, which prices each position in TAO at its subnet's newest day. */
 const NEWEST_EPOCHS =
   "n AS ((SELECT netuid FROM hotkey_alpha_epochs WHERE netuid > 0 ORDER BY netuid LIMIT 1) " +
   "UNION ALL SELECT (SELECT x.netuid FROM hotkey_alpha_epochs x WHERE x.netuid > n.netuid " +
@@ -94,14 +128,6 @@ const NEWEST_EPOCHS =
   "newest AS (SELECT e.* FROM n CROSS JOIN LATERAL (SELECT netuid, block_time, hotkeys, " +
   "total_alpha, total_shares FROM hotkey_alpha_epochs x WHERE x.netuid = n.netuid " +
   "ORDER BY x.block_number DESC LIMIT 1) e)";
-
-/** One subnet's newest epoch row as one pool row per hotkey. */
-const subnetPool = (netuid: string) =>
-  "pool AS (SELECT e.netuid, e.block_time, p.hotkey, p.alpha, p.shares FROM (" +
-  "SELECT netuid, block_time, hotkeys, total_alpha, total_shares FROM hotkey_alpha_epochs " +
-  `WHERE netuid = ${netuid} ORDER BY block_number DESC LIMIT 1) e ` +
-  "CROSS JOIN LATERAL unnest(e.hotkeys, e.total_alpha, e.total_shares) AS p(hotkey, alpha, shares) " +
-  "WHERE p.shares > 0)";
 
 /** Every subnet's newest epoch row as one pool row per (netuid, hotkey). */
 const ALL_POOLS =
@@ -129,12 +155,13 @@ const tops = (ranks: readonly number[]) =>
     .join(", ");
 
 /** One value computed once per observation key, shared by every caller
- * until the key moves; a failed computation is not kept. */
-export function memo<T>(compute: () => Promise<T>) {
+ * until the key moves; a failed computation is not kept. The key is handed
+ * to the computation. */
+export function memo<T>(compute: (key: string) => Promise<T>) {
   let held: { key: string; value: Promise<T> } | null = null;
   return (key: string): Promise<T> => {
     if (held?.key !== key) {
-      const value = compute();
+      const value = compute(key);
       held = { key, value };
       value.catch(() => {
         if (held?.value === value) held = null;
@@ -166,17 +193,24 @@ export function createStateStakeReads(
   state: Query,
   market?: Query,
 ): StateStakeReads {
-  const chainHolders = memo(() =>
-    state.query<Row & { coldkey: string; pool_ms: string }>(
-      `WITH RECURSIVE ${NEWEST_EPOCHS}, ${ALL_POOLS}, holder AS (` +
-        `SELECT s.netuid, s.coldkey, sum(${ALPHA}) AS alpha, min(p.block_time) AS block_time ` +
-        "FROM stake_shares s JOIN pool p ON p.netuid = s.netuid AND p.hotkey = s.hotkey " +
-        "WHERE s.valid_to IS NULL AND s.netuid > 0 GROUP BY s.netuid, s.coldkey), " +
+  // Keyed `<shares block>:<alpha block>`; the answer blocks hang off the
+  // shares block.
+  const chainHolders = memo((key: string) =>
+    state.query<Row & { coldkey: string; block: string; pool_ms: string }>(
+      `WITH RECURSIVE ${ANSWER_BLOCKS}, ` +
+        "s AS (SELECT b.netuid, b.block_number, b.block_time, x.coldkey, x.hotkey, x.shares " +
+        `FROM b CROSS JOIN LATERAL ${sharesAt("coldkey, hotkey, shares", "netuid = b.netuid", "b.block_number")} x), ` +
+        `pool AS (${poolsOf("b")}), holder AS (` +
+        `SELECT s.netuid, s.coldkey, sum(${ALPHA}) AS alpha, min(s.block_number) AS block_number, ` +
+        "min(s.block_time) AS block_time FROM s JOIN pool p ON p.netuid = s.netuid AND p.hotkey = s.hotkey " +
+        "GROUP BY s.netuid, s.coldkey), " +
         "ranked AS (SELECT *, row_number() OVER (PARTITION BY netuid ORDER BY alpha DESC, coldkey) AS rn " +
         "FROM holder) SELECT netuid, count(*)::integer AS holder_count, " +
         `(sum(alpha) / 1e9)::float8 AS total_alpha, ${tops(CHAIN_RANKS)}, ` +
         "encode((array_agg(coldkey) FILTER (WHERE rn = 1))[1], 'hex') AS coldkey, " +
+        "min(block_number)::text AS block, " +
         `${ms("min(block_time)")} AS pool_ms FROM ranked GROUP BY netuid ORDER BY netuid`,
+      [key.split(":")[0]],
     ),
   );
   const counts = memo(async () => {
@@ -195,20 +229,41 @@ export function createStateStakeReads(
         throw new TypeError("Invalid native subnet holders limit");
       const seen = await stakeObserved(state);
       if (!seen) return null;
-      const rows = await state.query<
-        Row & { coldkey: string | null; pool_ms: string | null }
-      >(
-        `WITH ${subnetPool(String(netuid))}, holder AS (` +
+      const [at] = await state.query<{ block: string; ms: string }>(
+        `SELECT block_number::text AS block, ${ms("block_time")} AS ms ` +
+          "FROM hotkey_alpha_epochs WHERE netuid = ? AND block_number <= ?::bigint " +
+          "ORDER BY block_number DESC LIMIT 1",
+        [netuid, seen.shares.block],
+      );
+      // A subnet with no epoch row by the shares pass has no priced holder,
+      // stamped by the alpha pass and at no block.
+      if (!at)
+        return {
+          rows: [],
+          aggregate: {
+            holder_count: 0,
+            total_alpha: null,
+            positions_captured_at: null,
+            ...Object.fromEntries(
+              SUBNET_RANKS.map((n) => [`top${n}_alpha`, null]),
+            ),
+          },
+          capturedAt: seen.alpha.ms,
+          block: null,
+        };
+      const rows = await state.query<Row & { coldkey: string | null }>(
+        "WITH b AS (SELECT ?::integer AS netuid, ?::bigint AS block_number), " +
+          "s AS (SELECT x.coldkey, x.hotkey, x.shares FROM b CROSS JOIN LATERAL " +
+          `${sharesAt("coldkey, hotkey, shares", "netuid = b.netuid", "b.block_number")} x), ` +
+          `pool AS (${poolsOf("b")}), holder AS (` +
           `SELECT s.coldkey, sum(${ALPHA}) AS alpha, count(DISTINCT s.hotkey)::integer AS hotkey_count ` +
-          "FROM stake_shares s JOIN pool p ON p.hotkey = s.hotkey " +
-          "WHERE s.netuid = ? AND s.valid_to IS NULL GROUP BY s.coldkey), " +
+          "FROM s JOIN pool p ON p.hotkey = s.hotkey GROUP BY s.coldkey), " +
           "ranked AS (SELECT *, row_number() OVER (ORDER BY alpha DESC, coldkey) AS rn FROM holder), " +
           "agg AS (SELECT count(*)::integer AS holder_count, (sum(alpha) / 1e9)::float8 AS total_alpha, " +
           `${tops(SUBNET_RANKS)} FROM ranked) ` +
           "SELECT agg.*, encode(r.coldkey, 'hex') AS coldkey, (r.alpha / 1e9)::float8 AS alpha, " +
-          `r.hotkey_count, (SELECT ${ms("max(block_time)")} FROM pool) AS pool_ms ` +
-          "FROM agg LEFT JOIN ranked r ON r.rn <= ? ORDER BY r.rn",
-        [netuid, limit],
+          "r.hotkey_count FROM agg LEFT JOIN ranked r ON r.rn <= ? ORDER BY r.rn",
+        [netuid, at.block, limit],
       );
       const [first] = rows;
       const held = first.holder_count !== 0;
@@ -223,13 +278,14 @@ export function createStateStakeReads(
         aggregate: {
           holder_count: first.holder_count,
           total_alpha: first.total_alpha,
-          positions_captured_at: held ? seen.shares.ms : null,
+          // The shares are read at the pool's block, so they carry its time.
+          positions_captured_at: held ? Number(at.ms) : null,
           ...Object.fromEntries(
             SUBNET_RANKS.map((n) => [`top${n}_alpha`, first[`top${n}_alpha`]]),
           ),
         },
-        capturedAt:
-          first.pool_ms === null ? seen.alpha.ms : Number(first.pool_ms),
+        capturedAt: Number(at.ms),
+        block: Number(at.block),
       };
     },
 
@@ -241,10 +297,11 @@ export function createStateStakeReads(
       );
       const pools = rows.map((row) => Number(row.pool_ms));
       return {
-        rows: rows.map(({ coldkey, pool_ms: _, ...row }) => ({
+        rows: rows.map(({ coldkey, block, pool_ms, ...row }) => ({
           ...row,
           top_holder: ss58(coldkey),
-          positions_captured_at: seen.shares.ms,
+          observed_block: Number(block),
+          positions_captured_at: Number(pool_ms),
         })),
         capturedAt: pools.length ? Math.min(...pools) : seen.alpha.ms,
       };
@@ -259,20 +316,20 @@ export function createStateStakeReads(
         coldkey: string;
         netuid: number;
         alpha: number;
+        block: string;
         pool_ms: string;
       }>(
-        "WITH s AS (SELECT coldkey, netuid, shares FROM stake_shares " +
-          "WHERE hotkey = decode(?, 'hex') AND netuid > 0 AND valid_to IS NULL), " +
-          "p AS (SELECT u.netuid, e.block_time, e.total_alpha[i] AS alpha, e.total_shares[i] AS shares " +
-          "FROM (SELECT DISTINCT netuid FROM s) u CROSS JOIN LATERAL (SELECT block_time, hotkeys, " +
-          "total_alpha, total_shares FROM hotkey_alpha_epochs x WHERE x.netuid = u.netuid " +
-          "ORDER BY x.block_number DESC LIMIT 1) e " +
-          "CROSS JOIN LATERAL array_position(e.hotkeys, decode(?, 'hex')) AS i " +
-          "WHERE e.total_shares[i] > 0) " +
+        `WITH RECURSIVE ${ANSWER_BLOCKS}, q AS (SELECT decode(?, 'hex') AS hotkey), ` +
+          "s AS (SELECT b.netuid, b.block_number, b.block_time, x.coldkey, x.shares FROM b CROSS JOIN q " +
+          `CROSS JOIN LATERAL ${sharesAt("coldkey, shares", "hotkey = q.hotkey AND netuid = b.netuid", "b.block_number")} x), ` +
+          "p AS (SELECT e.netuid, e.total_alpha[i] AS alpha, e.total_shares[i] AS shares " +
+          "FROM (SELECT DISTINCT netuid, block_number FROM s) u JOIN hotkey_alpha_epochs e " +
+          "ON e.netuid = u.netuid AND e.block_number = u.block_number CROSS JOIN q " +
+          "CROSS JOIN LATERAL array_position(e.hotkeys, q.hotkey) AS i WHERE e.total_shares[i] > 0) " +
           `SELECT encode(s.coldkey, 'hex') AS coldkey, s.netuid, (${ALPHA} / 1e9)::float8 AS alpha, ` +
-          `${ms("p.block_time")} AS pool_ms FROM s JOIN p ON p.netuid = s.netuid ` +
-          "ORDER BY alpha DESC, s.coldkey, s.netuid",
-        [hex, hex],
+          `s.block_number::text AS block, ${ms("s.block_time")} AS pool_ms ` +
+          "FROM s JOIN p ON p.netuid = s.netuid ORDER BY alpha DESC, s.coldkey, s.netuid",
+        [seen.shares.block, hex],
       );
       const pools = rows.map((row) => Number(row.pool_ms));
       return {
@@ -280,7 +337,8 @@ export function createStateStakeReads(
           coldkey: ss58(row.coldkey),
           netuid: row.netuid,
           alpha: row.alpha,
-          positions_captured_at: seen.shares.ms,
+          observed_block: Number(row.block),
+          positions_captured_at: Number(row.pool_ms),
         })),
         capturedAt: pools.length ? Math.min(...pools) : seen.alpha.ms,
       };
@@ -300,27 +358,34 @@ export function createStateStakeReads(
           : await state.query<{
               hotkey: string;
               netuid: number;
+              block: string;
+              ms: string;
               share_fraction: number;
               alpha: number | null;
             }>(
-              // The position's alpha is priced against its own pool, as the
-              // holder reads price it: shares x TotalHotkeyAlpha /
-              // TotalHotkeySharesV2 from the subnet's newest epoch row. A
-              // hotkey that holds no UID still has a pool there; one with no
-              // pool row (or an empty one) has no alpha to report (null).
-              "SELECT encode(s.hotkey, 'hex') AS hotkey, s.netuid, " +
-                "(s.shares / t.total)::float8 AS share_fraction, " +
-                `(${ALPHA} / 1e9)::float8 AS alpha FROM stake_shares s ` +
-                "CROSS JOIN LATERAL (SELECT sum(x.shares) AS total FROM stake_shares x " +
-                "WHERE x.hotkey = s.hotkey AND x.netuid = s.netuid AND x.valid_to IS NULL) t " +
+              // Each position is read at its subnet's answer block, priced
+              // against its own pool there, as the holder reads price it. A
+              // subnet with no epoch row by the shares pass is read at that
+              // pass, and has no alpha to report (null); so has a hotkey with
+              // no pool in the row (or an empty one). Its share fraction is
+              // over the pool's holders at the same block.
+              `WITH RECURSIVE ${ANSWER_BLOCKS}, q AS (SELECT decode(?, 'hex') AS coldkey), ` +
+                "s AS (SELECT b.netuid, b.block_number, b.block_time, x.hotkey, x.shares FROM b CROSS JOIN q " +
+                `CROSS JOIN LATERAL ${sharesAt("hotkey, shares", "coldkey = q.coldkey AND netuid = b.netuid", "b.block_number")} x ` +
+                "UNION ALL SELECT c.netuid, ?::bigint, to_timestamp(?::double precision / 1000), c.hotkey, c.shares " +
+                "FROM stake_shares c CROSS JOIN q WHERE c.coldkey = q.coldkey AND c.netuid > 0 " +
+                "AND c.valid_to IS NULL AND NOT EXISTS (SELECT 1 FROM b WHERE b.netuid = c.netuid)) " +
+                "SELECT encode(s.hotkey, 'hex') AS hotkey, s.netuid, s.block_number::text AS block, " +
+                `${ms("s.block_time")} AS ms, (s.shares / t.total)::float8 AS share_fraction, ` +
+                `(${ALPHA} / 1e9)::float8 AS alpha FROM s ` +
+                "CROSS JOIN LATERAL (SELECT sum(x.shares) AS total FROM " +
+                `${sharesAt("shares", "hotkey = s.hotkey AND netuid = s.netuid", "s.block_number")} x) t ` +
                 "LEFT JOIN LATERAL (SELECT e.total_alpha[i] AS alpha, e.total_shares[i] AS shares " +
-                "FROM (SELECT hotkeys, total_alpha, total_shares FROM hotkey_alpha_epochs x " +
-                "WHERE x.netuid = s.netuid ORDER BY x.block_number DESC LIMIT 1) e " +
-                "CROSS JOIN LATERAL array_position(e.hotkeys, s.hotkey) AS i " +
-                "WHERE e.total_shares[i] > 0) p ON true " +
-                "WHERE s.coldkey = decode(?, 'hex') AND s.netuid > 0 AND s.valid_to IS NULL " +
+                "FROM hotkey_alpha_epochs e CROSS JOIN LATERAL array_position(e.hotkeys, s.hotkey) AS i " +
+                "WHERE e.netuid = s.netuid AND e.block_number = s.block_number " +
+                "AND e.total_shares[i] > 0) p ON true " +
                 "ORDER BY s.hotkey, s.netuid LIMIT ?",
-              [hex, limit],
+              [shares.block, hex, shares.block, shares.ms, limit],
             );
       return {
         rows: rows.map((row) => ({
@@ -328,7 +393,8 @@ export function createStateStakeReads(
           netuid: row.netuid,
           share_fraction: row.share_fraction,
           alpha: row.alpha,
-          captured_at: shares.ms,
+          observed_block: Number(row.block),
+          captured_at: Number(row.ms),
         })),
         capturedAt: shares.ms,
       };

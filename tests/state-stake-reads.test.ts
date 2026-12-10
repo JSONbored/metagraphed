@@ -110,7 +110,17 @@ describe("the stake reads", () => {
   /** Subnet 1: H1 holds 3.5 alpha over 350 shares (C1 100, C2 250) and H2
    * 1 alpha over 50 shares (C1); H3 has shares and no epoch row. Subnet 2:
    * H1 holds 9 alpha over 90 shares (C3). Root: C4 on H1. The newest epoch
-   * rows (block 90) win over the older ones (block 50). */
+   * rows (block 90) win over the older ones (block 50). As the producer
+   * does, each pass walks the shares at the epoch rows' block too, and the
+   * newest shares pass (block 100) runs no new epoch. */
+  const positions: [number, number, number, string][] = [
+    [C1, H1, 1, "100"],
+    [C2, H1, 1, "250"],
+    [C1, H2, 1, "50"],
+    [C5, H3, 1, "10"],
+    [C3, H1, 2, "90"],
+    [C4, H1, 0, "5"],
+  ];
   const seed = async () => {
     await alpha(50, [
       { netuid: 1, epoch: 40, pools: [[H1, "1", "1"]] },
@@ -128,18 +138,13 @@ describe("the stake reads", () => {
       },
       { netuid: 0, epoch: 80, pools: [[H1, "5000000000", "5"]] },
     ]);
+    await shares(90, positions);
     // Subnet 2's newest row is its own, a later observation.
     await alpha(95, [
       { netuid: 2, epoch: 85, pools: [[H1, "9000000000", "90"]] },
     ]);
-    await shares(100, [
-      [C1, H1, 1, "100"],
-      [C2, H1, 1, "250"],
-      [C1, H2, 1, "50"],
-      [C5, H3, 1, "10"],
-      [C3, H1, 2, "90"],
-      [C4, H1, 0, "5"],
-    ]);
+    await shares(95, positions);
+    await shares(100, positions);
   };
 
   beforeEach(async () => {
@@ -151,6 +156,7 @@ describe("the stake reads", () => {
       "0070_state_subnets_and_stake.sql",
       "0073_state_chain_census.sql",
       "0089_state_param_scopes.sql",
+      "0129_stake_shares_closed.sql",
       // The daily price the top holders read (0080 copies the snapshots'
       // pool half, so their table comes first).
       "0022_closed_day_revisions.sql:subnet_snapshots",
@@ -199,12 +205,13 @@ describe("the stake reads", () => {
       aggregate: {
         holder_count: 2,
         total_alpha: 4.5,
-        positions_captured_at: at(100),
+        positions_captured_at: at(90),
         top5_alpha: 4.5,
         top10_alpha: 4.5,
         top20_alpha: 4.5,
       },
       capturedAt: at(90),
+      block: 90,
     });
     assert.deepEqual((await reads.subnetHolders(1, 5))!.rows, [
       { coldkey: ss58(C2), alpha: 2.5, hotkey_count: 1 },
@@ -222,9 +229,105 @@ describe("the stake reads", () => {
         top20_alpha: null,
       },
       capturedAt: at(95),
+      block: null,
     });
     await assert.rejects(reads.subnetHolders(0, 5), /holders identity/);
     await assert.rejects(reads.subnetHolders(1, 0), /holders limit/);
+  });
+
+  test("a subnet is read at one block: its newest epoch's, shares and pools both", async () => {
+    // Pass 90 walks subnet 1's epoch and every share at one block.
+    await alpha(90, [
+      {
+        netuid: 1,
+        epoch: 80,
+        pools: [
+          [H1, "3500000000", "350"],
+          [H2, "1000000000", "50"],
+        ],
+      },
+    ]);
+    await shares(90, [
+      [C1, H1, 1, "100"],
+      [C2, H1, 1, "250"],
+      [C1, H2, 1, "50"],
+    ]);
+    // Pass 100 runs no new epoch (the same epoch's row is not written
+    // again), while C2 adds shares, C3 joins and C1 leaves H2.
+    await alpha(100, [
+      { netuid: 1, epoch: 80, pools: [[H1, "9000000000", "900"]] },
+    ]);
+    const later: [number, number, number, string][] = [
+      [C1, H1, 1, "100"],
+      [C2, H1, 1, "700"],
+      [C3, H1, 1, "100"],
+    ];
+    await shares(100, later);
+    const reads = createStateStakeReads(state());
+    // Every read answers at block 90, where the pool totals were read: the
+    // later shares are not priced against the earlier pools, and the
+    // position C1 closed after it still stood there.
+    const held = await reads.subnetHolders(1, 5);
+    assert.equal(held!.block, 90);
+    assert.deepEqual(held!.rows, [
+      { coldkey: ss58(C2), alpha: 2.5, hotkey_count: 1 },
+      { coldkey: ss58(C1), alpha: 2, hotkey_count: 2 },
+    ]);
+    assert.equal(held!.aggregate.total_alpha, 4.5);
+    const [chain] = (await reads.chainHolders())!.rows;
+    assert.equal(chain.observed_block, 90);
+    assert.equal(chain.holder_count, 2);
+    assert.deepEqual(
+      (await reads.validatorNominators(ss58(H1)))!.rows.map((row) => [
+        row.coldkey,
+        row.alpha,
+        row.observed_block,
+      ]),
+      [
+        [ss58(C2), 2.5, 90],
+        [ss58(C1), 1, 90],
+      ],
+    );
+    assert.deepEqual(
+      (await reads.accountPositions(ss58(C1), 5))!.rows.map((row) => [
+        row.hotkey,
+        row.alpha,
+        row.share_fraction,
+        row.observed_block,
+      ]),
+      [
+        [ss58(H1), 1, 100 / 350, 90],
+        [ss58(H2), 1, 1, 90],
+      ],
+    );
+    assert.deepEqual((await reads.accountPositions(ss58(C3), 5))!.rows, []);
+    // The next epoch moves the answer to its block, with the shares there.
+    await alpha(110, [
+      { netuid: 1, epoch: 105, pools: [[H1, "9000000000", "900"]] },
+    ]);
+    await shares(110, later);
+    const moved = await reads.subnetHolders(1, 5);
+    assert.equal(moved!.block, 110);
+    assert.deepEqual(moved!.rows, [
+      { coldkey: ss58(C2), alpha: 7, hotkey_count: 1 },
+      { coldkey: ss58(C1), alpha: 1, hotkey_count: 1 },
+      { coldkey: ss58(C3), alpha: 1, hotkey_count: 1 },
+    ]);
+    // A subnet with no epoch row is read at the shares pass, unpriced.
+    await shares(120, [...later, [C1, H3, 9, "5"]]);
+    assert.deepEqual(
+      (await reads.accountPositions(ss58(C1), 5))!.rows.find(
+        (row) => row.netuid === 9,
+      ),
+      {
+        hotkey: ss58(H3),
+        netuid: 9,
+        share_fraction: 1,
+        alpha: null,
+        observed_block: 120,
+        captured_at: at(120),
+      },
+    );
   });
 
   test("every subnet's concentration is computed once per pass pair", async () => {
@@ -241,7 +344,8 @@ describe("the stake reads", () => {
           top10_alpha: 4.5,
           top20_alpha: 4.5,
           top_holder: ss58(C2),
-          positions_captured_at: at(100),
+          observed_block: 90,
+          positions_captured_at: at(90),
         },
         {
           netuid: 2,
@@ -252,7 +356,8 @@ describe("the stake reads", () => {
           top10_alpha: 9,
           top20_alpha: 9,
           top_holder: ss58(C3),
-          positions_captured_at: at(100),
+          observed_block: 95,
+          positions_captured_at: at(95),
         },
       ],
       // The oldest pool any row was valued against.
@@ -263,12 +368,23 @@ describe("the stake reads", () => {
     assert.deepEqual(await reads.chainHolders(), expected);
     // Only the observation was read again.
     assert.equal(statements.length, before + 1);
-    // A new pass is a new answer.
+    // A new pass is a new answer, each subnet read at its own newest
+    // epoch: subnet 1's moves with it, subnet 2's stays at block 95.
+    await alpha(110, [
+      { netuid: 1, epoch: 105, pools: [[H1, "1000000000", "100"]] },
+    ]);
     await shares(110, [[C1, H1, 1, "100"]]);
     const moved = await reads.chainHolders();
     assert.deepEqual(
-      moved!.rows.map((row) => [row.netuid, row.top_holder]),
-      [[1, ss58(C1)]],
+      moved!.rows.map((row) => [
+        row.netuid,
+        row.top_holder,
+        row.observed_block,
+      ]),
+      [
+        [1, ss58(C1), 110],
+        [2, ss58(C3), 95],
+      ],
     );
   });
 
@@ -341,19 +457,22 @@ describe("the stake reads", () => {
           coldkey: ss58(C3),
           netuid: 2,
           alpha: 9,
-          positions_captured_at: at(100),
+          observed_block: 95,
+          positions_captured_at: at(95),
         },
         {
           coldkey: ss58(C2),
           netuid: 1,
           alpha: 2.5,
-          positions_captured_at: at(100),
+          observed_block: 90,
+          positions_captured_at: at(90),
         },
         {
           coldkey: ss58(C1),
           netuid: 1,
           alpha: 1,
-          positions_captured_at: at(100),
+          observed_block: 90,
+          positions_captured_at: at(90),
         },
       ],
       capturedAt: at(90),
@@ -383,14 +502,16 @@ describe("the stake reads", () => {
         netuid: 1,
         share_fraction: 100 / 350,
         alpha: 1,
-        captured_at: at(100),
+        observed_block: 90,
+        captured_at: at(90),
       },
       {
         hotkey: ss58(H2),
         netuid: 1,
         share_fraction: 1,
         alpha: 1,
-        captured_at: at(100),
+        observed_block: 90,
+        captured_at: at(90),
       },
     ]);
     assert.equal((await reads.accountPositions(ss58(C1), 1))!.rows.length, 1);
@@ -402,7 +523,8 @@ describe("the stake reads", () => {
         netuid: 1,
         share_fraction: 1,
         alpha: null,
-        captured_at: at(100),
+        observed_block: 90,
+        captured_at: at(90),
       },
     ]);
     assert.deepEqual((await reads.accountPositions(ss58(C4), 5))!.rows, []);
@@ -437,11 +559,13 @@ describe("the stake reads", () => {
         pools: [[H2, "228068255847296", "176678469769507.341322"]],
       },
     ]);
-    await shares(100, [
+    const held: [number, number, number, string][] = [
       [C1, H1, 19, "176586879079095"],
       [C2, H1, 19, "31039507273078"],
       [C1, H2, 64, "47400760736389.7298169"],
-    ]);
+    ];
+    await shares(90, held);
+    await shares(100, held);
     let neuronReads = 0;
     const env = {
       STAKE_STATE_STORE: createStateStakeReads(state()),
@@ -462,12 +586,14 @@ describe("the stake reads", () => {
         netuid: 19,
         share_fraction: 0.850503,
         stake_tao: 176_586.879079095,
+        observed_block: 90,
       },
       {
         hotkey: ss58(H2),
         netuid: 64,
         share_fraction: 1,
         stake_tao: 61_188.037461988,
+        observed_block: 90,
       },
     ]);
     assert.equal(hot!.total_stake_alpha, 237_774.916541083);
@@ -650,6 +776,7 @@ describe("the loaders answer from the stake seam alone", () => {
             rows: [{ coldkey: "c", alpha: netuid, hotkey_count: limit }],
             aggregate: { holder_count: 1, total_alpha: 3, top5_alpha: 3 },
             capturedAt: 9,
+            block: 7,
           }),
         }),
       ),
@@ -659,6 +786,7 @@ describe("the loaders answer from the stake seam alone", () => {
     ]);
     assert.equal(answered.aggregate!.holderCount, 1);
     assert.equal(answered.capturedAt, 9);
+    assert.equal(answered.block, 7);
     assert.equal(answered.decline, null);
     // Before the pass the pool totals are unproven; on failure, unavailable.
     const before = await loadSubnetHolders(3, {}, env(seam({})));

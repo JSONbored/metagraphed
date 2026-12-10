@@ -46,6 +46,13 @@ const NominatorPositionSchema = z
       .describe(
         "Legacy reconstructed quantity for the sibling hotkey and netuid. Reconstruction can multiply a nominator fraction by neuron voting weight, so this field name does not establish a native-alpha or TAO holding. The response has no authoritative quantity-basis discriminator. Do not use it for holdings value, allocation or unstake Max.",
       ),
+    observed_block: z
+      .int()
+      .min(1)
+      .nullable()
+      .describe(
+        "The block this position was read at: its subnet's newest epoch observation at or before the newest whole stake-shares pass (that pass itself on a subnet with no epoch observation). The share (SubtensorModule.AlphaV2) and its pool (TotalHotkeyAlpha, TotalHotkeySharesV2) are both read there. Null on a row that names no block.",
+      ),
   })
   .strict()
   .describe(

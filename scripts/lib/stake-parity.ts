@@ -39,19 +39,19 @@ const storageResponse = z.tuple([
   }),
 ]);
 
-function accountKey(address: string): Uint8Array {
+export function accountKey(address: string): Uint8Array {
   const key = accountIdFromSs58(address);
   if (!key) throw new Error("Invalid account in the served stake sample");
   return key;
 }
 
-function accountSuffix(key: Uint8Array): string {
+export function accountSuffix(key: Uint8Array): string {
   return (
     bytesToHex(blake2b(key, { dkLen: 16 })).slice(2) + bytesToHex(key).slice(2)
   );
 }
 
-function stakeKey(item: string, suffix: string): string {
+export function stakeKey(item: string, suffix: string): string {
   return bytesToHex(storageMapPrefix("SubtensorModule", item)) + suffix;
 }
 
@@ -73,6 +73,32 @@ function matchesShares(raw: string, served: string): boolean {
     exponent + BigInt(mantissa.length - base.length) ===
       BigInt(digits.length - coefficient.length - fraction.length)
   );
+}
+
+/** Every key's raw value at one block, read in one archive call at that
+ * block's hash; a snapshot missing a key, or answering for another block, is
+ * refused. */
+export async function storageAt(
+  rpc: Rpc,
+  block: number,
+  keys: readonly string[],
+): Promise<Map<string, string | null>> {
+  const hash = await rpc("chain_getBlockHash", [block]);
+  if (typeof hash !== "string" || !/^0x[0-9a-f]{64}$/i.test(hash))
+    throw new Error(`Archive has no valid hash for block ${block}`);
+  const [snapshot] = storageResponse.parse(
+    await rpc("state_queryStorageAt", [keys, hash]),
+  );
+  const values = new Map(
+    snapshot.changes.map(([key, value]) => [key.toLowerCase(), value]),
+  );
+  if (
+    snapshot.block.toLowerCase() !== hash.toLowerCase() ||
+    snapshot.changes.length !== keys.length ||
+    keys.some((key) => !values.has(key))
+  )
+    throw new Error(`Incomplete archive snapshot for block ${block}`);
+  return values;
 }
 
 /** Compare one measured pool, holder and balance history point at their own
@@ -150,24 +176,8 @@ export async function checkStakeParity({ api, rpc, netuid }: StakeParityDeps) {
     requested.set(block, [...(requested.get(block) ?? []), ...keys]);
   }
   const state = new Map<number, Map<string, string | null>>();
-  for (const [block, keys] of requested) {
-    const hash = await rpc("chain_getBlockHash", [block]);
-    if (typeof hash !== "string" || !/^0x[0-9a-f]{64}$/i.test(hash))
-      throw new Error(`Archive has no valid hash for block ${block}`);
-    const [snapshot] = storageResponse.parse(
-      await rpc("state_queryStorageAt", [keys, hash]),
-    );
-    const values = new Map(
-      snapshot.changes.map(([key, value]) => [key.toLowerCase(), value]),
-    );
-    if (
-      snapshot.block.toLowerCase() !== hash.toLowerCase() ||
-      snapshot.changes.length !== keys.length ||
-      keys.some((key) => !values.has(key))
-    )
-      throw new Error(`Incomplete archive snapshot for block ${block}`);
-    state.set(block, values);
-  }
+  for (const [block, keys] of requested)
+    state.set(block, await storageAt(rpc, block, keys));
 
   const alpha = state.get(poolBlock)?.get(poolAlpha);
   const shares = state.get(poolBlock)?.get(poolShares);

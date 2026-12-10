@@ -80,6 +80,9 @@ export interface SubnetHoldersRead {
   aggregate: SubnetHoldersAggregate | null;
   /** captured_at of the pool pass every row was valued against. */
   capturedAt: number | null;
+  /** The block the shares and the pools were both read at, or null when
+   * there was none to read at. */
+  block: number | null;
   decline: SubnetHoldersDecline | null;
 }
 
@@ -99,6 +102,7 @@ export async function loadSubnetHolders(
     rows: [],
     aggregate: null,
     capturedAt: null,
+    block: null,
     decline,
   });
 
@@ -118,6 +122,7 @@ export async function loadSubnetHolders(
       rows: held.rows,
       aggregate: readAggregate(held.aggregate),
       capturedAt: held.capturedAt,
+      block: positiveIntOrNull(held.block),
       decline: null,
     };
   } catch {
@@ -164,6 +169,7 @@ export function buildSubnetHolders(
       holder_count: null,
       total_alpha: null,
       concentration: concentrationBlock(null, null),
+      observed_block: null,
       captured_at: null,
       positions_captured_at: null,
       holders: [],
@@ -191,6 +197,7 @@ export function buildSubnetHolders(
     holder_count: read.aggregate?.holderCount ?? null,
     total_alpha: totalAlpha === null ? null : round9(totalAlpha),
     concentration: concentrationBlock(read.aggregate ?? null, totalAlpha),
+    observed_block: read.block ?? null,
     captured_at: toIsoOrNull(read.capturedAt),
     positions_captured_at: toIsoOrNull(
       read.aggregate?.positionsCapturedAt ?? null,
@@ -239,6 +246,12 @@ function nonNegativeOrNull(value: unknown): number | null {
   if (value == null) return null;
   const n = Number(value);
   return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+function positiveIntOrNull(value: unknown): number | null {
+  if (value == null) return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
 function positiveOrNull(value: unknown): number | null {

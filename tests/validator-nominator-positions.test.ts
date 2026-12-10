@@ -98,6 +98,8 @@ function position(
     hotkey,
     netuid,
     alpha,
+    // Each subnet's own answer block.
+    observed_block: 1000 + netuid,
     positions_captured_at: POSITIONS_AT,
   });
 }
@@ -129,12 +131,16 @@ describe("the positions basis reads the stake state", () => {
     assert.equal(first.coldkey, ck(1));
     assert.equal(first.subnet_count, 2);
     assert.deepEqual(first.subnets, [
-      { netuid: 1, alpha: 500 },
-      { netuid: 2, alpha: 200 },
+      { netuid: 1, alpha: 500, observed_block: 1001 },
+      { netuid: 2, alpha: 200, observed_block: 1002 },
     ]);
     // The largest single holding carries its netuid, because an alpha figure
     // is only comparable within one subnet.
-    assert.deepEqual(first.largest_position, { netuid: 1, alpha: 500 });
+    assert.deepEqual(first.largest_position, {
+      netuid: 1,
+      alpha: 500,
+      observed_block: 1001,
+    });
     assert.equal(second.coldkey, ck(2));
   });
 
@@ -240,8 +246,9 @@ describe("buildNominatorPositions edges", () => {
       HOTKEY,
     );
     assert.equal(card.nominator_count, 1);
+    // A row naming no block (or not a block) is kept, its block null.
     assert.deepEqual((card.nominators as Row[])[0].subnets, [
-      { netuid: 1, alpha: 100 },
+      { netuid: 1, alpha: 100, observed_block: null },
     ]);
   });
 

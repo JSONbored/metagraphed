@@ -7631,6 +7631,8 @@ export interface components {
             positions: {
                 hotkey: string;
                 netuid: number;
+                /** @description The block this position was read at: its subnet's newest epoch observation at or before the newest whole stake-shares pass (that pass itself on a subnet with no epoch observation). The share (SubtensorModule.AlphaV2) and its pool (TotalHotkeyAlpha, TotalHotkeySharesV2) are both read there. Null on a row that names no block. */
+                observed_block: number | null;
                 /** @description Legacy fraction reported by the nominator-position ledger (0..1). This wire response does not identify an authoritative asset-quantity basis; the fraction must not establish an ownership share, holdings allocation or unstake Max. */
                 share_fraction: number;
                 /** @description Legacy reconstructed quantity for the sibling hotkey and netuid. Reconstruction can multiply a nominator fraction by neuron voting weight, so this field name does not establish a native-alpha or TAO holding. The response has no authoritative quantity-basis discriminator. Do not use it for holdings value, allocation or unstake Max. */
@@ -9714,6 +9716,7 @@ export interface components {
             whitelisted: boolean | null;
         };
         ChainHoldersArtifact: {
+            /** @description The time of the oldest block any subnet was read at; each subnet names its own in observed_block. */
             captured_at: string | null;
             /** @description Present ONLY on a decline. An empty subnets list WITHOUT this block is a measurement. */
             degraded?: {
@@ -9722,6 +9725,7 @@ export interface components {
             };
             limit: number | null;
             network: components["schemas"]["ChainHoldersNetwork"];
+            /** @description The time of the newest block any subnet was read at. Shares are read at each subnet's observed_block with its pools. */
             positions_captured_at: string | null;
             schema_version: number;
             sort: string;
@@ -9742,6 +9746,8 @@ export interface components {
         ChainHoldersSubnet: {
             holder_count: number | null;
             netuid: number;
+            /** @description The block this answer was read at: the subnet's newest epoch observation at or before the newest whole stake-shares pass. The shares (SubtensorModule.AlphaV2) and the pools (TotalHotkeyAlpha, TotalHotkeySharesV2) are both read at this block, so each alpha here is AlphaV2 x TotalHotkeyAlpha / TotalHotkeySharesV2 in chain storage there. Each subnet has its own block. */
+            observed_block: number | null;
             /** @description The largest holder's coldkey (an ss58 address). */
             top_holder: string | null;
             top1_share: number | null;
@@ -15824,7 +15830,7 @@ export interface components {
             share_of_total: number | null;
         };
         SubnetHoldersArtifact: {
-            /** @description The pool pass every row was valued against. */
+            /** @description The time of observed_block, which every row was valued at. */
             captured_at: string | null;
             concentration: components["schemas"]["SubnetHoldersConcentration"];
             /** @description Present ONLY on a decline. Its absence is what says the ranking is real -- an empty holders list with no degraded block means the subnet genuinely has no measured holders. */
@@ -15834,7 +15840,9 @@ export interface components {
             holders: components["schemas"]["SubnetHolder"][];
             limit: number | null;
             netuid: number;
-            /** @description When the positions ledger itself was last written, which advances on a different cadence than the pool totals. */
+            /** @description The block this answer was read at: the subnet's newest epoch observation at or before the newest whole stake-shares pass. The shares (SubtensorModule.AlphaV2) and the pools (TotalHotkeyAlpha, TotalHotkeySharesV2) are both read at this block, so each alpha here is AlphaV2 x TotalHotkeyAlpha / TotalHotkeySharesV2 in chain storage there. Null on a decline, and when the subnet has no epoch observation to read at. */
+            observed_block: number | null;
+            /** @description The time the shares were read at: observed_block's, the same as captured_at, since the shares and the pool totals are read at one block. Null when no holder was measured. */
             positions_captured_at: string | null;
             schema_version: number;
             total_alpha: number | null;
@@ -28112,6 +28120,7 @@ export interface operations {
                      *           {
                      *             "hotkey": "example",
                      *             "netuid": 7,
+                     *             "observed_block": 5000000,
                      *             "share_fraction": 0.5,
                      *             "stake_tao": 0.5
                      *           }
@@ -35972,6 +35981,7 @@ export interface operations {
                      *           {
                      *             "holder_count": 1,
                      *             "netuid": 7,
+                     *             "observed_block": 5000000,
                      *             "top_holder": "example",
                      *             "top1_share": 0.5,
                      *             "top10_share": 0.5,
@@ -56590,6 +56600,7 @@ export interface operations {
                      *         ],
                      *         "limit": 1,
                      *         "netuid": 7,
+                     *         "observed_block": 5000000,
                      *         "positions_captured_at": "2026-06-01T00:00:00.000Z",
                      *         "schema_version": 1,
                      *         "total_alpha": 0.5
