@@ -695,7 +695,8 @@ export const ACCOUNT_AUTOSTAKE_PATH_PATTERN =
 export const ACCOUNT_BALANCE_HISTORY_PATH_PATTERN =
   /^\/api\/v1\/accounts\/([1-9A-HJ-NP-Za-km-z]{47,48})\/balance\/history$/;
 // Every in-flight v2 coldkey-swap announcement (#13166), live from the
-// coldkey-swaps store, no static file. An exact path, dispatched BEFORE any
+// coldkey-swaps store, no static file. Spec 500 closed new announcements, so
+// the set only drains. An exact path, dispatched BEFORE any
 // /accounts/([^/]+) pattern so the literal segment is never read as an ss58.
 export const PENDING_COLDKEY_SWAPS_PATH =
   "/api/v1/accounts/pending-coldkey-swaps";

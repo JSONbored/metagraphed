@@ -1513,7 +1513,7 @@ export interface paths {
         };
         /**
          * List every in-flight v2 coldkey-swap announcement
-         * @description Fetch every in-flight v2 coldkey-swap announcement (#13166): each announcing account with its reserved destination (SubtensorModule.ColdkeySwapReservedDestination), commitment hash and execute block (ColdkeySwapAnnouncements), dispute state (ColdkeySwapDisputes), policy snapshot (ColdkeySwapV2PolicySnapshots) and capture stamp, soonest-executable first, beside the chain-wide announcement/reannouncement delays. Served live from the coldkey-swaps store; until the engine's swap capture lands the state holds no rows and the response is the schema-stable decline — an empty swaps array with swap_count null (never 0, because an empty list is not a measured swap-free chain) and a null policy.
+         * @description Fetch every in-flight v2 coldkey-swap announcement (#13166): each announcing account with its reserved destination (SubtensorModule.ColdkeySwapReservedDestination), commitment hash and execute block (ColdkeySwapAnnouncements), dispute state (ColdkeySwapDisputes), policy snapshot (ColdkeySwapV2PolicySnapshots) and capture stamp, soonest-executable first, beside the chain-wide announcement/reannouncement delays. Since runtime spec 500 the chain refuses new announcements (SubtensorModule.swap_coldkey now swaps at once, signed by the account being swapped), so this set only drains as the announcements made before then are executed, disputed or cleared. Served live from the coldkey-swaps store; until the engine's swap capture lands the state holds no rows and the response is the schema-stable decline — an empty swaps array with swap_count null (never 0, because an empty list is not a measured swap-free chain) and a null policy.
          */
         get: operations["pendingColdkeySwaps"];
         put?: never;
@@ -13231,7 +13231,7 @@ export interface components {
             /** @description The same value pre-divided to a 0..1 float. */
             proportion_fraction: number;
         };
-        /** @description Every in-flight v2 coldkey-swap announcement on the chain (#13166). Empty with a null swap_count until the engine's swap capture lands. Mirrors GET /api/v1/accounts/pending-coldkey-swaps. */
+        /** @description Every in-flight v2 coldkey-swap announcement on the chain (#13166). Since runtime spec 500 the chain refuses new announcements (SubtensorModule.swap_coldkey now swaps at once, signed by the account being swapped), so this set only drains as the announcements made before then are executed, disputed or cleared. Empty with a null swap_count until the engine's swap capture lands. Mirrors GET /api/v1/accounts/pending-coldkey-swaps. */
         PendingColdkeySwapsArtifact: {
             captured_at: string | null;
             /** @description The chain-wide delays at the newest capture, null until the policy capture lands. */
