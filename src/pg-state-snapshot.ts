@@ -81,11 +81,7 @@ const SUCCESSORS: readonly Column[] = [
  * and alpha-assets are read from the market schema's pool samples, so their
  * passes are acknowledged and keep nothing. */
 type UnkeptFamily =
-  | "identities"
-  | "evm-associations"
-  | "storage"
-  | "swap"
-  | "alpha-assets";
+  "identities" | "evm-associations" | "storage" | "swap" | "alpha-assets";
 type AppSnapshot = Exclude<StateSnapshot, { family: UnkeptFamily }>;
 const isAppSnapshot = (snapshot: StateSnapshot): snapshot is AppSnapshot =>
   snapshot.family !== "identities" &&

@@ -56,6 +56,7 @@ function producer(tables: readonly string[]) {
     store: {
       query: async () => [],
       first: async () => null,
+      run: async () => ({ changes: 0 }),
       transaction: async (statements: readonly unknown[]) =>
         statements.map(() => ({ changes: 1 })),
     },
