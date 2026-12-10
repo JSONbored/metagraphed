@@ -8,6 +8,7 @@ import {
   loadSupersededSubnetOverlays,
   overlayDescribesRegistration,
   partitionOverlaysByRegistration,
+  reviewPredatesTenure,
   tenureStart,
 } from "../scripts/lib.ts";
 import {
@@ -380,5 +381,74 @@ describe("a subnet that changed hands within one registration", () => {
     assert.equal(tenureStart(previous), 5_064_327);
     assert.equal(tenureStart({ netuid: 72 }), undefined);
     assert.equal(tenureStart({ netuid: 72, held_from_block: "9" }), undefined);
+  });
+});
+
+describe("a manifest reviewed before its own tenure began", () => {
+  // Head 9,691,187 captured 2026-12-10T10:27:45Z; block 9,321,589 is then
+  // 369,598 blocks (about 51 days) earlier, 2026-10-20.
+  const snapshot = {
+    captured_at: "2026-12-10T10:27:45Z",
+    chain_state: { block: 9_691_187 },
+  };
+  const reviewed = (at: string, extra: Row = {}) => ({
+    netuid: 103,
+    registered_at_block: 9_321_589,
+    curation: { reviewed_at: at },
+    ...extra,
+  });
+
+  test("describes an earlier team, and says when its tenure began", () => {
+    assert.equal(
+      reviewPredatesTenure(reviewed("2026-07-16T00:00:00Z"), snapshot)?.slice(
+        0,
+        10,
+      ),
+      "2026-10-20",
+    );
+  });
+
+  test("a review after the start, or within a day before it, passes", () => {
+    assert.equal(
+      reviewPredatesTenure(reviewed("2026-11-01T00:00:00Z"), snapshot),
+      null,
+    );
+    assert.equal(
+      reviewPredatesTenure(reviewed("2026-10-19T12:00:00Z"), snapshot),
+      null,
+    );
+  });
+
+  test("a tenure is measured from its own start", () => {
+    // Reviewed after the registration but before the successor's tenure.
+    assert.notEqual(
+      reviewPredatesTenure(
+        reviewed("2026-11-01T00:00:00Z", { held_from_block: 9_600_000 }),
+        snapshot,
+      ),
+      null,
+    );
+  });
+
+  test("nothing to compare is no finding", () => {
+    assert.equal(reviewPredatesTenure(reviewed(""), snapshot), null);
+    assert.equal(
+      reviewPredatesTenure(reviewed("2026-07-16T00:00:00Z"), undefined),
+      null,
+    );
+    assert.equal(
+      reviewPredatesTenure(
+        { netuid: 1, curation: { reviewed_at: "2026-07-16T00:00:00Z" } },
+        snapshot,
+      ),
+      null,
+    );
+    assert.equal(
+      reviewPredatesTenure(reviewed("2026-07-16T00:00:00Z"), {
+        captured_at: "2026-12-10T10:27:45Z",
+        chain_state: {},
+      }),
+      null,
+    );
   });
 });
