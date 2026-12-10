@@ -34,8 +34,9 @@ const DROPPED = [
 
 const T = Date.parse("2026-10-01T00:00:00Z");
 const at = (ms: number) => new Date(ms).toISOString();
-const HOT = `\\x${"22".repeat(32)}`;
-const COLD = `\\x${"44".repeat(32)}`;
+// Key parameters as PGlite binds a bytea: bytes, never hex text.
+const HOT = new Uint8Array(32).fill(0x22);
+const COLD = new Uint8Array(32).fill(0x44);
 
 let db: PGlite;
 const present = async () =>
@@ -215,7 +216,7 @@ describe("migration 0131", () => {
       "INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version, " +
         "produced_at, extrinsic_count, event_count, fee_rao, tip_rao, observed_at) " +
         "VALUES ('finney', 50, $1::bytea, 497, $2, 0, 0, 0, 0, $2)",
-      [`\\x${"05".repeat(32)}`, at(T - 60_000)],
+      [new Uint8Array(32).fill(0x05), at(T - 60_000)],
     );
     await db.exec(
       `INSERT INTO app.chain_gamma (enabled, captured_at) VALUES (false, ${T - 30_000})`,
