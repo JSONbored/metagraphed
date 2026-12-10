@@ -780,8 +780,8 @@ export async function loadEntities(): Promise<Row[]> {
 // and a chain row without a registration block (no snapshot omits it, only
 // hand-built fixtures) cannot tell registrations apart, so the netuid decides.
 //
-// A subnet can also change hands WITHIN one registration: its owner key is
-// transferred (SN72), or a new project launches under the same key (SN39). The
+// A subnet can also change hands WITHIN one registration: its ownership is
+// transferred (SN72), or a new project launches under the same owner (SN39). The
 // chain's registration block does not move, so a curator closes the previous
 // team's tenure with `held_until_block` and the successor's manifest opens with
 // `held_from_block`. A closed tenure is a record and never applies.

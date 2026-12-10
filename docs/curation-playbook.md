@@ -146,10 +146,10 @@ as the previous registration's record. A maintainer decision in
 only that registration. Curate the new team with a new manifest
 (`npm run subnet:new`), never by editing the previous team's file.
 
-A subnet can also change hands without being re-registered: its owner key is
-transferred, or a new project launches under the same key. The registration
+A subnet can also change hands without being re-registered: its ownership is
+transferred, or a new project launches under the same owner. The registration
 block does not move, so nothing stops the previous team's manifest applying
-until a curator closes it. Look for an owner coldkey that differs from the
+until a curator closes it. Look for an on-chain owner that differs from the
 one the team held, or an on-chain identity that now names another project
 (`npm run validate` reports curated names that disagree with the chain). When
 the team has changed:

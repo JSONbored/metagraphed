@@ -29,7 +29,7 @@
     "held_from_block": {
       "type": "integer",
       "minimum": 0,
-      "description": "The block at which the team this manifest describes began holding the netuid, when that is later than the registration: a subnet can change hands without being re-registered (its owner key transferred, or a new project launched under the same key). Absent, the tenure begins at `registered_at_block`."
+      "description": "The block at which the team this manifest describes began holding the netuid, when that is later than the registration: a subnet can change hands without being re-registered (its ownership transferred, or a new project launched under the same owner). Absent, the tenure begins at `registered_at_block`."
     },
     "held_until_block": {
       "type": "integer",

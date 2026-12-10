@@ -4,8 +4,8 @@
 //
 //   npm run subnet:new -- --netuid 123 --write
 //
-// A subnet that changed hands without being re-registered (a transferred owner
-// key, or a new project under the same key) keeps its registration block. Close
+// A subnet that changed hands without being re-registered (a transferred
+// ownership, or a new project under the same owner) keeps its registration block. Close
 // the previous team's manifest with `held_until_block`, then scaffold the new
 // team's tenure:
 //
