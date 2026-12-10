@@ -541,6 +541,35 @@ describe("loadAccountBalance from typed state", () => {
           observed_block: "7000000",
           observed_ms: String(OBSERVED_MS),
         }),
+        async () => ({
+          free: "1",
+          reserved: "0.5",
+          frozen: "0",
+          observed_block: "7000000",
+          observed_ms: String(OBSERVED_MS),
+        }),
+        async () => ({
+          free: "1",
+          reserved: "0",
+          frozen: true,
+          observed_block: "7000000",
+          observed_ms: String(OBSERVED_MS),
+        }),
+        // An observation time that is not a positive integer is no pass.
+        async () => ({
+          free: "1",
+          reserved: "0",
+          frozen: "0",
+          observed_block: "7000000",
+          observed_ms: "0",
+        }),
+        async () => ({
+          free: "1",
+          reserved: "0",
+          frozen: "0",
+          observed_block: "7000000",
+          observed_ms: "later",
+        }),
       ]) {
         const data = await loadAccountBalance(storeEnv(current), SS58);
         assert.equal(data.balance_tao, null);
@@ -549,6 +578,44 @@ describe("loadAccountBalance from typed state", () => {
         assert.equal(data.frozen_tao, null);
         assert.ok(data.queried_at);
       }
+    } finally {
+      restore();
+    }
+  });
+
+  test("numeric cells read as rao like decimal text", async () => {
+    const restore = failFetch();
+    try {
+      const data = await loadAccountBalance(
+        storeEnv(async () => ({
+          free: 1_000_000_000,
+          reserved: 0,
+          frozen: 0,
+          observed_block: "7000000",
+          observed_ms: String(OBSERVED_MS),
+        })),
+        SS58,
+      );
+      assert.equal(data.balance_tao, 1);
+    } finally {
+      restore();
+    }
+  });
+
+  test("an address that does not decode never reaches the store", async () => {
+    const restore = failFetch();
+    let asked = 0;
+    try {
+      const data = await loadAccountBalance(
+        storeEnv(async () => {
+          asked += 1;
+          return null;
+        }),
+        "not-an-address",
+      );
+      assert.equal(asked, 0);
+      assert.equal(data.balance_tao, null);
+      assert.equal(data.ss58, "not-an-address");
     } finally {
       restore();
     }
