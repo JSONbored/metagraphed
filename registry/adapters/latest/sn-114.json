@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-09T12:15:19.622Z",
+      "captured_at": "2026-12-10T10:38:33.643Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-09T12:15:19.622Z",
+          "captured_at": "2026-12-10T10:38:33.643Z",
           "content_type": "application/json",
           "hash": "2be1dcf104a4038190f9d768139401f6fb281937c01cf9bc319b84e98da88b06",
-          "latency_ms": 523,
+          "latency_ms": 473,
           "name": "SOMA platform OpenAPI schema",
           "provider": "soma",
           "schema_url": "https://platform.thesoma.ai/openapi.json",
@@ -55,7 +55,7 @@
       "total_path_count": 16
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-09T12:15:19.622Z",
+      "captured_at": "2026-12-10T10:38:33.643Z",
       "status": "captured",
       "surface_count": 48,
       "surfaces": [
@@ -542,7 +542,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-09T12:04:18.217Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 114,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

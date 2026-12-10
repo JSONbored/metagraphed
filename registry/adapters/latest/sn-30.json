@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:33.334Z",
+      "captured_at": "2026-12-10T10:38:26.116Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:33.334Z",
+          "captured_at": "2026-12-10T10:38:26.116Z",
           "content_type": "application/json",
           "hash": "0ec5e1091999f927e40baaa2b85a41a65df5621799d1141e8ce2e84f90e19e7c",
-          "latency_ms": 692,
+          "latency_ms": 659,
           "name": "Endure Network OpenAPI schema",
           "provider": "endure",
           "schema_url": "https://api.endure.network/openapi.json",
@@ -56,7 +56,7 @@
       "total_path_count": 13
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:33.334Z",
+      "captured_at": "2026-12-10T10:38:26.116Z",
       "status": "captured",
       "surface_count": 2,
       "surfaces": [
@@ -83,7 +83,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 30,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

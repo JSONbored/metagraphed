@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:40.752Z",
+      "captured_at": "2026-12-10T10:38:34.437Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:40.752Z",
+          "captured_at": "2026-12-10T10:38:34.437Z",
           "content_type": "application/json; charset=utf-8",
           "hash": "cd8218c562ff5bef17f3b11ac3752ac70b93fc1884d6e8ba01a7649fae0911a7",
-          "latency_ms": 582,
+          "latency_ms": 651,
           "name": "Attelier OpenAPI schema",
           "provider": "poker44",
           "schema_url": "https://api.attelier.ai/openapi.json",
@@ -67,7 +67,7 @@
       "total_path_count": 67
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:40.752Z",
+      "captured_at": "2026-12-10T10:38:34.437Z",
       "status": "captured",
       "surface_count": 6,
       "surfaces": [
@@ -134,7 +134,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 126,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

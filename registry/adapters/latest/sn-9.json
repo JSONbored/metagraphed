@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-09T12:15:11.071Z",
+      "captured_at": "2026-12-10T10:38:24.471Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-09T12:15:11.071Z",
+          "captured_at": "2026-12-10T10:38:24.471Z",
           "content_type": "application/json",
-          "hash": "37c1fd8eef318fd335d9da2bd3c3b84dba7bfb073c7b0a1def065cc0b49ab353",
-          "latency_ms": 382,
+          "hash": "241c7e1a8cb58cc20eb5de0afba6abdb3eb081e6d9342c464a0b353e183380e6",
+          "latency_ms": 303,
           "name": "IOTA orchestrator API OpenAPI schema",
           "provider": "macrocosmos",
           "schema_url": "https://iota.api.macrocosmos.ai/openapi.json",
@@ -65,7 +65,7 @@
       "total_path_count": 35
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-09T12:15:11.071Z",
+      "captured_at": "2026-12-10T10:38:24.471Z",
       "status": "captured",
       "surface_count": 18,
       "surfaces": [
@@ -252,7 +252,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-09T12:04:18.217Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 9,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
