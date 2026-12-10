@@ -127,7 +127,6 @@ describe("data-api's bundle boundary", () => {
     "src/mcp-server.ts",
     "src/x402.ts",
     "src/projection-write-store.ts",
-    "src/root-basket-pg.ts",
     "src/pg-pool.ts",
     "src/pg-caller.ts",
     "src/pg-store-runtime.ts",

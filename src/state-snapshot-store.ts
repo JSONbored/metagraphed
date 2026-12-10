@@ -1,6 +1,6 @@
 // The state-snapshot store contract: the write seam a producer's complete read
 // of one storage family lands through (schemas-src/state-snapshot.ts). Same
-// shape discipline as selectedRootBasketStore: a key ABSENT from the env means
+// shape discipline as selectedMarketStore: a key ABSENT from the env means
 // "no store", which the sync route answers as unprovisioned; a key present
 // with the wrong shape is a configuration error worth throwing on.
 import type { StateSnapshot } from "../schemas-src/state-snapshot.ts";
