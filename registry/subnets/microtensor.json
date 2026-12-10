@@ -1,0 +1,49 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "Microtensor",
+  "netuid": 129,
+  "registered_at_block": 9588339,
+  "schema_version": 1,
+  "slug": "sn-129",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-129-microtensor-subnet-api",
+      "kind": "subnet-api",
+      "name": "Microtensor public inference catalogue",
+      "provider": "microtensor",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/microtensor-io/microtensor-subnet/blob/main/microtensor_subnet/core/constants.py"
+      ],
+      "url": "https://api.microtensor.cloud/v1/public/inference/catalogue"
+    },
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-129-microtensor-data-artifact",
+      "kind": "data-artifact",
+      "name": "Microtensor daily inference settlement",
+      "provider": "microtensor",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/microtensor-io/microtensor-subnet/blob/main/microtensor_subnet/core/constants.py"
+      ],
+      "url": "https://api.microtensor.cloud/v1/public/inference/settlement"
+    }
+  ]
+}
