@@ -11,6 +11,7 @@ import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeBlockFeedCursor } from "../src/block-feed-cursor.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import { nativeDetailReaders } from "./helpers/native-detail-readers.ts";
+import { migrationBatches } from "./helpers/migration-sql.ts";
 
 // The block routes' store leg over the chain core (ADR 0029 phase 1b): the
 // same feed and detail shapes, from the typed tables through their views.
@@ -34,8 +35,9 @@ beforeAll(async () => {
     "0058_chain_core_reads.sql",
     "0059_chain_core_block_time.sql",
     "0067_chain_core_block_headers.sql",
+    "0127_chain_core_block_author_feeds.sql",
   ])
-    await db.exec(sql(file));
+    for (const batch of migrationBatches(sql(file))) await db.exec(batch);
   const core = createPgChainCore({
     transaction: (callback) =>
       db.transaction((tx) =>
@@ -217,7 +219,7 @@ test("a bounded author feed distinguishes a known empty page from incomplete cov
     { ...query, blockStart: BASE + 1 }, // a held header with no recorded author
     { ...query, blockEnd: BASE + 5 }, // a missing header
     { ...query, blockEnd: BASE + 3 + 1_024 }, // exceeds the scan budget
-    { ...query, blockEnd: null }, // no upper bound to prove
+    { ...query, blockStart: BASE + 1, blockEnd: null }, // a pending author inside a one-sided range
   ]) {
     assert.equal(await loadBlockFeedColdTier(env, incomplete), null);
   }
@@ -233,6 +235,40 @@ test("a bounded author feed distinguishes a known empty page from incomplete cov
     ),
     { code: "history_unavailable" },
   );
+});
+
+test("the indexed author feed handles a one-sided range with height and time cursors", async () => {
+  const query = {
+    author: AUTHOR,
+    blockStart: BASE + 2,
+    limit: 1,
+    offset: 0,
+    minEvents: 4,
+    minExtrinsics: 1,
+    specVersion: 490,
+  };
+  const first = await loadBlockFeedColdTier(env, query);
+  assert.deepEqual(numbers(first), [BASE + 4]);
+  assert.ok(first?.next_cursor);
+  const next = await loadBlockFeedColdTier(env, {
+    ...query,
+    cursor: first.next_cursor,
+  });
+  assert.deepEqual(numbers(next), [BASE + 3]);
+  const observed = encodeBlockFeedCursor(
+    { observed_at: MS + 4 * 12_000, block_number: BASE + 4 },
+    { mode: "observed", height: 0, observed: 0, source: null, ordinal: null },
+  );
+  const timePage = await loadBlockFeedColdTier(env, {
+    ...query,
+    cursor: observed,
+    from: MS + 3 * 12_000,
+    to: MS + 3 * 12_000,
+  });
+  assert.deepEqual(numbers(timePage), [BASE + 3]);
+  const noMatch = await loadBlockFeedColdTier(env, { ...query, author: ALICE });
+  assert.ok(noMatch);
+  assert.deepEqual(numbers(noMatch), []);
 });
 
 test("a held genesis header needs no author to complete a bounded author scan", async () => {

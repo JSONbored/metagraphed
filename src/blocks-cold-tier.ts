@@ -42,7 +42,9 @@ import {
   CHAIN_CORE_BLOCK_BY_HASH,
   CHAIN_CORE_BLOCK_BY_HEIGHT,
   CHAIN_CORE_BLOCK_NEIGHBOURS,
+  CHAIN_CORE_BLOCK_OBSERVED,
   chainCoreBlockFeedSql,
+  chainCoreIndexedAuthorFeedSql,
   chainCoreNetwork,
   chainViewsStore,
   type ChainViewsStore,
@@ -56,6 +58,7 @@ import {
 } from "./r2-sql-blocks.ts";
 import { safeBlockNumber, safeHexLiteral } from "./history-readers.ts";
 import { requireRetainedHistoryAnswer } from "./retained-history-store.ts";
+import { offsetBeyondEmulationCap } from "./cold-tier-offset.ts";
 import type { BlocksHead, ChainDetailBlocks } from "../generated/db/types.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import {
@@ -104,8 +107,40 @@ interface BlockSeamRow {
   subnet_ids: unknown;
 }
 
-// Without an author index, bound the primary-key scan used to prove coverage.
+// Small, explicit ranges can prove coverage independently of the watermark.
 const MAX_AUTHOR_SCAN_BLOCKS = 1_024;
+
+type BlockAuthorFeedRow = BlockSeamRow & { author_coverage_complete?: boolean };
+
+function coveredAuthorRows(rows: BlockAuthorFeedRow[]) {
+  if (!rows[0]?.author_coverage_complete) return null;
+  return rows[0].block_number === null ? [] : rows.map((row) => ({ ...row }));
+}
+
+function blockFeedFilters(
+  query: BlockFeedQuery,
+  observedAt: string,
+  eventCount: string,
+) {
+  const where: string[] = [];
+  const params: number[] = [];
+  for (const [value, clause] of [
+    [query.blockStart, "block_number >= ?"],
+    [query.blockEnd, "block_number <= ?"],
+    [query.from, `${observedAt} >= ?`],
+    [query.to, `${observedAt} <= ?`],
+    [query.minExtrinsics, "extrinsic_count >= ?"],
+    [query.specVersion, "spec_version = ?"],
+    [query.minEvents, `${eventCount} >= ?`],
+  ] as const) {
+    if (value == null) continue;
+    const n = safeBlockNumber(value);
+    if (n === null) return null;
+    where.push(clause);
+    params.push(n);
+  }
+  return { where, params };
+}
 
 /** Rows from the chain core, newest first. An author scan has its own bounds
  * and must prove coverage for the whole interval before it can serve a page. */
@@ -131,21 +166,10 @@ async function chainCoreHeadRows(
       params.push(cursor.height);
     }
   }
-  for (const [value, clause] of [
-    [query.blockStart, "block_number >= ?"],
-    [query.blockEnd, "block_number <= ?"],
-    [query.from, "observed_at >= ?"],
-    [query.to, "observed_at <= ?"],
-    [query.minExtrinsics, "extrinsic_count >= ?"],
-    [query.specVersion, "spec_version = ?"],
-    [query.minEvents, "chain_event_count >= ?"],
-  ] as [unknown, string][]) {
-    if (value == null) continue;
-    const n = safeBlockNumber(value);
-    if (n === null) return null;
-    where.push(clause);
-    params.push(n);
-  }
+  const filters = blockFeedFilters(query, "observed_at", "chain_event_count");
+  if (!filters) return null;
+  where.push(...filters.where);
+  params.push(...filters.params);
   if (authorScan) {
     where.push("author = ?");
     params.push(authorScan.author);
@@ -153,17 +177,56 @@ async function chainCoreHeadRows(
     params.unshift(through - from + 1, network, from, through);
   }
   try {
-    const rows = await core.query<
-      BlockSeamRow & { author_coverage_complete?: boolean }
-    >(chainCoreBlockFeedSql(where, cursor?.mode === "observed", !!authorScan), [
-      ...params,
-      want,
-    ]);
-    if (authorScan) {
-      if (!rows[0]?.author_coverage_complete) return null;
-      if (rows[0].block_number === null) return [];
-    }
-    return rows.map((row) => ({ ...row }));
+    const rows = await core.query<BlockAuthorFeedRow>(
+      chainCoreBlockFeedSql(where, cursor?.mode === "observed", !!authorScan),
+      [...params, want],
+    );
+    return authorScan
+      ? coveredAuthorRows(rows)
+      : rows.map((row) => ({ ...row }));
+  } catch {
+    return null;
+  }
+}
+
+async function chainCoreIndexedAuthorRows(
+  core: ChainViewsStore,
+  query: BlockFeedQuery,
+  cursor: BlockFeedCursor | null,
+  bounds: { author: string; from: number; through: number | null },
+  want: number,
+) {
+  const filters = blockFeedFilters(
+    query,
+    CHAIN_CORE_BLOCK_OBSERVED,
+    "event_count",
+  );
+  if (!filters || cursor?.height === null) return null;
+  const { where, params } = filters;
+  let ceiling: number | null = null;
+  if (cursor?.mode === "observed") {
+    where.push(`(${CHAIN_CORE_BLOCK_OBSERVED}, b.block_number) < (?, ?)`);
+    params.push(cursor.observed!, cursor.height);
+  } else if (cursor) {
+    ceiling = cursor.height! - 1;
+  }
+  try {
+    const rows = await core.query<BlockAuthorFeedRow>(
+      chainCoreIndexedAuthorFeedSql(
+        where.map((clause) => `AND ${clause}`).join(" "),
+        cursor?.mode === "observed",
+      ),
+      [
+        bounds.from,
+        bounds.through,
+        ceiling,
+        chainCoreNetwork(DEFAULT_CHAIN_NETWORK),
+        bounds.author,
+        ...params,
+        want,
+      ],
+    );
+    return coveredAuthorRows(rows);
   } catch {
     return null;
   }
@@ -254,15 +317,14 @@ export async function loadBlockFeedColdTier(
   const want = limit + (cursor ? 0 : offset);
   const mainnet = network === DEFAULT_CHAIN_NETWORK;
   const author = safeAuthorLiteral(query.author);
-  if (
-    mainnet &&
-    author &&
-    lo !== null &&
-    hi !== null &&
-    hi - lo < MAX_AUTHOR_SCAN_BLOCKS
-  ) {
+  if (mainnet && author) {
     const core = chainViewsStore(env);
-    if (core) {
+    if (
+      core &&
+      lo !== null &&
+      hi !== null &&
+      hi - lo < MAX_AUTHOR_SCAN_BLOCKS
+    ) {
       const rows = await chainCoreHeadRows(
         core,
         query,
@@ -270,6 +332,17 @@ export async function loadBlockFeedColdTier(
         -1,
         Math.min(want, hi - lo + 1),
         { author, from: lo, through: hi },
+      );
+      if (rows !== null)
+        return formatBlockFeedPage(rows, limit, offset, cursor);
+    }
+    if (core && (cursor || !offsetBeyondEmulationCap(offset))) {
+      const rows = await chainCoreIndexedAuthorRows(
+        core,
+        query,
+        cursor,
+        { author, from: lo ?? 0, through: hi },
+        want,
       );
       if (rows !== null)
         return formatBlockFeedPage(rows, limit, offset, cursor);

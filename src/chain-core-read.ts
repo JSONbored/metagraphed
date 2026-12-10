@@ -66,6 +66,10 @@ const BLOCK_SELECT =
   "native_transfer_tao, stake_flow_tao, economic_activity_tao, fee_tao, tip_tao, " +
   "issuance_tao, subnet_ids";
 
+/** Time reported by chain.block_rows, applied before picking an author page. */
+export const CHAIN_CORE_BLOCK_OBSERVED =
+  "chain.epoch_ms(COALESCE(b.produced_at, b.observed_at))";
+
 /** A page of blocks newest first, under the caller's bound predicates. */
 export function chainCoreBlockFeedSql(
   where: readonly string[],
@@ -90,6 +94,50 @@ export function chainCoreBlockFeedSql(
     "FROM chain.blocks WHERE network_id = ? AND block_number BETWEEN ? AND ?" +
     `) covered LEFT JOIN LATERAL (${page}) feed ON covered.complete ORDER BY ${order}`
   );
+}
+
+/** Page a known author after checking the indexed interval for missing rows
+ * and missing attribution. Bind lower/upper heights, the cursor ceiling,
+ * network, author, then the filters and limit. The single statement
+ * avoids a race with a block inserted after the coverage check. */
+export function chainCoreIndexedAuthorFeedSql(
+  filters: string,
+  observedOrder: boolean,
+): string {
+  const keyOrder = observedOrder
+    ? `${CHAIN_CORE_BLOCK_OBSERVED} DESC, b.block_number DESC`
+    : "b.block_number DESC";
+  const pageOrder = observedOrder
+    ? "observed_at DESC, block_number DESC"
+    : "block_number DESC";
+  return `WITH bounds AS MATERIALIZED (
+    SELECT c.network_id, c.complete_from, c.complete_through, ?::bigint AS requested_from,
+      LEAST(COALESCE(?::bigint, (SELECT MAX(b.block_number) FROM chain.blocks b
+        WHERE b.network_id = c.network_id)), ?::bigint) AS requested_through
+    FROM chain.coverage c WHERE c.network_id = ? AND c.family = 'blocks'
+  ), covered AS MATERIALIZED (
+    SELECT r.*, r.requested_through IS NOT NULL AND (
+      r.requested_from > r.requested_through OR (
+        r.requested_from >= r.complete_from AND r.requested_through <= r.complete_through
+        AND NOT EXISTS (SELECT FROM chain.blocks pending WHERE pending.network_id = r.network_id
+          AND pending.block_number BETWEEN r.requested_from AND r.requested_through
+          AND pending.block_number > 0 AND pending.author IS NULL)
+      )) AS complete FROM bounds r
+  )
+  SELECT covered.complete AS author_coverage_complete, feed.* FROM covered
+  LEFT JOIN LATERAL (
+    SELECT ${BLOCK_SELECT} FROM (
+      SELECT b.block_number AS candidate_number FROM chain.blocks b
+      WHERE covered.complete AND b.network_id = covered.network_id
+        AND b.block_number BETWEEN covered.requested_from AND covered.requested_through
+        AND b.block_number > 0 AND b.author = (SELECT a.account FROM chain.accounts a WHERE a.ss58 = ?)
+        ${filters}
+      ORDER BY ${keyOrder} LIMIT ?
+    ) keys CROSS JOIN LATERAL (
+      SELECT * FROM chain.block_rows r WHERE r.network_id = covered.network_id
+        AND r.block_number = keys.candidate_number LIMIT 1
+    ) detail
+  ) feed ON covered.complete ORDER BY ${pageOrder}`;
 }
 
 /** One block by height: (network, height). */
