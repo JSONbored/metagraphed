@@ -569,3 +569,37 @@ describe("movingTargetSurfaceIds — a /latest may have a sibling (#9746)", () =
     );
   });
 });
+
+// --- the runtime's per-netuid default name ---------------------------------
+
+describe("a name no identity stands behind", () => {
+  // Subtensor reports its per-netuid default when a subnet has no identity
+  // ("bitads" on 16, held at dTAO launch; "glagolitic_az" on 134). The capture
+  // marks it placeholder, and the display falls back to the curated name.
+  const defaulted = {
+    netuid: 16,
+    raw_name: "bitads",
+    native_name_quality: "placeholder",
+  };
+
+  test("a capture's placeholder mark holds over a real-looking name", () => {
+    assert.equal(nativeNameQuality(defaulted), "placeholder");
+    assert.equal(nativeDisplayName(defaulted, "Curated"), "Curated");
+    assert.equal(subnetDisplayName(defaulted, undefined), "Subnet 16");
+  });
+
+  test("an unmarked name is classified by its text as before", () => {
+    assert.equal(
+      nativeNameQuality({ netuid: 16, raw_name: "bitads" }),
+      "chain",
+    );
+    assert.equal(
+      nativeNameQuality({
+        netuid: 16,
+        raw_name: "bitads",
+        native_name_quality: "chain",
+      }),
+      "chain",
+    );
+  });
+});
