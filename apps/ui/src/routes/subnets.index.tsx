@@ -36,6 +36,12 @@ export const subnetsSearchSchema = defineSearchSchema({
   api: booleanSearch(false),
   metric: enumSearch(["emission", "stake", "price", "validators"] as const, "emission"),
   window: enumSearch(TRAILING_WINDOWS, "30d"),
+  // The directory's sort (#12026), so a shared or reloaded link keeps the
+  // order it was read in. A key no sortable column carries is ignored by the
+  // table rather than refused here, so the column set can change without
+  // breaking a saved link. The table shows every row, so there is no page.
+  sort: stringSearch(),
+  order: enumSearch(["asc", "desc"] as const, "desc"),
 });
 
 export type SubnetsSearch = SearchOutput<typeof subnetsSearchSchema>;

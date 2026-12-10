@@ -809,6 +809,37 @@ export function tenureStart(row: Row): number | undefined {
     : undefined;
 }
 
+const SECONDS_PER_BLOCK = 12;
+const DAY_MS = 86_400_000;
+
+/** When a manifest's review predates the tenure it is bound to, the estimated
+ * start of that tenure (ISO), else null. A review older than its own
+ * registration cannot have described the team that registered it: the identity
+ * sync to block 9,505,554 carried twelve previous teams' manifests onto their
+ * successors' names this way, and the registration binding then stamped them
+ * with the successors' blocks. The start is estimated from the snapshot's head
+ * at 12 s a block, so a day of slack absorbs the drift. */
+export function reviewPredatesTenure(
+  overlay: Row,
+  snapshot: Row | undefined,
+): string | null {
+  const start = tenureStart(overlay);
+  const curation = overlay.curation as Row | undefined;
+  const reviewed = Date.parse(String(curation?.reviewed_at ?? ""));
+  const capturedAt = Date.parse(String(snapshot?.captured_at ?? ""));
+  const head = (snapshot?.chain_state as Row | undefined)?.block;
+  if (
+    start === undefined ||
+    Number.isNaN(reviewed) ||
+    Number.isNaN(capturedAt) ||
+    !Number.isInteger(head)
+  )
+    return null;
+  const startMs =
+    capturedAt - ((head as number) - start) * SECONDS_PER_BLOCK * 1000;
+  return reviewed < startMs - DAY_MS ? new Date(startMs).toISOString() : null;
+}
+
 // A maintainer decision reviewed one team's tenure, so it backs only a manifest
 // of that same registration and tenure, never the next team on the netuid --
 // whether that team re-registered it or took it over within the registration.

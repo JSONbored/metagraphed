@@ -8,6 +8,7 @@ import {
   loadSupersededSubnetOverlays,
   overlayDescribesRegistration,
   partitionOverlaysByRegistration,
+  reviewPredatesTenure,
   tenureStart,
 } from "../scripts/lib.ts";
 import {
@@ -218,7 +219,7 @@ describe("the overlay set after a re-registration", () => {
 });
 
 describe("the committed registry's superseded manifests", () => {
-  test("are each a registration the chain no longer has", async () => {
+  test("are each a registration the chain no longer has, or a closed tenure", async () => {
     const { readFile } = await import("node:fs/promises");
     const native = JSON.parse(
       await readFile("registry/native/finney-subnets.json", "utf8"),
@@ -232,7 +233,15 @@ describe("the committed registry's superseded manifests", () => {
       superseded.some((o) => o.netuid === 7),
       superseded.map((o) => o.slug).join(" "),
     );
+    // SN39's Basilica tenure closed at 9,544,103 within its registration.
+    assert.ok(
+      superseded.some(
+        (o) => o.netuid === 39 && Number.isInteger(o.held_until_block),
+      ),
+      superseded.map((o) => o.slug).join(" "),
+    );
     for (const overlay of superseded) {
+      if (Number.isInteger(overlay.held_until_block)) continue;
       assert.notEqual(
         overlay.registered_at_block,
         blockByNetuid.get(overlay.netuid),
@@ -372,5 +381,74 @@ describe("a subnet that changed hands within one registration", () => {
     assert.equal(tenureStart(previous), 5_064_327);
     assert.equal(tenureStart({ netuid: 72 }), undefined);
     assert.equal(tenureStart({ netuid: 72, held_from_block: "9" }), undefined);
+  });
+});
+
+describe("a manifest reviewed before its own tenure began", () => {
+  // Head 9,691,187 captured 2026-12-10T10:27:45Z; block 9,321,589 is then
+  // 369,598 blocks (about 51 days) earlier, 2026-10-20.
+  const snapshot = {
+    captured_at: "2026-12-10T10:27:45Z",
+    chain_state: { block: 9_691_187 },
+  };
+  const reviewed = (at: string, extra: Row = {}) => ({
+    netuid: 103,
+    registered_at_block: 9_321_589,
+    curation: { reviewed_at: at },
+    ...extra,
+  });
+
+  test("describes an earlier team, and says when its tenure began", () => {
+    assert.equal(
+      reviewPredatesTenure(reviewed("2026-07-16T00:00:00Z"), snapshot)?.slice(
+        0,
+        10,
+      ),
+      "2026-10-20",
+    );
+  });
+
+  test("a review after the start, or within a day before it, passes", () => {
+    assert.equal(
+      reviewPredatesTenure(reviewed("2026-11-01T00:00:00Z"), snapshot),
+      null,
+    );
+    assert.equal(
+      reviewPredatesTenure(reviewed("2026-10-19T12:00:00Z"), snapshot),
+      null,
+    );
+  });
+
+  test("a tenure is measured from its own start", () => {
+    // Reviewed after the registration but before the successor's tenure.
+    assert.notEqual(
+      reviewPredatesTenure(
+        reviewed("2026-11-01T00:00:00Z", { held_from_block: 9_600_000 }),
+        snapshot,
+      ),
+      null,
+    );
+  });
+
+  test("nothing to compare is no finding", () => {
+    assert.equal(reviewPredatesTenure(reviewed(""), snapshot), null);
+    assert.equal(
+      reviewPredatesTenure(reviewed("2026-07-16T00:00:00Z"), undefined),
+      null,
+    );
+    assert.equal(
+      reviewPredatesTenure(
+        { netuid: 1, curation: { reviewed_at: "2026-07-16T00:00:00Z" } },
+        snapshot,
+      ),
+      null,
+    );
+    assert.equal(
+      reviewPredatesTenure(reviewed("2026-07-16T00:00:00Z"), {
+        captured_at: "2026-12-10T10:27:45Z",
+        chain_state: {},
+      }),
+      null,
+    );
   });
 });

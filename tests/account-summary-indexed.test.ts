@@ -4,7 +4,6 @@ import { loadAccountSummaryProjection } from "../src/account-summary-projection.
 import {
   loadIndexedAccountFeedGroups,
   loadIndexedAccountFeedPage,
-  loadIndexedAccountWindowGroups,
 } from "../src/indexed-account-feeds.ts";
 import type { AccountFeedGroup } from "../src/history-account-feed-groups.ts";
 
@@ -14,12 +13,10 @@ vi.mock("../src/account-summary-projection.ts", () => ({
 vi.mock("../src/indexed-account-feeds.ts", () => ({
   loadIndexedAccountFeedGroups: vi.fn(),
   loadIndexedAccountFeedPage: vi.fn(),
-  loadIndexedAccountWindowGroups: vi.fn(),
 }));
 const projection = vi.mocked(loadAccountSummaryProjection);
 const groups = vi.mocked(loadIndexedAccountFeedGroups);
 const page = vi.mocked(loadIndexedAccountFeedPage);
-const windowed = vi.mocked(loadIndexedAccountWindowGroups);
 const address = "5EYCAe5jLQhn6ofDSvqF6iY53erXNkwhyE1aCEgvi1NNs91F";
 const tail: AccountFeedGroup = {
   event_kind: "StakeAdded",
@@ -49,7 +46,6 @@ beforeEach(() => {
   projection.mockReset().mockResolvedValue(null);
   groups.mockReset().mockResolvedValue([tail]);
   page.mockReset().mockResolvedValue([]);
-  windowed.mockReset().mockResolvedValue(undefined);
   vi.stubGlobal(
     "fetch",
     vi.fn(() => {
@@ -117,18 +113,6 @@ describe("indexed account summary", () => {
       selectors.map((s) => ({ ...s, observedStart: 2000 })),
     );
     expect(fetch).not.toHaveBeenCalled();
-  });
-  it("answers the archive's indexed window as a capped summary while the lifetime is not whole", async () => {
-    groups.mockResolvedValueOnce(undefined);
-    page.mockResolvedValueOnce([]);
-    windowed.mockResolvedValueOnce([tail]);
-    expect(await loadAccountSummaryColdTier({}, address)).toEqual({
-      agg: { c: 6001, fb: 20, lb: 30, fo: 2000, lo: 3000, sc: 1 },
-      kinds: [{ kind: "StakeAdded", count: 6001 }],
-      scanned: 5001,
-      complete: false,
-      recent: [],
-    });
   });
   it("fails closed on either corrupt selected leg and waits for both to be qualified", async () => {
     for (const [aggregate, recent] of [

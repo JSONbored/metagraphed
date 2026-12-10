@@ -34,6 +34,9 @@ import {
   subnetSurfaceKey,
   findUnmaterializedMaintainerReviews,
   decisionDescribesRegistration,
+  overlayDescribesRegistration,
+  reviewPredatesTenure,
+  tenureStart,
   loadSurfaceProbeEvidence,
 } from "./lib.ts";
 import { deadLinkUrls, loadLinkStatusRecords } from "./link-status.ts";
@@ -1844,6 +1847,29 @@ const slugs = new Set<string>();
 const surfaceIds = new Set<string>();
 const surfaceLocators = new Set<string>();
 const nativeNetuids = validateNativeSnapshot(nativeSnapshot);
+const nativeByNetuidForReview = new Map<unknown, Row>(
+  ((nativeSnapshot.subnets as Row[] | undefined) || []).map((s) => [
+    s.netuid,
+    s,
+  ]),
+);
+// A curated manifest reviewed before its own registration (or tenure) began
+// describes an earlier team: restamp it to that team's registration, or
+// re-review it for the current one.
+for (const subnet of subnets) {
+  if (
+    !overlayDescribesRegistration(
+      subnet,
+      nativeByNetuidForReview.get(subnet.netuid),
+    )
+  )
+    continue;
+  const start = reviewPredatesTenure(subnet, nativeSnapshot);
+  assert(
+    start === null,
+    `netuid ${subnet.netuid} (${subnet.slug}): reviewed ${String((subnet.curation as Row | undefined)?.reviewed_at).slice(0, 10)}, before the tenure it is bound to began (block ${tenureStart(subnet)}, about ${start?.slice(0, 10)}); it describes an earlier team -- restamp it to that team's registration or re-review it`,
+  );
+}
 const registryVerificationEvidence = {
   byCandidateId: new Map<string, Row>(
     ((verificationDocument.results as Row[] | undefined) || [])
