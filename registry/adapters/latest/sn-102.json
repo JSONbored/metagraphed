@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T10:38:32.353Z",
+      "captured_at": "2026-12-10T11:56:49.865Z",
       "captured_count": 0,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:32.353Z",
+          "captured_at": "2026-12-10T11:56:49.865Z",
           "content_type": "text/html; charset=UTF-8",
           "error": "HTTP 403",
-          "latency_ms": 202,
+          "latency_ms": 44,
           "name": "ConnitoAI SN Owner Phase API OpenAPI schema",
           "provider": "connito",
           "schema_url": "https://cycle-api.connito.ai/openapi.json",
@@ -27,7 +27,7 @@
       "total_path_count": 0
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T10:38:32.353Z",
+      "captured_at": "2026-12-10T11:56:49.865Z",
       "status": "captured",
       "surface_count": 6,
       "surfaces": [
@@ -94,7 +94,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-10T10:26:54.500Z",
+  "generated_at": "2026-12-10T11:45:50.179Z",
   "netuid": 102,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
