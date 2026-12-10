@@ -226,6 +226,13 @@ test("a bounded author feed distinguishes a known empty page from incomplete cov
     NATIVE_CHAIN_READ_STORE: { store: { query: async () => [] } },
   };
   assert.equal(await loadBlockFeedColdTier(noReceipt, query), null);
+  await assert.rejects(
+    loadBlockFeedColdTier(
+      { ...env, NATIVE_PROJECTIONS: "enabled" },
+      { ...query, blockStart: BASE + 1 },
+    ),
+    { code: "history_unavailable" },
+  );
 });
 
 test("a held genesis header needs no author to complete a bounded author scan", async () => {

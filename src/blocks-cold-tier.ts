@@ -55,6 +55,7 @@ import {
   type BlockFeedQuery,
 } from "./r2-sql-blocks.ts";
 import { safeBlockNumber, safeHexLiteral } from "./history-readers.ts";
+import { requireRetainedHistoryAnswer } from "./retained-history-store.ts";
 import type { BlocksHead, ChainDetailBlocks } from "../generated/db/types.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import {
@@ -307,6 +308,12 @@ export async function loadBlockFeedColdTier(
   // from genesis). With the store leg failed too, nothing answered: decline.
   const lakeHolds =
     !mainnet || (lakeSeam >= 0 && (lo === null || lo <= lakeSeam));
+  if (!lakeHolds && author) {
+    // Neither tier covered this author request. A configured owner cannot
+    // report an empty page in place of unknown attribution.
+    await requireRetainedHistoryAnswer(env, Promise.resolve(null));
+    return null;
+  }
   if (stored === null && !lakeHolds) return null;
   if (rows.length < want && lakeHolds) {
     // Continue strictly BELOW whatever the head leg returned so a block cannot
