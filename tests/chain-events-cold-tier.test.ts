@@ -1,13 +1,8 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test, vi } from "vitest";
-import * as history from "../src/indexed-history-store.ts";
-import * as windows from "../src/indexed-chain-windows.ts";
-import * as seam from "../src/blocks-seam.ts";
-import * as hot from "../src/chain-core-detail.ts";
+import * as core from "../src/chain-core-detail.ts";
 import * as lease from "../src/lease-presence-native.ts";
 import * as leaseCounterModule from "../src/lease-counter.ts";
-import { CHAIN_EVENTS_COLUMNS } from "../generated/lakehouse/types.ts";
-import { ChainEventsRowSchema } from "../schemas-src/lakehouse.ts";
 import {
   loadChainEventsColdTier,
   loadChainEventsStatsColdTier,
@@ -15,246 +10,222 @@ import {
   chainEventsQueryError,
   CHAIN_EVENTS_BLOCK_WINDOW,
 } from "../src/chain-events-cold-tier.ts";
-const block = vi.spyOn(history, "readSelectedHistoryBlock"),
-  window = vi.spyOn(windows, "loadIndexedChainWindow"),
-  stats = vi.spyOn(windows, "loadIndexedChainWindowStats"),
-  head = vi.spyOn(seam, "lakehouseHeadBlock"),
-  hotPage = vi.spyOn(hot, "loadChainEventsHeadHotTier"),
-  hotBlock = vi.spyOn(hot, "loadBlockChainEventsHotTier"),
-  hotStats = vi.spyOn(hot, "loadChainEventsStatsHotTier"),
+import {
+  coldTierChainEventsPayload,
+  hotTierBlockChainEvents,
+} from "../src/chain-events-degraded.ts";
+
+// The all-events feed, its stats and one block's events read the chain core
+// alone (ADR 0033). These hold the reader's own decisions -- which window a
+// page reads, what a short page hands back, and when it declines -- against
+// the chain-core boundary; tests/chain-events-core.test.ts runs the same
+// reads against a real PostgreSQL schema.
+const coverage = vi.spyOn(core, "chainEventsCoverage"),
+  feed = vi.spyOn(core, "loadChainEventsHeadHotTier"),
+  blockRead = vi.spyOn(core, "loadBlockChainEventsHotTier"),
+  byHash = vi.spyOn(core, "chainBlockHeightByHash"),
+  stats = vi.spyOn(core, "loadChainEventsStatsHotTier"),
   presence = vi.spyOn(lease, "loadNativeLeasePresence"),
   leaseCounter = vi.spyOn(leaseCounterModule, "readNextSubnetLeaseId");
-const row = (height = 10000, index = 1) =>
-  ChainEventsRowSchema.required().parse({
-    ...Object.fromEntries(CHAIN_EVENTS_COLUMNS.map((k) => [k, null])),
-    block_number: height,
-    event_index: index,
-    extrinsic_index: 2,
-    pallet: "Balances",
-    method: "Transfer",
-    args: "[]",
-    observed_at: 1700000000000,
-  });
+
+const HEAD = 9_692_949;
+const row = (height: number, index: number, method = "Transfer") => ({
+  block_number: String(height),
+  event_index: index,
+  pallet: "Balances",
+  method,
+  args: "[]",
+  phase: "ApplyExtrinsic",
+  extrinsic_index: 2,
+  observed_at: "1700000000000",
+});
+const event = (
+  index: number | null,
+  extrinsic: number | null,
+  pallet = "Balances",
+  method = "Transfer",
+) => ({
+  block_number: 9_668_800,
+  event_index: index,
+  pallet,
+  method,
+  args: {},
+  phase: extrinsic === null ? "Initialization" : "ApplyExtrinsic",
+  extrinsic_index: extrinsic,
+  observed_at: 1_796_629_788_001,
+  summary: null,
+});
+
 beforeEach(() => {
-  block.mockReset().mockResolvedValue([]);
-  window.mockReset().mockResolvedValue([]);
-  stats.mockReset().mockResolvedValue([]);
-  head.mockReset().mockResolvedValue(10000);
-  hotPage.mockReset().mockResolvedValue(null);
-  hotBlock.mockReset().mockResolvedValue(null);
-  hotStats.mockReset().mockResolvedValue(null);
+  coverage.mockReset().mockResolvedValue({ floor: 0, head: HEAD });
+  feed.mockReset().mockResolvedValue([]);
+  blockRead.mockReset().mockResolvedValue(null);
+  byHash.mockReset().mockResolvedValue(null);
+  stats.mockReset().mockResolvedValue(null);
   presence.mockReset().mockResolvedValue(false);
   leaseCounter.mockReset().mockResolvedValue(null);
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(() => {
-      throw Error("HTTP forbidden");
-    }),
-  );
 });
-describe("native raw event feed", () => {
-  test("short windows continue backwards until genesis and before zero reads nothing", async () => {
-    const first = await loadChainEventsColdTier({}, { limit: 2 });
-    assert.deepEqual(first, {
+
+describe("the all-events feed reads the chain core", () => {
+  test("page 1 reads one window down from the coverage's head", async () => {
+    feed.mockResolvedValue([row(HEAD, 4), row(HEAD - 1, 0)]);
+    const page = await loadChainEventsColdTier(
+      {},
+      { limit: 2, pallet: "Balances", method: "Transfer" },
+    );
+    assert.equal(page?.count, 2);
+    assert.equal(page?.next_before, HEAD - 1);
+    assert.equal(page?.next_cursor, `1700000000000.${HEAD - 1}.0`);
+    assert.deepEqual(page?.events[0]?.args, []);
+    assert.deepEqual(feed.mock.lastCall, [
+      {},
+      {
+        limit: 2,
+        ceiling: HEAD,
+        floor: HEAD - CHAIN_EVENTS_BLOCK_WINDOW,
+        cursorEventIndex: null,
+        pallet: "Balances",
+        method: "Transfer",
+      },
+      "mainnet",
+    ]);
+  });
+
+  test("a deep page by cursor seeks below the cursor's row, inside the coverage", async () => {
+    feed.mockResolvedValue([row(1_000_000, 3), row(999_000, 9)]);
+    const page = await loadChainEventsColdTier(
+      {},
+      {
+        limit: 2,
+        pallet: "SubtensorModule",
+        method: "NetworkAdded",
+        cursor: "1796524308000.1000000.228",
+        // A cursor supersedes `before`, even an unusable one.
+        before: "stale",
+      },
+    );
+    assert.equal(page?.next_cursor, "1700000000000.999000.9");
+    assert.deepEqual(feed.mock.lastCall?.[1], {
+      limit: 2,
+      ceiling: 1_000_000,
+      floor: 1_000_000 - CHAIN_EVENTS_BLOCK_WINDOW,
+      cursorEventIndex: 228,
+      pallet: "SubtensorModule",
+      method: "NetworkAdded",
+    });
+  });
+
+  test("before reads strictly below its block, and a cursor beside it wins", async () => {
+    await loadChainEventsColdTier({}, { limit: 3, before: 8_000_000 });
+    assert.deepEqual(feed.mock.lastCall?.[1], {
+      limit: 3,
+      ceiling: 7_999_999,
+      floor: 7_999_999 - CHAIN_EVENTS_BLOCK_WINDOW,
+      cursorEventIndex: null,
+      pallet: null,
+      method: null,
+    });
+    await loadChainEventsColdTier(
+      {},
+      { limit: 3, before: 8_000_000, cursor: "1.5000000.7" },
+    );
+    assert.equal(feed.mock.lastCall?.[1].ceiling, 5_000_000);
+    assert.equal(feed.mock.lastCall?.[1].cursorEventIndex, 7);
+  });
+
+  test("a short page is final for its window and continues at the window's floor", async () => {
+    // An empty filter result is an ANSWER inside the coverage: no rows, and a
+    // continuation to the next window rather than the end of the feed.
+    const empty = await loadChainEventsColdTier(
+      {},
+      {
+        limit: 3,
+        pallet: "SubtensorModule",
+        method: "NetworkAdded",
+        cursor: "1796524308000.9660010.228",
+      },
+    );
+    assert.deepEqual(empty, {
       count: 0,
-      next_before: 5000,
+      next_before: 9_660_010 - CHAIN_EVENTS_BLOCK_WINDOW,
       next_cursor: null,
       events: [],
     });
-    assert.equal(
-      window.mock.lastCall?.[1].first,
-      10000 - CHAIN_EVENTS_BLOCK_WINDOW,
-    );
-    const next = await loadChainEventsColdTier(
+    // Walking that continuation reads the next window down, with no overlap.
+    await loadChainEventsColdTier(
       {},
-      { limit: 2, before: first.next_before },
+      {
+        limit: 3,
+        pallet: "SubtensorModule",
+        method: "NetworkAdded",
+        before: empty?.next_before,
+      },
     );
-    assert.equal(next?.next_before, null);
-    assert.equal(window.mock.lastCall?.[1].last, 4999);
-    window.mockClear();
+    assert.equal(
+      feed.mock.lastCall?.[1].ceiling,
+      9_660_010 - CHAIN_EVENTS_BLOCK_WINDOW - 1,
+    );
+    // A short page with rows keeps them, and still continues.
+    feed.mockResolvedValue([row(8_000_000, 1, "NetworkAdded")]);
+    const some = await loadChainEventsColdTier(
+      {},
+      { limit: 3, before: 8_000_001 },
+    );
+    assert.equal(some?.count, 1);
+    assert.equal(some?.next_cursor, null);
+    assert.equal(some?.next_before, 8_000_000 - CHAIN_EVENTS_BLOCK_WINDOW);
+  });
+
+  test("genesis ends the feed: the window reaching block 0 hands back no continuation", async () => {
+    const last = await loadChainEventsColdTier({}, { limit: 2, before: 3000 });
+    assert.deepEqual(last, {
+      count: 0,
+      next_before: null,
+      next_cursor: null,
+      events: [],
+    });
+    assert.equal(feed.mock.lastCall?.[1].floor, 0);
+    feed.mockClear();
     assert.deepEqual(
       await loadChainEventsColdTier({}, { limit: 2, before: 0 }),
       { count: 0, next_before: null, next_cursor: null, events: [] },
     );
-    assert.equal(window.mock.calls.length, 0);
+    assert.equal(feed.mock.calls.length, 0);
   });
-  test("full pages preserve the exact cursor and forward every supported window filter", async () => {
-    window.mockResolvedValue([row(9999, 2), row(9999, 1)]);
-    const first = await loadChainEventsColdTier(
-      {},
-      { limit: 2, pallet: "Balances", method: "Transfer" },
-      "testnet",
-    );
-    assert.equal(first?.next_cursor, "1700000000000.9999.1");
-    assert.equal(first.next_before, 9999);
-    assert.deepEqual(first.events[0].args, []);
-    await loadChainEventsColdTier(
-      {},
-      {
-        limit: 2,
-        cursor: first.next_cursor,
-        before: "ignored",
-        pallet: "Balances",
-        method: "Transfer",
-      },
-      "testnet",
-    );
-    assert.deepEqual(window.mock.lastCall, [
-      {},
-      {
-        first: 4999,
-        last: 9999,
-        limit: 2,
-        pallet: "Balances",
-        method: "Transfer",
-        cursor: [1700000000000, 9999, 1],
-      },
-      "testnet",
-    ]);
+
+  test("a ceiling above the head reads from the head, and a cursor there no longer narrows", async () => {
+    const above = `1.${HEAD + 50}.3`;
+    await loadChainEventsColdTier({}, { limit: 2, cursor: above });
+    assert.equal(feed.mock.lastCall?.[1].ceiling, HEAD);
+    assert.equal(feed.mock.lastCall?.[1].cursorEventIndex, null);
+    await loadChainEventsColdTier({}, { limit: 2, before: HEAD + 50 });
+    assert.equal(feed.mock.lastCall?.[1].ceiling, HEAD);
   });
-  test("exact blocks filter pallet, method and extrinsic and seek by event index", async () => {
-    block.mockResolvedValue([
-      row(100, 3),
-      row(100, 1),
-      row(100, 2),
-      { ...row(100, 4), pallet: "Other" },
-      { ...row(100, 5), method: "Other" },
-      { ...row(100, 6), extrinsic_index: 4 },
-    ]);
-    const result = await loadChainEventsColdTier(
+
+  test("could not look: no coverage, a window below it, or a failed read declines", async () => {
+    coverage.mockResolvedValue(null);
+    assert.equal(await loadChainEventsColdTier({}, { limit: 2 }), null);
+    // Coverage that starts above genesis: a window reaching under its floor is
+    // clamped to it, and a ceiling below it cannot be answered at all.
+    coverage.mockResolvedValue({ floor: 9_000_000, head: HEAD });
+    const clamped = await loadChainEventsColdTier(
       {},
-      {
-        limit: 2,
-        block: 100,
-        extrinsic: 2,
-        pallet: "Balances",
-        method: "Transfer",
-        cursor: "1700000000000.100.3",
-      },
-      "testnet",
+      { limit: 2, before: 9_003_000 },
     );
-    assert.deepEqual(
-      result?.events.map((r) => r.event_index),
-      [2, 1],
-    );
-    assert.equal(result.next_before, null);
-    assert.equal(result.next_cursor, "1700000000000.100.1");
-    assert.equal(window.mock.calls.length, 0);
+    assert.equal(feed.mock.lastCall?.[1].floor, 9_000_000);
+    assert.equal(clamped?.next_before, 9_000_000);
+    feed.mockClear();
     assert.equal(
-      (await loadChainEventsColdTier({}, { limit: 10, block: 100 }))
-        ?.next_before,
+      await loadChainEventsColdTier({}, { limit: 2, before: 9_000_000 }),
       null,
     );
+    assert.equal(feed.mock.calls.length, 0);
+    coverage.mockResolvedValue({ floor: 0, head: HEAD });
+    feed.mockResolvedValue(null);
+    assert.equal(await loadChainEventsColdTier({}, { limit: 2 }), null);
   });
-  test("a block in the chain core does not read the archive and retains exact filters", async () => {
-    block.mockResolvedValue(null);
-    const event = (
-      index: number,
-      extrinsic: number | null,
-      pallet = "Balances",
-    ) => ({
-      block_number: 9_668_800,
-      event_index: index,
-      pallet,
-      method: "Transfer",
-      args: {},
-      phase: extrinsic === null ? "Initialization" : "ApplyExtrinsic",
-      extrinsic_index: extrinsic,
-      observed_at: 1_796_629_788_001,
-      summary: null,
-    });
-    hotBlock.mockResolvedValue({
-      block_number: 9_668_800,
-      count: 5,
-      events: [
-        event(0, null),
-        event(3, 6),
-        event(1, 6),
-        event(2, 6, "System"),
-        event(4, 5),
-      ],
-    });
-    const page = await loadChainEventsColdTier(
-      {},
-      { limit: 50, block: 9_668_800, extrinsic: 6, pallet: "Balances" },
-    );
-    assert.deepEqual(
-      page?.events.map((e) => e.event_index),
-      [3, 1],
-    );
-    assert.equal(page?.next_before, null);
-    assert.equal(page?.next_cursor, null);
-    assert.equal(hotBlock.mock.lastCall?.[1], 9_668_800);
-    // A full page hands back the event-index cursor, and the cursor seeks below it.
-    const first = await loadChainEventsColdTier(
-      {},
-      { limit: 1, block: 9_668_800, extrinsic: 6 },
-    );
-    assert.equal(first?.next_cursor, "1796629788001.9668800.3");
-    const next = await loadChainEventsColdTier(
-      {},
-      { limit: 5, block: 9_668_800, extrinsic: 6, cursor: first?.next_cursor },
-    );
-    assert.deepEqual(
-      next?.events.map((e) => e.event_index),
-      [2, 1],
-    );
-    assert.equal(block.mock.calls.length, 0);
-    // An empty or unreachable core is a miss, never a quiet block.
-    block.mockResolvedValue(undefined);
-    for (const answer of [
-      null,
-      { block_number: 9_668_800, count: 0, events: [] },
-    ]) {
-      hotBlock.mockResolvedValue(answer);
-      assert.equal(
-        await loadChainEventsColdTier({}, { limit: 50, block: 9_668_800 }),
-        null,
-      );
-    }
-    // Another chain never reads mainnet's core.
-    hotBlock.mockClear();
-    assert.equal(
-      await loadChainEventsColdTier(
-        {},
-        { limit: 50, block: 9_668_800 },
-        "testnet",
-      ),
-      null,
-    );
-    assert.equal(hotBlock.mock.calls.length, 0);
-    // Mainnet named explicitly reads the core; an event with no index sorts
-    // last and never passes a cursor, which seeks by index.
-    hotBlock.mockResolvedValue({
-      block_number: 9_668_800,
-      count: 2,
-      events: [
-        event(1, 6),
-        { ...event(0, 6), event_index: null },
-        event(2, 6),
-        { ...event(3, 6), method: "Withdraw" },
-      ],
-    });
-    const named = await loadChainEventsColdTier(
-      {},
-      { limit: 50, block: 9_668_800, method: "Transfer" },
-      "mainnet",
-    );
-    assert.deepEqual(
-      named?.events.map((e) => e.event_index),
-      [2, 1, null],
-    );
-    const below = await loadChainEventsColdTier(
-      {},
-      { limit: 50, block: 9_668_800, cursor: "1796629788001.9668800.3" },
-      "mainnet",
-    );
-    assert.deepEqual(
-      below?.events.map((e) => e.event_index),
-      [2, 1],
-    );
-  });
-  test("bad input, unavailable sources and malformed physical rows decline", async () => {
+
+  test("an unusable query declines before any read", async () => {
     for (const query of [
       { limit: 0 },
       { limit: 2, pallet: "bad'" },
@@ -264,97 +235,251 @@ describe("native raw event feed", () => {
       { limit: 2, before: "bad" },
     ])
       assert.equal(await loadChainEventsColdTier({}, query), null);
-    assert.equal(window.mock.calls.length, 0);
-    head.mockResolvedValue(null);
-    assert.equal(await loadChainEventsColdTier({}, { limit: 2 }), null);
-    for (const rows of [null, undefined, [{ block_number: "bad" }]]) {
-      block.mockResolvedValue(rows);
-      assert.equal(
-        await loadChainEventsColdTier({}, { limit: 2, block: 100 }),
-        null,
-      );
-    }
-    head.mockResolvedValue(10000);
-    for (const rows of [null, undefined]) {
-      window.mockResolvedValue(rows);
-      assert.equal(await loadChainEventsColdTier({}, { limit: 2 }), null);
-    }
+    assert.equal(coverage.mock.calls.length, 0);
   });
-  test("a full hot page is complete, a short one falls through, other networks remain isolated", async () => {
-    hotPage.mockResolvedValue([row(10001, 2), row(10001, 1)]);
-    const result = await loadChainEventsColdTier({}, { limit: 2 });
-    assert.equal(result?.next_cursor, "1700000000000.10001.1");
-    assert.equal(window.mock.calls.length, 0);
-    hotPage.mockResolvedValue([row()]);
-    window.mockResolvedValue([row(9999, 2), row(9999, 1)]);
-    assert.equal(
-      (await loadChainEventsColdTier({}, { limit: 2 }))?.events[0].block_number,
-      9999,
-    );
-    hotPage.mockClear();
+
+  test("another chain reads its own core records", async () => {
     await loadChainEventsColdTier({}, { limit: 2 }, "testnet");
-    await loadChainEventsColdTier({}, { limit: 2, block: 100 });
-    assert.equal(hotPage.mock.calls.length, 0);
+    assert.deepEqual(coverage.mock.lastCall, [{}, "testnet"]);
+    assert.equal(feed.mock.lastCall?.[2], "testnet");
   });
 });
-describe("native event stats and lease presence", () => {
-  test("stats apply exact network, inclusive head and bounded block windows", async () => {
-    stats.mockResolvedValue([
-      { pallet: "Balances", method: "Transfer", event_count: 3 },
-    ]);
+
+describe("one block of the feed", () => {
+  test("filters pallet, method and extrinsic and seeks by event index", async () => {
+    blockRead.mockResolvedValue({
+      block_number: 9_668_800,
+      count: 7,
+      events: [
+        event(0, null),
+        event(3, 6),
+        event(1, 6),
+        event(2, 6, "System"),
+        event(4, 5),
+        event(5, 6, "Balances", "Withdraw"),
+        event(null, 6),
+      ],
+    });
+    const page = await loadChainEventsColdTier(
+      {},
+      {
+        limit: 50,
+        block: 9_668_800,
+        extrinsic: 6,
+        pallet: "Balances",
+        method: "Transfer",
+      },
+    );
+    assert.deepEqual(
+      page?.events.map((e) => e.event_index),
+      [3, 1, null],
+    );
+    assert.equal(page?.next_before, null);
+    assert.equal(page?.next_cursor, null);
+    assert.deepEqual(blockRead.mock.lastCall, [{}, 9_668_800, "mainnet"]);
+    // A full page hands back the event-index cursor, and the cursor seeks below it.
+    const first = await loadChainEventsColdTier(
+      {},
+      { limit: 1, block: 9_668_800, extrinsic: 6 },
+    );
+    assert.equal(first?.next_cursor, "1796629788001.9668800.5");
+    const next = await loadChainEventsColdTier(
+      {},
+      { limit: 5, block: 9_668_800, extrinsic: 6, cursor: first?.next_cursor },
+    );
+    assert.deepEqual(
+      next?.events.map((e) => e.event_index),
+      [3, 2, 1],
+    );
+    assert.equal(feed.mock.calls.length, 0);
+  });
+
+  test("a quiet block inside the coverage is an empty answer, and outside it declines", async () => {
+    blockRead.mockResolvedValue({ block_number: 100, count: 0, events: [] });
+    assert.deepEqual(
+      await loadChainEventsColdTier({}, { limit: 10, block: 100 }),
+      { count: 0, next_before: null, next_cursor: null, events: [] },
+    );
+    blockRead.mockClear();
+    assert.equal(
+      await loadChainEventsColdTier({}, { limit: 10, block: HEAD + 1 }),
+      null,
+    );
+    coverage.mockResolvedValue({ floor: 200, head: HEAD });
+    assert.equal(
+      await loadChainEventsColdTier({}, { limit: 10, block: 100 }),
+      null,
+    );
+    assert.equal(blockRead.mock.calls.length, 0);
+    coverage.mockResolvedValue({ floor: 0, head: HEAD });
+    blockRead.mockResolvedValue(null);
+    assert.equal(
+      await loadChainEventsColdTier({}, { limit: 10, block: 100 }),
+      null,
+    );
+  });
+});
+
+describe("the chain-activity aggregate", () => {
+  test("bounds its window and reads the chain core for it", async () => {
+    stats.mockResolvedValue({
+      first: HEAD - 999,
+      last: HEAD,
+      groups: [{ pallet: "System", method: "ExtrinsicSuccess", count: 7 }],
+    });
     for (const [requested, width] of [
       [undefined, 1000],
       [0, 1000],
       [1, 1],
       [99999, 5000],
     ] as const) {
-      const result = await loadChainEventsStatsColdTier(
-        {},
-        requested,
-        "testnet",
-      );
-      assert.equal(result?.window_blocks, width);
-      assert.equal(result.groups, 1);
-      assert.deepEqual(stats.mock.lastCall, [
-        {},
-        10000 - width + 1,
-        10000,
-        "testnet",
-      ]);
+      const result = await loadChainEventsStatsColdTier({}, requested);
+      assert.deepEqual(result, {
+        window_blocks: width,
+        groups: 1,
+        activity: [{ pallet: "System", method: "ExtrinsicSuccess", count: 7 }],
+      });
+      assert.deepEqual(stats.mock.lastCall, [{}, width, "mainnet"]);
     }
+    await loadChainEventsStatsColdTier({}, 10, "testnet");
+    assert.deepEqual(stats.mock.lastCall, [{}, 10, "testnet"]);
+  });
+
+  test("publishes at most the 100 busiest groups", async () => {
+    stats.mockResolvedValue({
+      first: 0,
+      last: 999,
+      groups: Array.from({ length: 130 }, (_, i) => ({
+        pallet: "P",
+        method: `M${i}`,
+        count: 200 - i,
+      })),
+    });
+    const result = await loadChainEventsStatsColdTier({}, 1000);
+    assert.equal(result?.groups, 100);
+    assert.equal(result?.activity.length, 100);
+    assert.equal(result?.activity[99]?.method, "M99");
+  });
+
+  test("declines an unusable window or one the core cannot answer whole", async () => {
     assert.equal(await loadChainEventsStatsColdTier({}, "bad"), null);
-    head.mockResolvedValue(null);
-    assert.equal(await loadChainEventsStatsColdTier({}), null);
-    head.mockResolvedValue(5);
-    stats.mockResolvedValue(null);
-    assert.equal(await loadChainEventsStatsColdTier({}), null);
-  });
-  test("mainnet stats answer from the chain core first and fall through when it declines", async () => {
-    hotStats.mockResolvedValue({
-      first: 9001,
-      last: 10000,
-      groups: [{ pallet: "System", method: "ExtrinsicSuccess", count: 7 }],
-    });
-    assert.deepEqual(await loadChainEventsStatsColdTier({}, 1000), {
-      window_blocks: 1000,
-      groups: 1,
-      activity: [{ pallet: "System", method: "ExtrinsicSuccess", count: 7 }],
-    });
-    assert.deepEqual(hotStats.mock.lastCall, [{}, 1000]);
     assert.equal(stats.mock.calls.length, 0);
-    // Testnet has no hot tier: the core is never asked for another chain.
-    hotStats.mockClear();
-    await loadChainEventsStatsColdTier({}, 1000, "testnet");
-    assert.equal(hotStats.mock.calls.length, 0);
-    // A window the core declines (below its floor) is the lakehouse's.
-    hotStats.mockResolvedValue(null);
-    stats.mockClear();
-    stats.mockResolvedValue([
-      { pallet: "Balances", method: "Transfer", event_count: 3 },
-    ]);
-    assert.equal((await loadChainEventsStatsColdTier({}, 1000))?.groups, 1);
-    assert.equal(stats.mock.calls.length, 1);
+    assert.equal(await loadChainEventsStatsColdTier({}, 1000), null);
   });
+});
+
+describe("the route dispatch labels the chain core", () => {
+  const url = (path: string) => new URL(`https://api.metagraph.sh${path}`);
+
+  test("feed, export and stats answer as the chain core, and decline as null", async () => {
+    feed.mockResolvedValue([row(HEAD, 1)]);
+    for (const path of [
+      "/api/v1/chain-events?limit=1",
+      "/api/v1/export/chain-events?limit=1",
+    ]) {
+      const answer = await coldTierChainEventsPayload({} as never, url(path));
+      assert.equal(answer?.source, "chain-detail-hot-tier", path);
+      assert.equal((answer?.data as { count: number }).count, 1);
+    }
+    stats.mockResolvedValue({ first: 0, last: 9, groups: [] });
+    const answered = await coldTierChainEventsPayload(
+      {} as never,
+      url("/api/v1/chain-events/stats?blocks=10"),
+    );
+    assert.deepEqual(answered, {
+      data: { window_blocks: 10, groups: 0, activity: [] },
+      source: "chain-detail-hot-tier",
+    });
+    coverage.mockResolvedValue(null);
+    stats.mockResolvedValue(null);
+    for (const path of [
+      "/api/v1/chain-events",
+      "/api/v1/export/chain-events",
+      "/api/v1/chain-events/stats",
+    ])
+      assert.equal(
+        await coldTierChainEventsPayload({} as never, url(path)),
+        null,
+        path,
+      );
+  });
+
+  test("one block answers inside the coverage, by height or by hash", async () => {
+    const payload = { block_number: 1000, count: 0, events: [] };
+    blockRead.mockResolvedValue(payload);
+    assert.equal(
+      await hotTierBlockChainEvents({} as never, url("/api/v1/chain-events")),
+      null,
+    );
+    assert.deepEqual(
+      await hotTierBlockChainEvents(
+        {} as never,
+        url("/api/v1/blocks/1000/chain-events"),
+      ),
+      { kind: "answer", data: payload, tier: "hot" },
+    );
+    const hash = `0x${"ab".repeat(32)}`;
+    byHash.mockResolvedValue(1000);
+    const viaHash = await hotTierBlockChainEvents(
+      {} as never,
+      url(`/api/v1/blocks/${hash}/chain-events`),
+      "testnet",
+    );
+    assert.equal(viaHash?.kind, "answer");
+    assert.deepEqual(byHash.mock.lastCall, [{}, hash, "testnet"]);
+    assert.deepEqual(blockRead.mock.lastCall, [{}, 1000, "testnet"]);
+  });
+
+  test("one block outside the coverage is a gap, and an unknown ref or failed read a miss", async () => {
+    for (const height of [HEAD + 1, 5]) {
+      if (height === 5) coverage.mockResolvedValue({ floor: 10, head: HEAD });
+      assert.deepEqual(
+        await hotTierBlockChainEvents(
+          {} as never,
+          url(`/api/v1/blocks/${height}/chain-events`),
+        ),
+        {
+          kind: "gap",
+          block: height,
+          seam: height === 5 ? 9 : -1,
+          coverage: {
+            floor: height === 5 ? 10 : 0,
+            head: HEAD,
+            headObservedAt: null,
+          },
+        },
+      );
+    }
+    assert.equal(blockRead.mock.calls.length, 0);
+    // A hash the core does not hold.
+    assert.deepEqual(
+      await hotTierBlockChainEvents(
+        {} as never,
+        url(`/api/v1/blocks/0x${"cd".repeat(32)}/chain-events`),
+      ),
+      { kind: "miss" },
+    );
+    // No coverage, or a failed read of a covered block.
+    coverage.mockResolvedValue(null);
+    assert.deepEqual(
+      await hotTierBlockChainEvents(
+        {} as never,
+        url("/api/v1/blocks/1000/chain-events"),
+      ),
+      { kind: "miss" },
+    );
+    coverage.mockResolvedValue({ floor: 0, head: HEAD });
+    assert.deepEqual(
+      await hotTierBlockChainEvents(
+        {} as never,
+        url("/api/v1/blocks/1000/chain-events"),
+      ),
+      { kind: "miss" },
+    );
+  });
+});
+
+describe("lease presence", () => {
   test("only verified global absence proves an empty subnet lease history", async () => {
     assert.deepEqual(await loadSubnetLeaseHistoryColdTier({}, 7, "testnet"), {
       rows: [],

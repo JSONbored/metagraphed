@@ -4324,12 +4324,12 @@ export async function handleChainEventsFamily(
     : null;
 
   if (!answer) {
-    // #9208/#9260: the TIERED block-detail read first. /blocks/{n}/chain-events
-    // is the one route here a user reaches by clicking a block, so it routes
-    // hot above the decode seam, lakehouse at or below it, and DECLINES for the
-    // gap between them rather than degrading to an `events: []` no caller can
-    // tell from a quiet block. A gap is transient by definition and is returned
-    // WITHOUT being cached.
+    // #9208/#9260: the block-detail read first. /blocks/{n}/chain-events is
+    // the one route here a user reaches by clicking a block, so it answers
+    // from the chain core inside the events coverage and DECLINES outside it
+    // rather than degrading to an `events: []` no caller can tell from a quiet
+    // block. A gap is transient by definition and is returned WITHOUT being
+    // cached.
     const hot = await hotTierBlockChainEvents(env, url, chain);
     if (hot?.kind === "gap") return chainDetailGapResponse(hot);
     answer =
