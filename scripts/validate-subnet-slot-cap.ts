@@ -1,7 +1,14 @@
-// Keep one overlay per registered Finney netuid and protect the root-through-128
-// reviewed baseline (#11320). Beyond that baseline the native snapshot supplies
-// the directory before any overlay is curated. A newly verified overlay can
-// land independently of the adjacent subnets' curation.
+// Keep one overlay per registration of a Finney netuid and protect the
+// root-through-128 reviewed baseline (#11320). Beyond that baseline the native
+// snapshot supplies the directory before any overlay is curated. A newly
+// verified overlay can land independently of the adjacent subnets' curation.
+//
+// A netuid is reused, and a manifest describes one registration, named by its
+// `registered_at_block` (docs/curation-playbook.md): the previous team's
+// manifest stays as that registration's record when the next team's lands,
+// so a netuid may hold several manifests, one per registration. Two
+// manifests naming the same registration are refused, as is a second
+// manifest beside one that names no registration at all.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,80 +20,125 @@ const repoRoot = path.resolve(
   "..",
 );
 const subnetsDir = path.join(repoRoot, "registry/subnets");
-const reviewedBaselineMaxNetuid = 128;
-const nativeSnapshotPath = path.join(
-  repoRoot,
-  "registry/native/finney-subnets.json",
-);
-const nativeSnapshot = JSON.parse(
-  fs.readFileSync(nativeSnapshotPath, "utf8"),
-) as {
-  subnets: { netuid: number }[];
-};
-const nativeNetuids = new Set(
-  nativeSnapshot.subnets.map(({ netuid }) => netuid),
-);
+export const REVIEWED_BASELINE_MAX_NETUID = 128;
 
-function registryNetuids(): number[] {
+export interface SlotManifest {
+  file: string;
+  netuid: number;
+  registered_at_block?: number;
+}
+
+function registryManifests(): SlotManifest[] {
   return fs
     .readdirSync(subnetsDir)
     .filter((file) => file.endsWith(".json"))
     .map((file) => {
       const raw = fs.readFileSync(path.join(subnetsDir, file), "utf8");
-      const netuid = (JSON.parse(raw) as { netuid?: unknown }).netuid;
-      if (typeof netuid !== "number") {
+      const doc = JSON.parse(raw) as {
+        netuid?: unknown;
+        registered_at_block?: unknown;
+      };
+      if (typeof doc.netuid !== "number") {
         throw new Error(`registry/subnets/${file} has no numeric netuid`);
       }
-      return netuid;
-    })
-    .sort((a, b) => a - b);
+      return {
+        file,
+        netuid: doc.netuid,
+        ...(typeof doc.registered_at_block === "number"
+          ? { registered_at_block: doc.registered_at_block }
+          : {}),
+      };
+    });
 }
 
-const netuids = registryNetuids();
-const problems: string[] = [];
-
-const seen = new Set<number>();
-const duplicates = new Set<number>();
-for (const netuid of netuids) {
-  if (!Number.isInteger(netuid) || netuid < 0 || netuid > 65_535) {
-    problems.push(`registry names netuid ${netuid}, which is not a u16`);
+export function slotCapProblems(
+  manifests: readonly SlotManifest[],
+  nativeNetuids: ReadonlySet<number>,
+): string[] {
+  const problems: string[] = [];
+  const byNetuid = new Map<number, SlotManifest[]>();
+  for (const manifest of manifests) {
+    const { netuid } = manifest;
+    if (!Number.isInteger(netuid) || netuid < 0 || netuid > 65_535) {
+      problems.push(`registry names netuid ${netuid}, which is not a u16`);
+    }
+    byNetuid.set(netuid, [...(byNetuid.get(netuid) ?? []), manifest]);
   }
-  if (seen.has(netuid)) duplicates.add(netuid);
-  seen.add(netuid);
+
+  const duplicates: string[] = [];
+  for (const [netuid, held] of [...byNetuid].sort(([a], [b]) => a - b)) {
+    if (held.length < 2) continue;
+    const blocks = held.map((manifest) => manifest.registered_at_block);
+    // Several manifests are several registrations only when each names its
+    // own; a manifest naming none could be any of them.
+    if (
+      blocks.some((block) => block === undefined) ||
+      new Set(blocks).size !== blocks.length
+    )
+      duplicates.push(
+        `${netuid} (${held
+          .map((manifest) => manifest.file)
+          .sort()
+          .join(", ")})`,
+      );
+  }
+  if (duplicates.length > 0) {
+    problems.push(
+      `registry has more than one overlay for one registration of netuid(s): ${duplicates.join("; ")}`,
+    );
+  }
+
+  const missingBaseline = Array.from(
+    { length: REVIEWED_BASELINE_MAX_NETUID },
+    (_, i) => i + 1,
+  ).filter((netuid) => !byNetuid.has(netuid));
+  if (missingBaseline.length > 0) {
+    problems.push(
+      `registry is missing reviewed baseline netuid(s): ${missingBaseline.join(", ")}`,
+    );
+  }
+  const orphaned = [...byNetuid.keys()]
+    .filter((netuid) => !nativeNetuids.has(netuid))
+    .sort((a, b) => a - b);
+  if (orphaned.length > 0) {
+    problems.push(
+      `registry has overlay netuid(s) absent from the Finney snapshot: ${orphaned.join(", ")}`,
+    );
+  }
+
+  if (!byNetuid.has(ROOT_NETUID)) {
+    problems.push(`registry has no root subnet (netuid ${ROOT_NETUID})`);
+  }
+  return problems;
 }
-if (duplicates.size > 0) {
-  problems.push(
-    `registry has more than one overlay for netuid(s): ${[...duplicates].join(", ")}`,
+
+function main(): void {
+  const nativeSnapshot = JSON.parse(
+    fs.readFileSync(
+      path.join(repoRoot, "registry/native/finney-subnets.json"),
+      "utf8",
+    ),
+  ) as { subnets: { netuid: number }[] };
+  const manifests = registryManifests();
+  const problems = slotCapProblems(
+    manifests,
+    new Set(nativeSnapshot.subnets.map(({ netuid }) => netuid)),
+  );
+  if (problems.length > 0) {
+    console.error("validate:subnet-slot-cap FAILED\n");
+    for (const problem of problems) console.error(`  - ${problem}`);
+    process.exit(1);
+  }
+  const netuids = new Set(manifests.map((manifest) => manifest.netuid));
+  console.log(
+    `validate:subnet-slot-cap passed — ${manifests.length} overlays across ${netuids.size} netuids, root and ` +
+      `netuids 1..${REVIEWED_BASELINE_MAX_NETUID} covered and all overlays present in the Finney snapshot.`,
   );
 }
 
-const missingBaseline = Array.from(
-  { length: reviewedBaselineMaxNetuid },
-  (_, i) => i + 1,
-).filter((netuid) => !seen.has(netuid));
-if (missingBaseline.length > 0) {
-  problems.push(
-    `registry is missing reviewed baseline netuid(s): ${missingBaseline.join(", ")}`,
-  );
+if (
+  process.argv[1] &&
+  fileURLToPath(import.meta.url) === path.resolve(process.argv[1])
+) {
+  main();
 }
-const orphaned = netuids.filter((netuid) => !nativeNetuids.has(netuid));
-if (orphaned.length > 0) {
-  problems.push(
-    `registry has overlay netuid(s) absent from the Finney snapshot: ${orphaned.join(", ")}`,
-  );
-}
-
-if (!seen.has(ROOT_NETUID)) {
-  problems.push(`registry has no root subnet (netuid ${ROOT_NETUID})`);
-}
-
-if (problems.length > 0) {
-  console.error("validate:subnet-slot-cap FAILED\n");
-  for (const problem of problems) console.error(`  - ${problem}`);
-  process.exit(1);
-}
-
-console.log(
-  `validate:subnet-slot-cap passed — ${seen.size} overlays, root and ` +
-    `netuids 1..${reviewedBaselineMaxNetuid} covered and all overlays present in the Finney snapshot.`,
-);
