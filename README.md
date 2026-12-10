@@ -161,7 +161,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 
 **136 subnets registered on chain**, each under its on-chain name; **122 with a curated profile** — 106 with a site, 42 with docs, 110 with a public repo. Live health, search and history at **[metagraph.sh](https://metagraph.sh)**; per-subnet JSON at `https://api.metagraph.sh/api/v1/subnets/{netuid}`. Root (SN0) is base-layer chain infrastructure, listed below but not counted as a subnet.
 
-**Focus areas:** `compute` 10 · `data` 6 · `inference` 6 · `defi` 4 · `language-models` 4 · `finance` 3 · `tee` 3 · `computer-vision` 2 · `dashboard` 2 · `decentralized-training` 2 · `depin` 2 · `distributed-training` 2
+**Focus areas:** `compute` 9 · `data` 6 · `inference` 6 · `defi` 4 · `language-models` 4 · `finance` 3 · `tee` 3 · `computer-vision` 2 · `dashboard` 2 · `decentralized-training` 2 · `depin` 2 · `distributed-training` 2
 
 - **[root](https://metagraph.sh/subnets/0)** `SN0` — `chain-rpc` · [site](https://bittensor.com) · [docs](https://docs.learnbittensor.org/concepts/bittensor-networks) · [repo](https://github.com/opentensor/subtensor)
 - **[Apex](https://metagraph.sh/subnets/1)** `SN1` · [site](https://apex.macrocosmos.ai) · [docs](https://docs.macrocosmos.ai/subnets/subnet-1-apex) · [repo](https://github.com/macrocosm-os/apex)
@@ -202,7 +202,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 - **[Weir](https://metagraph.sh/subnets/36)** `SN36` · [site](https://weircompute.com) · [repo](https://github.com/weircompute/weir-subnet)
 - **[Aurelius](https://metagraph.sh/subnets/37)** `SN37` — `alignment` · [site](https://aureliusaligned.ai) · [repo](https://github.com/Aurelius-Protocol/Aurelius-Protocol)
 - **[ChronoLLM](https://metagraph.sh/subnets/38)** `SN38` — `language-models` · [site](https://chronollm.crunchdao.com/) · [docs](https://github.com/chronollm/sn38/blob/main/docs/miner.md) · [repo](https://github.com/chronollm/sn38)
-- **[Kokoah](https://metagraph.sh/subnets/39)** `SN39` — `compute`
+- **[Kokoah](https://metagraph.sh/subnets/39)** `SN39`
 - **[Ralph](https://metagraph.sh/subnets/40)** `SN40` — `distributed-training` `language-models` · [site](https://ralphlabs.ai) · [docs](https://github.com/RalphLabsAI/ralph/blob/main/docs/Ralph-Whitepaper-v1.3.pdf) · [repo](https://github.com/RalphLabsAI/ralph)
 - **[Almanac](https://metagraph.sh/subnets/41)** `SN41` — `prediction-markets` · [site](https://almnc.ai) · [repo](https://github.com/corvxai/almanac)
 - **[CADmind](https://metagraph.sh/subnets/42)** `SN42` — `data` `tee` · [site](https://cadmind.ai) · [docs](https://developers.gopher-ai.com/docs/subnet/intro) · [repo](https://github.com/cadmindai/cadmind-einstein)
