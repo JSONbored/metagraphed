@@ -187,4 +187,52 @@ describe("accountBasketsQuery", () => {
     });
     expect(result.data.positions_complete).toBeNull();
   });
+
+  // #12024's fixture matrix: basket shares are the account's own position in
+  // a fund, read from the runtime by coldkey, so they outlive the account's
+  // root stake. An account that has unstaked everything from root still holds
+  // its beta, and every fund it holds is listed, a zero-valued one included.
+  it("keeps basket shares after the account left root, one row per fund", async () => {
+    const SECOND = "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y";
+    resolveWith(
+      {
+        block_number: 9_640_595,
+        owed_tao: "0",
+        positions: [
+          position,
+          { ...position, hotkey: SECOND, beta: "1", value_tao: "0", spot_value_tao: "0" },
+        ],
+        beta_positions_complete: true,
+      },
+      "baskets",
+    );
+    const result = await runQuery(accountBasketsQuery(ALICE));
+
+    expect(result.data.positions.map((row) => [row.hotkey, row.shares, row.value_tao])).toEqual([
+      [HOTKEY, "2336471971", "797427313"],
+      [SECOND, "1", "0"],
+    ]);
+    expect(result.data.owed_tao).toBe("0");
+    expect(result.data.positions_complete).toBe(true);
+  });
+
+  it("reads a new account with no basket as an empty, complete list", async () => {
+    resolveWith(
+      { block_number: 9_640_595, owed_tao: "0", positions: [], beta_positions_complete: true },
+      "baskets",
+    );
+    const result = await runQuery(accountBasketsQuery(ALICE));
+
+    expect(result.data.positions).toEqual([]);
+    expect(result.data.positions_complete).toBe(true);
+  });
+
+  it("leaves an unread block and owed amount unknown, never zero", async () => {
+    resolveWith({ positions: [] }, "baskets");
+    const result = await runQuery(accountBasketsQuery(ALICE));
+
+    expect(result.data.block_number).toBeNull();
+    expect(result.data.owed_tao).toBeNull();
+    expect(result.data.positions_complete).toBeNull();
+  });
 });

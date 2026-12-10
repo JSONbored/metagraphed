@@ -782,3 +782,18 @@ export function basketsNote(baskets: SubnetBaskets | null | undefined): string {
       : `${formatNumber(targeted)} ${targeted === 1 ? "targets" : "target"} it`;
   return `${holding}${at} · ${targets} · chain-direct`;
 }
+
+/** A section's empty line (#12026): nothing while its read is still loading,
+ * since the page renders before hydration with no visual and an empty line
+ * there reads as a measured absence; afterwards the reason in words. */
+export function sectionEmpty(loading: boolean, reason: string): string | false {
+  return loading ? false : reason;
+}
+
+/** Why the Value flow section has no columns: root has no alpha emission to
+ * split, and any other subnet recorded none in the window. */
+export function emissionSplitEmptyReason(netuid: number): string {
+  return netuid === 0
+    ? "Root has no alpha emission to split."
+    : "No emission recorded in this window.";
+}
