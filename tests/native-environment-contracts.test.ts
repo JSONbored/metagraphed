@@ -25,7 +25,6 @@ const owners = {
   chain: "owner",
   jobs: "owner",
   realtime: "owner",
-  retained: "owner",
   search: "owner",
   state: "owner",
   market: "owner",
@@ -256,34 +255,36 @@ test("owner settings refuse mismatched internal credentials", () => {
   );
 });
 
-test("source ownership covers runtime DDL with separate read-only retained view", () => {
+test("source ownership covers runtime DDL with separate read-only views", () => {
   const declarations = new Map<string, Set<string>>();
   const directory = new URL("../migrations/postgres/", import.meta.url);
   for (const file of readdirSync(directory)
     .filter((name) => name.endsWith(".sql"))
     .sort()) {
     const text = readFileSync(new URL(file, directory), "utf8");
+    // A later migration can retire a table or view (0056 retires the
+    // identity staging twins per infra#820); the census is what the
+    // fully-applied tree leaves, so a DROP subtracts its CREATE. Files
+    // iterate in name order, which is apply order, and statements in text
+    // order, so a view a file drops and recreates (0063) stays declared.
     for (const match of text.matchAll(
-      /CREATE\s+(TABLE|VIEW)\s+(?:IF NOT EXISTS\s+)?([a-z_]+)\.([a-z_0-9]+)/g,
+      /(CREATE|DROP)\s+(TABLE|VIEW)\s+(?:IF (?:NOT )?EXISTS\s+)?([a-z_]+)\.([a-z_0-9]+)/g,
     )) {
-      const [, kind, schema, table] = match;
+      const [, verb, kind, schema, table] = match;
       if (
         schema === "source_meta" ||
         (schema === "app" && table!.startsWith("_"))
       )
         continue;
       const name = schema + (kind === "VIEW" ? "_views" : "");
+      if (verb === "DROP") {
+        declarations.get(name)?.delete(table!);
+        // A schema whose every relation is dropped declares no source.
+        if (declarations.get(name)?.size === 0) declarations.delete(name);
+        continue;
+      }
       if (!declarations.has(name)) declarations.set(name, new Set());
       declarations.get(name)!.add(table!);
-    }
-    // A later migration can retire a table (0056 retires the identity staging
-    // twins per infra#820); the census is what the fully-applied tree leaves,
-    // so a DROP subtracts its CREATE. Files iterate in name order, which is
-    // apply order.
-    for (const match of text.matchAll(
-      /DROP\s+TABLE\s+(?:IF EXISTS\s+)?([a-z_]+)\.([a-z_0-9]+)/g,
-    )) {
-      declarations.get(match[1]!)?.delete(match[2]!);
     }
   }
   const definitions = nativeSourceDefinitions(owners);

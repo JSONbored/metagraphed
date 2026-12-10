@@ -181,8 +181,9 @@ the established fixture database and immutable PostgreSQL 18.6 image.
 
 The retained runtime port (its sync route, readers and PostgreSQL capability)
 is retired: the copy had no writer once the chain core held every block from
-genesis, and the block routes read the chain core alone. The `retained` tables
-stay in place until a later migration drops them.
+genesis, and the block routes read the chain core alone. Migration 0130 drops
+the `retained` tables, view and schema, once the chain core's blocks coverage
+holds every height the view served.
 [Cursor index](../migrations/postgres/0003_retained_feed_order.sql)
 
 ## Raw-capture staging and archive transitions
