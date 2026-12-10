@@ -1339,6 +1339,20 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // A subnet's history before the state lanes began, written by the
+  // subnet-history state-sync family into state.subnets and
+  // state.subnet_identities, which the identity-history, ownership and
+  // lifecycle reads serve: subnet_history holds each netuid's floor, and
+  // block_times dates the blocks the chain core's headers do not reach.
+  "0128_state_subnet_history.sql": {
+    tables: ["state.subnet_history", "state.block_times"],
+    anchors: [
+      { file: "src/db/state-sync-history.ts", symbol: "writeSubnetHistory" },
+      { file: "schemas-src/state-sync.ts", symbol: "SubnetHistorySyncSchema" },
+      { file: "src/db/subnet-history-state.ts", symbol: "FROM block_times" },
+      { file: "src/db/subnet-state.ts", symbol: "FROM block_times" },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:
