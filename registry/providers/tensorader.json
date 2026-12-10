@@ -1,0 +1,9 @@
+{
+  "authority": "community",
+  "id": "tensorader",
+  "kind": "subnet-team",
+  "name": "Tensorader",
+  "public_notes": "Team behind SN7 Tensorader, a decentralized AI trading-intelligence subnet.",
+  "schema_version": 1,
+  "website_url": "https://tensorader.com/"
+}

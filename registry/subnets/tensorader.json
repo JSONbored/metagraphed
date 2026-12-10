@@ -1,0 +1,32 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "Tensorader",
+  "netuid": 7,
+  "registered_at_block": 9568319,
+  "schema_version": 1,
+  "slug": "sn-7",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-7-tensorader-subnet-api",
+      "kind": "subnet-api",
+      "name": "Tensorader subnet-api",
+      "provider": "tensorader",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/Tensorader/subnet/blob/956c24de27bf6d7090f95ea1109a5a06bbdf3d6f/Tensorader/client.py"
+      ],
+      "url": "https://tensorader.com/api/v1/miners"
+    }
+  ]
+}
