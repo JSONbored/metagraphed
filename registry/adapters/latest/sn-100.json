@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T10:38:32.122Z",
+      "captured_at": "2026-12-10T11:56:49.690Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:32.122Z",
+          "captured_at": "2026-12-10T11:56:49.690Z",
           "content_type": "application/json",
           "hash": "61953d269816a569b33b86f74eaa7f2f35a92b4aed5cd946ee734a66538356ee",
-          "latency_ms": 172,
+          "latency_ms": 160,
           "name": "Plaτform BASE Challenge Proxy OpenAPI",
           "provider": "platform-network",
           "schema_url": "https://chain.joinbase.ai/openapi.json",
@@ -68,7 +68,7 @@
       "total_path_count": 22
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T10:38:32.122Z",
+      "captured_at": "2026-12-10T11:56:49.690Z",
       "status": "captured",
       "surface_count": 27,
       "surfaces": [
@@ -345,7 +345,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-10T10:26:54.500Z",
+  "generated_at": "2026-12-10T11:45:50.179Z",
   "netuid": 100,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
