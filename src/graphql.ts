@@ -690,6 +690,7 @@ import {
 import {
   loadChainStakeFlow,
   loadSubnetStakeFlowFromChainCore,
+  UNCACHED_STAKE_FLOW_COLD_DAYS,
 } from "./chain-core-stake-flow.ts";
 import { buildAccountPortfolio } from "./account-portfolio.ts";
 import { YIELD_WINDOW_DAYS } from "./stake-capital-store.ts";
@@ -4328,6 +4329,7 @@ const rootValue = {
         await loadSubnetStakeFlowFromChainCore(context.env, netuid, {
           window: windowParam,
           direction: directionParam,
+          coldDaysMax: UNCACHED_STAKE_FLOW_COLD_DAYS,
         })
       )?.data as Row | undefined) ??
       buildStakeFlow([], netuid, { window: windowParam });
