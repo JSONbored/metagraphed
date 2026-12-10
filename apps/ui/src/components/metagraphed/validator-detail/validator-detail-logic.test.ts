@@ -14,6 +14,7 @@ import {
   validatorBasketFacts,
   validatorBasketReturnRows,
   validatorBasketRows,
+  basketHasTargets,
 } from "./validator-detail-logic";
 
 describe("membershipsBySubnet", () => {
@@ -215,5 +216,17 @@ describe("validatorBasketReturnRows", () => {
       ["1d", "—", "-25.00%", "block 9992800"],
     ]);
     expect(rows[0]!.staker_value).toBeNull();
+  });
+});
+
+describe("basketHasTargets (#12022)", () => {
+  it("is false when no holding carries a target, so the column is left out", () => {
+    expect(basketHasTargets([])).toBe(false);
+    expect(basketHasTargets([{ target: null }, { target: null }])).toBe(false);
+  });
+
+  it("is true once any holding carries one, a zero weight included", () => {
+    expect(basketHasTargets([{ target: null }, { target: 0 }])).toBe(true);
+    expect(basketHasTargets([{ target: 0.25 }])).toBe(true);
   });
 });

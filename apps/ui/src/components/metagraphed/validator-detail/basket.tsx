@@ -23,6 +23,7 @@ import {
   shortKey,
   validatorBasketFacts,
   validatorBasketReturnRows,
+  basketHasTargets,
   validatorBasketRows,
 } from "./validator-detail-logic";
 
@@ -148,13 +149,17 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
       value: (row) => atomicToWhole(row.realizable_tao),
       format: (_, row) => formatAtomicAmount(row.realizable_tao, "τ"),
     },
-    {
-      key: "target",
-      label: "Target weight",
-      kind: "number",
-      value: (row) => row.target,
-      format: (_, row) => formatPct(row.target, 1),
-    },
+    ...(basketHasTargets(rows)
+      ? [
+          {
+            key: "target",
+            label: "Target weight",
+            kind: "number",
+            value: (row) => row.target,
+            format: (_, row) => formatPct(row.target, 1),
+          } satisfies DataTableColumn<Row>,
+        ]
+      : []),
   ];
 
   return (
