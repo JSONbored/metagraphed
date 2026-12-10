@@ -1,12 +1,19 @@
-// The stake-flow lane's windows from the chain core (src/chain-core-stake-flow.ts):
-// the same rows the lane's statement gives through the derived account_events
-// table, grouped from the account index with no event joined to chain.blocks.
+// The stake-flow windows from the chain core (src/chain-core-stake-flow.ts):
+// the same rows the retired lane's statement gave through the derived
+// account_events table, grouped from the account index with no event joined
+// to chain.blocks, and the route cards built from them.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterEach, describe, test } from "vitest";
 import { chainCoreProjectionReader } from "../src/chain-core-projection.ts";
-import { loadChainCoreStakeFlow } from "../src/chain-core-stake-flow.ts";
+import {
+  loadChainCoreStakeFlow,
+  loadChainStakeFlow,
+  loadSubnetStakeFlowFromChainCore,
+} from "../src/chain-core-stake-flow.ts";
+import { buildChainStakeFlow } from "../src/chain-stake-flow.ts";
+import { buildStakeFlow } from "../src/stake-flow.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 
@@ -20,7 +27,7 @@ const COUNT = 10_000;
 const FLOOR_TIME = NOW - (COUNT - 1) * 12_000;
 const CUTOFF = NOW - DAY;
 
-/** The lane's statement, as computeChainStakeFlow issues it. */
+/** The statement the retired stake-flow lane issued, the oracle here. */
 const LANE_SQL =
   "SELECT netuid, event_kind, COALESCE(SUM(amount_tao), 0) AS total_tao, " +
   "COUNT(*) AS event_count, MAX(observed_at) AS last_observed " +
@@ -290,6 +297,138 @@ describe("loadChainCoreStakeFlow", () => {
     // At the next coverage read the upper gap is known, so a truncated
     // answer would be misleading even though the previous snapshot was valid.
     assert.equal(await loadChainCoreStakeFlow(env, "mainnet", CUTOFF), null);
+    await db.close();
+  });
+});
+
+describe("one subnet's groups", () => {
+  test("are that subnet's chain-wide groups, never the unnamed subnet's", async () => {
+    const { db, env } = await fixture();
+    const all = await loadChainCoreStakeFlow(env, "mainnet", CUTOFF);
+    assert.ok(all);
+    for (const netuid of [0, 1, 2, 3]) {
+      const one = await loadChainCoreStakeFlow(env, "mainnet", CUTOFF, netuid);
+      assert.ok(one?.length);
+      assert.deepEqual(
+        lines(one),
+        lines(
+          all.filter(
+            (row) => row.netuid !== null && Number(row.netuid) === netuid,
+          ),
+        ),
+      );
+      // An event that names no subnet is never subnet 0's.
+      assert.ok(one.every((row) => row.netuid !== null));
+    }
+    for (const netuid of [-1, 1.5, 65536])
+      assert.equal(
+        await loadChainCoreStakeFlow(env, "mainnet", CUTOFF, netuid),
+        null,
+      );
+    await db.close();
+  });
+});
+
+describe("the route cards", () => {
+  // The fixture's blocks span about 33 hours, so a window answers whole only
+  // when its cutoff is at or after the coverage floor.
+  const at7d = () => FLOOR_TIME + 7 * DAY;
+  const at30d = () => FLOOR_TIME + 30 * DAY;
+
+  test("the chain card is the shared builder over the window's groups", async () => {
+    const { db, env } = await fixture();
+    const rows = await loadChainCoreStakeFlow(env, "mainnet", FLOOR_TIME);
+    assert.ok(rows?.length);
+    const card = await loadChainStakeFlow(
+      env,
+      { window: "7d", limit: 2 },
+      "mainnet",
+      at7d,
+    );
+    assert.deepEqual(
+      card,
+      buildChainStakeFlow(rows, { window: "7d", limit: 2 }),
+    );
+    // Four named subnets moved stake; the page is capped, the count is not.
+    assert.equal(card?.subnet_count, 4);
+    assert.equal(card?.subnets.length, 2);
+    // The default window is the route's.
+    assert.equal(
+      (await loadChainStakeFlow(env, {}, "mainnet", at7d))?.window,
+      "7d",
+    );
+    // A window older than the core's floor, one the route does not take,
+    // and no core at all each decline.
+    assert.equal(
+      await loadChainStakeFlow(env, { window: "7d" }, "mainnet", () => NOW),
+      null,
+    );
+    assert.equal(
+      await loadChainStakeFlow(env, { window: "90d" }, "mainnet", at7d),
+      null,
+    );
+    assert.equal(
+      await loadChainStakeFlow({}, { window: "7d" }, "mainnet", at7d),
+      null,
+    );
+    await db.close();
+  });
+
+  test("the subnet card narrows to one subnet and one direction", async () => {
+    const { db, env } = await fixture();
+    const rows = await loadChainCoreStakeFlow(env, "mainnet", FLOOR_TIME, 2);
+    assert.ok(rows?.length);
+    const both = await loadSubnetStakeFlowFromChainCore(
+      env,
+      2,
+      {},
+      "mainnet",
+      at30d,
+    );
+    assert.deepEqual(both?.data, buildStakeFlow(rows, 2, { window: "30d" }));
+    assert.equal(
+      both?.generatedAt,
+      new Date(
+        Math.max(...rows.map((row) => Number(row.last_observed))),
+      ).toISOString(),
+    );
+    const inflow = await loadSubnetStakeFlowFromChainCore(
+      env,
+      2,
+      { direction: "in" },
+      "mainnet",
+      at30d,
+    );
+    assert.deepEqual(
+      inflow?.data,
+      buildStakeFlow(
+        rows.filter((row) => row.event_kind === "StakeAdded"),
+        2,
+        { window: "30d" },
+      ),
+    );
+    assert.equal(inflow?.data.unstake_events, 0);
+    // A covered window with nothing moved is a measured zero.
+    const quiet = await loadSubnetStakeFlowFromChainCore(
+      env,
+      77,
+      {},
+      "mainnet",
+      at30d,
+    );
+    assert.equal(quiet?.data.stake_events, 0);
+    assert.equal(quiet?.generatedAt, null);
+    // A window the route does not take declines.
+    assert.equal(
+      await loadSubnetStakeFlowFromChainCore(
+        env,
+        2,
+        { window: "1y" },
+        "mainnet",
+        at30d,
+      ),
+      null,
+    );
     await db.close();
   });
 });

@@ -60,8 +60,8 @@ export const TOP_HOLDERS_FLOW_WINDOW_DAYS: Record<string, number> = {
 };
 
 /** Matches the analytics routes' day arithmetic (src/projection-lanes.ts's
- * own DAY_MS) so a window cutoff here is the same instant the sibling
- * stake-flow lanes compute for the same label. */
+ * own DAY_MS) so a window cutoff here is the same instant the
+ * stake-flow routes compute for the same label. */
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**

@@ -14,7 +14,10 @@ import { ValidatorOperatorDirectoryArtifactSchema } from "../schemas-src/routes/
 import { AccountHolderDirectoryArtifactSchema } from "../schemas-src/routes/account-holder-directory.ts";
 import { ChainCallsArtifactSchema } from "../schemas-src/routes/chain-analytics.ts";
 import assert from "node:assert/strict";
-import { archiveEnv } from "./helpers/cold-tier-env.ts";
+import {
+  archiveEnv,
+  chainCoreStakeFlowEnv,
+} from "./helpers/cold-tier-env.ts";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 
@@ -698,26 +701,20 @@ describe("analytics edge cache", () => {
     originalCaches = globalWithCaches.caches;
     const cache = mockCaches();
     cache.install();
-    // #10190: the tier this counted is retired; the subnet stake-flow
-    // PROJECTION is the upstream the cache protects, so its reads are what the
-    // MISS/HIT counts below measure.
-    const archive = archiveEnv({
-      schema_version: 1,
-      windows: {
-        "30d": {
-          rows: [
-            {
-              netuid: 7,
-              event_kind: "StakeAdded",
-              total_tao: 0,
-              events: 0,
-              newest_observed: LAST_RUN_AT,
-            },
-          ],
-        },
+    // #10190: the tier this counted is retired; the chain core's account
+    // index is the upstream the cache protects, so its statements are what
+    // the MISS/HIT counts below measure.
+    const core = chainCoreStakeFlowEnv([
+      {
+        netuid: 7,
+        event_kind: "StakeAdded",
+        total_tao: 0,
+        event_count: "0",
+        last_observed: String(LAST_RUN_AT),
       },
-    });
-    const env = { ...analyticsEnv([]), ...archive };
+    ]);
+    const archive = archiveEnv(null);
+    const env = { ...analyticsEnv([]), ...archive, ...core };
 
     // No ?window — should resolve to the 30d default and cache at ?window=30d.
     const first = await handleRequest(
@@ -727,13 +724,15 @@ describe("analytics edge cache", () => {
     );
     await Promise.resolve();
     assert.equal(first.status, 200);
-    const callsAfterMiss = archive.keys.length;
-    // TWO: the stake-flow artifact, and the decode watermark behind
-    // `observed_through` -- this route is account_events-derived, so its meta
-    // states how far that tier has observed. Pinned exactly rather than
-    // loosened, so a THIRD read still fails here; the beforeEach above is what
-    // makes the number independent of test order.
-    assert.equal(callsAfterMiss, 2);
+    const callsAfterMiss = core.queries.length + archive.keys.length;
+    // FOUR: the chain core's window, kinds and groups, and the decode
+    // watermark behind `observed_through` -- this route is
+    // account_events-derived, so its meta states how far that tier has
+    // observed. Pinned exactly rather than loosened, so a further read still
+    // fails here; the beforeEach above is what makes the number independent
+    // of test order.
+    assert.equal(core.queries.length, 3);
+    assert.equal(callsAfterMiss, 4);
 
     // Explicit ?window=30d is the canonical form — must be a cache HIT (no DATA_API).
     const hit = await handleRequest(
@@ -745,9 +744,9 @@ describe("analytics edge cache", () => {
     );
     assert.equal(hit.status, 200);
     assert.equal(
-      archive.keys.length,
+      core.queries.length + archive.keys.length,
       callsAfterMiss,
-      "explicit ?window=30d must be a cache HIT (no DATA_API fetches)",
+      "explicit ?window=30d must be a cache HIT (no chain core reads)",
     );
 
     assert.deepEqual(cache.putKeys, [
@@ -762,8 +761,8 @@ describe("analytics edge cache", () => {
 
   test("stake-flow answers from the market candles where their coverage holds the window", async () => {
     // Migration 0074: the candles' buy and sell legs first, wherever the
-    // build covers the window whole; the projection slice is never read then.
-    const archive = archiveEnv({ schema_version: 1, windows: {} });
+    // build covers the window whole; the chain core is never read then.
+    const archive = archiveEnv(null);
     const now = Date.now();
     const market = (coverage: unknown) =>
       marketStoreDouble({
@@ -794,7 +793,7 @@ describe("analytics edge cache", () => {
     const body = (await answered.json()) as { data: Record<string, unknown> };
     assert.equal(body.data.total_staked_tao, 582.221885652);
     assert.equal(body.data.stake_events, 88);
-    // A binding of the wrong shape is no market: the projection answers.
+    // A binding of the wrong shape is no market: the chain core is asked.
     const misbound = await handleRequest(
       new Request(
         "https://api.metagraph.sh/api/v1/subnets/7/stake-flow?window=7d",

@@ -12,6 +12,7 @@ import { MIN_INCIDENT_SAMPLES } from "../src/health-serving.ts";
 import { visibleInWindow } from "./helpers/scan-window.ts";
 import {
   archiveEnv,
+  chainCoreStakeFlowEnv,
   forbiddenDataApi,
   lakehouse,
   LAKEHOUSE_ENV,
@@ -14405,34 +14406,28 @@ describe("graphql — subnet idle-stake/stake-flow/events/history/prometheus (#7
   });
 
   test("subnet_stake_flow forwards window/direction and unwraps { data }", async () => {
-    // #10190: the tier is retired; the #9146 subnet stake-flow projection answers.
-    // `window` selects the bucket and the builder SUMS these rows into the card --
-    // net_flow_tao is 10 staked minus 4 unstaked, derived rather than echoed. The
-    // window and direction reach the read through the data, which is where they go
-    // now; the query string they used to travel in no longer exists.
-    const env = {
-      ...archiveEnv({
-        schema_version: 1,
-        windows: {
-          "7d": {
-            rows: [
-              {
-                netuid: 7,
-                event_kind: "StakeAdded",
-                total_tao: 10,
-                event_count: 3,
-              },
-              {
-                netuid: 7,
-                event_kind: "StakeRemoved",
-                total_tao: 4,
-                event_count: 1,
-              },
-            ],
-          },
-        },
-      }),
-    };
+    // #10190: the tier is retired; the chain core's account index answers.
+    // The builder SUMS these rows into the card -- net_flow_tao is derived
+    // rather than echoed -- and the window and direction reach the read
+    // through the data, which is where they go now; the query string they
+    // used to travel in no longer exists.
+    const { queries, ...core } = chainCoreStakeFlowEnv([
+      {
+        netuid: 7,
+        event_kind: "StakeAdded",
+        total_tao: 10,
+        event_count: "3",
+        last_observed: "1750000000000",
+      },
+      {
+        netuid: 7,
+        event_kind: "StakeRemoved",
+        total_tao: 4,
+        event_count: "1",
+        last_observed: "1750000000000",
+      },
+    ]);
+    const env = { ...core };
     const { body } = await gql(
       `{ subnet_stake_flow(netuid: 7, window: "7d", direction: "in") {
           window net_flow_tao stake_events unstake_events total_staked_tao
@@ -14448,6 +14443,8 @@ describe("graphql — subnet idle-stake/stake-flow/events/history/prometheus (#7
     assert.equal(f.net_flow_tao, 10);
     assert.equal(f.stake_events, 3);
     assert.equal(f.total_staked_tao, 10);
+    // The read names this subnet.
+    assert.equal(queries.at(-1)!.values.at(-1), 7);
   });
 
   test("subnet_stake_flow: a partial { data } tier body degrades to the resolver defaults", async () => {

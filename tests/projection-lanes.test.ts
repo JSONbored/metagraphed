@@ -10,7 +10,6 @@ import {
   PROJECTION_LANES,
   PROJECTION_NETWORKS,
   projectionKey,
-  STAKE_FLOW_PROJECTION_WINDOWS,
   runProjectionLane,
   runProjectionLanes,
   type ProjectionLane,
@@ -843,122 +842,6 @@ describe("chain-registrations lane compute", () => {
       [7],
       "the null pair must not appear, least of all as netuid 0",
     );
-  });
-});
-
-describe("chain-stake-flow lane compute", () => {
-  test("replicates data-api's single GROUP BY aggregate per window", async () => {
-    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
-    const ROWS = [
-      {
-        netuid: 7,
-        event_kind: "StakeAdded",
-        total_tao: "100",
-        event_count: 3,
-        last_observed: NOW - 1000,
-      },
-      {
-        netuid: 7,
-        event_kind: "StakeRemoved",
-        total_tao: "40",
-        event_count: 2,
-        last_observed: NOW - 2000,
-      },
-    ];
-    const queries = lakeFetch(ROWS, []);
-    const body = (await laneNamed("chain-stake-flow").compute(
-      LAKE_ENV as unknown as Env,
-      "mainnet",
-    )) as Row;
-    // One query per PROJECTED window -- the union of the chain route's set and
-    // the per-subnet route's, since both are served from this one artifact.
-    // Asserted against the constant, not a literal, so widening either route's
-    // windows cannot silently leave a window uncomputed.
-    assert.equal(
-      queries.length,
-      Object.keys(STAKE_FLOW_PROJECTION_WINDOWS).length,
-    );
-    assert.match(queries[0]!, /FROM chain\.account_events/);
-    assert.match(queries[0]!, /event_kind IN \('StakeAdded', 'StakeRemoved'\)/);
-    assert.match(queries[0]!, new RegExp(`observed_at >= ${NOW - 7 * DAY_MS}`));
-    assert.match(queries[0]!, /GROUP BY netuid, event_kind/);
-    assert.match(queries[0]!, /COALESCE\(SUM\(amount_tao\), 0\) AS total_tao/);
-    assert.match(queries[0]!, /COUNT\(\*\) AS event_count/);
-    assert.match(queries[0]!, /MAX\(observed_at\) AS last_observed/);
-    assert.match(
-      queries[1]!,
-      new RegExp(`observed_at >= ${NOW - 30 * DAY_MS}`),
-    );
-
-    assert.equal(body.schema_version, 1);
-    assert.equal(body.generated_at, new Date(NOW).toISOString());
-    assert.equal(body.row_count, 2);
-    // Rows are stored VERBATIM: shaping is the reader-side builder's job.
-    assert.deepEqual((body.windows as Row)["7d"], { days: 7, rows: ROWS });
-    assert.deepEqual((body.windows as Row)["30d"], { days: 30, rows: [] });
-    // 90d exists for the per-subnet route even though the chain reader gates
-    // it out of its own window set.
-    assert.deepEqual((body.windows as Row)["90d"], { days: 90, rows: [] });
-  });
-
-  test("a failed window declines the whole compute", async () => {
-    lakeFetch("fail");
-    assert.equal(
-      await laneNamed("chain-stake-flow").compute(
-        LAKE_ENV as unknown as Env,
-        "mainnet",
-      ),
-      null,
-    );
-    lakeFetch([], "fail");
-    assert.equal(
-      await laneNamed("chain-stake-flow").compute(
-        LAKE_ENV as unknown as Env,
-        "mainnet",
-      ),
-      null,
-    );
-  });
-
-  test("a native coverage decline leaves the projection in place", async () => {
-    const fallbackQueries = lakeFetch([]);
-    const { puts, bucket } = archiveBucket();
-    const { record } = exceptionRecorder();
-    const query = vi.fn(async () => []);
-    const env = {
-      ...LAKE_ENV,
-      METAGRAPH_ARCHIVE: bucket,
-      NATIVE_CHAIN_READ_STORE: { tables: [], store: { query } },
-    } as unknown as Env;
-
-    const result = await runProjectionLane(env, laneNamed("chain-stake-flow"), {
-      recordException: record,
-    });
-    assert.equal(result.reason, "compute_declined");
-    assert.equal(query.mock.calls.length, 1);
-    assert.equal(fallbackQueries.length, 0);
-    assert.equal(puts.length, 0);
-  });
-
-  test("testnet keeps its own reader when a mainnet chain core is bound", async () => {
-    const fallbackQueries = lakeFetch([]);
-    const { bucket } = archiveBucket();
-    const { record } = exceptionRecorder();
-    const query = vi.fn(async () => []);
-    const env = {
-      ...LAKE_ENV,
-      METAGRAPH_ARCHIVE: bucket,
-      NATIVE_CHAIN_READ_STORE: { tables: [], store: { query } },
-    } as unknown as Env;
-
-    await runProjectionLane(
-      env,
-      laneNamed("chain-stake-flow"),
-      { recordException: record },
-      "testnet",
-    );
-    assert.equal(query.mock.calls.length, 0);
-    assert.ok(fallbackQueries.length > 0);
   });
 });
 
@@ -1863,7 +1746,6 @@ describe("runProjectionLanes", () => {
     assert.equal(result.lanes["chain-transfers"], null);
     assert.equal(result.lanes["chain-transfer-pairs"], null);
     // Every OTHER lane still ran and wrote.
-    assert.equal(result.lanes["chain-stake-flow"], 0);
     assert.equal(result.lanes["chain-stake-moves"], 0);
     assert.equal(result.lanes["blocks-summary"], 1);
     assert.equal(

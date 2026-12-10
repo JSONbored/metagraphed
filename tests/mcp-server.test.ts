@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { visibleInWindow } from "./helpers/scan-window.ts";
 import {
   archiveEnv,
+  chainCoreStakeFlowEnv,
   forbiddenDataApi,
   lakehouse,
   LAKEHOUSE_ENV,
@@ -13116,16 +13117,11 @@ describe("MCP economics + metagraph data tools", () => {
     };
   }
 
-  // D1 fully eliminated (2026-07-16): account_events' D1 write path is
-  // retired (#4772) and the table is dropped in production, so
-  // get_chain_stake_flow now goes tryDataApiTier -> buildChainStakeFlow([],
-  // ...) on any miss/outage, never a live store read. This mocks the Postgres
-  // tier by running the same pure builder over the caller's own window/limit
-  // params, reusing the shared chainAccountEventsPostgresEnv helper (its
-  // buildFn ignores the unused networkDistinct arg for this tool, which
-  // computes its network rollup straight off the row list).
+  // get_chain_stake_flow reads the window's groups from the chain core's
+  // account index (src/chain-core-stake-flow.ts); this core holds one whole
+  // window and answers its groups with `rows`.
   function chainStakeFlowEnv(rows: Row[]) {
-    return projectionEnv("chain-stake-flow", () => ({ rows }));
+    return { env: { ...chainCoreStakeFlowEnv(rows) } as unknown as Row };
   }
 
   test("get_chain_stake_flow returns schema-stable zeros on a cold store", async () => {
@@ -17693,33 +17689,23 @@ describe("MCP windowed-aggregate tools — projection artifact answers when Post
     assert.equal(data.top_sender_share, 600 / 2000);
   });
 
-  test("get_chain_stake_flow serves the projected leaderboard for the requested window", async () => {
-    const env = archiveEnv({
-      "metagraph/projections/chain-stake-flow.json": {
-        schema_version: 1,
-        windows: {
-          "30d": {
-            days: 30,
-            rows: [
-              {
-                netuid: 7,
-                event_kind: "StakeAdded",
-                total_tao: "100",
-                event_count: 3,
-                last_observed: NEWEST,
-              },
-              {
-                netuid: 7,
-                event_kind: "StakeRemoved",
-                total_tao: "40",
-                event_count: 2,
-                last_observed: NEWEST - 1000,
-              },
-            ],
-          },
-        },
+  test("get_chain_stake_flow serves the chain core's leaderboard for the requested window", async () => {
+    const { queries, ...env } = chainCoreStakeFlowEnv([
+      {
+        netuid: 7,
+        event_kind: "StakeAdded",
+        total_tao: 100,
+        event_count: "3",
+        last_observed: String(NEWEST),
       },
-    });
+      {
+        netuid: 7,
+        event_kind: "StakeRemoved",
+        total_tao: 40,
+        event_count: "2",
+        last_observed: String(NEWEST - 1000),
+      },
+    ]);
     const res = await callTool(
       "get_chain_stake_flow",
       { window: "30d" },
@@ -17731,6 +17717,8 @@ describe("MCP windowed-aggregate tools — projection artifact answers when Post
     assert.equal(data.subnets[0].netuid, 7);
     assert.equal(data.subnets[0].net_flow_tao, 60);
     assert.equal(data.observed_at, new Date(NEWEST).toISOString());
+    // Every subnet's groups: the read names none.
+    assert.doesNotMatch(queries.at(-1)!.text, /e\.netuid = \?/);
   });
 
   test("a missing artifact still degrades to the schema-stable empty", async () => {
@@ -25142,47 +25130,37 @@ describe("MCP account_events-tier subnet/validator activity tools — Postgres t
 // and the DATA_API mock here must nest the marker under `data` to exercise
 // that unwrap, not sit at the top level like the flat-shaped CASES tools.
 describe("MCP get_subnet_stake_flow / get_subnet_volume — Postgres tier wiring", () => {
-  test("get_subnet_stake_flow reads one subnet's rows out of the chain projection", async () => {
+  test("get_subnet_stake_flow reads one subnet's rows from the chain core", async () => {
     // WAS an assertion on "/api/v1/subnets/7/stake-flow?window=30d&direction=all"
     // and a `marker` echoed back from the mocked tier. The flag forwards nothing.
     //
-    // What answers is the CHAIN stake-flow lane, filtered to this netuid -- the
-    // per-subnet card has no projection of its own, it reads its row out of the
-    // network-wide one. So the fixture carries two subnets and the assertion is
-    // that the other one does not leak in.
+    // What answers is the chain core's account index, grouped for this netuid
+    // alone: the statement names it, so another subnet's events never reach
+    // the card.
     const tier = forbiddenDataApi();
-    const rows = [
+    const { queries, ...core } = chainCoreStakeFlowEnv([
       {
         netuid: 7,
         event_kind: "StakeAdded",
         total_tao: 40,
-        event_count: 4,
-        last_observed: 1_750_000_000_000,
+        event_count: "4",
+        last_observed: "1750000000000",
       },
-      {
-        netuid: 8,
-        event_kind: "StakeAdded",
-        total_tao: 900,
-        event_count: 90,
-        last_observed: 1_750_000_000_000,
-      },
-    ];
-    const archive = archiveEnv((key: string) =>
-      key === "metagraph/projections/chain-stake-flow.json"
-        ? { schema_version: 1, windows: { "7d": { rows }, "30d": { rows } } }
-        : null,
-    );
+    ]);
     const res = await callTool(
       "get_subnet_stake_flow",
       { netuid: 7 },
-      { env: { ...tier, ...(archive as unknown as Row) } },
+      { env: { ...tier, ...core } },
     );
     const out = res.body.result.structuredContent;
     assert.equal(res.body.result.isError, false);
     assert.deepEqual(tier.paths, [], "the retired tier was consulted");
     assert.equal(out.netuid, 7);
     assert.equal(out.window, "30d", "the tool's own default window");
-    assert.equal(out.total_staked_tao, 40, "netuid 8's 900 must not leak in");
+    assert.equal(out.total_staked_tao, 40);
+    const groups = queries.at(-1)!;
+    assert.match(groups.text, /AND e\.netuid = \? GROUP BY/);
+    assert.equal(groups.values.at(-1), 7);
   });
 
   test("get_subnet_stake_flow: flag=postgres falls back to the schema-stable empty shape on failure", async () => {

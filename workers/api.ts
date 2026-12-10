@@ -1001,7 +1001,10 @@ import {
   CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS,
   CHAIN_HISTORY_SERVED_OFF_MAINNET,
 } from "../src/chain-history-routes.ts";
-import { PROJECTION_ROUTE_PATHS } from "../src/projection-routes.ts";
+import {
+  CHAIN_CORE_TABLE_ROUTE_PATHS,
+  PROJECTION_ROUTE_PATHS,
+} from "../src/projection-routes.ts";
 import {
   subnetNewsItems,
   type ChainEventRow,
@@ -6090,6 +6093,7 @@ async function dispatchRequest(
             ...LIVE_CHAIN_ROUTE_PATHS,
             ...CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS,
             ...PROJECTION_ROUTE_PATHS,
+            ...CHAIN_CORE_TABLE_ROUTE_PATHS,
           ],
         }),
         meta: { contract_version: contractVersion(env) },

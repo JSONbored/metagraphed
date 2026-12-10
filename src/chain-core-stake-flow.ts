@@ -1,37 +1,54 @@
-// The stake-flow projection's windows from the chain core, grouped straight
-// from the account index, each group's newest reading its last block's time.
+// Stake flow from the chain core at request time: each window's StakeAdded
+// and StakeRemoved events grouped straight from the account index by
+// (netuid, kind), each group's newest reading its last block's time. The
+// chain route (/chain/stake-flow), its GraphQL field and MCP tool read every
+// subnet's groups; the per-subnet route reads one subnet's, where the market
+// build's candles do not hold the window whole.
 //
-// Read through the lanes' derived account_events table
+// Read through the derived account_events table
 // (src/chain-core-projection.ts), every StakeAdded and StakeRemoved row of a
 // window met chain.blocks for its time before the rows were grouped: one
-// blocks_pkey probe per event, and the 90-day window ran 5-6 s on every lane
-// tick (2026-12-04). Folding the events per (block, netuid, kind) before that
-// join was worse (9.1 s, 05:11Z): a block holds about two stake events of
-// one (netuid, kind), so the fold sorted 2.1M estimated rows into 967k groups
-// and still joined every one of them. Here no event meets chain.blocks: the
-// window is its first block, the rows are grouped by (netuid, kind) as they
-// are read, and each group reads one block's time, its last block's.
+// blocks_pkey probe per event, and the 90-day window ran 5-6 s (2026-12-04).
+// Folding the events per (block, netuid, kind) before that join was worse
+// (9.1 s): a block holds about two stake events of one (netuid, kind), so the
+// fold sorted 2.1M estimated rows into 967k groups and still joined every one
+// of them. Here no event meets chain.blocks: the window is its first block,
+// the rows are grouped by (netuid, kind) as they are read, and each group
+// reads one block's time, its last block's.
 //
-// THE SAME ANSWER. Each column carries the name and SQL type the lane's
-// statement returns (netuid integer, event_kind text, total_tao float8,
-// event_count bigint, last_observed bigint), and the window is the same: the
-// first block produced at or after its cutoff, the bound the lanes' reader
-// already puts on their statements. Block times only rise, so every block from
-// that one on is inside the window and a group's newest time is its last
-// block's, as src/chain-core-transfers.ts reads its spans' newest. A
-// volume is its rao summed exactly, then read as TAO once, where the rows sum
-// each row's TAO as a float: the two agree to the float's last place or
-// better. tests/chain-core-stake-flow.test.ts holds both against one fixture.
+// THE SAME ANSWER the scheduled card this replaced served. Each column
+// carries the name and SQL type that card's statement returned (netuid
+// integer, event_kind text, total_tao float8, event_count bigint,
+// last_observed bigint), and the window is the same: the first block produced
+// at or after its cutoff. Block times only rise, so every block from that one
+// on is inside the window and a group's newest time is its last block's, as
+// src/chain-core-transfers.ts reads its spans' newest. A volume is its rao
+// summed exactly, then read as TAO once, where the derived rows sum each
+// row's TAO as a float: the two agree to the float's last place or better.
+// tests/chain-core-stake-flow.test.ts holds both against one fixture.
 //
 // It answers only where the chain core holds the window's account events
 // (chain.coverage) through the newest known block. A missing portion declines
-// so the lane keeps its last complete projection.
+// (null), and the caller serves its schema-stable unmeasured card.
 import { chainCoreNetwork, chainViewsStore } from "./chain-core-read.ts";
-import type { ChainNetworkId } from "./chain-network.ts";
+import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import { wholeNumber } from "./chain-core-transfers.ts";
-import { STAKE_ADDED_KIND, STAKE_REMOVED_KIND } from "./chain-stake-flow.ts";
+import {
+  buildChainStakeFlow,
+  CHAIN_STAKE_FLOW_WINDOWS,
+  DEFAULT_CHAIN_STAKE_FLOW_WINDOW,
+  STAKE_ADDED_KIND,
+  STAKE_REMOVED_KIND,
+} from "./chain-stake-flow.ts";
+import {
+  buildStakeFlow,
+  DEFAULT_STAKE_FLOW_WINDOW,
+  STAKE_FLOW_WINDOWS,
+} from "./stake-flow.ts";
 
 type Row = Record<string, unknown>;
+
+const DAY_MS = 86_400_000;
 
 /** (network, cutoff ms): prove the coverage contains the cutoff through the
  * newest held block. A cutoff before genesis can still cover all history.
@@ -52,11 +69,13 @@ const WINDOW_SQL =
 /** (names x2): the ids chain.event_kinds holds under the stake kinds. */
 const KINDS_SQL = "SELECT kind FROM chain.event_kinds WHERE name IN (?, ?)";
 
-/** (network, network, first block, complete through): group the covered
- * window from the account index, with one timestamp probe per group. Pin the
- * upper bound because a writer can add rows after the coverage read. The
- * checked kind ids are inline constants for the columnstore's bloom filter. */
-const stakeFlowSql = (kinds: readonly number[]) =>
+/** (network, network, first block, complete through[, netuid]): group the
+ * covered window from the account index, with one timestamp probe per group.
+ * Pin the upper bound because a writer can add rows after the coverage read.
+ * The checked kind ids are inline constants for the columnstore's bloom
+ * filter. One subnet's read names its netuid, so an event with no subnet is
+ * never counted as subnet 0's. */
+const stakeFlowSql = (kinds: readonly number[], oneSubnet: boolean) =>
   "SELECT g.netuid, g.event_kind, COALESCE(g.rao::float8 / 1e9, 0) AS total_tao, " +
   "g.n AS event_count, (SELECT chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) " +
   "FROM chain.blocks b WHERE b.network_id = ? AND b.block_number = g.last_block) AS last_observed " +
@@ -64,16 +83,24 @@ const stakeFlowSql = (kinds: readonly number[]) =>
   "max(e.block_number) AS last_block FROM chain.account_events e " +
   "JOIN chain.event_kinds k ON k.kind = e.kind " +
   "WHERE e.network_id = ? AND e.block_number BETWEEN ? AND ? " +
-  `AND e.kind IN (${kinds.join(", ")}) GROUP BY e.netuid, k.name) g`;
+  `AND e.kind IN (${kinds.join(", ")}) ` +
+  (oneSubnet ? "AND e.netuid = ? " : "") +
+  "GROUP BY e.netuid, k.name) g";
 
-/** One stake-flow window's rows, as the lane's statement returns them, or
- * null where the chain core cannot answer it whole. */
+/** One stake-flow window's (netuid, event_kind) rows, every subnet's or the
+ * one named, or null where the chain core cannot answer it whole. */
 export async function loadChainCoreStakeFlow(
   env: unknown,
   network: ChainNetworkId,
   cutoff: number,
+  netuid?: number,
 ): Promise<Row[] | null> {
   if (!Number.isSafeInteger(cutoff) || cutoff < 0) return null;
+  if (
+    netuid !== undefined &&
+    (!Number.isInteger(netuid) || netuid < 0 || netuid > 65535)
+  )
+    return null;
   const store = chainViewsStore(env);
   if (!store) return null;
   const core = chainCoreNetwork(network);
@@ -98,13 +125,106 @@ export async function loadChainCoreStakeFlow(
     if (kinds.some((kind) => kind === null)) return null;
     // No stake kind held yet: no row of the window is one, as the rows say.
     if (!kinds.length) return [];
-    return await store.query<Row>(stakeFlowSql(kinds as number[]), [
-      core,
-      core,
-      first,
-      through,
-    ]);
+    return await store.query<Row>(
+      stakeFlowSql(kinds as number[], netuid !== undefined),
+      netuid === undefined
+        ? [core, core, first, through]
+        : [core, core, first, through, netuid],
+    );
   } catch {
     return null;
   }
+}
+
+/** A window label's days, or null for one the route does not accept. */
+function windowDays(
+  windows: Record<string, number>,
+  label: string,
+): number | null {
+  return Object.hasOwn(windows, label) ? windows[label]! : null;
+}
+
+/**
+ * The chain-wide stake-flow card for one window, every subnet's groups ranked
+ * by the shared builder, or null where the window is not one the route takes
+ * or the chain core cannot answer it whole, so the caller keeps its
+ * schema-stable unmeasured card. Decline, never approximate.
+ */
+export async function loadChainStakeFlow(
+  env: unknown,
+  query: { window?: string | null; limit?: number },
+  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
+  now: () => number = Date.now,
+): Promise<ReturnType<typeof buildChainStakeFlow> | null> {
+  const label = query.window ?? DEFAULT_CHAIN_STAKE_FLOW_WINDOW;
+  const days = windowDays(CHAIN_STAKE_FLOW_WINDOWS, label);
+  if (days === null) return null;
+  const rows = await loadChainCoreStakeFlow(
+    env,
+    network,
+    now() - days * DAY_MS,
+  );
+  if (rows === null) return null;
+  return buildChainStakeFlow(rows, { window: label, limit: query.limit });
+}
+
+export interface SubnetStakeFlowRead {
+  data: ReturnType<typeof buildStakeFlow>;
+  /** Newest event behind the window, for the envelope's generated_at. */
+  generatedAt: string | null;
+}
+
+/** The event_kind a `direction` narrows to, or null for "both". */
+export function kindForDirection(
+  direction: string | null | undefined,
+): string | null {
+  if (direction === "in") return STAKE_ADDED_KIND;
+  if (direction === "out") return STAKE_REMOVED_KIND;
+  return null;
+}
+
+/** Newest `last_observed` across the rows, as ISO, or null when absent. */
+function latestObserved(rows: Row[]): string | null {
+  let newest: number | null = null;
+  for (const row of rows) {
+    const value = Number(row?.last_observed);
+    if (Number.isFinite(value) && (newest === null || value > newest)) {
+      newest = value;
+    }
+  }
+  return newest === null ? null : new Date(newest).toISOString();
+}
+
+/**
+ * One subnet's stake flow for one window from the chain core, or null where
+ * the window is not one the route takes or the chain core cannot answer it
+ * whole. `direction` narrows to one kind's row, exact because the builder
+ * attributes each kind on its own. A subnet with no stake event in a covered
+ * window is a measured zero, not a decline.
+ */
+export async function loadSubnetStakeFlowFromChainCore(
+  env: unknown,
+  netuid: number,
+  query: { window?: string | null; direction?: string | null } = {},
+  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
+  now: () => number = Date.now,
+): Promise<SubnetStakeFlowRead | null> {
+  const label = query.window ?? DEFAULT_STAKE_FLOW_WINDOW;
+  const days = windowDays(STAKE_FLOW_WINDOWS, label);
+  if (days === null) return null;
+  const rows = await loadChainCoreStakeFlow(
+    env,
+    network,
+    now() - days * DAY_MS,
+    netuid,
+  );
+  if (rows === null) return null;
+  const wanted = kindForDirection(query.direction);
+  const kept = rows.filter(
+    (row) => wanted === null || row.event_kind === wanted,
+  );
+  return {
+    data: buildStakeFlow(kept, netuid, { window: label }),
+    generatedAt: latestObserved(kept),
+  };
 }

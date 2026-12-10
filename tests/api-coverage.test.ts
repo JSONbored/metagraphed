@@ -3958,7 +3958,6 @@ describe("handleScheduled PROJECTION_LANES_CRON", () => {
     assert.equal((result as { ok: boolean }).ok, false);
     assert.equal(lanes["chain-transfers"], null);
     assert.equal(lanes["chain-transfer-pairs"], null);
-    assert.equal(lanes["chain-stake-flow"], 0);
     assert.equal(lanes["chain-stake-moves"], 0);
     // The failed lanes wrote nothing — their previous artifacts survive.
     assert.ok(!puts.includes("metagraph/projections/chain-transfers.json"));
@@ -3977,7 +3976,7 @@ describe("handleScheduled PROJECTION_LANES_CRON", () => {
         failedPerNetwork * PROJECTION_NETWORKS.length +
         splitExtraPerNetwork * PROJECTION_NETWORKS.length,
     );
-    assert.ok(puts.includes("metagraph/projections/chain-stake-flow.json"));
+    assert.ok(puts.includes("metagraph/projections/chain-stake-moves.json"));
     // And mainnet's verdict is what set ok:false. Testnet is not projected at
     // all: nothing ingests it, so it has no lanes to fail.
     assert.equal("chain-transfers:testnet" in lanes, false);

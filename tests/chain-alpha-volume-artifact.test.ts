@@ -1,4 +1,4 @@
-// Same family contract as chain-stake-flow-artifact.test.ts: the stored
+// Same family contract as chain-transfers-artifact.test.ts: the stored
 // per-(netuid, event_kind) rows flow VERBATIM into the shared
 // buildChainAlphaVolume builder (which owns ranking, the network rollup, the
 // distribution, and the limit), and anything that is not the artifact the

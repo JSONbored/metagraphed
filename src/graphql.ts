@@ -144,7 +144,6 @@ import {
   loadValidatorBaskets,
 } from "./validator-baskets.ts";
 import { readArtifact, readHealthKv } from "../workers/storage.ts";
-import { loadChainStakeFlowFromArtifact } from "./chain-stake-flow-artifact.ts";
 import { loadChainStakeMovesFromArtifact } from "./chain-stake-moves-artifact.ts";
 import { loadChainStakeTransfersFromArtifact } from "./chain-stake-transfers-artifact.ts";
 import { loadChainSignersFromArtifact } from "./chain-signers-artifact.ts";
@@ -680,7 +679,10 @@ import {
   loadSubnetDeregistrationsFromArtifact,
   markDeregistrationsNotDerived,
 } from "./chain-deregistrations-artifact.ts";
-import { loadSubnetStakeFlowFromArtifact } from "./subnet-stake-flow-artifact.ts";
+import {
+  loadChainStakeFlow,
+  loadSubnetStakeFlowFromChainCore,
+} from "./chain-core-stake-flow.ts";
 import { buildAccountPortfolio } from "./account-portfolio.ts";
 import { YIELD_WINDOW_DAYS } from "./stake-capital-store.ts";
 import { unavailableAccountPositions } from "./account-nominator-positions.ts";
@@ -4312,9 +4314,10 @@ const rootValue = {
       // NO TIER READ (#10190): METAGRAPH_ACCOUNT_EVENTS_SOURCE reads "retired" in
       // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
       // resolved to null before it could touch DATA_API.
-      // #9146: same chain-stake-flow projection slice REST and MCP read.
+      // This subnet's groups of the chain core's account index, the reader
+      // REST and MCP share (src/chain-core-stake-flow.ts).
       ((
-        await loadSubnetStakeFlowFromArtifact(context.env, netuid, {
+        await loadSubnetStakeFlowFromChainCore(context.env, netuid, {
           window: windowParam,
           direction: directionParam,
         })
@@ -8998,10 +9001,10 @@ const rootValue = {
       // NO TIER READ (#10190): METAGRAPH_ACCOUNT_EVENTS_SOURCE reads "retired" in
       // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
       // resolved to null before it could touch DATA_API.
-      // The projection tier REST and MCP both read (#9540). Without this rung
-      // the ladder below is the whole answer, and the retired flag above
-      // guarantees we reach it -- a confident zero, with no error to say so.
-      ((await loadChainStakeFlowFromArtifact(
+      // The chain core's groups, the reader REST and MCP share
+      // (src/chain-core-stake-flow.ts). Without this rung the ladder below is
+      // the whole answer -- a confident zero, with no error to say so.
+      ((await loadChainStakeFlow(
         context.env,
         {
           window: requestedWindow,
