@@ -13329,7 +13329,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 36,
-      "provider": "leoma",
+      "provider": "opentensor",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -13347,7 +13347,7 @@
       "error": null,
       "kind": "website",
       "netuid": 36,
-      "provider": "leoma",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13461,7 +13461,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 36,
-      "provider": "leoma",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -13480,7 +13480,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 36,
-      "provider": "leoma",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13499,7 +13499,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 36,
-      "provider": "leoma",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -13518,7 +13518,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 36,
-      "provider": "leoma",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -13537,7 +13537,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 36,
-      "provider": "leoma",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -13556,7 +13556,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 36,
-      "provider": "leoma",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -13575,7 +13575,7 @@
       "error": null,
       "kind": "website",
       "netuid": 36,
-      "provider": "leoma",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13594,7 +13594,7 @@
       "error": null,
       "kind": "website",
       "netuid": 36,
-      "provider": "leoma",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13613,7 +13613,7 @@
       "error": null,
       "kind": "website",
       "netuid": 36,
-      "provider": "leoma",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13632,7 +13632,7 @@
       "error": null,
       "kind": "website",
       "netuid": 36,
-      "provider": "leoma",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13651,7 +13651,7 @@
       "error": null,
       "kind": "website",
       "netuid": 36,
-      "provider": "leoma",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13670,7 +13670,7 @@
       "error": null,
       "kind": "website",
       "netuid": 36,
-      "provider": "leoma",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13689,7 +13689,7 @@
       "error": null,
       "kind": "website",
       "netuid": 36,
-      "provider": "leoma",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13708,7 +13708,7 @@
       "error": null,
       "kind": "website",
       "netuid": 36,
-      "provider": "leoma",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13727,7 +13727,7 @@
       "error": null,
       "kind": "website",
       "netuid": 36,
-      "provider": "leoma",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -50623,7 +50623,6 @@
       "its-ai": 18,
       "layer1compute": 10,
       "leadpoet": 19,
-      "leoma": 17,
       "liquidity": 8,
       "lium": 22,
       "luminar-network": 7,
@@ -50639,7 +50638,7 @@
       "numinous": 15,
       "one-covenant": 50,
       "oneoneone": 5,
-      "opentensor": 366,
+      "opentensor": 383,
       "oro": 19,
       "platform-network": 14,
       "poker44": 18,

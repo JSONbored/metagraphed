@@ -844,19 +844,6 @@
       "drift_status": "not-captured",
       "error": "no machine-readable OpenAPI JSON found",
       "hash": null,
-      "netuid": 36,
-      "path": null,
-      "previous_hash": null,
-      "schema_url": "https://api.leoma.ai/openapi.json",
-      "status": "not-found",
-      "subnet_slug": "sn-36",
-      "surface_id": "sn-36-leoma-openapi",
-      "url": "https://api.leoma.ai/openapi.json"
-    },
-    {
-      "drift_status": "not-captured",
-      "error": "no machine-readable OpenAPI JSON found",
-      "hash": null,
       "netuid": 37,
       "path": null,
       "previous_hash": null,
@@ -2380,15 +2367,15 @@
       "changed": 2,
       "missing-after-previous-capture": 1,
       "new": 2,
-      "not-captured": 13,
+      "not-captured": 12,
       "unchanged": 46
     },
     "by_status": {
       "captured": 50,
-      "not-found": 11,
+      "not-found": 10,
       "unsafe": 3
     },
     "schema_count": 50,
-    "surface_count": 64
+    "surface_count": 63
   }
 }
