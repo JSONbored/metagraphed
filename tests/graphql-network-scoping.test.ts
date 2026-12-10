@@ -17,7 +17,6 @@ import {
   networkScopedRoute,
 } from "../src/chain-network.ts";
 import { NATIVE_FIXTURE_ENV } from "./helpers/native-fixture-token.ts";
-import { chainTable } from "../src/chain-network.ts";
 import type { Row } from "./row-type.ts";
 
 /**
@@ -121,16 +120,6 @@ describe("the resolvers ask the twin path", () => {
       );
       assert.equal(queries.length, 0, `${text}: nothing may be read`);
     }
-  });
-
-  test("blocks() with no network still reads the mainnet table", async () => {
-    const queries = recordingLakehouse();
-    await query("{ blocks(limit: 1) { total } }", LAKEHOUSE_ENV);
-    assert.equal(queries.length, 1);
-    assert.equal(queries.blockFeed.mock.calls[0]![3], "mainnet");
-    // Same read, different chain -- the two tables must not be the same string,
-    // or the assertion above would hold for a resolver that ignored `network`.
-    assert.notEqual(chainTable("blocks"), chainTable("blocks", "testnet"));
   });
 
   test("a chain rollup forwards it to the projection key", async () => {

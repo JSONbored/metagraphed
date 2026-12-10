@@ -50,7 +50,7 @@ import {
 } from "./chain-core-read.ts";
 import { buildBlock, buildBlockFeed, declineBlock } from "./blocks.ts";
 import {
-  fetchBlockRowsFromR2Sql,
+  blockFeedQueryIsExpressible,
   loadBlockWithEconomicsFromR2Sql,
   safeAuthorLiteral,
   type BlockFeedQuery,
@@ -297,6 +297,7 @@ export async function loadBlockFeedColdTier(
   const limit = safeBlockNumber(query.limit);
   const offset = safeBlockNumber(query.offset ?? 0);
   if (limit === null || offset === null || limit <= 0) return null;
+  if (!blockFeedQueryIsExpressible(query)) return null;
 
   const cursor = decodeBlockFeedCursor(query.cursor);
 
@@ -351,80 +352,33 @@ export async function loadBlockFeedColdTier(
     }
   }
 
-  // One seam for the whole page, bounded by the range's own top: a range
-  // inside the configured floor asks only the chain core's floor, never the
-  // watermark (src/blocks-seam.ts). A filter the store leg cannot answer
-  // keeps the archive's own seam, including blocks above the core's floor.
+  // The chain core is the feed's one source: the archive's block feed had no
+  // writer and is gone. A filter the core leg cannot answer, a core that is
+  // absent or failed, or a page that runs below the core's floor has nothing
+  // else to read, so a configured history owner says history_unavailable
+  // rather than answering a short page that would read as the end of the
+  // chain.
+  const unavailable = async () => {
+    await requireRetainedHistoryAnswer(env, Promise.resolve(null));
+    return null;
+  };
   const storeAnswers =
     storeCanServe(query) ||
     (chainViewsStore(env) !== null && query.author == null);
-  const seam = storeAnswers
-    ? await resolveReadBlocksSeam(env, {}, network, hi)
-    : await resolveArchiveBlocksSeam(env, {}, network, hi);
-  // The D1 leg is mainnet's alone: its rows have no network dimension, so
-  // consulting it for another chain would splice mainnet blocks into that
-  // chain's feed -- indistinguishable from real ones, since both are just
-  // heights and hashes.
-  const stored =
-    mainnet && (hi === null || hi > seam) && storeAnswers
-      ? await storeHeadRows(env, query, cursor, seam, want)
-      : [];
-
-  let rows = stored ?? [];
-  // A store leg that failed leaves the lake its own seam: the blocks above
-  // the core's floor it holds are still its to serve, rather than a page
-  // that stops at the floor.
-  const lakeSeam =
-    mainnet && stored === null
-      ? await resolveArchiveBlocksSeam(env, {}, network, hi)
-      : seam;
-  // The lake leg holds nothing for a range starting above its seam, nor
-  // anything at all under a seam below 0 (a chain core holding every block
-  // from genesis). With the store leg failed too, nothing answered: decline.
-  const lakeHolds =
-    !mainnet || (lakeSeam >= 0 && (lo === null || lo <= lakeSeam));
-  if (!lakeHolds && author) {
-    // Neither tier covered this author request. A configured owner cannot
-    // report an empty page in place of unknown attribution.
+  if (!mainnet || !storeAnswers) return unavailable();
+  // One seam for the whole page, bounded by the range's own top: a range
+  // inside the configured floor asks only the chain core's floor, never the
+  // watermark (src/blocks-seam.ts).
+  const seam = await resolveReadBlocksSeam(env, {}, network, hi);
+  if (hi !== null && hi <= seam) return unavailable();
+  const rows = await storeHeadRows(env, query, cursor, seam, want);
+  if (rows === null) return unavailable();
+  if (rows.length < want && seam >= 0 && (lo === null || lo <= seam)) {
+    // The rest of the page lies below the core's floor. With no history owner
+    // configured the core's rows are all there is to serve.
     await requireRetainedHistoryAnswer(env, Promise.resolve(null));
-    return null;
+    if (rows.length === 0) return null;
   }
-  if (stored === null && !lakeHolds) return null;
-  if (rows.length < want && lakeHolds) {
-    // Continue strictly BELOW whatever the head leg returned so a block cannot
-    // appear twice. With head rows, the continuation is the last row's OWN
-    // cursor token -- the exact mechanism a client would use, already tighter
-    // than any cursor the caller sent (the store leg consumed it). With none,
-    // an exclusive block ceiling at the seam bounds the lake leg instead.
-    const lastHead = rows.length ? rows[rows.length - 1]! : null;
-    const continuation = lastHead
-      ? encodeBlockFeedCursor(lastHead, cursor)
-      : null;
-    // RAW rows, deliberately: they are formatted once below, together with the
-    // store rows, so both sources go through the formatter exactly the same way.
-    const lake = await fetchBlockRowsFromR2Sql(
-      env,
-      {
-        ...query,
-        limit: want - rows.length,
-        offset: 0,
-        cursor: continuation ?? query.cursor,
-        // The ceiling exists only to stop the lake leg re-serving rows the store leg
-        // already covered. Off mainnet there IS no D1 leg, so there is nothing to
-        // exclude and a ceiling would be actively wrong: the seam is 0 there, so
-        // `block_number < seam + 1` would cap the whole feed at block 0.
-        ceilingBlock:
-          network !== DEFAULT_CHAIN_NETWORK ||
-          (lastHead && cursor?.mode === "observed")
-            ? null
-            : lakeSeam + 1,
-      },
-      network,
-    );
-    if (lake === null && rows.length === 0) return null;
-    if (lake) rows = rows.concat(lake.rows);
-  }
-
   return formatBlockFeedPage(rows, limit, offset, cursor);
 }
 

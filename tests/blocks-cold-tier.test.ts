@@ -31,11 +31,7 @@ import {
 import { NATIVE_FIXTURE_ENV } from "./helpers/native-fixture-token.ts";
 import { RetainedHistoryUnavailableError } from "../src/retained-history-store.ts";
 import { CHAIN_CORE_DETAIL } from "../src/chain-core-read.ts";
-import {
-  publishedBlocksSeam,
-  resolveReadBlocksSeam,
-  RETAINED_SEAM_TTL_MS,
-} from "../src/blocks-seam.ts";
+import { resolveReadBlocksSeam } from "../src/blocks-seam.ts";
 import {
   DECODE_WATERMARK_KEY,
   resetDecodeWatermarkCache,
@@ -48,18 +44,23 @@ const SEAM = DEFAULT_BLOCKS_SEAM; // 8_759_336
 beforeEach(() => resetDecodeWatermarkCache());
 
 /** The chain core's read store, answering its block reads with `rows` and
- * recording what it was asked. Its window reads answer nothing, so the seam
- * is the lakehouse's own.
+ * recording what it was asked. Its window read answers nothing unless a
+ * `floor` is given, so the seam is the archive's own; a floor of 0 is a core
+ * holding every block from genesis (seam -1).
  *
  * `sql` and `params` are LIVE views over the reads, so the assertions -- many
  * of which read them after the loader has run -- hold them across the call. */
 function runner(
   rows: Record<string, unknown>[],
-  opts: { throws?: boolean } = {},
+  opts: { throws?: boolean; floor?: number } = {},
 ) {
   const sql: string[] = [];
   const params: unknown[][] = [];
   const query = async (text: string, values: unknown[] = []) => {
+    if (text === CHAIN_CORE_DETAIL.coverage)
+      return opts.floor === undefined
+        ? []
+        : [{ floor: String(opts.floor), head: "99999999", observed: null }];
     const statement = text.replace(/\s+/g, " ").trim();
     if (!/FROM chain\.block_rows/.test(statement)) return [];
     sql.push(statement);
@@ -131,200 +132,8 @@ function archive(body: unknown, reads?: string[]) {
   };
 }
 
-/** A selected native store whose receipt was generated at `generatedAt`; like
- * the store, it answers no census once that receipt is stale or from the future. */
-function retained(through: number | null, generatedAt = Date.now()) {
-  const census = async (_network: string, at: number) =>
-    generatedAt > at || at - generatedAt > 7_200_000
-      ? null
-      : through === null
-        ? { lo: null, hi: null, n: 0 }
-        : { lo: 0, hi: through, n: through + 1 };
-  return {
-    RETAINED_BLOCKS_NETWORKS: "mainnet,testnet",
-    RETAINED_BLOCKS_STORE: {
-      census,
-      sync: async () => new Response(null, { status: 503 }),
-      rows: async () => null,
-      observedAt: async () => null,
-    },
-  };
-}
-
-describe("retained publication bounds block routing", () => {
-  test("concurrent reads share a bounded memo, expire and respect fresh reads and binding selection", async () => {
-    const start = Date.now();
-    let now = start;
-    // The receipt is stamped at the test's own clock: a default stamp read
-    // after `start` lies in the future of every read at `start` whenever the
-    // millisecond turns between them, and the census answers nothing.
-    const selected = {
-      ...archive({ decoded_through: SEAM + 451 }),
-      ...retained(SEAM, start),
-    };
-    const read = vi.spyOn(selected.RETAINED_BLOCKS_STORE, "census");
-    const deps = { now: () => now };
-    assert.deepEqual(
-      await Promise.all([
-        resolveBlocksSeam(selected, deps),
-        resolveBlocksSeam(selected, deps),
-      ]),
-      [SEAM, SEAM],
-    );
-    assert.equal(read.mock.calls.length, 1);
-    now += RETAINED_SEAM_TTL_MS;
-    await resolveBlocksSeam(selected, deps);
-    assert.equal(read.mock.calls.length, 2);
-    await resolveBlocksSeam(selected, { ...deps, fresh: true });
-    assert.equal(read.mock.calls.length, 3);
-    assert.equal(
-      await resolveBlocksSeam(
-        { ...selected, RETAINED_BLOCKS_NETWORKS: "testnet" },
-        deps,
-      ),
-      SEAM + 451,
-    );
-    assert.equal(read.mock.calls.length, 3);
-    assert.equal(
-      await resolveBlocksSeam(
-        { ...selected, ...retained(SEAM + 451, start) },
-        deps,
-      ),
-      SEAM + 451,
-    );
-  });
-
-  test("a failed selected census stays unavailable and retries after its bounded memo", async () => {
-    const start = Date.now();
-    const selected = {
-      ...archive({ decoded_through: SEAM + 451 }),
-      ...retained(null),
-    };
-    const read = vi.spyOn(selected.RETAINED_BLOCKS_STORE, "census");
-    for (let i = 0; i < 2; i++)
-      await assert.rejects(
-        resolveBlocksSeam(selected, { now: () => start }),
-        RetainedHistoryUnavailableError,
-      );
-    assert.equal(read.mock.calls.length, 1);
-    read.mockImplementation(retained(SEAM + 451).RETAINED_BLOCKS_STORE.census);
-    assert.equal(
-      await resolveBlocksSeam(selected, {
-        now: () => start + RETAINED_SEAM_TTL_MS,
-      }),
-      SEAM + 451,
-    );
-    assert.equal(read.mock.calls.length, 2);
-  });
-
-  test("a decoded block pending retained publication still uses the hot copy", async () => {
-    const height = SEAM + 451;
-    const { db, sql } = runner([headRow(height)]);
-    const queries = lakeFetch([]);
-    const data = await loadBlockColdTier(
-      {
-        ...TOKEN,
-        ...db,
-        ...archive({ decoded_through: height }),
-        ...retained(SEAM),
-      } as never,
-      String(height),
-    );
-    assert.equal(data!.block!.block_number, height);
-    assert.equal(sql.length, 1);
-    assert.equal(queries.block.mock.calls.length, 0);
-  });
-
-  test("feed routing uses the retained boundary until its next committed publication", async () => {
-    const { db, params } = runner([headRow(SEAM + 450)]);
-    lakeFetch([]);
-    await loadBlockFeedColdTier(
-      {
-        ...TOKEN,
-        ...db,
-        ...archive({ decoded_through: SEAM + 451 }),
-        ...retained(SEAM),
-      } as never,
-      { limit: 1, offset: 0 },
-    );
-    assert.equal(params[0]![1], SEAM);
-    assert.equal(
-      await resolveBlocksSeam({
-        ...archive({ decoded_through: SEAM + 451 }),
-        ...retained(SEAM + 451),
-      }),
-      SEAM + 451,
-    );
-  });
-
-  test("missing, empty, expired or regressed selected history cannot trust the decoder", async () => {
-    for (const owner of [
-      { RETAINED_BLOCKS_NETWORKS: "mainnet" },
-      retained(null),
-      retained(SEAM - 1),
-      retained(SEAM, Date.now() - 7_200_001),
-    ]) {
-      await assert.rejects(
-        resolveBlocksSeam({
-          ...archive({ decoded_through: SEAM + 451 }),
-          ...owner,
-        }),
-        RetainedHistoryUnavailableError,
-      );
-    }
-  });
-
-  test("a read routes the chain core's whole window past an unanswerable retained copy", async () => {
-    // The fleet on 2026-11-28: a selected retained owner with no census, and a
-    // chain core holding every detail family whole from 9,590,000.
-    const core = (floor: number | null) => ({
-      NATIVE_CHAIN_READ_STORE: {
-        tables: [],
-        store: {
-          query: async (text: string, values: unknown[]) => {
-            assert.equal(text, CHAIN_CORE_DETAIL.coverage);
-            assert.deepEqual(values, ["finney", "finney"]);
-            return floor === null
-              ? []
-              : [{ floor: String(floor), head: "9602400", observed: null }];
-          },
-        },
-      },
-    });
-    const owner = {
-      ...archive({ decoded_through: SEAM + 451 }),
-      RETAINED_BLOCKS_NETWORKS: "mainnet",
-    };
-    assert.equal(
-      await resolveReadBlocksSeam({ ...owner, ...core(9_590_000) }),
-      9_589_999,
-    );
-    // Retention keeps the strict seam: below the chain core's floor no
-    // retained copy holds the rows a prune would drop.
-    await assert.rejects(
-      resolveBlocksSeam({ ...owner, ...core(9_590_000) }),
-      RetainedHistoryUnavailableError,
-    );
-    // No chain core, one holding nothing whole, or one that cannot be read:
-    // the refusal stands.
-    for (const env of [
-      owner,
-      { ...owner, ...core(null) },
-      {
-        ...owner,
-        NATIVE_CHAIN_READ_STORE: {
-          tables: [],
-          store: { query: async () => Promise.reject(new Error("pool")) },
-        },
-      },
-    ])
-      await assert.rejects(
-        resolveReadBlocksSeam(env),
-        RetainedHistoryUnavailableError,
-      );
-  });
-
-  test("a read routes every block the chain core holds whole to it, even where the retained copy answers", async () => {
+describe("the chain core bounds block routing", () => {
+  test("a read routes every block the chain core holds whole to it, even where the archive answers", async () => {
     // Measured 2026-11-30: block 9,450,123 went to the archive (6.4 s, 59
     // reads) while the chain core held it whole from ~9,380,000.
     const core = (floor: number | null | Error) => ({
@@ -341,10 +150,7 @@ describe("retained publication bounds block routing", () => {
         },
       },
     });
-    const answering = {
-      ...archive({ decoded_through: SEAM + 4_000 }),
-      ...retained(SEAM + 4_000),
-    };
+    const answering = archive({ decoded_through: SEAM + 4_000 });
     // Below the archive's seam, the core's floor wins; above it, the seam
     // stands: the archive still answers what the core does not hold.
     assert.equal(
@@ -411,11 +217,8 @@ describe("retained publication bounds block routing", () => {
     assert.equal(reads.length, 1);
   });
 
-  test("an answering retained copy, and any other failure, pass through untouched", async () => {
-    const env = {
-      ...archive({ decoded_through: SEAM + 1 }),
-      ...retained(SEAM + 451),
-    };
+  test("with no chain core the read seam is the archive's, and any other failure passes through untouched", async () => {
+    const env = archive({ decoded_through: SEAM + 1 });
     assert.equal(
       await resolveReadBlocksSeam(env),
       await resolveBlocksSeam(env),
@@ -432,17 +235,24 @@ describe("retained publication bounds block routing", () => {
   });
 
   test("the same rule preserves the verified floor and the non-mainnet source boundary", async () => {
-    assert.equal(publishedBlocksSeam(SEAM, undefined, SEAM + 451), SEAM);
-    assert.equal(publishedBlocksSeam(SEAM, SEAM + 1, SEAM + 451), SEAM + 1);
-    assert.throws(
-      () => publishedBlocksSeam(SEAM, SEAM + 451, NaN),
-      RetainedHistoryUnavailableError,
-    );
-    assert.equal(await resolveBlocksSeam(retained(SEAM), {}, "testnet"), 0);
-    const now = Date.now();
+    // Fresh reads: the decode watermark is memoized per network.
+    const fresh = { fresh: true };
+    assert.equal(await resolveBlocksSeam({}, fresh), SEAM);
     assert.equal(
-      await resolveBlocksSeam(retained(SEAM, now), { now: () => now }),
+      await resolveBlocksSeam(archive({ decoded_through: SEAM - 1 }), fresh),
       SEAM,
+    );
+    assert.equal(
+      await resolveBlocksSeam(archive({ decoded_through: SEAM + 1 }), fresh),
+      SEAM + 1,
+    );
+    assert.equal(
+      await resolveBlocksSeam(
+        archive({ decoded_through: SEAM + 1 }),
+        {},
+        "testnet",
+      ),
+      0,
     );
   });
 });
@@ -570,33 +380,24 @@ describe("storeCanServe", () => {
 });
 
 describe("loadBlockFeedColdTier", () => {
-  test("historical ceilings bypass hot storage and preserve filtered cursor pages", async () => {
-    for (const ceiling of [SEAM, SEAM - 1, SEAM + 4_000]) {
+  test("a range below the seam, or a failed chain core, declines as history_unavailable", async () => {
+    for (const ceiling of [SEAM, SEAM - 1, SEAM + 4_000, SEAM + 4_001]) {
       resetDecodeWatermarkCache();
       const { db, sql } = runner([], { throws: true });
-      const watermarks: string[] = [];
-      const rows = [lakeRow(ceiling), lakeRow(ceiling - 1)];
-      const queries = lakeFetch(rows);
-      const cursor = `${rows[0]!.observed_at + 1}.${ceiling + 1}`;
-      const data = await loadBlockFeedColdTier(
-        {
-          ...TOKEN,
-          ...db,
-          ...archive({ decoded_through: SEAM + 4_000 }, watermarks),
-        } as never,
-        { limit: 2, offset: 25, blockEnd: ceiling, cursor, minExtrinsics: 2 },
+      await assert.rejects(
+        loadBlockFeedColdTier(
+          {
+            ...TOKEN,
+            ...db,
+            ...archive({ decoded_through: SEAM + 4_000 }),
+          } as never,
+          { limit: 2, offset: 0, blockEnd: ceiling, minExtrinsics: 2 },
+        ),
+        RetainedHistoryUnavailableError,
       );
-      assert.deepEqual(sql, [], "a hot-store outage cannot delay this page");
-      assert.equal(watermarks.length, ceiling > SEAM ? 1 : 0);
-      assert.deepEqual(
-        data!.blocks.map((b) => b.block_number),
-        [ceiling, ceiling - 1],
-      );
-      assert.equal(data!.next_cursor, `${rows[1]!.observed_at}.${ceiling - 1}`);
-      const clauses = queries.blockFeed.mock.calls[0]![1].join(" AND ");
-      assert.match(clauses, new RegExp(`block_number <= ${ceiling}`));
-      assert.match(clauses, /extrinsic_count >= 2/);
-      assert.match(clauses, /\(observed_at, block_number\) </);
+      // Only a range reaching above the seam (the decoded height) asks the
+      // core at all.
+      assert.equal(sql.length, ceiling > SEAM + 4_000 ? 1 : 0);
     }
   });
 
@@ -615,49 +416,39 @@ describe("loadBlockFeedColdTier", () => {
     assert.equal(queries.length, 0, "no lakehouse query needed");
   });
 
-  test("stitches D1 then the lakehouse, strictly below the last store row", async () => {
+  test("a short page above the core's floor declines rather than ending the chain", async () => {
     const { db } = runner([headRow(SEAM + 1)]);
-    const queries = lakeFetch([lakeRow(SEAM), lakeRow(SEAM - 1)]);
-    const data = await loadBlockFeedColdTier({ ...TOKEN, ...db } as never, {
-      limit: 3,
-      offset: 0,
-    });
+    await assert.rejects(
+      loadBlockFeedColdTier({ ...TOKEN, ...db } as never, {
+        limit: 3,
+        offset: 0,
+      }),
+      RetainedHistoryUnavailableError,
+    );
+    // A core holding every block from genesis: the short page is the chain.
+    const { db: genesis } = runner([headRow(SEAM + 1)], { floor: 0 });
+    const data = await loadBlockFeedColdTier(
+      { ...TOKEN, ...genesis } as never,
+      { limit: 3, offset: 0 },
+    );
     assert.deepEqual(
       data!.blocks.map((b) => b.block_number),
-      [SEAM + 1, SEAM, SEAM - 1],
-      "contiguous across the seam, in order, no duplicate",
-    );
-    assert.match(
-      queries.blockFeed.mock.calls[0]![1].join(" AND "),
-      new RegExp(`block_number < ${SEAM + 1}`),
-      "continues via the last store row's own cursor token",
+      [SEAM + 1],
     );
   });
 
-  test("with no store rows the lakehouse leg starts at the seam itself", async () => {
-    const { db } = runner([]);
-    const queries = lakeFetch([lakeRow(SEAM)]);
-    await loadBlockFeedColdTier({ ...TOKEN, ...db } as never, {
-      limit: 1,
-      offset: 0,
-    });
-    // No store rows -> an exclusive block ceiling at the seam, not a tuple seek.
-    assert.match(
-      queries.blockFeed.mock.calls[0]![1].join(" AND "),
-      new RegExp(`block_number < ${SEAM + 1}`),
-    );
-  });
-
-  test("a filter D1 cannot express skips the D1 leg entirely", async () => {
+  test("a filter the chain core cannot prove skips its head leg and declines", async () => {
     const { db, sql } = runner([headRow(SEAM + 1)]);
-    const queries = lakeFetch([lakeRow(10)]);
-    const data = await loadBlockFeedColdTier(
-      { ...TOKEN, ...db } as never,
-      {
-        limit: 5,
-        offset: 0,
-        author: "5EYCAe5jLQhn6ofDSvqF6iY53erXNkwhyE1aCEgvi1NNs91F",
-      } as never,
+    await assert.rejects(
+      loadBlockFeedColdTier(
+        { ...TOKEN, ...db } as never,
+        {
+          limit: 5,
+          offset: 0,
+          author: "5EYCAe5jLQhn6ofDSvqF6iY53erXNkwhyE1aCEgvi1NNs91F",
+        } as never,
+      ),
+      RetainedHistoryUnavailableError,
     );
     // The store is asked once, for the indexed author proof, which this
     // mock leaves unproven; its head leg never runs the filter.
@@ -667,27 +458,21 @@ describe("loadBlockFeedColdTier", () => {
       "only the indexed author proof reached the store",
     );
     assert.match(sql[0]!, /AS author_coverage_complete/);
-    assert.equal(data!.blocks.length, 1);
-    assert.match(
-      queries.blockFeed.mock.calls[0]![1].join(" AND "),
-      /author = '5EYC/,
-      "the filter reached the lakehouse",
-    );
   });
 
-  test("offset is applied once, after both legs are concatenated", async () => {
-    const { db } = runner([headRow(SEAM + 2), headRow(SEAM + 1)]);
-    const queries = lakeFetch([lakeRow(SEAM), lakeRow(SEAM - 1)]);
+  test("offset is applied once, after the rows are read", async () => {
+    const { db } = runner(
+      [SEAM + 4, SEAM + 3, SEAM + 2, SEAM + 1].map(headRow),
+      { floor: 0 },
+    );
     const data = await loadBlockFeedColdTier({ ...TOKEN, ...db } as never, {
       limit: 2,
       offset: 2,
     });
     assert.deepEqual(
       data!.blocks.map((b) => b.block_number),
-      [SEAM, SEAM - 1],
-      "skipped the two store rows, not two rows of each source",
+      [SEAM + 2, SEAM + 1],
     );
-    assert.equal(queries.length, 1);
   });
 
   test("store rows are formatted ONCE, by the shared formatter", async () => {
@@ -707,14 +492,15 @@ describe("loadBlockFeedColdTier", () => {
     );
   });
 
-  test("a a cold store degrades to the lakehouse rather than failing", async () => {
+  test("a cold chain core declines instead of answering an empty chain", async () => {
     const { db } = runner([], { throws: true });
-    lakeFetch([lakeRow(SEAM)]);
-    const data = await loadBlockFeedColdTier({ ...TOKEN, ...db } as never, {
-      limit: 1,
-      offset: 0,
-    });
-    assert.equal(data!.blocks.length, 1);
+    await assert.rejects(
+      loadBlockFeedColdTier({ ...TOKEN, ...db } as never, {
+        limit: 1,
+        offset: 0,
+      }),
+      RetainedHistoryUnavailableError,
+    );
   });
 
   test("configured sources failing report unavailable instead of an empty chain", async () => {
@@ -753,25 +539,12 @@ describe("loadBlockFeedColdTier", () => {
       `bh1.${SEAM + 1}.${1_700_000_000_000 + SEAM + 1}.n.n`,
     );
 
-    const { db: db2 } = runner([headRow(SEAM + 1)]);
-    lakeFetch([]);
-    const short = await loadBlockFeedColdTier(
-      { ...TOKEN, METAGRAPH_HEALTH_DB: db2 } as never,
-      {
-        limit: 5,
-        offset: 0,
-      },
-    );
-    assert.equal(short!.next_cursor ?? null, null);
-  });
-
-  test("an unbound D1 still serves the lakehouse range", async () => {
-    lakeFetch([lakeRow(SEAM)]);
-    const data = await loadBlockFeedColdTier({ ...TOKEN } as never, {
-      limit: 1,
+    const { db: db2 } = runner([headRow(SEAM + 1)], { floor: 0 });
+    const short = await loadBlockFeedColdTier({ ...TOKEN, ...db2 } as never, {
+      limit: 5,
       offset: 0,
     });
-    assert.equal(data!.blocks.length, 1);
+    assert.equal(short!.next_cursor ?? null, null);
   });
 
   test("range and count filters reach the store as bound parameters", async () => {
@@ -824,28 +597,8 @@ describe("loadBlockFeedColdTier", () => {
     }
   });
 
-  test("a non-array store result is treated as empty, not as rows", async () => {
-    const db = {
-      prepare: () => ({
-        bind: () => ({ all: async () => ({ results: "not-an-array" }) }),
-      }),
-    };
-    lakeFetch([lakeRow(SEAM)]);
-    const data = await loadBlockFeedColdTier({ ...TOKEN, ...db } as never, {
-      limit: 1,
-      offset: 0,
-    });
-    assert.equal(data!.blocks.length, 1);
-    assert.equal(
-      data!.blocks[0]!.block_number,
-      SEAM,
-      "came from the lakehouse",
-    );
-  });
-
   test("an omitted offset defaults to zero; a malformed one declines", async () => {
-    const { db } = runner([headRow(SEAM + 1)]);
-    lakeFetch([]);
+    const { db } = runner([headRow(SEAM + 1)], { floor: 0 });
     const ok = await loadBlockFeedColdTier(
       { ...TOKEN, ...db } as never,
       { limit: 2 } as never,
@@ -862,24 +615,6 @@ describe("loadBlockFeedColdTier", () => {
         } as never,
       ),
       null,
-    );
-  });
-
-  test("with no store rows the caller's cursor token reaches the lakehouse leg", async () => {
-    const { db } = runner([]);
-    const queries = lakeFetch([lakeRow(500)]);
-    await loadBlockFeedColdTier(
-      { ...TOKEN, ...db } as never,
-      {
-        limit: 1,
-        offset: 0,
-        cursor: "1700000000501.501",
-      } as never,
-    );
-    assert.match(
-      queries.blockFeed.mock.calls[0]![1].join(" AND "),
-      /\(observed_at, block_number\) < \(1700000000501, 501\)/,
-      "the caller's own token seeks the lake leg",
     );
   });
 
@@ -935,7 +670,7 @@ describe("loadBlockFeedColdTier", () => {
     const data = await loadBlockFeedColdTier(
       { ...TOKEN, ...db } as never,
       {
-        limit: 2,
+        limit: 1,
         offset: 0,
         cursor: "junk",
       } as never,
@@ -943,7 +678,7 @@ describe("loadBlockFeedColdTier", () => {
     assert.ok(data, "page 1, not a decline");
     assert.deepEqual(
       params[0]!.slice(1),
-      [SEAM, 2],
+      [SEAM, 1],
       "no seek bound for a bad token",
     );
   });

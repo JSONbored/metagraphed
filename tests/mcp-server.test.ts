@@ -17228,14 +17228,13 @@ describe("MCP block-explorer tools — lakehouse cold tier answers when Postgres
     globalThis.fetch = realFetch;
   });
 
-  test("list_blocks serves the lakehouse feed with data-api's cursor token", async () => {
-    const queries = nativeDetailReaders({ blocks: [LAKE_BLOCK] });
+  test("list_blocks with no chain core says the history is unavailable, not an empty chain", async () => {
     const res = await callTool("list_blocks", { limit: 1 }, { env: LAKE_ENV });
-    const data = res.body.result.structuredContent;
-    assert.equal(data.blocks.length, 1);
-    assert.equal(data.blocks[0].block_number, 4200000);
-    assert.equal(data.next_cursor, "bh1.4200000.1750009000000.n.n");
-    assert.equal(queries.blockFeed.mock.calls.length, 1);
+    assert.equal(res.body.result.isError, true);
+    assert.equal(
+      res.body.result.structuredContent.error.code,
+      "history_unavailable",
+    );
   });
 
   // #9212 wired the account_events cold tier into the REST handler ONLY, so

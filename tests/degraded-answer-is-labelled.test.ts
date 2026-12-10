@@ -66,10 +66,6 @@ async function withFetch<T>(
     nativeCalls!.push("indexed-extrinsic-feed");
     return [];
   });
-  native?.blockFeed.mockImplementation(async () => {
-    nativeCalls!.push("retained-block-feed");
-    return [];
-  });
   try {
     return await run();
   } finally {

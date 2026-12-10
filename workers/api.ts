@@ -6398,14 +6398,6 @@ async function dispatchRequest(
         "The state sync writer returned an unreadable response.",
     });
   }
-  if (url.pathname === "/api/v1/internal/retained-blocks-sync") {
-    return proxyToDataApi(request, env, {
-      code: "retained_blocks_sync_unavailable",
-      notBoundMessage: "The retained blocks tier is not bound.",
-      unreadableMessage:
-        "The retained blocks tier returned an unreadable response.",
-    });
-  }
   if (url.pathname === "/api/v1/internal/native-store-export") {
     return (
       (await internalSyncRateLimited(request, env)) ??

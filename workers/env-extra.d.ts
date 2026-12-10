@@ -269,9 +269,6 @@ interface RuntimeSecretEnv {
   STATE_SNAPSHOT_STORE?: unknown;
   /** The state schema's pass writer (src/db/state-sync.ts). */
   STATE_SYNC_STORE?: unknown;
-  /** Separate credential and database for retained block source ingestion. */
-  RETAINED_BLOCKS_SYNC_SECRET?: string;
-  RETAINED_BLOCKS_NETWORKS?: string;
   POSTHOG_EXCEPTION_STORM_WINDOW_MS?: string;
   POSTHOG_HOST?: string;
   POSTHOG_PROJECT_TOKEN?: string;

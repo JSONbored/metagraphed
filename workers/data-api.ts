@@ -78,7 +78,6 @@ import {
   handleArchiveSync,
 } from "../src/archive-history-sync.ts";
 import { handleStateExport } from "../src/state-export.ts";
-import { handleRetainedBlocksSync } from "../src/retained-blocks-sync.ts";
 import {
   accountBalanceSyncRowSchema,
   accountIdentitySyncRowSchema,
@@ -8478,12 +8477,6 @@ async function dispatchDataApiRequest(
       url.pathname === "/api/v1/internal/account-balances-sync"
     ) {
       return handleAccountBalancesSync(request, env, ctx);
-    }
-    if (
-      request.method === "POST" &&
-      url.pathname === "/api/v1/internal/retained-blocks-sync"
-    ) {
-      return handleRetainedBlocksSync(request, env);
     }
     if (
       request.method === "POST" &&

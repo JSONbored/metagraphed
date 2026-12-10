@@ -30,13 +30,8 @@ const { pg } = await vi.hoisted(async () => ({
 vi.mock("pg", () => pg.module);
 
 const native = vi.hoisted(() => ({
-  blocks: vi.fn(),
   block: vi.fn(),
   extrinsics: vi.fn(),
-}));
-vi.mock("../src/retained-blocks-read.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/retained-blocks-read.ts")>()),
-  readRetainedBlockRows: native.blocks,
 }));
 vi.mock("../src/indexed-history-store.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/indexed-history-store.ts")>()),
@@ -46,7 +41,6 @@ vi.mock("../src/indexed-extrinsic-feeds.ts", () => ({
   loadIndexedExtrinsicFeedPage: native.extrinsics,
 }));
 beforeEach(() => {
-  native.blocks.mockReset().mockResolvedValue([]);
   native.block.mockReset().mockResolvedValue(undefined);
   native.extrinsics.mockReset().mockResolvedValue([]);
 });
@@ -69,10 +63,8 @@ import {
 import { isMainnetOnlyApiPath } from "../workers/api.ts";
 import { API_ROUTES, MAINNET_ONLY_ROUTE_PATHS } from "../src/contracts.ts";
 import { concretePath } from "./concrete-path.ts";
-import {
-  loadBlockFeedFromR2Sql,
-  loadBlockFromR2Sql,
-} from "../src/r2-sql-blocks.ts";
+import { loadBlockFromR2Sql } from "../src/r2-sql-blocks.ts";
+import { RetainedHistoryUnavailableError } from "../src/retained-history-store.ts";
 import {
   loadBlockFeedColdTier,
   loadBlockColdTier,
@@ -178,15 +170,6 @@ describe("every chain-history reader targets its network's namespace", () => {
     (network?: "mainnet" | "testnet") => Promise<unknown>,
   ][] = [
     [
-      "blocks feed",
-      (network) =>
-        loadBlockFeedFromR2Sql(
-          mockEnv(TOKEN),
-          { limit: 5, offset: 0 },
-          network,
-        ),
-    ],
-    [
       "block detail",
       (network) => loadBlockFromR2Sql(mockEnv(TOKEN), "100", network),
     ],
@@ -218,13 +201,11 @@ describe("every chain-history reader targets its network's namespace", () => {
   for (const [name, run] of cases) {
     test(`${name}: testnet reads chain_testnet, default reads chain`, async () => {
       const nativeReader =
-        name === "blocks feed"
-          ? native.blocks
-          : name === "block detail"
-            ? native.block
-            : name === "extrinsics feed"
-              ? native.extrinsics
-              : null;
+        name === "block detail"
+          ? native.block
+          : name === "extrinsics feed"
+            ? native.extrinsics
+            : null;
       if (nativeReader) {
         for (const network of ["testnet", undefined] as const) {
           nativeReader.mockClear();
@@ -307,7 +288,11 @@ describe("the hot tier is mainnet's alone", () => {
     const { env, queries } = hotTierEnv();
     resetDecodeWatermarkCache();
     await withSql([], async () => {
-      await loadBlockFeedColdTier(env, { limit: 5, offset: 0 }, "testnet");
+      // Off mainnet the feed has no source: it declines, unread.
+      await assert.rejects(
+        loadBlockFeedColdTier(env, { limit: 5, offset: 0 }, "testnet"),
+        RetainedHistoryUnavailableError,
+      );
       await loadBlockColdTier(env, "7700001", "testnet");
     });
     assert.deepEqual(
@@ -325,7 +310,12 @@ describe("the hot tier is mainnet's alone", () => {
     const { env, queries } = hotTierEnv();
     resetDecodeWatermarkCache();
     await withSql([], async () => {
-      await loadBlockFeedColdTier(env, { limit: 5, offset: 0 });
+      // An empty core above the configured floor is a page it cannot fill,
+      // so it declines -- after asking the core.
+      await assert.rejects(
+        loadBlockFeedColdTier(env, { limit: 5, offset: 0 }),
+        RetainedHistoryUnavailableError,
+      );
     });
     assert.ok(
       queries.some((q) => q.includes("chain.block_rows")),
@@ -333,26 +323,6 @@ describe("the hot tier is mainnet's alone", () => {
     );
   });
 
-  test("a testnet feed is not capped at block 0 by the seam", async () => {
-    // Regression guard. The lake leg bounds itself with `block_number < seam+1`
-    // to avoid re-serving rows the D1 leg covered. With a seam of 0 and no D1
-    // leg, that ceiling would cap the entire feed at block 0 — an empty testnet
-    // feed that looks exactly like "this chain has no blocks".
-    resetDecodeWatermarkCache();
-    await withSql([], async (queries) => {
-      await loadBlockFeedColdTier(
-        mockEnv(TOKEN),
-        { limit: 5, offset: 0 },
-        "testnet",
-      );
-      assert.equal(queries.length, 0);
-      assert.ok(native.blocks.mock.calls.length > 0);
-      for (const call of native.blocks.mock.calls) {
-        assert.equal(call[3], "testnet");
-        assert.ok(call[1].every((q: string) => !/block_number < 1\b/.test(q)));
-      }
-    });
-  });
   test("a testnet block inside the decoded range is RETURNED, not blanked", async () => {
     // The bug this pins (#9394 shipped it, caught in production): the detail
     // path reads `aboveSeam` as "too new for the lakehouse, D1 only". With the
