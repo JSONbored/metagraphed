@@ -17,10 +17,11 @@
 --
 --   The Root basket receiver's seven tables (0020, 0021, 0046), whose funds
 --   live in app.root_basket_fund_snapshots. market.basket_samples requires
---   trading_frozen (BasketTradingFrozen), which no legacy capture read, and
---   has no home for a fund's pending_entitlement_q64_bits,
---   price_divisor_q64_bits, rate0_q32_bits, tr_splice_q64_bits or
---   targets_count.
+--   trading_frozen (BasketTradingFrozen), which no legacy capture read, so
+--   they stay until an archive walk has filled their history from the chain.
+--   A fund's pending_entitlement_q64_bits is the typed staker_yield;
+--   targets_count, price_divisor_q64_bits, rate0_q32_bits and
+--   tr_splice_q64_bits have no typed column.
 --
 -- A table is dropped only while its typed replacement spans its history:
 -- its earliest capture, by time or by block, must not be older than the
