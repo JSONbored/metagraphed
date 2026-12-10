@@ -128,16 +128,6 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "mcp_sessions",
     "subnet_status_actor",
   ]),
-  retained: Object.freeze([
-    "history_block_authors",
-    "history_block_chunks",
-    "history_block_counts",
-    "history_block_source_counts",
-    "history_block_sources",
-    "history_block_state",
-    "history_blocks",
-  ]),
-  retained_views: Object.freeze(["history_block_rows"]),
   search: Object.freeze(["indexes", "vectors"]),
   // The chain core (ADR 0029, migration 0057): finalized chain facts, written
   // by the producer profile's chain-detail lane and read by everything else.
@@ -332,15 +322,9 @@ export type NativeSourceName = keyof typeof NATIVE_SOURCE_RELATIONS;
 /** A `_views` source is the read-only views of the schema its name begins with. */
 export type NativeSchemaName = Exclude<
   NativeSourceName,
-  | "retained_views"
-  | "chain_views"
-  | "state_views"
-  | "market_views"
-  | "app_views"
-  | "ops_views"
+  "chain_views" | "state_views" | "market_views" | "app_views" | "ops_views"
 >;
 const VIEW_SOURCES: Readonly<Record<string, NativeSchemaName>> = Object.freeze({
-  retained_views: "retained",
   chain_views: "chain",
   state_views: "state",
   market_views: "market",
@@ -354,7 +338,7 @@ export type NativeSourceOwners = Readonly<Record<NativeSchemaName, string>>;
  * is the public HTTP composition: reads everywhere, writes only the user-state
  * relations below -- so the narrow serving role passes startup verification
  * with exactly its own grants and a leaked serving credential cannot touch
- * acquisition, custody or retained history. */
+ * acquisition, custody or chain history. */
 export type NativeProcessProfile = "trusted" | "serving" | "producer";
 
 /** The relations the PUBLIC SERVING process writes, per schema -- user state
@@ -450,7 +434,6 @@ export const NATIVE_SERVING_WRITES: Readonly<
     "mcp_sessions",
     "subnet_status_actor",
   ]),
-  retained: Object.freeze([]),
   search: Object.freeze([]),
   chain: Object.freeze([]),
   state: Object.freeze([]),
@@ -489,7 +472,6 @@ export function nativeSourceDefinitions(
     "chain",
     "jobs",
     "realtime",
-    "retained",
     "search",
     "state",
     "market",
