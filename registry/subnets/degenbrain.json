@@ -31,7 +31,7 @@
   },
   "schema_version": 1,
   "slug": "sn-90",
-  "source_repo": "https://github.com/KubeTEE-AI/kubetee-subnet",
+  "source_repo": null,
   "status": "active",
   "surfaces": [
     {
@@ -346,5 +346,5 @@
       "url": "https://api.subnet90.com/api/test/results/%7Bchunk_id%7D"
     }
   ],
-  "website_url": "https://kubetee.ai"
+  "website_url": "https://subnet90.com/"
 }
