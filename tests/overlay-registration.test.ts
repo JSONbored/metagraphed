@@ -8,7 +8,11 @@ import {
   overlayDescribesRegistration,
   partitionOverlaysByRegistration,
 } from "../scripts/lib.ts";
-import { catalogRows, renderCatalog } from "../scripts/lib/readme-catalog.ts";
+import {
+  catalogRows,
+  catalogText,
+  renderCatalog,
+} from "../scripts/lib/readme-catalog.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
@@ -209,5 +213,40 @@ describe("the README catalog lists the chain's subnets", () => {
       ),
       rendered,
     );
+  });
+});
+
+describe("an on-chain name is inert in the catalog", () => {
+  // The subnet's owner sets its on-chain name, and the catalog writes it into
+  // README.md and an MDX page.
+  const hostile =
+    "<img src=x onerror=alert(1)>{process.exit(1)}](https://evil.example)\n# x";
+
+  test("no tag, expression, link or heading survives", () => {
+    const rows = catalogRows(
+      {
+        subnets: [
+          { netuid: 9, name: hostile, raw_name: hostile, status: "active" },
+        ],
+      },
+      [],
+    );
+    const rendered = renderCatalog(rows);
+    const item = rendered.split("\n").find((line) => line.startsWith("- "))!;
+    assert.ok(
+      item.startsWith("- **[&lt;img src=x onerror=alert\\(1\\)&gt;"),
+      item,
+    );
+    for (const raw of ["<img", "{process", "](https://evil", "\n# x"]) {
+      assert.ok(!rendered.includes(raw), `${raw} in ${item}`);
+    }
+    // The only link on the line is the catalog's own.
+    assert.equal(item.match(/\]\(/g)?.length, 1, item);
+  });
+
+  test("ordinary names stay readable", () => {
+    assert.equal(catalogText("glagolitic_vede"), "glagolitic\\_vede");
+    assert.equal(catalogText("Compute Horde"), "Compute Horde");
+    assert.equal(catalogText("AT&T"), "AT&amp;T");
   });
 });

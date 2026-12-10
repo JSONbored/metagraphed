@@ -502,8 +502,8 @@ test("public artifacts are internally consistent", () => {
   const rpcEndpoints = readArtifact("rpc-endpoints.json");
   const endpoints = readArtifact("endpoints.json");
   const profiles = readArtifact("profiles.json");
-  const subnetProfile = readArtifact("profiles/74.json");
-  const subnetEndpoints = readArtifact("endpoints/74.json");
+  const subnetProfile = readArtifact("profiles/19.json");
+  const subnetEndpoints = readArtifact("endpoints/19.json");
   const coverage = readArtifact("coverage.json");
   const coverageDepth = readArtifact("coverage-depth.json");
   const economics = readArtifact("economics.json");
@@ -518,7 +518,9 @@ test("public artifacts are internally consistent", () => {
   const endpointPools = readArtifact("endpoint-pools.json");
   const endpointIncidents = readArtifact("endpoint-incidents.json");
   const rpcEndpointPools = readArtifact("rpc/pools.json");
-  const providerEndpoints = readArtifact("providers/gittensor/endpoints.json");
+  const providerEndpoints = readArtifact(
+    "providers/blockmachine/endpoints.json",
+  );
   const providersArtifact = readArtifact("providers.json");
   const agentCatalog = readArtifact("agent-catalog.json");
   const lineage = readArtifact("lineage.json");
@@ -936,18 +938,18 @@ test("public artifacts are internally consistent", () => {
     coverageDepth.summary.tier_counts["hard-blocked"] > 0,
     "coverage-depth must separate hard-blocked subnets",
   );
-  const coverageDepthGittensor = coverageDepth.rows.find(
-    (entry: Row) => entry.netuid === 74,
+  const coverageDepthBlockmachine = coverageDepth.rows.find(
+    (entry: Row) => entry.netuid === 19,
   );
-  assert.ok(coverageDepthGittensor, "SN74 must have a coverage-depth row");
-  assert.equal(coverageDepthGittensor.agent_status, "callable");
+  assert.ok(coverageDepthBlockmachine, "SN19 must have a coverage-depth row");
+  assert.equal(coverageDepthBlockmachine.agent_status, "callable");
   assert.ok(
-    coverageDepthGittensor.dimensions.callable_service_count > 0,
-    "SN74 coverage-depth row must count callable services",
+    coverageDepthBlockmachine.dimensions.callable_service_count > 0,
+    "SN19 coverage-depth row must count callable services",
   );
   assert.ok(
-    coverageDepthGittensor.top_gap_codes.includes("missing-fixture"),
-    "SN74 coverage-depth row must expose deterministic fixture absence",
+    coverageDepthBlockmachine.top_gap_codes.includes("missing-fixture"),
+    "SN19 coverage-depth row must expose deterministic fixture absence",
   );
   const coverageDepthRecall = coverageDepth.rows.find(
     (entry: Row) => entry.netuid === blockedNetuid,
@@ -984,7 +986,7 @@ test("public artifacts are internally consistent", () => {
   // so we assert the schema-projection invariants rather than freezing an
   // absolute count (a frozen count red-flagged legitimate single-file data PRs
   // for every callable surface added). The concrete projection behaviour is
-  // pinned per-surface below (SN74/56/110/64).
+  // pinned per-surface below (SN19/56/110/64).
   assert.ok(
     callableAgentServices.length > 0,
     "agent-catalog must project callable services",
@@ -1024,24 +1026,27 @@ test("public artifacts are internally consistent", () => {
     liveSchemaEntries.find((entry: Row) => entry.surface_id === schemaSurfaceId)
       ?.status === "captured";
 
-  const catalog74 = readArtifact("agent-catalog/74.json");
-  const gittensorHealth = serviceById(catalog74, "sn-74-gittensor-health");
-  if (isSchemaCaptured("sn-74-gittensor-openapi")) {
+  const catalog19 = readArtifact("agent-catalog/19.json");
+  const blockmachineHealth = serviceById(
+    catalog19,
+    "sn-19-blockmachine-health",
+  );
+  if (isSchemaCaptured("sn-19-blockmachine-openapi")) {
     assert.equal(
-      gittensorHealth.schema_artifact,
-      "/metagraph/schemas/sn-74-gittensor-openapi.json",
-      "SN74 endpoint rows should inherit the same-origin captured OpenAPI artifact while that schema is captured",
+      blockmachineHealth.schema_artifact,
+      "/metagraph/schemas/sn-19-blockmachine-openapi.json",
+      "SN19 endpoint rows should inherit the same-origin captured OpenAPI artifact while that schema is captured",
     );
-    assert.equal(gittensorHealth.schema_source.match, "same-origin-openapi");
+    assert.equal(blockmachineHealth.schema_source.match, "same-origin-openapi");
     assert.equal(
-      gittensorHealth.schema_source.url,
-      "https://api.gittensor.io/swagger-json",
+      blockmachineHealth.schema_source.url,
+      "https://api.blockmachine.io/openapi.json",
     );
   } else {
     assert.equal(
-      gittensorHealth.schema_source,
+      blockmachineHealth.schema_source,
       null,
-      "sn-74-gittensor-openapi is not currently captured -- same-origin resolution correctly yields no schema_source",
+      "sn-19-blockmachine-openapi is not currently captured -- same-origin resolution correctly yields no schema_source",
     );
   }
   const chutesSse = serviceById(
@@ -1139,16 +1144,17 @@ test("public artifacts are internally consistent", () => {
     fixturesIndex.candidate_count,
     "deterministic no-capture builds should classify fixture candidates as missing",
   );
-  const gittensorFixtureCandidate = fixturesIndex.coverage.find(
-    (entry: Row) => entry.surface_id === "sn-74-gittensor-dash-prices",
+  const blockmachineFixtureCandidate = fixturesIndex.coverage.find(
+    (entry: Row) => entry.surface_id === "sn-19-blockmachine-epochs-catalog",
   );
-  assert.equal(gittensorFixtureCandidate.status, "missing");
-  const gittensorFixtureService = readArtifact(
-    "agent-catalog/74.json",
+  assert.equal(blockmachineFixtureCandidate.status, "missing");
+  const blockmachineFixtureService = readArtifact(
+    "agent-catalog/19.json",
   ).services.find(
-    (service: Row) => service.surface_id === "sn-74-gittensor-dash-prices",
+    (service: Row) =>
+      service.surface_id === "sn-19-blockmachine-epochs-catalog",
   );
-  assert.equal(gittensorFixtureService.fixture_status.status, "missing");
+  assert.equal(blockmachineFixtureService.fixture_status.status, "missing");
   const sseFixtureService = readArtifact("agent-catalog/69.json").services.find(
     (service: Row) => service.surface_id === "sn-69-ain-api-public-events",
   );
@@ -1361,8 +1367,8 @@ test("public artifacts are internally consistent", () => {
     ),
     true,
   );
-  assert.equal(subnetProfile.profile.netuid, 74);
-  assert.equal(subnetProfile.profile.profile_level, "adapter-backed");
+  assert.equal(subnetProfile.profile.netuid, 19);
+  assert.equal(subnetProfile.profile.profile_level, "operational");
   assert.equal(
     subnetProfile.profile.operational_interface_kinds.includes("subnet-api"),
     true,
@@ -1411,12 +1417,12 @@ test("public artifacts are internally consistent", () => {
     true,
   );
   assert.equal(
-    subnetEndpoints.endpoints.every((endpoint: Row) => endpoint.netuid === 74),
+    subnetEndpoints.endpoints.every((endpoint: Row) => endpoint.netuid === 19),
     true,
   );
   assert.equal(
     providerEndpoints.endpoints.every(
-      (endpoint: Row) => endpoint.provider === "gittensor",
+      (endpoint: Row) => endpoint.provider === "blockmachine",
     ),
     true,
   );
@@ -1676,33 +1682,33 @@ test("public artifacts are internally consistent", () => {
     );
   }
   // Detail, profile, and overview agree on the deduplicated count and never
-  // re-list a candidate that collides with a curated surface. netuid 74 has
+  // re-list a candidate that collides with a curated surface. netuid 19 has
   // superseded candidates, so this exercises the dedup, not a vacuous pass.
-  const subnetDetail74 = readArtifact("subnets/74.json");
-  const overview74 = readArtifact("overview/74.json");
-  const subnet74Index = subnets.subnets.find(
-    (subnet: Row) => subnet.netuid === 74,
+  const subnetDetail19 = readArtifact("subnets/19.json");
+  const overview19 = readArtifact("overview/19.json");
+  const subnet19Index = subnets.subnets.find(
+    (subnet: Row) => subnet.netuid === 19,
   );
-  const rawCandidateCount74 = candidates.candidates.filter(
-    (candidate: Row) => candidate.netuid === 74,
+  const rawCandidateCount19 = candidates.candidates.filter(
+    (candidate: Row) => candidate.netuid === 19,
   ).length;
   assert.ok(
-    subnet74Index.candidate_count < rawCandidateCount74,
-    "netuid 74 candidate_count must drop its superseded candidates",
+    subnet19Index.candidate_count < rawCandidateCount19,
+    "netuid 19 candidate_count must drop its superseded candidates",
   );
   assert.equal(
-    subnetDetail74.candidate_surfaces.length,
-    subnet74Index.candidate_count,
+    subnetDetail19.candidate_surfaces.length,
+    subnet19Index.candidate_count,
   );
-  assert.equal(subnetDetail74.candidates.length, subnet74Index.candidate_count);
-  assert.equal(overview74.counts.candidates, subnet74Index.candidate_count);
+  assert.equal(subnetDetail19.candidates.length, subnet19Index.candidate_count);
+  assert.equal(overview19.counts.candidates, subnet19Index.candidate_count);
   assert.equal(
     subnetProfile.profile.candidate_count,
-    subnet74Index.candidate_count,
+    subnet19Index.candidate_count,
   );
   assert.equal(
     subnetProfile.candidate_surfaces.length,
-    subnet74Index.candidate_count,
+    subnet19Index.candidate_count,
   );
   assert.equal(
     subnetProfile.candidate_surfaces.every(
@@ -1711,11 +1717,11 @@ test("public artifacts are internally consistent", () => {
     true,
     "profile candidate_surfaces must exclude superseded candidates",
   );
-  for (const candidate of subnetDetail74.candidate_surfaces) {
+  for (const candidate of subnetDetail19.candidate_surfaces) {
     assert.equal(
       surfaceIdByRegistryKey.has(registrySurfaceKey(candidate)),
       false,
-      `subnets/74 candidate_surfaces must exclude candidate ${candidate.id} colliding with a curated surface`,
+      `subnets/19 candidate_surfaces must exclude candidate ${candidate.id} colliding with a curated surface`,
     );
   }
   // Leaderboards: the curation review counts the active candidates exactly; the
@@ -2195,8 +2201,8 @@ test("public artifacts are internally consistent", () => {
     ).reduce((sum, count) => sum + count, 0),
     native.subnets.length,
   );
-  // Gittensor's is the one adapter of a current registration; the other
-  // adapter on file (SN7's previous team) no longer describes its netuid.
+  // The adapter on file for SN7 describes its previous team, so it no longer
+  // counts toward a current registration's profile level.
   assert.equal(
     profileCompleteness.summary.by_profile_level["adapter-backed"] >= 1,
     true,

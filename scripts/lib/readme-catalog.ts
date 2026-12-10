@@ -110,6 +110,28 @@ export function curatedSubnetOverlays(overlays: Row[]): Row[] {
   return overlays.filter((o) => o.netuid !== 0 && o.curated !== false);
 }
 
+/**
+ * A subnet name as inert Markdown and MDX text. Names come from the chain,
+ * where the subnet's owner sets them, and the catalog writes them into
+ * README.md and an MDX page: unescaped, a name could close the link it sits
+ * in, add a link or image, or open an HTML tag or a JSX expression the docs
+ * build would evaluate. Control characters and line breaks become spaces,
+ * Markdown punctuation is backslash-escaped, and then HTML and JSX delimiters
+ * become entities (in that order, so no entity gains a backslash).
+ */
+export function catalogText(name: string): string {
+  return name
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[\\`*_[\]()|~!#]/g, "\\$&")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\{/g, "&#123;")
+    .replace(/\}/g, "&#125;");
+}
+
 export function renderCatalog(overlays: Row[]): string {
   const subnetOverlays = curatedSubnetOverlays(overlays);
   const chainSubnetCount = overlays.filter((o) => o.netuid !== 0).length;
@@ -134,7 +156,7 @@ export function renderCatalog(overlays: Row[]): string {
   // widest column, which at ~90 rows of long URLs explodes the diff — a list
   // stays Prettier-stable and renders just as cleanly on GitHub.
   const items = overlays.map((overlay) => {
-    const name = overlay.name || `Subnet ${overlay.netuid}`;
+    const name = catalogText(overlay.name || "") || `Subnet ${overlay.netuid}`;
     const focus = focusTags(overlay)
       .map((tag) => `\`${tag}\``)
       .join(" ");
