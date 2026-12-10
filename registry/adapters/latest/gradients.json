@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T10:38:28.459Z",
+      "captured_at": "2026-12-10T11:56:46.981Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:28.459Z",
+          "captured_at": "2026-12-10T11:56:46.981Z",
           "content_type": "application/json",
           "hash": "9b174f623481e19ff25b48894586d77a39478b35cd9e779f086f8d93dcdbb3d9",
-          "latency_ms": 119,
+          "latency_ms": 269,
           "name": "Gradients OpenAPI",
           "provider": "gradients",
           "schema_url": "https://api.gradients.io/openapi.json",
@@ -67,7 +67,7 @@
       "total_path_count": 46
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T10:38:28.459Z",
+      "captured_at": "2026-12-10T11:56:46.981Z",
       "status": "captured",
       "surface_count": 59,
       "surfaces": [
@@ -664,7 +664,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-10T10:26:54.500Z",
+  "generated_at": "2026-12-10T11:45:50.179Z",
   "netuid": 56,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
