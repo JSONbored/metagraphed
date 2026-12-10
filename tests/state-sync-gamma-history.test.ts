@@ -173,6 +173,24 @@ describe("the gamma-network-history writer (PGlite)", () => {
     ]);
   });
 
+  test("a walk naming a block's time twice is refused, and nothing lands", async () => {
+    await captured();
+    await assert.rejects(
+      write(
+        walk(2500, {
+          block_times: [
+            { block_number: 100, block_time: T0 },
+            { block_number: 100, block_time: T0 },
+          ],
+        }),
+      ),
+      /block_times names a block twice/,
+    );
+    assert.deepEqual(await ranges(), [
+      { f: "1000", t: null, enabled: true, oracle: ORACLE },
+    ]);
+  });
+
   test("a walk that ends before the floor is refused, and nothing lands", async () => {
     await captured();
     await assert.rejects(
