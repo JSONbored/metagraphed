@@ -1,0 +1,33 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "signet",
+  "netuid": 133,
+  "registered_at_block": 9648116,
+  "schema_version": 1,
+  "slug": "sn-133",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-133-signtech-subnet-api",
+      "kind": "subnet-api",
+      "name": "signet API settings",
+      "provider": "signtech",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/Signtech-Lab/signet-subnet/blob/main/signet/submission/client.py",
+        "https://github.com/Signtech-Lab/signet-subnet/blob/main/README.md"
+      ],
+      "url": "https://signtech.ai/api/v1/settings"
+    }
+  ]
+}

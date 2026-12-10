@@ -1,0 +1,9 @@
+{
+  "authority": "community",
+  "id": "signtech",
+  "kind": "subnet-team",
+  "name": "Signtech Lab",
+  "public_notes": "Team behind SN133 signet, a translation subnet.",
+  "schema_version": 1,
+  "website_url": "https://signtech.ai/"
+}
