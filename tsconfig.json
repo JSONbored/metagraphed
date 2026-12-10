@@ -29,7 +29,6 @@
     "node_modules",
     "apps/ui",
     "packages/*/node_modules",
-    "packages/*/dist",
-    "deploy/**"
+    "packages/*/dist"
   ]
 }

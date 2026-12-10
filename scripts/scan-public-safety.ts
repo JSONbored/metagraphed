@@ -81,13 +81,6 @@ const patterns: SafetyPattern[] = [
   {
     name: "local absolute path",
     regex: /\/Users\/|\/home\/|C:\\Users\\/,
-    // deploy/docker-compose.yml's --chain flag points at a path INSIDE the
-    // third-party subtensor Docker image (/home/subtensor/chainspecs/...),
-    // not a contributor's own machine -- verified against that image's
-    // documented layout. Allowlisted by this one exact, known-safe path
-    // rather than broadening /home/ generally, which stays a real signal for
-    // an actual leaked developer home directory.
-    allow: /\/home\/subtensor\//g,
   },
   { name: "private key marker", regex: /BEGIN [A-Z ]*PRIVATE KEY/ },
   // Covers every GitHub token prefix, not just the personal-access ghp_: gho_
