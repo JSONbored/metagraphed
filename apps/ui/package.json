@@ -12,7 +12,7 @@
     "postinstall": "fumadocs-mdx",
     "build:client": "cd ../../packages/client && npm run build",
     "dev": "vite dev",
-    "build": "NODE_OPTIONS=--max-old-space-size=4096 vite build",
+    "build": "npm run build:native",
     "build:native": "node scripts/build-native.ts",
     "test:native": "node --test --test-concurrency=1 --test-timeout=30000 tests/e2e/native-runtime.check.ts",
     "build:e2e": "npm run build:native && npm run test:native && VITE_METAGRAPH_API_BASE=http://127.0.0.1:8081 VITE_ICON_PROXY_URL=http://127.0.0.1:8081/api/v1/icon npm run build:native",

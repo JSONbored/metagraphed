@@ -27,6 +27,41 @@ name: Sync contract artifacts
 # Worker crons into R2 stores, see #9096. This lane stays a PR because its
 # output is COMMITTED CONTRACT -- openapi.json, generated types -- which must
 # be reviewed and versioned in git, not swapped underneath a deploy.)
+#
+# Manual modes (workflow_dispatch `mode`):
+#
+#   sync              The default: the push/schedule behavior above.
+#   generate-only     Builds an exact commit and uploads a review patch; no writes.
+#   resolve-lock      Resolves the root lock at an exact commit; no writes.
+#   commit-to-branch  Regenerates the contract artifacts FOR an open PR and
+#                     commits them onto that PR's branch, so a PR that edits a
+#                     route description or schema in source gets its generated
+#                     copies written by CI instead of by hand. Needs `branch`.
+#
+# commit-to-branch refuses unless it is dispatched from main (so main's
+# reviewed definition of this mode runs), `branch` passes a strict name check,
+# the branch exists in THIS repository, is not the default branch and carries
+# no branch protection or ruleset, and exactly one open same-repository PR
+# targets main from it (never a fork). It then runs in three jobs:
+#
+#   commit-request     Read-only API checks; pins the PR head commit.
+#   commit-regenerate  Checks out that commit with full history and runs the
+#                      same `npm ci` + `npm run build` the sync job runs, with
+#                      no secrets. Its output is a patch of CONTRACT_ARTIFACT_PATHS
+#                      only (the list the sync job stages), or nothing.
+#   commit-push        A fresh checkout that never runs repository code applies
+#                      the patch, refuses any path outside that list or any
+#                      non-regular file mode, re-checks that the PR is still open
+#                      at the same head, and pushes one fast-forward commit
+#                      "chore(contracts): regenerate for <branch>". Nothing
+#                      differs -> no commit, no push.
+#
+# The push uses RELEASE_PLEASE_TOKEN, the repository's bot identity whose
+# writes trigger workflows (release-please writes its release branch with it,
+# and every sync lane merges with it). A GITHUB_TOKEN push would not start the
+# PR's checks. The token is only in scope for the push step of commit-push,
+# which runs no npm or repository script, so the PR's own code (which the build
+# executes) never runs where the token is.
 on:
   push:
     branches:
@@ -38,7 +73,7 @@ on:
       mode:
         description: Sync main, or return generated artifacts for review without writes
         type: choice
-        options: [sync, generate-only, resolve-lock]
+        options: [sync, generate-only, resolve-lock, commit-to-branch]
         default: sync
       artifact_preset:
         description: Fixed output family for generate-only; contracts remains the default
@@ -49,15 +84,32 @@ on:
         description: Exact same-repository commit for read-only modes (empty uses dispatch SHA)
         type: string
         default: ""
+      branch:
+        # Required by commit-to-branch, which refuses an empty value; optional
+        # in the form only because the other modes take no branch.
+        description: "commit-to-branch only (required there): this repository's branch with an open PR into main"
+        type: string
+        default: ""
 
 permissions:
   contents: read
+
+# The generated contract artifacts the sync job stages, and the only paths
+# commit-to-branch may commit. One list, read by both, so neither can widen
+# alone.
+env:
+  CONTRACT_ARTIFACT_PATHS: |-
+    public/metagraph/openapi.json
+    public/metagraph/contracts.json
+    public/metagraph/api-index.json
+    public/metagraph/types.d.ts
+    packages/contract/index.d.ts
 
 concurrency:
   # Not cancel-in-progress: a run started by an earlier merge is still checking
   # a real state, and cancelling it could drop the only observation of a drift
   # that the next push happens not to reintroduce.
-  group: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'generate-only' && format('contract-generation-{0}-{1}', github.run_id, github.run_attempt) || github.event_name == 'workflow_dispatch' && inputs.mode == 'resolve-lock' && format('contract-lock-resolution-{0}-{1}', github.run_id, github.run_attempt) || 'sync-contract-artifacts' }}
+  group: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'generate-only' && format('contract-generation-{0}-{1}', github.run_id, github.run_attempt) || github.event_name == 'workflow_dispatch' && inputs.mode == 'resolve-lock' && format('contract-lock-resolution-{0}-{1}', github.run_id, github.run_attempt) || github.event_name == 'workflow_dispatch' && inputs.mode == 'commit-to-branch' && format('contract-commit-{0}', inputs.branch) || 'sync-contract-artifacts' }}
   cancel-in-progress: false
 
 jobs:
@@ -102,14 +154,9 @@ jobs:
       # it -- this one must not quietly adopt their files.
       - name: Check whether the contract artifacts changed
         id: diff
+        shell: bash
         run: |
-          paths=(
-            public/metagraph/openapi.json
-            public/metagraph/contracts.json
-            public/metagraph/api-index.json
-            public/metagraph/types.d.ts
-            packages/contract/index.d.ts
-          )
+          mapfile -t paths <<< "$CONTRACT_ARTIFACT_PATHS"
           if git diff --quiet -- "${paths[@]}"; then
             echo "contract artifacts match a fresh build of main"
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -122,13 +169,10 @@ jobs:
       - name: Summarize which artifacts drifted
         if: steps.diff.outputs.changed == 'true'
         id: summary
+        shell: bash
         run: |
-          files=$(git diff --name-only -- \
-            public/metagraph/openapi.json \
-            public/metagraph/contracts.json \
-            public/metagraph/api-index.json \
-            public/metagraph/types.d.ts \
-            packages/contract/index.d.ts \
+          mapfile -t paths <<< "$CONTRACT_ARTIFACT_PATHS"
+          files=$(git diff --name-only -- "${paths[@]}" \
             | xargs -n1 basename | paste -sd ", " -)
           echo "files=$files" >> "$GITHUB_OUTPUT"
 
@@ -140,12 +184,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           branch: chore/sync-contract-artifacts
           delete-branch: true
-          add-paths: |
-            public/metagraph/openapi.json
-            public/metagraph/contracts.json
-            public/metagraph/api-index.json
-            public/metagraph/types.d.ts
-            packages/contract/index.d.ts
+          add-paths: ${{ env.CONTRACT_ARTIFACT_PATHS }}
           title: "chore(build): sync contract artifacts (${{ steps.summary.outputs.files }})"
           commit-message: "chore(build): sync contract artifacts (${{ steps.summary.outputs.files }})"
           body: |
@@ -705,3 +744,232 @@ jobs:
           path: ${{ runner.temp }}/lock-resolution-diagnostics
           if-no-files-found: ignore
           retention-days: 7
+
+  commit-request:
+    name: Check a commit-to-branch request
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'commit-to-branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      sha: ${{ steps.pr.outputs.sha }}
+      pr: ${{ steps.pr.outputs.pr }}
+    steps:
+      # Pure string checks, before any API call or checkout. Inputs reach the
+      # script only through env, never interpolated into it.
+      - name: Validate the branch name
+        env:
+          BRANCH: ${{ inputs.branch }}
+        shell: bash
+        run: |
+          refuse() { echo "Refused: $1" >&2; exit 1; }
+          [ "$GITHUB_REF" = "refs/heads/main" ] ||
+            refuse "dispatch commit-to-branch from main, so main's reviewed definition runs"
+          [ -n "$BRANCH" ] || refuse "commit-to-branch requires the branch input"
+          [ "${#BRANCH}" -le 200 ] || refuse "branch name is longer than 200 characters"
+          [[ "$BRANCH" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$ ]] ||
+            refuse "branch name must be [A-Za-z0-9._-] segments separated by single slashes"
+          case "$BRANCH" in
+            *..* | *.lock | *.lock/* | *. | *./* | */.*)
+              refuse "branch name has a reserved form" ;;
+          esac
+          case "$BRANCH" in
+            main | master | HEAD | gh-pages | release-please--*)
+              refuse "branch is the default, a published or a release branch" ;;
+          esac
+          git check-ref-format "refs/heads/$BRANCH" ||
+            refuse "branch name is not a valid git ref"
+
+      - name: Require a same-repository branch with an open PR into main
+        id: pr
+        env:
+          BRANCH: ${{ inputs.branch }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          refuse() { echo "Refused: $1" >&2; exit 1; }
+          repo="$GITHUB_REPOSITORY"
+          owner="${repo%%/*}"
+          default=$(gh api "repos/$repo" --jq .default_branch)
+          [ "$BRANCH" != "$default" ] || refuse "branch is the default branch"
+          branch_json=$(gh api "repos/$repo/branches/$BRANCH") ||
+            refuse "branch does not exist in $repo"
+          [ "$(jq -r .name <<< "$branch_json")" = "$BRANCH" ] ||
+            refuse "branch lookup returned a different branch"
+          [ "$(jq -r .protected <<< "$branch_json")" = "false" ] ||
+            refuse "branch is protected"
+          rules=$(gh api "repos/$repo/rules/branches/$BRANCH" --jq length)
+          [ "$rules" = "0" ] || refuse "branch is governed by a ruleset ($rules rules)"
+          branch_sha=$(jq -r .commit.sha <<< "$branch_json")
+          # head=owner:branch restricts the listing to this repository's own
+          # branch; the select re-checks it, so a fork's branch of the same
+          # name can never match.
+          prs=$(gh api "repos/$repo/pulls?state=open&base=main&head=$owner:$BRANCH&per_page=100" \
+            --jq '[.[] | select(.head.repo.full_name == env.GITHUB_REPOSITORY and .head.ref == env.BRANCH and .base.ref == "main" and .base.repo.full_name == env.GITHUB_REPOSITORY) | {number, sha: .head.sha}]')
+          count=$(jq length <<< "$prs")
+          [ "$count" = "1" ] ||
+            refuse "expected exactly one open same-repository PR from $BRANCH into main, found $count"
+          number=$(jq -r '.[0].number' <<< "$prs")
+          sha=$(jq -r '.[0].sha' <<< "$prs")
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || refuse "PR head is not a commit SHA"
+          [ "$sha" = "$branch_sha" ] ||
+            refuse "PR #$number head $sha differs from the branch head $branch_sha; dispatch again"
+          echo "PR #$number, head $sha"
+          echo "pr=$number" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  commit-regenerate:
+    name: Regenerate contract artifacts for the PR branch
+    needs: commit-request
+    runs-on: ubuntu-latest
+    timeout-minutes: 30 # runs the full build, as the sync job does
+    # No secrets and no write scope: this job executes the PR's own code.
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.commit-request.outputs.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Verify the PR head
+        env:
+          SOURCE_SHA: ${{ needs.commit-request.outputs.sha }}
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+
+      # The same three build steps as the sync job, so the output is what
+      # validate:contract-drift expects of this tree.
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.23.2
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Capture the contract artifact patch
+        id: diff
+        shell: bash
+        run: |
+          mapfile -t paths <<< "$CONTRACT_ARTIFACT_PATHS"
+          if git diff --quiet -- "${paths[@]}"; then
+            echo "contract artifacts already match a fresh build of the PR head"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git diff --stat -- "${paths[@]}"
+          mkdir "$RUNNER_TEMP/contract-commit"
+          git diff --binary --no-renames -- "${paths[@]}" > "$RUNNER_TEMP/contract-commit/contracts.patch"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Hand the patch to the push job
+        if: steps.diff.outputs.changed == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: contract-commit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/contract-commit
+          if-no-files-found: error
+          retention-days: 1
+
+  commit-push:
+    name: Commit regenerated contract artifacts onto the PR branch
+    needs: [commit-request, commit-regenerate]
+    if: needs.commit-regenerate.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The push authenticates with RELEASE_PLEASE_TOKEN, so the job token only
+    # needs to read the PR.
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      # A fresh checkout: nothing from the regenerate job's workspace (hooks,
+      # git config, node_modules) is here, and no npm or repository script runs.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.commit-request.outputs.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Receive the patch
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: contract-commit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/contract-commit
+
+      - name: Apply only the contract artifact paths
+        id: apply
+        env:
+          SOURCE_SHA: ${{ needs.commit-request.outputs.sha }}
+        shell: bash
+        run: |
+          refuse() { echo "Refused: $1" >&2; exit 1; }
+          mapfile -t paths <<< "$CONTRACT_ARTIFACT_PATHS"
+          [ "$(git rev-parse HEAD)" = "$SOURCE_SHA" ] || refuse "checkout is not the PR head"
+          git apply --index "$RUNNER_TEMP/contract-commit/contracts.patch"
+          while IFS= read -r -d '' name; do
+            allowed=false
+            for path in "${paths[@]}"; do
+              [ "$name" = "$path" ] && allowed=true
+            done
+            [ "$allowed" = true ] || refuse "patch touches $name, outside CONTRACT_ARTIFACT_PATHS"
+          done < <(git diff --cached --name-only -z)
+          while read -r old_mode new_mode _; do
+            [ "${old_mode#:}" = "100644" ] && [ "$new_mode" = "100644" ] ||
+              refuse "patch changes a file mode or adds or removes a file"
+          done < <(git diff --cached --raw --no-renames)
+          [ -z "$(git status --porcelain --untracked-files=all | grep -v '^M  ')" ] ||
+            refuse "worktree holds changes outside the applied patch"
+          if git diff --cached --quiet; then
+            echo "patch applied nothing; no commit"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git diff --cached --stat
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Re-check that the PR is still open at the built head
+        if: steps.apply.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.commit-request.outputs.pr }}
+          SOURCE_SHA: ${{ needs.commit-request.outputs.sha }}
+        shell: bash
+        run: |
+          state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '[.state, .head.sha, .base.ref] | join(" ")')
+          [ "$state" = "open $SOURCE_SHA main" ] || {
+            echo "Refused: PR #$PR moved or closed since the build ($state)" >&2
+            exit 1
+          }
+
+      - name: Commit and push one fast-forward commit
+        if: steps.apply.outputs.changed == 'true'
+        env:
+          BRANCH: ${{ inputs.branch }}
+          PUSH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        shell: bash
+        run: |
+          [ -n "$PUSH_TOKEN" ] || { echo "RELEASE_PLEASE_TOKEN is not available" >&2; exit 1; }
+          mapfile -t paths <<< "$CONTRACT_ARTIFACT_PATHS"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet -m "chore(contracts): regenerate for $BRANCH" -- "${paths[@]}"
+          git show --stat --format='%H %s' HEAD
+          auth=$(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          # No force: if the branch moved since the build, the push is not a
+          # fast-forward and fails rather than overwriting it.
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/$BRANCH"
