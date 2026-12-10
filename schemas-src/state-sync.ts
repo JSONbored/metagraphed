@@ -47,6 +47,11 @@
 //   range before each netuid's floor, the first block the forward lanes hold
 //   for it, is written, and a walk replaces what an earlier one wrote there.
 //   Keyed by netuid.
+// - `gamma-network-history`: a walk of GammaEnabled and TaoUsdPriceOracle
+//   from complete_from to its block, as validity ranges (state.gamma_network,
+//   migration 0134). Only the range before the floor, the first block the
+//   gamma capture holds, is written, and a walk replaces what an earlier one
+//   wrote there. One chain-wide row at a time.
 //
 // Keys are the chain's 32-byte public keys as 0x-prefixed lowercase hex.
 // Amounts that can pass 2^53 travel as decimal text.
@@ -78,6 +83,7 @@ export const STATE_SYNC_FAMILIES = [
   "account-info",
   "gamma-deposit-seed",
   "subnet-history",
+  "gamma-network-history",
 ] as const;
 export type StateSyncFamily = (typeof STATE_SYNC_FAMILIES)[number];
 
@@ -786,6 +792,58 @@ export const SubnetHistorySyncSchema = z
     "every row lies inside the walk",
   );
 
+export const GammaNetworkHistorySyncSchema = z
+  .strictObject({
+    family: z.literal("gamma-network-history"),
+    ...Read,
+    /** The first block the walk read. */
+    complete_from: block,
+    /** GammaEnabled and TaoUsdPriceOracle as validity ranges, in order. */
+    rows: list(
+      z
+        .strictObject({
+          valid_from: block,
+          valid_to: block.nullable(),
+          enabled: z.boolean(),
+          /** Absent where no oracle account is set. */
+          oracle: key.nullable(),
+        })
+        .refine(spanOrdered, "valid_to is after valid_from"),
+    ),
+    /** Each boundary block's Timestamp.Now, in milliseconds. */
+    block_times: list(
+      z.strictObject({
+        block_number: block,
+        block_time: Read.block_time,
+      }),
+    ),
+  })
+  .refine(
+    (body) => body.complete_from <= body.block_number,
+    "the walk starts at or before its block",
+  )
+  .refine(
+    (body) =>
+      body.rows.every(
+        (row) =>
+          row.valid_from >= body.complete_from &&
+          row.valid_from <= body.block_number &&
+          (row.valid_to ?? row.valid_from) <= body.block_number,
+      ),
+    "every row lies inside the walk",
+  )
+  .refine(
+    (body) =>
+      body.rows.every((row, index) => {
+        const previous = body.rows[index - 1];
+        return (
+          !previous ||
+          (previous.valid_to !== null && previous.valid_to <= row.valid_from)
+        );
+      }),
+    "the rows follow one another without overlapping",
+  );
+
 export const StateSyncSchema = z.discriminatedUnion("family", [
   SubnetsSyncSchema,
   SubnetIdentitiesSyncSchema,
@@ -812,5 +870,6 @@ export const StateSyncSchema = z.discriminatedUnion("family", [
   AccountInfoSyncSchema,
   GammaDepositSeedSyncSchema,
   SubnetHistorySyncSchema,
+  GammaNetworkHistorySyncSchema,
 ]);
 export type StateSync = z.infer<typeof StateSyncSchema>;
