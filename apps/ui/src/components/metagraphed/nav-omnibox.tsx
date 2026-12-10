@@ -19,7 +19,15 @@ import { searchQuery } from "@/lib/metagraphed/search-query";
 import { classNames } from "@/lib/metagraphed/format";
 import { Kbd, safeExternalUrl } from "@jsonbored/ui-kit";
 import { loadRecent, pushRecent } from "@/lib/metagraphed/search-history";
-import { isChecksumValidSs58, isValidH160, normalizeH160 } from "@/lib/metagraphed/accounts";
+import {
+  MISTYPED_ADDRESS_NOTE,
+  SLOW_SEARCH_NOTE,
+  isChecksumValidSs58,
+  isMistypedSs58,
+  isValidH160,
+  normalizeH160,
+} from "@/lib/metagraphed/accounts";
+import { useSlowFlag } from "@/hooks/use-slow-flag";
 import { shortHash } from "@/lib/metagraphed/blocks";
 import { numericQueryDestinations } from "@/lib/metagraphed/numeric-query";
 import { resolveAddress } from "@/lib/metagraphed/resolve-address";
@@ -161,6 +169,7 @@ export function NavOmnibox({ onOpenPalette }: Props) {
     retry: 0,
   });
   const hits = ((data?.data as Hit[] | undefined) ?? []).slice(0, 8);
+  const slowSearch = useSlowFlag(isFetching);
 
   const promotedSubnet = useMemo(() => pickPromotedSubnetHit(hits, debounced), [hits, debounced]);
 
@@ -589,15 +598,19 @@ export function NavOmnibox({ onOpenPalette }: Props) {
 
               {/* Search hits */}
               {isFetching && hits.length === 0 ? (
-                <div className="px-3 py-4 text-center text-11 text-ink-muted">Searching…</div>
+                <div role="status" className="px-3 py-4 text-center text-11 text-ink-muted">
+                  {slowSearch ? SLOW_SEARCH_NOTE : "Searching…"}
+                </div>
               ) : isError ? (
                 <div role="status" className="px-3 py-4 text-center text-11 text-ink-muted">
                   Suggestions are temporarily unavailable. Direct routes and directory filters still
                   work.
                 </div>
               ) : hits.length === 0 && navTargets.length === 0 ? (
-                <div className="px-3 py-4 text-center text-11 text-ink-muted">
-                  No results. Try pasting a wallet address, block number, or tx hash.
+                <div role="status" className="px-3 py-4 text-center text-11 text-ink-muted">
+                  {isMistypedSs58(debounced)
+                    ? MISTYPED_ADDRESS_NOTE
+                    : "No results. Try pasting a wallet address, block number, or tx hash."}
                 </div>
               ) : hits.length > 0 ? (
                 <div

@@ -1,5 +1,11 @@
 import { useMemo, type ReactNode } from "react";
-import { AnalyticsSection, BrandIcon, DataTable, type DataTableColumn } from "@jsonbored/ui-kit";
+import {
+  AnalyticsSection,
+  BrandIcon,
+  DataTable,
+  type DataTableColumn,
+  type SortState,
+} from "@jsonbored/ui-kit";
 import { SubnetDirectoryControls } from "./directory-controls";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { SubnetCompareBar } from "@/components/metagraphed/compare-bar";
@@ -15,6 +21,16 @@ export interface DirectoryFilters {
   health: string;
   api: boolean;
   q: string;
+}
+
+/** The URL's sort when a sortable column carries its key, else unsorted, so a
+ * stale or hand-edited link cannot leave the table claiming an order it does
+ * not have (#12026). */
+export function sortableSort(
+  columns: readonly { key: string; sortable?: boolean }[],
+  sort: SortState | null,
+): SortState | null {
+  return sort && columns.some((column) => column.sortable && column.key === sort.key) ? sort : null;
 }
 
 /**
@@ -40,6 +56,8 @@ export function DirectorySection({
   unknownApiCount = 0,
   filterState = "ready",
   status,
+  sort = null,
+  onSort,
 }: {
   rows: readonly DirectoryRow[];
   total: number;
@@ -49,6 +67,9 @@ export function DirectorySection({
   unknownApiCount?: number;
   filterState?: "ready" | "pending" | "unavailable";
   status?: ReactNode;
+  /** The URL's sort (#12026); a key no sortable column has reads as unsorted. */
+  sort?: SortState | null;
+  onSort?: (next: SortState | null) => void;
 }) {
   const largestEmission = useMemo(
     () => Math.max(0, ...rows.map((row) => row.emission_share ?? 0)),
@@ -255,6 +276,8 @@ export function DirectorySection({
               link={RouterLink}
               // Every row in the server-rendered bytes -- see the note above.
               paginate={false}
+              sort={sortableSort(columns, sort)}
+              onSort={onSort}
               source="subnet-row"
               storageKey="subnets-directory-columns"
               mobile="cards"
