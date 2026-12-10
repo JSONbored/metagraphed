@@ -1334,19 +1334,6 @@
       "url": "https://handshake58.com/openapi.json"
     },
     {
-      "drift_status": "not-captured",
-      "error": "unsafe URL",
-      "hash": null,
-      "netuid": 59,
-      "path": null,
-      "previous_hash": null,
-      "schema_url": "https://api.babelbit.ai/openapi.json",
-      "status": "unsafe",
-      "subnet_slug": "sn-59",
-      "surface_id": "sn-59-babelbit-openapi",
-      "url": "https://api.babelbit.ai/openapi.json"
-    },
-    {
       "content_type": "application/json",
       "drift_status": "unchanged",
       "hash": "db25faa3f5f047b120f3f6ac7aaa8ec5c35d5881288e562c6daf3523040d9397",
@@ -2458,15 +2445,15 @@
       "changed": 2,
       "missing-after-previous-capture": 1,
       "new": 2,
-      "not-captured": 16,
+      "not-captured": 15,
       "unchanged": 47
     },
     "by_status": {
       "captured": 51,
       "not-found": 13,
-      "unsafe": 4
+      "unsafe": 3
     },
     "schema_count": 51,
-    "surface_count": 68
+    "surface_count": 67
   }
 }
