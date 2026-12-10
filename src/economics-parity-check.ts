@@ -1,21 +1,36 @@
 // The sampled economics answers held against chain storage at the block each
-// answer names: a subnet's pool, the chain's economics, the gamma spend totals
-// and a subnet's weight delegates, as the public API serves them, compared
-// with the same storage read from a node at that block.
+// answer names: a subnet's pool, Gamma, balancer, alpha assets and services,
+// the chain's economics, the gamma spend totals and deposits, a subnet's
+// weight delegates and the TAO/USD oracle, as the public API serves them,
+// compared with the same storage read from a node at that block.
 //
 // The node's side runs through the capture's own readers, which render
-// accounts as the API does, pinned to the answer's block, so a mismatch is the write, the read or the serve path
-// disagreeing with the chain at one block, never two readings of a moving
-// head. Each check is skipped, not failed, while its route has nothing
-// sampled: the decline is the route's honest answer before its first capture.
+// accounts as the API does, pinned to the answer's block, so a mismatch is
+// the write, the read or the serve path disagreeing with the chain at one
+// block, never two readings of a moving head. A route that names no block is
+// held against the capture whose stamp it carries: the Gamma, balancer and
+// alpha-asset answers against the pool sample they were read from, the
+// services and deposits against the gamma spend capture. One whose stamp
+// moved between the reads is skipped, not failed. Each check is skipped, not
+// failed, while its route has nothing sampled: the decline is the route's
+// honest answer before its first capture.
+//
+// The stake-flow leaderboard sums a window of events no archive read can
+// replay cheaply, so it is held to its own arithmetic instead: the network
+// rollup agrees with its subnets.
 
-import { loadChainGammaSnapshot } from "./chain-gamma-capture.ts";
+import {
+  type ChainGammaSnapshot,
+  decodeTaoUsdPrice,
+  loadChainGammaSnapshot,
+} from "./chain-gamma-capture.ts";
 import {
   loadChainSample,
   loadMechWeightDelegates,
   loadPoolSamples,
 } from "./market-capture.ts";
 import type { Rpc } from "./chain-storage-read.ts";
+import { bytesToHex, storageMapPrefix } from "./twox-storage-key.ts";
 
 type Row = Record<string, unknown>;
 
@@ -79,6 +94,44 @@ export function canonicalDecimal(value: unknown): string | null {
   return text.includes(".") ? text.replace(/0+$/, "").replace(/\.$/, "") : text;
 }
 
+/** Each served Gamma field and the capture's subnet value behind it. */
+const GAMMA_FIELDS = [
+  ["enabled", "enabled"],
+  ["price", "price"],
+  ["pending_emission", "pending"],
+  ["unconverted_emission", "unconverted"],
+  ["whitelisted", "whitelisted"],
+] as const;
+/** Each served balancer field and the pool-sample column behind it. */
+const SWAP_FIELDS = [
+  ["tao_reservoir", "balancer_tao"],
+  ["alpha_reservoir", "balancer_alpha"],
+  ["fee_rate", "fee_rate"],
+  ["balancer_quote", "balancer_quote"],
+] as const;
+/** Each served alpha-asset field and the pool-sample column behind it. */
+const ALPHA_ASSET_FIELDS = [
+  ["total_issuance", "alpha_issuance"],
+  ["burned", "alpha_burned"],
+  ["recycled", "alpha_recycled"],
+] as const;
+/** The deposits route's own cap: a list that reaches it is not the whole
+ * map, so it is not compared as one. */
+const DEPOSITS_CAP = 1024;
+const TAO_USD_PRICE_KEY = bytesToHex(
+  storageMapPrefix("SubtensorModule", "TaoUsdPrice"),
+);
+/** The stake-flow figures are rounded to 1e-9 TAO where they are rendered. */
+const STAKE_FLOW_ROUNDING_TAO = 1e-9;
+
+/** Two served values the same: flags exactly, numbers as canonical
+ * decimals. */
+function sameValue(served: unknown, chain: unknown): boolean {
+  if (typeof served === "boolean" || typeof chain === "boolean")
+    return served === chain;
+  return canonicalDecimal(served) === canonicalDecimal(chain);
+}
+
 /** An rpc whose finalized head is `hash`, so a capture reader reads there. */
 function pinned(rpc: Rpc, hash: string): Rpc {
   return (method, params) =>
@@ -112,6 +165,13 @@ export async function checkEconomicsParity(
     chain_values: 0,
     spends: 0,
     delegate_subnets: 0,
+    gamma_values: 0,
+    swap_values: 0,
+    alpha_asset_values: 0,
+    service_subnets: 0,
+    deposits: 0,
+    oracle_feeds: 0,
+    stake_flow_values: 0,
   };
   const wait =
     deps.wait ??
@@ -131,12 +191,32 @@ export async function checkEconomicsParity(
       reasons.push(`${what}: served ${String(served)}, chain ${String(chain)}`);
   };
 
+  const compareFields = (
+    what: string,
+    pairs: readonly (readonly [string, string])[],
+    served: Row,
+    chain: object,
+  ) => {
+    let compared = 0;
+    for (const [field, column] of pairs) {
+      const value = (chain as Record<string, unknown>)[column];
+      if (value === undefined) continue;
+      if (!sameValue(served[field], value))
+        reasons.push(
+          `${what} ${field}: served ${String(served[field])}, chain ${String(value)}`,
+        );
+      compared += 1;
+    }
+    return compared;
+  };
+
   // The gamma spend totals, whole, at the block the capture read them.
   const spends = await api("/api/v1/gamma/spends");
   const spendBlock = spends?.observed_block;
   let netuids: number[] = [];
+  let snapshot: ChainGammaSnapshot | null = null;
   if (typeof spendBlock === "number") {
-    const snapshot = await loadChainGammaSnapshot(
+    snapshot = await loadChainGammaSnapshot(
       undefined,
       pinned(rpc, await hashAt(spendBlock)),
     );
@@ -164,6 +244,42 @@ export async function checkEconomicsParity(
       summary.spends += 1;
     }
   }
+  // The capture the spends were read in also wrote the deposits and the
+  // services: an answer stamped with its time is that capture's.
+  const capture =
+    snapshot !== null && typeof spends?.captured_at === "string"
+      ? { block: spendBlock as number, at: spends.captured_at, snapshot }
+      : null;
+
+  // The gamma deposits open at that capture, whole.
+  const deposits = capture && (await api("/api/v1/gamma/deposits"));
+  const servedDeposits = Array.isArray(deposits?.deposits)
+    ? (deposits!.deposits as Row[])
+    : [];
+  if (
+    capture &&
+    capture.snapshot.deposits &&
+    deposits?.captured_at === capture.at &&
+    servedDeposits.length < DEPOSITS_CAP
+  ) {
+    const key = (...parts: unknown[]) => parts.join(":");
+    const served = servedDeposits
+      .filter((row) => row.closed_at == null)
+      .map((row) =>
+        key(row.netuid, row.hotkey, row.coldkey, row.balance, row.daily_cap),
+      )
+      .sort();
+    const chain = capture.snapshot.deposits
+      .map((row) =>
+        key(row.netuid, row.hotkey, row.coldkey, row.balance, row.dailyCap),
+      )
+      .sort();
+    if (served.join() !== chain.join())
+      reasons.push(
+        `deposits at ${capture.block}: served ${served.length} open, chain ${chain.length}`,
+      );
+    summary.deposits += served.length;
+  }
 
   // A sample of subnets: each one's newest pool sample and weight delegates.
   for (const netuid of pick(netuids, count, random)) {
@@ -185,6 +301,65 @@ export async function checkEconomicsParity(
         summary.pool_values += 1;
       }
       summary.pools += 1;
+      // The Gamma, balancer and alpha-asset answers read the same pool
+      // samples: one stamped with this sample's time is this sample.
+      const at = `subnet ${netuid} at ${latest.block_number}`;
+      const sampled = (answer: Row | null | undefined) =>
+        answer && answer.captured_at === latest.observed_at ? answer : null;
+      const gamma = sampled(
+        (await api(`/api/v1/subnets/${netuid}/gamma`))?.gamma as Row | null,
+      );
+      const subnetGamma =
+        capture && latest.block_number === capture.block
+          ? capture.snapshot.subnets?.find((row) => row.netuid === netuid)
+          : undefined;
+      if (gamma && subnetGamma)
+        summary.gamma_values += compareFields(
+          `${at} gamma`,
+          GAMMA_FIELDS,
+          gamma,
+          subnetGamma,
+        );
+      const swap = sampled(
+        (await api(`/api/v1/subnets/${netuid}/swap`))?.swap as Row | null,
+      );
+      if (swap && chain)
+        summary.swap_values += compareFields(
+          `${at} swap`,
+          SWAP_FIELDS,
+          swap,
+          chain,
+        );
+      const accounting = await api(`/api/v1/subnets/${netuid}/alpha-assets`);
+      const assets = sampled(accounting?.alpha_assets as Row | null);
+      if (assets && chain)
+        summary.alpha_asset_values += compareFields(
+          `${at} alpha assets`,
+          ALPHA_ASSET_FIELDS,
+          assets,
+          chain,
+        );
+    }
+    // The subnet's services as the spend capture listed them.
+    const services =
+      capture && (await api(`/api/v1/subnets/${netuid}/services`));
+    if (
+      capture &&
+      capture.snapshot.services &&
+      services?.captured_at === capture.at
+    ) {
+      const served = ((services.services as Row[] | undefined) ?? [])
+        .map((row) => `${row.hotkey} ${row.service_url}`)
+        .sort();
+      const chain = capture.snapshot.services
+        .filter((row) => row.netuid === netuid)
+        .map((row) => `${row.hotkey} ${row.url}`)
+        .sort();
+      if (served.join() !== chain.join())
+        reasons.push(
+          `subnet ${netuid} services at ${capture.block}: served ${served.length}, chain ${chain.length}`,
+        );
+      summary.service_subnets += 1;
     }
     const delegates = await api(`/api/v1/subnets/${netuid}/weight-delegates`);
     if (typeof delegates?.observed_block === "number") {
@@ -228,6 +403,102 @@ export async function checkEconomicsParity(
         value,
       );
       summary.chain_values += 1;
+    }
+  }
+
+  // The oracle's newest feed against TaoUsdPrice at the block it was fed.
+  const oracle = (await api("/api/v1/network/tao-usd"))?.oracle as
+    | Row
+    | null
+    | undefined;
+  if (oracle && typeof oracle.block_number === "number") {
+    const fed = oracle.block_number;
+    const changes = (await rpc("state_queryStorageAt", [
+      [TAO_USD_PRICE_KEY],
+      await hashAt(fed),
+    ])) as { changes?: [string, string | null][] }[] | null;
+    const value = changes?.[0]?.changes?.[0]?.[1] ?? null;
+    const chain = value === null ? null : decodeTaoUsdPrice(value);
+    if (chain === null || chain.fedAt !== fed)
+      reasons.push(
+        `oracle at ${fed}: TaoUsdPrice was not fed at that block (fed at ${String(chain?.fedAt ?? null)})`,
+      );
+    else
+      compare(`oracle price_raw at ${fed}`, oracle.price_raw, chain.accepted);
+    summary.oracle_feeds += 1;
+  }
+
+  // The stake-flow leaderboard's rollup against its own parts: the subnet
+  // counts, the net and gross flows, the distribution over every subnet, and
+  // the sums of a leaderboard that lists every subnet.
+  const flow = await api("/api/v1/chain/stake-flow?limit=100");
+  const rollup = flow?.network as Row | null | undefined;
+  if (rollup) {
+    const listed = Array.isArray(flow!.subnets)
+      ? (flow!.subnets as Row[])
+      : [];
+    const spread = flow!.net_flow_distribution as Row | null | undefined;
+    const value = (row: Row, field: string) => Number(row[field]);
+    const sum = (field: string) =>
+      listed.reduce((total, row) => total + value(row, field), 0);
+    const count = (direction: string) =>
+      listed.filter((row) => row.direction === direction).length;
+    const subnets = Number(flow!.subnet_count);
+    const expected: [string, number, number][] = [
+      [
+        "gaining + losing + flat",
+        value(rollup, "gaining") +
+          value(rollup, "losing") +
+          value(rollup, "flat"),
+        subnets,
+      ],
+      [
+        "net_flow_tao",
+        value(rollup, "net_flow_tao"),
+        value(rollup, "total_staked_tao") - value(rollup, "total_unstaked_tao"),
+      ],
+      [
+        "gross_flow_tao",
+        value(rollup, "gross_flow_tao"),
+        value(rollup, "total_staked_tao") + value(rollup, "total_unstaked_tao"),
+      ],
+    ];
+    if (spread)
+      expected.push(
+        ["net_flow_distribution count", value(spread, "count"), subnets],
+        [
+          "net_flow_distribution mean x count",
+          value(spread, "mean") * subnets,
+          value(rollup, "net_flow_tao"),
+        ],
+      );
+    // A leaderboard page holding every subnet sums to the rollup.
+    if (listed.length === subnets)
+      for (const field of [
+        "total_staked_tao",
+        "total_unstaked_tao",
+        "net_flow_tao",
+        "gross_flow_tao",
+        "stake_events",
+        "unstake_events",
+      ])
+        expected.push([field, value(rollup, field), sum(field)]);
+    if (listed.length === subnets)
+      expected.push(
+        ["gaining", value(rollup, "gaining"), count("inflow")],
+        ["losing", value(rollup, "losing"), count("outflow")],
+        ["flat", value(rollup, "flat"), count("balanced")],
+      );
+    for (const [what, served, parts] of expected) {
+      // Each figure is rounded to 1e-9 TAO where it is rendered, so the
+      // parts may differ from the whole by that rounding, scaled by how
+      // many parts there are, and by nothing more.
+      const tolerance = 2 * STAKE_FLOW_ROUNDING_TAO * (subnets + 1);
+      if (!(Math.abs(served - parts) <= tolerance))
+        reasons.push(
+          `stake-flow ${what}: served ${served}, its parts give ${parts}`,
+        );
+      summary.stake_flow_values += 1;
     }
   }
 
