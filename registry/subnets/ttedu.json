@@ -1,0 +1,32 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "TTedu",
+  "netuid": 35,
+  "registered_at_block": 9485521,
+  "schema_version": 1,
+  "slug": "sn-35",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-35-telureo-subnet-api",
+      "kind": "subnet-api",
+      "name": "TTedu subnet-api",
+      "provider": "telureo",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/telureo/ttedu-subnet/blob/13d2f0cc407c53b08bb1e98c2c3ac1882e1533ca/src/edu_subnet/client.py"
+      ],
+      "url": "https://subnet.telureo.com/api/config"
+    }
+  ]
+}
