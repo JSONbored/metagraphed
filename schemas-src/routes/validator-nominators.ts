@@ -112,7 +112,9 @@ const ValidatorNominatorPositionSchema = z
       .int()
       .min(1)
       .nullable()
-      .describe("The block this answer was read at: the subnet's newest epoch observation at or before the newest whole stake-shares pass. The shares (SubtensorModule.AlphaV2) and the pools (TotalHotkeyAlpha, TotalHotkeySharesV2) are both read at this block, so each alpha here is AlphaV2 x TotalHotkeyAlpha / TotalHotkeySharesV2 in chain storage there."),
+      .describe(
+        "The block this answer was read at: the subnet's newest epoch observation at or before the newest whole stake-shares pass. The shares (SubtensorModule.AlphaV2) and the pools (TotalHotkeyAlpha, TotalHotkeySharesV2) are both read at this block, so each alpha here is AlphaV2 x TotalHotkeyAlpha / TotalHotkeySharesV2 in chain storage there.",
+      ),
   })
   .strict();
 
