@@ -37,8 +37,8 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // Website-sized holder rankings derived live from that same neuron snapshot.
   /^accounts\/directory\.json$/,
   // Balance-based top-holder leaderboard (#6741/#6743): computed live from
-  // the account_balances/nominator_positions Postgres tier, the coldkey/
-  // balance-centric counterpart to accounts.json above.
+  // the chain-derived state tables, the coldkey/balance-centric counterpart
+  // to accounts.json above.
   /^top-holders\.json$/,
   // metagraphed's own uptime (#8318): computed live from the self_health_*
   // Postgres tier the indexer box's poller writes. Never a file -- a status

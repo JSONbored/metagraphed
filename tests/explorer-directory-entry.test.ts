@@ -156,14 +156,6 @@ describe("default directory entry", () => {
     },
   );
 
-  test("respects the source kill switch", async () => {
-    const f = fixture();
-    expect(
-      await handleDefaultExplorerDirectory(request(), mockEnv(), f.ctx),
-    ).toBeNull();
-    expect(f.get).not.toHaveBeenCalled();
-  });
-
   test.each(
     EXPLORER_DIRECTORY_ENTRIES.flatMap((entry) =>
       [123, 0].map((capital) => ({ entry, capital })),

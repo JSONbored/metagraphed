@@ -815,7 +815,7 @@ jobs:
         run: |
           npm run r2:manifest:dry-run
           npm run r2:download:dry-run
-          npm run kv:publish:dry-run
+          npm run registry:publish:dry-run
 
       - name: Worker bundle-size budget
         if: env.DOCS_ONLY != 'true'
@@ -1584,7 +1584,7 @@ jobs:
       # that out either.
       #
       # dist/native/, the node-server build's output (vite.config.ts sets it
-      # for METAGRAPHED_UI_BUILD_TARGET=node), not Nitro's library-default
+      # for every build), not Nitro's library-default
       # .output/. Both gates below measure the build the e2e job served.
       - name: SSR content isolation
         run: npm run check:ssr-content-isolation --workspace=apps/ui

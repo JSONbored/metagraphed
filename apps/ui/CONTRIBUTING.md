@@ -115,9 +115,10 @@ budget — keep new dependencies/imports lean.
 ## Lovable-managed surface
 
 Parts of the build are managed by [Lovable](https://lovable.dev). **Do not edit**
-`vite.config.ts`, the Vite plugin wiring, or the Nitro/Cloudflare preset config — the
-Cloudflare build is driven entirely by build-time env vars (see [DEPLOY.md](./DEPLOY.md))
-so Lovable's visual edits stay non-conflicting. App code under `src/` is fair game.
+`vite.config.ts`, the Vite plugin wiring, or the Nitro preset config without a reason
+the build needs: every build is the Node server described in [DEPLOY.md](./DEPLOY.md),
+and keeping that config stable keeps Lovable's visual edits non-conflicting. App code
+under `src/` is fair game.
 
 ## Screenshot contract (required for any visual change)
 
