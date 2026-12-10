@@ -16,7 +16,9 @@ import {
   declaredSplitRows,
   EMISSION_SERIES,
   emissionColumns,
+  emissionSplitEmptyReason,
   emissionTotals,
+  sectionEmpty,
   trailing,
   windowDays,
   type Window,
@@ -130,6 +132,7 @@ export function EmissionSplitSection({
           />
         ) : null
       }
+      empty={sectionEmpty(loading, emissionSplitEmptyReason(netuid))}
       footnote={
         loading
           ? `Loading ${window} emission recipients · chain-direct`

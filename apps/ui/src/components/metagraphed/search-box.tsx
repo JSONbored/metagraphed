@@ -4,6 +4,12 @@ import { Link } from "@tanstack/react-router";
 import { ExternalLink, safeExternalUrl } from "@jsonbored/ui-kit";
 import { Search as SearchIcon } from "lucide-react";
 import { ApiError } from "@/lib/metagraphed/client";
+import {
+  MISTYPED_ADDRESS_NOTE,
+  SLOW_SEARCH_NOTE,
+  isMistypedSs58,
+} from "@/lib/metagraphed/accounts";
+import { useSlowFlag } from "@/hooks/use-slow-flag";
 import { searchResolveQuery, semanticSearchQuery } from "@/lib/metagraphed/queries";
 import { classNames } from "@/lib/metagraphed/format";
 import { captureEvent } from "@/lib/analytics";
@@ -314,6 +320,7 @@ export function SearchBox({ variant = "default" }: { variant?: "default" | "land
     retry: 0,
   });
   const searchIsFetching = semantic.isFetching || (semantic.isError && indexSearch.isFetching);
+  const slowSearch = useSlowFlag(searchIsFetching);
   const matches = resolved.data?.data.matches ?? [];
   const indexedResults = indexSearch.data?.data ?? [];
 
@@ -385,6 +392,18 @@ export function SearchBox({ variant = "default" }: { variant?: "default" | "land
       {/* Identifier matches survive a semantic failure -- they are the whole
           point of resolving separately. */}
       {submitted ? <IdentifierMatches matches={matches} /> : null}
+
+      {submitted && !resolved.isFetching && matches.length === 0 && isMistypedSs58(submitted) ? (
+        <p role="status" className="mt-3 text-13 text-health-warn">
+          {MISTYPED_ADDRESS_NOTE}
+        </p>
+      ) : null}
+
+      {slowSearch ? (
+        <p role="status" className="mt-3 text-13 text-ink-muted">
+          {SLOW_SEARCH_NOTE}
+        </p>
+      ) : null}
 
       {semantic.isError && indexSearch.isFetching ? (
         <p className="mt-3 text-13 text-ink-muted">Finding keyword matches…</p>

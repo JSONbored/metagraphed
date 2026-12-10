@@ -16,6 +16,7 @@ import { ErrorState } from "@/components/metagraphed/states";
 import { taoCompact, scoreStr } from "@/components/metagraphed/neuron-format";
 import type { MetagraphNeuron } from "@/lib/metagraphed/types";
 import { ROOT_NETUID } from "@/lib/metagraphed/bittensor";
+import { sectionEmpty } from "./subnet-detail-logic";
 
 const pct = (v?: number | null) =>
   typeof v === "number" && Number.isFinite(v) ? `${formatPct(v, 1)}` : "—";
@@ -159,6 +160,7 @@ export function ValidatorsSection({ netuid }: { netuid: number }) {
           />
         ) : null
       }
+      empty={sectionEmpty(loading, "No hotkey holds a validator permit here.")}
       footnote={
         loading ? (
           "Loading validator records · chain-direct"

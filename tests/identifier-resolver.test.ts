@@ -106,12 +106,13 @@ describe("a 32-byte hash is two things, and says so", () => {
 });
 
 describe("a bare integer is a block height AND maybe a netuid", () => {
-  test("a small number offers both, block first", () => {
-    // 7 is subnet 7 and block 7. Both are real and always have been.
+  test("a small number offers both, subnet first (#12025)", () => {
+    // 7 is subnet 7 and block 7. Both are real and always have been; the
+    // subnet is the reading a person typing a small number usually means.
     const hits = resolveIdentifier("7");
     assert.deepEqual(
       hits.map((h) => h.kind),
-      ["block", "subnet"],
+      ["subnet", "block"],
     );
     assert.equal(
       hits.every((h) => h.exact === false),
@@ -133,14 +134,35 @@ describe("a bare integer is a block height AND maybe a netuid", () => {
     // ~129 subnets exist. A ceiling tuned to that would silently stop offering
     // the subnet reading the day subnet 130 registered.
     assert.equal(RESOLVER_MAX_NETUID > 129, true);
-    assert.deepEqual(kinds(String(RESOLVER_MAX_NETUID)), ["block", "subnet"]);
+    assert.deepEqual(kinds(String(RESOLVER_MAX_NETUID)), ["subnet", "block"]);
     assert.deepEqual(kinds(String(RESOLVER_MAX_NETUID + 1)), ["block"]);
   });
 
   test("block zero is genesis, not a falsy miss", () => {
     // `0` is a real block and a real netuid (root). A truthiness check on the
     // parsed number would drop both.
-    assert.deepEqual(kinds("0"), ["block", "subnet"]);
+    assert.deepEqual(kinds("0"), ["subnet", "block"]);
+  });
+});
+
+describe("the API orders a number the way the site's search boxes do", () => {
+  test("every netuid-range number lists the same destinations in the same order", async () => {
+    const { numericQueryDestinations, MAX_NETUID_QUERY } =
+      await import("../apps/ui/src/lib/metagraphed/numeric-query.ts");
+    assert.equal(MAX_NETUID_QUERY, RESOLVER_MAX_NETUID, "one ceiling for both");
+    for (const q of [
+      "0",
+      "7",
+      "19",
+      String(RESOLVER_MAX_NETUID),
+      String(RESOLVER_MAX_NETUID + 1),
+    ]) {
+      assert.deepEqual(
+        kinds(q),
+        numericQueryDestinations(q).map((d) => d.kind),
+        `order for ${q}`,
+      );
+    }
   });
 });
 
