@@ -8,6 +8,7 @@ import {
   loadSupersededSubnetOverlays,
   overlayDescribesRegistration,
   partitionOverlaysByRegistration,
+  tenureStart,
 } from "../scripts/lib.ts";
 import {
   catalogRows,
@@ -364,5 +365,12 @@ describe("a subnet that changed hands within one registration", () => {
       ),
       true,
     );
+  });
+
+  test("a tenure starts at its own block, else its registration's", () => {
+    assert.equal(tenureStart(successor), 9_000_000);
+    assert.equal(tenureStart(previous), 5_064_327);
+    assert.equal(tenureStart({ netuid: 72 }), undefined);
+    assert.equal(tenureStart({ netuid: 72, held_from_block: "9" }), undefined);
   });
 });
