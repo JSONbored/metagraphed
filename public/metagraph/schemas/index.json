@@ -2874,42 +2874,16 @@
       "url": "https://api.attelier.ai/openapi.json"
     },
     {
-      "content_type": "application/json",
-      "drift_status": "new",
-      "hash": "aa59a5b84dba7d88d36f2c130bf2d409fe123049dd6bdbe167dbd9752623ba90",
+      "drift_status": "not-captured",
+      "error": null,
+      "hash": null,
       "netuid": 131,
-      "path": "/metagraph/schemas/sn-131-openapi-probe-api-unidroid-ai.json",
+      "path": null,
       "previous_hash": null,
       "schema_url": "https://api.unidroid.ai/openapi.json",
-      "snapshot": {
-        "auth_detail": null,
-        "auth_required": false,
-        "auth_schemes": [],
-        "component_schema_count": 75,
-        "contract_version": "2026-07-03.2",
-        "drift_status": "new",
-        "generated_at": "2026-12-10T10:26:54.500Z",
-        "hash": "aa59a5b84dba7d88d36f2c130bf2d409fe123049dd6bdbe167dbd9752623ba90",
-        "netuid": 131,
-        "non_get_operation_count": 110,
-        "observed_at": "2026-12-10T10:26:54.500Z",
-        "openapi_version": "3.1.0",
-        "path_count": 157,
-        "previous_hash": null,
-        "schema_url": "https://api.unidroid.ai/openapi.json",
-        "schema_version": 1,
-        "server_count": 0,
-        "subnet_name": "Unidroid",
-        "subnet_slug": "sn-131",
-        "surface_id": "sn-131-openapi-probe-api-unidroid-ai",
-        "surface_url": "https://api.unidroid.ai/openapi.json",
-        "tag_count": 0,
-        "title": "Unidroid API",
-        "version": "0.1.0"
-      },
-      "status": "captured",
+      "status": "not-captured",
       "subnet_slug": "sn-131",
-      "surface_id": "sn-131-openapi-probe-api-unidroid-ai",
+      "surface_id": "sn-131-unidroid-openapi",
       "url": "https://api.unidroid.ai/openapi.json"
     },
     {
@@ -3003,16 +2977,17 @@
   "summary": {
     "by_drift_status": {
       "changed": 9,
-      "new": 15,
-      "not-captured": 16,
+      "new": 14,
+      "not-captured": 17,
       "unchanged": 40
     },
     "by_status": {
-      "captured": 64,
+      "captured": 63,
+      "not-captured": 1,
       "not-found": 12,
       "unsafe": 4
     },
-    "schema_count": 64,
+    "schema_count": 63,
     "surface_count": 80
   }
 }
