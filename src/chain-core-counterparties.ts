@@ -45,7 +45,7 @@
 // read without the feed's walk of every span the account has, which took 37 s
 // for an account of 39 transfers while the backfill was lowering the floor
 // (2026-12-04). Otherwise -- an account whose transfers below the floor are
-// the archive's selection's, or a fill that has not folded the blocks read --
+// an indexed segment's, or a fill that has not folded the blocks read --
 // this declines (undefined) and the caller reads as before. A failed read is
 // logged and declines too.
 import { chainCoreNetwork, chainViewsStore } from "./chain-core-read.ts";
@@ -63,7 +63,6 @@ import {
 import { taoCellOrNull, toRaoBig } from "./lib/rao.ts";
 import { recordChainCoreWindowAnswer } from "./chain-core-window.ts";
 import { readSelectedHistorySegments } from "./indexed-history-store.ts";
-import { archiveAccountIndexLowest } from "./archive-account-feeds.ts";
 
 /** Blocks per row of chain.transfer_pair_spans (migration 0105). */
 const SPAN = 1000;
@@ -249,23 +248,21 @@ export async function readAccountCounterpartiesKeyed(
   }
 }
 
-/** The lowest block another store holds account events from: the archive's
- * selected segments (lowest first) and its account index's partitions, the
- * two the rows' read opens below the core's floor. Null when neither holds
- * any, which is nothing below any floor. One that cannot be read throws, and
- * the read declines. */
+/** The lowest block another store holds account events from: the selected
+ * indexed segments (lowest first, never empty), which the rows' read opens
+ * below the core's floor. Null when none is selected, which is nothing below
+ * any floor.
+ * One that cannot be read throws, and the read declines. */
 async function heldBelow(
   env: unknown,
   network: ChainNetworkId,
 ): Promise<number | null> {
-  const [segments, indexed] = await Promise.all([
-    readSelectedHistorySegments(env, "account_events", network),
-    archiveAccountIndexLowest(env, network),
-  ]);
-  const lowest = [segments?.[0]?.firstBlock, indexed].filter(
-    (block): block is number => typeof block === "number",
+  const segments = await readSelectedHistorySegments(
+    env,
+    "account_events",
+    network,
   );
-  return lowest.length ? Math.min(...lowest) : null;
+  return segments ? segments[0]!.firstBlock : null;
 }
 
 /** The window's own answer: nothing below its floor is the card's, so it is
@@ -396,7 +393,7 @@ async function readCounterparties(
       );
     }
   }
-  // Short of the cap above a floor: the archive's to read where it holds
+  // Short of the cap above a floor: the segments' to read where they hold
   // rows below the floor, and otherwise the window's answer.
   const windowed = fold.scanned < cap && floor > 0;
   if (windowed && (await below(floor))) return undefined;

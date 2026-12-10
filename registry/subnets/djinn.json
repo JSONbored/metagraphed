@@ -20,16 +20,16 @@
     "verified_at": "2026-07-16T00:00:00.000Z"
   },
   "dashboard_url": "https://taomarketcap.com/subnets/103",
-  "name": "Terza Inference",
+  "name": "Djinn",
   "netuid": 103,
-  "registered_at_block": 9321589,
-  "notes": "Reviewed overlay for SN103 using the official Djinn website and source repository. Root->128 accuracy audit re-review pass (#5903): fixed 3 missing probe blocks. Enumerated the web/app/api directory tree via the source repository and live-tested every discovered route; added 7 new no-param public surfaces (sports, delegates, miners/discover, network/config, network/matrix, network/status, validators/discover).",
+  "registered_at_block": 5515448,
+  "notes": "Record of SN103's previous registration (block 5,515,448): Djinn. Netuid 103 was re-registered at block 9,321,589 by a new owner, so this manifest no longer applies; the new registration is served from the chain. Reviewed overlay for SN103 using the official Djinn website and source repository. Root->128 accuracy audit re-review pass (#5903): fixed 3 missing probe blocks. Enumerated the web/app/api directory tree via the source repository and live-tested every discovered route; added 7 new no-param public surfaces (sports, delegates, miners/discover, network/config, network/matrix, network/status, validators/discover).",
   "schema_version": 1,
   "slug": "sn-103",
   "social": {
     "x": "https://x.com/djinn_gg"
   },
-  "source_repo": "https://github.com/terza-labs/terza-miner",
+  "source_repo": "https://github.com/Djinn-Inc/djinn",
   "status": "active",
   "surfaces": [
     {
@@ -375,5 +375,5 @@
       "url": "https://www.djinn.gg/api/genius/earnings"
     }
   ],
-  "website_url": "https://terza.si"
+  "website_url": "https://www.djinn.gg/"
 }

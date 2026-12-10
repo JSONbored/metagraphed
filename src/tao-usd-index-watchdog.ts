@@ -84,6 +84,9 @@ export const POOL_DEVIATION_WARN = OUTLIER_THRESHOLD / 2;
  */
 export const POOL_FAILING_MS = 15 * 60 * 1000;
 
+/** The observation's reason for a pool ADR 0025's liquidity floor left out. */
+export const BELOW_TVL_FLOOR = "below_tvl_floor";
+
 /** How much history each evaluation considers. 60 ticks at one per minute. */
 export const TAO_USD_WATCHDOG_WINDOW_MS = 60 * 60 * 1000;
 
@@ -98,7 +101,10 @@ export interface PoolHealth {
   lastIncludedAt: number | null;
   /** Why it was last excluded, when it was. */
   lastReason: ExclusionReason | string | null;
-  /** Excluded/absent for longer than POOL_FAILING_MS. */
+  /**
+   * Excluded/absent for longer than POOL_FAILING_MS, for any reason but the
+   * liquidity floor.
+   */
   failing: boolean;
 }
 
@@ -265,9 +271,17 @@ export function evaluateTaoUsdIndex({
   // measured against its LAST CONTRIBUTION, not against how many times it was
   // excluded, so a pool flapping in and out is not called dead while it is
   // still doing its job some of the time.
+  //
+  // A pool whose last exclusion is `below_tvl_floor` is not failing: ADR 0025's
+  // liquidity floor excluded it on purpose, and its depth is a standing market
+  // property no one here can fix, so it is REPORTED on the verdict (its reason
+  // in `pools`, the lost spare in `noRedundancy`) rather than alerted on every
+  // tick. If the floor leaves too few pools to price, `degradedTicks` fails the
+  // verdict, so a floor exclusion that matters still does (#13630).
   for (const p of poolState.values()) {
     p.failing =
-      p.lastIncludedAt === null || nowMs - p.lastIncludedAt > POOL_FAILING_MS;
+      p.lastReason !== BELOW_TVL_FLOOR &&
+      (p.lastIncludedAt === null || nowMs - p.lastIncludedAt > POOL_FAILING_MS);
   }
   const pools = [...poolState.values()].sort((a, b) =>
     a.address.localeCompare(b.address),
@@ -396,6 +410,7 @@ export async function runTaoUsdIndexWatchdog(
           address: p.address,
           included_ticks: p.includedTicks,
           excluded_ticks: p.excludedTicks,
+          last_reason: p.lastReason,
           failing: p.failing,
         })),
         alerts: verdict.alerts,
