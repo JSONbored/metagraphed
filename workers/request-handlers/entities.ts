@@ -3683,12 +3683,11 @@ export async function handleAdminActions(request: Request, env: Env, url: URL) {
 }
 
 // GET /api/v1/chain/baskets (#13163): every validator's Root basket fund at
-// the newest completed capture, read through the ROOT_BASKET_STORE seam. No
-// store bound -- today's deployed Workers -- no completed capture, or a
-// failed read is the same schema-stable decline: capture null, fund_count
-// null, baskets empty, marked as a tier fallback. With a capture present an
-// empty list is a real measurement (a completed capture is a verified
-// complete enumeration), so only the null-capture body is marked degraded.
+// the newest capture, read from the market store. No store bound, no capture,
+// or a failed read is the same schema-stable decline: capture null,
+// fund_count null, baskets empty, marked as a tier fallback. With a capture
+// present an empty list is a real measurement (a capture is written only
+// whole), so only the null-capture body is marked degraded.
 export async function handleChainBaskets(request: Request, env: Env) {
   const loaded = await loadValidatorBaskets(env);
   const data = buildValidatorBaskets(loaded);

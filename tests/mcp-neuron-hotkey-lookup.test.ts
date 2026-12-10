@@ -9,6 +9,7 @@ import { describe, test } from "vitest";
 import { handleMcpRequest, listToolDefinitions } from "../src/mcp-server.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import type { Row } from "./row-type.ts";
+import { marketStoreDouble } from "./helpers/market-store-double.ts";
 
 const HOTKEY_A = "5GP7c3fFazW9GXK8Up3qgu2DJBk8inu4aK9TZy3RuoSWVCMi";
 const HOTKEY_B = "5CDYzuoN75FE8fBEJ3A587zsra9ee7xBLEwxrSgSpB3s4nsp";
@@ -642,26 +643,19 @@ describe("get_validator_baskets (#13163)", () => {
   test("a bound store serves the capture's funds", async () => {
     const env = {
       ...createLocalArtifactEnv(),
-      ROOT_BASKET_STORE: {
-        write: async () => ({}),
-        read: {
-          async first(sql: string) {
-            return /FROM root_basket_captures/.test(sql)
-              ? {
-                  capture_id: "00000000-0000-4000-8000-000000000001",
-                  finalized_block: "6500000",
-                  finalized_block_hash: `0x${"02".repeat(32)}`,
-                  runtime_spec_version: 454,
-                  decoder_version: "subtensor-v454-14cde641-v1",
-                  accepted_at_ms: "1763000000000",
-                }
-              : null;
+      MARKET_STORE: marketStoreDouble({
+        baskets: async () => ({
+          capture: {
+            capture_id: "00000000-0000-4000-8000-000000000001",
+            finalized_block: "6500000",
+            finalized_block_hash: `0x${"02".repeat(32)}`,
+            runtime_spec_version: 454,
+            decoder_version: "subtensor-v454-14cde641-v1",
+            accepted_at_ms: "1763000000000",
           },
-          async query() {
-            return [];
-          },
-        },
-      },
+          funds: [],
+        }),
+      }),
     };
     const data = structured(
       await callTool(
