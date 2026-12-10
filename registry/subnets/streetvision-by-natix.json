@@ -2,6 +2,7 @@
   "schema_version": 1,
   "netuid": 72,
   "registered_at_block": 5064327,
+  "held_until_block": 9629990,
   "name": "StreetVision by NATIX",
   "slug": "sn-72",
   "status": "active",
@@ -18,7 +19,7 @@
   "docs_url": "https://docs.natix.network/whitepaper",
   "source_repo": "https://github.com/natixnetwork/streetvision-subnet",
   "website_url": "https://www.natix.network/?utm_source=bittensor",
-  "notes": "Reviewed overlay for SN72 using the official NATIX StreetVision source repository, NATIX website, whitepaper, VX360 product page, and Hugging Face organization. Re-review pass (2026-07-15): discovered the roadwork dataset and its rows API, previously public, are now HF-auth-gated (401) -- corrected auth_required and disabled their probes rather than removing the surfaces.",
+  "notes": "SN72's StreetVision by NATIX tenure: the netuid's ownership was transferred at block 8,786,915 without a re-registration, and the on-chain identity named the new holder, coldev, from block 9,629,990. This manifest is that tenure's record; coldev is described by its own manifest. Reviewed overlay for SN72 using the official NATIX StreetVision source repository, NATIX website, whitepaper, VX360 product page, and Hugging Face organization. Re-review pass (2026-07-15): discovered the roadwork dataset and its rows API, previously public, are now HF-auth-gated (401) -- corrected auth_required and disabled their probes rather than removing the surfaces.",
   "curation": {
     "level": "maintainer-reviewed",
     "review_state": "maintainer-reviewed",
