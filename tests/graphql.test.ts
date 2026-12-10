@@ -24080,7 +24080,7 @@ describe("graphql — chain_events (#7171, lakehouse all-events feed)", () => {
     });
   });
 
-  test("a data_rate_limited loader failure degrades to an empty feed", async () => {
+  test("a data-rate-limited client is refused before the feed is read", async () => {
     const { env: base, calls } = lakehouse([{ pallet: "X" }]);
     const env = {
       ...base,
@@ -24094,10 +24094,11 @@ describe("graphql — chain_events (#7171, lakehouse all-events feed)", () => {
       "{ chain_events { count events { pallet } } }",
       env,
     );
-    assert.equal(status, 200);
-    assert.equal(body.errors, undefined);
-    assert.deepEqual(body.data.chain_events, { count: 0, events: [] });
-    // The limit gates the caller, so the tier is never touched.
+    // The costly field is charged before any loader runs, so the limit
+    // refuses the document and the tier is never touched.
+    assert.equal(status, 429);
+    assert.equal(body.data, undefined);
+    assert.equal(body.errors[0].extensions.code, "graphql_rate_limited");
     assert.equal(calls.length, 0);
   });
 
@@ -24241,7 +24242,7 @@ describe("graphql — chain_events_stats (#7432, lakehouse all-events aggregate)
     });
   });
 
-  test("a data_rate_limited loader failure degrades to an empty aggregate", async () => {
+  test("a data-rate-limited client is refused before the aggregate is read", async () => {
     const env = {
       DATA_API: dataApi(
         Response.json({
@@ -24260,13 +24261,11 @@ describe("graphql — chain_events_stats (#7432, lakehouse all-events aggregate)
       "{ chain_events_stats { window_blocks groups activity { pallet } } }",
       env as unknown as Env,
     );
-    assert.equal(status, 200);
-    assert.equal(body.errors, undefined);
-    assert.deepEqual(body.data.chain_events_stats, {
-      window_blocks: 1000,
-      groups: 0,
-      activity: [],
-    });
+    // The costly field is charged before any loader runs, so the limit
+    // refuses the document with the GraphQL rate-limit code.
+    assert.equal(status, 429);
+    assert.equal(body.data, undefined);
+    assert.equal(body.errors[0].extensions.code, "graphql_rate_limited");
   });
 
   test("is priced at the relationship-field complexity weight", () => {
