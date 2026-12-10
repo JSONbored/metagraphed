@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:33.961Z",
+      "captured_at": "2026-12-10T10:38:26.707Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:33.961Z",
+          "captured_at": "2026-12-10T10:38:26.707Z",
           "content_type": "application/json; charset=utf-8",
           "hash": "1bf6b1d0c35ebf57a27f75caa1a8493fad7c632b86d18bc771035debe4f819a9",
-          "latency_ms": 364,
+          "latency_ms": 343,
           "name": "Kokoah OpenAPI schema",
           "provider": "one-covenant",
           "schema_url": "https://api.kokoah.com/docs/openapi.json",
@@ -68,7 +68,7 @@
       "total_path_count": 230
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:33.961Z",
+      "captured_at": "2026-12-10T10:38:26.707Z",
       "status": "captured",
       "surface_count": 3,
       "surfaces": [
@@ -105,7 +105,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 39,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

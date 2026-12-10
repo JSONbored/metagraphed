@@ -2,7 +2,7 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "crown": {
-      "captured_at": "2026-12-09T12:15:10.147Z",
+      "captured_at": "2026-12-10T10:38:23.828Z",
       "error": "host does not resolve",
       "latency_ms": null,
       "status": "unresolvable",
@@ -10,7 +10,7 @@
       "url": "https://api.all-ways.io/crown"
     },
     "events_latest": {
-      "captured_at": "2026-12-09T12:15:10.083Z",
+      "captured_at": "2026-12-10T10:38:23.787Z",
       "error": "host does not resolve",
       "latency_ms": null,
       "status": "unresolvable",
@@ -18,7 +18,7 @@
       "url": "https://api.all-ways.io/events/latest"
     },
     "health": {
-      "captured_at": "2026-12-09T12:15:09.838Z",
+      "captured_at": "2026-12-10T10:38:23.577Z",
       "error": "host does not resolve",
       "latency_ms": null,
       "status": "unresolvable",
@@ -26,7 +26,7 @@
       "url": "https://api.all-ways.io/health"
     },
     "leaderboard": {
-      "captured_at": "2026-12-09T12:15:09.937Z",
+      "captured_at": "2026-12-10T10:38:23.736Z",
       "error": "host does not resolve",
       "latency_ms": null,
       "status": "unresolvable",
@@ -34,7 +34,7 @@
       "url": "https://api.all-ways.io/miners/leaderboard"
     },
     "miners": {
-      "captured_at": "2026-12-09T12:15:09.937Z",
+      "captured_at": "2026-12-10T10:38:23.736Z",
       "error": "host does not resolve",
       "latency_ms": null,
       "status": "unresolvable",
@@ -42,7 +42,7 @@
       "url": "https://api.all-ways.io/miners"
     },
     "network_overview": {
-      "captured_at": "2026-12-09T12:15:09.897Z",
+      "captured_at": "2026-12-10T10:38:23.654Z",
       "error": "host does not resolve",
       "latency_ms": null,
       "status": "unresolvable",
@@ -50,7 +50,7 @@
       "url": "https://api.all-ways.io/network/overview"
     },
     "protocol_chain_state": {
-      "captured_at": "2026-12-09T12:15:09.897Z",
+      "captured_at": "2026-12-10T10:38:23.655Z",
       "error": "host does not resolve",
       "latency_ms": null,
       "status": "unresolvable",
@@ -58,7 +58,7 @@
       "url": "https://api.all-ways.io/protocol/chain-state"
     },
     "protocol_constants": {
-      "captured_at": "2026-12-09T12:15:09.838Z",
+      "captured_at": "2026-12-10T10:38:23.576Z",
       "error": "host does not resolve",
       "latency_ms": null,
       "status": "unresolvable",
@@ -66,7 +66,7 @@
       "url": "https://api.all-ways.io/protocol/constants"
     },
     "reliability": {
-      "captured_at": "2026-12-09T12:15:10.083Z",
+      "captured_at": "2026-12-10T10:38:23.787Z",
       "error": "host does not resolve",
       "latency_ms": null,
       "status": "unresolvable",
@@ -74,14 +74,14 @@
       "url": "https://api.all-ways.io/miners/reliability"
     },
     "sse": {
-      "captured_at": "2026-12-09T12:15:10.204Z",
+      "captured_at": "2026-12-10T10:38:23.849Z",
       "error": "host does not resolve",
       "ok": false,
       "status": "unresolvable",
       "url": "https://api.all-ways.io/sse"
     }
   },
-  "generated_at": "2026-12-09T12:04:18.217Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 7,
   "notes": [
     "Allways adapter publishes response-shape, count, hash, and freshness metadata only.",

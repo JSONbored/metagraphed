@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-09T12:15:13.110Z",
+      "captured_at": "2026-12-10T10:38:27.224Z",
       "captured_count": 0,
       "schema_count": 2,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-09T12:15:13.023Z",
+          "captured_at": "2026-12-10T10:38:27.219Z",
           "content_type": "application/json",
           "error": "HTTP 402",
-          "latency_ms": 169,
+          "latency_ms": 152,
           "name": "RESI Dashboard OpenAPI schema",
           "provider": "zipcode",
           "schema_url": "https://zipcode.ai/api/dashboard/docs",
@@ -23,10 +23,10 @@
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-09T12:15:13.110Z",
+          "captured_at": "2026-12-10T10:38:27.224Z",
           "content_type": "application/json",
           "error": "HTTP 402",
-          "latency_ms": 255,
+          "latency_ms": 156,
           "name": "Zipcode Portal OpenAPI",
           "provider": "zipcode",
           "schema_url": "https://zipcode.ai/openapi.json",
@@ -41,7 +41,7 @@
       "total_path_count": 0
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-09T12:15:13.110Z",
+      "captured_at": "2026-12-10T10:38:27.224Z",
       "status": "captured",
       "surface_count": 40,
       "surfaces": [
@@ -448,7 +448,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-09T12:04:18.217Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 46,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

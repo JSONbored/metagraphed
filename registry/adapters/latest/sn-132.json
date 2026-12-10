@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-09T12:15:19.778Z",
+      "captured_at": "2026-12-10T10:38:34.536Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-09T12:15:19.778Z",
+          "captured_at": "2026-12-10T10:38:34.536Z",
           "content_type": "application/json",
           "hash": "59117b98fa4dea75a4eed378ccccd8a913bf008583fdef2c815b4f6392edc67f",
-          "latency_ms": 109,
+          "latency_ms": 97,
           "name": "kitani OpenAPI JSON",
           "provider": "opentensor",
           "schema_url": "https://kitani.ai/openapi.json",
@@ -67,33 +67,13 @@
       "total_path_count": 25
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-09T12:15:19.778Z",
+      "captured_at": "2026-12-10T10:38:34.536Z",
       "status": "captured",
-      "surface_count": 3,
+      "surface_count": 1,
       "surfaces": [
         {
           "auth_required": false,
           "id": "sn-132-website-link-kitani-ai-data-artifact-10",
-          "kind": "data-artifact",
-          "name": "kitani data artifact",
-          "probe_enabled": true,
-          "provider": "opentensor",
-          "schema_url": null,
-          "url": "https://kitani.ai/models/qwen/qwen4-35b-a3b"
-        },
-        {
-          "auth_required": false,
-          "id": "sn-132-website-link-kitani-ai-data-artifact-8",
-          "kind": "data-artifact",
-          "name": "kitani data artifact",
-          "probe_enabled": true,
-          "provider": "opentensor",
-          "schema_url": null,
-          "url": "https://kitani.ai/models/qwen/qwen3.8-27b-uncensored"
-        },
-        {
-          "auth_required": false,
-          "id": "sn-132-website-link-kitani-ai-data-artifact-9",
           "kind": "data-artifact",
           "name": "kitani data artifact",
           "probe_enabled": true,
@@ -104,7 +84,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-09T12:04:18.217Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 132,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

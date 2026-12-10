@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-09T12:15:13.680Z",
+      "captured_at": "2026-12-10T10:38:28.301Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-09T12:15:13.680Z",
+          "captured_at": "2026-12-10T10:38:28.301Z",
           "content_type": "application/json",
           "hash": "c0206574b9ecf5d9106024beddcdf13c30cd241bf5841915a66077919a098bda",
-          "latency_ms": 222,
+          "latency_ms": 230,
           "name": "Yanez MIID Miner Stats API",
           "provider": "yanez-compliance",
           "schema_url": "https://miners-stats.yanezcompliance.net/openapi.json",
@@ -49,7 +49,7 @@
       "total_path_count": 5
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-09T12:15:13.680Z",
+      "captured_at": "2026-12-10T10:38:28.301Z",
       "status": "captured",
       "surface_count": 5,
       "surfaces": [
@@ -106,7 +106,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-09T12:04:18.217Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 54,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
