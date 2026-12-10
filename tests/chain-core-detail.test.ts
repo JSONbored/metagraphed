@@ -430,7 +430,8 @@ test("a short extrinsic page inside the chain core's window is the whole answer"
     module: "SubtensorModule",
   });
   assert.equal(currentChainCoreWindowAnswerGeneration(), before + 2);
-  // A core that holds no whole window claims none of the request.
+  // A core that holds no whole window cannot say what a page holds, so it
+  // declines rather than answer any of the request.
   const windowless: Record<string, unknown> = {
     NATIVE_CHAIN_READ_STORE: {
       tables: [],
@@ -442,12 +443,15 @@ test("a short extrinsic page inside the chain core's window is the whole answer"
       },
     },
   };
-  await loadExtrinsicFeedColdTier(windowless, {
-    limit: 10,
-    module: "SubtensorModule",
-    blockStart: BASE,
-  });
-  assert.equal(currentChainCoreWindowAnswerGeneration(), before + 3);
+  assert.equal(
+    await loadExtrinsicFeedColdTier(windowless, {
+      limit: 10,
+      module: "SubtensorModule",
+      blockStart: BASE,
+    }),
+    null,
+  );
+  assert.equal(currentChainCoreWindowAnswerGeneration(), before + 2);
 });
 
 test("chain events page across blocks and filter by pallet and method", async () => {

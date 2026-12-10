@@ -66,9 +66,9 @@ describe("loadExtrinsicFeedColdTier reads the chain core", () => {
         return floor === null
           ? []
           : [{ floor, head: 1_000, observed: 1_700_000_001_000 }];
-      // A named signer resolves to its account id (the filter's statement,
-      // which alone names its calls column).
-      if (sql.endsWith(" AS calls")) return [{ signer: "7", calls: null }];
+      // A named signer resolves to its account id, and a named call to its
+      // call id (the lookup statement, which alone names its calls column).
+      if (sql.endsWith(" AS calls")) return [{ signer: "7", calls: "3" }];
       return sql.includes("AS call_args")
         ? rows
         : rows.map((row) => ({
