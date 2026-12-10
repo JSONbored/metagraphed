@@ -14,8 +14,6 @@
 import {
   DECLARATIONS_REQUIRING_A_GPU,
   MIN_COMPUTE_SURFACES_REGISTERED,
-  SUBNETS_IN_REGISTRY,
-  SUBNETS_WITHOUT_A_DECLARATION,
   SURFACES_ON_A_MOVING_REF,
 } from "../../src/compute-declaration-figures.ts";
 import { z } from "zod";
@@ -123,12 +121,9 @@ export const SubnetCostToParticipateArtifactSchema = z
       .describe(
         "What the CHAIN charges to enter. Exact, measured, and the only hard numbers in this card.",
       ),
-    declarations_read: z
-      .int()
-      .min(0)
-      .meta({
-        description: `How many of this subnet's registered min_compute declarations have been read. ZERO IS THE IMPORTANT VALUE: ${SUBNETS_WITHOUT_A_DECLARATION} of ${SUBNETS_IN_REGISTRY} subnets register none, and a card with \`declarations_read: 0\` makes no claim about what running here takes.`,
-      }),
+    declarations_read: z.int().min(0).meta({
+      description: `How many of this subnet's registered min_compute declarations have been read. ZERO IS THE IMPORTANT VALUE: most subnets register none, and a card with \`declarations_read: 0\` makes no claim about what running here takes.`,
+    }),
     declared_compute: z
       .object({
         miner: DeclaredRoleSpecSchema.nullable(),

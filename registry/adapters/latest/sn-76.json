@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:36.309Z",
+      "captured_at": "2026-12-10T10:38:30.143Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:36.309Z",
+          "captured_at": "2026-12-10T10:38:30.143Z",
           "content_type": "application/json",
-          "hash": "318bb03e9a08bf2b436adafb0e90b472f371a76bddcbfdb1ffafd0857ea11aa9",
-          "latency_ms": 236,
+          "hash": "6c5141611053beea5a20a3e39998af030909a36a854096846757f935adef9be3",
+          "latency_ms": 406,
           "name": "Ormas OpenAPI schema",
           "provider": "byzantium",
           "schema_url": "https://api.ormas.ai/openapi.json",
@@ -21,13 +21,13 @@
             "has_global_security": false,
             "method_counts": {
               "delete": 2,
-              "get": 83,
+              "get": 88,
               "patch": 2,
-              "post": 84
+              "post": 86
             },
             "openapi_version": "3.1.0",
-            "operation_count": 171,
-            "path_count": 162,
+            "operation_count": 178,
+            "path_count": 168,
             "sample_paths": [
               "/api/runner/v1/graded-rounds",
               "/api/runner/v1/graded-rounds/{request_id}",
@@ -63,11 +63,11 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 171,
-      "total_path_count": 162
+      "total_operation_count": 178,
+      "total_path_count": 168
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:36.309Z",
+      "captured_at": "2026-12-10T10:38:30.143Z",
       "status": "captured",
       "surface_count": 3,
       "surfaces": [
@@ -104,7 +104,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 76,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

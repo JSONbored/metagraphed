@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-09T12:15:10.658Z",
+      "captured_at": "2026-12-10T10:38:24.304Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-09T12:15:10.658Z",
+          "captured_at": "2026-12-10T10:38:24.304Z",
           "content_type": "application/json",
-          "hash": "286b5857cba88cdd00acdfeaf52f2ea8af945ceb7ddda7f656157cf99905d2e3",
-          "latency_ms": 227,
+          "hash": "9082bba5d8c3373ebe8abecf625688718b2fcfeca9d83a3370816a91e6b4a028",
+          "latency_ms": 235,
           "name": "Apex orchestrator API OpenAPI schema",
           "provider": "macrocosmos",
           "schema_url": "https://apex.api.macrocosmos.ai/openapi.json",
@@ -65,7 +65,7 @@
       "total_path_count": 32
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-09T12:15:10.658Z",
+      "captured_at": "2026-12-10T10:38:24.304Z",
       "status": "captured",
       "surface_count": 33,
       "surfaces": [
@@ -402,7 +402,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-09T12:04:18.217Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 1,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
