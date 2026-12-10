@@ -17254,10 +17254,10 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     title: "Decode an EVM precompile call",
     description:
       "Identify + decode a raw Ethereum.transact `to`/`input` pair against " +
-      "Bittensor's 16 fixed-address EVM precompiles (epic #6725) -- the " +
+      "Bittensor's fixed-address EVM precompiles (epic #6725) -- the " +
       "same registry src/evm-precompiles.ts uses to add a `precompile_call` " +
       "field onto captured Ethereum.transact calldata. precompile/address/" +
-      "function are all null when `to` isn't one of the 16 known precompile " +
+      "function are all null when `to` isn't one of the known precompile " +
       "addresses (an ordinary contract call). When `to` IS a known " +
       "precompile but the calldata's 4-byte selector doesn't match any of " +
       "its declared functions, function is null but precompile/address are " +
