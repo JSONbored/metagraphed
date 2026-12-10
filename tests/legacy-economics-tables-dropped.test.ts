@@ -35,6 +35,9 @@ const KEPT = [
 ];
 
 const T = Date.parse("2026-10-01T00:00:00Z");
+/** The legacy tables' last capture, and the typed tables' newest after it. */
+const LATER = T + 60_000;
+const NEWEST = T + 120_000;
 const at = (ms: number) => new Date(ms).toISOString();
 // Key parameters as PGlite binds a bytea: bytes, never hex text.
 const HOT = new Uint8Array(32).fill(0x22);
@@ -96,6 +99,13 @@ const basketCapture = (block: number) =>
  * table holds. */
 async function covered() {
   await poolSample(50, T);
+  // The live typed lanes lead the legacy writers' last capture.
+  await poolSample(60, NEWEST);
+  await db.query(
+    "INSERT INTO state.observations (family, block_number, observed_at) " +
+      "VALUES ('gamma_deposits', 60, $1), ('subnet_services', 60, $1)",
+    [at(NEWEST)],
+  );
   await db.query(
     "INSERT INTO state.gamma_deposits (netuid, hotkey, valid_from, coldkey, balance) " +
       "VALUES (1, $1::bytea, 50, $2::bytea, 5)",
@@ -110,18 +120,17 @@ async function covered() {
     "INSERT INTO market.tao_usd_feeds (fed_at, feed) VALUES (100, 200)",
   );
 
-  const later = T + 60_000;
   await db.exec(
-    `INSERT INTO app.chain_gamma (enabled, captured_at) VALUES (true, ${later});
-     INSERT INTO app.subnet_gamma (netuid, enabled, captured_at) VALUES (1, true, ${later});
-     INSERT INTO app.swap_balancer (netuid, fee_rate, captured_at) VALUES (1, 33, ${later});
-     INSERT INTO app.alpha_assets (netuid, burned, captured_at) VALUES (1, '7', ${later});
+    `INSERT INTO app.chain_gamma (enabled, captured_at) VALUES (true, ${LATER});
+     INSERT INTO app.subnet_gamma (netuid, enabled, captured_at) VALUES (1, true, ${LATER});
+     INSERT INTO app.swap_balancer (netuid, fee_rate, captured_at) VALUES (1, 33, ${LATER});
+     INSERT INTO app.alpha_assets (netuid, burned, captured_at) VALUES (1, '7', ${LATER});
      INSERT INTO app.gamma_deposits (coldkey, hotkey, netuid, balance, captured_at)
-       VALUES ('c', 'h', 1, '5', ${later});
+       VALUES ('c', 'h', 1, '5', ${LATER});
      INSERT INTO app.subnet_services (netuid, hotkey, service_url, captured_at)
-       VALUES (1, 'h', 'https://example.com', ${later});
+       VALUES (1, 'h', 'https://example.com', ${LATER});
      INSERT INTO app.tao_usd_oracle (block_number, price_raw, observed_at, captured_at)
-       VALUES (100, '150', ${later}, ${later});`,
+       VALUES (100, '150', ${LATER}, ${LATER});`,
   );
   await basketCapture(700);
 }
@@ -212,7 +221,7 @@ describe("migration 0131", () => {
     await assert.rejects(
       apply(),
       new RegExp(
-        `app\\.subnet_gamma reaches back to ${T - 1} ms and market\\.pool_samples only to ${T}`,
+        `app\\.subnet_gamma spans ${T - 1} to ${LATER} ms and market\\.pool_samples only ${T} to ${NEWEST}`,
       ),
     );
     assert.deepEqual(await present(), before);
@@ -248,7 +257,7 @@ describe("migration 0131", () => {
     );
     await assert.rejects(
       apply(),
-      /app\.subnet_services reaches back to \d+ ms and state\.subnet_services only to nothing dated/,
+      /app\.subnet_services spans \d+ to \d+ ms and state\.subnet_services only nothing dated/,
     );
     assert.ok((await present()).includes("subnet_services"));
   });
@@ -261,9 +270,39 @@ describe("migration 0131", () => {
     );
     await assert.rejects(
       apply(),
-      /app\.tao_usd_oracle reaches back to 90 block and market\.tao_usd_feeds only to 100/,
+      /app\.tao_usd_oracle spans 90 to 100 block and market\.tao_usd_feeds only 100 to 100/,
     );
     assert.ok((await present()).includes("tao_usd_oracle"));
+  });
+
+  test("a legacy capture newer than the typed table's newest refuses the file", async () => {
+    await covered();
+    await db.exec(
+      `INSERT INTO app.swap_balancer (netuid, fee_rate, captured_at) VALUES (2, 33, ${NEWEST + 1})`,
+    );
+    await assert.rejects(
+      apply(),
+      new RegExp(
+        `app\\.swap_balancer spans ${LATER} to ${NEWEST + 1} ms and market\\.pool_samples only ${T} to ${NEWEST}`,
+      ),
+    );
+    assert.ok((await present()).includes("swap_balancer"));
+  });
+
+  test("a legacy oracle row at a block with no typed feed refuses the file, inside the span or not", async () => {
+    await covered();
+    await db.exec(
+      `INSERT INTO market.tao_usd_feeds (fed_at, feed) VALUES (120, 200);
+       INSERT INTO app.tao_usd_oracle (block_number, price_raw, observed_at, captured_at)
+         VALUES (110, '150', ${T}, ${T});`,
+    );
+    await assert.rejects(
+      apply(),
+      /app\.tao_usd_oracle holds 1 fed block\(s\) with no market\.tao_usd_feeds row/,
+    );
+    assert.ok((await present()).includes("tao_usd_oracle"));
+    // The copy rolled back with the rest.
+    assert.equal(await accepted(100), null);
   });
 
   test("applying it again changes nothing", async () => {
