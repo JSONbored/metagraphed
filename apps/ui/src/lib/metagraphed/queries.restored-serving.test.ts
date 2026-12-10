@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "./client";
 import { setNetwork } from "./config";
@@ -20,11 +19,10 @@ const corpus = JSON.parse(
   first_cursor: string;
 };
 const serving = JSON.parse(
-  gunzipSync(
-    readFileSync(
-      new URL("../../../../../tests/fixtures/native-projections/serving.json.gz", import.meta.url),
-    ),
-  ).toString(),
+  readFileSync(
+    new URL("../../../../../tests/fixtures/native-projections/serving.json", import.meta.url),
+    "utf8",
+  ),
 ) as Record<string, { raw: string }>;
 const manifest = JSON.parse(
   serving["metagraph/native-projections/v1/mainnet/current.json"].raw,

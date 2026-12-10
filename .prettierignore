@@ -55,3 +55,6 @@ db/schema.sql
 # Recorded once on CI from the retired D1 reference (MET-7472); the JSON is
 # replayed byte-for-byte, so a formatter must not rewrite it.
 tests/fixtures/pg18-reference
+# Hand-maintained one object or statement a line, so a review reads each edit
+# on its own line; a formatter would explode them into thousands.
+tests/fixtures/native-projections
