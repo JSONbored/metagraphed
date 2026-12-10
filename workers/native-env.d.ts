@@ -389,9 +389,7 @@ type NativeSettingsEnv = NativeSettingsImport["owners"];
 /** Settings a concern above declares itself, as a value a deployment may leave
  * unset; an owner's defaults do not restate them. */
 type NativeConcernSetting =
-  | keyof RuntimeSecretEnv
-  | keyof ChainHeadPollEnv
-  | keyof RawCaptureLaneEnv;
+  keyof RuntimeSecretEnv | keyof ChainHeadPollEnv | keyof RawCaptureLaneEnv;
 
 /** Bindings src/native-environment.ts gives every owner. */
 interface NativeBindingEnv {
