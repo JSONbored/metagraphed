@@ -1,0 +1,9 @@
+{
+  "authority": "community",
+  "id": "unidroid",
+  "kind": "subnet-team",
+  "name": "Unidroid",
+  "public_notes": "Team behind SN131 Unidroid, a robotics dataset and post-training challenge subnet.",
+  "schema_version": 1,
+  "website_url": "https://unidroid.ai/"
+}
