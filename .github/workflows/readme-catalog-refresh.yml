@@ -16,6 +16,7 @@ on:
       - "registry/native/finney-subnets.json"
       - "scripts/generate-registry-readme-section.ts"
       - "scripts/lib/readme-catalog.ts"
+      - "apps/ui/scripts/generate-catalog-docs.ts"
   workflow_dispatch:
 
 permissions:
@@ -50,6 +51,12 @@ jobs:
       - name: Regenerate README catalog
         run: npm run readme:catalog
 
+      # The docs-site copy of the same catalog (validate:ui-docs-drift) is
+      # derived from the same overlays, so it refreshes in the same PR.
+      - name: Regenerate docs catalog
+        working-directory: apps/ui
+        run: node scripts/generate-catalog-docs.ts
+
       - name: Open catalog refresh PR (no-op if unchanged)
         uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676 # v7.0.11
         id: pr
@@ -57,7 +64,9 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           branch: chore/readme-catalog
           delete-branch: true
-          add-paths: README.md
+          add-paths: |
+            README.md
+            apps/ui/content/docs/catalog.mdx
           title: "docs(readme): refresh subnet catalog (#1020)"
           commit-message: "docs(readme): refresh subnet catalog (#1020)"
           body: |
