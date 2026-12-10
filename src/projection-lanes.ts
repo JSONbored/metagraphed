@@ -32,6 +32,7 @@ import {
   NATIVE_PROJECTION_STALE_MS,
 } from "./native-projection-store.ts";
 import { chainCoreProjectionEnv } from "./chain-core-projection.ts";
+import { chainViewsStore } from "./chain-core-read.ts";
 import {
   loadChainCoreWeightIdentityRollup,
   loadChainCoreWeightRollup,
@@ -417,6 +418,9 @@ async function computeChainStakeFlow(
   network: ChainNetworkId,
 ): Promise<Record<string, unknown> | null> {
   const generatedAt = projectionNow(env);
+  // The chain core holds mainnet alone; another network keeps its reader.
+  const coreOwns =
+    network === DEFAULT_CHAIN_NETWORK && chainViewsStore(env) !== null;
   const windows: Record<string, unknown> = {};
   let rowCount = 0;
   for (const [label, days] of projectionWindows(
@@ -426,18 +430,18 @@ async function computeChainStakeFlow(
     STAKE_FLOW_PROJECTION_WINDOWS,
   )) {
     const cutoff = generatedAt - days * DAY_MS;
-    // The chain core's per-block fold where it holds the window
-    // (src/chain-core-stake-flow.ts), otherwise the rows as before.
-    const rows =
-      (await loadChainCoreStakeFlow(env, network, cutoff)) ??
-      (await laneQuery(
-        env,
-        `SELECT netuid, event_kind, COALESCE(SUM(amount_tao), 0) AS total_tao, ` +
-          `COUNT(*) AS event_count, MAX(observed_at) AS last_observed ` +
-          `FROM ${chainTable("account_events", network)} ` +
-          `WHERE event_kind IN ('${STAKE_ADDED_KIND}', '${STAKE_REMOVED_KIND}') ` +
-          `AND observed_at >= ${cutoff} GROUP BY netuid, event_kind`,
-      ));
+    // The generic native reader shares the same account-events table and
+    // cannot supply missing coverage. Only a separate owner may serve here.
+    const rows = coreOwns
+      ? await loadChainCoreStakeFlow(env, network, cutoff)
+      : await laneQuery(
+          env,
+          `SELECT netuid, event_kind, COALESCE(SUM(amount_tao), 0) AS total_tao, ` +
+            `COUNT(*) AS event_count, MAX(observed_at) AS last_observed ` +
+            `FROM ${chainTable("account_events", network)} ` +
+            `WHERE event_kind IN ('${STAKE_ADDED_KIND}', '${STAKE_REMOVED_KIND}') ` +
+            `AND observed_at >= ${cutoff} GROUP BY netuid, event_kind`,
+        );
     if (rows === null) return null;
     windows[label] = { days, rows };
     rowCount += rows.length;

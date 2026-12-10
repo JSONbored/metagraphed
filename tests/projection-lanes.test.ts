@@ -919,6 +919,49 @@ describe("chain-stake-flow lane compute", () => {
       null,
     );
   });
+
+  test("a native coverage decline leaves the projection in place", async () => {
+    const fallbackQueries = lakeFetch([]);
+    const { puts, bucket } = archiveBucket();
+    const { record } = exceptionRecorder();
+    const query = vi.fn(async () => []);
+    const env = {
+      ...LAKE_ENV,
+      METAGRAPH_ARCHIVE: bucket,
+      NATIVE_CHAIN_READ_STORE: { tables: [], store: { query } },
+    } as unknown as Env;
+
+    const result = await runProjectionLane(
+      env,
+      laneNamed("chain-stake-flow"),
+      { recordException: record },
+    );
+    assert.equal(result.reason, "compute_declined");
+    assert.equal(query.mock.calls.length, 1);
+    assert.equal(fallbackQueries.length, 0);
+    assert.equal(puts.length, 0);
+  });
+
+  test("testnet keeps its own reader when a mainnet chain core is bound", async () => {
+    const fallbackQueries = lakeFetch([]);
+    const { bucket } = archiveBucket();
+    const { record } = exceptionRecorder();
+    const query = vi.fn(async () => []);
+    const env = {
+      ...LAKE_ENV,
+      METAGRAPH_ARCHIVE: bucket,
+      NATIVE_CHAIN_READ_STORE: { tables: [], store: { query } },
+    } as unknown as Env;
+
+    await runProjectionLane(
+      env,
+      laneNamed("chain-stake-flow"),
+      { recordException: record },
+      "testnet",
+    );
+    assert.equal(query.mock.calls.length, 0);
+    assert.ok(fallbackQueries.length > 0);
+  });
 });
 
 // The UTC epoch-day of the fake NOW, the integer the day lanes GROUP BY.
