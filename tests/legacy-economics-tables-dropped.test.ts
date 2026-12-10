@@ -4,11 +4,11 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterEach, beforeEach, describe, test } from "vitest";
 import { NATIVE_SOURCE_RELATIONS } from "../src/native-source-manifest.ts";
 
-// Migration 0131 drops the legacy economics tables and the Root basket
-// receiver's, with their rows, once the typed tables reach back as far: a
-// legacy table holding older history than its replacement refuses the whole
-// file. Before the guard, the oracle's accepted prices fill the typed feeds
-// that lack one.
+// Migration 0131 drops the legacy economics tables, with their rows, once the
+// typed tables reach back as far: a legacy table holding older history than
+// its replacement refuses the whole file. Before the guard, the oracle's
+// accepted prices fill the typed feeds that lack one. app.chain_gamma and the
+// Root basket receiver's tables stay, since no typed row can hold theirs.
 const sql = (name: string) =>
   readFileSync(
     new URL(`../migrations/postgres/${name}`, import.meta.url),
@@ -17,8 +17,14 @@ const sql = (name: string) =>
 const drop = sql("0131_legacy_economics_tables_dropped.sql");
 const DROPPED = [
   "alpha_assets",
-  "chain_gamma",
   "gamma_deposits",
+  "subnet_gamma",
+  "subnet_services",
+  "swap_balancer",
+  "tao_usd_oracle",
+];
+const KEPT = [
+  "chain_gamma",
   "root_basket_capture_completions",
   "root_basket_capture_pages",
   "root_basket_captures",
@@ -26,10 +32,6 @@ const DROPPED = [
   "root_basket_fund_snapshots",
   "root_basket_holdings",
   "root_basket_targets",
-  "subnet_gamma",
-  "subnet_services",
-  "swap_balancer",
-  "tao_usd_oracle",
 ];
 
 const T = Date.parse("2026-10-01T00:00:00Z");
@@ -52,6 +54,12 @@ const functions = async () =>
         "WHERE n.nspname = 'app' AND p.proname LIKE 'root_basket%' ORDER BY 1",
     )
   ).rows.map((row) => row.name);
+async function rows(table: string) {
+  const counted = await db.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM ${table}`,
+  );
+  return counted.rows[0]!.n;
+}
 const accepted = async (fedAt: number) =>
   (
     await db.query<{ accepted: string | null }>(
@@ -83,20 +91,11 @@ const basketCapture = (block: number) =>
       `'subtensor-v490-0abc1234-v1', '0x${"03".repeat(32)}', '0', '1', 1, 0, ` +
       "'not_published', NULL, '18446744073709551616', '18446744073709551616')",
   );
-const basketSample = (block: number) =>
-  db.query(
-    "INSERT INTO market.basket_samples (hotkey, block_number, observed_at, nav_tao, " +
-      "spot_nav_tao, shares, deposited_tao, redeemed_tao, holdings_count, trading_frozen) " +
-      "VALUES ($1::bytea, $2, $3, 0, 0, 0, 0, 0, 0, false)",
-    [HOT, block, at(T)],
-  );
 
-/** Every legacy table holding rows, each inside what its typed table holds. */
+/** Every legacy table holding rows, each dropped one inside what its typed
+ * table holds. */
 async function covered() {
   await poolSample(50, T);
-  await db.query(
-    "INSERT INTO state.gamma_network (valid_from, enabled) VALUES (50, true)",
-  );
   await db.query(
     "INSERT INTO state.gamma_deposits (netuid, hotkey, valid_from, coldkey, balance) " +
       "VALUES (1, $1::bytea, 50, $2::bytea, 5)",
@@ -110,7 +109,6 @@ async function covered() {
   await db.query(
     "INSERT INTO market.tao_usd_feeds (fed_at, feed) VALUES (100, 200)",
   );
-  await basketSample(600);
 
   const later = T + 60_000;
   await db.exec(
@@ -158,17 +156,32 @@ afterEach(async () => {
 });
 
 describe("migration 0131", () => {
-  test("with every typed table reaching back as far, the legacy tables and their functions go, and nothing else", async () => {
+  test("with every typed table reaching back as far, the dropped tables go, and the kept ones stay with their rows and functions", async () => {
     await covered();
     const before = await present();
-    assert.ok(DROPPED.every((name) => before.includes(name)));
+    assert.ok([...DROPPED, ...KEPT].every((name) => before.includes(name)));
     assert.equal((await functions()).length, 7);
     await apply();
     assert.deepEqual(
       await present(),
       before.filter((name) => !DROPPED.includes(name)),
     );
-    assert.deepEqual(await functions(), []);
+    assert.equal((await functions()).length, 7);
+    assert.equal(await rows("app.chain_gamma"), 1);
+    assert.equal(await rows("app.root_basket_captures"), 1);
+  });
+
+  test("chain_gamma and a basket capture older than every typed row are kept, never refused", async () => {
+    // No typed gamma or basket row at all: a guard on either would refuse.
+    await db.exec(
+      `INSERT INTO app.chain_gamma (enabled, captured_at) VALUES (false, ${T})`,
+    );
+    await basketCapture(1);
+    await apply();
+    assert.equal(await rows("app.chain_gamma"), 1);
+    assert.equal(await rows("app.root_basket_captures"), 1);
+    assert.equal(await rows("state.gamma_network"), 0);
+    assert.equal(await rows("market.basket_samples"), 0);
   });
 
   test("the legacy oracle's accepted price fills a typed feed that lacks one", async () => {
@@ -203,7 +216,6 @@ describe("migration 0131", () => {
       ),
     );
     assert.deepEqual(await present(), before);
-    assert.equal((await functions()).length, 7);
     // The copy rolled back with the rest.
     assert.equal(await accepted(100), null);
   });
@@ -219,7 +231,8 @@ describe("migration 0131", () => {
       [new Uint8Array(32).fill(0x05), at(T - 60_000)],
     );
     await db.exec(
-      `INSERT INTO app.chain_gamma (enabled, captured_at) VALUES (false, ${T - 30_000})`,
+      "INSERT INTO app.gamma_deposits (coldkey, hotkey, netuid, balance, captured_at) " +
+        `VALUES ('c2', 'h2', 1, '5', ${T - 30_000})`,
     );
     await apply();
     assert.deepEqual(
@@ -230,16 +243,17 @@ describe("migration 0131", () => {
 
   test("a legacy table whose typed table holds nothing refuses the file", async () => {
     await db.exec(
-      `INSERT INTO app.chain_gamma (enabled, captured_at) VALUES (true, ${T})`,
+      "INSERT INTO app.subnet_services (netuid, hotkey, service_url, captured_at) " +
+        `VALUES (1, 'h', 'https://example.com', ${T})`,
     );
     await assert.rejects(
       apply(),
-      /app\.chain_gamma reaches back to \d+ ms and state\.gamma_network only to nothing dated/,
+      /app\.subnet_services reaches back to \d+ ms and state\.subnet_services only to nothing dated/,
     );
-    assert.ok((await present()).includes("chain_gamma"));
+    assert.ok((await present()).includes("subnet_services"));
   });
 
-  test("an oracle feed or a basket capture older than its typed table refuses the file", async () => {
+  test("an oracle feed older than the typed feeds refuses the file", async () => {
     await covered();
     await db.exec(
       `INSERT INTO app.tao_usd_oracle (block_number, price_raw, observed_at, captured_at)
@@ -249,18 +263,7 @@ describe("migration 0131", () => {
       apply(),
       /app\.tao_usd_oracle reaches back to 90 block and market\.tao_usd_feeds only to 100/,
     );
-    await db.exec("DELETE FROM app.tao_usd_oracle WHERE block_number = 90");
-    await db.exec(
-      "DELETE FROM market.basket_samples; " +
-        "INSERT INTO market.basket_samples (hotkey, block_number, observed_at, nav_tao, " +
-        "spot_nav_tao, shares, deposited_tao, redeemed_tao, holdings_count, trading_frozen) " +
-        `VALUES ('\\x${"22".repeat(32)}', 800, '${at(T)}', 0, 0, 0, 0, 0, 0, false)`,
-    );
-    await assert.rejects(
-      apply(),
-      /app\.root_basket_captures reaches back to 700 block and market\.basket_samples only to 800/,
-    );
-    assert.ok((await present()).includes("root_basket_captures"));
+    assert.ok((await present()).includes("tao_usd_oracle"));
   });
 
   test("applying it again changes nothing", async () => {
@@ -269,7 +272,7 @@ describe("migration 0131", () => {
     const after = await present();
     await apply();
     assert.deepEqual(await present(), after);
-    assert.deepEqual(await functions(), []);
+    assert.equal((await functions()).length, 7);
   });
 
   test("a dependent view refuses the whole file, and nothing is dropped", async () => {
@@ -281,11 +284,16 @@ describe("migration 0131", () => {
     assert.deepEqual(await present(), before);
   });
 
-  test("no native source declares a dropped table", () => {
+  test("no native source declares a dropped table, and every kept one stays declared", () => {
     for (const name of DROPPED)
       assert.ok(
         !NATIVE_SOURCE_RELATIONS.app.includes(name),
         `app.${name} is dropped by 0131 but still declared`,
+      );
+    for (const name of KEPT)
+      assert.ok(
+        NATIVE_SOURCE_RELATIONS.app.includes(name),
+        `app.${name} is kept by 0131 but no longer declared`,
       );
   });
 });

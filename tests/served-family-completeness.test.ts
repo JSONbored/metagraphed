@@ -1373,9 +1373,9 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // every block route answered from the chain core (#13852), and only where
   // the chain core's coverage already holds every height the copy served.
   "0130_retained_blocks_dropped.sql": { tables: [], anchors: [] },
-  // The legacy economics tables (0047, 0048, 0049) and the Root basket
-  // receiver's (0020, 0021, 0046), dropped once their routes answered from
-  // the typed market and state tables (0074, 0078).
+  // The legacy economics tables (0047, 0048, 0049) but app.chain_gamma, which
+  // no typed row can hold, dropped once their routes answered from the typed
+  // market and state tables (0074).
   "0131_legacy_economics_tables_dropped.sql": { tables: [], anchors: [] },
 };
 

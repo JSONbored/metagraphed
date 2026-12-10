@@ -735,51 +735,50 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     coveredBy: "subnet-lifecycle",
   },
 
-  // The retired Root basket capture receiver's tables: the basket routes
-  // answer from the market store (migration 0078), and 0131 drops them.
-  // Classified as dropped because the census reads every table a migration
-  // declared.
+  // The retired Root basket capture receiver's tables: no writer and no
+  // reader, the basket routes answering from the market store (migration
+  // 0078). Kept, since no basket sample can hold their funds (0131).
   root_basket_captures: {
-    column: "",
+    column: "finished_at_ms",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; dropped by 0131",
+    reason: "receiver retired; no writer or reader",
   },
   root_basket_capture_pages: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; dropped by 0131",
+    reason: "receiver retired; no writer or reader",
   },
   root_basket_fund_snapshots: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; dropped by 0131",
+    reason: "receiver retired; no writer or reader",
   },
   root_basket_holdings: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; dropped by 0131",
+    reason: "receiver retired; no writer or reader",
   },
   root_basket_targets: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; dropped by 0131",
+    reason: "receiver retired; no writer or reader",
   },
   root_basket_capture_completions: {
-    column: "",
+    column: "accepted_at_ms",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; dropped by 0131",
+    reason: "receiver retired; no writer or reader",
   },
   root_basket_current: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; dropped by 0131",
+    reason: "receiver retired; no writer or reader",
   },
 
   // Retained migration history describes the former database, not active
@@ -867,13 +866,14 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
   },
   // Gamma, its deposits, the services, the oracle, the balancer and the alpha
   // assets answer from the typed market and state tables (migration 0074),
-  // and 0131 drops these app tables. Classified as dropped because the census
-  // reads every table a migration declared.
+  // and 0131 drops these app tables but chain_gamma, which it keeps.
+  // Classified as dropped because the census reads every table a migration
+  // declared.
   chain_gamma: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "read from the typed tables (0074); dropped by 0131",
+    reason: "retired: kept, since no typed row can hold its captures (0131)",
   },
   subnet_gamma: {
     column: "",

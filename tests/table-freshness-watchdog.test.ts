@@ -156,6 +156,36 @@ function censusTables(): Set<string> {
 }
 
 describe("TABLE_FRESHNESS coverage", () => {
+  test("unserved basket storage generates only reads supported by its actual migration", async () => {
+    const db = new PGlite();
+    try {
+      // The native schema the sweep runs against: the app tables 0020
+      // creates and 0046 amends, read unqualified as the store reads them.
+      for (const file of ["0020_root_basket.sql", "0046_root_basket_v490.sql"])
+        await db.exec(
+          readFileSync(path.join("migrations/postgres", file), "utf8"),
+        );
+      await db.exec("SET search_path TO app");
+      const spec = Object.fromEntries(
+        Object.entries(TABLE_FRESHNESS).filter(([table]) =>
+          table.startsWith("root_basket_"),
+        ),
+      );
+      const swept = freshnessTables().filter((table) => table in spec);
+      // A redirected stamp also reads the child's own column in the hourly
+      // cross-check. The migration, not a SQL-shaped mock, proves both reads.
+      await db.query(freshnessSql(swept, spec));
+      const crossCheck = crossCheckSql(spec);
+      if (crossCheck) await db.query(crossCheck);
+      assert.deepEqual(swept, [
+        "root_basket_capture_completions",
+        "root_basket_captures",
+      ]);
+    } finally {
+      await db.close();
+    }
+  });
+
   test("every table the repo has committed to is classified", () => {
     // THE LOAD-BEARING TEST. A table absent from the map is one nobody has
     // decided the freshness meaning of, and it would be swept by nothing --
