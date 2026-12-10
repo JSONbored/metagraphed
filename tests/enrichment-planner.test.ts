@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "vitest";
 import {
+  askedNetuids,
   parseAskedPairs,
   plannedKindsFor,
+  registrationMarker,
   type Row,
 } from "../scripts/enrichment-planner.ts";
 
@@ -54,6 +56,67 @@ describe("enrichment dedup across ALL issue states (#8676)", () => {
       parseAskedPairs(["Enrich the docs with an SSE stream guide"], KIND_LABEL)
         .size,
       0,
+    );
+  });
+});
+
+describe("enrichment dedup per registration", () => {
+  // A netuid is reused: SN90's issues were asked of the team registered at
+  // 7,063,126, and the team registered at 8,618,670 was never asked, because
+  // the dedup keyed on (netuid, kind) alone.
+  const title = "Enrich SN90 KubeTEE — add public API endpoint";
+  const current = { block: 8_618_670, ms: Date.parse("2026-07-14T09:04:36Z") };
+  const pairs = (issue: Parameters<typeof parseAskedPairs>[0][number]) =>
+    parseAskedPairs([issue], KIND_LABEL, (netuid) =>
+      netuid === 90 ? current : null,
+    );
+
+  test("an issue marked with the current registration counts", () => {
+    assert.ok(
+      pairs({ title, body: `ask\n\n${registrationMarker(8_618_670)}` }).has(
+        "90:subnet-api",
+      ),
+    );
+  });
+
+  test("an issue marked with an earlier registration does not", () => {
+    assert.equal(
+      pairs({
+        title,
+        createdAt: "2026-08-01T00:00:00Z",
+        body: registrationMarker(7_063_126),
+      }).size,
+      0,
+    );
+  });
+
+  test("an unmarked issue counts only when filed after the registration began", () => {
+    assert.equal(pairs({ title, createdAt: "2026-05-01T00:00:00Z" }).size, 0);
+    assert.ok(
+      pairs({ title, createdAt: "2026-08-01T00:00:00Z" }).has("90:subnet-api"),
+    );
+  });
+
+  test("an issue counts when the registration or its filing time is unknown", () => {
+    assert.ok(pairs({ title }).has("90:subnet-api"));
+    assert.ok(
+      parseAskedPairs(
+        [{ title, createdAt: "2026-05-01T00:00:00Z" }],
+        KIND_LABEL,
+      ).has("90:subnet-api"),
+    );
+  });
+
+  test("askedNetuids names each netuid an enrichment title carries", () => {
+    assert.deepEqual(
+      [
+        ...askedNetuids([
+          title,
+          { title: "Enrich SN7 x — add SSE stream" },
+          "other",
+        ]),
+      ],
+      [90, 7],
     );
   });
 });

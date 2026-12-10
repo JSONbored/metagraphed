@@ -219,6 +219,13 @@ function refreshCommands(refreshTimestamp: string): Step[] {
     );
   }
 
+  // The catalog (README.md's section and apps/ui/content/docs/catalog.mdx) is
+  // rendered from the curated overlays the steps above write, and
+  // validate:readme-catalog and validate:ui-docs-drift below refuse a stale
+  // one. Regenerated here, after the last overlay write, so a refresh that
+  // registers a subnet carries its own catalog instead of failing on it.
+  commands.push(step("readme:catalog"));
+
   commands.push(step("r2:manifest", refreshEnv));
 
   return [
