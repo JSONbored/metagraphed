@@ -19,6 +19,7 @@
   },
   "name": "Cathedral",
   "netuid": 94,
+  "registered_at_block": 6962737,
   "notes": "First maintainer review for SN94. Added website + source-repo surfaces, fixed 4 missing probe blocks. Diffed the OpenAPI schema for undiscovered public GET endpoints -- added 3 new surfaces; 2 candidates turned out to be auth-gated despite the schema saying otherwise.",
   "revenue_search": {
     "searched_at": "2026-08-10T00:00:00Z",

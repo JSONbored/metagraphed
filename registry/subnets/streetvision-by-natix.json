@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "netuid": 72,
+  "registered_at_block": 5064327,
   "name": "StreetVision by NATIX",
   "slug": "sn-72",
   "status": "active",

@@ -23,6 +23,7 @@
   "docs_url": "https://github.com/backend-developers-ltd/InfiniteHash/blob/master/docs/subnet_auction_incentive_system.md",
   "name": "InfiniteQuant",
   "netuid": 89,
+  "registered_at_block": 5313364,
   "notes": "Reviewed overlay for SN89 using the official InfiniteHash source repository, repository documentation, and universal TaoMarketCap dashboard. The repository homepage points to infinitehash.xyz. Re-review pass (2026-07-15): the site has regressed from HTTP 402 (paywalled but live) to what looks like a lapsed/parked domain (TLS SNI rejected, HTTP redirects to a generic /lander page). Still not promoted as a monitored website/API surface; source repository and docs remain the maintained official surfaces.",
   "schema_version": 1,
   "slug": "sn-89",

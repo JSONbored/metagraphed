@@ -23,6 +23,7 @@
   "dashboard_url": "https://grafana.bittensor.church/d/subnet/metagraph-subnet?var-subnet=12",
   "name": "Compute Horde",
   "netuid": 12,
+  "registered_at_block": 2256433,
   "notes": "Reviewed overlay for SN12 using the official Compute Horde website/source repository and the project-linked Grafana metagraph dashboard. No safe public subnet API/OpenAPI surface is verified yet; no docs subdomain found either (docs.computehorde.io unresolvable, /docs 404s). Two community-submitted surfaces (sdk, collateral-abi) had no probe config at all -- the same registry-wide gap tracked in #5932 -- confirmed live and given probe configs matching sibling conventions elsewhere in the registry.",
   "schema_version": 1,
   "slug": "sn-12",

@@ -1,0 +1,213 @@
+import assert from "node:assert/strict";
+import { describe, test } from "vitest";
+
+import { generateBaselineOverlaySet } from "../scripts/generated-overlays.ts";
+import {
+  decisionDescribesRegistration,
+  findUnmaterializedMaintainerReviews,
+  overlayDescribesRegistration,
+  partitionOverlaysByRegistration,
+} from "../scripts/lib.ts";
+import { catalogRows, renderCatalog } from "../scripts/lib/readme-catalog.ts";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Row = Record<string, any>;
+
+// SN7 as the chain has it: re-registered at 9,568,319 by a new team, while the
+// curated manifest still describes the team registered at 2,627,691.
+const nativeSnapshot = {
+  captured_at: "2026-12-09T12:05:10Z",
+  subnets: [
+    {
+      netuid: 7,
+      name: "Tensorader",
+      raw_name: "Tensorader",
+      status: "active",
+      registered_at_block: 9_568_319,
+    },
+    {
+      netuid: 12,
+      name: "Horde",
+      raw_name: "Horde",
+      status: "active",
+      registered_at_block: 2_256_433,
+    },
+    {
+      netuid: 136,
+      name: "glagolitic_vede",
+      raw_name: "glagolitic_vede",
+      status: "active",
+      registered_at_block: 9_685_809,
+    },
+  ],
+};
+const previousTeam = {
+  schema_version: 1,
+  netuid: 7,
+  registered_at_block: 2_627_691,
+  name: "Allways",
+  slug: "allways",
+  status: "active",
+  categories: ["defi"],
+  website_url: "https://all-ways.io/",
+  source_repo: "https://github.com/entrius/allways",
+  curation: { level: "maintainer-reviewed" },
+  surfaces: [],
+};
+const sameTeam = {
+  schema_version: 1,
+  netuid: 12,
+  registered_at_block: 2_256_433,
+  name: "Compute Horde",
+  slug: "compute-horde",
+  status: "active",
+  categories: ["compute"],
+  website_url: "https://computehorde.io",
+  surfaces: [],
+};
+
+describe("a manifest describes one registration of its netuid", () => {
+  test("applies only at the chain's registration block", () => {
+    const [sn7, sn12] = nativeSnapshot.subnets;
+    assert.equal(overlayDescribesRegistration(previousTeam, sn7), false);
+    assert.equal(overlayDescribesRegistration(sameTeam, sn12), true);
+  });
+
+  test("a manifest naming no block applies to no registration", () => {
+    const { registered_at_block: _, ...unbound } = sameTeam;
+    assert.equal(
+      overlayDescribesRegistration(unbound, nativeSnapshot.subnets[1]),
+      false,
+    );
+  });
+
+  test("a chain row without a block cannot tell registrations apart", () => {
+    assert.equal(
+      overlayDescribesRegistration(previousTeam, { netuid: 7 }),
+      true,
+    );
+    assert.equal(overlayDescribesRegistration(previousTeam, undefined), true);
+  });
+
+  test("partitions the previous team's manifest out", () => {
+    const { current, superseded } = partitionOverlaysByRegistration(
+      [previousTeam, sameTeam],
+      nativeSnapshot,
+    );
+    assert.deepEqual(
+      current.map((o) => o.slug),
+      ["compute-horde"],
+    );
+    assert.deepEqual(
+      superseded.map((o) => o.slug),
+      ["allways"],
+    );
+  });
+});
+
+describe("a maintainer decision backs one registration", () => {
+  const decision = {
+    netuid: 7,
+    registered_at_block: 2_627_691,
+    decision: "maintainer-reviewed",
+  };
+
+  test("never the next team on the netuid", () => {
+    assert.equal(decisionDescribesRegistration(decision, previousTeam), true);
+    assert.equal(
+      decisionDescribesRegistration(decision, {
+        ...previousTeam,
+        registered_at_block: 9_568_319,
+      }),
+      false,
+    );
+    assert.equal(
+      decisionDescribesRegistration(
+        { netuid: 7, decision: "maintainer-reviewed" },
+        previousTeam,
+      ),
+      false,
+    );
+  });
+
+  test("is not reported unmaterialized against the next registration", () => {
+    const next = {
+      netuid: 7,
+      slug: "sn-7",
+      registered_at_block: 9_568_319,
+      curation: { level: "candidate-discovered" },
+    };
+    assert.deepEqual(
+      findUnmaterializedMaintainerReviews([decision], new Map([[7, next]])),
+      [],
+    );
+  });
+});
+
+describe("the overlay set after a re-registration", () => {
+  test("serves the netuid from the chain and keeps the old manifest aside", async () => {
+    const overlaySet = (await generateBaselineOverlaySet({
+      candidates: [],
+      existingGeneratedOverlays: [],
+      maintainerReviewedDecisions: [
+        {
+          netuid: 7,
+          registered_at_block: 2_627_691,
+          slug: "allways",
+          decision: "maintainer-reviewed",
+          reviewed_at: "2026-06-06T00:00:00.000Z",
+          source_urls: ["https://all-ways.io/"],
+        },
+      ],
+      manualOverlays: [previousTeam, sameTeam],
+      nativeSnapshot,
+      providers: [],
+      verification: { schema_version: 1, results: [] },
+    })) as Row;
+
+    assert.deepEqual(
+      overlaySet.manualOverlays.map((o: Row) => o.slug),
+      ["compute-horde"],
+    );
+    assert.deepEqual(
+      overlaySet.supersededOverlays.map((o: Row) => o.slug),
+      ["allways"],
+    );
+    const sn7 = overlaySet.generatedOverlays.find((o: Row) => o.netuid === 7);
+    assert.ok(sn7, "SN7 gets the chain-derived overlay");
+    assert.equal(sn7.slug, "sn-7");
+    assert.equal(sn7.name, "Tensorader");
+    assert.equal(sn7.registered_at_block, 9_568_319);
+    assert.equal(sn7.website_url ?? null, null);
+    assert.equal(sn7.source_repo ?? null, null);
+    assert.notEqual(sn7.curation.level, "maintainer-reviewed");
+  });
+});
+
+describe("the README catalog lists the chain's subnets", () => {
+  const rows = catalogRows(nativeSnapshot, [previousTeam, sameTeam]);
+
+  test("every registered netuid under its on-chain name", () => {
+    assert.deepEqual(
+      rows.map((row) => [row.netuid, row.name, row.curated]),
+      [
+        [7, "Tensorader", false],
+        [12, "Horde", true],
+        [136, "glagolitic_vede", false],
+      ],
+    );
+  });
+
+  test("never with the previous team's links", () => {
+    const rendered = renderCatalog(rows);
+    assert.ok(!rendered.includes("all-ways.io"), rendered);
+    assert.ok(!rendered.includes("entrius/allways"), rendered);
+    assert.ok(rendered.includes("https://computehorde.io"));
+    assert.ok(
+      rendered.startsWith(
+        "**3 subnets registered on chain**, each under its on-chain name; **1 with a curated profile**",
+      ),
+      rendered,
+    );
+  });
+});

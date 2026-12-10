@@ -7,6 +7,7 @@
   "required": [
     "schema_version",
     "netuid",
+    "registered_at_block",
     "name",
     "slug",
     "status",
@@ -20,6 +21,11 @@
     "netuid": {
       "type": "integer",
       "minimum": 0
+    },
+    "registered_at_block": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The block at which the registration this manifest describes began (the chain's `NetworkRegisteredAt` for the netuid). A netuid is reused when its subnet is deregistered and another team registers, so a manifest describes one registration, not the number: when the chain's registration block differs, the manifest is superseded and the netuid is served from the chain alone until a manifest for the new registration lands."
     },
     "name": {
       "type": "string",

@@ -24,6 +24,7 @@
   "dashboard_url": "https://taomarketcap.com/subnets/111",
   "name": "Claims",
   "netuid": 111,
+  "registered_at_block": 5615562,
   "notes": "Reviewed overlay for SN111 using the official oneoneone website and source repository. No official docs/API/OpenAPI surface is verified yet. Root->128 accuracy audit re-review pass (#5903): the website is currently down with a Cloudflare origin-DNS error while the source repo stays active -- documented in gap_notes. Fixed 3 missing probe blocks on the data-artifact surfaces.",
   "schema_version": 1,
   "slug": "sn-111",

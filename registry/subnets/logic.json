@@ -18,6 +18,7 @@
   },
   "name": "logic",
   "netuid": 35,
+  "registered_at_block": 3037158,
   "notes": "First maintainer-reviewed pass for SN35 (previously candidate-discovered/unreviewed, categories empty, no website/source-repo surfaces despite website_url/source_repo already being set). OxMarkets/Cartha is a liquidity-as-a-service subnet powering a permissionless perp DEX (FX, crypto, commodities). Added the missing website and source-repo surfaces. Fixed 7 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. Diffed the full Cartha Verifier OpenAPI schema (58 paths): most are 401/403-gated in practice despite the schema declaring no security scheme (a documentation gap on the operator's side, not a registry concern), and the remaining unauthenticated GETs are either already tracked or require query parameters with no stable canonical value (e.g. /v1/metagraph/compare, /v1/miner/status). One new genuine no-auth public endpoint found and added: GET /pools, returning the registered liquidity-pool/vault list.",
   "revenue_search": {
     "searched_at": "2026-08-10T00:00:00Z",

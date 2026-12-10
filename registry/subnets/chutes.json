@@ -36,6 +36,7 @@
   ],
   "name": "Chutes",
   "netuid": 64,
+  "registered_at_block": 4531295,
   "notes": "Reviewed overlay for SN64 using the official Chutes website, docs, source repositories, app catalog, and public pricing endpoint. The pricing endpoint is GET-backed; HEAD behavior is not authoritative for that API. This re-review pass fixed 14 surfaces having no probe config at all -- the registry-wide gap tracked in #5932 -- and filled in three surfaces that had generic auto-fill names and no notes. Diffed the full 165-path OpenAPI schema and added 9 new no-auth no-param surfaces (affine-available, rolling-updates, compute-history/reconciliation CSV exports, miner metagraph/metrics, payments list, TEE attestation measurements, audit log listing); excluded auth scaffolding and broken/gated routes (see gap_notes). On-chain identity re-confirmed unchanged.",
   "schema_version": 1,
   "slug": "sn-64",

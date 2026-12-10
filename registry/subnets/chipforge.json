@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "netuid": 108,
+  "registered_at_block": 9111253,
   "name": "ChipForge",
   "slug": "sn-108",
   "status": "active",

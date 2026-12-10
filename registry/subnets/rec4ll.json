@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "netuid": 31,
+  "registered_at_block": 7173591,
   "name": "rec4ll",
   "slug": "recall",
   "status": "active",

@@ -26,6 +26,7 @@
   "docs_url": "https://developers.gopher-ai.com/docs/subnet/intro",
   "name": "CADmind",
   "netuid": 42,
+  "registered_at_block": 3613591,
   "notes": "Reviewed overlay for SN42 using the live Gopher developer portal, subnet documentation, miner documentation, and source repository. Native chain identity currently reports a placeholder name (re-confirmed live this pass, native_name_quality: placeholder), so this remains an explicit identity-drift entry rather than a silent rename. This pass fixed 3 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. All 8 surfaces re-verified live.",
   "revenue_search": {
     "checked": ["docs", "website"],

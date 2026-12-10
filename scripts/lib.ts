@@ -768,6 +768,74 @@ export async function loadEntities(): Promise<Row[]> {
   );
 }
 
+// A netuid is reused: when a subnet is deregistered, the next registration
+// takes its number with a new team, name, repo and site. A curated manifest
+// therefore describes one REGISTRATION, named by `registered_at_block` (the chain's
+// NetworkRegisteredAt). One whose block differs from the chain's describes a
+// previous team, and applying it would put that team's links, surfaces and
+// probes on the new subnet (SN7 kept the previous team's profile for two weeks
+// after it was re-registered at block 9,568,319). A manifest with no block
+// cannot say which registration it describes, so it never applies either.
+// A netuid absent from the chain is left to the existing inactive handling,
+// and a chain row without a registration block (no snapshot omits it, only
+// hand-built fixtures) cannot tell registrations apart, so the netuid decides.
+export function overlayDescribesRegistration(
+  overlay: Row,
+  nativeSubnet: Row | undefined,
+): boolean {
+  if (!nativeSubnet || !Number.isInteger(nativeSubnet.registered_at_block)) {
+    return true;
+  }
+  return (
+    Number.isInteger(overlay.registered_at_block) &&
+    overlay.registered_at_block === nativeSubnet.registered_at_block
+  );
+}
+
+// A maintainer decision reviewed one registration's team, so it backs only a
+// manifest of that same registration, never the next team on the netuid.
+export function decisionDescribesRegistration(
+  decision: Row,
+  overlay: Row | undefined,
+): boolean {
+  if (overlay === undefined || decision.netuid !== overlay.netuid) return false;
+  if (!Number.isInteger(overlay.registered_at_block)) return true;
+  return (
+    Number.isInteger(decision.registered_at_block) &&
+    decision.registered_at_block === overlay.registered_at_block
+  );
+}
+
+export async function loadSupersededSubnetOverlays(): Promise<Row[]> {
+  const { generateBaselineOverlaySet, loadManualSubnetOverlays } =
+    await import("./generated-overlays.ts");
+  const overlaySet = await generateBaselineOverlaySet({
+    manualOverlays: await loadManualSubnetOverlays(),
+  });
+  return overlaySet.supersededOverlays;
+}
+
+export function partitionOverlaysByRegistration(
+  overlays: Row[],
+  nativeSnapshot: Row,
+): { current: Row[]; superseded: Row[] } {
+  const nativeByNetuid = new Map(
+    ((nativeSnapshot.subnets as Row[] | undefined) || []).map((subnet) => [
+      subnet.netuid,
+      subnet,
+    ]),
+  );
+  const current: Row[] = [];
+  const superseded: Row[] = [];
+  for (const overlay of overlays) {
+    (overlayDescribesRegistration(overlay, nativeByNetuid.get(overlay.netuid))
+      ? current
+      : superseded
+    ).push(overlay);
+  }
+  return { current, superseded };
+}
+
 export async function loadSubnets(): Promise<Row[]> {
   const { generateBaselineOverlaySet, loadManualSubnetOverlays } =
     await import("./generated-overlays.ts");
@@ -2799,7 +2867,7 @@ export function findUnmaterializedMaintainerReviews(
   for (const decision of decisions || []) {
     if (decision.decision !== "maintainer-reviewed") continue;
     const subnet = subnetsByNetuid.get(decision.netuid);
-    if (!subnet) continue;
+    if (!subnet || !decisionDescribesRegistration(decision, subnet)) continue;
     const level = (subnet.curation as Row | undefined)?.level;
     if (!CEILING_TRUST_LEVELS.has(level as string)) {
       violations.push({ netuid: decision.netuid, slug: subnet.slug, level });

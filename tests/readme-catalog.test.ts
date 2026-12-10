@@ -105,7 +105,7 @@ describe("readme-catalog renderCatalog", () => {
       .find((line) => line.startsWith("**"));
     assert.equal(
       summaryLine,
-      "**2 curated subnets** — 1 with a site, 0 with docs, 0 with a public repo. Live health, search, and the full list (every active subnet, not just the curated ones) at **[metagraph.sh](https://metagraph.sh)**; per-subnet JSON at `https://api.metagraph.sh/api/v1/subnets/{netuid}`. Root (SN0) is base-layer chain infrastructure, listed separately below, not counted as a subnet.",
+      "**2 subnets registered on chain**, each under its on-chain name; **2 with a curated profile** — 1 with a site, 0 with docs, 0 with a public repo. Live health, search and history at **[metagraph.sh](https://metagraph.sh)**; per-subnet JSON at `https://api.metagraph.sh/api/v1/subnets/{netuid}`. Root (SN0) is base-layer chain infrastructure, listed below but not counted as a subnet.",
     );
     assert.ok(rendered.includes("`SN0`"), "root is still listed in the body");
   });
@@ -139,7 +139,7 @@ describe("readme-catalog curatedSubnetOverlays (#8352)", () => {
     const summaryLine = renderCatalog(overlays)
       .split("\n")
       .find((line) => line.startsWith("**"))!;
-    assert.ok(summaryLine.startsWith(`**${bodyCount} curated subnets**`));
+    assert.ok(summaryLine.includes(`**${bodyCount} with a curated profile**`));
   });
 
   test("returns everything when there's no root overlay at all", () => {

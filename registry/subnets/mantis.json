@@ -21,6 +21,7 @@
   "dashboard_url": "https://taomarketcap.com/subnets/123",
   "name": "MANTIS",
   "netuid": 123,
+  "registered_at_block": 5794330,
   "notes": "Reviewed overlay for SN123 using the live MANTIS source repository and linked model-iteration SDK/tooling repository. Root->128 accuracy audit re-review pass (#5903): the mantis123.com network console (previously only cited via website_url with a stale \"no website\" gap_note) is now confirmed live and is added as its own tracked surface; reverse-engineering its dashboard app.js surfaced 2 new no-param public subnet-api endpoints (challenge/emission metadata, per-UID incentive history), both live-tested and free of wallet/hotkey data. Fixed 3 missing probe blocks (price-feed, datalog-archive, TaoMarketCap candle-chart); the datalog-archive probe intentionally uses HEAD given the artifact is ~74.3GiB.",
   "schema_version": 1,
   "slug": "sn-123",

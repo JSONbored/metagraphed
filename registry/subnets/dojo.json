@@ -20,6 +20,7 @@
   "docs_url": "https://docs.tensorplex.ai/tensorplex-docs/tensorplex-dojo-bittensor-subnet/subnet-mechanism",
   "name": "Dojo",
   "netuid": 52,
+  "registered_at_block": 3989825,
   "notes": "Reviewed overlay for SN52 using the official Tensorplex website, Dojo docs, source repository, UI repository, and worker API repository. The older dojo-synthetic-api repository candidate currently 404s and is intentionally not promoted. This pass fixed 3 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. Re-confirmed the Worker API base (dojo.network/api/v1, the repo's own TASK_API_URL default) still 301-redirects every path to GitHub, so the committed Swagger spec (20 paths) remains the subnet's only live machine-readable API description -- no new endpoints could be added from the diff since there is no reachable host to probe. On-chain identity re-confirmed unchanged. TaoMarketCap now enforces a trailing slash on its subnet endpoint; tracked URL updated accordingly.",
   "revenue_search": {
     "checked": ["docs", "openapi", "website"],

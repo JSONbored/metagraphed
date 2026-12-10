@@ -26,6 +26,7 @@
   "dashboard_url": "https://engy.ai/",
   "name": "engy",
   "netuid": 53,
+  "registered_at_block": 4203869,
   "notes": "Maintainer pass renaming SN53 from EfficientFrontier/SignalPlus to engy, and repointing it at the operator's own infrastructure. Every identity field changed here is one the chain already declares: SubnetIdentitiesV3 gives subnet_name, github_repo, subnet_url and logo_url, and the registry disagreed with all four. The rename was held back on 2026-07-16 for want of corroborating infrastructure; that corroboration now exists (hanlinai/engy, engy.ai, hanlin.ai, and a live first-party API). Four first-party provider.engy.ai endpoints added, each verified 200 with a JSON body naming netuid 53. The superseded SignalPlus and oxylok surfaces are removed rather than left serving: with zero SubnetOwnerChanged events this is one team's rebrand, and continuing to answer \"what does SN53 expose?\" with the old brand's website is the stale-but-served failure the surface-history trail exists to make recoverable.",
   "revenue_search": {
     "checked": ["source-repo"],

@@ -19,6 +19,7 @@
   },
   "name": "Minos",
   "netuid": 107,
+  "registered_at_block": 7457580,
   "notes": "First maintainer review for SN107 (a maintainer-reviewed decision was already recorded in registry/reviews/maintainer-reviewed.json on 2026-06-20 but never materialized onto this overlay -- this pass corrects that and adds the missing surfaces). Added website + source-repo surfaces and the official Minos MCP server (streamable-HTTP JSON-RPC, protocol-negotiation-gated rather than probeable).",
   "schema_version": 1,
   "slug": "sn-107",

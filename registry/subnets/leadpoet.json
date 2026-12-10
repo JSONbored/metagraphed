@@ -18,6 +18,7 @@
   },
   "name": "Leadpoet",
   "netuid": 71,
+  "registered_at_block": 5048438,
   "notes": "First maintainer review for SN71. Added website + source-repo surfaces, fixed 1 missing probe block. OpenAPI diff confirmed full coverage of the schema's public GET surface.",
   "schema_version": 1,
   "slug": "sn-71",

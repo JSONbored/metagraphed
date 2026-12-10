@@ -21,6 +21,7 @@
   "docs_url": "https://github.com/Barbariandev/8Ball_miner#readme",
   "name": "Refinery",
   "netuid": 125,
+  "registered_at_block": 5834408,
   "notes": "Reviewed overlay for SN125 8 Ball. The public miner/source repository documents Ethereum wallet binding, reward mechanics, Polygon contracts, and miner setup for netuid 125. Root->128 accuracy audit re-review pass (#5903): the official website and its markets API are currently returning a consistent nginx 502 (observed across 3 attempts, ~2s apart) while the site's static deployment.json asset stays live -- documented as a backend outage rather than a dead domain, all surfaces kept tracked. Fixed 2 missing probe blocks (markets API, deployment manifest).",
   "schema_version": 1,
   "slug": "eightball",

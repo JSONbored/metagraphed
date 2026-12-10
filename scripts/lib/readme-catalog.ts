@@ -1,17 +1,23 @@
 // README subnet-catalog rendering helpers, extracted verbatim from
 // scripts/generate-registry-readme-section.ts (#6247 testability decomposition).
-// Pure functions over plain overlay objects/strings (loadOverlays is the only
-// I/O boundary), so the catalog logic is unit-testable without invoking the CLI.
+// Pure functions over plain overlay objects/strings (loadOverlays and
+// loadCatalogRows are the only I/O boundary), so the catalog logic is
+// unit-testable without invoking the CLI.
 // scripts/generate-registry-readme-section.ts is now a thin wrapper that imports
 // from here — mirrors the scripts/lib/readme-links.ts / scripts/lib.ts split.
 
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { repoRoot } from "../lib.ts";
+import { partitionOverlaysByRegistration, repoRoot } from "../lib.ts";
+import { subnetDisplayName } from "./formatting.ts";
 
 export const BEGIN = "<!-- BEGIN:REGISTRY-CATALOG -->";
 export const END = "<!-- END:REGISTRY-CATALOG -->";
 const OVERLAYS_DIR = path.join(repoRoot, "registry/subnets");
+const NATIVE_SNAPSHOT = path.join(
+  repoRoot,
+  "registry/native/finney-subnets.json",
+);
 const SITE = "https://metagraph.sh";
 const API = "https://api.metagraph.sh";
 
@@ -33,7 +39,7 @@ const PROVENANCE_EXACT = new Set([
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
 
-export function loadOverlays(): Row[] {
+function loadOverlays(): Row[] {
   return readdirSync(OVERLAYS_DIR)
     .filter((file) => file.endsWith(".json"))
     .map((file) =>
@@ -41,6 +47,37 @@ export function loadOverlays(): Row[] {
     )
     .filter((overlay) => Number.isInteger(overlay?.netuid))
     .sort((a, b) => a.netuid - b.netuid);
+}
+
+/**
+ * One catalog row per netuid the chain has registered, named by the chain.
+ * A row carries a curated manifest's links and focus tags only when that
+ * manifest describes the netuid's current registration: a reused netuid must
+ * never show the previous team's site, docs or repo, and a subnet without a
+ * manifest still belongs in the list (the catalog once stopped at the last
+ * curated netuid and never showed the newest registrations).
+ */
+export function catalogRows(nativeSnapshot: Row, overlays: Row[]): Row[] {
+  const { current } = partitionOverlaysByRegistration(overlays, nativeSnapshot);
+  const overlayByNetuid = new Map(current.map((o) => [o.netuid, o]));
+  return ((nativeSnapshot.subnets as Row[] | undefined) || [])
+    .filter((subnet) => Number.isInteger(subnet?.netuid))
+    .sort((a, b) => a.netuid - b.netuid)
+    .map((subnet) => {
+      const overlay = overlayByNetuid.get(subnet.netuid);
+      return {
+        ...(overlay || { netuid: subnet.netuid, categories: [] }),
+        name: subnetDisplayName(subnet, overlay?.name),
+        curated: Boolean(overlay),
+      };
+    });
+}
+
+export function loadCatalogRows(): Row[] {
+  return catalogRows(
+    JSON.parse(readFileSync(NATIVE_SNAPSHOT, "utf8")),
+    loadOverlays(),
+  );
 }
 
 export function focusTags(overlay: Row): string[] {
@@ -70,11 +107,12 @@ export function links(overlay: Row): string {
 // this function's own body text by one (metagraphed#8352 found it: the
 // frontmatter said "129 curated subnets" while the body said "128").
 export function curatedSubnetOverlays(overlays: Row[]): Row[] {
-  return overlays.filter((o) => o.netuid !== 0);
+  return overlays.filter((o) => o.netuid !== 0 && o.curated !== false);
 }
 
 export function renderCatalog(overlays: Row[]): string {
   const subnetOverlays = curatedSubnetOverlays(overlays);
+  const chainSubnetCount = overlays.filter((o) => o.netuid !== 0).length;
 
   const focusCounts = new Map<string, number>();
   for (const overlay of subnetOverlays) {
@@ -109,13 +147,13 @@ export function renderCatalog(overlays: Row[]): string {
   });
 
   return [
-    `**${subnetOverlays.length} curated subnets** — ${withSite} with a site, ${withDocs} with docs, ${withRepo} with a public repo. Live health, search, and the full list (every active subnet, not just the curated ones) at **[metagraph.sh](${SITE})**; per-subnet JSON at \`${API}/api/v1/subnets/{netuid}\`. Root (SN0) is base-layer chain infrastructure, listed separately below, not counted as a subnet.`,
+    `**${chainSubnetCount} subnets registered on chain**, each under its on-chain name; **${subnetOverlays.length} with a curated profile** — ${withSite} with a site, ${withDocs} with docs, ${withRepo} with a public repo. Live health, search and history at **[metagraph.sh](${SITE})**; per-subnet JSON at \`${API}/api/v1/subnets/{netuid}\`. Root (SN0) is base-layer chain infrastructure, listed below but not counted as a subnet.`,
     "",
     `**Focus areas:** ${topFocus}`,
     "",
     ...items,
     "",
-    `<sub>Auto-generated from the curated overlays in \`registry/subnets/\` by \`scripts/generate-registry-readme-section.ts\` — enrich a subnet (one PR) and it appears here. Not the live list; browse + monitor everything at [metagraph.sh](${SITE}).</sub>`,
+    `<sub>Auto-generated by \`scripts/generate-registry-readme-section.ts\` from the committed chain snapshot (\`registry/native/finney-subnets.json\`) and the curated profiles in \`registry/subnets/\` — enrich a subnet (one PR) and its links appear here. A snapshot, not the live list; browse + monitor everything at [metagraph.sh](${SITE}).</sub>`,
   ].join("\n");
 }
 
@@ -134,11 +172,14 @@ export const CATALOG_DOCS_COMMITTED_PATH = path.join(
   "apps/ui/content/docs/catalog.mdx",
 );
 
-function catalogDocsFrontmatter(curatedCount: number): string {
+function catalogDocsFrontmatter(
+  chainCount: number,
+  curatedCount: number,
+): string {
   return [
     "---",
     "title: Subnet catalog",
-    `description: ${curatedCount} curated subnets, generated from the registry overlays in registry/subnets/ -- focus areas, links, and coverage at a glance.`,
+    `description: ${chainCount} subnets registered on chain, ${curatedCount} with a curated profile -- focus areas, links, and coverage at a glance.`,
     "---",
     "",
     "",
@@ -156,7 +197,8 @@ function catalogDocsFrontmatter(curatedCount: number): string {
  */
 export async function renderCatalogDocsMdx(overlays: Row[]): Promise<string> {
   const curatedCount = curatedSubnetOverlays(overlays).length;
-  const raw = `${catalogDocsFrontmatter(curatedCount)}${renderCatalog(overlays)}\n`;
+  const chainCount = overlays.filter((o) => o.netuid !== 0).length;
+  const raw = `${catalogDocsFrontmatter(chainCount, curatedCount)}${renderCatalog(overlays)}\n`;
   const prettier = await import("prettier");
   const config =
     (await prettier.resolveConfig(CATALOG_DOCS_COMMITTED_PATH)) ?? {};

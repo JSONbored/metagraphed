@@ -9,6 +9,7 @@ import {
   loadEntities,
   loadProviders,
   loadSubnets,
+  loadSupersededSubnetOverlays,
   readJson,
   repoRoot,
 } from "./lib.ts";
@@ -118,6 +119,16 @@ for (const provider of await loadProviders()) {
 
 for (const subnet of await loadSubnets()) {
   validate(validators.subnet, subnet, `subnet:${subnet.slug}`);
+}
+
+// A manifest of a previous registration no longer applies, but it stays the
+// record of that registration and is held to the same schema.
+for (const subnet of await loadSupersededSubnetOverlays()) {
+  validate(
+    validators.subnet,
+    subnet,
+    `subnet:${subnet.slug}@${subnet.registered_at_block}`,
+  );
 }
 
 for (const candidate of await loadCandidates()) {

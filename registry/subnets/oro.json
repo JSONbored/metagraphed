@@ -19,6 +19,7 @@
   "docs_url": "https://docs.oroagents.com/docs/miners/quick-start",
   "name": "ORO",
   "netuid": 15,
+  "registered_at_block": 7366897,
   "notes": "Reviewed overlay for SN15 using the official ORO website, miner quick-start docs, and source repository. 10 community-submitted surfaces had no probe config at all -- the same registry-wide gap tracked in #5932 -- confirmed all 10 live and given probe configs matching sibling conventions. The OpenAPI schema documents 75 total paths; everything under /v1/admin, /v1/validator, /v1/miner, and /v1/auth is privileged and correctly untracked, and the remaining untracked /v1/public/* paths are either parameterized per-entity lookups (agent_version_id, eval_run_id, race_id, suite_id -- no stable canonical value, same reasoning as #5914/#5934) or POST write actions (download-url generation, waitlist signup), not GET-able data reads.",
   "schema_version": 1,
   "slug": "sn-15",

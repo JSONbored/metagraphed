@@ -18,6 +18,7 @@
   },
   "name": "Liquidity",
   "netuid": 77,
+  "registered_at_block": 5128460,
   "notes": "First maintainer review for SN77. Added website + source-repo surfaces, fixed 2 missing probe blocks. Diffed the subnet's own API reference doc for undiscovered public GET endpoints.",
   "schema_version": 1,
   "slug": "sn-77",

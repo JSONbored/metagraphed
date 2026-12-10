@@ -22,6 +22,7 @@
   "dashboard_url": "https://taomarketcap.com/subnets/103",
   "name": "Terza Inference",
   "netuid": 103,
+  "registered_at_block": 9321589,
   "notes": "Reviewed overlay for SN103 using the official Djinn website and source repository. Root->128 accuracy audit re-review pass (#5903): fixed 3 missing probe blocks. Enumerated the web/app/api directory tree via the source repository and live-tested every discovered route; added 7 new no-param public surfaces (sports, delegates, miners/discover, network/config, network/matrix, network/status, validators/discover).",
   "schema_version": 1,
   "slug": "sn-103",

@@ -37,6 +37,7 @@
   "links": [],
   "name": "Gittensor",
   "netuid": 74,
+  "registered_at_block": 5086205,
   "notes": "Pilot manifest. This tracks public-safe registry concepts only; validator credential flows and private scoring internals are out of scope.",
   "revenue_search": {
     "searched_at": "2026-08-10T00:00:00Z",
