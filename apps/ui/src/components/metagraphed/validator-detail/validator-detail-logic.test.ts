@@ -15,6 +15,7 @@ import {
   validatorBasketReturnRows,
   validatorBasketRows,
   basketHasTargets,
+  basketHoldingsCaption,
 } from "./validator-detail-logic";
 
 describe("membershipsBySubnet", () => {
@@ -228,5 +229,19 @@ describe("basketHasTargets (#12022)", () => {
   it("is true once any holding carries one, a zero weight included", () => {
     expect(basketHasTargets([{ target: null }, { target: 0 }])).toBe(true);
     expect(basketHasTargets([{ target: 0.25 }])).toBe(true);
+  });
+});
+
+describe("basketHoldingsCaption (#12022)", () => {
+  it("labels a target as future reward direction, never a rebalance", () => {
+    const caption = basketHoldingsCaption(true);
+    expect(caption).toContain("direct future rewards");
+    expect(caption).toContain("do not rebalance");
+  });
+
+  it("says a fund with no target vector still holds a basket", () => {
+    const caption = basketHoldingsCaption(false);
+    expect(caption).toContain("No target vector");
+    expect(caption).toContain("still holds");
   });
 });
