@@ -370,9 +370,11 @@ describe("the subnet-history writer (PGlite)", () => {
       observations: ledger,
     });
     assert.deepEqual(
-      (history.ownership_changes as Record<string, unknown>[]).map(
-        (change) => [change.source, change.block_number, change.new_coldkey],
-      ),
+      (history.ownership_changes as Record<string, unknown>[]).map((change) => [
+        change.source,
+        change.block_number,
+        change.new_coldkey,
+      ]),
       [
         ["registration", 500, ss58(106)],
         ["owner-observation", null, ss58(107)],
