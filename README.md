@@ -132,16 +132,19 @@ The website editor has been retired; see [legacy query compatibility](https://me
 
 ## This repo
 
-Cloudflare Worker API + Node build scripts. **Schema-first**: JSON Schema is the canonical contract → OpenAPI → types/clients. Artifacts are deterministic JSON; data refreshes on a schedule to R2/KV.
+A Node application (REST, GraphQL, MCP) over one PostgreSQL database, plus Node build scripts. **Schema-first**: JSON Schema is the canonical contract → OpenAPI → types/clients. Artifacts are deterministic JSON.
 
 ```text
 docs/              product + operating notes (start here)
 registry/          subnet overlays, candidates, community submissions
 schemas/           canonical JSON Schema components
+src/               application modules: readers, sync routes, stores
+workers/           API request handlers and composition
+migrations/        PostgreSQL schema migrations
 scripts/           validation, generation, probe, safety
-workers/           Cloudflare Worker API routes
 public/metagraph/  compact generated artifacts + contracts
 generated/         generated TypeScript types + client
+apps/ui/           the metagraph.sh website
 ```
 
 Deeper docs: [`docs/api-stability.md`](docs/api-stability.md) (the `/api/v1` contract), [`docs/curation-playbook.md`](docs/curation-playbook.md).
@@ -311,7 +314,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 
 ## License
 
-The backend (Cloudflare Worker + build pipeline) is **[AGPL-3.0](./LICENSE)**. The
+The backend (the application + build pipeline) is **[AGPL-3.0](./LICENSE)**. The
 published client SDKs are permissively licensed so you can embed them freely —
 [`packages/client`](./packages/client) (npm) and [`python/`](./python) (PyPI) are
 **[Apache-2.0](./packages/client/LICENSE)**.
