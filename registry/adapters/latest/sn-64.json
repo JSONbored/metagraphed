@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T10:38:29.244Z",
+      "captured_at": "2026-12-10T11:56:47.634Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:29.244Z",
+          "captured_at": "2026-12-10T11:56:47.634Z",
           "content_type": "application/json",
           "hash": "784a512e5be70539826f0801d831da644f28fb628a9af1eb2d09a3738a595f5c",
-          "latency_ms": 178,
+          "latency_ms": 116,
           "name": "Chutes OpenAPI schema",
           "provider": "chutes",
           "schema_url": "https://api.chutes.ai/openapi.json",
@@ -69,7 +69,7 @@
       "total_path_count": 196
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T10:38:29.244Z",
+      "captured_at": "2026-12-10T11:56:47.634Z",
       "status": "captured",
       "surface_count": 62,
       "surfaces": [
@@ -696,7 +696,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-10T10:26:54.500Z",
+  "generated_at": "2026-12-10T11:45:50.179Z",
   "netuid": 64,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

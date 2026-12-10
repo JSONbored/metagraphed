@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T10:38:24.925Z",
+      "captured_at": "2026-12-10T11:56:44.712Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:24.925Z",
+          "captured_at": "2026-12-10T11:56:44.712Z",
           "content_type": "application/json",
           "hash": "17032d8c975d17191be509d3069316c3aebddd8d053cccede184b88f7f7cfc70",
-          "latency_ms": 167,
+          "latency_ms": 301,
           "name": "ORO community openapi",
           "provider": "oro",
           "schema_url": "https://api.oroagents.com/openapi.json",
@@ -68,7 +68,7 @@
       "total_path_count": 47
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T10:38:24.925Z",
+      "captured_at": "2026-12-10T11:56:44.712Z",
       "status": "captured",
       "surface_count": 79,
       "surfaces": [
@@ -865,7 +865,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-10T10:26:54.500Z",
+  "generated_at": "2026-12-10T11:45:50.179Z",
   "netuid": 15,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
