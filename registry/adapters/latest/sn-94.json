@@ -3,13 +3,13 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T10:38:31.503Z",
+      "captured_at": "2026-12-10T11:56:49.398Z",
       "captured_count": 1,
       "schema_count": 2,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:31.342Z",
+          "captured_at": "2026-12-10T11:56:49.302Z",
           "content_type": null,
           "error": "host does not resolve",
           "latency_ms": null,
@@ -23,10 +23,10 @@
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:31.503Z",
+          "captured_at": "2026-12-10T11:56:49.398Z",
           "content_type": "application/json",
           "hash": "92ef6ab35ed8f055ab3d869820bc3389e8b4b6ac3a95d88b5512909c97d89c1e",
-          "latency_ms": 341,
+          "latency_ms": 237,
           "name": "Cathedral OpenAPI JSON",
           "provider": "alveus-labs",
           "schema_url": "https://cathedral.computer/openapi.json",
@@ -82,7 +82,7 @@
       "total_path_count": 72
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T10:38:31.503Z",
+      "captured_at": "2026-12-10T11:56:49.398Z",
       "status": "captured",
       "surface_count": 38,
       "surfaces": [
@@ -469,7 +469,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-10T10:26:54.500Z",
+  "generated_at": "2026-12-10T11:45:50.179Z",
   "netuid": 94,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
