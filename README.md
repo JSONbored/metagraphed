@@ -159,7 +159,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 
 <!-- BEGIN:REGISTRY-CATALOG -->
 
-**136 subnets registered on chain**, each under its on-chain name; **119 with a curated profile** — 107 with a site, 42 with docs, 111 with a public repo. Live health, search and history at **[metagraph.sh](https://metagraph.sh)**; per-subnet JSON at `https://api.metagraph.sh/api/v1/subnets/{netuid}`. Root (SN0) is base-layer chain infrastructure, listed below but not counted as a subnet.
+**136 subnets registered on chain**, each under its on-chain name; **118 with a curated profile** — 106 with a site, 42 with docs, 110 with a public repo. Live health, search and history at **[metagraph.sh](https://metagraph.sh)**; per-subnet JSON at `https://api.metagraph.sh/api/v1/subnets/{netuid}`. Root (SN0) is base-layer chain infrastructure, listed below but not counted as a subnet.
 
 **Focus areas:** `compute` 9 · `data` 6 · `inference` 6 · `defi` 4 · `language-models` 4 · `finance` 3 · `prediction-markets` 3 · `computer-vision` 2 · `dashboard` 2 · `decentralized-training` 2 · `depin` 2 · `distributed-training` 2
 
@@ -233,7 +233,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 - **[Harnyx](https://metagraph.sh/subnets/67)** `SN67` · [site](https://harnyx.ai/) · [repo](https://github.com/harnyx/harnyx)
 - **[NOVA](https://metagraph.sh/subnets/68)** `SN68` · [site](https://www.metanova-labs.ai) · [repo](https://github.com/metanova-labs/nova/)
 - **[Herald](https://metagraph.sh/subnets/69)** `SN69` · [site](https://www.heraldmedia.ai) · [repo](https://github.com/HeraldMedia/herald)
-- **[Fugal](https://metagraph.sh/subnets/70)** `SN70` · [site](https://www.fugalai.com) · [repo](https://github.com/fugal-ai/fugal-subnet)
+- **[Fugal](https://metagraph.sh/subnets/70)** `SN70`
 - **[Leadpoet](https://metagraph.sh/subnets/71)** `SN71` · [site](https://leadpoet.com) · [repo](https://github.com/leadpoet/leadpoet)
 - **[coldev](https://metagraph.sh/subnets/72)** `SN72` — `computer-vision` `data` `depin` · [site](https://www.natix.network/?utm_source=bittensor) · [docs](https://docs.natix.network/whitepaper) · [repo](https://github.com/natixnetwork/streetvision-subnet)
 - **[Elenost](https://metagraph.sh/subnets/73)** `SN73` — `defi` `otc` `treasury` · [site](https://elenost.ai/)
