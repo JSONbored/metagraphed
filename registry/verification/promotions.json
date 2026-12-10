@@ -28996,7 +28996,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 76,
-      "provider": "byzantium",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29014,7 +29014,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 76,
-      "provider": "byzantium",
+      "provider": "opentensor",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -29032,7 +29032,7 @@
       "error": null,
       "kind": "website",
       "netuid": 76,
-      "provider": "byzantium",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29051,7 +29051,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 76,
-      "provider": "byzantium",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29165,7 +29165,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 76,
-      "provider": "byzantium",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29184,7 +29184,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 76,
-      "provider": "byzantium",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29203,7 +29203,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 76,
-      "provider": "byzantium",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29222,7 +29222,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 76,
-      "provider": "byzantium",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29241,7 +29241,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 76,
-      "provider": "byzantium",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29260,7 +29260,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 76,
-      "provider": "byzantium",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29279,7 +29279,7 @@
       "error": null,
       "kind": "dashboard",
       "netuid": 76,
-      "provider": "byzantium",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29298,7 +29298,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 76,
-      "provider": "byzantium",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29317,7 +29317,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 76,
-      "provider": "byzantium",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29336,7 +29336,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 76,
-      "provider": "byzantium",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29355,7 +29355,7 @@
       "error": null,
       "kind": "example",
       "netuid": 76,
-      "provider": "byzantium",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29374,7 +29374,7 @@
       "error": null,
       "kind": "website",
       "netuid": 76,
-      "provider": "byzantium",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29393,7 +29393,7 @@
       "error": null,
       "kind": "website",
       "netuid": 76,
-      "provider": "byzantium",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29412,7 +29412,7 @@
       "error": null,
       "kind": "website",
       "netuid": 76,
-      "provider": "byzantium",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -29432,7 +29432,7 @@
       "error": null,
       "kind": "website",
       "netuid": 76,
-      "provider": "byzantium",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
