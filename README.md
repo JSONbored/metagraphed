@@ -159,9 +159,9 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 
 <!-- BEGIN:REGISTRY-CATALOG -->
 
-**136 subnets registered on chain**, each under its on-chain name; **117 with a curated profile** — 101 with a site, 41 with docs, 105 with a public repo. Live health, search and history at **[metagraph.sh](https://metagraph.sh)**; per-subnet JSON at `https://api.metagraph.sh/api/v1/subnets/{netuid}`. Root (SN0) is base-layer chain infrastructure, listed below but not counted as a subnet.
+**136 subnets registered on chain**, each under its on-chain name; **116 with a curated profile** — 100 with a site, 41 with docs, 104 with a public repo. Live health, search and history at **[metagraph.sh](https://metagraph.sh)**; per-subnet JSON at `https://api.metagraph.sh/api/v1/subnets/{netuid}`. Root (SN0) is base-layer chain infrastructure, listed below but not counted as a subnet.
 
-**Focus areas:** `compute` 9 · `inference` 6 · `data` 5 · `language-models` 4 · `defi` 3 · `finance` 3 · `tee` 3 · `dashboard` 2 · `decentralized-training` 2 · `distributed-training` 2 · `mcp` 2 · `prediction-markets` 2
+**Focus areas:** `compute` 9 · `data` 5 · `inference` 5 · `language-models` 4 · `defi` 3 · `finance` 3 · `tee` 3 · `dashboard` 2 · `decentralized-training` 2 · `distributed-training` 2 · `mcp` 2 · `prediction-markets` 2
 
 - **[root](https://metagraph.sh/subnets/0)** `SN0` — `chain-rpc` · [site](https://bittensor.com) · [docs](https://docs.learnbittensor.org/concepts/bittensor-networks) · [repo](https://github.com/opentensor/subtensor)
 - **[Apex](https://metagraph.sh/subnets/1)** `SN1` · [site](https://apex.macrocosmos.ai) · [docs](https://docs.macrocosmos.ai/subnets/subnet-1-apex) · [repo](https://github.com/macrocosm-os/apex)
@@ -255,7 +255,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 - **[InfiniteQuant](https://metagraph.sh/subnets/89)** `SN89` · [site](https://infinitequant.app) · [docs](https://github.com/backend-developers-ltd/InfiniteHash/blob/master/docs/subnet_auction_incentive_system.md) · [repo](https://github.com/DeltaCompute24/InfiniteQuant-Subnet)
 - **[KubeTEE](https://metagraph.sh/subnets/90)** `SN90` — `compute` `tee`
 - **[cascade](https://metagraph.sh/subnets/91)** `SN91` · [site](https://www.cascade.industries/) · [repo](https://github.com/TensorLink-AI/cascade)
-- **[REAX](https://metagraph.sh/subnets/92)** `SN92` — `inference` `stale-source-restored` · [site](https://reax.co/) · [repo](https://github.com/reaxlabs/reax-subnet)
+- **[REAX](https://metagraph.sh/subnets/92)** `SN92`
 - **[Bitcast](https://metagraph.sh/subnets/93)** `SN93` · [site](https://stats.bitcast.network/) · [repo](https://github.com/bitcast-network/bitcast)
 - **[Cathedral](https://metagraph.sh/subnets/94)** `SN94` · [site](https://cathedral.computer/) · [repo](https://github.com/cathedralai/cathedral-sandbox)
 - **[Actual](https://metagraph.sh/subnets/95)** `SN95` — `inference` `model-registry` · [site](https://actual.inc) · [repo](https://github.com/actual-computer/actual-subnet-95)

@@ -34352,7 +34352,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 92,
-      "provider": "tensorclaw",
+      "provider": "opentensor",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -34370,7 +34370,7 @@
       "error": null,
       "kind": "website",
       "netuid": 92,
-      "provider": "tensorclaw",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -34498,7 +34498,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 92,
-      "provider": "tensorclaw",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -34517,7 +34517,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 92,
-      "provider": "tensorclaw",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -34536,7 +34536,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 92,
-      "provider": "tensorclaw",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -34555,7 +34555,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 92,
-      "provider": "tensorclaw",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -34574,7 +34574,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 92,
-      "provider": "tensorclaw",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -34593,7 +34593,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 92,
-      "provider": "tensorclaw",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -34612,7 +34612,7 @@
       "error": null,
       "kind": "data-artifact",
       "netuid": 92,
-      "provider": "tensorclaw",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -34632,7 +34632,7 @@
       "error": null,
       "kind": "website",
       "netuid": 92,
-      "provider": "tensorclaw",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -34652,7 +34652,7 @@
       "error": null,
       "kind": "website",
       "netuid": 92,
-      "provider": "tensorclaw",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -34672,7 +34672,7 @@
       "error": null,
       "kind": "website",
       "netuid": 92,
-      "provider": "tensorclaw",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -34692,7 +34692,7 @@
       "error": null,
       "kind": "website",
       "netuid": 92,
-      "provider": "tensorclaw",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -34712,7 +34712,7 @@
       "error": null,
       "kind": "website",
       "netuid": 92,
-      "provider": "tensorclaw",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -34732,7 +34732,7 @@
       "error": null,
       "kind": "website",
       "netuid": 92,
-      "provider": "tensorclaw",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -34752,7 +34752,7 @@
       "error": null,
       "kind": "website",
       "netuid": 92,
-      "provider": "tensorclaw",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -34772,7 +34772,7 @@
       "error": null,
       "kind": "website",
       "netuid": 92,
-      "provider": "tensorclaw",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -34792,7 +34792,7 @@
       "error": null,
       "kind": "website",
       "netuid": 92,
-      "provider": "tensorclaw",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -50642,7 +50642,7 @@
       "numinous": 15,
       "one-covenant": 50,
       "oneoneone": 5,
-      "opentensor": 294,
+      "opentensor": 312,
       "oro": 19,
       "platform-network": 14,
       "poker44": 18,
@@ -50666,7 +50666,6 @@
       "taos-im": 9,
       "taostats": 137,
       "targon": 18,
-      "tensorclaw": 18,
       "tensorplex": 2,
       "tensorplex-subnet-docs": 226,
       "trajectoryrl": 16,
