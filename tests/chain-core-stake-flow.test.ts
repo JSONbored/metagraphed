@@ -308,25 +308,32 @@ describe("loadChainCoreStakeFlow", () => {
 describe("one subnet's groups", () => {
   test("are that subnet's chain-wide groups, never the unnamed subnet's", async () => {
     const { db, env } = await fixture();
-    const all = await loadChainCoreStakeFlow(env, "mainnet", CUTOFF);
+    const all = await loadChainCoreStakeFlow(env, "mainnet", FLOOR_TIME);
     assert.ok(all);
+    // The unnamed subnet has groups of its own in the window.
+    assert.ok(all.some((row) => row.netuid === null));
+    const at = () => FLOOR_TIME + 30 * DAY;
     for (const netuid of [0, 1, 2, 3]) {
-      const one = await loadChainCoreStakeFlow(env, "mainnet", CUTOFF, netuid);
-      assert.ok(one?.length);
-      assert.deepEqual(
-        lines(one),
-        lines(
-          all.filter(
-            (row) => row.netuid !== null && Number(row.netuid) === netuid,
-          ),
-        ),
+      const own = all.filter(
+        (row) => row.netuid !== null && Number(row.netuid) === netuid,
+      );
+      assert.ok(own.length);
+      const card = await loadSubnetStakeFlowFromChainCore(
+        env,
+        netuid,
+        {},
+        "mainnet",
+        at,
       );
       // An event that names no subnet is never subnet 0's.
-      assert.ok(one.every((row) => row.netuid !== null));
+      assert.deepEqual(
+        card?.data,
+        buildStakeFlow(own, netuid, { window: "30d" }),
+      );
     }
     for (const netuid of [-1, 1.5, 65536])
       assert.equal(
-        await loadChainCoreStakeFlow(env, "mainnet", CUTOFF, netuid),
+        await loadSubnetStakeFlowFromChainCore(env, netuid, {}, "mainnet", at),
         null,
       );
     await db.close();
@@ -380,8 +387,12 @@ describe("the route cards", () => {
 
   test("the subnet card narrows to one subnet and one direction", async () => {
     const { db, env } = await fixture();
-    const rows = await loadChainCoreStakeFlow(env, "mainnet", FLOOR_TIME, 2);
-    assert.ok(rows?.length);
+    const all = await loadChainCoreStakeFlow(env, "mainnet", FLOOR_TIME);
+    assert.ok(all);
+    const rows = all.filter(
+      (row) => row.netuid !== null && Number(row.netuid) === 2,
+    );
+    assert.ok(rows.length);
     const both = await loadSubnetStakeFlowFromChainCore(
       env,
       2,
@@ -460,11 +471,12 @@ describe("the route cards' memo", () => {
     // The same window a second later is the same minute's answer.
     await loadChainStakeFlow(env, { window: "7d" }, "mainnet", at(NOW + 1000));
     assert.equal(queries.length, 3);
-    // Another window, and one subnet's, are their own aggregates.
+    // Another window is its own aggregate; a subnet's card of that window is
+    // the same chain-wide one.
     await loadChainStakeFlow(env, { window: "30d" }, "mainnet", at(NOW));
     assert.equal(queries.length, 6);
     await loadSubnetStakeFlowFromChainCore(env, 7, {}, "mainnet", at(NOW));
-    assert.equal(queries.length, 9);
+    assert.equal(queries.length, 6);
     // The next minute reads the window again.
     await loadChainStakeFlow(
       env,
@@ -472,7 +484,30 @@ describe("the route cards' memo", () => {
       "mainnet",
       at(NOW + STAKE_FLOW_MEMO_MS),
     );
-    assert.equal(queries.length, 12);
+    assert.equal(queries.length, 9);
+  });
+
+  test("every subnet's card of one window and minute shares one aggregate", async () => {
+    const { queries, ...env } = chainCoreStakeFlowEnv([flowRow]);
+    const card = (netuid: number) =>
+      loadSubnetStakeFlowFromChainCore(env, netuid, {}, "mainnet", () => NOW);
+    const [seven, eight] = await Promise.all([card(7), card(8)]);
+    assert.equal(seven?.data.stake_events, 3);
+    assert.equal(queries.length, 3);
+    // Another subnet's card is its own groups, none of 7's.
+    assert.equal(eight?.data.stake_events, 0);
+    // An unknown subnet answers a measured zero from the same aggregate, so
+    // rotating netuids starts no scan.
+    for (const netuid of [0, 1234, 65535]) {
+      const unknown = await card(netuid);
+      assert.equal(unknown?.data.stake_events, 0);
+      assert.equal(unknown?.data.netuid, netuid);
+      assert.equal(unknown?.generatedAt, null);
+    }
+    assert.equal(queries.length, 3);
+    // A netuid out of range declines before any read.
+    assert.equal(await card(65536), null);
+    assert.equal(queries.length, 3);
   });
 
   test("a decline is never kept, and the oldest window leaves past the cap", async () => {
@@ -486,10 +521,16 @@ describe("the route cards' memo", () => {
     assert.equal(asked.length, 2);
 
     const { queries, ...env } = chainCoreStakeFlowEnv([flowRow]);
-    const read = (netuid: number) =>
-      loadSubnetStakeFlowFromChainCore(env, netuid, {}, "mainnet", () => NOW);
-    for (let netuid = 0; netuid <= STAKE_FLOW_MEMO_CAP; netuid++)
-      await read(netuid);
+    const read = (minute: number) =>
+      loadSubnetStakeFlowFromChainCore(
+        env,
+        7,
+        {},
+        "mainnet",
+        () => NOW + minute * STAKE_FLOW_MEMO_MS,
+      );
+    for (let minute = 0; minute <= STAKE_FLOW_MEMO_CAP; minute++)
+      await read(minute);
     assert.equal(queries.length, 3 * (STAKE_FLOW_MEMO_CAP + 1));
     // The newest is still kept; the first was evicted and reads again.
     await read(STAKE_FLOW_MEMO_CAP);
@@ -500,13 +541,19 @@ describe("the route cards' memo", () => {
 
   test("a decline evicted before it settles leaves the newer window kept", async () => {
     const { queries, ...none } = chainCoreStakeFlowEnv(null);
-    const read = (netuid: number) =>
-      loadSubnetStakeFlowFromChainCore(none, netuid, {}, "mainnet", () => NOW);
+    const read = (minute: number) =>
+      loadSubnetStakeFlowFromChainCore(
+        none,
+        7,
+        {},
+        "mainnet",
+        () => NOW + minute * STAKE_FLOW_MEMO_MS,
+      );
     // Every flight starts before any settles, so the first is evicted by the
     // last while still in flight, and its decline finds no entry of its own.
     const all = await Promise.all(
-      Array.from({ length: STAKE_FLOW_MEMO_CAP + 1 }, (_, netuid) =>
-        read(netuid),
+      Array.from({ length: STAKE_FLOW_MEMO_CAP + 1 }, (_, minute) =>
+        read(minute),
       ),
     );
     assert.ok(all.every((card) => card === null));

@@ -14427,6 +14427,13 @@ describe("graphql — subnet idle-stake/stake-flow/events/history/prometheus (#7
         event_count: "1",
         last_observed: "1750000000000",
       },
+      {
+        netuid: 8,
+        event_kind: "StakeAdded",
+        total_tao: 99,
+        event_count: "9",
+        last_observed: "1750000000000",
+      },
     ]);
     const env = { ...core };
     const { body } = await gql(
@@ -14444,8 +14451,8 @@ describe("graphql — subnet idle-stake/stake-flow/events/history/prometheus (#7
     assert.equal(f.net_flow_tao, 10);
     assert.equal(f.stake_events, 3);
     assert.equal(f.total_staked_tao, 10);
-    // The read names this subnet.
-    assert.equal(queries.at(-1)!.values.at(-1), 7);
+    // The read is chain-wide, and subnet 8's groups stay out of 7's card.
+    assert.doesNotMatch(queries.at(-1)!.text, /e\.netuid = \?/);
   });
 
   test("subnet_stake_flow: a partial { data } tier body degrades to the resolver defaults", async () => {

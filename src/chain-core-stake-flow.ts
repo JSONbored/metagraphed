@@ -31,10 +31,11 @@
 // (chain.coverage) through the newest known block. A missing portion declines
 // (null), and the caller serves its schema-stable unmeasured card.
 //
-// The route cards read through a per-store memo keyed by (network, subnet,
-// cutoff minute): the REST routes sit behind the edge cache, but the GraphQL
-// fields and MCP tools do not, so without it every identical call would run
-// the window's aggregate again. Concurrent reads share one flight.
+// The route cards read through a per-store memo keyed by (network, cutoff
+// minute) that holds every subnet's groups: a subnet's card filters them in
+// memory, so REST, GraphQL and MCP share one aggregate per window per minute
+// whatever subnet they ask for, and a caller rotating netuids starts none.
+// Concurrent reads share one flight.
 import { chainCoreNetwork, chainViewsStore } from "./chain-core-read.ts";
 import { registerModuleStateReset } from "./module-state-registry.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
@@ -43,6 +44,7 @@ import {
   buildChainStakeFlow,
   CHAIN_STAKE_FLOW_WINDOWS,
   DEFAULT_CHAIN_STAKE_FLOW_WINDOW,
+  normalizedNetuid,
   STAKE_ADDED_KIND,
   STAKE_REMOVED_KIND,
 } from "./chain-stake-flow.ts";
@@ -59,14 +61,14 @@ const DAY_MS = 86_400_000;
 /** How long one window's groups answer every identical read. The window
  * spans a day or more, so a minute's newer events are a minute's drift. */
 export const STAKE_FLOW_MEMO_MS = 60_000;
-/** Windows kept per store: every subnet's and some subnets' in each bucket. */
+/** Chain-wide windows kept per store, one per (network, cutoff minute). */
 export const STAKE_FLOW_MEMO_CAP = 256;
 /** The longest subnet window a caller with no response cache in front of it
  * (GraphQL, MCP) may aggregate cold; a longer one answers only from the memo. */
 export const UNCACHED_STAKE_FLOW_COLD_DAYS = 30;
 
-// The route cards' groups, per bound store and keyed by (network, subnet,
-// cutoff minute), so repeated reads of one window share one aggregate, and
+// Every subnet's groups, per bound store and keyed by (network, cutoff
+// minute), so repeated reads of one window share one aggregate, and
 // concurrent ones its flight. A decline is never kept: the next read asks
 // again.
 let memos = new WeakMap<object, Map<string, Promise<Row[] | null>>>();
@@ -74,13 +76,13 @@ registerModuleStateReset("src/chain-core-stake-flow.ts", () => {
   memos = new WeakMap();
 });
 
-/** loadChainCoreStakeFlow, one flight per window and minute; with `cold`
- * false, only a window a flight already holds answers, and nothing starts. */
+/** Every subnet's loadChainCoreStakeFlow, one flight per window and minute;
+ * with `cold` false, only a window a flight already holds answers, and
+ * nothing starts. */
 function memoizedStakeFlow(
   env: unknown,
   network: ChainNetworkId,
   cutoff: number,
-  netuid?: number,
   cold = true,
 ): Promise<Row[] | null> {
   const store = chainViewsStore(env);
@@ -91,7 +93,7 @@ function memoizedStakeFlow(
     memos.set(store, kept);
   }
   const bucket = Math.floor(cutoff / STAKE_FLOW_MEMO_MS);
-  const key = `${network}|${netuid ?? "*"}|${bucket}`;
+  const key = `${network}|${bucket}`;
   const held = kept.get(key);
   if (held) return held;
   // A caller no cache stands in front of may not start a long window cold.
@@ -100,7 +102,7 @@ function memoizedStakeFlow(
   // A named closure, not an immediately invoked one: the compiler reads an
   // IIFE's body as running before `flight` is assigned.
   const settle = async (): Promise<Row[] | null> => {
-    const rows = await loadChainCoreStakeFlow(env, network, cutoff, netuid);
+    const rows = await loadChainCoreStakeFlow(env, network, cutoff);
     if (rows === null && map.get(key) === flight) map.delete(key);
     return rows;
   };
@@ -130,13 +132,12 @@ const WINDOW_SQL =
 /** (names x2): the ids chain.event_kinds holds under the stake kinds. */
 const KINDS_SQL = "SELECT kind FROM chain.event_kinds WHERE name IN (?, ?)";
 
-/** (network, network, first block, complete through[, netuid]): group the
- * covered window from the account index, with one timestamp probe per group.
- * Pin the upper bound because a writer can add rows after the coverage read.
- * The checked kind ids are inline constants for the columnstore's bloom
- * filter. One subnet's read names its netuid, so an event with no subnet is
- * never counted as subnet 0's. */
-const stakeFlowSql = (kinds: readonly number[], oneSubnet: boolean) =>
+/** (network, network, first block, complete through): group the covered
+ * window from the account index, with one timestamp probe per group. Pin the
+ * upper bound because a writer can add rows after the coverage read. The
+ * checked kind ids are inline constants for the columnstore's bloom filter.
+ * An event with no subnet keeps its null netuid group. */
+const stakeFlowSql = (kinds: readonly number[]) =>
   "SELECT g.netuid, g.event_kind, COALESCE(g.rao::float8 / 1e9, 0) AS total_tao, " +
   "g.n AS event_count, (SELECT chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) " +
   "FROM chain.blocks b WHERE b.network_id = ? AND b.block_number = g.last_block) AS last_observed " +
@@ -145,23 +146,16 @@ const stakeFlowSql = (kinds: readonly number[], oneSubnet: boolean) =>
   "JOIN chain.event_kinds k ON k.kind = e.kind " +
   "WHERE e.network_id = ? AND e.block_number BETWEEN ? AND ? " +
   `AND e.kind IN (${kinds.join(", ")}) ` +
-  (oneSubnet ? "AND e.netuid = ? " : "") +
   "GROUP BY e.netuid, k.name) g";
 
-/** One stake-flow window's (netuid, event_kind) rows, every subnet's or the
- * one named, or null where the chain core cannot answer it whole. */
+/** One stake-flow window's (netuid, event_kind) rows, every subnet's, or
+ * null where the chain core cannot answer it whole. */
 export async function loadChainCoreStakeFlow(
   env: unknown,
   network: ChainNetworkId,
   cutoff: number,
-  netuid?: number,
 ): Promise<Row[] | null> {
   if (!Number.isSafeInteger(cutoff) || cutoff < 0) return null;
-  if (
-    netuid !== undefined &&
-    (!Number.isInteger(netuid) || netuid < 0 || netuid > 65535)
-  )
-    return null;
   const store = chainViewsStore(env);
   if (!store) return null;
   const core = chainCoreNetwork(network);
@@ -186,12 +180,8 @@ export async function loadChainCoreStakeFlow(
     if (kinds.some((kind) => kind === null)) return null;
     // No stake kind held yet: no row of the window is one, as the rows say.
     if (!kinds.length) return [];
-    return await store.query<Row>(
-      stakeFlowSql(kinds as number[], netuid !== undefined),
-      netuid === undefined
-        ? [core, core, first, through]
-        : [core, core, first, through, netuid],
-    );
+    const sql = stakeFlowSql(kinds as number[]);
+    return await store.query<Row>(sql, [core, core, first, through]);
   } catch {
     return null;
   }
@@ -276,17 +266,20 @@ export async function loadSubnetStakeFlowFromChainCore(
   const label = query.window ?? DEFAULT_STAKE_FLOW_WINDOW;
   const days = windowDays(STAKE_FLOW_WINDOWS, label);
   if (days === null) return null;
+  if (!Number.isInteger(netuid) || netuid < 0 || netuid > 65535) return null;
   const rows = await memoizedStakeFlow(
     env,
     network,
     now() - days * DAY_MS,
-    netuid,
     days <= (query.coldDaysMax ?? Infinity),
   );
   if (rows === null) return null;
   const wanted = kindForDirection(query.direction);
+  // The subnet's own groups: an event with no subnet is never subnet 0's.
   const kept = rows.filter(
-    (row) => wanted === null || row.event_kind === wanted,
+    (row) =>
+      normalizedNetuid(row.netuid) === netuid &&
+      (wanted === null || row.event_kind === wanted),
   );
   return {
     data: buildStakeFlow(kept, netuid, { window: label }),

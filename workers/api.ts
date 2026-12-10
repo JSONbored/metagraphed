@@ -7145,14 +7145,15 @@ async function dispatchRequest(
     if (stakeFlowMatch) {
       // Net stake flow summed live from account_events over the window —
       // deterministic per request, edge-cache like the sibling analytics routes.
+      // The builder takes the cache's request, so a HEAD reuses the GET entry.
       return withEdgeCache(
         request,
         ctx,
         env,
         "subnet-stake-flow",
-        () =>
+        (cacheRequest) =>
           handleSubnetStakeFlow(
-            request,
+            cacheRequest,
             env,
             Number(stakeFlowMatch[1]),
             resolved.url,
