@@ -1,6 +1,9 @@
 {
   "categories": ["official-source-repo"],
-  "curation": { "level": "community-seeded", "review_state": "unreviewed" },
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
   "name": "Layer 1",
   "netuid": 135,
   "registered_at_block": 9673267,
@@ -27,6 +30,24 @@
         "https://github.com/layer1compute/layer1/blob/main/README.md"
       ],
       "url": "https://github.com/layer1compute/layer1"
+    },
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-135-layer1compute-subnet-api",
+      "kind": "subnet-api",
+      "name": "Layer 1 public ledger API",
+      "provider": "layer1compute",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://github.com/layer1compute/layer1/blob/main/site/agents.md",
+        "https://github.com/layer1compute/layer1/blob/main/site/static/llms.txt"
+      ],
+      "url": "https://layer1compute.com/api/ledger"
     }
   ]
 }
