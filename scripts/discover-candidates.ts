@@ -10,6 +10,7 @@ import {
   loadProviders,
   loadSubnets,
   nativeDisplayName,
+  partitionOverlaysByRegistration,
   normalizePublicUrl,
   OPENAPI_PROBE_PATHS,
   probeOpenApiSpec,
@@ -24,6 +25,7 @@ import {
   stableStringify,
   writeJson,
 } from "./lib.ts";
+import { loadManualSubnetOverlays } from "./generated-overlays.ts";
 
 type Row = Record<string, unknown>;
 
@@ -47,11 +49,24 @@ const overlayNameByNetuid = new Map<number, string>(
     .filter((overlay) => overlay.name)
     .map((overlay) => [overlay.netuid as number, overlay.name as string]),
 );
+// The team a discovered URL is filed under comes only from a curated manifest
+// of the netuid's current registration. A chain-only netuid's generated
+// overlay carries the providers of its own earlier candidates, so reading it
+// here would file a re-registered netuid's new URLs under the previous team on
+// every run (SN7's new site went to the previous team's provider this way).
+const currentCuratedNetuids = new Set<number>(
+  partitionOverlaysByRegistration(
+    await loadManualSubnetOverlays(),
+    nativeSnapshot,
+  ).current.map((overlay) => overlay.netuid as number),
+);
 const overlayProviderByNetuid = new Map<number, string>(
-  existingOverlays.map((overlay) => [
-    overlay.netuid as number,
-    selectOverlayProvider(overlay),
-  ]),
+  existingOverlays
+    .filter((overlay) => currentCuratedNetuids.has(overlay.netuid as number))
+    .map((overlay) => [
+      overlay.netuid as number,
+      selectOverlayProvider(overlay),
+    ]),
 );
 const netuidsWithProjectDocs = new Set<number>(
   existingOverlays

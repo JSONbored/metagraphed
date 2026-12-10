@@ -23,7 +23,7 @@ import { repoRoot } from "./lib.ts";
 import {
   CATALOG_DOCS_COMMITTED_PATH,
   injectedReadme,
-  loadOverlays,
+  loadCatalogRows,
   renderCatalog,
   renderCatalogDocsMdx,
 } from "./lib/readme-catalog.ts";
@@ -32,7 +32,7 @@ const README_PATH = path.join(repoRoot, "README.md");
 
 async function main(): Promise<void> {
   const check = process.argv.includes("--check");
-  const overlays = loadOverlays();
+  const overlays = loadCatalogRows();
   const catalog = renderCatalog(overlays);
   const current = readFileSync(README_PATH, "utf8");
   const next = injectedReadme(current, catalog);
@@ -63,7 +63,7 @@ async function main(): Promise<void> {
       process.exit(1);
     }
     console.log(
-      `README catalog up to date (${overlays.length} curated overlays, incl. root)` +
+      `README catalog up to date (${overlays.length} chain subnets, incl. root)` +
         (docsNext !== null ? "; docs catalog page matches." : "."),
     );
     return;
@@ -72,7 +72,7 @@ async function main(): Promise<void> {
   writeFileSync(README_PATH, next);
   if (docsNext !== null) writeFileSync(CATALOG_DOCS_COMMITTED_PATH, docsNext);
   console.log(
-    `Wrote README catalog: ${overlays.length} curated overlays injected (incl. root)` +
+    `Wrote README catalog: ${overlays.length} chain subnets injected (incl. root)` +
       (docsNext !== null ? "; docs catalog page regenerated." : "."),
   );
 }

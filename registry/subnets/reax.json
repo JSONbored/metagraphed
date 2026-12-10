@@ -27,6 +27,7 @@
   "dashboard_url": "https://www.tensorclaw.ai/dashboard",
   "name": "REAX",
   "netuid": 92,
+  "registered_at_block": 9247819,
   "notes": "Reviewed overlay for SN92 using the live Tensorclaw Network website, dashboard, and source repository. Native chain identity currently reports luis, so this remains an explicit identity-drift entry rather than a silent rename. The website links https://github.com/tensorclaw/tensorclaw and the repository README identifies it as Bittensor Tensorclaw Subnet 92. Re-review pass (2026-07-15): the project now looks fully abandoned -- website 521, GitHub org deleted, emission disabled, on-chain identity re-drifted to a new blank placeholder (\"wgmi\"). Added a surface for the third-party academia-archives mirror, now the only remaining copy of the source.",
   "schema_version": 1,
   "slug": "sn-92",

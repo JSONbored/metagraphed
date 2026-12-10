@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "netuid": 30,
+  "registered_at_block": 3250216,
   "name": "Endure Network",
   "slug": "sn-30",
   "status": "active",

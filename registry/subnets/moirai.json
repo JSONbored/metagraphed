@@ -21,6 +21,7 @@
   "dashboard_url": "https://taomarketcap.com/subnets/115",
   "name": "MoirAI",
   "netuid": 115,
+  "registered_at_block": 5683635,
   "notes": "Reviewed overlay for SN115 using the live HashiChain source repository. No standalone website, docs site, API, OpenAPI, SSE, or data artifact has been verified yet.",
   "schema_version": 1,
   "slug": "sn-115",

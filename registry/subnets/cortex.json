@@ -34,6 +34,7 @@
   "docs_url": "https://www.platform.network/docs",
   "name": "Cortex",
   "netuid": 100,
+  "registered_at_block": 6693448,
   "notes": "Reviewed overlay for SN100 Plaτform using the official Platform Network website, docs, and source repository. Common API, health, OpenAPI, and Swagger probe paths currently return 404 and are not promoted as public operational API surfaces. Root->128 accuracy audit re-review pass (#5903): fixed 1 missing probe block; diffed the 27-path BASE Challenge Proxy OpenAPI schema, no new candidates promoted.",
   "schema_version": 1,
   "slug": "sn-100",

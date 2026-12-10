@@ -17,6 +17,7 @@
   },
   "name": "waw",
   "netuid": 78,
+  "registered_at_block": 7966145,
   "notes": "First maintainer review for SN78. Added website + source-repo surfaces, fixed 3 missing probe blocks. Diffed the OpenAPI schema for undiscovered public GET endpoints -- confirmed the entire developer API is auth-gated except the already-tracked /health route.",
   "revenue_search": {
     "searched_at": "2026-08-10T00:00:00Z",

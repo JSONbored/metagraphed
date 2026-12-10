@@ -22,6 +22,7 @@
   },
   "name": "NIOME",
   "netuid": 55,
+  "registered_at_block": 4703386,
   "notes": "First maintainer-reviewed pass for SN55 (previously community-seeded/unreviewed, categories empty, no website/source-repo surfaces despite website_url/source_repo already being set). Added the missing website and source-repo surfaces. Fixed 2 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. Diffed the official validator constants.py for undiscovered API endpoints: found GROUND_TRUTH_URL alongside the already-tracked TASK_URL and MINER_SCORE_URL, but it rejects GET (405) so it was not promoted.",
   "schema_version": 1,
   "slug": "sn-55",

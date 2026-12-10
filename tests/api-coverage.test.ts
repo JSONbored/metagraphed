@@ -704,17 +704,17 @@ describe("handleRequest routing edges", () => {
 describe("subnet slug resolution", () => {
   test("resolves a known slug to its netuid route", async () => {
     const res = await handleRequest(
-      req("/api/v1/subnets/allways"),
+      req("/api/v1/subnets/gm"),
       createLocalArtifactEnv() as unknown as Env,
       {},
     );
-    // allways → netuid 7; should resolve to the subnet detail payload.
+    // gm → netuid 28; should resolve to the subnet detail payload.
     assert.equal(res.status, 200);
     const body = await parseJsonBody(
       res,
       successEnvelopeSchema(SubnetDetailArtifactSchema),
     );
-    assert.equal(body.data.subnet.netuid, 7);
+    assert.equal(body.data.subnet.netuid, 28);
   });
 
   test("404 subnet_not_found for an unknown slug", async () => {

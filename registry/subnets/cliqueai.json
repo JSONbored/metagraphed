@@ -17,6 +17,7 @@
   },
   "name": "CliqueAI",
   "netuid": 83,
+  "registered_at_block": 5231190,
   "notes": "First maintainer review for SN83. Added website + source-repo surfaces, fixed 2 missing probe blocks. cliqueai.toptensor.ai/openapi.json returns HTML (SPA fallback), not a real schema.",
   "schema_version": 1,
   "slug": "sn-83",

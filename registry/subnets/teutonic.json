@@ -22,6 +22,7 @@
   "docs_url": "https://docs.tplr.ai/",
   "name": "Teutonic",
   "netuid": 3,
+  "registered_at_block": 4165565,
   "notes": "Reviewed overlay for SN3 using the live One Covenant Templar repository, website, docs, and public dashboards. Native chain identity currently reports a deprecated placeholder, matching the source repository's own dormancy notice: the original Covenant-72B decentralized training run is complete and not currently active. Subnet 3 now runs Crusades, an MFU (Model FLOPs Utilization) optimization tournament by the same one-covenant team on the same netuid, tracked via a separate source-repo surface. The existing website/docs/dashboards remain live and serve both the dormant Templar protocol's history and Crusades' current activity (the Grafana eval-metrics dashboard doubles as the tournament leaderboard).",
   "schema_version": 1,
   "slug": "sn-3",

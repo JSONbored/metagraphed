@@ -34,6 +34,7 @@
   "docs_url": "https://heyditto.ai/docs/",
   "name": "Ditto",
   "netuid": 118,
+  "registered_at_block": 5724794,
   "notes": "Reviewed overlay for SN118 Ditto using the public Ditto website, docs, assistant app, GitHub organization, and the official dittobench-starter-kit repository (whose description self-declares \"Official DittoBench miner starter kit for Bittensor subnet 118\"). No public API, OpenAPI, SSE, or read-only data endpoint is verified yet. Root->128 accuracy audit re-review pass (#5903): all 13 surfaces re-verified live, fixed 2 missing probe blocks; diffed the Admin API OpenAPI schema, no new candidates (every route explicitly requires AdminKey).",
   "schema_version": 1,
   "slug": "sn-118",

@@ -15,6 +15,7 @@
   },
   "name": "OpenRoboto",
   "netuid": 80,
+  "registered_at_block": 7151800,
   "notes": "First maintainer review for SN80. Removed a duplicate types.json surface, added the official source-repo surface, and added the F2Pool upstream mining-pool observer dashboard linked from the official README. No official website URL has been found (the README references logging into \"the DogeLayer website\" without a link).",
   "schema_version": 1,
   "slug": "sn-80",

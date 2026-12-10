@@ -21,6 +21,7 @@
   "docs_url": null,
   "name": "CapabilityForge Next",
   "netuid": 119,
+  "registered_at_block": 5740660,
   "notes": "Reviewed overlay for SN119 Satori. Public directories describe the subnet, but the previously listed Satori119/Satori repository currently returns 404 and no official website, API, OpenAPI schema, or docs site is verified.",
   "schema_version": 1,
   "slug": "satori",

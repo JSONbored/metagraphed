@@ -34,6 +34,7 @@
   "links": [],
   "name": "Allways",
   "netuid": 7,
+  "registered_at_block": 2627691,
   "notes": "Pilot manifest. Registry observations are external status data, not Allways protocol authority.",
   "revenue_search": {
     "searched_at": "2026-08-10T00:00:00Z",

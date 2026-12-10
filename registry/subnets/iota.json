@@ -22,6 +22,7 @@
   "dashboard_url": "https://iota.macrocosmos.ai/dashboard/mainnet",
   "name": "iota",
   "netuid": 9,
+  "registered_at_block": 1489797,
   "notes": "Reviewed overlay for SN9 using the official IOTA website, public dashboard, and source repository. The previously discovered Macrocosmos IOTA mining setup URL currently returns 404 and is intentionally not promoted. The orchestrator OpenAPI schema documents 35 total routes; 5 are tracked here (healthcheck, openapi.json, metrics, run info) plus the codeparrot dataset. Of the rest: most are miner/validator protocol endpoints (register, submit_weights, heartbeat, and similar) meant for a specifically registered miner, not public dashboard consumption -- global_miner_scores returned HTTP 400 without the required request headers, consistent with an undeclared auth requirement in the OpenAPI schema. get_run_epoch needs a specific run_id and isn't tracked for the same staleness reason as Numinous's (#5914) per-miner endpoints; get_run_info (tracked, zero params) is how a client discovers the current run_id instead.",
   "schema_version": 1,
   "slug": "sn-9",

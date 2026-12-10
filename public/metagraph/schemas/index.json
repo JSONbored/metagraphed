@@ -197,19 +197,6 @@
       "url": "https://api.numinouslabs.io/api/docs"
     },
     {
-      "drift_status": "not-captured",
-      "error": "unsafe URL",
-      "hash": null,
-      "netuid": 7,
-      "path": null,
-      "previous_hash": null,
-      "schema_url": "https://api.all-ways.io/swagger-json",
-      "status": "unsafe",
-      "subnet_slug": "allways",
-      "surface_id": "allways-swagger",
-      "url": "https://api.all-ways.io/swagger"
-    },
-    {
       "content_type": "application/json",
       "drift_status": "changed",
       "hash": "9fa6f7188072b1d750ba8be22693295db18bd10449a28252ee8d6ad771fd2b9b",
@@ -852,19 +839,6 @@
       "subnet_slug": "sn-34",
       "surface_id": "sn-34-bitmind-openapi",
       "url": "https://api.bitmind.ai/openapi.json"
-    },
-    {
-      "drift_status": "not-captured",
-      "error": "unsafe URL",
-      "hash": null,
-      "netuid": 35,
-      "path": null,
-      "previous_hash": null,
-      "schema_url": "https://api.cartha.finance/openapi.json",
-      "status": "unsafe",
-      "subnet_slug": "sn-35",
-      "surface_id": "sn-35-oxmarkets-openapi",
-      "url": "https://api.cartha.finance/openapi.json"
     },
     {
       "drift_status": "not-captured",
@@ -1819,19 +1793,6 @@
       "url": "https://api.hippius.com/swagger.json"
     },
     {
-      "drift_status": "not-captured",
-      "error": "unsafe URL",
-      "hash": null,
-      "netuid": 78,
-      "path": null,
-      "previous_hash": null,
-      "schema_url": "https://api.vocence.ai/openapi.json",
-      "status": "unsafe",
-      "subnet_slug": "sn-78",
-      "surface_id": "sn-78-vocence-openapi",
-      "url": "https://api.vocence.ai/openapi.json"
-    },
-    {
       "content_type": "application/json",
       "drift_status": "unchanged",
       "hash": "350c90980c6fe9dd6d0ce0922e8a46e6281c5f43def8884c7b2e1de84a1b922f",
@@ -2496,15 +2457,15 @@
     "by_drift_status": {
       "changed": 15,
       "new": 5,
-      "not-captured": 20,
+      "not-captured": 17,
       "unchanged": 31
     },
     "by_status": {
       "captured": 51,
       "not-found": 13,
-      "unsafe": 7
+      "unsafe": 4
     },
     "schema_count": 51,
-    "surface_count": 71
+    "surface_count": 68
   }
 }

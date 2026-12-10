@@ -21,6 +21,7 @@
   },
   "name": "Beam",
   "netuid": 105,
+  "registered_at_block": 6841399,
   "notes": "First maintainer review for SN105. Corrected source_repo from a generic Beam-Network org repositories-listing page to the specific Beam-Network/beam repo already cited throughout the file's existing surfaces. Added website + source-repo surfaces. Diffed the 53-path BeamCore OpenAPI schema and live-tested every no-param candidate: most declare no security but are actually 401-gated in practice; only 2 genuinely public routes were promoted.",
   "revenue_search": {
     "checked": ["website", "docs", "openapi", "dashboard", "source-repo"],

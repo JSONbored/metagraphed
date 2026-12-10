@@ -20,6 +20,7 @@
   },
   "name": "Zils",
   "netuid": 127,
+  "registered_at_block": 5848837,
   "notes": "Reviewed overlay for SN127 Astrid, an agent-trading competition subnet (the Astrid Arena). Root->128 accuracy audit first review pass (#5903): added website (astrid.global, the www subdomain 301-redirects there) and source-repo surfaces, fixed 3 missing probe blocks on the pre-existing community-submitted surfaces. Confirmed via the official validator client source (src/core/arena/api.ts) that the only other documented route (executions/presence) requires a participantIds query parameter -- not promotable.",
   "schema_version": 1,
   "slug": "sn-127",

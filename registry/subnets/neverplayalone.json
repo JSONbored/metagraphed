@@ -23,6 +23,7 @@
   "dashboard_url": "https://taomarketcap.com/subnets/98",
   "name": "NeverPlayAlone",
   "netuid": 98,
+  "registered_at_block": 5445992,
   "notes": "Reviewed overlay for SN98 using the official ForeverMoney website and source repository. Root->128 accuracy audit re-review pass (#5903): the vault TVL API is currently 502ing (backend-specific outage, base dashboard host still live) -- documented in gap_notes, surface kept tracked.",
   "schema_version": 1,
   "slug": "sn-98",

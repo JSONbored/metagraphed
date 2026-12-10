@@ -37,6 +37,7 @@
   "dashboard_url": "https://www.hone.training/network",
   "name": "Hone",
   "netuid": 5,
+  "registered_at_block": 2491604,
   "notes": "Reviewed overlay for SN5 Hone using the official Hone website, source repository, and public network pages. Common docs/API/OpenAPI/Swagger paths currently return 404 and are not promoted as operational interfaces.",
   "schema_version": 1,
   "slug": "sn-5",

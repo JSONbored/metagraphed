@@ -25,18 +25,28 @@ const harness = createArtifactBuildHarness("artifacts-build-determinism");
 // silently reorders keys, changes a number, or drops an artifact flips this hash.
 // It deliberately compares the whole staging tree (not a hardcoded golden), so it
 // never needs touching when the committed source data legitimately refreshes.
-function digestArtifactTree(root: string) {
-  const hash = createHash("sha256");
-  for (const file of harness
-    .walkFiles(root)
-    .filter((file) => path.basename(file) !== ".DS_Store") // OS noise, not an artifact
-    .sort()) {
-    hash.update(path.relative(root, file));
-    hash.update("\0");
-    hash.update(readFileSync(file));
-    hash.update("\0");
-  }
-  return hash.digest("hex");
+// Each artifact's digest by its path, so a failure names the artifacts that
+// differ rather than one digest of the whole tree.
+function digestArtifactTree(root: string): Map<string, string> {
+  return new Map(
+    harness
+      .walkFiles(root)
+      .filter((file) => path.basename(file) !== ".DS_Store") // OS noise, not an artifact
+      .sort()
+      .map((file): [string, string] => [
+        path.relative(root, file),
+        createHash("sha256").update(readFileSync(file)).digest("hex"),
+      ]),
+  );
+}
+
+function differingArtifacts(
+  first: Map<string, string>,
+  second: Map<string, string>,
+): string[] {
+  return [...new Set([...first.keys(), ...second.keys()])]
+    .filter((file) => first.get(file) !== second.get(file))
+    .sort();
 }
 
 test("artifact build is deterministic (byte-identical across rebuilds)", () => {
@@ -77,9 +87,9 @@ test("artifact build is deterministic (byte-identical across rebuilds)", () => {
     runBuild();
     const secondDigest = digestArtifactTree(harness.r2StagingRoot);
 
-    assert.equal(
-      secondDigest,
-      firstDigest,
+    assert.deepEqual(
+      differingArtifacts(firstDigest, secondDigest),
+      [],
       "two consecutive builds must emit a byte-identical R2 staging tree",
     );
   } finally {

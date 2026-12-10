@@ -20,6 +20,7 @@
   "docs_url": "https://github.com/afterpartyai/bittensor-conversation-genome-project/blob/main/README.md",
   "name": "ReadyAI",
   "netuid": 33,
+  "registered_at_block": 2943950,
   "notes": "Reviewed overlay for SN33 using the official ReadyAI website, Conversation Genome source repository, README, public Hugging Face dataset, and llms.txt data repository. This pass fixed 2 surfaces having no probe config at all -- the registry-wide gap tracked in #5932. Diffed the full OpenAPI schema (10 paths): all remaining paths are either HTTPBearer-authenticated, the already-tracked no-auth health/priorityqueue-request endpoints, or a parameterized PUT with no stable canonical value ({c_guid}), so none are promoted as additional surfaces (same reasoning as #5914/#5934). All 9 surfaces re-verified live.",
   "revenue_search": {
     "checked": ["docs", "openapi", "website"],
