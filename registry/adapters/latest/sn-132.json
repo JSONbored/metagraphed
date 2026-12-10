@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T10:38:34.536Z",
+      "captured_at": "2026-12-10T11:56:51.490Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:34.536Z",
+          "captured_at": "2026-12-10T11:56:51.490Z",
           "content_type": "application/json",
           "hash": "59117b98fa4dea75a4eed378ccccd8a913bf008583fdef2c815b4f6392edc67f",
-          "latency_ms": 97,
+          "latency_ms": 169,
           "name": "kitani OpenAPI JSON",
           "provider": "opentensor",
           "schema_url": "https://kitani.ai/openapi.json",
@@ -67,7 +67,7 @@
       "total_path_count": 25
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T10:38:34.536Z",
+      "captured_at": "2026-12-10T11:56:51.490Z",
       "status": "captured",
       "surface_count": 1,
       "surfaces": [
@@ -84,7 +84,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-10T10:26:54.500Z",
+  "generated_at": "2026-12-10T11:45:50.179Z",
   "netuid": 132,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
