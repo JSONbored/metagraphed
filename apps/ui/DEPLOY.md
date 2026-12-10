@@ -6,10 +6,10 @@ image as a Node server (Nitro's `node-server` preset). It serves the
 `api.metagraph.sh` subdomain. The Cloudflare Worker it once deployed as is
 retired, with its Workers Builds deploy and its wrangler config.
 
-`npm run build:native --workspace=apps/ui` produces
+`npm run build --workspace=apps/ui` (an alias of `build:native`) produces
 `apps/ui/dist/native/server/index.mjs` and a `dist/native/public` tree. It explicitly
-selects Nitro's Node server preset and removes the sandbox flags that otherwise
-force the Worker preset.
+selects Nitro's Node server preset, which the Vite config sets for every build,
+and removes the sandbox flags that would otherwise force the Worker preset.
 
 The Node build supplies a local logo-asset capability and an explicit OG render
 tree, so cached logos and image rendering do not require Cloudflare globals.
