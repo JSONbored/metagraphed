@@ -600,11 +600,16 @@ describe("data-api's bundle boundary", () => {
     // schemas (+2,803). src/mechanism-scope.ts and the mechanism registry
     // stay out: the forwarded scope's ceiling is read from
     // src/metagraph-neurons.ts. The ceiling rises by the same 6,642.
+    // The archive tier retires (ADR 0033): its sync route, spool, sealer,
+    // history origin, account index, postings and feed readers, their two
+    // artifact schemas, and the chain core's totals and tail that only the
+    // archive's account reads called: -146,533 source bytes. The ceiling
+    // falls by the same 146,533.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_417_003,
+      firstParty < 5_270_470,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

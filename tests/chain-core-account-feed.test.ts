@@ -7,11 +7,8 @@ import {
   CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS,
   chainCoreAccountWindow,
   loadChainCoreAccountFeed,
-  loadChainCoreAccountTail,
-  loadChainCoreAccountTotals,
   readChainCoreAccountFeed,
 } from "../src/chain-core-account-feed.ts";
-import { loadArchiveAccountGroups } from "../src/archive-account-feeds.ts";
 import {
   loadIndexedAccountFeedAggregate,
   loadIndexedAccountFeedGroups,
@@ -23,7 +20,6 @@ import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { RetainedHistoryUnavailableError } from "../src/retained-history-store.ts";
 import { currentChainCoreWindowAnswerGeneration } from "../src/chain-core-window.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
-import { archiveSelectionObject } from "../src/archive-history-sealer.ts";
 
 // An account's timeline from the chain core (ADR 0029 phase 1b): the account
 // feeds read the core's window when the retained copy selects nothing, and
@@ -282,45 +278,48 @@ describe("account feed pages from the chain core", () => {
   });
 });
 
-/** An archive bucket that selects account_events over [first, last] by
- * block, with none of the account index (no source ceiling, no feeds). */
-function archiveSelecting(first: number, last: number) {
+/** A bucket whose indexed selection holds account_events over [first, last]
+ * by block, with none of the account index (no source ceiling, no feeds). */
+function selecting(first: number, last: number) {
   const generation = "a".repeat(64);
   const root = `metagraph/indexed-history/v1/mainnet/account_events/generations/${generation}`;
-  const selection = archiveSelectionObject({
-    version: 2,
-    network: "mainnet",
-    table: "account_events",
-    segments: [
-      {
-        network: "mainnet",
-        table: "account_events",
-        generation,
-        firstBlock: first,
-        lastBlock: last,
-        blockManifest: {
-          key: `${root}/block-manifest.json`,
-          etag: "0".repeat(32),
-          bytes: 1,
+  const key =
+    "metagraph/indexed-history/v1/mainnet/account_events/current.json";
+  const bytes = new TextEncoder().encode(
+    JSON.stringify({
+      version: 2,
+      network: "mainnet",
+      table: "account_events",
+      segments: [
+        {
+          network: "mainnet",
+          table: "account_events",
+          generation,
+          firstBlock: first,
+          lastBlock: last,
+          blockManifest: {
+            key: `${root}/block-manifest.json`,
+            etag: "0".repeat(32),
+            bytes: 1,
+          },
         },
-        rows: 1,
-      },
-    ],
-  });
+      ],
+    }),
+  );
   return {
-    async get(key: string) {
-      if (key !== selection.key) return null;
+    async get(requested: string) {
+      if (requested !== key) return null;
       return {
-        size: selection.bytes.byteLength,
+        size: bytes.byteLength,
         etag: "1".repeat(32),
         json: async () =>
-          JSON.parse(new TextDecoder().decode(selection.bytes)) as unknown,
+          JSON.parse(new TextDecoder().decode(bytes)) as unknown,
       };
     },
   };
 }
 
-describe("account feeds while the archive selects account_events by block", () => {
+describe("account feeds while an indexed selection holds account_events by block", () => {
   test("the chain core's window answers, as it did before any generation was selected", async () => {
     const expected = positions(
       await loadIndexedAccountFeedPage(env, both(ALICE), 3),
@@ -328,11 +327,11 @@ describe("account feeds while the archive selects account_events by block", () =
     assert.equal(expected.length, 3);
     // Short of genesis, then from genesis with no source ceiling published.
     for (const first of [8_668_800, 0]) {
-      const archived = {
+      const selected = {
         ...env,
-        METAGRAPH_ARCHIVE: archiveSelecting(first, 9_374_399),
+        METAGRAPH_ARCHIVE: selecting(first, 9_374_399),
       };
-      const rows = await loadIndexedAccountFeedPage(archived, both(ALICE), 3);
+      const rows = await loadIndexedAccountFeedPage(selected, both(ALICE), 3);
       assert.deepEqual(positions(rows), expected, `from ${first}`);
     }
   });
@@ -432,16 +431,6 @@ describe("loadChainCoreAccountFeed", () => {
       (_, index) => ({ block_number: index, event_index: 0 }),
     );
     assert.equal(
-      await loadChainCoreAccountTail(
-        fake([{ floor: 1, head: 9 }], rows),
-        selectors,
-        "mainnet",
-        4,
-        true,
-      ),
-      undefined,
-    );
-    assert.equal(
       await loadChainCoreAccountFeed(
         fake([{ floor: 1, head: 9 }], rows),
         [{ ...selectors[0]!, blockStart: 1 }],
@@ -493,7 +482,7 @@ describe("the chain core asked first", () => {
     (limit: number) => (streams: Parameters<typeof mergeAccountFeedPage>[0]) =>
       mergeAccountFeedPage(streams, limit, 0);
 
-  test("it answers a page it fills and a request inside its window, and leaves a short page reaching below its floor to the archive", async () => {
+  test("it answers a page it fills and a request inside its window, and leaves a short page reaching below its floor to the indexed segments", async () => {
     const before = currentChainCoreWindowAnswerGeneration();
     const filled = await loadChainCoreAccountFeed(
       env,
@@ -633,183 +622,11 @@ describe("the chain core asked first", () => {
     ]);
   });
 
-  test("its floor is where the archive stops", async () => {
+  test("its window is the coverage it holds whole", async () => {
     assert.deepEqual(await chainCoreAccountWindow(env, "mainnet"), {
       floor: BASE,
       head: BASE + 3,
     });
     assert.equal(await chainCoreAccountWindow({}, "mainnet"), null);
-    // Its rows above a cut it reaches down to, and none it does not.
-    assert.equal(
-      (
-        await loadChainCoreAccountTail(
-          env,
-          both(ALICE),
-          "mainnet",
-          BASE + 1,
-          false,
-        )
-      )?.length,
-      4,
-    );
-    for (const [store, above] of [
-      [env, BASE - 2],
-      [{}, BASE],
-    ] as const)
-      assert.equal(
-        await loadChainCoreAccountTail(
-          store,
-          both(ALICE),
-          "mainnet",
-          above,
-          false,
-        ),
-        undefined,
-      );
-  });
-
-  test("its totals are the fold of its rows, grouped in one read", async () => {
-    const byGroup = (groups: Record<string, unknown>[] | null | undefined) =>
-      [...(groups ?? [])]
-        .map((g) => [
-          g.event_kind,
-          g.netuid,
-          g.event_count,
-          g.first_block,
-          g.last_block,
-          g.first_observed,
-          g.last_observed,
-          Number((g.total_tao as number | null)?.toFixed(9) ?? NaN),
-          g.total_alpha,
-        ])
-        .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
-    const totals = await loadChainCoreAccountTotals(
-      env,
-      both(ALICE),
-      "mainnet",
-      BASE - 1,
-    );
-    const folded = await loadIndexedAccountFeedGroups(
-      env,
-      both(ALICE).map((selector) => ({ ...selector, blockStart: BASE })),
-    );
-    assert.deepEqual(byGroup(totals), byGroup(folded));
-    assert.deepEqual(
-      byGroup(totals).map((g) => g.slice(0, 5)),
-      [
-        ["StakeAdded", 7, 4, BASE, BASE + 3],
-        ["Withdraw", null, 4, BASE, BASE + 3],
-      ],
-    );
-    // Above the head there is nothing; a cut the core does not reach down
-    // to, or no core, declines.
-    assert.deepEqual(
-      await loadChainCoreAccountTotals(env, both(ALICE), "mainnet", BASE + 3),
-      [],
-    );
-    assert.equal(
-      await loadChainCoreAccountTotals(env, both(ALICE), "mainnet", BASE - 2),
-      undefined,
-    );
-    assert.equal(
-      await loadChainCoreAccountTotals({}, both(ALICE), "mainnet", BASE - 1),
-      undefined,
-    );
-    // A total is one account's sides with no other bound.
-    for (const selectors of [
-      [],
-      [{ side: "coldkey" as const, account: ALICE, kind: "StakeAdded" }],
-      [{ side: "all" as const, account: "*" }],
-    ])
-      assert.equal(
-        await loadChainCoreAccountTotals(env, selectors, "mainnet", BASE - 1),
-        undefined,
-      );
-    // More rows than any aggregate may read decline rather than group part.
-    const busy = {
-      NATIVE_CHAIN_READ_STORE: {
-        store: {
-          query: async (text: string) =>
-            text.includes("chain.coverage")
-              ? [{ floor: 1, head: 9 }]
-              : [
-                  { event_kind: "StakeAdded", netuid: 7, event_count: 30_000 },
-                  {
-                    event_kind: "Withdraw",
-                    netuid: null,
-                    event_count: "20001",
-                  },
-                ],
-        },
-      },
-    };
-    assert.equal(
-      await loadChainCoreAccountTotals(busy, both(ALICE), "mainnet", 0),
-      undefined,
-    );
-  });
-
-  test("a core holding every block from genesis answers an account's lifetime alone", async () => {
-    const genesis = (rows?: unknown[]) => ({
-      NATIVE_CHAIN_READ_STORE: {
-        tables: [],
-        store: {
-          query: async (text: string, values: unknown[] = []) => {
-            if (text.includes("chain.coverage"))
-              return [{ floor: "0", head: String(BASE + 3) }];
-            if (rows) return rows;
-            return (await db.query(toPositionalPlaceholders(text), values))
-              .rows;
-          },
-        },
-      },
-    });
-    const lifetime = await loadArchiveAccountGroups(
-      genesis(),
-      both(ALICE),
-      "mainnet",
-    );
-    assert.equal(lifetime?.whole, true);
-    assert.deepEqual(
-      lifetime?.groups.map((g) => [g.event_kind, g.event_count]).sort(),
-      [
-        ["StakeAdded", 4],
-        ["Withdraw", 4],
-      ],
-    );
-    // Past the fold's group bound it declines rather than answer part; a
-    // group with no kind reads as such.
-    const group = {
-      event_kind: null,
-      netuid: null,
-      event_count: 1,
-      total_tao: null,
-      total_alpha: null,
-      first_block: "1",
-      last_block: "1",
-      first_observed: "60000",
-      last_observed: "60000",
-    };
-    assert.equal(
-      await loadArchiveAccountGroups(
-        genesis(new Array(4097).fill(group)),
-        both(ALICE),
-        "mainnet",
-      ),
-      undefined,
-    );
-    assert.deepEqual(
-      (
-        await loadArchiveAccountGroups(genesis([group]), both(ALICE), "mainnet")
-      )?.groups.map((g) => [g.event_kind, g.first_observed]),
-      [[null, 60000]],
-    );
-    // Short of genesis, with no archive bound, or on a network the core
-    // does not hold: nothing to answer from.
-    for (const network of ["mainnet", "testnet"] as const)
-      assert.equal(
-        await loadArchiveAccountGroups(env, both(ALICE), network),
-        undefined,
-      );
   });
 });
