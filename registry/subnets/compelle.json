@@ -18,13 +18,13 @@
     "verified_at": "2026-06-08T10:10:00.000Z"
   },
   "dashboard_url": "https://compelle.com/status",
-  "name": "Noah",
+  "name": "Compelle",
   "netuid": 82,
-  "registered_at_block": 9155260,
-  "notes": "Reviewed overlay for SN82 using the official Compelle website and validator repository.",
+  "registered_at_block": 8026517,
+  "notes": "Record of SN82's previous registration (block 8,026,517): Compelle. Netuid 82 was re-registered at block 9,155,260 by a new owner, so this manifest no longer applies; the new registration is served from the chain. Reviewed overlay for SN82 using the official Compelle website and validator repository.",
   "schema_version": 1,
   "slug": "sn-82",
-  "source_repo": "https://github.com/Vora-Inc/NOAH",
+  "source_repo": "https://github.com/compelle/compelle-validator",
   "status": "active",
   "revenue_search": {
     "searched_at": "2026-08-10T00:00:00Z",
@@ -135,5 +135,5 @@
       "url": "https://compelle.com/status"
     }
   ],
-  "website_url": "https://subnet82.com"
+  "website_url": "https://compelle.com/"
 }
