@@ -5,11 +5,11 @@ import { test } from "vitest";
 test("existing deployment commands stage locally then commit one verified KV publication", () => {
   const pkg = JSON.parse(readFileSync("package.json", "utf8"));
   assert.equal(
-    pkg.scripts["r2:upload"],
+    pkg.scripts["registry:stage"],
     "node scripts/registry-kv-publish.ts --stage-only",
   );
   assert.equal(
-    pkg.scripts["kv:publish"],
+    pkg.scripts["registry:publish"],
     "node scripts/kv-publish-pointer.ts --write",
   );
   const source = readFileSync("scripts/kv-publish-pointer.ts", "utf8");

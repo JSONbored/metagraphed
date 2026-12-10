@@ -14906,22 +14906,17 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "net_flow_90d -- StakeAdded minus StakeRemoved, #6886/#6887). The " +
       "coldkey/balance-centric counterpart to list_accounts. " +
       "TWO TIERS, AND WHICH ONE ANSWERS DEPENDS ON THE SORT (#9469). " +
-      "net_flow_7d/30d/90d are LIVE: recomputed once a day from the " +
-      "account_events stake stream, signed (a real net outflow is negative), " +
-      "and captured_at advances with each pass. free_tao, delegated_tao and " +
-      "total_tao are NOT live yet -- they are served from a FIXED SNAPSHOT " +
-      "taken 2026-08-02, because account_balances has no rows yet (its D1 " +
-      "sink exists and the lane already composes free_tao, so that sort goes " +
-      "live the day its producer posts) and delegated_tao needs a " +
-      "per-(hotkey, netuid) alpha pool total that no current table holds. " +
-      "Sorting by one of those " +
-      "three returns the frozen ranking with captured_at stuck at that date: " +
-      "an account that has moved TAO since is misreported and one first funded " +
-      "since is absent entirely. On a net_flow_*-sorted page the three " +
-      "holdings columns come back NULL rather than zero -- the live tier has " +
-      "no balance source, and a zero there would read as an empty wallet. For " +
-      "current per-account balances use get_account_balance, which reads chain " +
-      "state live. Mirrors GET /api/v1/accounts/top-holders.",
+      "net_flow_7d/30d/90d are recomputed once a day from the account_events " +
+      "stake stream, signed (a real net outflow is negative). free_tao, " +
+      "delegated_tao and total_tao are composed every three hours from the " +
+      "chain-derived state tables (state.balances, and state.stake_shares " +
+      "priced by each pool) and are declined until the producer has observed " +
+      "every family they rest on; until then a fixed 2026-08-02 snapshot " +
+      "answers those sorts, with captured_at stuck at that date. On a " +
+      "net_flow_*-sorted page a holdings column the answering tier cannot see " +
+      "comes back NULL rather than zero, since a zero would read as an empty " +
+      "wallet. For one account's current balance use get_account_balance. " +
+      "Mirrors GET /api/v1/accounts/top-holders.",
     inputSchema: inputJsonSchema(GetTopHoldersInputSchema),
     async handler(args: z.infer<typeof GetTopHoldersInputSchema>, ctx: McpCtx) {
       const sort =

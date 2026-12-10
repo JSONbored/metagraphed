@@ -48,7 +48,6 @@ export async function handleDefaultExplorerDirectory(
   // payment gates. This entry owns only the two anonymous default reads.
   if (
     (request.method !== "GET" && request.method !== "HEAD") ||
-    env.METAGRAPH_NEURONS_SOURCE !== "data-api" ||
     request.headers.has("authorization") ||
     request.headers.has("x-api-key") ||
     request.headers.has("x-payment") ||

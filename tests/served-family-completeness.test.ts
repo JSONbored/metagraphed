@@ -1377,6 +1377,9 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // no typed row can hold, dropped once their routes answered from the typed
   // market and state tables (0074).
   "0131_legacy_economics_tables_dropped.sql": { tables: [], anchors: [] },
+  // The retired account balance copy, dropped with its rows only where the
+  // typed balance state holds every account of its newest pass.
+  "0132_account_balances_dropped.sql": { tables: [], anchors: [] },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:
