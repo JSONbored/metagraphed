@@ -136,9 +136,9 @@ export function buildTopHoldersFlowRows(
   cap: number = TOP_HOLDERS_FLOW_ROW_CAP,
   /** The proven holdings columns, or null when that leg declined entirely.
    * The leg carries its OWN `sorts` rather than a fixed three, because its
-   * inputs become provable on different days: `free_tao` needs a complete
-   * `account_balances` pass, `delegated_tao` a complete `hotkey_alpha` one, and
-   * `total_tao` both. Only the sorts it reports are ranked below. */
+   * inputs become provable on different days: `free_tao` needs the producer
+   * to have observed `state.balances`, `delegated_tao` the stake share and pool
+   * families, and `total_tao` both. Only the sorts it reports are ranked below. */
   holdings: HoldingsLeg | null = null,
 ): Array<Record<string, unknown>> {
   const byColdkey = new Map<string, Record<string, unknown>>();

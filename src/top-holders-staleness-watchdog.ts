@@ -21,8 +21,8 @@
 // someone gives the lane a producer or withdraws the route."
 //
 // THE LANE GOT A PRODUCER. src/top-holders-flow-tier.ts's holdings leg composes
-// `free_tao` from the account_balances store table and `delegated_tao` from
-// hotkey_alpha, both of which now have live poller lanes, and its daily
+// `free_tao` from state.balances and `delegated_tao` from state.stake_shares,
+// both written by the producer's state lanes, and its daily
 // projection declares all six sortable keys -- verified on the served object
 // 2026-08-07: `sorts: [net_flow_7d, net_flow_30d, net_flow_90d, free_tao,
 // delegated_tao, total_tao]`, 3,859 rows, generated 01:34:12 that morning. The
@@ -353,8 +353,8 @@ export async function runTopHoldersStalenessWatchdog(
 
   // REPORTED SEPARATELY, not folded into the leg above, because the repairs are
   // different people's: a stale flow leg is the daily lakehouse scan, a stale
-  // holdings leg is the three-hourly store refresh or the `account_balances` /
-  // `hotkey_alpha` producer under it. Collapsing them into one alert would name
+  // holdings leg is the three-hourly store refresh or the producer's state
+  // lanes under it. Collapsing them into one alert would name
   // the wrong lane half the time. Both firing at once is the artifact being
   // absent, unreadable or empty, which is genuinely one fault reported twice --
   // and that is the case where a duplicate costs nothing to read.

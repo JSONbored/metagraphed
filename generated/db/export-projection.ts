@@ -6,32 +6,6 @@ export const EXPORT_PROJECTION = {
   "format": "metagraphed-export-projection/v1",
   "sourceSha256": "e93d637ce81216318cd71255aec21474a4930ec2e2a6c6ca3b86295d4842f168",
   "tables": {
-    "account_balances": [
-      [
-        "ss58",
-        "TEXT",
-        1,
-        1
-      ],
-      [
-        "free_tao",
-        "REAL",
-        1,
-        0
-      ],
-      [
-        "reserved_tao",
-        "REAL",
-        1,
-        0
-      ],
-      [
-        "captured_at",
-        "INTEGER",
-        1,
-        0
-      ]
-    ],
     "account_identity": [
       [
         "account",

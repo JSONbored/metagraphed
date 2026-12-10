@@ -86,7 +86,6 @@ export const BUNDLE_MAPPINGS: readonly ArchiveBundleMapping[] = [];
 
 export const POLICY: Readonly<Record<string, Policy>> = {
   // -- mirrored: the 18 tables the archive already holds -------------------
-  account_balances: "mirrored",
   account_identity: "mirrored",
   account_identity_history: "mirrored",
   account_position_daily: "mirrored",
@@ -187,7 +186,6 @@ export const POLICY: Readonly<Record<string, Policy>> = {
   watch_push_subscriptions: "sensitive",
 
   // -- transient / meta ----------------------------------------------------
-  account_balances_passes: "transient",
   hotkey_alpha_passes: "transient",
   neurons_passes: "transient",
   nominator_positions_passes: "transient",

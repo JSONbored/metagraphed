@@ -47,7 +47,10 @@ type Encoded = Record<"plain" | "lossless-v1", Page>;
 // d1-state-export.ts over the D1 schema at 2ff5fde4 (Miniflare D1, each step
 // in this file's order). The native export is held to these answers. The
 // three stake families 0102 retires (hotkey_alpha, nominator_positions,
-// validator_nominator_counts) were removed from it with the export set.
+// validator_nominator_counts) were removed from it with the export set, and
+// account_balances with 0132, taking the paging, scalar, cursor and
+// non-finite answers recorded against it: those cases now assert their
+// invariants directly on rows this file seeds.
 const recorded = JSON.parse(
   gunzipSync(
     readFileSync(
@@ -63,19 +66,15 @@ const recorded = JSON.parse(
       lossless: { name: string; type: string }[];
     }
   >;
-  scalar: Encoded;
   dynamic: Record<string, Encoded & { binary: string }>;
-  pages: Page & { stale_status: number };
   populated: ({
     table: string;
     names: string[];
     row: unknown[];
     approved: string[];
   } & Record<"plain" | "lossless-v1", Rows>)[];
-  utf8: Rows[];
   numeric: Rows[];
   wide: Rows;
-  nonfinite: Rows;
 };
 const encodingKey = (encoding: string | undefined) =>
   (encoding ?? "plain") as "plain" | "lossless-v1";
@@ -197,7 +196,7 @@ describe(
       // A partially loaded schema must fail before any family is activated.
       await db.query("BEGIN");
       await db.query(
-        "ALTER TABLE app.account_balances RENAME TO missing_account_balances",
+        "ALTER TABLE app.account_identity RENAME TO missing_account_identity",
       );
       await assert.rejects(
         db.query(sql("0041_native_export_revisions_activate.sql")),
@@ -222,8 +221,9 @@ describe(
       await db.query(sql("0086_ops_schema.sql"));
       await db.query("COMMIT");
       // The daily subnet snapshot's typed tables and the TAO/USD index's
-      // typed series, then their views (0087, 0090); then 0102, which drops
-      // the retired stake ledgers and their export families' revisions.
+      // typed series, then their views (0087, 0090); then 0102 and 0132, which
+      // drop the retired stake and balance ledgers and their export families'
+      // revisions.
       for (const name of [
         "0060_subnet_emission_state.sql",
         "0061_subnet_commitments.sql",
@@ -236,6 +236,7 @@ describe(
         "0087_subnet_snapshots_view.sql",
         "0090_tao_usd_index_view.sql",
         "0102_stake_ledgers_dropped.sql",
+        "0132_account_balances_dropped.sql",
       ]) {
         await db.query("BEGIN");
         await db.query(sql(name));
@@ -244,7 +245,7 @@ describe(
     });
 
     beforeEach(async () => {
-      await db.query("TRUNCATE app.account_balances");
+      await db.query("TRUNCATE app.account_identity");
       await db.query("UPDATE app.native_export_revisions SET revision=0");
     });
 
@@ -295,25 +296,29 @@ describe(
       await other.connect();
       try {
         await Promise.all([
-          db.query("INSERT INTO app.account_balances VALUES('one',1,0,1)"),
-          other.query("INSERT INTO app.account_balances VALUES('two',2,0,2)"),
+          db.query(
+            "INSERT INTO app.account_identity(account,captured_at) VALUES('one',1)",
+          ),
+          other.query(
+            "INSERT INTO app.account_identity(account,captured_at) VALUES('two',2)",
+          ),
         ]);
-        assert.equal(await revision("account_balances"), 2);
+        assert.equal(await revision("account_identity"), 2);
         assert.equal(
           (
             await db.query(
-              "SELECT count(*)::text AS count FROM app.account_balances",
+              "SELECT count(*)::text AS count FROM app.account_identity",
             )
           ).rows[0].count,
           "2",
         );
         await other.query("BEGIN");
-        await other.query("DELETE FROM app.account_balances");
-        assert.equal(await revision("account_balances"), 2);
+        await other.query("DELETE FROM app.account_identity");
+        assert.equal(await revision("account_identity"), 2);
         await other.query("ROLLBACK");
-        assert.equal(await revision("account_balances"), 2);
-        await db.query("TRUNCATE app.account_balances");
-        assert.equal(await revision("account_balances"), 3);
+        assert.equal(await revision("account_identity"), 2);
+        await db.query("TRUNCATE app.account_identity");
+        assert.equal(await revision("account_identity"), 3);
       } finally {
         await other.end();
       }
@@ -324,21 +329,21 @@ describe(
       await writer.connect();
       await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
       try {
-        assert.equal(await revision("account_balances"), 0);
+        assert.equal(await revision("account_identity"), 0);
         await writer.query(
-          "INSERT INTO app.account_balances VALUES('later',3,0,3)",
+          "INSERT INTO app.account_identity(account,captured_at) VALUES('later',3)",
         );
         assert.equal(
           (
             await db.query(
-              "SELECT count(*)::text AS count FROM app.account_balances",
+              "SELECT count(*)::text AS count FROM app.account_identity",
             )
           ).rows[0].count,
           "0",
         );
-        assert.equal(await revision("account_balances"), 0);
+        assert.equal(await revision("account_identity"), 0);
         await db.query("COMMIT");
-        assert.equal(await revision("account_balances"), 1);
+        assert.equal(await revision("account_identity"), 1);
       } finally {
         await db.query("ROLLBACK");
         await writer.end();
@@ -348,47 +353,53 @@ describe(
     it("refuses source writes when their revision owner is missing or exhausted", async () => {
       await db.query("BEGIN");
       await db.query(
-        "DELETE FROM app.native_export_revisions WHERE family='account_balances'",
+        "DELETE FROM app.native_export_revisions WHERE family='account_identity'",
       );
       await assert.rejects(
-        db.query("INSERT INTO app.account_balances VALUES('missing',1,0,1)"),
+        db.query(
+          "INSERT INTO app.account_identity(account,captured_at) VALUES('missing',1)",
+        ),
         /owner is incomplete/,
       );
       await db.query("ROLLBACK");
       await db.query(
-        "UPDATE app.native_export_revisions SET revision=9007199254740991 WHERE family='account_balances'",
+        "UPDATE app.native_export_revisions SET revision=9007199254740991 WHERE family='account_identity'",
       );
       await assert.rejects(
-        db.query("INSERT INTO app.account_balances VALUES('overflow',1,0,1)"),
+        db.query(
+          "INSERT INTO app.account_identity(account,captured_at) VALUES('overflow',1)",
+        ),
         /check constraint/,
       );
       assert.equal(
         (
           await db.query(
-            "SELECT count(*)::text AS count FROM app.account_balances",
+            "SELECT count(*)::text AS count FROM app.account_identity",
           )
         ).rows[0].count,
         "0",
       );
       await db.query(
-        "UPDATE app.native_export_revisions SET revision=0 WHERE family='account_balances'",
+        "UPDATE app.native_export_revisions SET revision=0 WHERE family='account_identity'",
       );
     });
 
     it("preserves imported D1 revision records", async () => {
       await db.query(
-        "INSERT INTO app.archive_export_revisions VALUES('account_balances',123)",
+        "INSERT INTO app.archive_export_revisions VALUES('account_identity',123)",
       );
-      await db.query("INSERT INTO app.account_balances VALUES('native',1,0,1)");
+      await db.query(
+        "INSERT INTO app.account_identity(account,captured_at) VALUES('native',1)",
+      );
       assert.equal(
         (
           await db.query(
-            "SELECT revision::text AS revision FROM app.archive_export_revisions WHERE table_name='account_balances'",
+            "SELECT revision::text AS revision FROM app.archive_export_revisions WHERE table_name='account_identity'",
           )
         ).rows[0].revision,
         "123",
       );
-      assert.equal(await revision("account_balances"), 1);
+      assert.equal(await revision("account_identity"), 1);
     });
 
     it("tracks closed days independently and invalidates imported days on TRUNCATE", async () => {
@@ -435,33 +446,72 @@ describe(
     });
 
     it("preserves exact scalar cells and wide keys on a relational table", async () => {
-      await db.query("INSERT INTO app.account_balances VALUES($1,$2,$3,$4)", [
-        "é-account",
-        0.1,
-        -0.2,
-        "9007199254740993",
-      ]);
-      const columns = recorded.schemas.account_balances!.lossless.map(
-        (column) => column.name,
+      // Text, nulls and a wide integer on the identity family; signed REAL
+      // cells beside a wide integer key on the burn series. Plain JSON carries
+      // a wide integer as its nearest double; lossless-v1 carries every cell's
+      // exact source value, and its row keys are the key columns' cells.
+      await db.query(
+        "INSERT INTO app.account_identity(account,captured_at) VALUES($1,$2)",
+        ["é-account", "9007199254740993"],
       );
-      for (const encoding of [undefined, "lossless-v1"]) {
-        const input = {
-          table: "account_balances",
+      await db.query("DELETE FROM app.subnet_burn_history");
+      await db.query(
+        "INSERT INTO app.subnet_burn_history(netuid,observed_at,burn_tao) VALUES(1,$1,0.1),(2,1,-0.2)",
+        ["9007199254740993"],
+      );
+      const text = (value: string) => ({ storage: "text", value });
+      const integer = (value: string) => ({ storage: "integer", value });
+      const real = (value: string) => ({ storage: "real", value });
+      const nothing = { storage: "null", value: null };
+      const cases = [
+        {
+          table: "account_identity",
+          plain: [["é-account", ...Array(7).fill(null), 9007199254740992]],
+          lossless: [
+            [
+              text("é-account"),
+              ...Array(7).fill(nothing),
+              integer("9007199254740993"),
+            ],
+          ],
+          keys: [[text("é-account")]],
+        },
+        {
+          // Ordered by its keys, observed_at then netuid.
+          table: "subnet_burn_history",
+          plain: [
+            [2, 1, -0.2],
+            [1, 9007199254740992, 0.1],
+          ],
+          lossless: [
+            [integer("2"), integer("1"), real("-0.2")],
+            [integer("1"), integer("9007199254740993"), real("0.1")],
+          ],
+          keys: [
+            [integer("1"), integer("2")],
+            [integer("9007199254740993"), integer("1")],
+          ],
+        },
+      ];
+      for (const { table, plain, lossless, keys } of cases) {
+        const columns = recorded.schemas[table]!.columns.map(
+          (column) => column.name,
+        );
+        const rows = await exported({ table, kind: "rows", columns });
+        assert.deepEqual(rows.rows, plain, table);
+        const exact = await exported({
+          table,
           kind: "rows",
           columns,
-          encoding,
-        };
-        const expected = recorded.scalar[encodingKey(encoding)],
-          actual = await exported(input);
+          encoding: "lossless-v1",
+        });
         assert.deepEqual(
-          encoding ? losslessBits(actual.rows) : actual.rows,
-          encoding ? losslessBits(expected.rows) : expected.rows,
+          losslessBits(exact.rows),
+          losslessBits(lossless),
+          table,
         );
-        if (encoding) {
-          assert.deepEqual(actual.row_keys, expected.row_keys);
-          assert.match(actual.projection_sha256, /^[a-f0-9]{64}$/);
-          assert.notEqual(actual.projection_sha256, expected.projection_sha256);
-        }
+        assert.deepEqual(exact.row_keys, keys, table);
+        assert.match(exact.projection_sha256, /^[a-f0-9]{64}$/);
       }
     });
 
@@ -522,27 +572,34 @@ describe(
     });
 
     it("resumes bounded pages and rejects a writer racing between pages", async () => {
+      // 2002 seeded keys page as 2000 then 2: the pages concatenate to the
+      // whole key-ordered set with no duplicate and no gap, and a write
+      // between pages refuses the next one rather than serve a torn page.
       await db.query(
-        "INSERT INTO app.account_balances SELECT lpad(i::text,5,'0'),0.1,0,1 FROM generate_series(1,2002) n(i)",
+        "INSERT INTO app.account_identity(account,captured_at) SELECT lpad(i::text,5,'0'),1 FROM generate_series(1,2002) n(i)",
       );
+      const seeded = Array.from({ length: 2002 }, (_, index) => [
+        String(index + 1).padStart(5, "0"),
+        1,
+      ]);
       const input = {
-        table: "account_balances",
+        table: "account_identity",
         kind: "rows",
-        columns: ["ss58", "free_tao"],
+        columns: ["account", "captured_at"],
       };
-      const expected = recorded.pages,
-        actual = await exported(input);
-      assert.deepEqual(actual.rows, expected.rows);
+      const actual = await exported(input);
       assert.equal(actual.rows.length, 2000);
-      assert.deepEqual(actual.next_cursor, expected.next_cursor);
+      assert.deepEqual(actual.next_cursor, ["02000"]);
       const final = await exported({
         ...input,
         revision: actual.revision,
         cursor: actual.next_cursor,
       });
       assert.equal(final.rows.length, 2);
+      assert.equal(final.next_cursor, null);
+      assert.deepEqual([...actual.rows, ...final.rows], seeded);
       await db.query(
-        "INSERT INTO app.account_balances VALUES('changed',1,0,1)",
+        "INSERT INTO app.account_identity(account,captured_at) VALUES('changed',1)",
       );
       const stale = await native.export({
         ...input,
@@ -554,9 +611,9 @@ describe(
 
     it("requires authentication and complete native revision ownership", async () => {
       const input = {
-        table: "account_balances",
+        table: "account_identity",
         kind: "rows",
-        columns: ["ss58"],
+        columns: ["account"],
       };
       const unauthorized = await handleStateExport(request(input, "wrong"), {
         STATE_EXPORT_SECRET: "fixture",
@@ -569,13 +626,13 @@ describe(
       });
       assert.equal(invalid.status, 503);
       await db.query(
-        "ALTER TABLE app.account_balances DISABLE TRIGGER native_export_revision",
+        "ALTER TABLE app.account_identity DISABLE TRIGGER native_export_revision",
       );
       try {
         assert.equal((await native.export(input)).status, 503);
       } finally {
         await db.query(
-          "ALTER TABLE app.account_balances ENABLE TRIGGER native_export_revision",
+          "ALTER TABLE app.account_identity ENABLE TRIGGER native_export_revision",
         );
       }
       // The ops ledger advances only through the app ledger's forwarding
@@ -595,7 +652,9 @@ describe(
     });
 
     it("reads its revisions from the ops ledger, which follows the app one row for row", async () => {
-      await db.query("INSERT INTO app.account_balances VALUES('ledger',1,0,1)");
+      await db.query(
+        "INSERT INTO app.account_identity(account,captured_at) VALUES('ledger',1)",
+      );
       const ledgerRows = async (text: string) =>
         (await db.query(text)).rows.map((row) => JSON.stringify(row)).sort();
       assert.deepEqual(
@@ -609,7 +668,7 @@ describe(
         ),
       );
       const reply = await native.export({
-        table: "account_balances",
+        table: "account_identity",
         kind: "revision",
       });
       assert.equal((await reply.json<Reply>()).revision, 1);
@@ -707,7 +766,9 @@ describe(
     });
 
     it("holds a stable native page against concurrent TRUNCATE", async () => {
-      await db.query("INSERT INTO app.account_balances VALUES('stable',1,0,1)");
+      await db.query(
+        "INSERT INTO app.account_identity(account,captured_at) VALUES('stable',1)",
+      );
       const writer = client();
       await writer.connect();
       await writer.query("SET lock_timeout='50ms'");
@@ -720,7 +781,7 @@ describe(
             runtime.transaction(async (scope) => {
               const result = await callback(scope);
               await assert.rejects(
-                writer.query("TRUNCATE app.account_balances"),
+                writer.query("TRUNCATE app.account_identity"),
                 /lock timeout/,
               );
               return result;
@@ -731,19 +792,19 @@ describe(
       );
       try {
         const response = await checked.export({
-          table: "account_balances",
+          table: "account_identity",
           kind: "rows",
-          columns: ["ss58"],
+          columns: ["account"],
         });
         assert.equal(response.status, 200);
         assert.deepEqual((await response.json<Reply>()).rows, [["stable"]]);
-        await writer.query("TRUNCATE app.account_balances");
+        await writer.query("TRUNCATE app.account_identity");
         assert.deepEqual(
           (
             await exported({
-              table: "account_balances",
+              table: "account_identity",
               kind: "rows",
-              columns: ["ss58"],
+              columns: ["account"],
             })
           ).rows,
           [],
@@ -754,25 +815,30 @@ describe(
     });
 
     it("compares exceptional text cursors as source UTF-8 bytes", async () => {
-      for (const address of ["a", "b", "é"])
-        await db.query("INSERT INTO app.account_balances VALUES($1,1,0,1)", [
-          address,
-        ]);
-      for (const [index, cursor] of [
-        "a\0tail",
-        "a\ud800",
-        "\ud800",
-      ].entries()) {
+      for (const account of ["a", "b", "é"])
+        await db.query(
+          "INSERT INTO app.account_identity(account,captured_at) VALUES($1,1)",
+          [account],
+        );
+      // A cursor holding NUL or a lone surrogate compares as the UTF-8 bytes
+      // its text encodes to: past "a" in the first two, and past every key in
+      // the last, whose replacement character outsorts "é".
+      for (const [cursor, rows] of [
+        ["a\0tail", [["b"], ["é"]]],
+        ["a\ud800", [["b"], ["é"]]],
+        ["\ud800", []],
+      ] as const) {
         const base = {
-          table: "account_balances",
+          table: "account_identity",
           kind: "rows",
-          columns: ["ss58"],
+          columns: ["account"],
           cursor: [cursor],
         };
         const a = await exported({ table: base.table, kind: "revision" });
         assert.deepEqual(
           (await exported({ ...base, revision: a.revision })).rows,
-          recorded.utf8[index],
+          rows,
+          JSON.stringify(cursor),
         );
       }
     });
@@ -901,20 +967,23 @@ describe(
     });
 
     it("matches non-finite REAL refusal and schema-drift refusal", async () => {
+      // Plain JSON has no spelling for a non-finite REAL and carries it as
+      // null; lossless-v1 promises the exact value, so it refuses the page.
+      await db.query("DELETE FROM app.subnet_burn_history");
       await db.query(
-        "INSERT INTO app.account_balances VALUES('infinite','Infinity'::float8,0,1)",
+        "INSERT INTO app.subnet_burn_history(netuid,observed_at,burn_tao) VALUES(1,1,'Infinity'::float8)",
       );
       const input = {
-        table: "account_balances",
+        table: "subnet_burn_history",
         kind: "rows",
-        columns: ["free_tao"],
+        columns: ["burn_tao"],
       };
-      assert.deepEqual((await exported(input)).rows, recorded.nonfinite);
+      assert.deepEqual((await exported(input)).rows, [[null]]);
       assert.equal(
         (
           await native.export({
             ...input,
-            columns: recorded.schemas.account_balances!.columns.map(
+            columns: recorded.schemas.subnet_burn_history!.columns.map(
               (column) => column.name,
             ),
             encoding: "lossless-v1",
@@ -923,7 +992,7 @@ describe(
         503,
       );
       await db.query(
-        "ALTER TABLE app.account_balances ADD COLUMN unapproved text",
+        "ALTER TABLE app.subnet_burn_history ADD COLUMN unapproved text",
       );
       try {
         assert.equal(
@@ -932,8 +1001,9 @@ describe(
         );
       } finally {
         await db.query(
-          "ALTER TABLE app.account_balances DROP COLUMN unapproved",
+          "ALTER TABLE app.subnet_burn_history DROP COLUMN unapproved",
         );
+        await db.query("DELETE FROM app.subnet_burn_history");
       }
     });
   },

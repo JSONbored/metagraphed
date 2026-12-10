@@ -372,8 +372,8 @@ export const PROJECTION_LANES_CRON = "11,41 * * * *";
 // windows are 7/30/90 days, and the sibling holdings columns it sits beside
 // are a fixed 2026-08-02 snapshot." The windows part still holds. The second
 // clause does not: #9502 and its follow-ups retired that frozen artifact, so
-// free_tao/delegated_tao/total_tao are composed live from account_balances
-// (~1-4 h) and hotkey_alpha (~20 min). The leaderboard therefore publishes
+// free_tao/delegated_tao/total_tao are composed live from the state tables
+// (state.balances and state.stake_shares). The leaderboard therefore publishes
 // them up to 24 h behind sources that move several times a day -- measured at
 // ~225 TAO off on the top holder, three hours after a complete 364,568-account
 // pass had already landed in D1.
