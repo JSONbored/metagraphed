@@ -26,6 +26,8 @@ export interface SlotManifest {
   file: string;
   netuid: number;
   registered_at_block?: number;
+  held_from_block?: number;
+  held_until_block?: number;
 }
 
 function registryManifests(): SlotManifest[] {
@@ -37,6 +39,8 @@ function registryManifests(): SlotManifest[] {
       const doc = JSON.parse(raw) as {
         netuid?: unknown;
         registered_at_block?: unknown;
+        held_from_block?: unknown;
+        held_until_block?: unknown;
       };
       if (typeof doc.netuid !== "number") {
         throw new Error(`registry/subnets/${file} has no numeric netuid`);
@@ -46,6 +50,12 @@ function registryManifests(): SlotManifest[] {
         netuid: doc.netuid,
         ...(typeof doc.registered_at_block === "number"
           ? { registered_at_block: doc.registered_at_block }
+          : {}),
+        ...(typeof doc.held_from_block === "number"
+          ? { held_from_block: doc.held_from_block }
+          : {}),
+        ...(typeof doc.held_until_block === "number"
+          ? { held_until_block: doc.held_until_block }
           : {}),
       };
     });
@@ -65,26 +75,76 @@ export function slotCapProblems(
     byNetuid.set(netuid, [...(byNetuid.get(netuid) ?? []), manifest]);
   }
 
+  // A netuid holds one manifest per TENURE: one team's hold within one
+  // registration. A re-registration is a new registration; a subnet that
+  // changed hands without one (a transferred key, a relaunch under the same
+  // key) is a new tenure of the same registration. Within a registration the
+  // tenures follow one another, and only the last may still be open.
   const duplicates: string[] = [];
+  const tenures: string[] = [];
   for (const [netuid, held] of [...byNetuid].sort(([a], [b]) => a - b)) {
     if (held.length < 2) continue;
-    const blocks = held.map((manifest) => manifest.registered_at_block);
-    // Several manifests are several registrations only when each names its
-    // own; a manifest naming none could be any of them.
-    if (
-      blocks.some((block) => block === undefined) ||
-      new Set(blocks).size !== blocks.length
-    )
-      duplicates.push(
-        `${netuid} (${held
-          .map((manifest) => manifest.file)
-          .sort()
-          .join(", ")})`,
+    const files = held
+      .map((manifest) => manifest.file)
+      .sort()
+      .join(", ");
+    // Several manifests are several registrations or tenures only when each
+    // names its registration; a manifest naming none could be any of them.
+    if (held.some((manifest) => manifest.registered_at_block === undefined)) {
+      duplicates.push(`${netuid} (${files})`);
+      continue;
+    }
+    const byRegistration = new Map<number, SlotManifest[]>();
+    for (const manifest of held) {
+      const block = manifest.registered_at_block as number;
+      byRegistration.set(block, [
+        ...(byRegistration.get(block) ?? []),
+        manifest,
+      ]);
+    }
+    for (const [registered, group] of byRegistration) {
+      if (group.length < 2) continue;
+      const start = (manifest: SlotManifest) =>
+        manifest.held_from_block ?? registered;
+      const ordered = [...group].sort((a, b) => start(a) - start(b));
+      const open = ordered.filter(
+        (manifest) => manifest.held_until_block === undefined,
       );
+      const overlapping = ordered.some((manifest, index) => {
+        const next = ordered[index + 1];
+        return (
+          next !== undefined &&
+          (manifest.held_until_block === undefined ||
+            manifest.held_until_block > start(next))
+        );
+      });
+      if (open.length > 1 || overlapping)
+        duplicates.push(
+          `${netuid} (${group
+            .map((manifest) => manifest.file)
+            .sort()
+            .join(", ")})`,
+        );
+    }
+  }
+  for (const manifest of manifests) {
+    const registered = manifest.registered_at_block;
+    const from = manifest.held_from_block;
+    const until = manifest.held_until_block;
+    if (
+      (from !== undefined && (registered === undefined || from < registered)) ||
+      (until !== undefined && until <= (from ?? registered ?? -1))
+    )
+      tenures.push(manifest.file);
   }
   if (duplicates.length > 0) {
     problems.push(
-      `registry has more than one overlay for one registration of netuid(s): ${duplicates.join("; ")}`,
+      `registry has more than one overlay for one tenure of netuid(s): ${duplicates.join("; ")}`,
+    );
+  }
+  if (tenures.length > 0) {
+    problems.push(
+      `registry has a tenure that does not lie within its registration (held_from_block before registered_at_block, or held_until_block not after the tenure's start): ${tenures.sort().join(", ")}`,
     );
   }
 

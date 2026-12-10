@@ -3,6 +3,13 @@
 // `npm run surface:add`. One file per subnet is the single-file contribution model.
 //
 //   npm run subnet:new -- --netuid 123 --write
+//
+// A subnet that changed hands without being re-registered (a transferred
+// ownership, or a new project under the same owner) keeps its registration block. Close
+// the previous team's manifest with `held_until_block`, then scaffold the new
+// team's tenure:
+//
+//   npm run subnet:new -- --netuid 72 --held-from-block 9000000 --write
 import path from "node:path";
 import {
   classifyNativeName,
@@ -20,6 +27,8 @@ type Row = Record<string, unknown>;
 const args = process.argv.slice(2);
 const write = args.includes("--write");
 const netuid = Number(valueAfter("--netuid"));
+const heldFromArg = valueAfter("--held-from-block");
+const heldFrom = heldFromArg === null ? null : Number(heldFromArg);
 
 const native = await loadNativeSnapshot();
 const subnet = ((native.subnets as Row[] | undefined) || []).find(
@@ -29,19 +38,37 @@ if (!subnet) fail("--netuid must be an active Finney netuid");
 
 const subnetsDir = path.join(repoRoot, "registry/subnets");
 const files = await listJsonFiles(subnetsDir);
+if (
+  heldFrom !== null &&
+  (!Number.isInteger(heldFrom) ||
+    heldFrom <= (subnet.registered_at_block as number))
+)
+  fail(
+    `--held-from-block must be a block after SN${netuid}'s registration at ${subnet.registered_at_block}`,
+  );
 for (const file of files) {
   const doc = (await readJson(file)) as Row | null;
   // A manifest for a previous registration of this netuid does not block one
-  // for the current registration; it stays as that registration's record.
+  // for the current registration, nor does a closed tenure of this one block
+  // its successor's: each stays as its team's record.
   if (
-    doc?.netuid === netuid &&
-    doc?.registered_at_block === subnet.registered_at_block
-  ) {
+    doc?.netuid !== netuid ||
+    doc?.registered_at_block !== subnet.registered_at_block
+  )
+    continue;
+  const relative = path.relative(repoRoot, file);
+  if (!Number.isInteger(doc.held_until_block)) {
     fail(
-      `Subnet ${netuid} already has a file: ${path.relative(repoRoot, file)}. ` +
-        `Add surfaces to it with \`npm run surface:add -- --netuid ${netuid} ...\`.`,
+      heldFrom === null
+        ? `Subnet ${netuid} already has a file: ${relative}. ` +
+            `Add surfaces to it with \`npm run surface:add -- --netuid ${netuid} ...\`.`
+        : `${relative} still holds SN${netuid}: set its held_until_block to the block the team stopped holding the netuid before opening a successor's tenure.`,
     );
   }
+  if (heldFrom === null || heldFrom < (doc.held_until_block as number))
+    fail(
+      `${relative} held SN${netuid} until block ${doc.held_until_block}: pass --held-from-block at or after it for the successor's tenure.`,
+    );
 }
 
 // Never adopt a placeholder on-chain identity (e.g. "Team TBC") as the registry
@@ -70,6 +97,7 @@ const document = {
   schema_version: 1,
   netuid,
   registered_at_block: subnet.registered_at_block,
+  ...(heldFrom === null ? {} : { held_from_block: heldFrom }),
   name,
   slug: `sn-${netuid}`,
   status: subnet.status === "inactive" ? "inactive" : "active",
