@@ -8,11 +8,12 @@
 -- The rows are dropped only where the typed state already holds what they
 -- served: every account with a positive balance in the copy's newest pass
 -- (its newest completed pass, else its newest capture) has a row in
--- state.balances, or a closed day in state.balance_days for an account the
--- chain has since reaped. The copy keys accounts by SS58 text and the state
--- tables by the 32-byte public key, so each address is decoded here (base58,
--- the generic Substrate prefix 42, 35 bytes); one that does not decode counts
--- as uncovered. Anything the guard cannot vouch for aborts the whole file
+-- state.balances, or a newest day in state.balance_days closed at zero on or
+-- after that pass, for an account the chain has since reaped (a positive
+-- day is history and vouches for nothing). The copy keys accounts by SS58
+-- text and the state tables by the 32-byte public key, so each address is
+-- decoded here (base58, the generic Substrate prefix 42, 35 bytes); one that
+-- does not decode counts as uncovered. Anything the guard cannot vouch for aborts the whole file
 -- with nothing dropped. A database whose copy is empty, or already gone, has
 -- nothing to vouch for.
 --
@@ -92,7 +93,19 @@ BEGIN
     IF raw IS NULL
        OR NOT (
          EXISTS (SELECT 1 FROM state.balances WHERE account = raw)
-         OR EXISTS (SELECT 1 FROM state.balance_days WHERE account = raw)
+         -- A reaped account: its newest day closed at zero, on or after the
+         -- pass that saw it funded. A positive newest day is history, not a
+         -- reap, and vouches for nothing.
+         OR EXISTS (
+           SELECT 1 FROM (
+             SELECT d.day, d.free, d.reserved FROM state.balance_days d
+             WHERE d.account = raw
+             ORDER BY d.day DESC
+             LIMIT 1
+           ) newest_day
+           WHERE newest_day.free = 0 AND newest_day.reserved = 0
+             AND newest_day.day >= (to_timestamp(newest / 1000.0) AT TIME ZONE 'UTC')::date
+         )
        ) THEN
       uncovered := uncovered + 1;
       first_uncovered := coalesce(first_uncovered, address);

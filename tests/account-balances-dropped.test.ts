@@ -131,6 +131,29 @@ test("an account the typed state does not hold refuses the whole file", async ()
   );
 });
 
+test("only a newest day closed at zero after the pass vouches for a reap", async () => {
+  const day = (date: string, free: number) =>
+    db.query(
+      "INSERT INTO state.balance_days VALUES (decode($1, 'hex'), $2, $3, 0, 0, 7)",
+      [BOB_KEY, date, free],
+    );
+  await balance(ALICE_KEY);
+  // A positive day is history, not a reap: no state.balances row backs it.
+  await day("2026-12-01", 5);
+  await refused(new RegExp(`1 accounts of the newest .*first ${BOB}`));
+  // Closed at zero, then funded again: the newest day is positive.
+  await day("2026-11-30", 0);
+  await refused(new RegExp(`1 accounts of the newest .*first ${BOB}`));
+  // Closed at zero, but before the pass that saw it funded.
+  await db.query("DELETE FROM state.balance_days");
+  await day("2025-11-30", 0);
+  await refused(new RegExp(`1 accounts of the newest .*first ${BOB}`));
+  // Closed at zero on the pass's own day: the reap is vouched for.
+  await day("2025-12-01", 0);
+  await apply();
+  assert.ok(!(await present()).includes("account_balances"));
+});
+
 test("the address decodes to its public key, not to any row", async () => {
   // Both keys are held, but swapped onto unrelated bytes: nothing matches.
   await balance(ALICE_KEY.replace(/^d4/, "d5"));
