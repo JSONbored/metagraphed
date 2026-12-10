@@ -1308,32 +1308,6 @@
       "url": "https://api.gradients.io/docs"
     },
     {
-      "drift_status": "not-captured",
-      "error": "no machine-readable OpenAPI JSON found",
-      "hash": null,
-      "netuid": 58,
-      "path": null,
-      "previous_hash": null,
-      "schema_url": "https://handshake58.com/openapi.json",
-      "status": "not-found",
-      "subnet_slug": "sn-58",
-      "surface_id": "sn-58-handshake58-openapi",
-      "url": "https://handshake58.com/openapi.json"
-    },
-    {
-      "drift_status": "not-captured",
-      "error": "unsafe URL",
-      "hash": null,
-      "netuid": 59,
-      "path": null,
-      "previous_hash": null,
-      "schema_url": "https://api.babelbit.ai/openapi.json",
-      "status": "unsafe",
-      "subnet_slug": "sn-59",
-      "surface_id": "sn-59-babelbit-openapi",
-      "url": "https://api.babelbit.ai/openapi.json"
-    },
-    {
       "content_type": "application/json",
       "drift_status": "unchanged",
       "hash": "db25faa3f5f047b120f3f6ac7aaa8ec5c35d5881288e562c6daf3523040d9397",
@@ -1587,19 +1561,6 @@
       "subnet_slug": "sn-68",
       "surface_id": "sn-68-nova-score-share-openapi",
       "url": "https://vali-score-share-api.metanova-labs.ai/openapi.json"
-    },
-    {
-      "drift_status": "not-captured",
-      "error": "no machine-readable OpenAPI JSON found",
-      "hash": null,
-      "netuid": 70,
-      "path": null,
-      "previous_hash": null,
-      "schema_url": "https://api.nexisgen.ai/openapi.json",
-      "status": "not-found",
-      "subnet_slug": "sn-70",
-      "surface_id": "sn-70-nexisgen-openapi",
-      "url": "https://api.nexisgen.ai/openapi.json"
     },
     {
       "content_type": "application/json",
@@ -1872,45 +1833,6 @@
       "subnet_slug": "sn-85",
       "surface_id": "sn-85-vidaio-openapi",
       "url": "https://api.vidaio.io/openapi.json"
-    },
-    {
-      "content_type": "application/json",
-      "drift_status": "unchanged",
-      "hash": "d8beda16e5e6228216d2ccca4ebd09f6d600ad266eeb1963f7163a58058bdac3",
-      "netuid": 90,
-      "path": "/metagraph/schemas/sn-90-degenbrain-openapi.json",
-      "previous_hash": "d8beda16e5e6228216d2ccca4ebd09f6d600ad266eeb1963f7163a58058bdac3",
-      "schema_url": "https://api.subnet90.com/openapi.json",
-      "snapshot": {
-        "auth_detail": null,
-        "auth_required": false,
-        "auth_schemes": [],
-        "component_schema_count": 5,
-        "contract_version": "2026-07-03.2",
-        "drift_status": "unchanged",
-        "generated_at": "2026-12-10T11:45:50.179Z",
-        "hash": "d8beda16e5e6228216d2ccca4ebd09f6d600ad266eeb1963f7163a58058bdac3",
-        "netuid": 90,
-        "non_get_operation_count": 3,
-        "observed_at": "2026-12-10T11:45:50.179Z",
-        "openapi_version": "3.1.0",
-        "path_count": 10,
-        "previous_hash": "d8beda16e5e6228216d2ccca4ebd09f6d600ad266eeb1963f7163a58058bdac3",
-        "schema_url": "https://api.subnet90.com/openapi.json",
-        "schema_version": 1,
-        "server_count": 0,
-        "subnet_name": "KubeTEE",
-        "subnet_slug": "sn-90",
-        "surface_id": "sn-90-degenbrain-openapi",
-        "surface_url": "https://api.subnet90.com/openapi.json",
-        "tag_count": 0,
-        "title": "Brain-API",
-        "version": "1.0.0"
-      },
-      "status": "captured",
-      "subnet_slug": "sn-90",
-      "surface_id": "sn-90-degenbrain-openapi",
-      "url": "https://api.subnet90.com/openapi.json"
     },
     {
       "content_type": "application/json",
@@ -2445,15 +2367,15 @@
       "changed": 2,
       "missing-after-previous-capture": 1,
       "new": 2,
-      "not-captured": 15,
-      "unchanged": 47
+      "not-captured": 12,
+      "unchanged": 46
     },
     "by_status": {
-      "captured": 51,
-      "not-found": 12,
-      "unsafe": 4
+      "captured": 50,
+      "not-found": 10,
+      "unsafe": 3
     },
-    "schema_count": 51,
-    "surface_count": 67
+    "schema_count": 50,
+    "surface_count": 63
   }
 }

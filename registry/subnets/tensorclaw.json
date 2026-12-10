@@ -25,13 +25,13 @@
     "verified_at": "2026-07-15T00:00:00.000Z"
   },
   "dashboard_url": "https://www.tensorclaw.ai/dashboard",
-  "name": "REAX",
+  "name": "Tensorclaw",
   "netuid": 92,
-  "registered_at_block": 9247819,
-  "notes": "Reviewed overlay for SN92 using the live Tensorclaw Network website, dashboard, and source repository. Native chain identity currently reports luis, so this remains an explicit identity-drift entry rather than a silent rename. The website links https://github.com/tensorclaw/tensorclaw and the repository README identifies it as Bittensor Tensorclaw Subnet 92. Re-review pass (2026-07-15): the project now looks fully abandoned -- website 521, GitHub org deleted, emission disabled, on-chain identity re-drifted to a new blank placeholder (\"wgmi\"). Added a surface for the third-party academia-archives mirror, now the only remaining copy of the source.",
+  "registered_at_block": 8352006,
+  "notes": "Record of SN92's previous registration (block 8,352,006): Tensorclaw. Netuid 92 was re-registered at block 9,247,819 by a new owner, so this manifest no longer applies; the new registration is served from the chain. Reviewed overlay for SN92 using the live Tensorclaw Network website, dashboard, and source repository. Native chain identity currently reports luis, so this remains an explicit identity-drift entry rather than a silent rename. The website links https://github.com/tensorclaw/tensorclaw and the repository README identifies it as Bittensor Tensorclaw Subnet 92. Re-review pass (2026-07-15): the project now looks fully abandoned -- website 521, GitHub org deleted, emission disabled, on-chain identity re-drifted to a new blank placeholder (\"wgmi\"). Added a surface for the third-party academia-archives mirror, now the only remaining copy of the source.",
   "schema_version": 1,
   "slug": "sn-92",
-  "source_repo": "https://github.com/reaxlabs/reax-subnet",
+  "source_repo": "https://github.com/LumenLabs-io/enclave-subnet",
   "status": "active",
   "revenue_search": {
     "searched_at": "2026-08-10T00:00:00Z",
@@ -209,5 +209,5 @@
       "url": "https://api.taomarketcap.com/public/v1/subnets/92/"
     }
   ],
-  "website_url": "https://reax.co/"
+  "website_url": "https://www.tensorclaw.ai/"
 }

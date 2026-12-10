@@ -1,0 +1,10 @@
+{
+  "authority": "community",
+  "id": "kitani",
+  "kind": "subnet-team",
+  "name": "Kitani",
+  "public_notes": "Team behind Kitani (SN132), the OpenAI-compatible inference API at api.kitani.ai for open-weight models. Identity from the official site kitani.ai. Review input only (authority: community).",
+  "schema_version": 1,
+  "website_url": "https://kitani.ai/",
+  "docs_url": "https://kitani.ai/docs"
+}

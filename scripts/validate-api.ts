@@ -1693,10 +1693,11 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
       // the route started guessing.
       assert.equal(Array.isArray(body.data.matches), true);
       assert.equal(body.data.match_count, body.data.matches.length);
-      assert.equal(body.data.match_count, 2, "7 is a block AND a subnet");
+      assert.equal(body.data.match_count, 2, "7 is a subnet AND a block");
+      // Subnet first, the order the site's search boxes use (#12025).
       assert.deepEqual(
         body.data.matches.map((m: { kind: string }) => m.kind),
-        ["block", "subnet"],
+        ["subnet", "block"],
       );
       // A UI must not navigate on an ambiguous query.
       assert.equal(body.data.unambiguous, false);
