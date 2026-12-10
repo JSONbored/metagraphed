@@ -84,14 +84,27 @@ describe("the pages state the things a directory review checks for", () => {
   test("the privacy policy names every processor we actually use", () => {
     // Naming a processor we do not use would be false; omitting one we do is
     // the failure that matters. Each of these appears in the deployed config.
-    for (const processor of [
-      "Cloudflare",
-      "Neon",
-      "PostHog",
-      "Unkey",
-      "GitHub",
-    ]) {
+    for (const processor of ["Cloudflare", "PostHog", "Unkey", "GitHub"]) {
       assert.match(privacy, new RegExp(processor), processor);
+    }
+  });
+
+  test("it names no processor we stopped using, and says where the database runs", () => {
+    // The database moved off Neon to a PostgreSQL instance the project runs
+    // itself (ADR 0029); no dependency or connection string reaches Neon now.
+    assert.doesNotMatch(privacy, /Neon/);
+    assert.match(privacy, /PostgreSQL<\/strong>, which we run ourselves/);
+  });
+
+  test("it says what the site keeps in the browser (#12031)", () => {
+    assert.match(privacy, /"In your browser": \(/);
+    for (const kept of [
+      "theme",
+      "watchlist",
+      "recent searches",
+      "watch token",
+    ]) {
+      assert.match(privacy, new RegExp(kept), kept);
     }
   });
 
