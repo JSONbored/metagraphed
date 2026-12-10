@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T10:38:28.764Z",
+      "captured_at": "2026-12-10T11:56:47.481Z",
       "captured_count": 0,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:28.764Z",
+          "captured_at": "2026-12-10T11:56:47.481Z",
           "content_type": "application/json",
           "error": "HTTP 404",
-          "latency_ms": 222,
+          "latency_ms": 436,
           "name": "Handshake58 OpenAPI schema",
           "provider": "handshake58",
           "schema_url": "https://handshake58.com/openapi.json",
@@ -27,7 +27,7 @@
       "total_path_count": 0
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T10:38:28.764Z",
+      "captured_at": "2026-12-10T11:56:47.481Z",
       "status": "captured",
       "surface_count": 5,
       "surfaces": [
@@ -84,7 +84,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-10T10:26:54.500Z",
+  "generated_at": "2026-12-10T11:45:50.179Z",
   "netuid": 58,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

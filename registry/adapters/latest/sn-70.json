@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T10:38:29.736Z",
+      "captured_at": "2026-12-10T11:56:48.172Z",
       "captured_count": 1,
       "schema_count": 2,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:29.723Z",
+          "captured_at": "2026-12-10T11:56:48.114Z",
           "content_type": null,
           "error": "fetch failed",
-          "latency_ms": 168,
+          "latency_ms": 107,
           "name": "NexisGen validator API OpenAPI schema",
           "provider": "nexisgen",
           "schema_url": "https://api.nexisgen.ai/openapi.json",
@@ -23,10 +23,10 @@
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:29.736Z",
+          "captured_at": "2026-12-10T11:56:48.172Z",
           "content_type": "application/json",
           "hash": "ff53c881dbbab04e84438d94c3df11506cae89b028804e7c015c0c7883b6a43a",
-          "latency_ms": 112,
+          "latency_ms": 109,
           "name": "Fugal OpenAPI JSON",
           "provider": "nexisgen",
           "schema_url": "https://www.fugalai.com/openapi.json",
@@ -65,7 +65,7 @@
       "total_path_count": 6
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T10:38:29.736Z",
+      "captured_at": "2026-12-10T11:56:48.172Z",
       "status": "captured",
       "surface_count": 4,
       "surfaces": [
@@ -112,7 +112,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-10T10:26:54.500Z",
+  "generated_at": "2026-12-10T11:45:50.179Z",
   "netuid": 70,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
