@@ -1,0 +1,68 @@
+{
+  "categories": [],
+  "curation": {
+    "level": "community-seeded",
+    "review_state": "unreviewed"
+  },
+  "name": "Unidroid",
+  "netuid": 131,
+  "registered_at_block": 9619721,
+  "schema_version": 1,
+  "slug": "sn-131",
+  "status": "active",
+  "surfaces": [
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-131-unidroid-subnet-api",
+      "kind": "subnet-api",
+      "name": "Unidroid subnet-api",
+      "provider": "unidroid",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": [
+        "https://api.unidroid.ai/openapi.json",
+        "https://github.com/Unidroid-AI/unidroid-cli"
+      ],
+      "url": "https://api.unidroid.ai/v1/health"
+    },
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-131-unidroid-openapi",
+      "kind": "openapi",
+      "name": "Unidroid Unidroid API",
+      "provider": "unidroid",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "schema_status": "machine-readable",
+      "schema_url": "https://api.unidroid.ai/openapi.json",
+      "source_urls": [
+        "https://api.unidroid.ai/docs",
+        "https://github.com/Unidroid-AI/unidroid-cli"
+      ],
+      "url": "https://api.unidroid.ai/openapi.json"
+    },
+    {
+      "auth_required": false,
+      "authority": "community",
+      "id": "sn-131-unidroid-subnet-api-api-unidroid-ai",
+      "kind": "subnet-api",
+      "name": "Unidroid subnet-api",
+      "provider": "unidroid",
+      "public_safe": true,
+      "review": {
+        "state": "community-submitted",
+        "submitted_by": "jsonbored"
+      },
+      "source_urls": ["https://api.unidroid.ai/openapi.json"],
+      "url": "https://api.unidroid.ai/v1/challenges"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "authority": "community",
+  "id": "unidroid",
+  "kind": "subnet-team",
+  "name": "Unidroid",
+  "public_notes": "",
+  "schema_version": 1,
+  "website_url": "https://unidroid.ai/"
+}
