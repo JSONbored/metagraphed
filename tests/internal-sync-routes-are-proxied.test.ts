@@ -79,14 +79,24 @@ describe("every internal sync route is reachable from the public host", () => {
     // A regex that matched nothing would make every assertion here vacuous --
     // the failure mode this whole file exists to prevent, wearing a test's
     // clothes.
-    assert.ok(
-      served.size >= 10,
-      `only ${served.size} sync route(s) parsed out of workers/data-api.ts -- the parse broke`,
-    );
-    assert.ok(
-      proxied.size >= 10,
-      `only ${proxied.size} proxy branch(es) parsed out of workers/api.ts -- the parse broke`,
-    );
+    // Named anchors, not a count: a count floor fails exactly when a sync
+    // route is retired on purpose, while a broken parse still drops these.
+    const anchors = [
+      "/api/v1/internal/chain-detail-sync",
+      "/api/v1/internal/neurons-sync",
+      "/api/v1/internal/subnet-identity-sync",
+      "/api/v1/internal/subnet-hyperparams-sync",
+    ];
+    for (const path of anchors) {
+      assert.ok(
+        served.has(path),
+        `${path} was not parsed out of workers/data-api.ts -- the parse broke`,
+      );
+      assert.ok(
+        proxied.has(path),
+        `${path} proxy branch was not parsed out of workers/api.ts -- the parse broke`,
+      );
+    }
   });
 
   test("every route data-api serves has a proxy on the main Worker", () => {
