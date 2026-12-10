@@ -14,19 +14,24 @@ export interface StakeStateRead {
 }
 
 export interface StakeStateStore {
-  /** One subnet's holders by alpha, capped, and the whole-set aggregate. */
+  /** One subnet's holders by alpha, capped, and the whole-set aggregate,
+   * shares and pools both read at `block` (null when the subnet has no epoch
+   * row to read at). */
   subnetHolders(
     netuid: number,
     limit: number,
-  ): Promise<(StakeStateRead & { aggregate: Row }) | null>;
-  /** Every subnet's holder concentration. */
+  ): Promise<(StakeStateRead & { aggregate: Row; block: number | null }) | null>;
+  /** Every subnet's holder concentration, each row read at its own
+   * `observed_block`. */
   chainHolders(): Promise<StakeStateRead | null>;
-  /** One hotkey's delegators, one row per (coldkey, netuid). */
+  /** One hotkey's delegators, one row per (coldkey, netuid), each read at its
+   * subnet's `observed_block`. */
   validatorNominators(hotkey: string): Promise<StakeStateRead | null>;
   /** One coldkey's positions (hotkey, netuid, share_fraction, alpha,
-   * captured_at), at most `limit`; alpha is the position's own alpha, priced
-   * against its pool's TotalHotkeyAlpha (null when the pool has no epoch row);
-   * capturedAt is the ledger's stamp. */
+   * observed_block, captured_at), at most `limit`; alpha is the position's
+   * own alpha, AlphaV2 x TotalHotkeyAlpha / TotalHotkeySharesV2 at
+   * observed_block (null when the pool has no epoch row there); capturedAt
+   * is the ledger's stamp. */
   accountPositions(
     coldkey: string,
     limit: number,

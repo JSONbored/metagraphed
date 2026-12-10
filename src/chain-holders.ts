@@ -134,6 +134,9 @@ export function buildChainHolders(
         holder_count: nonNegativeOrNull(r?.holder_count),
         total_alpha: total === null ? null : round9(total),
         top_holder: typeof r?.top_holder === "string" ? r.top_holder : null,
+        // The block this subnet's shares and pools were both read at: each
+        // subnet's newest epoch, so subnets differ.
+        observed_block: positiveIntOrNull(r?.observed_block),
       };
       for (const n of CHAIN_HOLDERS_RANKS) {
         entry[`top${n}_share`] = share(
@@ -253,6 +256,12 @@ function intOrNull(value: unknown): number | null {
   if (value == null) return null;
   const n = Number(value);
   return Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+function positiveIntOrNull(value: unknown): number | null {
+  if (value == null) return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
 function positiveOrNull(value: unknown): number | null {

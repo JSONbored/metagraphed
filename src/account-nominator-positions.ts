@@ -57,6 +57,9 @@ export interface AccountNominatorPosition {
   netuid: number;
   share_fraction: number | null;
   stake_tao: number;
+  /** The block the position's shares and its pool were both read at; null
+   * for a row that names none. */
+  observed_block: number | null;
 }
 
 /**
@@ -196,6 +199,7 @@ export function buildAccountPositions(
       netuid,
       share_fraction: round6(fraction),
       stake_tao: stakeTao,
+      observed_block: blockOrNull(row?.observed_block),
     });
   }
 
@@ -229,6 +233,13 @@ export function buildAccountPositions(
     };
   }
   return result;
+}
+
+/** A positive block number, or null. */
+function blockOrNull(value: unknown): number | null {
+  if (value == null) return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
 /**

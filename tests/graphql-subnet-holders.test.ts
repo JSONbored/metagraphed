@@ -116,6 +116,7 @@ const FULL_QUERY = (netuid: number, limit?: number) => `{
     holder_count
     total_alpha
     concentration { top5_share top10_share top20_share }
+    observed_block
     captured_at
     positions_captured_at
     holders { coldkey alpha share_of_total hotkey_count }

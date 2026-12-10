@@ -2002,11 +2002,13 @@ export enum ChainFirehoseTable {
 
 export type ChainHolders = {
   __typename?: 'ChainHolders';
+  /** The time of the oldest block any subnet was read at; each subnet names its own in observed_block. */
   captured_at?: Maybe<Scalars['String']['output']>;
   /** Present ONLY on a decline. An empty subnets list WITHOUT this block is a measurement. */
   degraded?: Maybe<DegradedInfo>;
   limit?: Maybe<Scalars['Int']['output']>;
   network: ChainHoldersNetwork;
+  /** The time of the newest block any subnet was read at. Shares are read at each subnet's observed_block with its pools. */
   positions_captured_at?: Maybe<Scalars['String']['output']>;
   schema_version: Scalars['Int']['output'];
   sort: Scalars['String']['output'];
@@ -2031,6 +2033,8 @@ export type ChainHoldersSubnet = {
   __typename?: 'ChainHoldersSubnet';
   holder_count?: Maybe<Scalars['Int']['output']>;
   netuid: Scalars['Int']['output'];
+  /** The block this answer was read at: the subnet's newest epoch observation at or before the newest whole stake-shares pass. The shares (SubtensorModule.AlphaV2) and the pools (TotalHotkeyAlpha, TotalHotkeySharesV2) are both read at this block, so each alpha here is AlphaV2 x TotalHotkeyAlpha / TotalHotkeySharesV2 in chain storage there. Each subnet has its own block. */
+  observed_block?: Maybe<Scalars['Int']['output']>;
   top1_share?: Maybe<Scalars['Float']['output']>;
   top5_share?: Maybe<Scalars['Float']['output']>;
   top10_share?: Maybe<Scalars['Float']['output']>;
@@ -4541,6 +4545,8 @@ export type NominatorPosition = {
   __typename?: 'NominatorPosition';
   hotkey: Scalars['String']['output'];
   netuid: Scalars['Int']['output'];
+  /** The block this position was read at: its subnet's newest epoch observation at or before the newest whole stake-shares pass (that pass itself on a subnet with no epoch observation). The share (SubtensorModule.AlphaV2) and its pool (TotalHotkeyAlpha, TotalHotkeySharesV2) are both read there. Null on a row that names no block. */
+  observed_block?: Maybe<Scalars['Int']['output']>;
   /** Legacy fraction reported by the nominator-position ledger (0..1). This wire response does not identify an authoritative asset-quantity basis; the fraction must not establish an ownership share, holdings allocation or unstake Max. */
   share_fraction: Scalars['Float']['output'];
   /** Legacy reconstructed quantity for the sibling hotkey and netuid. Reconstruction can multiply a nominator fraction by neuron voting weight, so this field name does not establish a native-alpha or TAO holding. The response has no authoritative quantity-basis discriminator. Do not use it for holdings value, allocation or unstake Max. */
@@ -8638,7 +8644,7 @@ export type SubnetHolder = {
 
 export type SubnetHolders = {
   __typename?: 'SubnetHolders';
-  /** The pool pass every row was valued against. */
+  /** The time of observed_block, which every row was valued at. */
   captured_at?: Maybe<Scalars['String']['output']>;
   concentration: SubnetHoldersConcentration;
   /** Present ONLY on a decline. Its absence is what says the ranking is real -- an empty holders list with no degraded block means the subnet genuinely has no measured holders. */
@@ -8648,7 +8654,9 @@ export type SubnetHolders = {
   holders: Array<SubnetHolder>;
   limit?: Maybe<Scalars['Int']['output']>;
   netuid: Scalars['Int']['output'];
-  /** When the positions ledger itself was last written, which advances on a different cadence than the pool totals. */
+  /** The block this answer was read at: the subnet's newest epoch observation at or before the newest whole stake-shares pass. The shares (SubtensorModule.AlphaV2) and the pools (TotalHotkeyAlpha, TotalHotkeySharesV2) are both read at this block, so each alpha here is AlphaV2 x TotalHotkeyAlpha / TotalHotkeySharesV2 in chain storage there. Null on a decline, and when the subnet has no epoch observation to read at. */
+  observed_block?: Maybe<Scalars['Int']['output']>;
+  /** The time the shares were read at: observed_block's, the same as captured_at, since the shares and the pool totals are read at one block. Null when no holder was measured. */
   positions_captured_at?: Maybe<Scalars['String']['output']>;
   schema_version: Scalars['Int']['output'];
   total_alpha?: Maybe<Scalars['Float']['output']>;
@@ -13592,6 +13600,7 @@ export type ChainHoldersNetworkResolvers<ContextType = GqlContext, ParentType ex
 export type ChainHoldersSubnetResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainHoldersSubnet'] = ResolversParentTypes['ChainHoldersSubnet']> = ResolversObject<{
   holder_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   top1_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   top5_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   top10_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -15446,6 +15455,7 @@ export type NominatorListResolvers<ContextType = GqlContext, ParentType extends 
 export type NominatorPositionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['NominatorPosition'] = ResolversParentTypes['NominatorPosition']> = ResolversObject<{
   hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   share_fraction?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   stake_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 }>;
@@ -17106,6 +17116,7 @@ export type SubnetHoldersResolvers<ContextType = GqlContext, ParentType extends 
   holders?: Resolver<Array<ResolversTypes['SubnetHolder']>, ParentType, ContextType>;
   limit?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   positions_captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   total_alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;

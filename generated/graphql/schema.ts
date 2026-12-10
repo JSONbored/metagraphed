@@ -5600,11 +5600,16 @@ type SubnetHolders {
   total_alpha: Float
   concentration: SubnetHoldersConcentration!
 
-  """The pool pass every row was valued against."""
+  """
+  The block this answer was read at: the subnet's newest epoch observation at or before the newest whole stake-shares pass. The shares (SubtensorModule.AlphaV2) and the pools (TotalHotkeyAlpha, TotalHotkeySharesV2) are both read at this block, so each alpha here is AlphaV2 x TotalHotkeyAlpha / TotalHotkeySharesV2 in chain storage there. Null on a decline, and when the subnet has no epoch observation to read at.
+  """
+  observed_block: Int
+
+  """The time of observed_block, which every row was valued at."""
   captured_at: String
 
   """
-  When the positions ledger itself was last written, which advances on a different cadence than the pool totals.
+  The time the shares were read at: observed_block's, the same as captured_at, since the shares and the pool totals are read at one block. Null when no holder was measured.
   """
   positions_captured_at: String
   holders: [SubnetHolder!]!
@@ -5656,7 +5661,15 @@ type ChainHolders {
   """
   subnet_count: Int
   network: ChainHoldersNetwork!
+
+  """
+  The time of the oldest block any subnet was read at; each subnet names its own in observed_block.
+  """
   captured_at: String
+
+  """
+  The time of the newest block any subnet was read at. Shares are read at each subnet's observed_block with its pools.
+  """
   positions_captured_at: String
   subnets: [ChainHoldersSubnet!]!
 
@@ -5696,6 +5709,11 @@ type ChainHoldersSubnet {
 
   """The largest holder's coldkey (an ss58 address)."""
   top_holder: String
+
+  """
+  The block this answer was read at: the subnet's newest epoch observation at or before the newest whole stake-shares pass. The shares (SubtensorModule.AlphaV2) and the pools (TotalHotkeyAlpha, TotalHotkeySharesV2) are both read at this block, so each alpha here is AlphaV2 x TotalHotkeyAlpha / TotalHotkeySharesV2 in chain storage there. Each subnet has its own block.
+  """
+  observed_block: Int
 }
 
 type ChainConcentrationHistory {
@@ -9137,6 +9155,11 @@ type NominatorPosition {
   Legacy reconstructed quantity for the sibling hotkey and netuid. Reconstruction can multiply a nominator fraction by neuron voting weight, so this field name does not establish a native-alpha or TAO holding. The response has no authoritative quantity-basis discriminator. Do not use it for holdings value, allocation or unstake Max.
   """
   stake_tao: Float!
+
+  """
+  The block this position was read at: its subnet's newest epoch observation at or before the newest whole stake-shares pass (that pass itself on a subnet with no epoch observation). The share (SubtensorModule.AlphaV2) and its pool (TotalHotkeyAlpha, TotalHotkeySharesV2) are both read there. Null on a row that names no block.
+  """
+  observed_block: Int
 }
 
 type AccountPositionsDegraded {

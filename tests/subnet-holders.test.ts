@@ -254,6 +254,7 @@ describe("buildSubnetHolders", () => {
     rows: [],
     aggregate: null,
     capturedAt: null,
+    block: null,
     decline: null,
     ...over,
   });

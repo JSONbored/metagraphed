@@ -95,20 +95,27 @@ export const SubnetHoldersArtifactSchema = z
       ),
     total_alpha: z.number().min(0).nullable(),
     concentration: SubnetHoldersConcentrationSchema,
-    // The pool pass every row was valued against. Rows are scoped to ONE
-    // captured_at: mixing stamps values a coldkey's positions against totals
-    // read at different blocks, which is a silently inconsistent sum.
+    // The one block every row and aggregate was read at: the shares and the
+    // pool totals both, so no position is valued against totals read at
+    // another block.
+    observed_block: z
+      .int()
+      .min(1)
+      .nullable()
+      .describe(
+        "The block this answer was read at: the subnet's newest epoch observation at or before the newest whole stake-shares pass. The shares (SubtensorModule.AlphaV2) and the pools (TotalHotkeyAlpha, TotalHotkeySharesV2) are both read at this block, so each alpha here is AlphaV2 x TotalHotkeyAlpha / TotalHotkeySharesV2 in chain storage there. Null on a decline, and when the subnet has no epoch observation to read at.",
+      ),
     captured_at: z.iso
       .datetime()
       .nullable()
-      .describe("The pool pass every row was valued against."),
-    // When the positions ledger itself was last written, which advances on a
-    // different cadence than the pool totals above.
+      .describe("The time of observed_block, which every row was valued at."),
+    // Kept for the callers that read it: the shares are now read at the pool's
+    // block, so it is the same time as captured_at.
     positions_captured_at: z.iso
       .datetime()
       .nullable()
       .describe(
-        "When the positions ledger itself was last written, which advances on a different cadence than the pool totals.",
+        "The time the shares were read at: observed_block's, the same as captured_at, since the shares and the pool totals are read at one block. Null when no holder was measured.",
       ),
     holders: z.array(SubnetHolderSchema),
     // Present ONLY on a decline. Its absence is what says the ranking is real.

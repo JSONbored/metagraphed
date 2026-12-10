@@ -100,7 +100,10 @@ export function buildNominatorPositions(
     };
   }
 
-  const byColdkey = new Map<string, { netuid: number; alpha: number }[]>();
+  const byColdkey = new Map<
+    string,
+    { netuid: number; alpha: number; observed_block: number | null }[]
+  >();
   let positionsCapturedAt: number | null = null;
   for (const r of read.rows) {
     const coldkey = typeof r?.coldkey === "string" ? r.coldkey : null;
@@ -115,7 +118,12 @@ export function buildNominatorPositions(
     }
     if (coldkey === null || netuid === null || alpha === null) continue;
     const list = byColdkey.get(coldkey) ?? [];
-    list.push({ netuid, alpha: round9(alpha) });
+    // The block this subnet's shares and pool were both read at.
+    list.push({
+      netuid,
+      alpha: round9(alpha),
+      observed_block: positiveIntOrNull(r?.observed_block),
+    });
     byColdkey.set(coldkey, list);
   }
 
@@ -132,7 +140,7 @@ export function buildNominatorPositions(
         // Not guarded on `sorted.length`: a coldkey only enters the map when a
         // row survived validation, so the list is non-empty by construction and
         // a guard here would be unreachable code pretending to be caution.
-        largest_position: { netuid: sorted[0].netuid, alpha: sorted[0].alpha },
+        largest_position: sorted[0],
         subnets: sorted,
       };
     })
@@ -168,6 +176,12 @@ function intOrNull(value: unknown): number | null {
   if (value == null) return null;
   const n = Number(value);
   return Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+function positiveIntOrNull(value: unknown): number | null {
+  if (value == null) return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
 function positiveOrNull(value: unknown): number | null {

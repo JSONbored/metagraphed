@@ -1353,6 +1353,17 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/db/subnet-state.ts", symbol: "FROM block_times" },
     ],
   },
+  // An index on the closed stake share rows: no table, read by the stake
+  // routes' arm that reads the shares closed after a subnet's epoch.
+  "0129_stake_shares_closed.sql": {
+    tables: [],
+    anchors: [
+      {
+        file: "src/db/state-stake-reads.ts",
+        symbol: "AND valid_to > ${block} AND valid_from <= ${block}",
+      },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:
