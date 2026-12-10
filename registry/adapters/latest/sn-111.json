@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-09T12:15:19.194Z",
+      "captured_at": "2026-12-10T11:56:50.790Z",
       "captured_count": 2,
       "schema_count": 2,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-09T12:15:19.194Z",
+          "captured_at": "2026-12-10T11:56:50.790Z",
           "content_type": "application/json",
           "hash": "391999b3cdcbebc3b6a100c589bdc7f2c401c6be3e539c2f05bcb15bd1176a00",
-          "latency_ms": 874,
+          "latency_ms": 860,
           "name": "Claims OpenAPI schema",
           "provider": "oneoneone",
           "schema_url": "https://api.claims111.ai/openapi.json",
@@ -62,10 +62,10 @@
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-09T12:15:18.460Z",
+          "captured_at": "2026-12-10T11:56:50.136Z",
           "content_type": "application/json",
           "hash": "2b46aff6796d4c972fcdfc3a8f519c980a40b50934b1ac11bb5f7086dd8cc71c",
-          "latency_ms": 131,
+          "latency_ms": 191,
           "name": "Claims OpenAPI schema",
           "provider": "oneoneone",
           "schema_url": "https://artifacts.claims111.ai/openapi.json",
@@ -111,7 +111,7 @@
       "total_path_count": 252
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-09T12:15:19.194Z",
+      "captured_at": "2026-12-10T11:56:50.790Z",
       "status": "captured",
       "surface_count": 4,
       "surfaces": [
@@ -158,7 +158,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-09T12:04:18.217Z",
+  "generated_at": "2026-12-10T11:45:50.179Z",
   "netuid": 111,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
