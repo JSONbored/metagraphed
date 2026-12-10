@@ -13,13 +13,10 @@ export { TOP_HOLDERS_LIMIT_DEFAULT, TOP_HOLDERS_LIMIT_MAX };
 // Balance-based top-holder leaderboard (#6741/#6743) -- the coldkey/balance-
 // centric counterpart to src/accounts-list.ts (hotkey/neuron-centric,
 // explicitly missing the Free/Total columns this route exists to add — see
-// that module's own header). Sourced from account_balances (a direct
-// System::Account chain-state scan,
-// apps/indexer-rs/src/bin/poller/jobs/account_balances.rs) and
-// nominator_positions x neurons (this coldkey's own total delegated stake
-// positions, the SAME computation GET /api/v1/accounts/:ss58/positions
-// already does per-account, aggregated across every account here). An
-// account can appear from either source alone.
+// that module's own header). Sourced from the chain-derived state tables:
+// free balances from state.balances and each coldkey's delegated stake from
+// state.stake_shares (src/top-holders-holdings.ts). An account can appear
+// from either source alone.
 //
 // TWO TIERS ANSWER THROUGH THIS ONE FORMATTER, and they cover different
 // columns (#9469):
