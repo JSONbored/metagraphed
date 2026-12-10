@@ -123,7 +123,7 @@ function fakeDb(
  * create, and a second scanner is a second chance to get that wrong.
  *
  * The union reads every app table a migration ever declared, including the
- * few a later migration dropped (0071, 0072, 0102, 0107, 0131, 0133): the
+ * few a later migration dropped (0071, 0072, 0102, 0107, 0131, 0134): the
  * map classifies those as dropped, so an entry for one is never a table
  * nothing created.
  */

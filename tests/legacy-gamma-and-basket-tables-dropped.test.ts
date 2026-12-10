@@ -4,7 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterEach, beforeEach, describe, test } from "vitest";
 import { NATIVE_SOURCE_RELATIONS } from "../src/native-source-manifest.ts";
 
-// Migration 0133 drops app.chain_gamma and the Root basket receiver's tables
+// Migration 0134 drops app.chain_gamma and the Root basket receiver's tables
 // and functions, which 0131 kept, once state.gamma_network and
 // market.basket_samples hold their history: a store with history outside its
 // replacement's span, a basket capture of another network, or a fund with
@@ -14,7 +14,7 @@ const sql = (name: string) =>
     new URL(`../migrations/postgres/${name}`, import.meta.url),
     "utf8",
   );
-const drop = sql("0133_legacy_gamma_and_basket_tables_dropped.sql");
+const drop = sql("0134_legacy_gamma_and_basket_tables_dropped.sql");
 const DROPPED = [
   "chain_gamma",
   "root_basket_capture_completions",
@@ -158,7 +158,7 @@ afterEach(async () => {
   await db.close();
 });
 
-describe("migration 0133", () => {
+describe("migration 0134", () => {
   test("with every typed table reaching as far, the stores and their functions go", async () => {
     await covered();
     const before = await present();
@@ -294,7 +294,7 @@ describe("migration 0133", () => {
     for (const name of DROPPED)
       assert.ok(
         !NATIVE_SOURCE_RELATIONS.app.includes(name),
-        `app.${name} is dropped by 0133 but still declared`,
+        `app.${name} is dropped by 0134 but still declared`,
       );
   });
 });
