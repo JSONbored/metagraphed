@@ -129,10 +129,9 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   "0048_tao_usd_oracle.sql": {
     tables: ["app.tao_usd_oracle"],
     anchors: [
-      // Retired from the serving path: the oracle answers from
-      // market.tao_usd_feeds. Declared, and granted, until the change that
-      // drops the legacy economics tables.
-      { file: "src/native-source-manifest.ts", symbol: '"tao_usd_oracle"' },
+      // Dropped by 0130: the oracle answers from market.tao_usd_feeds, and
+      // this is the surface it serves.
+      { file: "schemas-src/routes/tao-usd.ts", symbol: "TaoUsdOracleSchema" },
     ],
   },
   "0049_swap_liquidity.sql": {
@@ -1365,6 +1364,10 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // The legacy economics tables (0047, 0048, 0049) and the Root basket
+  // receiver's (0020, 0021, 0046), dropped once their routes answered from
+  // the typed market and state tables (0074, 0078).
+  "0130_legacy_economics_tables_dropped.sql": { tables: [], anchors: [] },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

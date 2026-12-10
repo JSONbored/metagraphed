@@ -741,50 +741,51 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     coveredBy: "subnet-lifecycle",
   },
 
-  // The retired Root basket capture receiver's tables: no writer and no
-  // reader, the basket routes answering from the market store (migration
-  // 0078). Kept classified until a migration drops them.
+  // The retired Root basket capture receiver's tables: the basket routes
+  // answer from the market store (migration 0078), and 0130 drops them.
+  // Classified as dropped because the census reads every table a migration
+  // declared.
   root_basket_captures: {
-    column: "finished_at_ms",
+    column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; no writer or reader",
+    reason: "receiver retired; dropped by 0130",
   },
   root_basket_capture_pages: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; no writer or reader",
+    reason: "receiver retired; dropped by 0130",
   },
   root_basket_fund_snapshots: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; no writer or reader",
+    reason: "receiver retired; dropped by 0130",
   },
   root_basket_holdings: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; no writer or reader",
+    reason: "receiver retired; dropped by 0130",
   },
   root_basket_targets: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; no writer or reader",
+    reason: "receiver retired; dropped by 0130",
   },
   root_basket_capture_completions: {
-    column: "accepted_at_ms",
+    column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; no writer or reader",
+    reason: "receiver retired; dropped by 0130",
   },
   root_basket_current: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; no writer or reader",
+    reason: "receiver retired; dropped by 0130",
   },
 
   // Retained migration history describes the former database, not active
@@ -871,51 +872,50 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     reason: "the chain-gamma lane on SUBNET_BURN_CAPTURE_CRON, 4x hourly",
   },
   // Gamma, its deposits, the services, the oracle, the balancer and the alpha
-  // assets answer from the typed market and state tables (migration 0074).
-  // Nothing writes or reads these app tables any more, and a migration drops
-  // them once the code that wrote them is gone from every serving image.
-  // Unwritten, so no age is meaningful.
+  // assets answer from the typed market and state tables (migration 0074),
+  // and 0130 drops these app tables. Classified as dropped because the census
+  // reads every table a migration declared.
   chain_gamma: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired: gamma is read from the typed tables (0074)",
+    reason: "read from the typed tables (0074); dropped by 0130",
   },
   subnet_gamma: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired: gamma is read from the typed tables (0074)",
+    reason: "read from the typed tables (0074); dropped by 0130",
   },
   subnet_services: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired: gamma is read from the typed tables (0074)",
+    reason: "read from the typed tables (0074); dropped by 0130",
   },
   tao_usd_oracle: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired: gamma is read from the typed tables (0074)",
+    reason: "read from the typed tables (0074); dropped by 0130",
   },
   gamma_deposits: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired: gamma is read from the typed tables (0074)",
+    reason: "read from the typed tables (0074); dropped by 0130",
   },
   swap_balancer: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired: the balancer is read from the pool samples (0074)",
+    reason: "read from the typed tables (0074); dropped by 0130",
   },
   alpha_assets: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired: alpha assets are read from the pool samples (0074)",
+    reason: "read from the typed tables (0074); dropped by 0130",
   },
 
   // The poller's state-snapshots lane posts each family whole every
