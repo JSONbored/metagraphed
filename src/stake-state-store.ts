@@ -20,7 +20,9 @@ export interface StakeStateStore {
   subnetHolders(
     netuid: number,
     limit: number,
-  ): Promise<(StakeStateRead & { aggregate: Row; block: number | null }) | null>;
+  ): Promise<
+    (StakeStateRead & { aggregate: Row; block: number | null }) | null
+  >;
   /** Every subnet's holder concentration, each row read at its own
    * `observed_block`. */
   chainHolders(): Promise<StakeStateRead | null>;
