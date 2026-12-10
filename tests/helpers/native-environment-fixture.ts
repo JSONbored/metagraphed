@@ -40,7 +40,6 @@ export function nativeEnvironmentFixture(
       chain: owner,
       jobs: owner,
       realtime: owner,
-      retained: owner,
       search: owner,
       state: owner,
       market: owner,
