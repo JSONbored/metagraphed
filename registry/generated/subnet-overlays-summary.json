@@ -1,55 +1,115 @@
 {
-  "generated_overlay_count": 7,
+  "generated_overlay_count": 17,
   "generated_without_surfaces": [],
-  "manual_overlay_count": 129,
+  "manual_overlay_count": 120,
   "mode": "write",
-  "native_subnet_count": 136,
+  "native_subnet_count": 137,
   "overlays": [
     {
-      "checksum": "1467c8317b3b0e4eae8e2db06b64319824bd0b54281ab39649586ab45aad64c9",
+      "checksum": "0c09879916dccd91b11546ca21f12a67916fb55fe952293eca07daec856d9181",
+      "netuid": 7,
+      "slug": "sn-7",
+      "surface_count": 9
+    },
+    {
+      "checksum": "212d7c9dc2ae55595c8462dcffb388c81b2989714db19a70462b297d5ccd659f",
+      "netuid": 26,
+      "slug": "sn-26",
+      "surface_count": 8
+    },
+    {
+      "checksum": "4a5da190c5ce811f02e69c2665a49fffd5fa15232cffc1bc83bcace93132ad40",
+      "netuid": 35,
+      "slug": "sn-35",
+      "surface_count": 9
+    },
+    {
+      "checksum": "d1a5e46fa2a0743baaf5d342b054f370732a4d6e109f0f2d939b5f0caaa1613e",
+      "netuid": 47,
+      "slug": "sn-47",
+      "surface_count": 6
+    },
+    {
+      "checksum": "4008409b6073dfed370c7cdf5bf86c3399339ad4a0fa183447e4e6c4599f8c91",
+      "netuid": 57,
+      "slug": "sn-57",
+      "surface_count": 7
+    },
+    {
+      "checksum": "059c1f9c45ce584882037f8f7bcc8e7a4c20ac720bcdceb20cd431a565b1ed72",
+      "netuid": 78,
+      "slug": "sn-78",
+      "surface_count": 7
+    },
+    {
+      "checksum": "c2bc210436ea79e8e8c62a3ad81cedb8c0b5c27e54b2c701d23be9155331c55c",
+      "netuid": 84,
+      "slug": "sn-84",
+      "surface_count": 8
+    },
+    {
+      "checksum": "5b1d84f25e882c02bccc238aaba4d2411633480242c58efcd4960c53d40bb6a9",
+      "netuid": 99,
+      "slug": "sn-99",
+      "surface_count": 7
+    },
+    {
+      "checksum": "c33fc1bd57b6148e832c8fa00fb912b3a3ce2147eb08bad955cacf4240b2a04f",
+      "netuid": 109,
+      "slug": "sn-109",
+      "surface_count": 5
+    },
+    {
+      "checksum": "2ef75eae342f7084d40745cc52bd47ab3a224d82aa4c59f8fe2a7b29b5f7bdc5",
+      "netuid": 113,
+      "slug": "sn-113",
+      "surface_count": 7
+    },
+    {
+      "checksum": "de5ca498f304199a4cf116532b18e23c0bb8d794f026540e92c0893a5c5a1423",
       "netuid": 129,
       "slug": "sn-129",
       "surface_count": 7
     },
     {
-      "checksum": "8bbc5169a36b12a6e306f8581e46cf307a8439dcb4b9f6d1725db439a2259318",
+      "checksum": "174bff8c86cf95a807886198edcb5862cbb609343a4cc446df573f5387a2427d",
       "netuid": 130,
       "slug": "sn-130",
       "surface_count": 5
     },
     {
-      "checksum": "357ac48a583b44991dea725c51331978039fa369465d9725a289b6e31be0754a",
+      "checksum": "8ae64eb9e5aa0f42e1720b3f92904dba15e3a98853138b1d1411bfac07ff5e0f",
       "netuid": 131,
       "slug": "sn-131",
-      "surface_count": 7
+      "surface_count": 8
     },
     {
-      "checksum": "6edc33e6826de51dc985220d0c281d14f19e6d0d890662003918280f89cd2670",
+      "checksum": "557f02c8c7eb35bec7f5ab5f888aff48160f5bd5a717a2d5ae6a28def977802e",
       "netuid": 132,
       "slug": "sn-132",
-      "surface_count": 10
+      "surface_count": 8
     },
     {
-      "checksum": "7c23041fc75560c3d8382ff1a442138f923b8dd8b2277b3b36b5dcd4edc84364",
+      "checksum": "505ccf5346bd462e560f50a16d71b1ac23a03e13c482b5b916e09444cc5290c5",
       "netuid": 133,
       "slug": "sn-133",
-      "surface_count": 7
+      "surface_count": 8
     },
     {
-      "checksum": "0b2ba35c4d681e667f93cc837454599fb26809d6e2e9b2d2550e2f2c07031e94",
+      "checksum": "93c98a50f5678b489f4f88e81f5f09ae89c31824cbbe94f275a98a7605bcf8fc",
       "netuid": 134,
       "slug": "sn-134",
       "surface_count": 3
     },
     {
-      "checksum": "287c353bf5aecd3f7ad592e299343c6f18193a4f8777081e5e10ee125c7ad833",
-      "netuid": 135,
-      "slug": "sn-135",
-      "surface_count": 5
+      "checksum": "d74d181cd15bd7d50e44ec1073083c3b5b3f8dec582ba117352b001fb15c007a",
+      "netuid": 136,
+      "slug": "sn-136",
+      "surface_count": 3
     }
   ],
-  "promoted_surface_count": 44,
+  "promoted_surface_count": 115,
   "schema_version": 1,
-  "total_overlay_count": 136,
-  "verification_result_count": 2657
+  "total_overlay_count": 137,
+  "verification_result_count": 2674
 }

@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:35.314Z",
+      "captured_at": "2026-12-10T10:38:28.439Z",
       "captured_count": 2,
       "schema_count": 2,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:35.314Z",
+          "captured_at": "2026-12-10T10:38:28.439Z",
           "content_type": "application/json",
-          "hash": "c61a98d561418daaf64fc63686b1686098be0c04b32ba328c6cf0668557cb040",
-          "latency_ms": 716,
+          "hash": "41808339eb53dce2cfd3722272c86e3c00506120087c58df96242466a43cd9a1",
+          "latency_ms": 684,
           "name": "engy OpenAPI schema",
           "provider": "hanlinai",
           "schema_url": "https://api.engy.ai/openapi.json",
@@ -41,7 +41,7 @@
             "server_count": 1,
             "tag_count": 0,
             "title": "engy API",
-            "version": "0.5.0"
+            "version": "0.5.19"
           },
           "status": "captured",
           "status_code": 200,
@@ -50,10 +50,10 @@
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:34.816Z",
+          "captured_at": "2026-12-10T10:38:27.990Z",
           "content_type": "application/json",
           "hash": "a9b2e3502e281f2c88cf2504f0a622014ef2ae5e6d5d82d7b67a937cedc6bb31",
-          "latency_ms": 219,
+          "latency_ms": 232,
           "name": "engy OpenAPI schema",
           "provider": "hanlinai",
           "schema_url": "https://engy.ai/api/v1/openapi.json",
@@ -98,7 +98,7 @@
       "total_path_count": 18
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:35.314Z",
+      "captured_at": "2026-12-10T10:38:28.439Z",
       "status": "captured",
       "surface_count": 6,
       "surfaces": [
@@ -165,7 +165,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 53,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

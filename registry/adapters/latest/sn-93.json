@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-09T12:15:19.022Z",
+      "captured_at": "2026-12-10T10:38:31.469Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-09T12:15:19.022Z",
+          "captured_at": "2026-12-10T10:38:31.469Z",
           "content_type": "application/json",
           "hash": "a2f5501dc187fbf17f562ac48afbb3094b91f25ae0f8a43342e83d45af1af016",
-          "latency_ms": 3241,
+          "latency_ms": 376,
           "name": "Bitcast API OpenAPI schema",
           "provider": "bitcast-network",
           "schema_url": "https://bitcast-api.bitcast.network/openapi.json",
@@ -68,7 +68,7 @@
       "total_path_count": 181
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-09T12:15:19.022Z",
+      "captured_at": "2026-12-10T10:38:31.469Z",
       "status": "captured",
       "surface_count": 129,
       "surfaces": [
@@ -1365,7 +1365,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-09T12:04:18.217Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 93,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

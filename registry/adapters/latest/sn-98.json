@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:38.211Z",
+      "captured_at": "2026-12-10T10:38:32.092Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:38.211Z",
+          "captured_at": "2026-12-10T10:38:32.092Z",
           "content_type": "application/json",
           "hash": "c12ece606df9ab0705092108314c6d2bc786483977faa8a951a1e4f18dec2365",
-          "latency_ms": 590,
+          "latency_ms": 583,
           "name": "NeverPlayAlone OpenAPI schema",
           "provider": "forevermoney",
           "schema_url": "https://api.neverplayalone.ai/openapi.json",
@@ -65,7 +65,7 @@
       "total_path_count": 30
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:38.211Z",
+      "captured_at": "2026-12-10T10:38:32.092Z",
       "status": "captured",
       "surface_count": 3,
       "surfaces": [
@@ -102,7 +102,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 98,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

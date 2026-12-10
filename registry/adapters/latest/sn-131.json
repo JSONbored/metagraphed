@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:40.677Z",
+      "captured_at": "2026-12-10T10:38:34.596Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:40.677Z",
+          "captured_at": "2026-12-10T10:38:34.596Z",
           "content_type": "application/json",
-          "hash": "b0eeb90ec14106b8ecc9fb69948d7213d8d512eae89d865efcdf04d61ea02702",
-          "latency_ms": 369,
+          "hash": "42b90b3f33a9a09c888c69a6fba633e3e1617308dc7cf74d9ff3c3f0c168998a",
+          "latency_ms": 294,
           "name": "Unidroid OpenAPI schema",
           "provider": "opentensor",
           "schema_url": "https://api.unidroid.ai/openapi.json",
@@ -21,14 +21,14 @@
             "has_global_security": false,
             "method_counts": {
               "delete": 19,
-              "get": 69,
+              "get": 70,
               "patch": 9,
               "post": 76,
               "put": 6
             },
             "openapi_version": "3.1.0",
-            "operation_count": 179,
-            "path_count": 156,
+            "operation_count": 180,
+            "path_count": 157,
             "sample_paths": [
               "/v1/account/api-keys",
               "/v1/account/api-keys/{key_id}",
@@ -64,11 +64,11 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 179,
-      "total_path_count": 156
+      "total_operation_count": 180,
+      "total_path_count": 157
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:40.677Z",
+      "captured_at": "2026-12-10T10:38:34.596Z",
       "status": "captured",
       "surface_count": 1,
       "surfaces": [
@@ -85,7 +85,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 131,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
