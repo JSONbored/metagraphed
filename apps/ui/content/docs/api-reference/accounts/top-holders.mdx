@@ -34,16 +34,14 @@ _openapi:
           projection lane recomputes all three windows daily from
           chain.account_events, so captured_at advances and the ranking is a
           real one. The same lane composes the three holdings sorts from the
-          store -- free_tao from account_balances, delegated_tao by valuing each
-          nominator_positions row as share_fraction x hotkey_alpha.total_alpha x
-          that netuid's alpha_price_tao (#9502 captured the pool totals;
-          neurons.stake_tao covers only hotkeys holding a UID on that exact
-          subnet, 22.8% of position rows, so recomputing from it would drop real
-          top holders out of the ranking), and total_tao as free + delegated
-          ranked across the FULL tables rather than summed over the other two
+          chain-derived state tables -- free_tao from state.balances,
+          delegated_tao by valuing each coldkey's state.stake_shares position
+          against its pool's newest state.hotkey_alpha_epochs row and that
+          netuid's newest daily alpha price, and total_tao as free + delegated
+          ranked across every account rather than summed over the other two
           sorts' capped rows, since the top of a sum is not contained in the
           union of the tops of its addends. A holdings sort is served live ONLY
-          while its producer's most recent pass is recorded COMPLETE: ranking
+          once the producer has observed every state family it rests on: ranking
           over a partially-loaded ledger returns the largest values PRESENT
           rather than the largest that EXIST, which is a well-formed leaderboard
           quietly missing real top holders, and for the pool ledger a missing
