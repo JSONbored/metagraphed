@@ -279,7 +279,13 @@ describe("native export protocol boundaries", () => {
   });
 
   it("refuses malformed source envelopes and non-text field representations", async () => {
-    for (const payload of ["null", "[]", "1", '{"account":true}', '{"account":{}}'])
+    for (const payload of [
+      "null",
+      "[]",
+      "1",
+      '{"account":true}',
+      '{"account":{}}',
+    ])
       expect((await fixture({ payload }).request()).status).toBe(503);
   });
 
