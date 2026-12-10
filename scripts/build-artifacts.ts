@@ -48,6 +48,7 @@ import {
   listJsonFilesRecursive,
   loadCandidates,
   loadEntities,
+  decisionDescribesRegistration,
   loadNativeSnapshot,
   loadProviders,
   loadSubnets,
@@ -201,8 +202,11 @@ const detailedVerification = redactCredentialedUrls(
   await loadVerification(),
 ) as Row;
 const adapterSnapshots = await loadAdapterSnapshots();
-const reviewDecisions = await loadReviewDecisions();
 const nativeSnapshot: Row = await loadNativeSnapshot();
+const reviewDecisions = currentRegistrationDecisions(
+  await loadReviewDecisions(),
+  nativeSnapshot,
+);
 // #6639: per-subnet GitHub language + last-push signal. Store-first: the
 // Worker cron (src/github-signals-sync.ts, #233 pattern) refreshes the R2
 // store daily and publish builds read it (Cloudflare credentials present);
@@ -6121,6 +6125,31 @@ async function loadAdapterSnapshots(): Promise<Map<string, Row>> {
   );
   const snapshots = await Promise.all(files.map(readJson));
   return new Map(snapshots.map((snapshot) => [snapshot.slug, snapshot]));
+}
+
+// A decision backs the registration it reviewed, so only the decisions of each
+// netuid's current registration are curation today; a previous team's decision
+// stays in the registry file as that registration's record. The published
+// decision keeps its existing shape: the registration block is the gates' key,
+// not a field of the decision artifacts.
+function currentRegistrationDecisions(document: Row, native: Row): Row {
+  const nativeByNetuid = new Map(
+    ((native.subnets as Row[] | undefined) || []).map((subnet: Row) => [
+      subnet.netuid,
+      subnet,
+    ]),
+  );
+  return {
+    ...document,
+    decisions: ((document.decisions as Row[] | undefined) || [])
+      .filter((decision: Row) =>
+        decisionDescribesRegistration(
+          decision,
+          nativeByNetuid.get(decision.netuid),
+        ),
+      )
+      .map(({ registered_at_block: _block, ...decision }: Row) => decision),
+  };
 }
 
 async function loadReviewDecisions(): Promise<Row> {

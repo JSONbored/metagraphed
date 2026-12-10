@@ -20,19 +20,28 @@ const get = (path: string) =>
   );
 
 describe("subnet slug aliases", () => {
-  test("resolves /api/v1/subnets/allways to netuid 7", async () => {
-    const res = await get("/api/v1/subnets/allways");
+  test("resolves /api/v1/subnets/gittensor to netuid 74", async () => {
+    const res = await get("/api/v1/subnets/gittensor");
     assert.equal(res.status, 200);
     const body = await parseJsonBody(
       res,
       successEnvelopeSchema(SubnetDetailArtifactSchema),
     );
     assert.equal(body.ok, true);
-    assert.equal(body.data.subnet.netuid, 7);
+    assert.equal(body.data.subnet.netuid, 74);
+  });
+
+  test("a previous registration's slug no longer resolves", async () => {
+    // SN7 was re-registered by a new team; the old team's manifest is kept as
+    // a record but no longer names the netuid.
+    const res = await get("/api/v1/subnets/allways");
+    assert.equal(res.status, 404);
+    const body = await parseJsonBody(res, ErrorEnvelopeSchema);
+    assert.equal(body.error.code, "subnet_not_found");
   });
 
   test("resolves a slug sub-route (/profile)", async () => {
-    const res = await get("/api/v1/subnets/allways/profile");
+    const res = await get("/api/v1/subnets/gittensor/profile");
     assert.equal(res.status, 200);
     const body = await parseJsonBody(
       res,
@@ -52,13 +61,13 @@ describe("subnet slug aliases", () => {
   });
 
   test("slug lookup is case-insensitive", async () => {
-    const res = await get("/api/v1/subnets/ALLWAYS");
+    const res = await get("/api/v1/subnets/GITTENSOR");
     assert.equal(res.status, 200);
     const body = await parseJsonBody(
       res,
       successEnvelopeSchema(SubnetDetailArtifactSchema),
     );
-    assert.equal(body.data.subnet.netuid, 7);
+    assert.equal(body.data.subnet.netuid, 74);
   });
 
   test("an unknown slug returns 404 subnet_not_found", async () => {

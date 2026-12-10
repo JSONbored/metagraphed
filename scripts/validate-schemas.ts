@@ -121,6 +121,23 @@ for (const subnet of await loadSubnets()) {
   validate(validators.subnet, subnet, `subnet:${subnet.slug}`);
 }
 
+// Every committed manifest names the registration it describes: the schema
+// leaves the field optional only so a fixture can omit it, and a manifest
+// without it applies to no registration (overlayDescribesRegistration).
+for (const file of await listJsonFiles(
+  path.join(repoRoot, "registry/subnets"),
+)) {
+  const manifest = (await readJson(file)) as Record<string, unknown>;
+  if (
+    !Number.isInteger(manifest.registered_at_block) ||
+    (manifest.registered_at_block as number) < 0
+  ) {
+    errors.push(
+      `${path.relative(repoRoot, file)}: registered_at_block must name the registration this manifest describes (the chain's NetworkRegisteredAt; \`npm run subnet:new\` fills it in)`,
+    );
+  }
+}
+
 // A manifest of a previous registration no longer applies, but it stays the
 // record of that registration and is held to the same schema.
 for (const subnet of await loadSupersededSubnetOverlays()) {

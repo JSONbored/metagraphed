@@ -7,7 +7,6 @@
   "required": [
     "schema_version",
     "netuid",
-    "registered_at_block",
     "name",
     "slug",
     "status",

@@ -3663,11 +3663,11 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     (body) => assert.equal(Array.isArray(body.data.schemas), true),
   ],
   [
-    "/api/v1/adapters/allways",
-    (body) => assert.equal(body.data.slug, "allways"),
+    "/api/v1/adapters/gittensor",
+    (body) => assert.equal(body.data.slug, "gittensor"),
   ],
   [
-    "/api/v1/search?q=allways",
+    "/api/v1/search?q=gittensor",
     (body) => assert.equal(body.data.documents.length > 0, true),
   ],
   [
