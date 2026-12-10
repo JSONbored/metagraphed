@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:41.039Z",
+      "captured_at": "2026-12-10T10:38:34.659Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:41.039Z",
+          "captured_at": "2026-12-10T10:38:34.659Z",
           "content_type": "application/json",
-          "hash": "b3c210668800fbbc36e63224861595ecc7363db99808cd312a71e4fa0f4d152d",
-          "latency_ms": 204,
+          "hash": "d0d8361a766aa78c33cda8c7ad2bb277964651a429acdd8d8cd52d3df3e53196",
+          "latency_ms": 113,
           "name": "signet OpenAPI schema",
           "provider": "opentensor",
           "schema_url": "https://signtech.ai/api/openapi.json",
@@ -22,11 +22,11 @@
             "method_counts": {
               "get": 24,
               "head": 8,
-              "post": 8
+              "post": 9
             },
             "openapi_version": "3.1.0",
-            "operation_count": 40,
-            "path_count": 32,
+            "operation_count": 41,
+            "path_count": 33,
             "sample_paths": [
               "/api/chain",
               "/api/health",
@@ -40,14 +40,14 @@
               "/api/v1/admin/rounds/{round_id}/eval-bundle",
               "/api/v1/admin/rounds/{round_id}/eval-bundle/complete",
               "/api/v1/admin/rounds/{round_id}/eval-commitment",
+              "/api/v1/admin/rounds/{round_id}/eval-commitment/replace",
               "/api/v1/admin/rounds/{round_id}/eval-settings",
               "/api/v1/admin/settings",
               "/api/v1/architectures",
               "/api/v1/architectures/{arch_id}",
               "/api/v1/info",
               "/api/v1/me/eligibility",
-              "/api/v1/me/submissions/{round_id}",
-              "/api/v1/rounds/current"
+              "/api/v1/me/submissions/{round_id}"
             ],
             "security_scheme_count": 0,
             "server_count": 0,
@@ -62,17 +62,17 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 40,
-      "total_path_count": 32
+      "total_operation_count": 41,
+      "total_path_count": 33
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:41.039Z",
+      "captured_at": "2026-12-10T10:38:34.659Z",
       "status": "captured",
       "surface_count": 0,
       "surfaces": []
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 133,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-09T12:15:12.459Z",
+      "captured_at": "2026-12-10T10:38:26.682Z",
       "captured_count": 0,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-09T12:15:12.459Z",
+          "captured_at": "2026-12-10T10:38:26.682Z",
           "content_type": null,
           "error": "HTTP 404",
-          "latency_ms": 348,
+          "latency_ms": 364,
           "name": "ChronoLLM ChronoGPT backend OpenAPI",
           "provider": "tao-colosseum",
           "schema_url": "https://api.chronollm.com/openapi.json",
@@ -27,7 +27,7 @@
       "total_path_count": 0
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-09T12:15:12.459Z",
+      "captured_at": "2026-12-10T10:38:26.682Z",
       "status": "captured",
       "surface_count": 14,
       "surfaces": [
@@ -174,7 +174,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-09T12:04:18.217Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 38,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

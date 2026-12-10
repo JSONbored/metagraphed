@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-09T12:15:14.711Z",
+      "captured_at": "2026-12-10T10:38:29.600Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-09T12:15:14.711Z",
+          "captured_at": "2026-12-10T10:38:29.600Z",
           "content_type": "application/json; charset=utf-8",
           "hash": "4b358dec3c09aa05a60ffd205608bd0ef769b05be0fee54bae01dd18158b7401",
-          "latency_ms": 273,
+          "latency_ms": 263,
           "name": "TAO Private Network TPN API",
           "provider": "taofu-labs",
           "schema_url": "https://api.taoprivatenetwork.com/api-docs/openapi.json",
@@ -58,7 +58,7 @@
       "total_path_count": 13
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-09T12:15:14.711Z",
+      "captured_at": "2026-12-10T10:38:29.600Z",
       "status": "captured",
       "surface_count": 14,
       "surfaces": [
@@ -205,7 +205,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-09T12:04:18.217Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 65,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
