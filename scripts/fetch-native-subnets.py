@@ -416,7 +416,7 @@ def normalize_economics(info, pipeline=None):
 def normalize_info(info, mechanism_count, identity=None, pipeline=None):
     netuid = int(info.netuid)
     raw_name = str(getattr(info, "name", "") or "").strip()
-    name_quality = classify_name(raw_name, netuid)
+    name_quality = classify_name(raw_name, netuid, identity)
     normalized = {
         "netuid": netuid,
         "name": raw_name or f"Subnet {netuid}",
@@ -475,9 +475,16 @@ def normalize_identity(decoded):
     return identity
 
 
-def classify_name(raw_name, netuid):
+def classify_name(raw_name, netuid, identity=None):
     if not raw_name:
         return "empty"
+    # MetagraphInfo.name is the identity's subnet_name, and without one the
+    # runtime's default for the netuid (Subtensor's get_name_for_subnet): a
+    # table keyed by netuid alone, so it names whichever team held the slot at
+    # dTAO launch ("bitads" on 16) or a glyph ("glagolitic_az" on 134), never
+    # the subnet's current owner. Only an identity's own name is the owner's.
+    if netuid != 0 and not (identity or {}).get("subnet_name"):
+        return "placeholder"
     normalized = raw_name.lower()
     if normalized in {"unknown", "none", "null", "n/a", "na", "unnamed"}:
         return "placeholder"

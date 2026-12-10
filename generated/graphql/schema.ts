@@ -436,7 +436,7 @@ type Query {
   subnet_miner_fairness(netuid: Int!, window: String): SubnetMinerFairness!
 
   """
-  What one subnet says it takes to participate, and what the chain charges to enter. Three kinds of number that are not interchangeable: \`entry_cost\` is measured on chain and exact (the registration burn and the validator permit/earning floors, re-served from the routes that already compute them); \`declared_compute\` is what the subnet's own min_compute file SAYS, from a template that is filled in inconsistently; \`earnings\` is what miners there actually earned, projected from miner-fairness so a floor-to-run never appears without it. NO COST PER DAY IS PUBLISHED — of the 18 registered declarations 5 ask for a GPU, so crossing the fleet with a rental rate priced hardware most subnets never asked for. The GPU answer is four-valued: required, not-required, declared-inconsistently (a \`required: False\` beside a non-zero minimum VRAM, never coerced to either boolean) and null (no declaration read at all, which is the state 113 of 131 subnets are in). Mirrors GET /api/v1/subnets/{netuid}/cost-to-participate.
+  What one subnet says it takes to participate, and what the chain charges to enter. Three kinds of number that are not interchangeable: \`entry_cost\` is measured on chain and exact (the registration burn and the validator permit/earning floors, re-served from the routes that already compute them); \`declared_compute\` is what the subnet's own min_compute file SAYS, from a template that is filled in inconsistently; \`earnings\` is what miners there actually earned, projected from miner-fairness so a floor-to-run never appears without it. NO COST PER DAY IS PUBLISHED — of the 18 registered declarations 5 ask for a GPU, so crossing the fleet with a rental rate priced hardware most subnets never asked for. The GPU answer is four-valued: required, not-required, declared-inconsistently (a \`required: False\` beside a non-zero minimum VRAM, never coerced to either boolean) and null (no declaration read at all, which is the state most subnets are in). Mirrors GET /api/v1/subnets/{netuid}/cost-to-participate.
   """
   subnet_cost_to_participate(netuid: Int!): SubnetCostToParticipate!
 
@@ -5029,7 +5029,7 @@ type SubnetCostToParticipate {
   entry_cost: SubnetEntryCost!
 
   """
-  How many of this subnet's registered min_compute declarations have been read. ZERO IS THE IMPORTANT VALUE: 113 of 131 subnets register none, and a card with \`declarations_read: 0\` makes no claim about what running here takes.
+  How many of this subnet's registered min_compute declarations have been read. ZERO IS THE IMPORTANT VALUE: most subnets register none, and a card with \`declarations_read: 0\` makes no claim about what running here takes.
   """
   declarations_read: Int!
 

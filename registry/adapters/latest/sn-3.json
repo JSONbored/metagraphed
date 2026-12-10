@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-09T12:15:10.736Z",
+      "captured_at": "2026-12-10T10:38:24.479Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-09T12:15:10.736Z",
+          "captured_at": "2026-12-10T10:38:24.479Z",
           "content_type": "application/json",
           "hash": "14a9d508824a8e2d04a885258cd7298956b829daf28ae0993b4aafa7313bdecf",
-          "latency_ms": 267,
+          "latency_ms": 356,
           "name": "Templar Grafana HTTP API OpenAPI",
           "provider": "one-covenant",
           "schema_url": "https://grafana.tplr.ai/public/openapi3.json",
@@ -68,7 +68,7 @@
       "total_path_count": 208
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-09T12:15:10.736Z",
+      "captured_at": "2026-12-10T10:38:24.479Z",
       "status": "captured",
       "surface_count": 10,
       "surfaces": [
@@ -175,7 +175,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-09T12:04:18.217Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 3,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

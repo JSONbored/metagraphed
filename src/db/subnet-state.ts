@@ -138,7 +138,21 @@ export function createPgSubnetStateStore(
         "FROM blocks WHERE network_id = 'finney' AND block_number = ANY(?::bigint[])",
       [[...new Set(blocks)].map(String)],
     );
-    return new Map(rows.map((row) => [Number(row.block), Number(row.ms)]));
+    const held = new Map(
+      rows.map((row) => [Number(row.block), Number(row.ms)]),
+    );
+    // A block before the chain core's headers is dated by the history walk
+    // that recorded it (migration 0128).
+    const missing = [...new Set(blocks)].filter((block) => !held.has(block));
+    if (missing.length === 0) return held;
+    const walked = await state.query<{ block: string; ms: string }>(
+      "SELECT block_number::text AS block, " +
+        "(extract(epoch FROM block_time) * 1000)::bigint::text AS ms " +
+        "FROM block_times WHERE block_number = ANY(?::bigint[])",
+      [missing.map(String)],
+    );
+    for (const row of walked) held.set(Number(row.block), Number(row.ms));
+    return held;
   }
 
   /** Every served value one subnet held at each of `blocks`. */

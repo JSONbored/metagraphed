@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-09T12:15:11.629Z",
+      "captured_at": "2026-12-10T10:38:25.529Z",
       "captured_count": 2,
       "schema_count": 2,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-09T12:15:11.629Z",
+          "captured_at": "2026-12-10T10:38:25.529Z",
           "content_type": "application/json",
-          "hash": "be08f7654155a1428de70006c985b86c06596d115ea171cf9d5e7f8ab229c089",
-          "latency_ms": 491,
+          "hash": "e306f786359ffcebdbed660fdc93ac1ba169efaf139cc43717f2d66a16612f45",
+          "latency_ms": 544,
           "name": "blockmachine community openapi",
           "provider": "blockmachine",
           "schema_url": "https://api.blockmachine.io/openapi.json",
@@ -63,10 +63,10 @@
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-09T12:15:11.478Z",
+          "captured_at": "2026-12-10T10:38:25.364Z",
           "content_type": "application/json; charset=UTF-8",
           "hash": "6cbe720af50290cf8246e0e7147ee6e7c575ec6a101ec7620c0d13fee0b12dcd",
-          "latency_ms": 374,
+          "latency_ms": 434,
           "name": "blockmachine OpenAPI JSON",
           "provider": "blockmachine",
           "schema_url": "https://blockmachine.io/openapi.json",
@@ -101,7 +101,7 @@
       "total_path_count": 38
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-09T12:15:11.629Z",
+      "captured_at": "2026-12-10T10:38:25.529Z",
       "status": "captured",
       "surface_count": 26,
       "surfaces": [
@@ -368,7 +368,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-09T12:04:18.217Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 19,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

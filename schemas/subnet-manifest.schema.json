@@ -26,6 +26,16 @@
       "minimum": 0,
       "description": "The block at which the registration this manifest describes began (the chain's `NetworkRegisteredAt` for the netuid). A netuid is reused when its subnet is deregistered and another team registers, so a manifest describes one registration, not the number: when the chain's registration block differs, the manifest is superseded and the netuid is served from the chain alone until a manifest for the new registration lands."
     },
+    "held_from_block": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The block at which the team this manifest describes began holding the netuid, when that is later than the registration: a subnet can change hands without being re-registered (its ownership transferred, or a new project launched under the same owner). Absent, the tenure begins at `registered_at_block`."
+    },
+    "held_until_block": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The block at which the team this manifest describes stopped holding the netuid within its registration. A manifest that names it is the record of a tenure that has ended: it never applies, and the successor's manifest names the same `registered_at_block` with `held_from_block` at or after this block."
+    },
     "name": {
       "type": "string",
       "minLength": 1

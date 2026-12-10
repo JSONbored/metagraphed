@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-09T12:15:17.576Z",
+      "captured_at": "2026-12-10T10:38:32.518Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-09T12:15:17.576Z",
+          "captured_at": "2026-12-10T10:38:32.518Z",
           "content_type": "application/json; charset=utf-8",
           "hash": "132c49b7580e6607964582ef8295aebfb90db85107eb3b49c70fb0a4c36067b7",
-          "latency_ms": 75,
+          "latency_ms": 118,
           "name": "BeamCore API OpenAPI schema",
           "provider": "beam",
           "schema_url": "https://beamcore.b1m.ai/openapi.json",
@@ -68,7 +68,7 @@
       "total_path_count": 67
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-09T12:15:17.576Z",
+      "captured_at": "2026-12-10T10:38:32.518Z",
       "status": "captured",
       "surface_count": 29,
       "surfaces": [
@@ -365,7 +365,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-09T12:04:18.217Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 105,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

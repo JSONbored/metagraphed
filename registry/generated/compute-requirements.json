@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T12:15:24.960Z",
+  "generated_at": "2026-12-10T10:38:38.979Z",
   "requirements": [
     {
       "evidence": {
@@ -155,6 +155,32 @@
         "min_ram_gb": 16,
         "min_storage_gb": 10,
         "min_vram_gb": 8
+      }
+    },
+    {
+      "evidence": {
+        "observed_at": "2026-12-10T10:38:38.979Z",
+        "path": "min_compute.yml",
+        "read_at_sha": "e8337b6d0e4ac6a7c6a75130cf123370fc72e535",
+        "source_url": "https://raw.githubusercontent.com/telureo/ttedu-subnet/main/min_compute.yml",
+        "spec_version": "0.5.0"
+      },
+      "found": true,
+      "miner": {
+        "gpu_required": "not-required",
+        "min_cores": 1,
+        "min_ram_gb": 1,
+        "min_storage_gb": 1,
+        "min_vram_gb": null
+      },
+      "owner": "telureo",
+      "repo": "ttedu-subnet",
+      "validator": {
+        "gpu_required": "not-required",
+        "min_cores": 2,
+        "min_ram_gb": 2,
+        "min_storage_gb": 5,
+        "min_vram_gb": null
       }
     },
     {
@@ -615,32 +641,6 @@
     },
     {
       "evidence": {
-        "observed_at": "2026-08-14T04:46:00.657Z",
-        "path": "min_compute.yml",
-        "read_at_sha": "faaf81ea7b8122a5006ce187923b632c620979ca",
-        "source_url": "https://raw.githubusercontent.com/TensorUSD/subnet/main/min_compute.yml",
-        "spec_version": "1.0"
-      },
-      "found": true,
-      "miner": {
-        "gpu_required": "declared-inconsistently",
-        "min_cores": 2,
-        "min_ram_gb": 4,
-        "min_storage_gb": 10,
-        "min_vram_gb": 8
-      },
-      "owner": "TensorUSD",
-      "repo": "subnet",
-      "validator": {
-        "gpu_required": "declared-inconsistently",
-        "min_cores": 2,
-        "min_ram_gb": 4,
-        "min_storage_gb": 10,
-        "min_vram_gb": 8
-      }
-    },
-    {
-      "evidence": {
         "observed_at": "2026-08-14T04:36:17.498Z",
         "path": "min_compute.yml",
         "read_at_sha": "c94113d0312059829df364d581157e15112d74a8",
@@ -711,9 +711,9 @@
   "summary": {
     "files_found": 29,
     "read_without_spec": 4,
-    "repos_probed": 130,
+    "repos_probed": 128,
     "retained": 0,
     "specs_parsed": 25,
-    "uncited": 101
+    "uncited": 99
   }
 }

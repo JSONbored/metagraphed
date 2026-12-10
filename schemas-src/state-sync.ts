@@ -41,6 +41,12 @@
 //   498's first block, once (state.gamma_deposit_seed, migration 0116): the
 //   starting state each subnet's deposit history sums its events onto.
 //   Keyed by (netuid, hotkey); no other block is a seed.
+// - `subnet-history`: a walk of every netuid's registrations, owners, token
+//   names and identities from complete_from to its block, as validity ranges
+//   (state.subnets and state.subnet_identities, migration 0128). Only the
+//   range before each netuid's floor, the first block the forward lanes hold
+//   for it, is written, and a walk replaces what an earlier one wrote there.
+//   Keyed by netuid.
 //
 // Keys are the chain's 32-byte public keys as 0x-prefixed lowercase hex.
 // Amounts that can pass 2^53 travel as decimal text.
@@ -71,6 +77,7 @@ export const STATE_SYNC_FAMILIES = [
   "storage-values",
   "account-info",
   "gamma-deposit-seed",
+  "subnet-history",
 ] as const;
 export type StateSyncFamily = (typeof STATE_SYNC_FAMILIES)[number];
 
@@ -697,6 +704,88 @@ export const GammaDepositSeedSyncSchema = z
     "the seed is read at spec 498's first block",
   );
 
+/** A history row's validity range: from its first block to the first block
+ * it no longer held, or null when it still held at the walk's block. */
+const Span = {
+  netuid,
+  valid_from: block,
+  valid_to: block.nullable(),
+};
+const spanOrdered = (row: { valid_from: number; valid_to: number | null }) =>
+  row.valid_to === null || row.valid_to > row.valid_from;
+
+export const SubnetHistorySyncSchema = z
+  .strictObject({
+    family: z.literal("subnet-history"),
+    ...Read,
+    range: NetuidRange,
+    /** The first block the walk read. */
+    complete_from: block,
+    /** The first block from which the walk's change blocks are the chain's
+     * events rather than a bisection of its samples; null when none are. */
+    exact_from: block.nullable(),
+    subnets: list(
+      z
+        .strictObject({
+          ...Span,
+          registered_at_block: block,
+          /** Absent before SubnetOwnerHotkey existed. */
+          owner_hotkey: key.nullable(),
+          owner_coldkey: key,
+          token_name: text(1024),
+          token_symbol: text(1024),
+        })
+        .refine(spanOrdered, "valid_to is after valid_from")
+        .refine(
+          (row) => row.registered_at_block <= row.valid_from,
+          "a registration precedes its rows",
+        ),
+    ),
+    identities: list(
+      z
+        .strictObject({
+          ...Span,
+          subnet_name: text(4096),
+          github_repo: text(4096),
+          subnet_contact: text(4096),
+          subnet_url: text(4096),
+          discord: text(4096),
+          description: text(4096),
+          logo_url: text(4096),
+          additional: text(4096),
+        })
+        .refine(spanOrdered, "valid_to is after valid_from"),
+    ),
+    /** Each boundary block's Timestamp.Now, in milliseconds. */
+    block_times: list(
+      z.strictObject({
+        block_number: block,
+        block_time: Read.block_time,
+      }),
+    ),
+  })
+  .refine(
+    (body) => body.complete_from <= body.block_number,
+    "the walk starts at or before its block",
+  )
+  .refine(
+    (body) =>
+      body.exact_from === null ||
+      (body.exact_from >= body.complete_from &&
+        body.exact_from <= body.block_number),
+    "exact_from lies inside the walk",
+  )
+  .refine(
+    (body) =>
+      [...body.subnets, ...body.identities].every(
+        (row) =>
+          row.valid_from >= body.complete_from &&
+          (row.valid_to ?? row.valid_from) <= body.block_number &&
+          row.valid_from <= body.block_number,
+      ),
+    "every row lies inside the walk",
+  );
+
 export const StateSyncSchema = z.discriminatedUnion("family", [
   SubnetsSyncSchema,
   SubnetIdentitiesSyncSchema,
@@ -722,5 +811,6 @@ export const StateSyncSchema = z.discriminatedUnion("family", [
   StorageValuesSyncSchema,
   AccountInfoSyncSchema,
   GammaDepositSeedSyncSchema,
+  SubnetHistorySyncSchema,
 ]);
 export type StateSync = z.infer<typeof StateSyncSchema>;

@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-09T12:15:11.898Z",
+      "captured_at": "2026-12-10T10:38:25.784Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-09T12:15:11.898Z",
+          "captured_at": "2026-12-10T10:38:25.784Z",
           "content_type": "application/json; charset=UTF-8",
           "hash": "786417ed3f784b43cbaab78d0a492f1393b812c608ec69c3c58f3d1a39b57bd0",
-          "latency_ms": 484,
+          "latency_ms": 472,
           "name": "gm Gateway API OpenAPI spec",
           "provider": "gm",
           "schema_url": "https://saygm.com/openapi.json",
@@ -58,7 +58,7 @@
       "total_path_count": 14
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-09T12:15:11.898Z",
+      "captured_at": "2026-12-10T10:38:25.784Z",
       "status": "captured",
       "surface_count": 8,
       "surfaces": [
@@ -145,7 +145,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-09T12:04:18.217Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 28,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

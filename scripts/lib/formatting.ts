@@ -217,6 +217,10 @@ export function movingTargetSurfaceIds(surfaces: Row[] | undefined): string[] {
 }
 
 export function nativeNameQuality(subnet: Row | undefined): string {
+  // The capture marks a name placeholder when no identity stands behind it:
+  // the runtime then reports its per-netuid default (fetch-native-subnets.py
+  // classify_name), which the text alone cannot tell from a chosen name.
+  if (subnet?.native_name_quality === "placeholder") return "placeholder";
   const rawName =
     typeof subnet?.raw_name === "string" ? subnet.raw_name : subnet?.name;
   return classifyNativeName(rawName, subnet?.netuid).quality;
