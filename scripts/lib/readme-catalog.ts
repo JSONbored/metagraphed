@@ -110,6 +110,17 @@ export function curatedSubnetOverlays(overlays: Row[]): Row[] {
   return overlays.filter((o) => o.netuid !== 0 && o.curated !== false);
 }
 
+/** C0 and C1 controls, and the Unicode line and paragraph separators. */
+function isControl(ch: string): boolean {
+  const code = ch.codePointAt(0)!;
+  return (
+    code <= 0x1f ||
+    (code >= 0x7f && code <= 0x9f) ||
+    code === 0x2028 ||
+    code === 0x2029
+  );
+}
+
 /**
  * A subnet name as inert Markdown and MDX text. Names come from the chain,
  * where the subnet's owner sets them, and the catalog writes them into
@@ -120,8 +131,8 @@ export function curatedSubnetOverlays(overlays: Row[]): Row[] {
  * become entities (in that order, so no entity gains a backslash).
  */
 export function catalogText(name: string): string {
-  return name
-    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
+  return Array.from(name, (ch) => (isControl(ch) ? " " : ch))
+    .join("")
     .replace(/\s+/g, " ")
     .trim()
     .replace(/[\\`*_[\]()|~!#]/g, "\\$&")

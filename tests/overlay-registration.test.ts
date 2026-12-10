@@ -5,6 +5,7 @@ import { generateBaselineOverlaySet } from "../scripts/generated-overlays.ts";
 import {
   decisionDescribesRegistration,
   findUnmaterializedMaintainerReviews,
+  loadSupersededSubnetOverlays,
   overlayDescribesRegistration,
   partitionOverlaysByRegistration,
 } from "../scripts/lib.ts";
@@ -134,6 +135,19 @@ describe("a maintainer decision backs one registration", () => {
     );
   });
 
+  test("never a missing manifest or another netuid's", () => {
+    assert.equal(decisionDescribesRegistration(decision, undefined), false);
+    assert.equal(
+      decisionDescribesRegistration(decision, { ...previousTeam, netuid: 8 }),
+      false,
+    );
+  });
+
+  test("a manifest naming no block is matched by its netuid alone", () => {
+    const { registered_at_block: _, ...unbound } = previousTeam;
+    assert.equal(decisionDescribesRegistration(decision, unbound), true);
+  });
+
   test("is not reported unmaterialized against the next registration", () => {
     const next = {
       netuid: 7,
@@ -185,6 +199,31 @@ describe("the overlay set after a re-registration", () => {
     assert.equal(sn7.website_url ?? null, null);
     assert.equal(sn7.source_repo ?? null, null);
     assert.notEqual(sn7.curation.level, "maintainer-reviewed");
+  });
+});
+
+describe("the committed registry's superseded manifests", () => {
+  test("are each a registration the chain no longer has", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const native = JSON.parse(
+      await readFile("registry/native/finney-subnets.json", "utf8"),
+    ) as Row;
+    const blockByNetuid = new Map(
+      (native.subnets as Row[]).map((s) => [s.netuid, s.registered_at_block]),
+    );
+    const superseded = await loadSupersededSubnetOverlays();
+    // SN7's previous team, re-registered at 9,568,319, keeps the loop honest.
+    assert.ok(
+      superseded.some((o) => o.netuid === 7),
+      superseded.map((o) => o.slug).join(" "),
+    );
+    for (const overlay of superseded) {
+      assert.notEqual(
+        overlay.registered_at_block,
+        blockByNetuid.get(overlay.netuid),
+        String(overlay.slug),
+      );
+    }
   });
 });
 
@@ -242,6 +281,13 @@ describe("an on-chain name is inert in the catalog", () => {
     }
     // The only link on the line is the catalog's own.
     assert.equal(item.match(/\]\(/g)?.length, 1, item);
+  });
+
+  test("control characters and line separators become one space", () => {
+    assert.equal(
+      catalogText("a\u0000b\u001f\u007fc\u0085 d \r\n\te"),
+      "a b c d e",
+    );
   });
 
   test("ordinary names stay readable", () => {
