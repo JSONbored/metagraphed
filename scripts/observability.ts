@@ -1,9 +1,4 @@
-// Shared PostHog init for the box-side Node data-refresh scripts run via
-// metagraphed-infra's data-refresh-economics/data-refresh-node Ansible roles
-// (scripts/economics-refresh-entrypoint.sh / data-refresh-node-entrypoint.sh,
-// both of which clone this repo at container runtime -- see those
-// entrypoints' own headers), plus a couple of Cloudflare-publish-side build
-// steps that fit the same "short-lived batch script" shape. Used by
+// Shared PostHog init for the short-lived Node batch scripts. Used by
 // refresh-economics.ts, refresh-native-snapshot.ts,
 // discover-testnet-surfaces.ts and refresh-og-image.ts so they report to the
 // same consolidated PostHog

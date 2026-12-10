@@ -30,7 +30,7 @@
 //
 // Zero alerts is the correct steady state: it means nothing has gone wrong, not
 // that the monitor is broken. The summary line prints every run for that
-// reason, matching check-emission-drift.ts.
+// reason, matching the emission-drift check.
 //
 // ## HOW THIS MONITOR WENT BLIND, AND WHY IT STAYED THAT WAY (#10765)
 //

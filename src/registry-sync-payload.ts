@@ -1,17 +1,11 @@
 // The registry sync payload, derived from one commit's registry JSON (#9779).
 //
-// EXTRACTED SO THERE IS ONE TRANSFORMATION, NOT TWO. This is the shape
-// workers/registry-sync-api.ts consumes, and until now only
-// scripts/sync-registry-to-postgres.ts could build it -- a node script that
-// shells out to git, which is exactly why the lane died when its GitHub
-// Actions caller was retired. The Worker lane and the script now call the same
-// functions, so a divergence between them is impossible rather than merely
-// unlikely.
+// ONE TRANSFORMATION. This is the shape workers/registry-sync-api.ts
+// consumes; the incremental and full registry lanes both build it here, so
+// they cannot diverge.
 //
 // PURE ON PURPOSE. Nothing here reads a file, a network or a clock: it takes
 // an already-parsed overlay plus the commit it came from, and returns rows.
-// That is what lets the Worker feed it bytes fetched over HTTPS while the
-// script feeds it bytes read off disk, with no branch between them.
 import { OPERATIONAL_SURFACE_KINDS } from "./health-probe-core.ts";
 import { subnetSurfaceKey } from "./registry-surface-key.ts";
 
@@ -161,9 +155,7 @@ export function isRegistryPath(path: string): boolean {
  * removed path and one added path for the same netuid; emitting the delete
  * would drop the subnet and everything referencing it, and the upsert that
  * follows in the same request would not bring the surfaces back. So a netuid
- * present in the upserts is filtered out of the deletes -- the same guard the
- * script has always applied, kept here because the Worker is now a second
- * caller that could otherwise miss it.
+ * present in the upserts is filtered out of the deletes.
  */
 export function buildRegistrySyncPayload(
   files: readonly ResolvedRegistryFile[],
