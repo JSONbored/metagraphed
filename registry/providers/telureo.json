@@ -1,0 +1,9 @@
+{
+  "authority": "community",
+  "id": "telureo",
+  "kind": "subnet-team",
+  "name": "Telureo",
+  "public_notes": "Team behind SN35 TTedu, the incentive layer for teaching on Telureo.",
+  "schema_version": 1,
+  "website_url": "https://telureo.com/"
+}
