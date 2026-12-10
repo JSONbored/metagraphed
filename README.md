@@ -159,7 +159,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 
 <!-- BEGIN:REGISTRY-CATALOG -->
 
-**136 subnets registered on chain**, each under its on-chain name; **121 with a curated profile** — 106 with a site, 42 with docs, 110 with a public repo. Live health, search and history at **[metagraph.sh](https://metagraph.sh)**; per-subnet JSON at `https://api.metagraph.sh/api/v1/subnets/{netuid}`. Root (SN0) is base-layer chain infrastructure, listed below but not counted as a subnet.
+**136 subnets registered on chain**, each under its on-chain name; **122 with a curated profile** — 106 with a site, 42 with docs, 110 with a public repo. Live health, search and history at **[metagraph.sh](https://metagraph.sh)**; per-subnet JSON at `https://api.metagraph.sh/api/v1/subnets/{netuid}`. Root (SN0) is base-layer chain infrastructure, listed below but not counted as a subnet.
 
 **Focus areas:** `compute` 10 · `data` 6 · `inference` 6 · `defi` 4 · `language-models` 4 · `finance` 3 · `tee` 3 · `computer-vision` 2 · `dashboard` 2 · `decentralized-training` 2 · `depin` 2 · `distributed-training` 2
 
