@@ -1,19 +1,24 @@
 name: Check economics parity
 
 # Do the economics answers we SERVE match chain storage at the block each one
-# names? scripts/check-economics-parity.ts samples the gamma spend totals, a
-# few subnets' newest pool sample and weight delegates, and the chain's newest
-# economics sample, and reads the same storage from an archive node at that
-# block (src/economics-parity-check.ts). Each mismatch is an ALERT line and a
+# names? scripts/check-economics-parity.ts samples the gamma spend totals and
+# deposits, a few subnets' newest pool sample, Gamma, balancer, alpha assets,
+# services and weight delegates, the TAO/USD oracle's newest feed and the
+# chain's newest economics sample, and reads the same storage from an archive
+# node at that block (src/economics-parity-check.ts); the stake-flow
+# leaderboard is held to its own rollup. Each mismatch is an ALERT line and a
 # failed run.
 #
 # tests/economics-parity-fixture.test.ts already holds the readers against a
 # recorded run in CI with no network. This is the live half: the same check
-# over production's answers, which nothing ran.
+# over production's answers.
 on:
-  # Manual qualification only, as for the MCP and response conformance sweeps:
-  # it runs to verify a release or an incident, never on a schedule that
-  # queries production with nothing to verify.
+  # Daily: the typed tables are every economics route's only source, so a
+  # writer or reader that drifts from the chain is caught within a day. The
+  # time is offset from the other scheduled checks.
+  schedule:
+    - cron: "47 4 * * *"
+  # Manual qualification, to verify a release or an incident.
   workflow_dispatch:
     inputs:
       suite:
@@ -37,16 +42,21 @@ concurrency:
   group: check-economics-parity
   cancel-in-progress: false
 
+env:
+  ISSUE_TITLE: "alarm(economics-parity): served economics disagree with chain storage"
+
 jobs:
   parity:
     name: Hold live answers against archive storage
     runs-on: ubuntu-latest
-    # Five subnets' pool and delegate reads plus the spend and chain samples
-    # are a few dozen archive calls at up to 30 s each; the ceiling leaves room
-    # for the archive's rate limit without letting a hung call hold a runner.
+    # Five subnets' pool, Gamma, balancer, service and delegate reads plus the
+    # spend, deposit, oracle and chain samples are a few dozen archive calls at
+    # up to 30 s each; the ceiling leaves room for the archive's rate limit
+    # without letting a hung call hold a runner.
     timeout-minutes: 20
     permissions:
       contents: read
+      issues: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,20 +73,50 @@ jobs:
         run: npm ci
 
       - name: Hold live economics answers against archive storage
+        id: economics
+        # A scheduled run has no inputs: it is the economics suite.
         if: ${{ inputs.suite != 'stake' }}
         shell: bash
         env:
           ECONOMICS_PARITY_RPC_URL: https://archive.chain.opentensor.ai
-          ECONOMICS_PARITY_SAMPLE: ${{ inputs.sample }}
+          ECONOMICS_PARITY_SAMPLE: ${{ inputs.sample || '5' }}
         run: |
           set -o pipefail
-          node scripts/check-economics-parity.ts 2>&1 | tee economics-parity.log
+          npm run --silent conformance:economics-parity 2>&1 | tee economics-parity.log
           {
             echo '## Economics parity'
             echo '```'
             cat economics-parity.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # One open issue holds every mismatch: a new one is opened only when
+      # none is open, and a later failing run comments on it. A run that
+      # failed without an ALERT line (the archive or the API unreachable) is
+      # no mismatch and files nothing; its red run is the signal.
+      - name: Open or update the mismatch issue
+        if: ${{ failure() && steps.economics.outcome == 'failure' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          alerts="$(grep '^ALERT: ' economics-parity.log | head -n 200 || true)"
+          if [ -z "$alerts" ]; then
+            echo "The check failed without a mismatch; no issue filed."
+            exit 0
+          fi
+          body="$(printf 'Run: %s\n\n```\n%s\n```\n' "$RUN_URL" "$alerts")"
+          number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "in:title \"$ISSUE_TITLE\"" --json number,title \
+            --jq 'map(select(.title == env.ISSUE_TITLE)) | .[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            intro="The economics parity check found served answers that disagree with archive storage at the block they name."
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$ISSUE_TITLE" \
+              --body "$(printf '%s\n\n%s\n' "$intro" "$body")"
+          fi
 
       - name: Hold live stake and balance history against archive storage
         if: ${{ inputs.suite == 'stake' }}
