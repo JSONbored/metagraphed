@@ -308,6 +308,80 @@ describe("decodeAbiArgs", () => {
     );
   });
 
+  test("declines nested offsets aimed at one shared tail", () => {
+    // Three element offsets all point at one two-element tail: eight words of
+    // calldata that would otherwise decode into three copies of the tail.
+    const dataHex =
+      "0x" +
+      word(32) + // offset to the outer array
+      word(3) + // three inner arrays
+      word(96) +
+      word(96) +
+      word(96) + // every element offset names the same tail
+      word(2) +
+      word(7) +
+      word(8);
+    assert.equal(decodeAbiArgs(["uint16[][]"], ["lists"], dataHex), null);
+  });
+
+  test("declines two bytes arguments sharing one tail", () => {
+    const dataHex =
+      "0x" + word(64) + word(64) + word(2) + "abcd".padEnd(64, "0");
+    assert.equal(decodeAbiArgs(["bytes", "bytes"], ["a", "b"], dataHex), null);
+  });
+
+  test("declines an array whose length outruns the words left to read", () => {
+    // length 2 fits in the calldata's size bound but not in its word budget.
+    const dataHex = "0x" + word(32) + word(2) + word(5);
+    assert.equal(decodeAbiArgs(["uint16[]"], ["v"], dataHex), null);
+  });
+
+  test("declines a read past the end even with words left in the budget", () => {
+    // The budget counts words, not positions: spare words elsewhere leave
+    // budget for a tail that runs off the end, which the bounds still refuse.
+    const statics = ["uint256", "uint256"];
+    // A length word that would sit exactly at the end of the calldata.
+    assert.equal(
+      decodeAbiArgs(
+        ["uint8[]", ...statics],
+        ["v", "a", "b"],
+        "0x" + word(128) + word(0) + word(0) + word(0),
+      ),
+      null,
+    );
+    // An array whose second element is past the end.
+    assert.equal(
+      decodeAbiArgs(
+        ["uint16[]", ...statics],
+        ["v", "a", "b"],
+        "0x" +
+          word(160) +
+          word(0) +
+          word(0) +
+          word(0) +
+          word(0) +
+          word(2) +
+          word(7),
+      ),
+      null,
+    );
+    // bytes whose declared length runs past the end.
+    assert.equal(
+      decodeAbiArgs(
+        ["bytes", ...statics],
+        ["b", "a", "c"],
+        "0x" +
+          word(128) +
+          word(0) +
+          word(0) +
+          word(0) +
+          word(40) +
+          "ab".repeat(32),
+      ),
+      null,
+    );
+  });
+
   test("returns null when a nested element's offset is misaligned", () => {
     const dataHex = "0x" + word(32) + word(1) + word(31);
     assert.equal(decodeAbiArgs(["uint16[][]"], ["lists"], dataHex), null);

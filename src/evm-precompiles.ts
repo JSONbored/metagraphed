@@ -2854,6 +2854,23 @@ function isDynamic(type: string): boolean {
   return type === "bytes" || type === "string" || type.endsWith("[]");
 }
 
+// The words a decode may still read. Canonical ABI calldata holds every word
+// it reads exactly once (a head, a length, an element, or a slice of
+// bytes/string data), so a decode that would read more words than the
+// calldata holds is pointing several offsets at one shared tail: N element
+// offsets aimed at one M-element tail would turn 32*(N+M) bytes into N*M
+// values. Charging every read against the calldata's own word count keeps the
+// work, and every allocation, linear in the input.
+interface WordBudget {
+  words: number;
+}
+
+function charge(budget: WordBudget, words: number): boolean {
+  if (words > budget.words) return false;
+  budget.words -= words;
+  return true;
+}
+
 // Solidity/Frontier ABI head-tail decode of `types` as one tuple whose head
 // starts at byte `base`. A static slot holds its value; a dynamic slot holds a
 // word-aligned byte offset, relative to `base`, to its tail. Returns null on
@@ -2864,7 +2881,9 @@ function decodeTuple(
   bytes: Uint8Array,
   base: number,
   types: string[],
+  budget: WordBudget,
 ): unknown[] | null {
+  if (!charge(budget, types.length)) return null;
   const values: unknown[] = [];
   for (let i = 0; i < types.length; i += 1) {
     const head = readWord(bytes, base + i * WORD_BYTES);
@@ -2873,7 +2892,7 @@ function decodeTuple(
     if (isDynamic(types[i])) {
       const offset = boundedCount(head, bytes.length);
       if (offset === null || offset % WORD_BYTES !== 0) return null;
-      value = decodeTail(bytes, base + offset, types[i]);
+      value = decodeTail(bytes, base + offset, types[i], budget);
     } else {
       // null is decodeStaticWord's unambiguous "unrecognized type" sentinel:
       // every real decoded value (false, 0, "0", a hex string) is never
@@ -2891,12 +2910,19 @@ function decodeTuple(
 // array's elements, encoded as a tuple of that many element types (so an
 // element that is itself dynamic, as in uint16[][], is an offset relative to
 // the first element's head).
-function decodeTail(bytes: Uint8Array, at: number, type: string): unknown {
+function decodeTail(
+  bytes: Uint8Array,
+  at: number,
+  type: string,
+  budget: WordBudget,
+): unknown {
+  if (!charge(budget, 1)) return null;
   const lengthWord = readWord(bytes, at);
   if (!lengthWord) return null;
   const length = boundedCount(lengthWord, bytes.length);
   if (length === null) return null;
   if (type === "bytes" || type === "string") {
+    if (!charge(budget, Math.ceil(length / WORD_BYTES))) return null;
     const data = bytes.slice(at + WORD_BYTES, at + WORD_BYTES + length);
     if (data.length !== length) return null;
     if (type === "bytes") return bytesToHexString(data);
@@ -2906,10 +2932,13 @@ function decodeTail(bytes: Uint8Array, at: number, type: string): unknown {
       return null;
     }
   }
+  // Checked before the element list is allocated; decodeTuple charges it.
+  if (length > budget.words) return null;
   return decodeTuple(
     bytes,
     at + WORD_BYTES,
     new Array<string>(length).fill(type.slice(0, -2)),
+    budget,
   );
 }
 
@@ -2918,7 +2947,9 @@ export function decodeAbiArgs(
   argNames: string[],
   dataHex: string,
 ): Record<string, unknown> | null {
-  const values = decodeTuple(hexToBytes(dataHex), 0, argTypes);
+  const bytes = hexToBytes(dataHex);
+  const budget = { words: Math.floor(bytes.length / WORD_BYTES) };
+  const values = decodeTuple(bytes, 0, argTypes, budget);
   if (!values) return null;
   return Object.fromEntries(argNames.map((name, i) => [name, values[i]]));
 }
