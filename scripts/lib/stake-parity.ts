@@ -112,14 +112,15 @@ export async function checkStakeParity({ api, rpc, netuid }: StakeParityDeps) {
     throw new Error("The sampled pool and holder need measured state");
 
   const { since_block: holderBlock } = holder;
+  const holderAddress = holder.coldkey;
   const history = AccountBalanceHistoryArtifactSchema.parse(
     await api(
-      `/api/v1/accounts/${encodeURIComponent(holder.coldkey)}/balance/history?window=90d`,
+      `/api/v1/accounts/${encodeURIComponent(holderAddress)}/balance/history?window=90d`,
     ),
   );
   const point = history.points.findLast((entry) => !entry.carried);
   if (
-    history.ss58 !== holder.coldkey ||
+    history.ss58 !== holderAddress ||
     history.degraded ||
     history.captured_from === null ||
     history.point_count !== history.points.length ||
@@ -129,16 +130,16 @@ export async function checkStakeParity({ api, rpc, netuid }: StakeParityDeps) {
   const { block_number: balanceBlock } = point;
 
   const hotkey = accountSuffix(accountKey(holders.hotkey));
-  const coldkey = accountKey(holder.coldkey);
+  const holderKey = accountKey(holderAddress);
   const suffix = netuidSuffix(netuid);
   const poolSuffix = hotkey + suffix;
-  const shareSuffix = hotkey + accountSuffix(coldkey) + suffix;
+  const shareSuffix = hotkey + accountSuffix(holderKey) + suffix;
   const poolAlpha = stakeKey("TotalHotkeyAlpha", poolSuffix);
   const poolShares = stakeKey("TotalHotkeySharesV2", poolSuffix);
   const alphaV2 = stakeKey("AlphaV2", shareSuffix);
   const shareEpoch = stakeKey("AlphaShareEpoch", shareSuffix);
   const poolEpoch = stakeKey("AlphaSharePoolEpoch", poolSuffix);
-  const account = systemAccountStorageKey(coldkey);
+  const account = systemAccountStorageKey(holderKey);
 
   const requested = new Map<number, string[]>();
   for (const [block, keys] of [
