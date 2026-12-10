@@ -70,10 +70,25 @@ const BLOCK_SELECT =
 export function chainCoreBlockFeedSql(
   where: readonly string[],
   observedOrder: boolean,
+  requireAuthorCoverage = false,
 ): string {
-  return (
+  const order = observedOrder
+    ? "observed_at DESC, block_number DESC"
+    : "block_number DESC";
+  const page =
     `SELECT ${BLOCK_SELECT} FROM chain.block_rows WHERE ${where.join(" AND ")} ` +
-    `ORDER BY ${observedOrder ? "observed_at DESC, block_number DESC" : "block_number DESC"} LIMIT ?`
+    `ORDER BY ${order} LIMIT ?`;
+  if (!requireAuthorCoverage) return page;
+
+  // Verify contiguous headers and attribution in the same snapshot as the
+  // filtered page. The height primary key makes each row count once; genesis
+  // has no Aura author. The left join distinguishes a covered empty page from
+  // missing coverage without using a second query.
+  return (
+    "SELECT covered.complete AS author_coverage_complete, feed.* FROM (" +
+    "SELECT COUNT(*) FILTER (WHERE author IS NOT NULL OR block_number = 0) = ? AS complete " +
+    "FROM chain.blocks WHERE network_id = ? AND block_number BETWEEN ? AND ?" +
+    `) covered LEFT JOIN LATERAL (${page}) feed ON covered.complete ORDER BY ${order}`
   );
 }
 
