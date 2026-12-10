@@ -735,56 +735,50 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     coveredBy: "subnet-lifecycle",
   },
 
-  // Unserved observation storage has no scheduled writer yet (#12019).
-  // Enable cadence and completeness checks when the producer is introduced.
-  // Child rows have no arrival stamp; a parent capture timestamp cannot prove
-  // their persistence or supply the child's stamp required by crossCheckSql.
+  // The retired Root basket capture receiver's tables: no writer and no
+  // reader, the basket routes answering from the market store (migration
+  // 0078). Kept classified until a migration drops them.
   root_basket_captures: {
     column: "finished_at_ms",
     kind: "ms",
     maxAgeMs: null,
-    reason:
-      "storage contract only; no producer or published current view (#12019)",
+    reason: "receiver retired; no writer or reader",
   },
   root_basket_capture_pages: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason:
-      "no child timestamp; no producer or published current view (#12019)",
+    reason: "receiver retired; no writer or reader",
   },
   root_basket_fund_snapshots: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason:
-      "no child timestamp; no producer or published current view (#12019)",
+    reason: "receiver retired; no writer or reader",
   },
   root_basket_holdings: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason:
-      "no child timestamp; no producer or published current view (#12019)",
+    reason: "receiver retired; no writer or reader",
   },
   root_basket_targets: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason:
-      "no child timestamp; no producer or published current view (#12019)",
+    reason: "receiver retired; no writer or reader",
   },
   root_basket_capture_completions: {
     column: "accepted_at_ms",
     kind: "ms",
     maxAgeMs: null,
-    reason: "protected capture receiver only; no scheduled producer (#12019)",
+    reason: "receiver retired; no writer or reader",
   },
   root_basket_current: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "capture pointer has no timestamp; no scheduled producer (#12019)",
+    reason: "receiver retired; no writer or reader",
   },
 
   // Retained migration history describes the former database, not active

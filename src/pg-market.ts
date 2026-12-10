@@ -907,7 +907,7 @@ export interface BasketBenchmarkRange {
   windowBlocks: number | null;
 }
 
-/** The basket routes' fund ceiling (VALIDATOR_BASKETS_FUND_CAP). */
+/** The basket routes' fund ceiling. */
 const BASKET_FUND_CAP = 2_048;
 /** A hole in a basket history: consecutive samples further apart than a
  * return's baseline tolerance (two hourly spacings), so a window whose

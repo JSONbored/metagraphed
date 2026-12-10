@@ -10,8 +10,8 @@ credential material or production connection settings.
 The import this document qualified is complete and D1 is retired. The
 differential SQLite/PostgreSQL suites it links are pinned at the last commit
 that ran them; each family's runtime behaviour is owned by its native
-PostgreSQL suites (for example `tests/root-basket-runtime.pg18.ts`,
-`tests/native-raw-capture.pg18.ts` and `tests/pg-account-state.pg18.ts`).
+PostgreSQL suites (for example `tests/native-raw-capture.pg18.ts` and
+`tests/pg-account-state.pg18.ts`).
 
 ## Source baseline and complete coverage
 

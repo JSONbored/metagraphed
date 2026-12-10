@@ -5134,15 +5134,6 @@ async function handleSubnetOwnershipSyncProxy(request: Request, env: Env) {
   });
 }
 
-async function handleRootBasketCaptureSyncProxy(request: Request, env: Env) {
-  return proxyToDataApi(request, env, {
-    code: "root_basket_capture_sync_unavailable",
-    notBoundMessage: "The root basket capture sync tier is not bound.",
-    unreadableMessage:
-      "The root basket capture sync tier returned an unreadable response.",
-  });
-}
-
 // Proxies POST /api/v1/internal/poller-lane-health-sync -- the poller's own
 // tick outcomes (#9599). NOT a data lane: this is the DIAGNOSTIC channel, and
 // it exists because hotkey_alpha failed 95 seconds into every run for ten hours
@@ -6316,9 +6307,6 @@ async function dispatchRequest(
   }
   if (url.pathname === "/api/v1/internal/subnet-ownership-sync") {
     return handleSubnetOwnershipSyncProxy(request, env);
-  }
-  if (url.pathname === "/api/v1/internal/root-basket-capture-sync") {
-    return handleRootBasketCaptureSyncProxy(request, env);
   }
   // The write path for the producer's state-family snapshots
   // (src/state-snapshot-sync.ts): one path per family, every one a POST the

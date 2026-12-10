@@ -86,7 +86,6 @@ import {
   createPgNeuronCaptureStore,
   type PgNeuronCaptureOptions,
 } from "./pg-neuron-capture.ts";
-import { createPgRootBasketStore } from "./root-basket-pg.ts";
 import { createPgStateSnapshotStore } from "./pg-state-snapshot.ts";
 import {
   createPgRelationRanges,
@@ -296,7 +295,6 @@ export function createNativeStateBindings(
     EVM_ASSOCIATIONS_STORE: createPgEvmAssociationsStore(stateViews),
     TAO_USD_ORACLE_STORE: economics.oracle,
     NEURON_CAPTURE_STORE: capture,
-    ROOT_BASKET_STORE: createPgRootBasketStore(app),
     STATE_SNAPSHOT_STORE: withRelationRanges(
       createPgStateSnapshotStore(app),
       createPgRelationRanges(state),

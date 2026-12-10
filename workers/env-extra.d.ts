@@ -247,8 +247,6 @@ interface RuntimeSecretEnv {
   MCP_SURFACE_CREDENTIAL_SECRET?: string;
   NEURON_DAILY_BACKFILL_SECRET?: string;
   NEURONS_SYNC_SECRET?: string;
-  /** Optional authentication for the bounded internal capture receiver. */
-  ROOT_BASKET_CAPTURE_SYNC_SECRET?: string;
   /** Authentication for the fixed-table native D1 archive export. */
   STATE_EXPORT_SECRET?: string;
   /** Authentication for the producer's state-family snapshots

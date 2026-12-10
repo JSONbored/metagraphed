@@ -1,9 +1,7 @@
 // The Root-basket serving family (#13163): the pure builders, the account-id
-// conversion, the capture-store loaders, and the REST handlers. The GraphQL
+// conversion, the market-store loaders, and the REST handlers. The GraphQL
 // and MCP mirrors are exercised in tests/graphql.test.ts and
-// tests/mcp-neuron-hotkey-lookup.test.ts; the real PostgreSQL schema and the
-// migration-0046 era constraint behind the loaders are proven by
-// tests/root-basket-v490.pg18.ts.
+// tests/mcp-neuron-hotkey-lookup.test.ts.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
@@ -14,15 +12,14 @@ import {
   formatBasketFund,
   loadValidatorBasket,
   loadValidatorBaskets,
-  VALIDATOR_BASKETS_FUND_CAP,
 } from "../src/validator-baskets.ts";
-import { ROOT_BASKET_CAPTURE_LIMITS } from "../src/root-basket-capture-write.ts";
 import {
   handleChainBaskets,
   handleValidatorBasket,
 } from "../workers/request-handlers/entities.ts";
 import { handleRequest } from "../workers/api.ts";
 import type { Row } from "./row-type.ts";
+import { marketStoreDouble } from "./helpers/market-store-double.ts";
 
 const HOTKEY = "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5";
 const ACCOUNT_HEX = basketAccountHex(HOTKEY)!;
@@ -90,12 +87,6 @@ describe("basketAccountHex", () => {
     for (const value of ["", "nope", "5short"]) {
       assert.equal(basketAccountHex(value), null);
     }
-  });
-
-  test("the fund cap restates the receiver ceiling it mirrors", () => {
-    // The capture-write module owns the ceiling but is deliberately kept out
-    // of the request-worker graphs; this pin keeps the restated literal honest.
-    assert.equal(VALIDATOR_BASKETS_FUND_CAP, ROOT_BASKET_CAPTURE_LIMITS.funds);
   });
 });
 
@@ -402,34 +393,40 @@ function storeEnv(rows: {
   targets?: Row[];
   fail?: boolean;
 }) {
-  const calls: { sql: string; params?: readonly unknown[] }[] = [];
-  const read = {
-    async first(sql: string, params?: readonly unknown[]) {
-      calls.push({ sql, params });
-      if (rows.fail) throw new Error("native unavailable");
-      if (/FROM root_basket_captures/.test(sql)) return rows.capture ?? null;
-      return rows.fund ?? null;
-    },
-    async query(sql: string, params?: readonly unknown[]) {
-      calls.push({ sql, params });
-      if (/root_basket_holdings/.test(sql)) return rows.holdings ?? [];
-      if (/root_basket_targets/.test(sql)) return rows.targets ?? [];
-      return rows.funds ?? [];
-    },
+  const calls: { method: string; args: unknown[] }[] = [];
+  const answer = <T>(method: string, args: unknown[], value: T) => {
+    calls.push({ method, args });
+    if (rows.fail) throw new Error("native unavailable");
+    return rows.capture ? value : null;
   };
   return {
     calls,
-    env: { ROOT_BASKET_STORE: { write: async () => ({}), read } },
+    env: {
+      MARKET_STORE: marketStoreDouble({
+        baskets: async () =>
+          answer("baskets", [], {
+            capture: rows.capture,
+            funds: rows.funds ?? [],
+          }),
+        basket: async (hex: string) =>
+          answer("basket", [hex], {
+            capture: rows.capture,
+            fund: rows.fund ?? null,
+            holdings: rows.fund ? (rows.holdings ?? []) : [],
+            targets: rows.fund ? (rows.targets ?? []) : [],
+          }),
+      }),
+    },
   };
 }
 
 describe("loadValidatorBaskets / loadValidatorBasket", () => {
-  test("no ROOT_BASKET_STORE key means the null decline", async () => {
+  test("no MARKET_STORE key means the null decline", async () => {
     assert.equal(await loadValidatorBaskets({}), null);
     assert.equal(await loadValidatorBasket({}, ACCOUNT_HEX), null);
   });
 
-  test("no completed capture is the same decline", async () => {
+  test("no capture is the same decline", async () => {
     const { env } = storeEnv({ capture: null });
     assert.equal(await loadValidatorBaskets(env), null);
     assert.equal(await loadValidatorBasket(env, ACCOUNT_HEX), null);
@@ -441,20 +438,14 @@ describe("loadValidatorBaskets / loadValidatorBasket", () => {
     assert.equal(await loadValidatorBasket(env, ACCOUNT_HEX), null);
   });
 
-  test("serves the newest completed capture's funds through one bounded read", async () => {
+  test("serves the newest capture's funds through one store read", async () => {
     const { calls, env } = storeEnv({
       capture: captureRow(),
       funds: [fundRow()],
     });
     const loaded = await loadValidatorBaskets(env);
     assert.deepEqual(loaded, { capture: captureRow(), funds: [fundRow()] });
-    assert.match(calls[0].sql, /JOIN root_basket_capture_completions/);
-    assert.match(calls[0].sql, /network = 'finney'/);
-    assert.match(
-      calls[1].sql,
-      new RegExp(`LIMIT ${VALIDATOR_BASKETS_FUND_CAP}$`),
-    );
-    assert.deepEqual(calls[1].params, [captureRow().capture_id]);
+    assert.deepEqual(calls, [{ method: "baskets", args: [] }]);
   });
 
   test("a capture without this hotkey's fund loads as a measured absence", async () => {
@@ -465,8 +456,7 @@ describe("loadValidatorBaskets / loadValidatorBasket", () => {
       holdings: [],
       targets: [],
     });
-    // The holdings/targets reads are skipped: there is no fund to scope them.
-    assert.equal(calls.length, 2);
+    assert.deepEqual(calls, [{ method: "basket", args: [ACCOUNT_HEX] }]);
   });
 
   test("loads one fund with its holdings and targets", async () => {

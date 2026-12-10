@@ -67,7 +67,6 @@ import {
 } from "../src/neuron-snapshot-read.ts";
 import { TAO_USD_TABLES } from "../src/read-store-tables.ts";
 import { readStore } from "../src/read-store.ts";
-import { handleRootBasketCaptureSync } from "../src/root-basket-capture-sync.ts";
 import {
   handleStateSnapshotSync,
   stateSnapshotFamily,
@@ -8228,15 +8227,6 @@ async function dispatchDataApiRequest(
       url.pathname === "/api/v1/internal/state-export"
     ) {
       return handleStateExport(request, env);
-    }
-    if (
-      request.method === "POST" &&
-      url.pathname === "/api/v1/internal/root-basket-capture-sync"
-    ) {
-      return handleRootBasketCaptureSync(request, env, {
-        onError: (error) =>
-          captureDataApiError(error, "root-basket-capture-sync", env),
-      });
     }
     if (
       request.method === "POST" &&

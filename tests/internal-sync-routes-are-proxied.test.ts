@@ -116,11 +116,19 @@ describe("every internal sync route is reachable from the public host", () => {
     // producer sees the same status either way, and the main Worker's logs
     // show a request it handled.
     const forwarded = dataApiProxiedRoutes();
-    // Nine since the four stake sync routes retired (MET-7467).
-    assert.ok(
-      forwarded.size >= 9,
-      `only ${forwarded.size} data-api proxy(ies) resolved -- the handler scan broke`,
-    );
+    // Named anchors, not a count: a count floor fails exactly when a sync
+    // route is retired on purpose, while a broken handler scan still drops
+    // these.
+    for (const path of [
+      "/api/v1/internal/chain-detail-sync",
+      "/api/v1/internal/neurons-sync",
+      "/api/v1/internal/subnet-identity-sync",
+      "/api/v1/internal/subnet-hyperparams-sync",
+    ])
+      assert.ok(
+        forwarded.has(path),
+        `${path} was not resolved as a data-api proxy -- the handler scan broke`,
+      );
     const dangling = [...forwarded].filter((path) => !served.has(path)).sort();
     assert.deepEqual(
       dangling,
