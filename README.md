@@ -159,7 +159,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 
 <!-- BEGIN:REGISTRY-CATALOG -->
 
-**136 subnets registered on chain**, each under its on-chain name; **116 with a curated profile** — 100 with a site, 41 with docs, 104 with a public repo. Live health, search and history at **[metagraph.sh](https://metagraph.sh)**; per-subnet JSON at `https://api.metagraph.sh/api/v1/subnets/{netuid}`. Root (SN0) is base-layer chain infrastructure, listed below but not counted as a subnet.
+**136 subnets registered on chain**, each under its on-chain name; **115 with a curated profile** — 99 with a site, 41 with docs, 103 with a public repo. Live health, search and history at **[metagraph.sh](https://metagraph.sh)**; per-subnet JSON at `https://api.metagraph.sh/api/v1/subnets/{netuid}`. Root (SN0) is base-layer chain infrastructure, listed below but not counted as a subnet.
 
 **Focus areas:** `compute` 9 · `data` 5 · `inference` 5 · `language-models` 4 · `defi` 3 · `finance` 3 · `tee` 3 · `dashboard` 2 · `decentralized-training` 2 · `distributed-training` 2 · `mcp` 2 · `prediction-markets` 2
 
@@ -222,7 +222,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 - **[Gradients](https://metagraph.sh/subnets/56)** `SN56` — `ai-training` `operational-interface` · [site](https://www.gradients.io/) · [docs](https://api.gradients.io/docs) · [repo](https://github.com/gradients-ai/G.O.D)
 - **[Roa](https://metagraph.sh/subnets/57)** `SN57`
 - **[Attune](https://metagraph.sh/subnets/58)** `SN58` — `ai-marketplace` `payments` · [site](https://attune.robotensor.ai) · [docs](https://handshake58.com/skill.md) · [repo](https://github.com/robotensor/attune-subnet)
-- **[agent-arena](https://metagraph.sh/subnets/59)** `SN59` — `language` · [site](https://babelbit.ai/) · [repo](https://github.com/babelbit/babelbit_subnet)
+- **[Subnet 59](https://metagraph.sh/subnets/59)** `SN59`
 - **[Bitsec.ai](https://metagraph.sh/subnets/60)** `SN60` — `security` · [site](https://bitsec.ai) · [repo](https://github.com/Bitsec-AI/sandbox)
 - **[RedTeam](https://metagraph.sh/subnets/61)** `SN61` — `cybersecurity` · [site](https://www.theredteam.io/) · [docs](https://docs.theredteam.io/) · [repo](https://github.com/RedTeamSubnet/RedTeam)
 - **[Ridges](https://metagraph.sh/subnets/62)** `SN62` — `agents` · [site](https://www.ridges.ai/) · [repo](https://github.com/ridgesai/ridges)
