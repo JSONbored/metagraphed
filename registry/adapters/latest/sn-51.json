@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T10:38:27.675Z",
+      "captured_at": "2026-12-10T11:56:46.590Z",
       "captured_count": 3,
       "schema_count": 3,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:27.596Z",
+          "captured_at": "2026-12-10T11:56:46.454Z",
           "content_type": "application/json",
           "hash": "999af01aa91c86ff007882fbe668f3ee83a315d17a605ff15ed7cf2a1f9ab69d",
-          "latency_ms": 219,
+          "latency_ms": 158,
           "name": "Lium Backend API OpenAPI schema",
           "provider": "lium",
           "schema_url": "https://lium.io/api/openapi.json",
@@ -64,10 +64,10 @@
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:27.675Z",
+          "captured_at": "2026-12-10T11:56:46.512Z",
           "content_type": "application/json",
           "hash": "999af01aa91c86ff007882fbe668f3ee83a315d17a605ff15ed7cf2a1f9ab69d",
-          "latency_ms": 222,
+          "latency_ms": 107,
           "name": "lium.io OpenAPI JSON",
           "provider": "lium",
           "schema_url": "https://lium.io/openapi.json",
@@ -119,10 +119,10 @@
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:27.615Z",
+          "captured_at": "2026-12-10T11:56:46.590Z",
           "content_type": "application/json",
           "hash": "999af01aa91c86ff007882fbe668f3ee83a315d17a605ff15ed7cf2a1f9ab69d",
-          "latency_ms": 156,
+          "latency_ms": 217,
           "name": "lium.io Swagger JSON",
           "provider": "lium",
           "schema_url": "https://lium.io/swagger.json",
@@ -178,7 +178,7 @@
       "total_path_count": 735
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T10:38:27.675Z",
+      "captured_at": "2026-12-10T11:56:46.590Z",
       "status": "captured",
       "surface_count": 150,
       "surfaces": [
@@ -1685,7 +1685,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-10T10:26:54.500Z",
+  "generated_at": "2026-12-10T11:45:50.179Z",
   "netuid": 51,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
