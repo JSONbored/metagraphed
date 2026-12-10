@@ -22,6 +22,12 @@ const schemaExists = async () =>
       "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'retained') AS held",
     )
   ).rows[0]!.held;
+const sourceMeta = async () =>
+  (
+    await db.query<{ name: string }>(
+      "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'source_meta' ORDER BY 1",
+    )
+  ).rows.map((row) => row.name);
 const blockRows = async () =>
   (
     await db.query<{ count: number }>(
@@ -45,8 +51,10 @@ beforeEach(async () => {
   await db.exec(
     `DROP VIEW IF EXISTS public.retained_probe;
      DROP SCHEMA IF EXISTS retained CASCADE;
-     DROP SCHEMA IF EXISTS chain CASCADE;`,
+     DROP SCHEMA IF EXISTS chain CASCADE;
+     DROP SCHEMA IF EXISTS source_meta CASCADE;`,
   );
+  await db.exec(sql("0000_source_metadata.sql"));
   await db.exec(sql("0001_retained_blocks.sql"));
   await db.exec(sql("0003_retained_feed_order.sql"));
   // The chain core's coverage record (0057), as the guard reads it.
@@ -79,6 +87,11 @@ test("held by the chain core's coverage, the copy and its schema are dropped wit
   assert.equal(await blockRows(), 3);
   await apply();
   assert.equal(await schemaExists(), false);
+  // The copy's import bookkeeping goes with it; the state ledger stays.
+  assert.deepEqual(await sourceMeta(), [
+    "state_d1_migrations",
+    "state_sqlite_sequence",
+  ]);
 });
 
 test("applying it again changes nothing", async () => {
@@ -93,6 +106,7 @@ test("a served height below the coverage floor aborts, and nothing is dropped", 
   await assert.rejects(apply(), /network 0 reach block 100, below/);
   assert.equal(await schemaExists(), true);
   assert.equal(await blockRows(), 3);
+  assert.equal((await sourceMeta()).length, 4);
 });
 
 test("a served height above the coverage ceiling aborts, and nothing is dropped", async () => {

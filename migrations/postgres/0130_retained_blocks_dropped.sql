@@ -4,7 +4,8 @@
 -- and sync route retired (#13852) and every block route answers from the
 -- chain core, which holds every block from genesis; no code, view, function
 -- or trigger outside the schema names them, and no native source declares
--- them.
+-- them. Its import bookkeeping in source_meta (the retained D1 migration
+-- ledger and sqlite_sequence rows, read only by 0002) goes with it.
 --
 -- GUARDED. The copy is dropped only when the chain core already holds
 -- everything it served: for each network the view answered (network 0 is
@@ -74,3 +75,8 @@ DROP TABLE IF EXISTS retained.history_block_source_counts;
 DROP TABLE IF EXISTS retained.history_block_sources;
 DROP TABLE IF EXISTS retained.history_block_state;
 DROP SCHEMA IF EXISTS retained;
+
+-- The copy's import bookkeeping (0000): its source D1 migration ledger and
+-- sqlite_sequence rows, which only 0002's one-time sequence floor read.
+DROP TABLE IF EXISTS source_meta.retained_d1_migrations;
+DROP TABLE IF EXISTS source_meta.retained_sqlite_sequence;
