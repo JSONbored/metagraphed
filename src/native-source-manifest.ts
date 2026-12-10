@@ -213,6 +213,7 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "balance_days",
     "balances",
     "basket_holdings",
+    "block_times",
     "bond_epochs",
     "chain_params",
     "chain_values",
