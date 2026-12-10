@@ -1283,13 +1283,52 @@ test("public artifacts are internally consistent", () => {
     const teamProviders = (providersArtifact.providers as Row[]).filter(
       (provider: Row) => provider.kind === "subnet-team",
     );
-    const withTeam = (profiles.profiles as Row[]).filter(
-      (profile: Row) => profile.team,
+    // A team is known only where a curated manifest describes the netuid's
+    // current registration; a chain-only netuid (never curated, or re-registered
+    // by a new team) has none, and naming one there is the previous team's
+    // provider leaking onto the new registration.
+    const registrationBlock = new Map(
+      (native.subnets as Row[]).map((subnet: Row) => [
+        subnet.netuid,
+        subnet.registered_at_block,
+      ]),
     );
+    const curatedNetuids = new Set(
+      readdirSync(path.join(sandbox.root, "registry/subnets"))
+        .filter((file) => file.endsWith(".json"))
+        .map((file) =>
+          JSON.parse(
+            readFileSync(
+              path.join(sandbox.root, "registry/subnets", file),
+              "utf8",
+            ),
+          ),
+        )
+        .filter(
+          (overlay: Row) =>
+            overlay.registered_at_block ===
+            registrationBlock.get(overlay.netuid),
+        )
+        .map((overlay: Row) => overlay.netuid),
+    );
+    const curatedProfiles = (profiles.profiles as Row[]).filter(
+      (profile: Row) =>
+        profile.netuid !== 0 && curatedNetuids.has(profile.netuid),
+    );
+    const withTeam = curatedProfiles.filter((profile: Row) => profile.team);
     assert.equal(
-      withTeam.length > (profiles.profiles as Row[]).length * 0.9,
+      withTeam.length > curatedProfiles.length * 0.9,
       true,
-      `expected >90% of profiles to resolve a team, got ${withTeam.length}/${(profiles.profiles as Row[]).length}`,
+      `expected >90% of curated profiles to resolve a team, got ${withTeam.length}/${curatedProfiles.length}`,
+    );
+    assert.deepEqual(
+      (profiles.profiles as Row[])
+        .filter(
+          (profile: Row) => !curatedNetuids.has(profile.netuid) && profile.team,
+        )
+        .map((profile: Row) => `${profile.netuid}: ${profile.team}`),
+      [],
+      "a chain-only profile names no team",
     );
     for (const profile of withTeam) {
       assert.equal(
