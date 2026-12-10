@@ -33669,7 +33669,7 @@
       "error": null,
       "kind": "dashboard",
       "netuid": 90,
-      "provider": "degenbrain",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -33688,7 +33688,7 @@
       "error": null,
       "kind": "data-artifact",
       "netuid": 90,
-      "provider": "degenbrain",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -33707,7 +33707,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 90,
-      "provider": "degenbrain",
+      "provider": "opentensor",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -33725,7 +33725,7 @@
       "error": null,
       "kind": "website",
       "netuid": 90,
-      "provider": "degenbrain",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -33839,7 +33839,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 90,
-      "provider": "degenbrain",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -33858,7 +33858,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 90,
-      "provider": "degenbrain",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -33877,7 +33877,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 90,
-      "provider": "degenbrain",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -33896,7 +33896,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 90,
-      "provider": "degenbrain",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -33915,7 +33915,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 90,
-      "provider": "degenbrain",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -33934,7 +33934,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 90,
-      "provider": "degenbrain",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -33953,7 +33953,7 @@
       "error": null,
       "kind": "dashboard",
       "netuid": 90,
-      "provider": "degenbrain",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -33973,7 +33973,7 @@
       "error": null,
       "kind": "website",
       "netuid": 90,
-      "provider": "degenbrain",
+      "provider": "opentensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -50599,7 +50599,6 @@
       "compelle": 14,
       "compute-horde": 10,
       "connito": 9,
-      "degenbrain": 12,
       "desearch": 20,
       "ditto-assistant": 18,
       "djinn": 17,
@@ -50646,7 +50645,7 @@
       "numinous": 15,
       "one-covenant": 50,
       "oneoneone": 5,
-      "opentensor": 198,
+      "opentensor": 210,
       "oro": 19,
       "platform-network": 14,
       "poker44": 18,
