@@ -66,7 +66,6 @@ const BLOCK_SELECT =
   "native_transfer_tao, stake_flow_tao, economic_activity_tao, fee_tao, tip_tao, " +
   "issuance_tao, subnet_ids";
 
-/** A page of blocks newest first, under the caller's bound predicates. */
 export function chainCoreBlockFeedSql(
   where: readonly string[],
   observedOrder: boolean,
@@ -91,6 +90,39 @@ export function chainCoreBlockFeedSql(
     `) covered LEFT JOIN LATERAL (${page}) feed ON covered.complete ORDER BY ${order}`
   );
 }
+
+/** Page a known author after checking the indexed interval for missing rows
+ * and missing attribution. Binds: lower height, upper height (null: the held
+ * head), cursor ceiling (null: none), network, author, limit. One statement, so
+ * a block inserted after the coverage check cannot join the page. The page is
+ * an index-ordered seek on blocks_by_author (migration 0127) capped by LIMIT. */
+export const CHAIN_CORE_INDEXED_AUTHOR_FEED = `WITH bounds AS MATERIALIZED (
+    SELECT c.network_id, c.complete_from, c.complete_through, ?::bigint AS requested_from,
+      LEAST(COALESCE(?::bigint, (SELECT MAX(b.block_number) FROM chain.blocks b
+        WHERE b.network_id = c.network_id)), ?::bigint) AS requested_through
+    FROM chain.coverage c WHERE c.network_id = ? AND c.family = 'blocks'
+  ), covered AS MATERIALIZED (
+    SELECT r.*, r.requested_through IS NOT NULL AND (
+      r.requested_from > r.requested_through OR (
+        r.requested_from >= r.complete_from AND r.requested_through <= r.complete_through
+        AND NOT EXISTS (SELECT FROM chain.blocks pending WHERE pending.network_id = r.network_id
+          AND pending.block_number BETWEEN r.requested_from AND r.requested_through
+          AND pending.block_number > 0 AND pending.author IS NULL)
+      )) AS complete FROM bounds r
+  )
+  SELECT covered.complete AS author_coverage_complete, feed.* FROM covered
+  LEFT JOIN LATERAL (
+    SELECT ${BLOCK_SELECT} FROM (
+      SELECT b.block_number AS candidate_number FROM chain.blocks b
+      WHERE covered.complete AND b.network_id = covered.network_id
+        AND b.block_number BETWEEN covered.requested_from AND covered.requested_through
+        AND b.block_number > 0 AND b.author = (SELECT a.account FROM chain.accounts a WHERE a.ss58 = ?)
+      ORDER BY b.block_number DESC LIMIT ?
+    ) keys CROSS JOIN LATERAL (
+      SELECT * FROM chain.block_rows r WHERE r.network_id = covered.network_id
+        AND r.block_number = keys.candidate_number LIMIT 1
+    ) detail
+  ) feed ON covered.complete ORDER BY block_number DESC`;
 
 /** One block by height: (network, height). */
 export const CHAIN_CORE_BLOCK_BY_HEIGHT = `SELECT ${BLOCK_SELECT} FROM chain.block_rows WHERE network_id = ? AND block_number = ? LIMIT 1`;

@@ -1326,6 +1326,19 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // The relation refills leave the writer's insert for a job of their own:
   // a function and a procedure, no table.
   "0126_relation_refill_job.sql": { tables: [], anchors: [] },
+  "0127_chain_core_block_author_feeds.sql": {
+    tables: [],
+    anchors: [
+      {
+        file: "src/chain-core-read.ts",
+        symbol: "pending.block_number > 0 AND pending.author IS NULL",
+      },
+      {
+        file: "src/blocks-cold-tier.ts",
+        symbol: "chainCoreIndexedAuthorRows(",
+      },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:
