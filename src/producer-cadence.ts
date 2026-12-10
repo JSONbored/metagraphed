@@ -55,9 +55,6 @@
  * nominators, self stake) retired with their sync lanes (MET-7467).
  */
 export const PRODUCER_CADENCE_SECS = {
-  /** ACCOUNT_BALANCES_POLL_SECS. Measured 2026-08-09: p50 gap 5.79h, max 6.01h
-   * across 19 passes -- the configured value, confirmed. */
-  account_balances: 21_600,
   /** METAGRAPH_POLL_SECS. The one cadence buildEnvVars sets unconditionally. */
   metagraph: 900,
   /** The top-holders flow materialization, rebuilt daily. */
@@ -93,10 +90,7 @@ export const PRODUCER_CADENCE_SECS = {
    * TOP_HOLDERS_HOLDINGS_REFRESH_CRON (#9632).
    *
    * Two entries for one object, because it has two writers on two cadences and
-   * a single number could only bound one of them. Faster than its own slowest
-   * input on purpose -- `account_balances` is declared at 21,600 s above and
-   * lands irregularly inside it, so a consumer on the producer's period is at
-   * the mercy of the phase between them.
+   * a single number could only bound one of them.
    */
   top_holders_holdings: 10_800,
   /**
@@ -293,9 +287,6 @@ function evenlySpaced(field: string, period: number): number | null {
  * floor under a bound that is not measured in cadences.
  */
 export const LANE_PRODUCER: Readonly<Record<string, ProducerLane>> = {
-  "account-balances": "account_balances",
-  "neon:account-balances": "account_balances",
-  "neon:account-balances-pass": "account_balances",
   // Its own staleness watchdog already declares this producer --
   // `missedTicksMs("metagraph", 3)` in neurons-staleness-watchdog.ts -- so the
   // lane had a STALENESS floor and no SILENCE floor, which is the asymmetry

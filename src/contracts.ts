@@ -2089,7 +2089,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "account-balance",
     "/metagraph/accounts/{ss58}/balance.json",
-    "Live TAO balance (free+reserved, in TAO) for a finney account, queried from the RPC at request time with 60s KV cache. balance_tao is null on RPC failure. (#1818)",
+    "TAO balance (free+reserved, in TAO) for an account: on mainnet the producer's newest System.Account pass from typed state (state.balances), queried_at that pass's observation time; on testnet a chain read at request time with a 60s KV cache. balance_tao is null when no value can be read. (#1818)",
     "AccountBalanceArtifact",
     COMPUTED_LIVE,
   ),
@@ -4754,7 +4754,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/accounts/{ss58}/balance",
     "/metagraph/accounts/{ss58}/balance.json",
-    "Fetch the live TAO balance (free + reserved, in TAO) for one account, queried from the finney RPC at request time with 60s KV cache. Returns 400 on invalid ss58; balance_tao is null on RPC failure (200, consistent with blocks/extrinsics null-on-miss).",
+    "Fetch the TAO balance (free + reserved, in TAO) for one account: on mainnet from the producer's newest System.Account pass in typed state, queried_at that pass's observation time; on testnet from the chain at request time with a 60s KV cache. Returns 400 on invalid ss58; balance_tao is null when no value can be read (200, consistent with blocks/extrinsics null-on-miss).",
     "short",
     ["accounts"],
     [],
@@ -6517,9 +6517,9 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   "/api/v1/chain/baskets/coverage",
   "/api/v1/validators/{hotkey}/basket",
   "/api/v1/validators/{hotkey}/basket/history",
-  // #13164: app.subnet_gamma, app.chain_gamma, app.gamma_deposits and
-  // app.subnet_services have no network column -- a testnet-addressed
-  // request would be served MAINNET Gamma state the day the captures fill.
+  // #13164: market.pool_samples and state.gamma_network, gamma_deposits and
+  // subnet_services have no network column -- a testnet-addressed request
+  // would be served MAINNET Gamma state.
   "/api/v1/subnets/{netuid}/gamma",
   "/api/v1/subnets/{netuid}/gamma/history",
   "/api/v1/chain/gamma",
@@ -6559,9 +6559,8 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // state.metagraph_epochs and state.weights carry no network dimension,
   // and the funder read is finney's.
   "/api/v1/subnets/{netuid}/insider-signals",
-  // #13165: app.swap_balancer and app.alpha_assets have no network column --
-  // a testnet-addressed request would be served MAINNET balancer state the
-  // day the captures fill.
+  // #13165: market.pool_samples has no network column -- a testnet-addressed
+  // request would be served MAINNET balancer state.
   "/api/v1/subnets/{netuid}/swap",
   "/api/v1/subnets/{netuid}/alpha-assets",
   // #13165: the LimitOrders relation events have no network column either.

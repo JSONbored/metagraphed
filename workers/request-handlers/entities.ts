@@ -3681,12 +3681,11 @@ export async function handleAdminActions(request: Request, env: Env, url: URL) {
 }
 
 // GET /api/v1/chain/baskets (#13163): every validator's Root basket fund at
-// the newest completed capture, read through the ROOT_BASKET_STORE seam. No
-// store bound -- today's deployed Workers -- no completed capture, or a
-// failed read is the same schema-stable decline: capture null, fund_count
-// null, baskets empty, marked as a tier fallback. With a capture present an
-// empty list is a real measurement (a completed capture is a verified
-// complete enumeration), so only the null-capture body is marked degraded.
+// the newest capture, read from the market store. No store bound, no capture,
+// or a failed read is the same schema-stable decline: capture null,
+// fund_count null, baskets empty, marked as a tier fallback. With a capture
+// present an empty list is a real measurement (a capture is written only
+// whole), so only the null-capture body is marked degraded.
 export async function handleChainBaskets(request: Request, env: Env) {
   const loaded = await loadValidatorBaskets(env);
   const data = buildValidatorBaskets(loaded);
@@ -7369,10 +7368,11 @@ export async function handleSubnetEventSummary(
 
 export const BALANCE_RATE_LIMIT = { limit: 100, windowSeconds: 60 };
 
-// GET /api/v1/accounts/{ss58}/balance (#1818): live TAO balance (free+reserved)
-// for one account, queried from the finney RPC at request time. 60s KV cache via
-// METAGRAPH_CONTROL. Returns 400 on invalid ss58; 200 with balance_tao:null on
-// RPC failure (schema-stable, consistent with blocks/extrinsics null-on-miss).
+// GET /api/v1/accounts/{ss58}/balance (#1818): TAO balance (free+reserved)
+// for one account, from typed state on mainnet and a chain read on testnet (60s
+// KV cache via METAGRAPH_CONTROL). Returns 400 on invalid ss58; 200 with
+// balance_tao:null when no value can be read (schema-stable, consistent with
+// blocks/extrinsics null-on-miss).
 // Served through the shared envelopeResponse so it carries the same ok/data
 // envelope, weak ETag, contract-version header, and 304/HEAD handling as every
 // other route — the body matches the AccountBalanceArtifact data schema.

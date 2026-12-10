@@ -57,7 +57,7 @@ export const NATIVE_ROLE_DEFAULTS = Object.freeze({
     METAGRAPH_NEURONS_SOURCE: "data-api",
     METAGRAPH_SUBNET_HYPERPARAMS_SOURCE: "data-api",
     METAGRAPH_ACCOUNT_IDENTITY_SOURCE: "data-api",
-    SYNC_QUEUE_LANES: "account-balances,chain-detail",
+    SYNC_QUEUE_LANES: "chain-detail",
     POSTHOG_EXCEPTION_STORM_WINDOW_MS: "300000",
     POSTHOG_TRACES_SAMPLE_RATE: "0.002",
   },
@@ -68,7 +68,6 @@ export const NATIVE_ROLE_DEFAULTS = Object.freeze({
 } as const);
 
 export const NATIVE_SETTING_KEYS = Object.freeze([
-  "ACCOUNT_BALANCES_SYNC_SECRET",
   "ACCOUNT_IDENTITY_SYNC_SECRET",
   "ACCOUNT_TIER_PROMOTE_INTERNAL_TOKEN",
   "AI_INFERENCE_BASE_URL",
@@ -146,6 +145,8 @@ export const NATIVE_SETTING_KEYS = Object.freeze([
   "RESEND_API_KEY",
   "RESEND_FROM_ADDRESS",
   "ROLLUP_SYNC_SECRET",
+  // Accepted and unread: the retired Root basket capture receiver's secret,
+  // kept until no deployment supplies it, since an unknown key stops start.
   "ROOT_BASKET_CAPTURE_SYNC_SECRET",
   "RPC_USAGE_SYNC_SECRET",
   "STATE_EXPORT_SECRET",
@@ -223,7 +224,6 @@ export const NATIVE_REQUIRED_SECRETS = Object.freeze({
     "CHAIN_FIREHOSE_SYNC_SECRET",
     "STATE_EXPORT_SECRET",
     "HEALTH_CHECKS_SYNC_SECRET",
-    "ROOT_BASKET_CAPTURE_SYNC_SECRET",
     "RPC_USAGE_SYNC_SECRET",
     "WEBHOOK_DISPATCH_SECRET",
     "METAGRAPH_WEBHOOK_SUBSCRIPTION_TOKEN",
@@ -241,7 +241,6 @@ export const NATIVE_REQUIRED_SECRETS = Object.freeze({
     "ALERT_TRIGGERS_INTERNAL_TOKEN",
   ],
   data: [
-    "ACCOUNT_BALANCES_SYNC_SECRET",
     "ACCOUNT_IDENTITY_SYNC_SECRET",
     "ACCOUNT_TIER_PROMOTE_INTERNAL_TOKEN",
     "ALERT_TRIGGERS_INTERNAL_TOKEN",

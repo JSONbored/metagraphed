@@ -14,13 +14,9 @@ import {
   mirrorBlocksHeadToNeon,
   mirrorRawCaptureStateToNeon,
 } from "../src/capture-state-neon-write.ts";
-import { mirrorLedgerToNeon } from "../src/ledger-neon-write.ts";
 import { mirrorFamilyToNeon } from "../src/hyperparams-identity-neon-write.ts";
 import { mirrorNeuronSnapshotToNeon } from "../src/neurons-neon-write.ts";
-import dataApi, {
-  neonOwnsLedger,
-  neonOwnsFamily,
-} from "../workers/data-api.ts";
+import dataApi, { neonOwnsFamily } from "../workers/data-api.ts";
 import type { PgSql } from "../src/pg-sql.ts";
 import { mockEnv } from "./row-type.ts";
 import { dataApiEnv } from "../scripts/lib/worker-env.ts";
@@ -33,8 +29,6 @@ const tables = [
   "compute_declarations",
   "blocks_head",
   "raw_capture_state",
-  "account_balances",
-  "account_balances_passes",
   "subnet_hyperparams",
   "subnet_hyperparams_history",
   "account_identity",
@@ -47,7 +41,6 @@ const tables = [
 const lanes = [
   "blocks-head",
   "raw-capture-state",
-  "account-balances",
   "subnet-hyperparams",
   "account-identity",
   "subnet-identity",
@@ -190,9 +183,7 @@ describe("native producer ownership", () => {
   test("capture caller gates and tagged diff reads select native ownership", async () => {
     const f = fixture();
     const env = dataApiEnv(f.env);
-    assert.equal(neonOwnsLedger(dataApiEnv(), "account-balances"), false);
     assert.equal(neonOwnsFamily(dataApiEnv(), "account-identity"), false);
-    assert.equal(neonOwnsLedger(env, "account-balances"), true);
     assert.equal(neonOwnsFamily(env, "account-identity"), true);
     assert.throws(() => neonOwnsFamily(env, "unknown"), /unavailable/);
     const sql = selectedNativeProducerSql(f.env, ["account_identity"]);
@@ -238,16 +229,10 @@ describe("native producer ownership", () => {
       () => createPgProducerBindings(f.source, ["neurons"]),
       /does not own/,
     );
-    assert.throws(
-      () =>
-        createPgProducerBindings(
-          { ...f.source, relations: ["account_balances"] },
-          ["account-balances"],
-        ),
-      /does not own/,
-    );
-    // The stake ledgers' lanes retired with their sync routes (MET-7467).
+    // The stake ledgers' lanes retired with their sync routes (MET-7467),
+    // and the account-balances lane with its own (state.balances).
     for (const lane of [
+      "account-balances",
       "hotkey-alpha",
       "validator-nominator-counts",
       "nominator-positions",
@@ -306,16 +291,9 @@ describe("native producer ownership", () => {
     );
   });
 
-  test("native ledger and family writers bypass old bindings", async () => {
+  test("native family writers bypass old bindings", async () => {
     const f = fixture();
     const deps = { laneHealthDb: null };
-    await mirrorLedgerToNeon(
-      f.env,
-      null,
-      "account-balances",
-      [{ ss58: "a", free_tao: 1, reserved_tao: 0, captured_at: 1790000000000 }],
-      deps,
-    );
     await mirrorFamilyToNeon(
       f.env,
       null,
@@ -333,7 +311,6 @@ describe("native producer ownership", () => {
       },
       deps,
     );
-    assert.ok(f.calls.some((call) => call.text.includes("account_balances")));
     assert.ok(f.calls.some((call) => call.text.includes("subnet_ownership")));
   });
 

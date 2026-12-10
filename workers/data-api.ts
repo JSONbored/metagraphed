@@ -67,7 +67,6 @@ import {
 } from "../src/neuron-snapshot-read.ts";
 import { TAO_USD_TABLES } from "../src/read-store-tables.ts";
 import { readStore } from "../src/read-store.ts";
-import { handleRootBasketCaptureSync } from "../src/root-basket-capture-sync.ts";
 import {
   handleStateSnapshotSync,
   stateSnapshotFamily,
@@ -75,7 +74,6 @@ import {
 import { handleStateSync, stateSyncFamily } from "../src/state-sync-route.ts";
 import { handleStateExport } from "../src/state-export.ts";
 import {
-  accountBalanceSyncRowSchema,
   accountIdentitySyncRowSchema,
   neuronSyncRowSchema,
   subnetHyperparamsSyncRowSchema,
@@ -543,7 +541,6 @@ import {
   mirrorFamilyToNeon,
   FAMILY_MIRROR_PLANS,
 } from "../src/hyperparams-identity-neon-write.ts";
-import { mirrorLedgerToNeon } from "../src/ledger-neon-write.ts";
 import {
   neuronSnapshotDate,
   neuronSnapshotWrite,
@@ -663,7 +660,6 @@ import {
   type AccountApiKey,
   type AccountApiKeyStore,
 } from "../src/account-api-keys.ts";
-import { ACCOUNT_BALANCE_INSERT_COLUMNS } from "../src/ledger-neon-write.ts";
 import type {
   AccountIdentity,
   AccountIdentityHistory,
@@ -2474,77 +2470,12 @@ async function handleSubnetOwnershipSync(
   });
 }
 
-// --- POST /api/v1/internal/account-balances-sync (#6742, revived #9478) ----
-//
-// Chain-wide free/reserved balance snapshot, one row per account with a
-// nonzero balance --
-// metagraphed-infra's services/indexer-rs/src/bin/poller/jobs/account_balances.rs's
-// own header comment on why this reads System::Account directly rather than
-// reconstructing balance from transfer/fee/stake events (a direct state read
-// can't drift; event-replay can, one missed mutation path at a time).
-//
-// RETIRED with the box (#9193) and REVIVED against D1 here, because this lane
-// came out of the decommission worse off than the two 0011/0012 revived: they
-// each had a frozen lakehouse export to fall back on, and `account_balances`
-// had no D1 table at all. /api/v1/accounts/top-holders has answered from a
-// one-shot materialization taken 2026-08-02 ever since, with a `captured_at`
-// that cannot advance -- an account that has moved TAO since is misreported and
-// one first funded since is absent. Same request/{rows:[...]} shape, same token
-// gate, and the same D1-is-required posture as the other ledger sync routes.
-//
-// A FULL PASS DOES NOT FIT ONE REQUEST. 542,618 System::Account entries at the
-// producer's own last live measurement puts a pass at ~22 requests against the
-// caps below. The chunking is a plain flat slice
-// and needs no packing rule: rows are keyed on (ss58) alone and this lane never
-// prunes, so a row may land in any request in any order.
-const ACCOUNT_BALANCES_SYNC_TOKEN_HEADER = "x-account-balances-sync-token";
-// Matched to the other ledger sync routes rather than re-derived: 25k rows
-// x 4 short columns sits well inside the Worker request ceiling. Body bound
-// first, row bound second -- neither alone is sufficient (a few enormous
-// SS58-shaped strings pass the row bound; 25k tiny rows pass the byte bound).
-const ACCOUNT_BALANCES_SYNC_MAX_BODY_BYTES = 8_000_000;
-const ACCOUNT_BALANCES_SYNC_MAX_ROWS = 25_000;
-// An SS58 address is 48 characters; the ceiling is generous rather than exact
-// so a future address format does not silently fail the whole batch.
-const ACCOUNT_BALANCES_SYNC_MAX_KEY_BYTES = 128;
-// A ceiling on the producer's declared `pass_total` (#9511). Every account that
-// has ever held a balance measured 364,266 on 2026-08-05 against 554,136
-// System::Account entries, so ten million is roughly 27x headroom -- generous
-// enough to survive a decade of growth, tight enough that a garbage value
-// cannot declare a pass that never completes and pins the reader on an older
-// one forever.
-const ACCOUNT_BALANCES_SYNC_MAX_PASS_TOTAL = 10_000_000;
-
-/**
- * Bounds-check one incoming row against ACCOUNT_BALANCE_INSERT_COLUMNS.
- *
- * Both balances are required to be finite and NON-NEGATIVE rather than merely
- * numeric. A negative balance is not a thing System::Account can hold, and the
- * one consumer of this column (src/top-holders.ts's `numberOrZero`) would
- * silently clamp it to 0 -- so a value this route accepted and every reader
- * quietly rewrote is worse than a 400 the producer can actually see.
- * `Number.isFinite` also rejects the JSON-hostile cases outright: a NaN or
- * Infinity arriving as null would otherwise bind as NULL against a NOT NULL
- * column and fail the whole 25,000-row batch at the database instead of here.
- */
-const ACCOUNT_BALANCE_SYNC_ROW_SCHEMA = accountBalanceSyncRowSchema({
-  columns: ACCOUNT_BALANCE_INSERT_COLUMNS,
-  minCapturedAtMs: SYNC_MIN_CAPTURED_AT_MS,
-  maxKeyBytes: ACCOUNT_BALANCES_SYNC_MAX_KEY_BYTES,
-});
-
-/** Project a validated row onto the writer's exact column list and order. */
-function coerceAccountBalanceSyncRow(row: Row) {
-  const out: Row = {};
-  for (const col of ACCOUNT_BALANCE_INSERT_COLUMNS) out[col] = row[col];
-  return out;
-}
+// --- Pass declarations shared by the ledger sync lanes ---------------------
 
 /**
  * Parse and validate a producer's declared pass size (metagraphed-infra#346).
  *
- * ONE IMPLEMENTATION for the lanes that gained a tally, rather than the
- * account-balances route's inline copy repeated twice more. `undefined` means
+ * ONE IMPLEMENTATION for the lanes that gained a tally. `undefined` means
  * "not declared", which is legal — a producer may post without declaring, and
  * INVENTING a total would mark an unproven load complete, which is the precise
  * lie the tally exists to prevent.
@@ -2578,7 +2509,7 @@ function declaredPassTotal(
  * REQUIRES EXACTLY ONE captured_at, which is what makes the tally meaningful:
  * two stamps in one request would credit rows to whichever one this code
  * happened to pick, and a reader would trust a total that was never delivered
- * under that key. Same rule handleAccountBalancesSync applies to its own lane.
+ * under that key.
  */
 function passTallyFromRows(
   rows: Row[],
@@ -2606,176 +2537,6 @@ function passTallyFromRows(
       nowMs,
     },
   };
-}
-
-async function handleAccountBalancesSync(
-  request: Request,
-  env: DataApiEnv,
-  // Kept in the signature, unused: the router passes it positionally to every
-  // handler, and the Neon mirror this route used to run moved to the queue
-  // consumer with the write (metagraphed-infra#353).
-  _ctx?: AppExecutionContext,
-) {
-  if (!env.ACCOUNT_BALANCES_SYNC_SECRET) {
-    return writeJson(
-      { error: "account-balances sync is not provisioned on this deployment" },
-      503,
-    );
-  }
-  const provided =
-    request.headers.get(ACCOUNT_BALANCES_SYNC_TOKEN_HEADER) || "";
-  if (
-    !provided ||
-    !timingSafeEqual(provided, env.ACCOUNT_BALANCES_SYNC_SECRET)
-  ) {
-    return writeJson(
-      { error: `provide a valid ${ACCOUNT_BALANCES_SYNC_TOKEN_HEADER} header` },
-      401,
-    );
-  }
-
-  const raw = await request.text();
-  if (utf8Bytes(raw).length > ACCOUNT_BALANCES_SYNC_MAX_BODY_BYTES) {
-    return writeJson(
-      { error: `body exceeds ${ACCOUNT_BALANCES_SYNC_MAX_BODY_BYTES} bytes` },
-      413,
-    );
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return writeJson({ error: "body must be JSON" }, 400);
-  }
-  const incoming = Array.isArray(parsed)
-    ? parsed
-    : Array.isArray(parsed?.rows)
-      ? parsed.rows
-      : null;
-  if (!incoming) {
-    return writeJson(
-      {
-        error:
-          "body must be a JSON array of account-balance rows (or {rows:[...]})",
-      },
-      400,
-    );
-  }
-  // OPTIONAL, and absent on the bare-array envelope: how many rows the whole
-  // pass will deliver (#9511). The producer knows this before its first request
-  // because it buffers the walk, and it is the only way a reader can tell a
-  // complete ledger from a partial one -- 147,000 well-formed rows look exactly
-  // like 542,618 well-formed rows, only fewer.
-  const declaredTotal = Array.isArray(parsed) ? undefined : parsed?.pass_total;
-  if (
-    declaredTotal !== undefined &&
-    (!Number.isInteger(declaredTotal) ||
-      declaredTotal <= 0 ||
-      declaredTotal > ACCOUNT_BALANCES_SYNC_MAX_PASS_TOTAL)
-  ) {
-    return writeJson(
-      {
-        error: `pass_total must be a positive integer no greater than ${ACCOUNT_BALANCES_SYNC_MAX_PASS_TOTAL}`,
-      },
-      400,
-    );
-  }
-  if (incoming.length > ACCOUNT_BALANCES_SYNC_MAX_ROWS) {
-    return writeJson(
-      { error: `at most ${ACCOUNT_BALANCES_SYNC_MAX_ROWS} rows per request` },
-      413,
-    );
-  }
-  const accountBalanceCheck = validateSyncRows(
-    incoming,
-    ACCOUNT_BALANCE_SYNC_ROW_SCHEMA,
-    "account-balance",
-  );
-  if (!accountBalanceCheck.ok) {
-    return writeJson({ error: accountBalanceCheck.error }, 400);
-  }
-
-  const rows = incoming.map(coerceAccountBalanceSyncRow);
-
-  // A declared pass is keyed on its own captured_at, which the producer stamps
-  // once at scan start and repeats across every chunk. Requiring exactly one
-  // here is what makes the tally meaningful: two stamps in a request would
-  // credit rows to whichever one this code happened to pick, and the reader
-  // would trust a total that was never delivered under that key.
-  let pass: PassTallyInput | null = null;
-  if (declaredTotal !== undefined) {
-    const stamps = new Set<number>(
-      rows.map((row: Row) => row.captured_at as number),
-    );
-    if (stamps.size !== 1) {
-      return writeJson(
-        {
-          error:
-            "a request declaring pass_total must carry exactly one captured_at",
-        },
-        400,
-      );
-    }
-    if (declaredTotal < rows.length) {
-      return writeJson(
-        { error: "pass_total cannot be smaller than this request's row count" },
-        400,
-      );
-    }
-    pass = {
-      capturedAt: [...stamps][0]!,
-      expectedRows: declaredTotal as number,
-      receivedRows: rows.length,
-      nowMs: Date.now(),
-    };
-  }
-
-  // ENQUEUE-ONLY (metagraphed-infra#353). The inline D1 write that used to
-  // stand behind a `syncLaneUsesQueue` check is gone, and this route no longer
-  // touches D1 at all -- the sync-batches consumer owns the write, the pass
-  // tally and the Neon mirror.
-  //
-  // THE LANE THAT CAUSED THE INCIDENT, so the bar for deleting its rollback was
-  // evidence rather than confidence. `D1_ERROR: D1 DB is overloaded` aborted a
-  // pass at 147,000 of 364,000 rows and took `wallet-auth` and `tao-usd-index`
-  // down with it on the shared database. Since the 2026-08-06 cutover it has
-  // run SIX consecutive complete passes on the queue -- 364,644 / 364,654 /
-  // 364,668 / 364,747 / 364,819 / 364,817 rows, each `completed_at` stamped --
-  // which is what #353 asked for before the `else` branch could go.
-  //
-  // WHAT ROLLBACK MEANS NOW. Dropping this lane from SYNC_QUEUE_LANES no longer
-  // restores an inline write; it makes the route enqueue to a queue nothing is
-  // routed to, which fails loudly rather than quietly writing. Reverting this
-  // commit is the rollback.
-  //
-  // The declared pass rides along unchanged. A queue knows a message was
-  // delivered; it does not know whether a producer's whole SCAN arrived, and
-  // that second fact is the one that caught the truncation.
-  if (!env.SYNC_BATCHES) {
-    return writeJson({ error: "sync-batches queue unavailable" }, 503);
-  }
-  try {
-    await enqueueSyncBatch(env.SYNC_BATCHES, {
-      lane: "account-balances",
-      capturedAt: pass?.capturedAt ?? (rows[0]!.captured_at as number),
-      ...(pass ? { passTotal: pass.expectedRows } : {}),
-      rows,
-    });
-  } catch (err) {
-    console.error("data-api account-balances enqueue failed:", err);
-    await captureDataApiError(err, "account-balances-sync-queue", env);
-    // 502, not 200: the producer must retry a chunk that was never accepted,
-    // and reporting success here would lose it silently.
-    return writeJson({ error: "enqueue failed" }, 502);
-  }
-  return writeJson({
-    ok: true,
-    account_balances_written: rows.length,
-    stores: ["queue"],
-    // Echoed so a producer can see its declaration was understood rather than
-    // silently dropped -- the failure mode a purely optional field invites.
-    pass_total: pass?.expectedRows ?? null,
-  });
 }
 
 // --- POST /api/v1/internal/poller-lane-health-sync -------------------------
@@ -2955,13 +2716,6 @@ function numberOrNull(v: unknown) {
  * ledger; without it the lane has no store. */
 export function neonOwnsNeuronsSnapshot(env: DataApiEnv): boolean {
   return Boolean(selectedNeuronCaptureStore(env));
-}
-
-/** Resolve the lane and its pass ledger together. Shared writers must use the
- * same store (#9728, #10056). Lanes without a pass table select only their
- * data table. */
-export function neonOwnsLedger(env: DataApiEnv, lane: string): boolean {
-  return Boolean(selectedNativeWriteRunner(env, lane));
 }
 
 export function neonOwnsFamily(env: DataApiEnv, lane: string): boolean {
@@ -8470,24 +8224,9 @@ async function dispatchDataApiRequest(
     }
     if (
       request.method === "POST" &&
-      url.pathname === "/api/v1/internal/account-balances-sync"
-    ) {
-      return handleAccountBalancesSync(request, env, ctx);
-    }
-    if (
-      request.method === "POST" &&
       url.pathname === "/api/v1/internal/state-export"
     ) {
       return handleStateExport(request, env);
-    }
-    if (
-      request.method === "POST" &&
-      url.pathname === "/api/v1/internal/root-basket-capture-sync"
-    ) {
-      return handleRootBasketCaptureSync(request, env, {
-        onError: (error) =>
-          captureDataApiError(error, "root-basket-capture-sync", env),
-      });
     }
     if (
       request.method === "POST" &&
@@ -9257,36 +8996,7 @@ export default {
       },
     };
     const writers: SyncBatchWriters = {
-      "account-balances": async (rows, pass) => {
-        // The ONLY writer for this lane -- the HTTP route enqueues and
-        // never writes inline, so there is no second path to keep in step.
-        const result = { statements: 0 };
-        // THE PASS WAS NEVER PASSED. writeAccountBalancesToStore took it and the
-        // mirror did not, so D1 got a completeness tally and Neon got none --
-        // account_balances_passes was empty there, and this lane was about to
-        // become the only writer of it.
-        const neon = await mirrorLedgerToNeon(
-          env,
-          ctx,
-          "account-balances",
-          rows,
-          {},
-          pass,
-        );
-        // AND THE RESULT WAS NEVER READ (#10179). This awaited the write and
-        // returned regardless, so a failure was acked and the rows were gone --
-        // on the lane whose own comment says it is the only writer. Every
-        // sibling in this map throws; this one computed `neonOwns` and did
-        // nothing with it.
-        if (!neon.result?.ok) {
-          throw new Error(
-            `account-balances neon write failed: ${
-              neon.result?.reason ?? "not attempted"
-            }`,
-          );
-        }
-        return result;
-      }, // Redoes both derivations from THIS message's rows, which is sound
+      // Redoes both derivations from THIS message's rows, which is sound
       // only because the message asserted `key_complete` -- the validator
       // rejects a neurons message without it, so this writer never sees a
       // chunk whose prune map would delete rows it did not carry.

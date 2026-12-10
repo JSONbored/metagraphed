@@ -29,7 +29,6 @@
 // alphabetized; don't add a field speculatively for something not yet read
 // anywhere.
 interface RuntimeSecretEnv {
-  ACCOUNT_BALANCES_SYNC_SECRET?: string;
   /** The P-256 private JWK (ES256) that signs owner-approved Auth.md identity
    * assertions (src/agent-auth-jwt.ts). Absent or invalid means the
    * registration flow answers 503 and discovery does not advertise it. */
@@ -248,8 +247,6 @@ interface RuntimeSecretEnv {
   MCP_SURFACE_CREDENTIAL_SECRET?: string;
   NEURON_DAILY_BACKFILL_SECRET?: string;
   NEURONS_SYNC_SECRET?: string;
-  /** Optional authentication for the bounded internal capture receiver. */
-  ROOT_BASKET_CAPTURE_SYNC_SECRET?: string;
   /** Authentication for the fixed-table native D1 archive export. */
   STATE_EXPORT_SECRET?: string;
   /** Authentication for the producer's state-family snapshots

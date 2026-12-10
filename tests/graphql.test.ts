@@ -96,6 +96,7 @@ import {
 import type { AnyFn, Row } from "./row-type.ts";
 import { parseJsonBody } from "./row-type.ts";
 import { ErrorEnvelopeSchema } from "../schemas-src/envelope.ts";
+import { marketStoreDouble } from "./helpers/market-store-double.ts";
 
 /** The native live store answering the neuron economics read with `rows`: the
  * Neon `neurons` table the validator-economics fallback read is not in the
@@ -25962,43 +25963,36 @@ describe("graphql — validator_baskets (#13163)", () => {
 
   test("a bound store serves the newest completed capture", async () => {
     const env = {
-      ROOT_BASKET_STORE: {
-        write: async () => ({}),
-        read: {
-          async first(sql: string) {
-            return /FROM root_basket_captures/.test(sql)
-              ? {
-                  capture_id: "00000000-0000-4000-8000-000000000001",
-                  finalized_block: "6500000",
-                  finalized_block_hash: `0x${"02".repeat(32)}`,
-                  runtime_spec_version: 454,
-                  decoder_version: "subtensor-v454-14cde641-v1",
-                  accepted_at_ms: "1763000000000",
-                }
-              : null;
+      MARKET_STORE: marketStoreDouble({
+        baskets: async () => ({
+          capture: {
+            capture_id: "00000000-0000-4000-8000-000000000001",
+            finalized_block: "6500000",
+            finalized_block_hash: `0x${"02".repeat(32)}`,
+            runtime_spec_version: 454,
+            decoder_version: "subtensor-v454-14cde641-v1",
+            accepted_at_ms: "1763000000000",
           },
-          async query() {
-            return [
-              {
-                hotkey: `0x${"11".repeat(32)}`,
-                shares_atomic: "2000000000",
-                spot_nav_rao: "6000000000",
-                realizable_nav_rao: "5000000000",
-                deposited_rao: "4000000000",
-                redeemed_rao: "0",
-                display_price_q64_bits: "36893488147419103232",
-                stake_price_q64_bits: null,
-                staker_twr_q64_bits: null,
-                pending_entitlement_q64_bits: null,
-                provisional: 1,
-                first_block: "0",
-                holdings_count: 3,
-                targets_count: 2,
-              },
-            ];
-          },
-        },
-      },
+          funds: [
+            {
+              hotkey: `0x${"11".repeat(32)}`,
+              shares_atomic: "2000000000",
+              spot_nav_rao: "6000000000",
+              realizable_nav_rao: "5000000000",
+              deposited_rao: "4000000000",
+              redeemed_rao: "0",
+              display_price_q64_bits: "36893488147419103232",
+              stake_price_q64_bits: null,
+              staker_twr_q64_bits: null,
+              pending_entitlement_q64_bits: null,
+              provisional: 1,
+              first_block: "0",
+              holdings_count: 3,
+              targets_count: 2,
+            },
+          ],
+        }),
+      }),
     } as unknown as Env;
     const { status, body } = await gql(SELECTION, env);
     assert.equal(status, 200);

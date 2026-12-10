@@ -13269,9 +13269,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     name: "get_account_balance",
     title: "Get an account's live TAO balance",
     description:
-      "Fetch the live native-TAO balance (free + reserved, in TAO) for one account " +
-      "by its SS58 address, queried from the finney RPC at request time with a 60s KV " +
-      "cache. balance_tao is null on RPC failure (schema-stable, not an error). Use " +
+      "Fetch the native-TAO balance (free + reserved, in TAO) for one account by its " +
+      "SS58 address. Mainnet reads the producer's newest System.Account pass from " +
+      "typed state (queried_at is that pass's time); testnet reads the chain at " +
+      "request time with a 60s KV cache. balance_tao is null when no value can be " +
+      "read (schema-stable, not an error). Use " +
       "it alongside get_account when an agent needs the wallet's current holdings. " +
       "Mirrors GET /api/v1/accounts/{ss58}/balance.",
     inputSchema: inputJsonSchema(GetAccountBalanceInputSchema),

@@ -52,3 +52,41 @@ export function selectedBalanceHistoryStore(
     throw new TypeError("Invalid native balance history store");
   return store as BalanceHistoryStore;
 }
+
+// ---------------------------------------------------------------------------
+// The current balance: /accounts/{ss58}/balance on mainnet reads through
+// this seam (state.balances, the same producer pass). Same discipline: a key
+// ABSENT from the env means "no store", a key present with the wrong shape
+// throws.
+// ---------------------------------------------------------------------------
+
+/** One account's current balance, amounts in rao as decimal text, with the
+ * newest whole observation of the balances family it was read at. */
+export interface CurrentBalanceRead {
+  /** Null when the producer's newest pass holds no row for the account
+   * (never funded, or reaped): a measured zero balance. */
+  free: string | null;
+  reserved: string | null;
+  frozen: string | null;
+  /** The newest whole balances observation: its block and wall time (ms). */
+  observed_block: string;
+  observed_ms: string;
+}
+
+export interface BalanceStore {
+  /** The account's balance as of the newest whole balances observation, or
+   * null while the producer has observed no whole pass. */
+  current(account: string): Promise<CurrentBalanceRead | null>;
+}
+
+export function selectedBalanceStore(env: unknown): BalanceStore | null {
+  if (!env || typeof env !== "object" || !("BALANCE_STORE" in env)) return null;
+  const store = (env as Record<string, unknown>).BALANCE_STORE;
+  if (
+    !store ||
+    typeof store !== "object" ||
+    typeof (store as Record<string, unknown>).current !== "function"
+  )
+    throw new TypeError("Invalid native balance store");
+  return store as BalanceStore;
+}

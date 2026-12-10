@@ -9950,9 +9950,9 @@ const rootValue = {
         extensions: { code: "BAD_USER_INPUT" },
       });
     }
-    // Live chain RPC, not the Postgres tier -- reuses loadAccountBalance's own
-    // KV cache/TTL, matching REST's handleAccountBalance exactly. balance_tao
-    // stays null on RPC failure (schema-stable), never a GraphQL error.
+    // The same loader as REST's handleAccountBalance: typed state on mainnet,
+    // the KV-cached chain read on testnet. balance_tao stays null when no
+    // value can be read (schema-stable), never a GraphQL error.
     // loadAccountBalance always sets schema_version/ss58/queried_at
     // unconditionally, so no `??` fallback is needed for those.
     return loadAccountBalance(

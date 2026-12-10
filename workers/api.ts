@@ -721,7 +721,6 @@ import { refreshLiveEconomics } from "../src/live-economics-refresh.ts";
 import { runNeuronsStalenessWatchdog } from "../src/neurons-staleness-watchdog.ts";
 import { runLaneAlarm } from "../src/lane-alarm.ts";
 import { runProjectionStalenessWatchdog } from "../src/projection-staleness-watchdog.ts";
-import { runAccountBalancesStalenessWatchdog } from "../src/account-balances-staleness-watchdog.ts";
 import { isFinneySs58Address } from "../src/finney-ss58.ts";
 import { safeBlockNumber } from "../src/history-readers.ts";
 import { isU16Netuid } from "../src/subnet-recycled.ts";
@@ -3053,14 +3052,6 @@ export const STALENESS_WATCHDOGS: ReadonlyArray<
     run: ({ env }) => runProjectionStalenessWatchdog(env),
   },
   {
-    // #9478. The SOURCE side of the top-holders watchdog rather than a
-    // replacement: that one watches the served artifact, this one the store
-    // table it is composed from, and the two fail independently.
-    name: "account-balances-staleness",
-    everyMinutes: 30,
-    run: ({ env }) => runAccountBalancesStalenessWatchdog(env),
-  },
-  {
     // #9464. Named for the FLOW row because this module writes two verdicts
     // (`top-holders-flow-staleness` and `top-holders-holdings-staleness`) on
     // every run, so either is a true last-run stamp and the gate needs one.
@@ -5146,32 +5137,6 @@ async function handleSubnetOwnershipSyncProxy(request: Request, env: Env) {
   });
 }
 
-// Proxies POST /api/v1/internal/account-balances-sync -- the write path into
-// account_balances (#6742). Same DATA_API service binding as the other
-// internal sync routes above. This proxy was missing entirely (data-api.ts's
-// own handleAccountBalancesSync existed, but nothing in this public-facing
-// Worker ever forwarded to it) -- confirmed live 2026-07-19: every real
-// data-refresh-cron run since #6742 shipped 405'd on this exact route,
-// meaning account_balances has never received a row from any caller.
-async function handleAccountBalancesSyncProxy(request: Request, env: Env) {
-  return proxyToDataApi(request, env, {
-    code: "account_balances_sync_unavailable",
-    notBoundMessage:
-      "The account-balances sync tier is not bound to this deployment.",
-    unreadableMessage:
-      "The account-balances sync tier returned an unreadable response.",
-  });
-}
-
-async function handleRootBasketCaptureSyncProxy(request: Request, env: Env) {
-  return proxyToDataApi(request, env, {
-    code: "root_basket_capture_sync_unavailable",
-    notBoundMessage: "The root basket capture sync tier is not bound.",
-    unreadableMessage:
-      "The root basket capture sync tier returned an unreadable response.",
-  });
-}
-
 // Proxies POST /api/v1/internal/poller-lane-health-sync -- the poller's own
 // tick outcomes (#9599). NOT a data lane: this is the DIAGNOSTIC channel, and
 // it exists because hotkey_alpha failed 95 seconds into every run for ten hours
@@ -6346,14 +6311,6 @@ async function dispatchRequest(
   }
   if (url.pathname === "/api/v1/internal/subnet-ownership-sync") {
     return handleSubnetOwnershipSyncProxy(request, env);
-  }
-  // The write path into account_balances (#6742) -- data-refresh-cron's
-  // account-balances job POSTs here. Same DATA_API service binding.
-  if (url.pathname === "/api/v1/internal/account-balances-sync") {
-    return handleAccountBalancesSyncProxy(request, env);
-  }
-  if (url.pathname === "/api/v1/internal/root-basket-capture-sync") {
-    return handleRootBasketCaptureSyncProxy(request, env);
   }
   // The write path for the producer's state-family snapshots
   // (src/state-snapshot-sync.ts): one path per family, every one a POST the
@@ -9022,8 +8979,8 @@ export function isMainnetOnlyApiPath(pathname: string) {
     pathname === CHAIN_BASKET_COVERAGE_PATH ||
     VALIDATOR_BASKET_PATH_PATTERN.test(pathname) ||
     VALIDATOR_BASKET_HISTORY_PATH_PATTERN.test(pathname) ||
-    // #13164: app.subnet_gamma / app.chain_gamma / app.gamma_deposits /
-    // app.subnet_services carry no network dimension.
+    // #13164: market.pool_samples / state.gamma_network /
+    // state.gamma_deposits / state.subnet_services carry no network dimension.
     SUBNET_GAMMA_HISTORY_PATH_PATTERN.test(pathname) ||
     SUBNET_GAMMA_PATH_PATTERN.test(pathname) ||
     pathname === CHAIN_GAMMA_PATH ||
@@ -9066,8 +9023,7 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // state.metagraph_epochs and state.weights carry no network dimension,
     // and the funder read is finney's.
     SUBNET_INSIDER_SIGNALS_PATH_PATTERN.test(pathname) ||
-    // #13165: app.swap_balancer / app.alpha_assets carry no network
-    // dimension.
+    // #13165: market.pool_samples carries no network dimension.
     SUBNET_SWAP_PATH_PATTERN.test(pathname) ||
     SUBNET_ALPHA_ASSETS_PATH_PATTERN.test(pathname) ||
     SUBNET_LIMIT_ORDERS_PATH_PATTERN.test(pathname) ||

@@ -2,10 +2,11 @@
 
 `createNativeEnvironment` is the concrete owner of the application's native
 capabilities. It calls one `createNativeApplication` and constructs its stores
-from the verified `app`, `auth`, `jobs`, `realtime`, `retained`, and `search`
-sources. The retained view has its own read-only declaration. Source identity,
-table ownership and permissions are checked before construction; generated-ID
-sequences additionally require `USAGE` or `UPDATE`, without allocating an ID.
+from the verified `app`, `auth`, `jobs`, `realtime` and `search` sources, among
+others; each schema's views have their own read-only declaration. Source
+identity, table ownership and permissions are checked before construction;
+generated-ID sequences additionally require `USAGE` or `UPDATE`, without
+allocating an ID.
 
 The caller supplies explicit scalar settings, credentials, directory paths,
 model identities and resource budgets. It cannot supply replacement stores or

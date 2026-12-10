@@ -1,29 +1,26 @@
 // The Root-basket serving builders (#13163) -- shared by the REST handlers
 // (/chain/baskets, /validators/{hotkey}/basket), the GraphQL resolver and the
 // MCP tool, so the surfaces cannot drift. Pure + exported for tests; the
-// loaders resolve the capture store (the ROOT_BASKET_STORE seam the capture
-// receiver already owns) and hand the rows in.
+// loaders read the market store (migration 0078) and hand the rows in.
 //
-// THE DECLINE IS A NULL CAPTURE. A completed capture is a verified complete
-// enumeration of every fund (migration 0021's completion triggers), so with a
-// capture present an empty basket list or an absent fund IS a measurement.
-// With no store bound -- today's deployed Workers -- or no completed capture
-// accepted yet, `capture: null` with `fund_count: null` is the only honest
+// THE DECLINE IS A NULL CAPTURE. A capture is written only when every part
+// of it read whole, so with a capture present an empty basket list or an
+// absent fund IS a measurement. With no market store bound or no capture
+// taken yet, `capture: null` with `fund_count: null` is the only honest
 // answer, never a fabricated zero-fund chain.
 //
 // Quantities stay the canonical decimal text the capture lane stores (u64
 // rao / alpha atomic; Q64.64 bits as u128), never rounded through a float.
 import { BASKET_BENCHMARK_RANKINGS } from "../schemas-src/route-queries.ts";
-import { selectedRootBasketStore } from "./root-basket-store.ts";
 import { selectedMarketStore } from "./market-store.ts";
 import type { MarketStore } from "./pg-market.ts";
 import type { FieldSources } from "./field-provenance.ts";
 
-/** The bound market store; null when its binding is malformed (a decline);
- * undefined when none is bound, so the capture tables answer. */
-function marketStore(env: unknown): MarketStore | null | undefined {
+/** The bound market store; null when none is bound or its binding is
+ * malformed (both a decline). */
+function marketStore(env: unknown): MarketStore | null {
   try {
-    return selectedMarketStore(env) ?? undefined;
+    return selectedMarketStore(env);
   } catch (error) {
     console.error("market store binding is malformed:", error);
     return null;
@@ -40,13 +37,6 @@ async function readMarket<T>(read: () => Promise<T>): Promise<T | null> {
   }
 }
 import { decodeSs58, encodeAccountId32 } from "./ss58.ts";
-
-/** The receiver's fund ceiling (ROOT_BASKET_CAPTURE_LIMITS.funds), restated
- * here as a literal because the capture-write module that owns it is
- * deliberately kept out of the request-worker graphs (it imports
- * node:crypto for the acceptance digest). tests/validator-baskets.test.ts
- * pins the two numbers together. */
-export const VALIDATOR_BASKETS_FUND_CAP = 2_048;
 
 type Row = Record<string, unknown>;
 
@@ -149,7 +139,7 @@ export function formatBasketCapture(row: Row | null): Row | null {
 
 /** The capture's receipt (migration 0104): what it read beside what it
  * wrote, or null when the capture recorded none (one taken before the
- * receipt existed, or the app.root_basket_* path). Every count or none. */
+ * receipt existed). Every count or none. */
 function captureReceipt(row: Row | null): Row | null {
   const counts = {
     funds_expected: nonNegativeInt(row?.funds_expected),
@@ -1368,104 +1358,25 @@ export async function loadBasketCoverage(env: unknown): Promise<{
   return readMarket(() => market.basketCoverage());
 }
 
-/** The capture-identity row the newest-capture SELECT produces, named so the
- * read is drift-covered. Bigint columns cross as text (::text casts). */
-type BasketCaptureRow = {
-  capture_id: string;
-  finalized_block: string;
-  finalized_block_hash: string;
-  runtime_spec_version: number;
-  decoder_version: string;
-  accepted_at_ms: string | null;
-};
-
-/** One fund row of the funds SELECT, named so the read is drift-covered. */
-type BasketFundRow = {
-  hotkey: string;
-  shares_atomic: string | null;
-  spot_nav_rao: string | null;
-  realizable_nav_rao: string | null;
-  deposited_rao: string | null;
-  redeemed_rao: string | null;
-  display_price_q64_bits: string | null;
-  stake_price_q64_bits: string | null;
-  staker_twr_q64_bits: string | null;
-  pending_entitlement_q64_bits: string | null;
-  provisional: number;
-  first_block: string | null;
-  holdings_count: number;
-  targets_count: number;
-};
-
-type BasketHoldingRow = {
-  netuid: number;
-  quantity_atomic: string | null;
-  quantity_unit: string | null;
-  spot_value_rao: string | null;
-  realizable_value_rao: string | null;
-};
-
-type BasketTargetRow = { netuid: number; weight: number };
-
-// The newest COMPLETED finney capture: completion receipts exist only for
-// captures whose every child row was verified (migration 0021), so joining
-// through them is what makes "newest" safe to serve. Heights compare as
-// (digit count, text) -- the canonical decimal-text ordering every basket
-// statement uses.
-const CURRENT_CAPTURE_SQL =
-  "SELECT c.capture_id, c.finalized_block, c.finalized_block_hash, " +
-  "c.runtime_spec_version::int AS runtime_spec_version, c.decoder_version, " +
-  "r.accepted_at_ms " +
-  "FROM root_basket_captures c " +
-  "JOIN root_basket_capture_completions r ON r.capture_id = c.capture_id " +
-  "WHERE c.network = 'finney' " +
-  "ORDER BY length(c.finalized_block) DESC, c.finalized_block DESC LIMIT 1";
-
-const FUND_COLUMNS =
-  "hotkey, shares_atomic, spot_nav_rao, realizable_nav_rao, deposited_rao, " +
-  "redeemed_rao, display_price_q64_bits, stake_price_q64_bits, " +
-  "staker_twr_q64_bits, pending_entitlement_q64_bits, " +
-  "provisional::int AS provisional, first_block, " +
-  "holdings_count::int AS holdings_count, targets_count::int AS targets_count";
-
 /**
- * The newest completed capture with every fund, through the seam -- or null.
+ * The newest capture of v497's beta baskets (market.basket_samples,
+ * migration 0078) with every fund -- or null.
  *
- * Null for "no store bound" (today's deployed Workers), "no completed capture
- * yet" AND a failed read: all render as the same schema-stable decline,
- * because a caller cannot act differently on the three and an error body
- * would turn a degraded tier into a hard failure the sibling chain routes
- * never have.
+ * Null for "no market store bound", "no capture yet" AND a failed read: all
+ * render as the same schema-stable decline, because a caller cannot act
+ * differently on the three and an error body would turn a degraded tier into
+ * a hard failure the sibling chain routes never have.
  */
 export async function loadValidatorBaskets(
   env: unknown,
 ): Promise<{ capture: Row; funds: Row[] } | null> {
-  // The capture of v497's beta baskets in market.basket_samples (migration
-  // 0078) wherever the market store is bound.
   const market = marketStore(env);
-  if (market !== undefined) return market && readMarket(() => market.baskets());
-  const store = selectedRootBasketStore(env);
-  if (!store) return null;
-  try {
-    const capture =
-      await store.read.first<BasketCaptureRow>(CURRENT_CAPTURE_SQL);
-    if (!capture) return null;
-    const funds = await store.read.query<BasketFundRow>(
-      `SELECT ${FUND_COLUMNS} FROM root_basket_fund_snapshots ` +
-        "WHERE capture_id = ? " +
-        "ORDER BY length(spot_nav_rao) DESC, spot_nav_rao DESC, hotkey " +
-        `LIMIT ${VALIDATOR_BASKETS_FUND_CAP}`,
-      [capture.capture_id],
-    );
-    return { capture, funds };
-  } catch (error) {
-    console.error("root basket store read failed:", error);
-    return null;
-  }
+  if (!market) return null;
+  return readMarket(() => market.baskets());
 }
 
-/** One hotkey's basket at the newest completed capture -- same decline rules
- * as loadValidatorBaskets; `fund: null` with a capture is a measurement. */
+/** One hotkey's basket at the newest capture -- same decline rules as
+ * loadValidatorBaskets; `fund: null` with a capture is a measurement. */
 export async function loadValidatorBasket(
   env: unknown,
   accountHex: string,
@@ -1476,40 +1387,8 @@ export async function loadValidatorBasket(
   targets: Row[];
 } | null> {
   const market = marketStore(env);
-  if (market !== undefined)
-    return market && readMarket(() => market.basket(accountHex));
-  const store = selectedRootBasketStore(env);
-  if (!store) return null;
-  try {
-    const capture =
-      await store.read.first<BasketCaptureRow>(CURRENT_CAPTURE_SQL);
-    if (!capture) return null;
-    const fund = await store.read.first<BasketFundRow>(
-      `SELECT ${FUND_COLUMNS} FROM root_basket_fund_snapshots ` +
-        "WHERE capture_id = ? AND hotkey = ?",
-      [capture.capture_id, accountHex],
-    );
-    if (!fund) return { capture, fund: null, holdings: [], targets: [] };
-    // SEQUENTIAL, deliberately: each read through this seam is its own
-    // admission-controlled transaction, so firing both at once can hit the
-    // runtime's connection ceiling and turn a healthy store into a decline.
-    const holdings = await store.read.query<BasketHoldingRow>(
-      "SELECT netuid::int AS netuid, quantity_atomic, quantity_unit, " +
-        "spot_value_rao, realizable_value_rao FROM root_basket_holdings " +
-        "WHERE capture_id = ? AND hotkey = ? ORDER BY netuid",
-      [capture.capture_id, accountHex],
-    );
-    const targets = await store.read.query<BasketTargetRow>(
-      "SELECT netuid::int AS netuid, weight::int AS weight " +
-        "FROM root_basket_targets " +
-        "WHERE capture_id = ? AND hotkey = ? ORDER BY netuid",
-      [capture.capture_id, accountHex],
-    );
-    return { capture, fund, holdings, targets };
-  } catch (error) {
-    console.error("root basket store read failed:", error);
-    return null;
-  }
+  if (!market) return null;
+  return readMarket(() => market.basket(accountHex));
 }
 
 // ── Funds by subnet (#12021) ────────────────────────────────────────────────

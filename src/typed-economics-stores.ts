@@ -3,14 +3,10 @@
 // shapes the routes already read, so every REST, GraphQL and MCP surface over
 // them keeps its contract unchanged.
 //
-// THE SWITCH IS MEASURED, PER READ. Each answer comes from one model: the
-// typed tables once they hold what the app table they replace holds, the app
-// table until then. A current-state read is the typed one as soon as its
-// family has been observed; a series (a subnet's gamma history, the oracle's
-// feeds) is the typed one once it carries at least as many points as the app
-// table's capped read. Nothing merges the two. The app tables, their capture
-// statements and this fallback leave together once the routes are verified
-// on the typed tables.
+// The typed tables are the only source: the chain-gamma lane writes the pool
+// samples, gamma's state ranges and the oracle's anchor, the market build
+// lane folds the oracle's feeds, and the market-sync walk backfills the pool
+// samples. A family not observed yet answers as the routes' empty decline.
 
 import type { GammaDepositsStore } from "./gamma-deposits-store.ts";
 import type { SubnetAlphaAssetsStore } from "./subnet-alpha-assets-store.ts";
@@ -28,17 +24,8 @@ interface ReadSource {
   };
 }
 
-export interface LegacyEconomicsStores {
-  gamma: SubnetGammaStore;
-  deposits: GammaDepositsStore;
-  services: SubnetServicesStore;
-  swap: SubnetSwapStore;
-  alphaAssets: SubnetAlphaAssetsStore;
-  oracle: TaoUsdOracleStore;
-}
-
-/** The app tables' own caps, so a typed read is never longer than the read
- * it replaces. */
+/** The routes' series caps, so a typed read stays as bounded as the
+ * contracts the routes were written for. */
 const SERIES_CAP = 1024;
 const MS = (column: string) =>
   `(extract(epoch FROM ${column}) * 1000)::bigint::text`;
@@ -74,19 +61,7 @@ async function observedMs(
   return row?.at ?? null;
 }
 
-/** The typed series when it is at least as long as the app table's. */
-async function longer(
-  typed: () => Promise<Row[]>,
-  legacy: () => Promise<Row[]>,
-): Promise<Row[]> {
-  const [mine, theirs] = await Promise.all([typed(), legacy()]);
-  return mine.length >= theirs.length ? mine : theirs;
-}
-
-export function createTypedEconomicsStores(
-  market: ReadSource,
-  legacy: LegacyEconomicsStores,
-) {
+export function createTypedEconomicsStores(market: ReadSource) {
   const latestSample = async (netuid: number, columns: string) =>
     market.read.query(
       `SELECT ${columns} FROM pool_samples WHERE netuid = ? ` +
@@ -96,45 +71,37 @@ export function createTypedEconomicsStores(
 
   const gamma: SubnetGammaStore = Object.freeze({
     async latest(netuid: number) {
-      const rows = await latestSample(netuid, GAMMA_COLUMNS);
-      return rows.length > 0 ? rows : legacy.gamma.latest(netuid);
+      return latestSample(netuid, GAMMA_COLUMNS);
     },
     async history(netuid: number) {
-      netuidOrThrow(netuid);
-      return longer(
-        () =>
-          market.read.query(
-            `SELECT ${GAMMA_COLUMNS} FROM pool_samples WHERE netuid = ? ` +
-              "ORDER BY block_number DESC LIMIT ?",
-            [netuid, SERIES_CAP],
-          ),
-        () => legacy.gamma.history(netuid),
+      return market.read.query(
+        `SELECT ${GAMMA_COLUMNS} FROM pool_samples WHERE netuid = ? ` +
+          "ORDER BY block_number DESC LIMIT ?",
+        [netuidOrThrow(netuid), SERIES_CAP],
       );
     },
     async chain() {
       // The newest capture's subnets: a subnet gone from the chain is gone
-      // from the answer, as the app table's DISTINCT ON never managed.
-      const rows = await market.read.query(
+      // from the answer.
+      return market.read.query(
         `SELECT netuid, ${GAMMA_COLUMNS} FROM pool_samples WHERE block_number = ` +
           "(SELECT max(block_number) FROM pool_samples) ORDER BY netuid LIMIT ?",
         [SERIES_CAP],
       );
-      return rows.length > 0 ? rows : legacy.gamma.chain();
     },
     async enabled() {
-      const rows = await market.read.query(
+      return market.read.query(
         `SELECT g.enabled, ${MS("o.observed_at")} AS captured_at ` +
           "FROM state.gamma_network g JOIN state.observations o " +
           "ON o.family = 'gamma_network' WHERE g.valid_to IS NULL",
       );
-      return rows.length > 0 ? rows : legacy.gamma.enabled();
     },
   });
 
   const deposits: GammaDepositsStore = Object.freeze({
     async rows() {
       const captured = await observedMs(market, "gamma_deposits");
-      if (captured === null) return legacy.deposits.rows();
+      if (captured === null) return [];
       // Each key's newest range: a current deposit, or one whose range
       // closed with nothing after it, which is a deposit closed at valid_to.
       const rows = await market.read.query<Row>(
@@ -158,8 +125,8 @@ export function createTypedEconomicsStores(
     async rows(netuid: number) {
       netuidOrThrow(netuid);
       const captured = await observedMs(market, "subnet_services");
-      if (captured === null) return legacy.services.rows(netuid);
-      // Ordered by the rendered hotkey, as the app table's text key was.
+      if (captured === null) return [];
+      // Ordered by the rendered hotkey, as the routes have always listed them.
       const rows = await market.read.query<Row>(
         "SELECT encode(hotkey, 'hex') AS hotkey, url AS service_url, NULL::text AS set_at " +
           "FROM state.subnet_services WHERE netuid = ? AND valid_to IS NULL",
@@ -177,66 +144,55 @@ export function createTypedEconomicsStores(
       );
     },
     async observedAt() {
-      return (
-        (await observedMs(market, "subnet_services")) ??
-        (await legacy.services.observedAt?.()) ??
-        null
-      );
+      return observedMs(market, "subnet_services");
     },
   });
 
   const swap: SubnetSwapStore = Object.freeze({
     async latest(netuid: number) {
-      const rows = await latestSample(
+      return latestSample(
         netuid,
         "balancer_tao::text AS tao_reservoir, balancer_alpha::text AS alpha_reservoir, " +
           "fee_rate, balancer_quote::text AS balancer_quote, " +
           `${MS("observed_at")} AS captured_at`,
       );
-      return rows.length > 0 ? rows : legacy.swap.latest(netuid);
     },
   });
 
   const alphaAssets: SubnetAlphaAssetsStore = Object.freeze({
     async latest(netuid: number) {
-      const rows = await latestSample(
+      return latestSample(
         netuid,
         "alpha_issuance::text AS total_issuance, alpha_burned::text AS burned, " +
           `alpha_recycled::text AS recycled, ${MS("observed_at")} AS captured_at`,
       );
-      return rows.length > 0 ? rows : legacy.alphaAssets.latest(netuid);
     },
   });
 
   const oracle: TaoUsdOracleStore = Object.freeze({
     async rows() {
-      return longer(
-        async () => {
-          const [held] = await market.read.query<{
-            oracle: string | null;
-            captured_at: string | null;
-          }>(
-            `SELECT (SELECT encode(oracle, 'hex') FROM state.gamma_network WHERE valid_to IS NULL) ` +
-              `AS oracle, (SELECT ${MS("updated_at")} FROM coverage WHERE family = 'tao_usd_feeds') ` +
-              "AS captured_at",
-          );
-          const rows = await market.read.query<Row>(
-            "SELECT f.fed_at::text AS block_number, (f.accepted / 1e9)::float8 AS usd_per_tao, " +
-              `f.accepted::text AS price_raw, ${MS("b.produced_at")} AS observed_at ` +
-              "FROM tao_usd_feeds f LEFT JOIN chain.blocks b ON b.network_id = 'finney' " +
-              "AND b.block_number = f.fed_at WHERE f.accepted IS NOT NULL " +
-              "ORDER BY f.fed_at DESC LIMIT ?",
-            [SERIES_CAP],
-          );
-          const oracleAddress = address(held?.oracle);
-          return rows.map((row) => ({
-            ...row,
-            oracle: oracleAddress,
-            captured_at: held?.captured_at ?? null,
-          }));
-        },
-        () => legacy.oracle.rows(),
+      const [held] = await market.read.query<{
+        oracle: string | null;
+        captured_at: string | null;
+      }>(
+        `SELECT (SELECT encode(oracle, 'hex') FROM state.gamma_network WHERE valid_to IS NULL) ` +
+          `AS oracle, (SELECT ${MS("updated_at")} FROM coverage WHERE family = 'tao_usd_feeds') ` +
+          "AS captured_at",
       );
+      const rows = await market.read.query<Row>(
+        "SELECT f.fed_at::text AS block_number, (f.accepted / 1e9)::float8 AS usd_per_tao, " +
+          `f.accepted::text AS price_raw, ${MS("b.produced_at")} AS observed_at ` +
+          "FROM tao_usd_feeds f LEFT JOIN chain.blocks b ON b.network_id = 'finney' " +
+          "AND b.block_number = f.fed_at WHERE f.accepted IS NOT NULL " +
+          "ORDER BY f.fed_at DESC LIMIT ?",
+        [SERIES_CAP],
+      );
+      const oracleAddress = address(held?.oracle);
+      return rows.map((row) => ({
+        ...row,
+        oracle: oracleAddress,
+        captured_at: held?.captured_at ?? null,
+      }));
     },
   });
 

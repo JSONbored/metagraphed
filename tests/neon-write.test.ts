@@ -649,7 +649,7 @@ describe("verdict coalescing, end to end", () => {
 
   test("lanes coalesce independently of one another", async () => {
     const s = countingDb();
-    for (const lane of ["blocks-head", "chain-detail", "account-balances"]) {
+    for (const lane of ["blocks-head", "chain-detail", "account-identity"]) {
       await recordNeonWriteVerdict(
         s.db,
         lane,
@@ -659,7 +659,7 @@ describe("verdict coalescing, end to end", () => {
     }
     assert.deepEqual(
       s.inserts.map((r) => r.lane),
-      ["neon:blocks-head", "neon:chain-detail", "neon:account-balances"],
+      ["neon:blocks-head", "neon:chain-detail", "neon:account-identity"],
     );
   });
 
