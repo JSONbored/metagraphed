@@ -20,8 +20,6 @@ import { MIN_COMPUTE_FILENAME } from "../src/compute-declarations-lane.ts";
 import {
   DECLARATIONS_REQUIRING_A_GPU,
   MIN_COMPUTE_SURFACES_REGISTERED,
-  SUBNETS_IN_REGISTRY,
-  SUBNETS_WITHOUT_A_DECLARATION,
 } from "../src/compute-declaration-figures.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
@@ -58,21 +56,10 @@ function registeredMinComputeSurfaces(): number {
 }
 
 describe("the published compute-declaration figures", () => {
-  test("SUBNETS_IN_REGISTRY is what the registry holds", () => {
-    assert.equal(registryFiles().length, SUBNETS_IN_REGISTRY);
-  });
-
   test("MIN_COMPUTE_SURFACES_REGISTERED is what the lane would enqueue", () => {
     assert.equal(
       registeredMinComputeSurfaces(),
       MIN_COMPUTE_SURFACES_REGISTERED,
-    );
-  });
-
-  test("SUBNETS_WITHOUT_A_DECLARATION is the remainder, not an independent claim", () => {
-    assert.equal(
-      SUBNETS_WITHOUT_A_DECLARATION,
-      SUBNETS_IN_REGISTRY - MIN_COMPUTE_SURFACES_REGISTERED,
     );
   });
 

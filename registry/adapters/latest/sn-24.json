@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-06T21:34:32.561Z",
+      "captured_at": "2026-12-10T10:38:25.408Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-06T21:34:32.561Z",
+          "captured_at": "2026-12-10T10:38:25.408Z",
           "content_type": "application/json",
           "hash": "7abfec2643067e80661dd97a9a88c64b8c5c087d1068905c0401c2d33c7048a6",
-          "latency_ms": 122,
+          "latency_ms": 75,
           "name": "ms.computer OpenAPI schema",
           "provider": "silx-labs",
           "schema_url": "https://api.ms.computer/openapi.json",
@@ -67,7 +67,7 @@
       "total_path_count": 35
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-06T21:34:32.561Z",
+      "captured_at": "2026-12-10T10:38:25.408Z",
       "status": "captured",
       "surface_count": 6,
       "surfaces": [
@@ -134,7 +134,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-06T21:22:48.133Z",
+  "generated_at": "2026-12-10T10:26:54.500Z",
   "netuid": 24,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

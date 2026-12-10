@@ -146,6 +146,28 @@ as the previous registration's record. A maintainer decision in
 only that registration. Curate the new team with a new manifest
 (`npm run subnet:new`), never by editing the previous team's file.
 
+A subnet can also change hands without being re-registered: its ownership is
+transferred, or a new project launches under the same owner. The registration
+block does not move, so nothing stops the previous team's manifest applying
+until a curator closes it. Look for an on-chain owner that differs from the
+one the team held, or an on-chain identity that now names another project
+(`npm run validate` reports curated names that disagree with the chain). When
+the team has changed:
+
+1. Set `held_until_block` on the previous team's manifest to the block it
+   stopped holding the netuid (the owner change, or the identity change that
+   named the new project). The manifest stays as that tenure's record and no
+   longer applies.
+2. Scaffold the new team's manifest with
+   `npm run subnet:new -- --netuid <n> --held-from-block <block> --write`, at or
+   after that block.
+3. A maintainer decision for the new team names the same
+   `registered_at_block` and the new `held_from_block`. A decision for the
+   previous tenure never backs it.
+
+A rename by the same team (same owner, same project) is not a new tenure. The
+display name follows the chain on its own.
+
 ## Curation Order
 
 1. Start with the enrichment queue from `npm run curation:brief`.
