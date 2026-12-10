@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T10:38:30.736Z",
+      "captured_at": "2026-12-10T11:56:49.132Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:30.736Z",
+          "captured_at": "2026-12-10T11:56:49.132Z",
           "content_type": "application/json; charset=utf-8",
           "hash": "c190324f64a6848c2ed7b72883e088ae8cb3db739ab105df76a11fc47cbd21f0",
-          "latency_ms": 978,
+          "latency_ms": 934,
           "name": "Hippius API (OpenAPI)",
           "provider": "hippius",
           "schema_url": "https://api.hippius.com/swagger.json",
@@ -68,7 +68,7 @@
       "total_path_count": 410
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T10:38:30.736Z",
+      "captured_at": "2026-12-10T11:56:49.132Z",
       "status": "captured",
       "surface_count": 38,
       "surfaces": [
@@ -455,7 +455,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-10T10:26:54.500Z",
+  "generated_at": "2026-12-10T11:45:50.179Z",
   "netuid": 75,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
