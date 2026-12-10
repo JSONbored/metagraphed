@@ -76,22 +76,8 @@ export function validateHistoryBlockIndex(
   return index;
 }
 
-export interface HistoryBlockRangeRun extends HistoryBlockRun {
+interface HistoryBlockRangeRun extends HistoryBlockRun {
   block: number;
-}
-
-/** Locate every physical run for a bounded inclusive block window. */
-export function findHistoryBlockRangeRuns(
-  source: ParquetRangeSource,
-  input: unknown,
-  scope: Scope,
-  first: number,
-  last: number,
-  budget: ParquetReadBudget,
-): Promise<HistoryBlockRangeRun[]> {
-  if (last - first > 5000)
-    throw new Error("History block window exceeds its budget");
-  return findRuns(source, input, scope, first, last, budget, 65536, 2_000_000);
 }
 
 /** Point reads keep their existing result envelope and physical capture order. */

@@ -183,10 +183,10 @@ export async function loadBlockChainEvents(
     );
   }
   await enforceDataRateLimit(ctx);
-  // #9208: the D1 hot tier owns everything above the decode seam and the
-  // lakehouse everything at or below it -- the SAME tiered read REST's
+  // #9208: the chain core answers every block inside its events coverage and
+  // declines outside it -- the SAME read REST's
   // /blocks/{n}/chain-events performs, through the same function, so the two
-  // surfaces cannot disagree about a block. A gap between the tiers DECLINES
+  // surfaces cannot disagree about a block. A block it cannot read DECLINES
   // here exactly as it does over REST: an agent handed `events: []` for a block
   // with 400 of them will reason from it, and will not think to retry in an
   // hour the way a person clicking a page might.
@@ -301,7 +301,7 @@ export async function loadExtrinsicChainEvents(
 
 /**
  * One page of the raw recent chain-events feed (newest first) -- the same
- * lakehouse reader REST's /api/v1/chain-events serves from, so the two surfaces
+ * chain-core reader REST's /api/v1/chain-events serves from, so the two surfaces
  * cannot disagree about what the feed contains.
  *
  * Optional pallet/method/block/extrinsic filters plus an opaque keyset cursor
@@ -363,7 +363,7 @@ export async function loadChainEventsFeed(
     throwToolError(
       "tier_unavailable",
       "The all-events tier could not answer this query. A filter may be " +
-        "unusable, or the lakehouse may be unreachable; try again shortly.",
+        "unusable, or the chain core may be unreachable; try again shortly.",
     );
   }
   return {
@@ -396,11 +396,11 @@ export function optionalBlocksWindow(
 /**
  * Chain-activity aggregate (pallet.method event distribution) over the most
  * recent N blocks -- the stats sibling of `loadChainEventsFeed` above, reading
- * the same lakehouse table REST's /api/v1/chain-events/stats does.
+ * the same chain-core records REST's /api/v1/chain-events/stats does.
  *
- * "Most recent" means the most recent that network's decode lane has published,
- * which is why the reader resolves the window's top from the watermark rather
- * than from a constant (#8700).
+ * "Most recent" means the newest blocks the chain core holds whole, so the
+ * window's top is the events coverage's head rather than a constant
+ * (#8700).
  */
 export async function loadChainActivity(
   ctx: DataApiMcpContext,

@@ -81,9 +81,7 @@ describe("a document's cost", () => {
     );
     // A fragment naming itself is refused by validation; pricing still ends.
     assert.equal(
-      cost(
-        "query { ...Loop } fragment Loop on Query { ...Loop blocks { n } }",
-      ),
+      cost("query { ...Loop } fragment Loop on Query { ...Loop blocks { n } }"),
       DEEP,
     );
   });
