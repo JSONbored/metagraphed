@@ -742,50 +742,50 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
   },
 
   // The retired Root basket capture receiver's tables: the basket routes
-  // answer from the market store (migration 0078), and 0130 drops them.
+  // answer from the market store (migration 0078), and 0131 drops them.
   // Classified as dropped because the census reads every table a migration
   // declared.
   root_basket_captures: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; dropped by 0130",
+    reason: "receiver retired; dropped by 0131",
   },
   root_basket_capture_pages: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; dropped by 0130",
+    reason: "receiver retired; dropped by 0131",
   },
   root_basket_fund_snapshots: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; dropped by 0130",
+    reason: "receiver retired; dropped by 0131",
   },
   root_basket_holdings: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; dropped by 0130",
+    reason: "receiver retired; dropped by 0131",
   },
   root_basket_targets: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; dropped by 0130",
+    reason: "receiver retired; dropped by 0131",
   },
   root_basket_capture_completions: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; dropped by 0130",
+    reason: "receiver retired; dropped by 0131",
   },
   root_basket_current: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "receiver retired; dropped by 0130",
+    reason: "receiver retired; dropped by 0131",
   },
 
   // Retained migration history describes the former database, not active
@@ -873,49 +873,49 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
   },
   // Gamma, its deposits, the services, the oracle, the balancer and the alpha
   // assets answer from the typed market and state tables (migration 0074),
-  // and 0130 drops these app tables. Classified as dropped because the census
+  // and 0131 drops these app tables. Classified as dropped because the census
   // reads every table a migration declared.
   chain_gamma: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "read from the typed tables (0074); dropped by 0130",
+    reason: "read from the typed tables (0074); dropped by 0131",
   },
   subnet_gamma: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "read from the typed tables (0074); dropped by 0130",
+    reason: "read from the typed tables (0074); dropped by 0131",
   },
   subnet_services: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "read from the typed tables (0074); dropped by 0130",
+    reason: "read from the typed tables (0074); dropped by 0131",
   },
   tao_usd_oracle: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "read from the typed tables (0074); dropped by 0130",
+    reason: "read from the typed tables (0074); dropped by 0131",
   },
   gamma_deposits: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "read from the typed tables (0074); dropped by 0130",
+    reason: "read from the typed tables (0074); dropped by 0131",
   },
   swap_balancer: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "read from the typed tables (0074); dropped by 0130",
+    reason: "read from the typed tables (0074); dropped by 0131",
   },
   alpha_assets: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "read from the typed tables (0074); dropped by 0130",
+    reason: "read from the typed tables (0074); dropped by 0131",
   },
 
   // The poller's state-snapshots lane posts each family whole every

@@ -4,8 +4,9 @@ The Root basket routes (`/api/v1/chain/baskets`, `/api/v1/validators/{hotkey}/ba
 `/api/v1/validators/{hotkey}/basket/history`, `/api/v1/chain/baskets/returns`, `/api/v1/chain/baskets/coverage`,
 `/api/v1/subnets/{netuid}/baskets`) are served from the market
 store (migration 0078, indexes 0103, capture receipts 0104). This page is the contract for that store: what it holds, how a capture is
-taken, and what it does not claim. The `app.root_basket_*` tables (migrations 0020, 0021, 0046) have no writer and no
-reader: their receiver and the routes' fallback to them are retired, and with no market store bound the routes decline.
+taken, and what it does not claim. The `app.root_basket_*` tables (migrations 0020, 0021, 0046) are dropped by
+migration 0131: their receiver and the routes' fallback to them are retired, and with no market store bound the routes
+decline.
 
 ## What the runtime provides
 

@@ -4,7 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterEach, beforeEach, describe, test } from "vitest";
 import { NATIVE_SOURCE_RELATIONS } from "../src/native-source-manifest.ts";
 
-// Migration 0130 drops the legacy economics tables and the Root basket
+// Migration 0131 drops the legacy economics tables and the Root basket
 // receiver's, with their rows, once the typed tables reach back as far: a
 // legacy table holding older history than its replacement refuses the whole
 // file. Before the guard, the oracle's accepted prices fill the typed feeds
@@ -14,7 +14,7 @@ const sql = (name: string) =>
     new URL(`../migrations/postgres/${name}`, import.meta.url),
     "utf8",
   );
-const drop = sql("0130_legacy_economics_tables_dropped.sql");
+const drop = sql("0131_legacy_economics_tables_dropped.sql");
 const DROPPED = [
   "alpha_assets",
   "chain_gamma",
@@ -156,7 +156,7 @@ afterEach(async () => {
   await db.close();
 });
 
-describe("migration 0130", () => {
+describe("migration 0131", () => {
   test("with every typed table reaching back as far, the legacy tables and their functions go, and nothing else", async () => {
     await covered();
     const before = await present();
@@ -284,7 +284,7 @@ describe("migration 0130", () => {
     for (const name of DROPPED)
       assert.ok(
         !NATIVE_SOURCE_RELATIONS.app.includes(name),
-        `app.${name} is dropped by 0130 but still declared`,
+        `app.${name} is dropped by 0131 but still declared`,
       );
   });
 });
