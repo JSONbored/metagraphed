@@ -2006,7 +2006,6 @@ describe("hourly cron writes a daily snapshot", () => {
         fetch: async () =>
           new Response(JSON.stringify({ ok: true }), { status: 200 }),
       },
-      HEALTH_CHECKS_SYNC_SECRET: "test-secret",
     };
     const result = await handleScheduled(
       { cron: "0 * * * *" } as unknown as ScheduledController,

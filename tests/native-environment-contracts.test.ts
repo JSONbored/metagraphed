@@ -79,7 +79,7 @@ test("native settings retain reviewed feature defaults without legacy selectors"
   }
   assert(Object.isFrozen(NATIVE_SETTING_KEYS));
   const supplemental = readFileSync(
-    new URL("../workers/env-extra.d.ts", import.meta.url),
+    new URL("../workers/native-env.d.ts", import.meta.url),
     "utf8",
   );
   const constructedOrRetired = new Set([
@@ -90,7 +90,7 @@ test("native settings retain reviewed feature defaults without legacy selectors"
     "RuntimeSecretEnv",
     "ChainHeadPollEnv",
     "RawCaptureLaneEnv",
-    "RpcUsageAnalyticsEnv",
+    "RpcUsageStoreEnv",
   ]) {
     const body = supplemental
       .split(`interface ${name} {`, 2)[1]!
@@ -102,6 +102,26 @@ test("native settings retain reviewed feature defaults without legacy selectors"
         `Native scalar setting is unreviewed: ${key}`,
       );
   }
+});
+
+test("the Env declares exactly the rate limits the native policies bind", () => {
+  // workers/native-env.d.ts names each limiter by hand, so the set it declares
+  // is held to the policies every owner receives, in both directions: a policy
+  // with no member is an untyped binding, and a member with no policy is a
+  // binding no environment carries.
+  const declared = readFileSync(
+    new URL("../workers/native-env.d.ts", import.meta.url),
+    "utf8",
+  );
+  const member = /^ {2}([A-Z0-9_]+_RATE_LIMITER[A-Z0-9_]*)\??: RateLimit;/gm;
+  const limiters = new Set(
+    [...declared.matchAll(member)].map(([, name]) => name!),
+  );
+  assert(limiters.size > 0, "no rate limiter member was read");
+  assert.deepEqual(
+    [...limiters].sort(),
+    NATIVE_RATE_POLICIES.map((policy) => policy.binding).sort(),
+  );
 });
 
 test("settings reject missing credentials, unknown objects and disabled active features", () => {
