@@ -25134,9 +25134,9 @@ describe("MCP get_subnet_stake_flow / get_subnet_volume — Postgres tier wiring
     // WAS an assertion on "/api/v1/subnets/7/stake-flow?window=30d&direction=all"
     // and a `marker` echoed back from the mocked tier. The flag forwards nothing.
     //
-    // What answers is the chain core's account index, grouped for this netuid
-    // alone: the statement names it, so another subnet's events never reach
-    // the card.
+    // What answers is the chain core's account index, grouped chain-wide once
+    // and narrowed to this netuid in memory, so another subnet's events never
+    // reach the card.
     const tier = forbiddenDataApi();
     const { queries, ...core } = chainCoreStakeFlowEnv([
       {
@@ -25144,6 +25144,13 @@ describe("MCP get_subnet_stake_flow / get_subnet_volume — Postgres tier wiring
         event_kind: "StakeAdded",
         total_tao: 40,
         event_count: "4",
+        last_observed: "1750000000000",
+      },
+      {
+        netuid: 8,
+        event_kind: "StakeAdded",
+        total_tao: 99,
+        event_count: "9",
         last_observed: "1750000000000",
       },
     ]);
@@ -25158,9 +25165,9 @@ describe("MCP get_subnet_stake_flow / get_subnet_volume — Postgres tier wiring
     assert.equal(out.netuid, 7);
     assert.equal(out.window, "30d", "the tool's own default window");
     assert.equal(out.total_staked_tao, 40);
-    const groups = queries.at(-1)!;
-    assert.match(groups.text, /AND e\.netuid = \? GROUP BY/);
-    assert.equal(groups.values.at(-1), 7);
+    assert.equal(out.stake_events, 4);
+    // One chain-wide statement every subnet's read shares.
+    assert.doesNotMatch(queries.at(-1)!.text, /e\.netuid = \?/);
   });
 
   test("get_subnet_stake_flow: flag=postgres falls back to the schema-stable empty shape on failure", async () => {

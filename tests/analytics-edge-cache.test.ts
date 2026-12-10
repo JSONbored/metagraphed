@@ -756,6 +756,44 @@ describe("analytics edge cache", () => {
     assert.equal(cache.store.size, 1);
   });
 
+  test("a stake-flow HEAD after a GET reuses its edge entry and issues no chain-core statement", async () => {
+    originalCaches = globalWithCaches.caches;
+    const cache = mockCaches();
+    cache.install();
+    const row = {
+      netuid: 7,
+      event_kind: "StakeAdded",
+      total_tao: 1,
+      event_count: "1",
+      last_observed: String(LAST_RUN_AT),
+    };
+    const archive = archiveEnv(null);
+    const warm = chainCoreStakeFlowEnv([row]);
+    const target = "https://api.metagraph.sh/api/v1/subnets/7/stake-flow";
+    const get = await handleRequest(
+      new Request(target),
+      mockEnv({ ...analyticsEnv([]), ...archive, ...warm }) as unknown as Env,
+      ctx,
+    );
+    await Promise.resolve();
+    assert.equal(get.status, 200);
+    assert.equal(cache.putKeys.length, 1);
+    const keysAfterGet = archive.keys.length;
+    // A fresh store for the HEAD, so no memo of the GET's can answer it: only
+    // the edge entry can.
+    const cold = chainCoreStakeFlowEnv([row]);
+    const head = await handleRequest(
+      new Request(target, { method: "HEAD" }),
+      mockEnv({ ...analyticsEnv([]), ...archive, ...cold }) as unknown as Env,
+      ctx,
+    );
+    assert.equal(head.status, 200);
+    assert.equal(await head.text(), "", "HEAD carries no body");
+    assert.equal(cold.queries.length, 0, "HEAD must not aggregate again");
+    assert.equal(archive.keys.length, keysAfterGet);
+    assert.equal(cache.putKeys.length, 1, "HEAD hit must not re-put");
+  });
+
   test("stake-flow answers from the market candles where their coverage holds the window", async () => {
     // Migration 0074: the candles' buy and sell legs first, wherever the
     // build covers the window whole; the chain core is never read then.
