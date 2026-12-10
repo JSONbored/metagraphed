@@ -23,6 +23,8 @@ import {
   shortKey,
   validatorBasketFacts,
   validatorBasketReturnRows,
+  basketHasTargets,
+  basketHoldingsCaption,
   validatorBasketRows,
 } from "./validator-detail-logic";
 
@@ -148,13 +150,17 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
       value: (row) => atomicToWhole(row.realizable_tao),
       format: (_, row) => formatAtomicAmount(row.realizable_tao, "τ"),
     },
-    {
-      key: "target",
-      label: "Target weight",
-      kind: "number",
-      value: (row) => row.target,
-      format: (_, row) => formatPct(row.target, 1),
-    },
+    ...(basketHasTargets(rows)
+      ? [
+          {
+            key: "target",
+            label: "Target (reward direction)",
+            kind: "number",
+            value: (row) => row.target,
+            format: (_, row) => formatPct(row.target, 1),
+          } satisfies DataTableColumn<Row>,
+        ]
+      : []),
   ];
 
   return (
@@ -178,7 +184,7 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
                 rows={rows}
                 columns={columns}
                 rowKey={(row) => String(row.netuid)}
-                caption="Basket holdings, live from the runtime"
+                caption={basketHoldingsCaption(basketHasTargets(rows))}
                 link={RouterLink}
                 source="validator-basket"
                 pageSize={10}

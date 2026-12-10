@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   isChecksumValidSs58,
+  isMistypedSs58,
   isValidH160,
   isValidSs58,
   normalizeH160,
@@ -230,5 +231,26 @@ describe("account holder directory", () => {
       rankings: { stake: [], emission: [], reach: [] },
     });
     expect(accountHolderDirectoryQuery().queryKey).toContain("account-holder-directory");
+  });
+});
+
+describe("isMistypedSs58 (#12025)", () => {
+  const ALICE = "5C4hrfjw9DjXZTzV3MwzrrAr9P1MJhSrvWGWqi1eSuyUpnhM";
+
+  it("names an address-shaped query whose checksum fails", () => {
+    expect(isMistypedSs58(`${ALICE.slice(0, -1)}X`)).toBe(true);
+    expect(isMistypedSs58(`  ${ALICE.slice(0, -1)}X  `)).toBe(true);
+  });
+
+  it("is false for a real address, so a valid paste is never called a typo", () => {
+    expect(isMistypedSs58(ALICE)).toBe(false);
+    expect(isMistypedSs58(VALID_SS58)).toBe(false);
+  });
+
+  it("is false for anything not shaped like an address", () => {
+    for (const query of ["19", "sn19", "apex", "0x" + "a".repeat(64), "", ALICE.slice(0, 20)]) {
+      expect(isMistypedSs58(query)).toBe(false);
+    }
+    expect(isMistypedSs58(undefined)).toBe(false);
   });
 });

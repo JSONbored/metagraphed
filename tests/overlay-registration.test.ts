@@ -219,7 +219,7 @@ describe("the overlay set after a re-registration", () => {
 });
 
 describe("the committed registry's superseded manifests", () => {
-  test("are each a registration the chain no longer has", async () => {
+  test("are each a registration the chain no longer has, or a closed tenure", async () => {
     const { readFile } = await import("node:fs/promises");
     const native = JSON.parse(
       await readFile("registry/native/finney-subnets.json", "utf8"),
@@ -233,7 +233,15 @@ describe("the committed registry's superseded manifests", () => {
       superseded.some((o) => o.netuid === 7),
       superseded.map((o) => o.slug).join(" "),
     );
+    // SN39's Basilica tenure closed at 9,544,103 within its registration.
+    assert.ok(
+      superseded.some(
+        (o) => o.netuid === 39 && Number.isInteger(o.held_until_block),
+      ),
+      superseded.map((o) => o.slug).join(" "),
+    );
     for (const overlay of superseded) {
+      if (Number.isInteger(overlay.held_until_block)) continue;
       assert.notEqual(
         overlay.registered_at_block,
         blockByNetuid.get(overlay.netuid),

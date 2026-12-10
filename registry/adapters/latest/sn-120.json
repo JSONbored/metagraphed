@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T10:38:33.786Z",
+      "captured_at": "2026-12-10T11:56:51.319Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:33.786Z",
+          "captured_at": "2026-12-10T11:56:51.319Z",
           "content_type": "application/json",
           "hash": "744a3e7804a4cd0f2ba1ff2842965b44054e818d7d26d0c2e89e30c2fbb5c213",
-          "latency_ms": 94,
+          "latency_ms": 72,
           "name": "Affine API OpenAPI schema",
           "provider": "affine",
           "schema_url": "https://api.affine.io/openapi.json",
@@ -65,7 +65,7 @@
       "total_path_count": 20
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T10:38:33.786Z",
+      "captured_at": "2026-12-10T11:56:51.319Z",
       "status": "captured",
       "surface_count": 9,
       "surfaces": [
@@ -162,7 +162,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-10T10:26:54.500Z",
+  "generated_at": "2026-12-10T11:45:50.179Z",
   "netuid": 120,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

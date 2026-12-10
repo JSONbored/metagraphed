@@ -89,6 +89,31 @@ const BODIES: Record<PrivacySection, ReactNode> = {
       </p>
     </>
   ),
+  "In your browser": (
+    <>
+      <p>
+        The site keeps a few settings in your browser&apos;s own storage, on your device only. They
+        are never sent to us, and clearing your browser&apos;s site data removes them:
+      </p>
+      <ul>
+        <li>Your theme, network, value unit and the columns you chose for each table.</li>
+        <li>Your recent searches and recently visited pages, so search can offer them again.</li>
+        <li>
+          Your watchlist, the labels you give addresses, and dismissed prompts such as the install
+          banner.
+        </li>
+        <li>
+          A <strong>watch token</strong>, if you sign one with your wallet to manage alerts for an
+          address: it lasts up to 90 days, so renewing means signing again rather than signing on
+          every visit.
+        </li>
+      </ul>
+      <p>
+        A key-management session lasts only for the open tab, in session storage, and ends when the
+        tab closes.
+      </p>
+    </>
+  ),
   "What we do not collect": (
     <>
       <ul>
@@ -131,10 +156,12 @@ const BODIES: Record<PrivacySection, ReactNode> = {
       </p>
       <ul>
         <li>
-          <strong>Cloudflare</strong> — serving, edge caching, storage, and DDoS protection.
+          <strong>Cloudflare</strong> — DNS, the network edge every request passes through, and DDoS
+          protection.
         </li>
         <li>
-          <strong>Neon</strong> — the Postgres database behind accounts and indexed chain data.
+          <strong>PostgreSQL</strong>, which we run ourselves, holds accounts and indexed chain
+          data. No third party hosts it.
         </li>
         <li>
           <strong>PostHog</strong> — product analytics and error tracking.

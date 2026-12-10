@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T10:38:26.934Z",
+      "captured_at": "2026-12-10T11:56:45.988Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:26.934Z",
+          "captured_at": "2026-12-10T11:56:45.988Z",
           "content_type": "application/json",
           "hash": "d9c115487ea59c87bfa2c7b72f301f1964aed2feade0ff4c550a355b58db5e7c",
-          "latency_ms": 154,
+          "latency_ms": 156,
           "name": "AlphaRidge AI API OpenAPI schema",
           "provider": "talisman-ai",
           "schema_url": "https://api.alpharidge.ai/openapi.json",
@@ -70,7 +70,7 @@
       "total_path_count": 42
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T10:38:26.934Z",
+      "captured_at": "2026-12-10T11:56:45.988Z",
       "status": "captured",
       "surface_count": 41,
       "surfaces": [
@@ -487,7 +487,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-10T10:26:54.500Z",
+  "generated_at": "2026-12-10T11:45:50.179Z",
   "netuid": 45,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

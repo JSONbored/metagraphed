@@ -7,6 +7,11 @@
   of [0031](0031-the-archive-account-index.md))
 - **Amends:** [0029](0029-the-database-rebuilt.md) §7 (hot and cold) and §10
   (phase 8)
+- **Implemented:** 2026-12-10. Coverage reached genesis for blocks,
+  extrinsics, events and account events, and every block, extrinsic, event
+  and account read answers from PostgreSQL alone; the archive tier's code
+  (decision 5: its sync route, spool, sealer, selections, postings, Bloom
+  groups and feed readers) is removed.
 
 ## Context
 
