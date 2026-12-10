@@ -82,6 +82,8 @@ jobs:
           git checkout -- ':(exclude)public/metagraph/schemas/index.json' public/metagraph packages/contract/index.d.ts
           git clean -fdq -- public/metagraph
           allowed_paths=(
+            README.md
+            apps/ui/content/docs/catalog.mdx
             public/metagraph/schemas/index.json
             public/.well-known
             public/skills
@@ -101,7 +103,7 @@ jobs:
           while IFS= read -r file; do
             [ -n "$file" ] || continue
             case "$file" in
-              public/metagraph/schemas/index.json|public/.well-known/*|public/skills/*|public/robots.txt|public/sitemap.xml|registry/adapters/latest/*|registry/candidates/generated/*|registry/generated/*|registry/native/*|registry/reviews/review-queue.json|registry/subnets/*|registry/verification/*) ;;
+              README.md|apps/ui/content/docs/catalog.mdx|public/metagraph/schemas/index.json|public/.well-known/*|public/skills/*|public/robots.txt|public/sitemap.xml|registry/adapters/latest/*|registry/candidates/generated/*|registry/generated/*|registry/native/*|registry/reviews/review-queue.json|registry/subnets/*|registry/verification/*) ;;
               *)
                 echo "Unexpected untracked file outside the sync allowlist: $file" >&2
                 refused=1
@@ -114,7 +116,7 @@ jobs:
           while IFS= read -r file; do
             [ -n "$file" ] || continue
             case "$file" in
-              public/metagraph/schemas/index.json|public/.well-known/*|public/skills/*|public/robots.txt|public/sitemap.xml|registry/adapters/latest/*|registry/candidates/generated/*|registry/generated/*|registry/native/*|registry/reviews/review-queue.json|registry/subnets/*|registry/verification/*) ;;
+              README.md|apps/ui/content/docs/catalog.mdx|public/metagraph/schemas/index.json|public/.well-known/*|public/skills/*|public/robots.txt|public/sitemap.xml|registry/adapters/latest/*|registry/candidates/generated/*|registry/generated/*|registry/native/*|registry/reviews/review-queue.json|registry/subnets/*|registry/verification/*) ;;
               *)
                 echo "Unexpected generated change outside the sync allowlist: $file" >&2
                 refused=1

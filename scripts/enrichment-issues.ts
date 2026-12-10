@@ -12,7 +12,14 @@
 // the surface:add command + CONTRIBUTING, labels gittensor:priority +
 // good first issue + help wanted, and references the #427 tracker.
 import { execFileSync } from "node:child_process";
-import { parseAskedPairs, plannedKindsFor } from "./enrichment-planner.ts";
+import {
+  type AskedIssue,
+  askedNetuids,
+  parseAskedPairs,
+  plannedKindsFor,
+  type Registration,
+  registrationMarker,
+} from "./enrichment-planner.ts";
 
 type Row = Record<string, unknown>;
 
@@ -126,7 +133,9 @@ async function fetchJson(path: string): Promise<Row> {
 // A closed issue whose work was actually DONE needs no special handling: the
 // surface is in the manifest, so the kind is no longer missing and the queue
 // never offers it again.
-function askedPairs(): Set<string> {
+/** Every past "Enrich" issue, in any state, with when it was filed and its
+ * body (which names the registration it asked, once it carries the marker). */
+function pastIssues(): AskedIssue[] {
   try {
     const out = execFileSync(
       "gh",
@@ -145,22 +154,46 @@ function askedPairs(): Set<string> {
         "--limit",
         "1000",
         "--json",
-        "title",
-        "-q",
-        ".[].title",
+        "title,createdAt,body",
       ],
-      { encoding: "utf8" },
+      { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
     );
-    return parseAskedPairs(out.split("\n"), KIND_LABEL);
+    return JSON.parse(out) as AskedIssue[];
   } catch (error) {
     console.warn(
       `warning: could not read existing issues for dedup (${(error as Error).message}); proceeding WITHOUT dedup.`,
     );
-    return new Set();
+    return [];
   }
 }
 
-function issueBody(netuid: number, name: unknown, kinds: string[]): string {
+/** A netuid's current registration from the public lifecycle route: its
+ * newest registration's block and time, or null when the route cannot say. */
+async function registrationOf(netuid: number): Promise<Registration | null> {
+  try {
+    const entries = (
+      (await fetchJson(`/api/v1/subnets/${netuid}/lifecycle`)).data as
+        Row | undefined
+    )?.entries as Row[] | undefined;
+    const newest = (entries ?? [])
+      .filter((entry) => entry.event === "registered")
+      .sort((a, b) => Number(b.block_number) - Number(a.block_number))[0];
+    if (!newest) return null;
+    const ms = Date.parse(String(newest.observed_at));
+    return Number.isInteger(newest.block_number) && !Number.isNaN(ms)
+      ? { block: newest.block_number as number, ms }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function issueBody(
+  netuid: number,
+  name: unknown,
+  kinds: string[],
+  registration: Registration | null,
+): string {
   const kindList = kinds.map((k) => KIND_LABEL[k] || k).join(", ");
   const primary = kinds[0];
   return `Part of #${TRACKER}.
@@ -181,7 +214,7 @@ npm run surface:add -- --netuid ${netuid} --kind ${primary} \\
 
 Open a PR touching **exactly one** \`registry/subnets/<slug>.json\` file — append-only for an existing manifest, or a \`subnet:new\` scaffold plus surface for a missing manifest. The review gate validates + reviews it. (The per-candidate-file lane is retired: recreating \`registry/candidates/community/*.json\` is rejected by CI.)
 
-**Rules:** a real \`url\` that resolves · a \`source_url\` that proves it's official · one file · no generated artifacts · \`public_safe: true\` · \`auth_required: false\`. Full guide: [CONTRIBUTING → Community submissions](https://github.com/JSONbored/metagraphed/blob/main/CONTRIBUTING.md#community-submissions).`;
+**Rules:** a real \`url\` that resolves · a \`source_url\` that proves it's official · one file · no generated artifacts · \`public_safe: true\` · \`auth_required: false\`. Full guide: [CONTRIBUTING → Community submissions](https://github.com/JSONbored/metagraphed/blob/main/CONTRIBUTING.md#community-submissions).${registration ? `\n\n${registrationMarker(registration.block)}` : ""}`;
 }
 
 interface PlannedIssue {
@@ -196,7 +229,17 @@ const queue =
     (await fetchJson(`/api/v1/review/enrichment-queue?limit=128`)).data as
       Row | undefined
   )?.queue as Row[] | undefined) || [];
-const asked = askedPairs();
+const issues = pastIssues();
+const queued = new Set(queue.map((entry) => entry.netuid as number));
+const registrations = new Map<number, Registration | null>();
+for (const netuid of askedNetuids(issues))
+  if (queued.has(netuid))
+    registrations.set(netuid, await registrationOf(netuid));
+const asked = parseAskedPairs(
+  issues,
+  KIND_LABEL,
+  (netuid) => registrations.get(netuid) ?? null,
+);
 
 const planned: PlannedIssue[] = [];
 for (const entry of queue) {
@@ -251,7 +294,14 @@ if (dryRun) {
           "--title",
           p.title,
           "--body",
-          issueBody(p.netuid, p.name, p.kinds),
+          issueBody(
+            p.netuid,
+            p.name,
+            p.kinds,
+            registrations.has(p.netuid)
+              ? (registrations.get(p.netuid) ?? null)
+              : await registrationOf(p.netuid),
+          ),
           ...labelArgs,
         ],
         { encoding: "utf8" },
