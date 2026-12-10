@@ -8,10 +8,12 @@
 --
 -- GUARDED. The copy is dropped only when the chain core already holds
 -- everything it served: for each network the view answered (network 0 is
--- finney, 1 is testnet), the chain core's `blocks` coverage must start at or
--- below the copy's lowest height, and the view must hold no row without a
--- height (which no coverage range can vouch for). Anything else raises and
--- the whole file aborts, dropping nothing.
+-- finney, 1 is testnet), the chain core's `blocks` coverage must exist and
+-- span the copy's whole height range: start at or below its lowest height
+-- and end at or above its highest. The coverage record keeps one contiguous
+-- run, so a low start alone does not show the top is held. The view must
+-- also hold no row without a height (which no coverage range can vouch for).
+-- Anything else raises and the whole file aborts, dropping nothing.
 --
 -- Each table's identity sequence, indexes and grants go with it. Idempotent:
 -- a schema already gone skips the guard and every drop. A dependent object
@@ -22,7 +24,8 @@ SET LOCAL lock_timeout = '10s';
 DO $$
 DECLARE
   held record;
-  floor_block bigint;
+  covered_from bigint;
+  covered_through bigint;
 BEGIN
   IF to_regclass('retained.history_block_rows') IS NULL THEN
     RETURN;
@@ -32,20 +35,31 @@ BEGIN
       USING ERRCODE = '55000';
   END IF;
   FOR held IN
-    SELECT network, min(block_number) AS lowest
+    SELECT network, min(block_number) AS lowest, max(block_number) AS highest
     FROM retained.history_block_rows
     GROUP BY network
   LOOP
-    floor_block := NULL;
+    covered_from := NULL;
+    covered_through := NULL;
     IF to_regclass('chain.coverage') IS NOT NULL THEN
-      SELECT complete_from INTO floor_block
+      SELECT complete_from, complete_through INTO covered_from, covered_through
       FROM chain.coverage
       WHERE family = 'blocks'
         AND network_id = CASE held.network WHEN 0 THEN 'finney' ELSE 'testnet' END;
     END IF;
-    IF floor_block IS NULL OR floor_block > held.lowest THEN
-      RAISE EXCEPTION 'retained blocks for network % reach block %, below the chain core''s blocks coverage (%); nothing is dropped',
-        held.network, held.lowest, coalesce(floor_block::text, 'none')
+    IF covered_from IS NULL THEN
+      RAISE EXCEPTION 'retained blocks for network % span blocks % to %, but the chain core holds no blocks coverage for it; nothing is dropped',
+        held.network, held.lowest, held.highest
+        USING ERRCODE = '55000';
+    END IF;
+    IF covered_from > held.lowest THEN
+      RAISE EXCEPTION 'retained blocks for network % reach block %, below the chain core''s blocks coverage (% to %); nothing is dropped',
+        held.network, held.lowest, covered_from, covered_through
+        USING ERRCODE = '55000';
+    END IF;
+    IF covered_through < held.highest THEN
+      RAISE EXCEPTION 'retained blocks for network % reach block %, above the chain core''s blocks coverage (% to %); nothing is dropped',
+        held.network, held.highest, covered_from, covered_through
         USING ERRCODE = '55000';
     END IF;
   END LOOP;

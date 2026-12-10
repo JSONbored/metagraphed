@@ -28,10 +28,10 @@ const blockRows = async () =>
       "SELECT count(*)::int AS count FROM retained.history_blocks",
     )
   ).rows[0]!.count;
-const cover = (network: string, from: number) =>
+const cover = (network: string, from: number, through = 1_000_000) =>
   db.query(
-    "INSERT INTO chain.coverage (network_id, family, complete_from, complete_through) VALUES ($1, 'blocks', $2, 1000000)",
-    [network, from],
+    "INSERT INTO chain.coverage (network_id, family, complete_from, complete_through) VALUES ($1, 'blocks', $2, $3)",
+    [network, from, through],
   );
 const apply = () =>
   db.transaction(async (tx) => {
@@ -95,8 +95,17 @@ test("a served height below the coverage floor aborts, and nothing is dropped", 
   assert.equal(await blockRows(), 3);
 });
 
+test("a served height above the coverage ceiling aborts, and nothing is dropped", async () => {
+  // The coverage record keeps one contiguous run: a low start with a top
+  // below the copy's highest height must not pass.
+  await cover("finney", 0, 100);
+  await assert.rejects(apply(), /network 0 reach block 101, above/);
+  assert.equal(await schemaExists(), true);
+  assert.equal(await blockRows(), 3);
+});
+
 test("a network with no blocks coverage aborts", async () => {
-  await assert.rejects(apply(), /network 0 .*coverage \(none\)/);
+  await assert.rejects(apply(), /network 0 span blocks 100 to 101, but/);
   await cover("finney", 0);
   await db.exec(
     `INSERT INTO retained.history_block_sources
@@ -105,7 +114,7 @@ test("a network with no blocks coverage aborts", async () => {
      INSERT INTO retained.history_blocks (network, source_id, ordinal, block_number)
        VALUES (1, 3, 0, 7);`,
   );
-  await assert.rejects(apply(), /network 1 reach block 7/);
+  await assert.rejects(apply(), /network 1 span blocks 7 to 7, but/);
   assert.equal(await blockRows(), 4);
 });
 
