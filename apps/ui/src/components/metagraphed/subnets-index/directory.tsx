@@ -30,9 +30,7 @@ export function sortableSort(
   columns: readonly { key: string; sortable?: boolean }[],
   sort: SortState | null,
 ): SortState | null {
-  return sort && columns.some((column) => column.sortable && column.key === sort.key)
-    ? sort
-    : null;
+  return sort && columns.some((column) => column.sortable && column.key === sort.key) ? sort : null;
 }
 
 /**
