@@ -11,11 +11,14 @@ import {
   loadChainCoreStakeFlow,
   loadChainStakeFlow,
   loadSubnetStakeFlowFromChainCore,
+  STAKE_FLOW_MEMO_CAP,
+  STAKE_FLOW_MEMO_MS,
 } from "../src/chain-core-stake-flow.ts";
 import { buildChainStakeFlow } from "../src/chain-stake-flow.ts";
 import { buildStakeFlow } from "../src/stake-flow.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
+import { chainCoreStakeFlowEnv } from "./helpers/cold-tier-env.ts";
 
 afterEach(() => resetModuleState());
 
@@ -430,5 +433,67 @@ describe("the route cards", () => {
       null,
     );
     await db.close();
+  });
+});
+
+describe("the route cards' memo", () => {
+  const flowRow = {
+    netuid: 7,
+    event_kind: "StakeAdded",
+    total_tao: 100,
+    event_count: "3",
+    last_observed: String(NOW - 1000),
+  };
+
+  test("repeated and concurrent reads of one window share one aggregate", async () => {
+    const { queries, ...env } = chainCoreStakeFlowEnv([flowRow]);
+    const at = (ms: number) => () => ms;
+    const [a, b] = await Promise.all([
+      loadChainStakeFlow(env, { window: "7d" }, "mainnet", at(NOW)),
+      loadChainStakeFlow(env, { window: "7d", limit: 1 }, "mainnet", at(NOW)),
+    ]);
+    assert.equal(a?.subnet_count, 1);
+    assert.equal(b?.subnet_count, 1);
+    // The window, its kinds and its groups, once for both.
+    assert.equal(queries.length, 3);
+    // The same window a second later is the same minute's answer.
+    await loadChainStakeFlow(env, { window: "7d" }, "mainnet", at(NOW + 1000));
+    assert.equal(queries.length, 3);
+    // Another window, and one subnet's, are their own aggregates.
+    await loadChainStakeFlow(env, { window: "30d" }, "mainnet", at(NOW));
+    assert.equal(queries.length, 6);
+    await loadSubnetStakeFlowFromChainCore(env, 7, {}, "mainnet", at(NOW));
+    assert.equal(queries.length, 9);
+    // The next minute reads the window again.
+    await loadChainStakeFlow(
+      env,
+      { window: "7d" },
+      "mainnet",
+      at(NOW + STAKE_FLOW_MEMO_MS),
+    );
+    assert.equal(queries.length, 12);
+  });
+
+  test("a decline is never kept, and the oldest window leaves past the cap", async () => {
+    const { queries: asked, ...none } = chainCoreStakeFlowEnv(null);
+    for (let read = 0; read < 2; read++)
+      assert.equal(
+        await loadChainStakeFlow(none, { window: "7d" }, "mainnet", () => NOW),
+        null,
+      );
+    // Each read asked for the window again: nothing kept the decline.
+    assert.equal(asked.length, 2);
+
+    const { queries, ...env } = chainCoreStakeFlowEnv([flowRow]);
+    const read = (netuid: number) =>
+      loadSubnetStakeFlowFromChainCore(env, netuid, {}, "mainnet", () => NOW);
+    for (let netuid = 0; netuid <= STAKE_FLOW_MEMO_CAP; netuid++)
+      await read(netuid);
+    assert.equal(queries.length, 3 * (STAKE_FLOW_MEMO_CAP + 1));
+    // The newest is still kept; the first was evicted and reads again.
+    await read(STAKE_FLOW_MEMO_CAP);
+    assert.equal(queries.length, 3 * (STAKE_FLOW_MEMO_CAP + 1));
+    await read(0);
+    assert.equal(queries.length, 3 * (STAKE_FLOW_MEMO_CAP + 2));
   });
 });

@@ -30,7 +30,13 @@
 // It answers only where the chain core holds the window's account events
 // (chain.coverage) through the newest known block. A missing portion declines
 // (null), and the caller serves its schema-stable unmeasured card.
+//
+// The route cards read through a per-store memo keyed by (network, subnet,
+// cutoff minute): the REST routes sit behind the edge cache, but the GraphQL
+// fields and MCP tools do not, so without it every identical call would run
+// the window's aggregate again. Concurrent reads share one flight.
 import { chainCoreNetwork, chainViewsStore } from "./chain-core-read.ts";
+import { registerModuleStateReset } from "./module-state-registry.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import { wholeNumber } from "./chain-core-transfers.ts";
 import {
@@ -49,6 +55,53 @@ import {
 type Row = Record<string, unknown>;
 
 const DAY_MS = 86_400_000;
+
+/** How long one window's groups answer every identical read. The window
+ * spans a day or more, so a minute's newer events are a minute's drift. */
+export const STAKE_FLOW_MEMO_MS = 60_000;
+/** Windows kept per store: every subnet's and some subnets' in each bucket. */
+export const STAKE_FLOW_MEMO_CAP = 256;
+
+// The route cards' groups, per bound store and keyed by (network, subnet,
+// cutoff minute), so repeated reads of one window share one aggregate, and
+// concurrent ones its flight. A decline is never kept: the next read asks
+// again.
+let memos = new WeakMap<object, Map<string, Promise<Row[] | null>>>();
+registerModuleStateReset("src/chain-core-stake-flow.ts", () => {
+  memos = new WeakMap();
+});
+
+/** loadChainCoreStakeFlow, one flight per window and minute. */
+function memoizedStakeFlow(
+  env: unknown,
+  network: ChainNetworkId,
+  cutoff: number,
+  netuid?: number,
+): Promise<Row[] | null> {
+  const store = chainViewsStore(env);
+  if (!store) return Promise.resolve(null);
+  let kept = memos.get(store);
+  if (!kept) {
+    kept = new Map();
+    memos.set(store, kept);
+  }
+  const bucket = Math.floor(cutoff / STAKE_FLOW_MEMO_MS);
+  const key = `${network}|${netuid ?? "*"}|${bucket}`;
+  const held = kept.get(key);
+  if (held) return held;
+  const map = kept;
+  const flight: Promise<Row[] | null> = (async () => {
+    const rows = await loadChainCoreStakeFlow(env, network, cutoff, netuid);
+    if (rows === null && map.get(key) === flight) map.delete(key);
+    return rows;
+  })();
+  if (map.size >= STAKE_FLOW_MEMO_CAP) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, flight);
+  return flight;
+}
 
 /** (network, cutoff ms): prove the coverage contains the cutoff through the
  * newest held block. A cutoff before genesis can still cover all history.
@@ -159,11 +212,7 @@ export async function loadChainStakeFlow(
   const label = query.window ?? DEFAULT_CHAIN_STAKE_FLOW_WINDOW;
   const days = windowDays(CHAIN_STAKE_FLOW_WINDOWS, label);
   if (days === null) return null;
-  const rows = await loadChainCoreStakeFlow(
-    env,
-    network,
-    now() - days * DAY_MS,
-  );
+  const rows = await memoizedStakeFlow(env, network, now() - days * DAY_MS);
   if (rows === null) return null;
   return buildChainStakeFlow(rows, { window: label, limit: query.limit });
 }
@@ -212,7 +261,7 @@ export async function loadSubnetStakeFlowFromChainCore(
   const label = query.window ?? DEFAULT_STAKE_FLOW_WINDOW;
   const days = windowDays(STAKE_FLOW_WINDOWS, label);
   if (days === null) return null;
-  const rows = await loadChainCoreStakeFlow(
+  const rows = await memoizedStakeFlow(
     env,
     network,
     now() - days * DAY_MS,
