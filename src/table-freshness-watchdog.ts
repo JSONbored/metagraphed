@@ -309,26 +309,20 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
 
   // --- slow ledgers -------------------------------------------------------
   //
-  // The header this replaced said "12h/30h/48h producers". NONE of those
-  // numbers was a cadence this poller had: account_balances is 21,600s (6h).
-  // The stated basis for a bound must be a producer that exists -- prose is
-  // what the next bound gets sized against, which is exactly how
-  // account_identity got its.
+  // The account-balances ledger retired with its sync lane: state.balances
+  // holds every balance the producer reads, and every reader answers from it.
+  // Unwritten until a migration drops it, so no age is meaningful.
   account_balances: {
-    column: "captured_at",
+    column: "",
     kind: "ms",
-    maxAgeMs: missedTicksMs("account_balances", 4),
-    reason: "4 ticks of ACCOUNT_BALANCES_POLL_SECS (6h)",
-    producer: "account_balances",
-    // 74 MB scanned for a stamp account_balances_passes holds in 80 kB.
-    stampFrom: "account_balances_passes",
+    maxAgeMs: null,
+    reason: "retired with the account-balances sync lane (state.balances)",
   },
   account_balances_passes: {
-    column: "captured_at",
+    column: "",
     kind: "ms",
-    maxAgeMs: missedTicksMs("account_balances", 4),
-    reason: "written with account_balances",
-    producer: "account_balances",
+    maxAgeMs: null,
+    reason: "retired with the account-balances sync lane (state.balances)",
   },
   // The stake ledgers retired with their sync lanes (MET-7467): nothing
   // writes or reads them, their readers answer from the chain-derived state

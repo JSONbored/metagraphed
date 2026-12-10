@@ -43,20 +43,6 @@ describe("the committed declaration", () => {
   test("it agrees with the introspected schema", () => {
     assert.deepEqual(problemsFor(LANE_TABLE_TOPOLOGY, COLUMNS), []);
   });
-
-  test("the accumulating tables say so, because their row counts are history", () => {
-    // Each of these had (or fed) an expectation read off its own row count.
-    // `prunes: false` is the property that makes that read invalid.
-    // (validator_nominator_counts and hotkey_alpha retired with their lanes,
-    // MET-7467.)
-    for (const table of ["account_balances"] as const) {
-      assert.equal(
-        laneTableTopology(table).prunes,
-        false,
-        `${table} accumulates; declaring otherwise would license reading its population off itself`,
-      );
-    }
-  });
 });
 
 describe("the declaration is load-bearing, not decorative", () => {
@@ -67,7 +53,7 @@ describe("the declaration is load-bearing, not decorative", () => {
     const two: LaneTableTopology = {
       ...valid(),
       producers: {
-        lanes: ["account_balances", "metagraph"],
+        lanes: ["account_identity", "metagraph"],
         column: "source",
         fullScanValue: null,
       },
@@ -105,7 +91,7 @@ describe("the declaration is load-bearing, not decorative", () => {
     // there matches no rows at all, so the rule would report zero coverage
     // forever -- indistinguishable from the truncated pass this began with.
     assert.throws(
-      () => requireFullScanValue("account_balances"),
+      () => requireFullScanValue("neurons"),
       /no discriminated full-scan producer/,
     );
   });
@@ -114,7 +100,7 @@ describe("the declaration is load-bearing, not decorative", () => {
     // NULL, not a value: one producer writes everything, so there is nothing to
     // scope on. That is different from the several-producer case, where null
     // would mean "scope to everything" and reintroduce #11180.
-    assert.equal(fullScanProducer("account_balances"), null);
+    assert.equal(fullScanProducer("neurons"), null);
   });
 });
 
@@ -147,7 +133,7 @@ describe("the gate refuses declarations that would misdirect a rule", () => {
       t: {
         ...valid(),
         producers: {
-          lanes: ["account_balances", "metagraph"],
+          lanes: ["account_identity", "metagraph"],
           column: null,
           fullScanValue: "alpha",
         },
@@ -169,7 +155,7 @@ describe("the gate refuses declarations that would misdirect a rule", () => {
       t: {
         ...valid(),
         producers: {
-          lanes: ["account_balances"],
+          lanes: ["account_identity"],
           column: null,
           fullScanValue: "alpha",
         },
