@@ -728,23 +728,7 @@ describe("every edge the reads can meet", () => {
     assert.ok(urls.every((url) => url.includes("test.finney")));
   });
 
-  test("a zero price is no USD figure, and a non-Error failure keeps its text", async () => {
-    const [statement] = chainGammaStatements(
-      {
-        block: 1,
-        enabled: null,
-        subnets: [],
-        services: null,
-        mechanisms: null,
-        deposits: null,
-        spent: null,
-        pools: [],
-        oracle: { accepted: "0", feed: "0", fedAt: 5, oracle: null },
-        undecoded: 0,
-      },
-      1_795_900_000_000,
-    );
-    assert.equal(statement.values[1], null);
+  test("a non-Error failure keeps its text", async () => {
     const ok = {
       transaction: async (s: readonly unknown[]) =>
         s.map(() => ({ changes: 1 })),

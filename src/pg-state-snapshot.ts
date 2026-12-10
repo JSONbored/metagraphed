@@ -80,17 +80,13 @@ const SUCCESSORS: readonly Column[] = [
  * storage are state validity ranges only (src/pg-relation-ranges.ts); swap
  * and alpha-assets are read from the market schema's pool samples, so their
  * passes are acknowledged and keep nothing. */
-type AppSnapshot = Exclude<
-  StateSnapshot,
-  {
-    family:
-      | "identities"
-      | "evm-associations"
-      | "storage"
-      | "swap"
-      | "alpha-assets";
-  }
->;
+type UnkeptFamily =
+  | "identities"
+  | "evm-associations"
+  | "storage"
+  | "swap"
+  | "alpha-assets";
+type AppSnapshot = Exclude<StateSnapshot, { family: UnkeptFamily }>;
 const isAppSnapshot = (snapshot: StateSnapshot): snapshot is AppSnapshot =>
   snapshot.family !== "identities" &&
   snapshot.family !== "evm-associations" &&
