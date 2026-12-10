@@ -46,9 +46,9 @@ description: Every Chain endpoint in the metagraphed API, with its method and pa
 - [Chain Emission Splits](/docs/api-reference/chain/chain-emission-splits) — `GET /api/v1/chain/emission-splits`\
   Fetch every subnet's current emission split and lifecycle state (MET-7365, runtime spec 497) in one response: each subnet's five fixed slots (burn, recycle, owner, validator, miner) and gamma shares, as fractions and exact u64 parts, beside its lifecycle stage, epoch consensus and lease origin, with how many subnets left the runtime's default split (owner 18%, validators 41%, miners the rest) and how many route emission to gamma.
 - [Chain Events Feed](/docs/api-reference/chain/chain-events-feed) — `GET /api/v1/chain-events`\
-  Fetch the recent all-events feed (newest first) from the chain_events lakehouse table — every raw pallet.method event, distinct from the curated account-attributed stream.
+  Fetch the all-events feed (newest first) from the chain core's events, genesis to head — every raw pallet.method event, distinct from the curated account-attributed stream.
 - [Chain Events Stats](/docs/api-reference/chain/chain-events-stats) — `GET /api/v1/chain-events/stats`\
-  Fetch the chain-activity aggregate — the pallet.method event distribution over the most recent N blocks the decode lane has published — from the chain_events lakehouse table.
+  Fetch the chain-activity aggregate — the pallet.method event distribution over the most recent N blocks the chain core holds — from the chain core's events.
 - [Chain Fees](/docs/api-reference/chain/chain-fees) — `GET /api/v1/chain/fees`\
   Fetch fee/tip market analytics — a per-UTC-day fee series (totals, plus averages and exact ordered-offset medians computed over signed extrinsics only) plus a windowed top-fee-payer list — over a 7d or 30d window, optionally scoped to one pallet with ?call_module=.
 - [Chain Fees By Network](/docs/api-reference/chain/chain-fees-by-network) — `GET /api/v1/{network}/chain/fees`\
