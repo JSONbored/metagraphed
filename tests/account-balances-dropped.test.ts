@@ -6,7 +6,7 @@ import { NATIVE_SOURCE_RELATIONS } from "../src/native-source-manifest.ts";
 import { D1_EXPORT_TABLES } from "../src/d1-export-tables.ts";
 import { D1_EXPORT_COLUMNS } from "../src/d1-export-columns.ts";
 
-// Migration 0131 drops the retired account balance copy (0014) with its rows,
+// Migration 0132 drops the retired account balance copy (0014) with its rows,
 // but only where the typed state holds every account with a balance in the
 // copy's newest pass. Anything it cannot vouch for aborts the whole file with
 // nothing dropped.
@@ -15,7 +15,7 @@ const sql = (name: string) =>
     new URL(`../migrations/postgres/${name}`, import.meta.url),
     "utf8",
   );
-const drop = sql("0131_account_balances_dropped.sql");
+const drop = sql("0132_account_balances_dropped.sql");
 const DROPPED = ["account_balances", "account_balances_passes"];
 // Two well-known development accounts with their 32-byte public keys.
 const ALICE = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
@@ -195,15 +195,15 @@ test("no native source or export family names a dropped table", () => {
   for (const name of DROPPED) {
     assert.ok(
       !NATIVE_SOURCE_RELATIONS.app.includes(name),
-      `app.${name} is dropped by 0131 but still declared`,
+      `app.${name} is dropped by 0132 but still declared`,
     );
     assert.ok(
       !Object.hasOwn(D1_EXPORT_TABLES, name),
-      `${name} is dropped by 0131 but still exported`,
+      `${name} is dropped by 0132 but still exported`,
     );
     assert.ok(
       !Object.hasOwn(D1_EXPORT_COLUMNS, name),
-      `${name} is dropped by 0131 but still projected`,
+      `${name} is dropped by 0132 but still projected`,
     );
   }
 });

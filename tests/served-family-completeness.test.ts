@@ -1375,7 +1375,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   "0130_retained_blocks_dropped.sql": { tables: [], anchors: [] },
   // The retired account balance copy, dropped with its rows only where the
   // typed balance state holds every account of its newest pass.
-  "0131_account_balances_dropped.sql": { tables: [], anchors: [] },
+  "0132_account_balances_dropped.sql": { tables: [], anchors: [] },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

@@ -311,19 +311,19 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
   //
   // The account-balances ledger retired with its sync lane: state.balances
   // holds every balance the producer reads, and every reader answers from it.
-  // Dropped by 0131; classified because the census reads every table a
+  // Dropped by 0132; classified because the census reads every table a
   // migration declared.
   account_balances: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired with its sync lane (state.balances); dropped by 0131",
+    reason: "retired with its sync lane (state.balances); dropped by 0132",
   },
   account_balances_passes: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired with its sync lane (state.balances); dropped by 0131",
+    reason: "retired with its sync lane (state.balances); dropped by 0132",
   },
   // The stake ledgers retired with their sync lanes (MET-7467): nothing
   // writes or reads them, their readers answer from the chain-derived state

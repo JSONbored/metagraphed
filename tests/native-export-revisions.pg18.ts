@@ -48,7 +48,7 @@ type Encoded = Record<"plain" | "lossless-v1", Page>;
 // in this file's order). The native export is held to these answers. The
 // three stake families 0102 retires (hotkey_alpha, nominator_positions,
 // validator_nominator_counts) were removed from it with the export set, and
-// account_balances with 0131, taking the paging, scalar, cursor and
+// account_balances with 0132, taking the paging, scalar, cursor and
 // non-finite answers recorded against it: those cases now assert their
 // invariants directly on rows this file seeds.
 const recorded = JSON.parse(
@@ -221,7 +221,7 @@ describe(
       await db.query(sql("0086_ops_schema.sql"));
       await db.query("COMMIT");
       // The daily subnet snapshot's typed tables and the TAO/USD index's
-      // typed series, then their views (0087, 0090); then 0102 and 0131, which
+      // typed series, then their views (0087, 0090); then 0102 and 0132, which
       // drop the retired stake and balance ledgers and their export families'
       // revisions.
       for (const name of [
@@ -235,7 +235,7 @@ describe(
         "0087_subnet_snapshots_view.sql",
         "0090_tao_usd_index_view.sql",
         "0102_stake_ledgers_dropped.sql",
-        "0131_account_balances_dropped.sql",
+        "0132_account_balances_dropped.sql",
       ]) {
         await db.query("BEGIN");
         await db.query(sql(name));
