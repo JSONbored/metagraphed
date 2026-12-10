@@ -856,46 +856,60 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     producer: "metagraph",
   },
 
-  // The chain-gamma lane (MET-7365) writes these on the burn capture's tick,
-  // the same cadence as subnet_burn_history. gamma_deposits is the exception:
-  // a closed deposit keeps its last stamp, so a chain with none open reads old
-  // with nothing wrong, and chain_gamma carries the tick.
-  chain_gamma: {
-    column: "captured_at",
-    kind: "ms",
-    maxAgeMs: 4 * HOUR,
-    reason: "the chain-gamma lane on SUBNET_BURN_CAPTURE_CRON, 4x hourly",
-  },
-  subnet_gamma: {
-    column: "captured_at",
-    kind: "ms",
-    maxAgeMs: 4 * HOUR,
-    reason: "the chain-gamma lane on SUBNET_BURN_CAPTURE_CRON, 4x hourly",
-  },
-  subnet_services: {
-    column: "captured_at",
-    kind: "ms",
-    maxAgeMs: 4 * HOUR,
-    reason: "the chain-gamma lane on SUBNET_BURN_CAPTURE_CRON, 4x hourly",
-  },
+  // The chain-gamma lane writes subnet_mechanisms on the burn capture's tick,
+  // the same cadence as subnet_burn_history.
   subnet_mechanisms: {
     column: "captured_at",
     kind: "ms",
     maxAgeMs: 4 * HOUR,
     reason: "the chain-gamma lane on SUBNET_BURN_CAPTURE_CRON, 4x hourly",
   },
-  tao_usd_oracle: {
-    column: "captured_at",
-    kind: "ms",
-    maxAgeMs: 4 * HOUR,
-    reason: "the chain-gamma lane on SUBNET_BURN_CAPTURE_CRON, 4x hourly",
-  },
-  gamma_deposits: {
-    column: "captured_at",
+  // Gamma, its deposits, the services, the oracle, the balancer and the alpha
+  // assets answer from the typed market and state tables (migration 0074).
+  // Nothing writes or reads these app tables any more, and a migration drops
+  // them once the code that wrote them is gone from every serving image.
+  // Unwritten, so no age is meaningful.
+  chain_gamma: {
+    column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason:
-      "closed deposits keep their last stamp; chain_gamma carries the chain-gamma tick",
+    reason: "retired: gamma is read from the typed tables (0074)",
+  },
+  subnet_gamma: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "retired: gamma is read from the typed tables (0074)",
+  },
+  subnet_services: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "retired: gamma is read from the typed tables (0074)",
+  },
+  tao_usd_oracle: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "retired: gamma is read from the typed tables (0074)",
+  },
+  gamma_deposits: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "retired: gamma is read from the typed tables (0074)",
+  },
+  swap_balancer: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "retired: the balancer is read from the pool samples (0074)",
+  },
+  alpha_assets: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "retired: alpha assets are read from the pool samples (0074)",
   },
 
   // The poller's state-snapshots lane posts each family whole every
@@ -928,18 +942,6 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     reason: "8 passes of the poller's state-snapshots lane (1800s)",
   },
   key_successors: {
-    column: "captured_at",
-    kind: "ms",
-    maxAgeMs: 4 * HOUR,
-    reason: "8 passes of the poller's state-snapshots lane (1800s)",
-  },
-  swap_balancer: {
-    column: "captured_at",
-    kind: "ms",
-    maxAgeMs: 4 * HOUR,
-    reason: "8 passes of the poller's state-snapshots lane (1800s)",
-  },
-  alpha_assets: {
     column: "captured_at",
     kind: "ms",
     maxAgeMs: 4 * HOUR,
