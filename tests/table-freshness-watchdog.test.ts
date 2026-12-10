@@ -123,8 +123,9 @@ function fakeDb(
  * create, and a second scanner is a second chance to get that wrong.
  *
  * The union reads every app table a migration ever declared, including the
- * few a later migration dropped (0071, 0072, 0102, 0107): the map classifies
- * those as dropped, so an entry for one is never a table nothing created.
+ * few a later migration dropped (0071, 0072, 0102, 0107, 0131): the map
+ * classifies those as dropped, so an entry for one is never a table nothing
+ * created.
  */
 export function tableCensus(
   liveSql: string,

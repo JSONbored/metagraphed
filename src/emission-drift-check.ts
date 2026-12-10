@@ -1,11 +1,8 @@
-// The live emission-drift check, extracted from
-// scripts/check-emission-drift.ts so the SAME reconstruction-vs-chain
-// comparison runs in two shells: the node script (manual runs / Actions
-// dispatch) and the Worker cron that replaced the 30-minute Actions schedule.
+// The live emission-drift check, run by the application's cron.
 //
-// ONE IMPLEMENTATION, THREE CALLERS. The CI harness pins the arithmetic
-// against a committed fixture; the script and the cron hold the same
-// arithmetic against live state. All of them import src/emission-pipeline.ts
+// ONE IMPLEMENTATION, TWO CALLERS. The CI harness pins the arithmetic
+// against a committed fixture; the cron holds the same arithmetic against
+// live state. All of them import src/emission-pipeline.ts
 // -- a monitor with its own copy of the pipeline would drift from the thing
 // it is monitoring, which is the failure mode that makes monitors worse than
 // nothing.
@@ -18,7 +15,7 @@
 // would start disagreeing about which block that was.
 //
 // This module reads, reconstructs, and judges. What to DO with a divergence
-// stays with the caller: the script prints and exits non-zero, the cron
+// stays with the caller: the cron
 // throws so the scheduled-run scaffolding records the exception. Reads are
 // pinned to one block and its parent: coinbase consumes parent-state inputs
 // before moving prices and extrinsics change them. Outputs and the gate bar

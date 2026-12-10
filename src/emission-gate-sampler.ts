@@ -1,15 +1,12 @@
-// The emission-gate chain sampler, extracted from
-// scripts/sample-emission-gate.ts so the SAME logic runs in two shells: the
-// node script (manual runs / Actions dispatch) and the Worker cron that
-// replaced the Actions schedule. The 10-minute cadence belongs on Cloudflare
-// with the rest of the lane -- the persistence route, the store state, and the
-// differs already live in this Worker, so a third-party trigger hop bought
-// nothing but a failure mode.
+// The emission-gate chain sampler, run by the application's 10-minute cron.
+// The cadence belongs with the rest of the lane -- the persistence route, the
+// store state and the differs live in the same application, so a third-party
+// trigger hop would buy nothing but a failure mode.
 //
 // Everything here is chain I/O and assembly. All "what counts as a change"
 // judgement stays in src/emission-gate-history.ts and
 // src/emission-flow-monitor.ts, unit-tested without a chain; this module's
-// contract is to hand the sync route EXACTLY what the script handed it.
+// contract is to hand the sync route one complete observation.
 //
 // The extraction is verbatim on the parts that already bit once:
 //   - state_getKeysPaged REQUIRES params[2] to be OMITTED, not null (a null
@@ -110,7 +107,7 @@ export function netuidFromKey(key: string, prefix: string): number | null {
 /**
  * Read the gate parameters, the per-subnet enablement map, and the flow EMAs
  * from the chain. Throws on any RPC failure -- the caller decides whether
- * that is a skipped tick (the cron) or a failed run (the script); a partial
+ * that is a skipped tick; a partial
  * sample must never be handed to the differs as though it were complete.
  */
 export async function sampleEmissionGate(
