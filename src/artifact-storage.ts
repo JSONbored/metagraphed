@@ -575,7 +575,7 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // Network-wide validator-set turnover across every subnet, computed live from the
   // neuron_daily store rollup at /api/v1/chain/turnover — never a file.
   /^chain\/turnover\.json$/,
-  // the chain_events lakehouse tier: the recent-events feed, the
+  // the chain core's events: the recent-events feed, the
   // per-block all-events list, and the activity-stats aggregate are served live
   // by the dedicated data Worker at /api/v1/chain-events* — never written as
   // files. R2-only so the contract maps a schema without the build expecting a

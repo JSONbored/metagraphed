@@ -419,7 +419,8 @@ describe("get_extrinsic_chain_events filters within one extrinsic (#10793)", () 
 
   test("pallet, method and extrinsic filters select rows after a native block read", async () => {
     const base = {
-      block_number: 8791987,
+      // Inside the fixture's events coverage, which ends at the decode seam.
+      block_number: 8_759_000,
       event_index: 5,
       pallet: "SubtensorModule",
       method: "set_weights",
@@ -453,7 +454,7 @@ describe("get_extrinsic_chain_events filters within one extrinsic (#10793)", () 
             params: {
               name: "get_extrinsic_chain_events",
               arguments: {
-                ref: "8791987-3",
+                ref: "8759000-3",
                 pallet: "SubtensorModule",
                 method: "set_weights",
               },

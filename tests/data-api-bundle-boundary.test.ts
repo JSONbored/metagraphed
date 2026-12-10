@@ -615,17 +615,6 @@ describe("data-api's bundle boundary", () => {
   });
 });
 
-test("indexed chain windows do not import capture cron wiring or route contracts", () => {
-  const graph = inputs("src/indexed-chain-windows.ts");
-  assert.ok(graph["src/raw-capture-floors.ts"]);
-  for (const forbidden of [
-    "src/raw-capture-sync.ts",
-    "src/contracts.ts",
-    "workers/config.ts",
-  ])
-    assert.ok(!graph[forbidden], `history reader imports ${forbidden}`);
-});
-
 test("websocket worker bundles without Node compatibility", () => {
   const graph = inputs("workers/wss-lb.ts", true);
   assert.ok(graph["workers/wss-lb.ts"]);

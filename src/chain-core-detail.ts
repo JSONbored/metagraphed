@@ -155,9 +155,8 @@ type AccountEventRow = {
   alpha_amount: string | number | null;
   observed_at: string | number | null;
 };
-/** Ditto for chain events. Exported because the LAKEHOUSE leg of the same
- * route selects it too (src/events-cold-tier.ts): one column list, so the two
- * tiers cannot hand `formatChainEvent` different shapes. */
+/** Ditto for chain events: the feed, one block and one extrinsic's events
+ * select the same list, so none can hand `formatChainEvent` another shape. */
 export const CHAIN_EVENT_COLUMNS =
   "block_number, event_index, pallet, method, args, phase, extrinsic_index, " +
   "observed_at";
@@ -525,15 +524,13 @@ export function formatChainEvent(
  * NEWER: the core tracks the chain head, while the lakehouse ceiling this feed
  * read down from is the decode seam.
  *
- * ## A SHORT PAGE MEANS THE ANSWER SPANS THE SEAM
+ * ## A SHORT PAGE IS FINAL INSIDE THE EVENTS COVERAGE
  *
- * This store is contiguous from its own floor to the head, so a FULL page taken
- * from it is provably the newest `limit` at or below the ceiling. A short one is
- * not: the remainder lies below the floor, in the lakehouse. The caller must
- * fall through in that case rather than publish a truncated feed -- which is
- * also what keeps pagination honest, because the cursor a full page emits is
- * the same three-part token the lakehouse leg reads, so the walk continues
- * across the seam instead of stopping at it.
+ * The chain core holds the events family whole over `chainEventsCoverage`'s
+ * range -- genesis to the head (ADR 0033) -- so a page whose window lies inside
+ * that range is the complete answer for the window, short or not. The caller
+ * (src/chain-events-cold-tier.ts) checks the window against the coverage
+ * before it reads, and declines a window the coverage does not span.
  *
  * `pallet`/`method` are applied here rather than filtered afterwards, for the
  * same reason: a filter applied to a page already cut to `limit` would return
@@ -715,6 +712,7 @@ export async function loadChainEventsHeadHotTier(
     pallet?: string | null;
     method?: string | null;
   },
+  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
 ): Promise<Row[] | null> {
   const need = safeBlockNumber(options.limit);
   if (need === null || need <= 0) return null;
@@ -752,8 +750,54 @@ export async function loadChainEventsHeadHotTier(
   }
   return read(env, {
     sql: CHAIN_CORE_DETAIL.chainEventFeed(CHAIN_EVENT_COLUMNS, where),
-    params: [CORE_NETWORK, ...params, need],
+    params: [chainCoreNetwork(network), ...params, need],
   });
+}
+
+/** The block range the chain core holds the events family whole. */
+export interface ChainEventsCoverage {
+  floor: number;
+  head: number;
+}
+
+/**
+ * The events family's complete range on `network` (chain.coverage), or null
+ * when no chain core is bound, the read fails, or the family has no record.
+ *
+ * The events family's OWN record, not `chainDetailCoverage`'s intersection of
+ * three: a chain-events read depends on the events alone, and an extrinsic or
+ * account-index lag must not decline it.
+ */
+export async function chainEventsCoverage(
+  env: unknown,
+  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
+): Promise<ChainEventsCoverage | null> {
+  const rows = await read(env, {
+    sql: CHAIN_CORE_DETAIL.eventsCoverage,
+    params: [chainCoreNetwork(network)],
+  });
+  const floor = safeBlockNumber(rows?.[0]?.floor);
+  const head = safeBlockNumber(rows?.[0]?.head);
+  return floor === null || head === null || floor > head
+    ? null
+    : { floor, head };
+}
+
+/** The height a 0x block hash names in the chain core, which keeps every
+ * block's header (ADR 0033), or null for a hash it does not hold, a ref that
+ * is not a hash, or a failed read. */
+export async function chainBlockHeightByHash(
+  env: unknown,
+  ref: string,
+  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
+): Promise<number | null> {
+  const hash = String(ref).trim().toLowerCase();
+  if (!BLOCK_HASH.test(hash)) return null;
+  const rows = await read(env, {
+    sql: CHAIN_CORE_DETAIL.coveredHash,
+    params: [chainCoreNetwork(network), hash.slice(2)],
+  });
+  return safeBlockNumber(rows?.[0]?.block_number);
 }
 
 /** One pallet.method group of the chain-activity aggregate. */
@@ -764,19 +808,18 @@ export interface ChainEventStatsGroup {
 }
 
 /**
- * The pallet.method distribution over the newest `blocks` blocks the hot tier
- * holds completely, busiest first, or null when it cannot answer: no chain
- * core, a failed read, or a window reaching below the
- * tier's floor (the caller then tries the lakehouse, which holds older
- * history).
+ * The pallet.method distribution over the newest `blocks` blocks the chain
+ * core holds the events family whole for, busiest first, or null when it
+ * cannot answer: no chain core, a failed read, or a window reaching below the
+ * events coverage's floor (a measurement it cannot make whole).
  *
- * The window ends at the hot tier's own head, not the decode seam: "the most
- * recent N blocks" means the newest the chain holds, and the core tracks the
- * chain head.
+ * The window ends at the coverage's own head: "the most recent N blocks"
+ * means the newest the chain core holds, and the core tracks the chain head.
  */
 export async function loadChainEventsStatsHotTier(
   env: unknown,
   blocks: number,
+  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
 ): Promise<{
   first: number;
   last: number;
@@ -784,14 +827,14 @@ export async function loadChainEventsStatsHotTier(
 } | null> {
   const window = safeBlockNumber(blocks);
   if (window === null || window < 1) return null;
-  const coverage = await chainDetailCoverage(env);
+  const coverage = await chainEventsCoverage(env, network);
   if (!coverage) return null;
   const last = coverage.head;
   const first = Math.max(0, last - window + 1);
   if (first < coverage.floor) return null;
   const rows = await read(env, {
     sql: CHAIN_CORE_DETAIL.chainEventStats,
-    params: [CORE_NETWORK, first, last],
+    params: [chainCoreNetwork(network), first, last],
   });
   if (rows === null) return null;
   const groups: ChainEventStatsGroup[] = [];
@@ -810,6 +853,7 @@ export async function loadChainEventsStatsHotTier(
 export async function loadBlockChainEventsHotTier(
   env: unknown,
   height: number,
+  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
 ): Promise<{
   block_number: number;
   count: number;
@@ -817,7 +861,7 @@ export async function loadBlockChainEventsHotTier(
 } | null> {
   const rows = await read(env, {
     sql: CHAIN_CORE_DETAIL.blockChainEvents(CHAIN_EVENT_COLUMNS),
-    params: [CORE_NETWORK, height],
+    params: [chainCoreNetwork(network), height],
   });
   if (rows === null) return null;
   const events = rows
@@ -986,10 +1030,6 @@ export function isEmptyExtrinsicPayload(payload: {
 
 export function isEmptyEventPayload(payload: { event_count: number }): boolean {
   return payload.event_count === 0;
-}
-
-export function isEmptyChainEventPayload(payload: { count: number }): boolean {
-  return payload.count === 0;
 }
 
 export type ChainDetailAnswer<T> =
