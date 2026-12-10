@@ -70,12 +70,13 @@ export function coreAccountFeed(rows: readonly AccountEventsRow[]) {
     .mockImplementation(async (_env, selectors, _network, _all, consume) => {
       if (failing) throw new Error("canceling statement due to timeout");
       return consume(
-        selectors.map(async function* (
-          selector,
-        ): AsyncGenerator<IndexedAccountFeedEntry> {
-          for (const row of ordered)
-            if (selects(selector, row)) yield { token: tokens.get(row)!, row };
-        }),
+        selectors.map(
+          async function* (selector): AsyncGenerator<IndexedAccountFeedEntry> {
+            for (const row of ordered)
+              if (selects(selector, row))
+                yield { token: tokens.get(row)!, row };
+          },
+        ),
       );
     });
   return {
