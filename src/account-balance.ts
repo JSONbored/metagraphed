@@ -232,7 +232,7 @@ async function loadStoredAccountBalance(
   store: BalanceStore,
   ss58: string,
 ): Promise<AccountBalanceResultSnapshot> {
-  let parts: AccountInfoBalances | null = null;
+  let parts: { free: bigint; reserved: bigint; frozen: bigint } | null = null;
   let queriedAt: string | null = null;
   try {
     const read = accountIdFromSs58(ss58) ? await store.current(ss58) : null;
@@ -258,10 +258,7 @@ async function loadStoredAccountBalance(
       parts === null ? null : raoBigToTao(parts.free + parts.reserved),
     free_tao: parts === null ? null : raoBigToTao(parts.free),
     reserved_tao: parts === null ? null : raoBigToTao(parts.reserved),
-    frozen_tao:
-      parts === null || parts.frozen === null
-        ? null
-        : raoBigToTao(parts.frozen),
+    frozen_tao: parts === null ? null : raoBigToTao(parts.frozen),
     // The observation the value was read at; the request time only when no
     // pass could be read, so a decline still says when it was asked.
     queried_at: queriedAt ?? new Date().toISOString(),
