@@ -414,14 +414,9 @@ test("a map past the bound is read as incomplete, and an undecodable value is co
   assert.equal(snapshot.undecoded, 1);
 });
 
-describe("the capture lands in the serving tables", () => {
+describe("the capture lands in subnet_mechanisms", () => {
   let db: PGlite;
   const store = () => ({
-    run: async (text: string, values: unknown[] = []) => ({
-      changes:
-        (await db.query(toPositionalPlaceholders(text), values)).affectedRows ??
-        0,
-    }),
     transaction: async (
       statements: readonly { text: string; values?: unknown[] }[],
     ) =>
@@ -440,13 +435,6 @@ describe("the capture lands in the serving tables", () => {
   beforeEach(async () => {
     db = new PGlite();
     await db.exec("CREATE SCHEMA app; SET search_path TO app;");
-    for (const file of ["0047_gamma.sql", "0048_tao_usd_oracle.sql"])
-      await db.exec(
-        readFileSync(
-          new URL(`../migrations/postgres/${file}`, import.meta.url),
-          "utf8",
-        ),
-      );
     // 0044's own table, read out of the migration rather than restated: the
     // rest of 0044 alters neuron tables this database does not hold.
     const mechanisms = readFileSync(
@@ -457,7 +445,7 @@ describe("the capture lands in the serving tables", () => {
     await db.exec(mechanisms[0]);
   });
 
-  test("a second capture deletes a removed service and closes a vanished deposit", async () => {
+  test("a second capture deletes a mechanism or subnet gone", async () => {
     const { rpc } = chain(storageFixture());
     const first = await loadChainGammaSnapshot("mainnet", rpc);
     const T1 = 1_795_900_000_000;
@@ -468,29 +456,11 @@ describe("the capture lands in the serving tables", () => {
     });
     assert.deepEqual(one, {
       ok: true,
-      captured: 14,
+      captured: 5,
       undecoded: 0,
       typed: 0,
     });
     const rows = async (sql: string) => (await db.query(sql)).rows;
-    assert.deepEqual(await rows("SELECT enabled FROM chain_gamma"), [
-      { enabled: true },
-    ]);
-    assert.deepEqual(
-      await rows(
-        "SELECT netuid::int, price, unconverted_emission FROM subnet_gamma ORDER BY netuid",
-      ),
-      [
-        { netuid: 0, price: "0", unconverted_emission: "0" },
-        { netuid: 1, price: "99504970479690973", unconverted_emission: "0" },
-        { netuid: 2, price: "0", unconverted_emission: "0" },
-        { netuid: 3, price: "99504970479690973", unconverted_emission: "15" },
-      ],
-    );
-    assert.deepEqual(
-      await rows("SELECT block_number::int, usd_per_tao FROM tao_usd_oracle"),
-      [{ block_number: 9_601_792, usd_per_tao: 186.560460833 }],
-    );
     assert.deepEqual(
       await rows(
         "SELECT netuid::int, mechid, round(emission_split::numeric, 6)::float AS split, " +
@@ -505,13 +475,11 @@ describe("the capture lands in the serving tables", () => {
       ],
     );
 
-    // The next capture: the service is gone and one deposit closed.
+    // The next capture: subnet 3 went back to one mechanism, and subnet 0 is
+    // gone.
     const second: ChainGammaSnapshot = {
       ...first,
       block: 9_601_900,
-      services: [],
-      deposits: first.deposits!.slice(0, 1),
-      // Subnet 3 went back to one mechanism, and subnet 0 is gone.
       mechanisms: first
         .mechanisms!.filter((m) => m.netuid !== 0 && m.mechid === 0)
         .map((m) => ({ ...m, share: 1 })),
@@ -522,20 +490,6 @@ describe("the capture lands in the serving tables", () => {
       load: async () => second,
     });
     assert.equal(two.ok, true);
-    assert.deepEqual(
-      await rows("SELECT count(*)::int n FROM subnet_services"),
-      [{ n: 0 }],
-    );
-    assert.deepEqual(
-      await rows(
-        "SELECT closed_at::int FROM gamma_deposits ORDER BY closed_at NULLS FIRST",
-      ),
-      [{ closed_at: null }, { closed_at: 9_601_900 }],
-    );
-    // The oracle fed no new block: still one row.
-    assert.deepEqual(await rows("SELECT count(*)::int n FROM tao_usd_oracle"), [
-      { n: 1 },
-    ]);
     assert.deepEqual(
       await rows(
         "SELECT netuid::int, mechid, emission_split FROM subnet_mechanisms ORDER BY netuid",
@@ -548,46 +502,23 @@ describe("the capture lands in the serving tables", () => {
     );
   });
 
-  test("an incomplete listing neither deletes nor closes", async () => {
+  test("an incomplete listing neither writes nor deletes", async () => {
     const statements = chainGammaStatements(
       {
         block: 1,
-        enabled: null,
+        enabled: true,
         subnets: [],
-        services: null,
+        services: [],
         mechanisms: null,
-        deposits: null,
+        deposits: [],
         spent: null,
         pools: [],
-        oracle: null,
+        oracle: { accepted: "1", feed: "1", fedAt: 5, oracle: null },
         undecoded: 0,
       },
       1_795_900_000_000,
     );
     assert.deepEqual(statements, []);
-  });
-
-  test("retention drops the series past thirty days", async () => {
-    const old = 1_795_900_000_000 - 31 * 86_400_000;
-    await db.query(
-      "INSERT INTO subnet_gamma (netuid, enabled, captured_at) VALUES (1, true, $1)",
-      [old],
-    );
-    const { rpc } = chain(storageFixture());
-    await captureChainGamma(null, {
-      db: store(),
-      now: () => 1_795_900_000_000,
-      load: (network) => loadChainGammaSnapshot(network, rpc),
-    });
-    assert.deepEqual(
-      (
-        await db.query(
-          "SELECT count(*)::int n FROM subnet_gamma WHERE captured_at = $1",
-          [old],
-        )
-      ).rows,
-      [{ n: 0 }],
-    );
   });
 });
 
@@ -605,7 +536,6 @@ describe("the capture never throws, and says why it did nothing", () => {
     undecoded: 2,
   };
   const ok = {
-    run: async () => ({ changes: 0 }),
     transaction: async (s: readonly unknown[]) => s.map(() => ({ changes: 1 })),
   };
 
@@ -640,12 +570,12 @@ describe("the capture never throws, and says why it did nothing", () => {
       /write_failed: pool exhausted/,
     );
     const partial = await captureChainGamma(null, {
-      db: { ...ok, run: async () => Promise.reject(new Error("prune")) },
+      db: ok,
       load: async () => snapshot,
     });
     assert.deepEqual(partial, {
       ok: false,
-      captured: 4,
+      captured: 1,
       undecoded: 2,
       typed: 0,
       reason: "undecoded: 2",
@@ -816,7 +746,6 @@ describe("every edge the reads can meet", () => {
     );
     assert.equal(statement.values[1], null);
     const ok = {
-      run: async () => ({ changes: 0 }),
       transaction: async (s: readonly unknown[]) =>
         s.map(() => ({ changes: 1 })),
     };
@@ -854,7 +783,6 @@ describe("every edge the reads can meet", () => {
 
 describe("the typed writes beside the capture (migration 0074)", () => {
   const ok = {
-    run: async () => ({ changes: 0 }),
     transaction: async (s: readonly unknown[]) => s.map(() => ({ changes: 1 })),
   };
 
@@ -1019,7 +947,6 @@ describe("the spends listing and the typed writes' edges", () => {
     const anchors: unknown[] = [];
     const result = await captureChainGamma(null, {
       db: {
-        run: async () => ({ changes: 0 }),
         transaction: async (s: readonly unknown[]) =>
           s.map(() => ({ changes: 1 })),
       },
@@ -1044,7 +971,6 @@ describe("the spends listing and the typed writes' edges", () => {
 
 describe("migration 0078's writes beside the capture", () => {
   const ok = {
-    run: async () => ({ changes: 0 }),
     transaction: async (s: readonly unknown[]) => s.map(() => ({ changes: 1 })),
   };
   const writers = (sampled: number, calls: string[]) => ({

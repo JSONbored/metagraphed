@@ -1,8 +1,7 @@
 // The subnet-services serving family (#13164): the pure builder, the native
-// store seam, the PostgreSQL store module, and the REST handler. The GraphQL
-// and MCP mirrors are exercised in tests/graphql.test.ts and
-// tests/mcp-neuron-hotkey-lookup.test.ts; the real PostgreSQL schema behind
-// createPgSubnetServicesStore is proven by tests/pg-gamma.pg18.ts.
+// store seam and the REST handler. The GraphQL and MCP mirrors are exercised
+// in tests/graphql.test.ts and tests/mcp-neuron-hotkey-lookup.test.ts; the
+// typed store behind it is proven by tests/market-store.test.ts.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
@@ -10,7 +9,6 @@ import {
   loadSubnetServices,
 } from "../src/subnet-services.ts";
 import { selectedSubnetServicesStore } from "../src/subnet-services-store.ts";
-import { createPgSubnetServicesStore } from "../src/pg-subnet-services.ts";
 import { handleSubnetServices } from "../workers/request-handlers/entities.ts";
 import { handleRequest } from "../workers/api.ts";
 import type { Row } from "./row-type.ts";
@@ -210,76 +208,6 @@ describe("selectedSubnetServicesStore / loadSubnetServices", () => {
         /Invalid native subnet services store/,
       );
     }
-  });
-});
-
-describe("createPgSubnetServicesStore", () => {
-  function fixture() {
-    const calls: { sql: string; params?: readonly unknown[] }[] = [];
-    const store = createPgSubnetServicesStore({
-      read: {
-        async query<T>(sql: string, params?: readonly unknown[]) {
-          calls.push({ sql, params });
-          return [serviceRow()] as T[];
-        },
-        async first() {
-          throw new Error("unexpected first");
-        },
-      },
-    });
-    return { calls, store };
-  }
-
-  test("the newest stamp in the table is the last whole read", async () => {
-    const { calls, store } = fixture();
-    await store.observedAt!();
-    assert.equal(calls.length, 1);
-    assert.match(
-      calls[0].sql,
-      /max\(captured_at\)::text AS captured_at FROM app\.subnet_services$/,
-    );
-    const stamped = createPgSubnetServicesStore({
-      read: {
-        async query<T>() {
-          return [{ captured_at: String(CAPTURED_MS) }] as T[];
-        },
-        async first() {
-          throw new Error("unexpected first");
-        },
-      },
-    });
-    assert.equal(await stamped.observedAt!(), String(CAPTURED_MS));
-    const empty = createPgSubnetServicesStore({
-      read: {
-        async query<T>() {
-          return [] as T[];
-        },
-        async first() {
-          throw new Error("unexpected first");
-        },
-      },
-    });
-    assert.equal(await empty.observedAt!(), null);
-  });
-
-  test("reads one subnet's services ordered by hotkey", async () => {
-    const { calls, store } = fixture();
-    assert.deepEqual(await store.rows(64), [serviceRow()]);
-    assert.equal(calls.length, 1);
-    assert.match(calls[0].sql, /FROM app\.subnet_services/);
-    assert.match(calls[0].sql, /ORDER BY hotkey$/);
-    assert.deepEqual(calls[0].params, [64]);
-  });
-
-  test("refuses an identity no subnet can have, before any query", async () => {
-    const { calls, store } = fixture();
-    for (const netuid of [-1, 1.5, 65536, Number.NaN]) {
-      await assert.rejects(
-        store.rows(netuid),
-        /Invalid native subnet services identity/,
-      );
-    }
-    assert.equal(calls.length, 0);
   });
 });
 

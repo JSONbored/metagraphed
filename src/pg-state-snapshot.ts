@@ -37,35 +37,6 @@ async function replaceTable(
   return rows.length;
 }
 
-/** Captures a series family keeps per subnet: thirty days of passes. */
-const SERIES_RETENTION_MS = 30 * 86_400_000;
-
-/** One pass of a capture series: its rows join the table at this capture,
- * and captures older than the retention leave it. A re-sent pass changes
- * nothing. */
-async function appendSeries(
-  tx: PgTransaction,
-  table: string,
-  columns: readonly Column[],
-  rows: readonly Record<string, unknown>[],
-  capturedAt: number,
-): Promise<number> {
-  const names = columns.map(([name]) => name);
-  for (let start = 0; start < rows.length; start += BATCH)
-    await tx.run(
-      `INSERT INTO app.${table} (${names.join(",")},captured_at) ` +
-        `SELECT ${names.map((name) => `r.${name}`).join(",")},? ` +
-        `FROM jsonb_to_recordset(?::jsonb) AS ` +
-        `r(${columns.map(([name, type]) => `${name} ${type}`).join(",")}) ` +
-        "ON CONFLICT DO NOTHING",
-      [capturedAt, JSON.stringify(rows.slice(start, start + BATCH))],
-    );
-  await tx.run(`DELETE FROM app.${table} WHERE captured_at < ?`, [
-    capturedAt - SERIES_RETENTION_MS,
-  ]);
-  return rows.length;
-}
-
 /** The newest capture a table holds, or null when it is empty. */
 async function newest(tx: PgTransaction, table: string) {
   const row = await tx.first<{ newest: string | null }>(
@@ -97,18 +68,6 @@ const ANNOUNCEMENTS: readonly Column[] = [
   ["disputed_at", "bigint"],
   ["policy_snapshot", "boolean"],
 ];
-const SWAP: readonly Column[] = [
-  ["netuid", "bigint"],
-  ["tao_reservoir", "text"],
-  ["alpha_reservoir", "text"],
-  ["fee_rate", "bigint"],
-];
-const ALPHA_ASSETS: readonly Column[] = [
-  ["netuid", "bigint"],
-  ["total_issuance", "text"],
-  ["burned", "text"],
-  ["recycled", "text"],
-];
 const SUCCESSORS: readonly Column[] = [
   ["key", "text"],
   ["kind", "text"],
@@ -118,23 +77,32 @@ const SUCCESSORS: readonly Column[] = [
 ];
 
 /** The families kept in app tables. identities, evm-associations and
- * storage are state validity ranges only (src/pg-relation-ranges.ts). */
+ * storage are state validity ranges only (src/pg-relation-ranges.ts); swap
+ * and alpha-assets are read from the market schema's pool samples, so their
+ * passes are acknowledged and keep nothing. */
 type AppSnapshot = Exclude<
   StateSnapshot,
-  { family: "identities" | "evm-associations" | "storage" }
+  {
+    family:
+      | "identities"
+      | "evm-associations"
+      | "storage"
+      | "swap"
+      | "alpha-assets";
+  }
 >;
 const isAppSnapshot = (snapshot: StateSnapshot): snapshot is AppSnapshot =>
   snapshot.family !== "identities" &&
   snapshot.family !== "evm-associations" &&
-  snapshot.family !== "storage";
+  snapshot.family !== "storage" &&
+  snapshot.family !== "swap" &&
+  snapshot.family !== "alpha-assets";
 
 /** Each family's anchor table: the one whose newest capture orders reads. */
 const ANCHOR: Readonly<Record<AppSnapshot["family"], string>> = {
   proxies: "proxies",
   "alpha-dividends": "subnet_alpha_dividends",
   "coldkey-swaps": "coldkey_swap_policy",
-  swap: "swap_balancer",
-  "alpha-assets": "alpha_assets",
 };
 
 async function write(
@@ -185,26 +153,6 @@ async function write(
           at,
         ),
         coldkey_swap_policy: 1,
-      };
-    case "swap":
-      return {
-        swap_balancer: await appendSeries(
-          tx,
-          "swap_balancer",
-          SWAP,
-          snapshot.rows,
-          at,
-        ),
-      };
-    case "alpha-assets":
-      return {
-        alpha_assets: await appendSeries(
-          tx,
-          "alpha_assets",
-          ALPHA_ASSETS,
-          snapshot.rows,
-          at,
-        ),
       };
   }
 }

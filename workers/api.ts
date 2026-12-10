@@ -9018,8 +9018,8 @@ export function isMainnetOnlyApiPath(pathname: string) {
     pathname === CHAIN_BASKET_COVERAGE_PATH ||
     VALIDATOR_BASKET_PATH_PATTERN.test(pathname) ||
     VALIDATOR_BASKET_HISTORY_PATH_PATTERN.test(pathname) ||
-    // #13164: app.subnet_gamma / app.chain_gamma / app.gamma_deposits /
-    // app.subnet_services carry no network dimension.
+    // #13164: market.pool_samples / state.gamma_network /
+    // state.gamma_deposits / state.subnet_services carry no network dimension.
     SUBNET_GAMMA_HISTORY_PATH_PATTERN.test(pathname) ||
     SUBNET_GAMMA_PATH_PATTERN.test(pathname) ||
     pathname === CHAIN_GAMMA_PATH ||
@@ -9062,8 +9062,7 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // state.metagraph_epochs and state.weights carry no network dimension,
     // and the funder read is finney's.
     SUBNET_INSIDER_SIGNALS_PATH_PATTERN.test(pathname) ||
-    // #13165: app.swap_balancer / app.alpha_assets carry no network
-    // dimension.
+    // #13165: market.pool_samples carries no network dimension.
     SUBNET_SWAP_PATH_PATTERN.test(pathname) ||
     SUBNET_ALPHA_ASSETS_PATH_PATTERN.test(pathname) ||
     SUBNET_LIMIT_ORDERS_PATH_PATTERN.test(pathname) ||

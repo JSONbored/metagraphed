@@ -1,10 +1,10 @@
 // GET /api/v1/subnets/{netuid}/gamma and its /history (#13164; #13161, epic
-// #13142). One subnet's Gamma state, served live from app.subnet_gamma
-// (migration 0047) through the native store seam. The table's writers -- the
-// engine's SubnetGammaEnabled / SubnetGammaPrice / SubnetGammaEmission /
+// #13142). One subnet's Gamma state, served live from market.pool_samples
+// (migration 0074) through the native store seam: the burn tick's Gamma
+// capture decodes SubnetGammaEnabled / SubnetGammaPrice /
 // PendingGammaEmission / UnconvertedGammaEmission /
-// SubnetGammaEmissionWhitelisted decode -- land separately, so until a store
-// is bound and filled these routes serve the schema-stable decline below,
+// SubnetGammaEmissionWhitelisted into each pool sample, so until a store is
+// bound and filled these routes serve the schema-stable decline below,
 // never a fabricated Gamma-off subnet.
 import { z } from "zod";
 

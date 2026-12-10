@@ -1,8 +1,7 @@
 // The subnet-alpha-assets serving family (#13165): the pure builder, the
-// native store seam, the PostgreSQL store module, and the REST handler. The
-// GraphQL and MCP mirrors are exercised in tests/graphql.test.ts and
-// tests/mcp-neuron-hotkey-lookup.test.ts; the real PostgreSQL schema behind
-// createPgSubnetAlphaAssetsStore is proven by tests/pg-swap-liquidity.pg18.ts.
+// native store seam and the REST handler. The GraphQL and MCP mirrors are
+// exercised in tests/graphql.test.ts and tests/mcp-neuron-hotkey-lookup.test.ts;
+// the typed store behind it is proven by tests/market-store.test.ts.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
@@ -11,7 +10,6 @@ import {
   loadSubnetAlphaAssets,
 } from "../src/subnet-alpha-assets.ts";
 import { selectedSubnetAlphaAssetsStore } from "../src/subnet-alpha-assets-store.ts";
-import { createPgSubnetAlphaAssetsStore } from "../src/pg-subnet-alpha-assets.ts";
 import { handleSubnetAlphaAssets } from "../workers/request-handlers/entities.ts";
 import { handleRequest } from "../workers/api.ts";
 import type { Row } from "./row-type.ts";
@@ -134,44 +132,6 @@ describe("selectedSubnetAlphaAssetsStore / loadSubnetAlphaAssets", () => {
         /Invalid native subnet alpha assets store/,
       );
     }
-  });
-});
-
-describe("createPgSubnetAlphaAssetsStore", () => {
-  function fixture() {
-    const calls: { sql: string; params?: readonly unknown[] }[] = [];
-    const store = createPgSubnetAlphaAssetsStore({
-      read: {
-        async query<T>(sql: string, params?: readonly unknown[]) {
-          calls.push({ sql, params });
-          return [assetsRow()] as T[];
-        },
-        async first() {
-          throw new Error("unexpected first");
-        },
-      },
-    });
-    return { calls, store };
-  }
-
-  test("reads one subnet's newest alpha-asset capture", async () => {
-    const { calls, store } = fixture();
-    assert.deepEqual(await store.latest(64), [assetsRow()]);
-    assert.equal(calls.length, 1);
-    assert.match(calls[0].sql, /FROM app\.alpha_assets/);
-    assert.match(calls[0].sql, /ORDER BY captured_at DESC LIMIT 1$/);
-    assert.deepEqual(calls[0].params, [64]);
-  });
-
-  test("refuses an identity no subnet can have, before any query", async () => {
-    const { calls, store } = fixture();
-    for (const netuid of [-1, 1.5, 65536, Number.NaN]) {
-      await assert.rejects(
-        store.latest(netuid),
-        /Invalid native subnet alpha assets identity/,
-      );
-    }
-    assert.equal(calls.length, 0);
   });
 });
 

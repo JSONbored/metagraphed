@@ -337,41 +337,35 @@ describe("the PostgreSQL state snapshot store", () => {
     assert.ok(texts.includes("DELETE FROM app.key_successors"));
   });
 
-  test("a capture-series family appends its pass and prunes past its retention", async () => {
+  test("the swap and alpha-assets families are acknowledged and kept nowhere", async () => {
     const run = runtime(READ.captured_at - 1);
-    const swap = {
-      family: "swap",
-      ...READ,
-      rows: [
-        {
-          netuid: 7,
-          tao_reservoir: "1000",
-          alpha_reservoir: "2000",
-          fee_rate: 33,
-        },
-      ],
-    };
-    const receipt = await createPgStateSnapshotStore(run).replace(
-      StateSnapshotSchema.parse(swap),
-    );
-    assert.deepEqual(receipt.rows, { swap_balancer: 1 });
-    const texts = run.statements.map(([text]) => text);
-    assert.ok(!texts.includes("DELETE FROM app.swap_balancer"));
-    const inserted = run.statements.find(([text]) =>
-      text.startsWith("INSERT INTO app.swap_balancer"),
-    )!;
-    assert.match(inserted[0], /ON CONFLICT DO NOTHING$/);
-    const pruned = run.statements.find(([text]) =>
-      text.startsWith("DELETE FROM app.swap_balancer WHERE captured_at < ?"),
-    )!;
-    assert.equal(pruned[1][0], READ.captured_at - 30 * 86_400_000);
-    assert.ok(
-      StateSnapshotSchema.safeParse({
+    const passes = [
+      {
+        family: "swap",
+        ...READ,
+        rows: [
+          {
+            netuid: 7,
+            tao_reservoir: "1000",
+            alpha_reservoir: "2000",
+            fee_rate: 33,
+          },
+        ],
+      },
+      {
         family: "alpha-assets",
         ...READ,
         rows: [{ netuid: 7, total_issuance: "5", burned: "1", recycled: null }],
-      }).success,
-    );
+      },
+    ];
+    for (const pass of passes)
+      assert.deepEqual(
+        await createPgStateSnapshotStore(run).replace(
+          StateSnapshotSchema.parse(pass),
+        ),
+        { family: pass.family, block_number: READ.block_number, rows: {} },
+      );
+    assert.deepEqual(run.statements, []);
   });
 
   test("a read older than the one held is refused, writing nothing", async () => {
