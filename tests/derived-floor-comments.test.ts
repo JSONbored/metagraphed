@@ -2,7 +2,6 @@ import { describe, test } from "vitest";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { ACCOUNT_BALANCES_COVERAGE_FLOOR_ROWS } from "../src/account-balances-staleness-watchdog.ts";
 import { NEURONS_COVERAGE_FLOOR_NETUIDS } from "../src/neurons-staleness-watchdog.ts";
 
 // A FLOOR RESTATED IN PROSE GOES STALE ON THE NEXT RE-PIN (#11384).
@@ -28,11 +27,6 @@ import { NEURONS_COVERAGE_FLOOR_NETUIDS } from "../src/neurons-staleness-watchdo
 // there.
 
 const FLOORS = [
-  {
-    file: "src/account-balances-staleness-watchdog.ts",
-    name: "ACCOUNT_BALANCES_COVERAGE_FLOOR_ROWS",
-    value: ACCOUNT_BALANCES_COVERAGE_FLOOR_ROWS,
-  },
   {
     file: "src/neurons-staleness-watchdog.ts",
     name: "NEURONS_COVERAGE_FLOOR_NETUIDS",

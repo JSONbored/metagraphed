@@ -37,7 +37,7 @@ describe("latestCompletePass", () => {
         },
         sql,
       ),
-      "account-balances",
+      "neurons",
     );
     assert.deepEqual(out, {
       capturedAt: 1_780_000_000_000,
@@ -48,7 +48,7 @@ describe("latestCompletePass", () => {
     assert.equal(mayReadPass(out), true);
     // Keys on the STAMP, not on arithmetic over the counts.
     assert.match(sql[0]!, /completed_at IS NOT NULL/);
-    assert.match(sql[0]!, /FROM account_balances_passes/);
+    assert.match(sql[0]!, /FROM neurons_passes/);
   });
 
   test("an over-delivered pass is still complete", async () => {
@@ -57,14 +57,14 @@ describe("latestCompletePass", () => {
     // exceed expected and the stamp is what settles it.
     const out = await latestCompletePass(
       db({ captured_at: 1, expected_rows: 100, received_rows: 137 }),
-      "account-balances",
+      "neurons",
     );
     assert.equal(mayReadPass(out), true);
     assert.equal(out.receivedRows, 137);
   });
 
   test("no complete pass is a decline, not an empty success", async () => {
-    const out = await latestCompletePass(db(null), "account-balances");
+    const out = await latestCompletePass(db(null), "neurons");
     assert.equal(out.reason, "no_complete_pass");
     assert.equal(mayReadPass(out), false);
   });
@@ -76,10 +76,10 @@ describe("latestCompletePass", () => {
     // published leaderboard.
     const throwing = {
       first() {
-        throw new Error("no such table: account_balances_passes");
+        throw new Error("no such table: neurons_passes");
       },
     };
-    const out = await latestCompletePass(throwing, "account-balances");
+    const out = await latestCompletePass(throwing, "neurons");
     assert.equal(out.reason, "unavailable");
     assert.equal(mayReadPass(out), false);
   });
@@ -101,7 +101,7 @@ describe("latestCompletePass", () => {
     // -- and the gate keys on completed_at, which this row has.
     const out = await latestCompletePass(
       db({ captured_at: 5, expected_rows: null, received_rows: 0 }),
-      "account-balances",
+      "neurons",
     );
     assert.equal(out.reason, null);
     assert.equal(out.expectedRows, null);
@@ -110,7 +110,7 @@ describe("latestCompletePass", () => {
 
   test("a missing binding declines", async () => {
     assert.equal(
-      (await latestCompletePass(null, "account-balances")).reason,
+      (await latestCompletePass(null, "neurons")).reason,
       "unavailable",
     );
   });
@@ -131,15 +131,8 @@ describe("PASS_TABLES", () => {
     for (const [lane, table] of Object.entries(PASS_TABLES)) {
       assert.match(table, /_passes$/, lane);
     }
-    assert.deepEqual(Object.keys(PASS_TABLES).sort(), [
-      // Added #10124. It was ABSENT while D1's account_balances_passes filled
-      // normally, because writeAccountBalancesToStore takes the pass and writes
-      // the tally itself -- only the Neon mirror consults this map, and a lane
-      // missing from it is skipped silently (a lane with no pass table being a
-      // legitimate state). Neon's copy therefore had zero rows.
-      "account-balances",
-      "neurons",
-    ]);
+    // The account-balances lane's table left with its lane (state.balances).
+    assert.deepEqual(Object.keys(PASS_TABLES).sort(), ["neurons"]);
   });
 
   test("every declared table is actually created by a migration", () => {

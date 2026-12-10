@@ -24,7 +24,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import { runNeuronsStalenessWatchdog } from "../src/neurons-staleness-watchdog.ts";
-import { runAccountBalancesStalenessWatchdog } from "../src/account-balances-staleness-watchdog.ts";
 import { runLaneAlarm } from "../src/lane-alarm.ts";
 
 const idleStore = { query: async () => [], first: async () => null };
@@ -74,14 +73,6 @@ const WATCHDOGS: {
     name: "neurons",
     run: (env) => runNeuronsStalenessWatchdog(env as never),
     stores: idleNeuronStores,
-    refusal: "no store bound",
-  },
-  {
-    name: "account-balances",
-    run: (env) => runAccountBalancesStalenessWatchdog(env as never),
-    stores: {
-      NATIVE_READ_STORE: { tables: ["account_balances"], store: idleStore },
-    },
     refusal: "no store bound",
   },
   {

@@ -101,7 +101,7 @@ describe("neverSucceededLanes", () => {
   });
 
   test("names ALL missing lanes, not just the first", () => {
-    assert.deepEqual(neverSucceededLanes(["metagraph"]).length, 4);
+    assert.deepEqual(neverSucceededLanes(["metagraph"]).length, 3);
   });
 
   test("an unexpected lane reporting does not mask a missing one", () => {

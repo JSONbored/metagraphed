@@ -29,7 +29,6 @@
 // alphabetized; don't add a field speculatively for something not yet read
 // anywhere.
 interface RuntimeSecretEnv {
-  ACCOUNT_BALANCES_SYNC_SECRET?: string;
   /** The P-256 private JWK (ES256) that signs owner-approved Auth.md identity
    * assertions (src/agent-auth-jwt.ts). Absent or invalid means the
    * registration flow answers 503 and discovery does not advertise it. */

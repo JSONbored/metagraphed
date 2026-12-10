@@ -45,8 +45,8 @@ describe("the committed coverage reads", () => {
     // with their sync routes; their reads answer from the chain-derived state
     // tables, and the neurons lane's read answers from the native neuron
     // state's newest complete pass, which has no older vintages to scope.
+    // The account-balances lane retired the same way (state.balances).
     assert.deepEqual(Object.keys(COVERAGE_QUERIES).sort(), [
-      "account-balances",
       "subnet-burn-coverage",
     ]);
   });

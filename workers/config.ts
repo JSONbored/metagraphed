@@ -409,8 +409,8 @@ export const TOP_HOLDERS_FLOW_CRON = "34 1 * * *";
  * (#9632). See src/top-holders-holdings-refresh.ts for the lane.
  *
  * THREE-HOURLY, against a six-hourly producer, and the factor of two is the
- * point rather than over-sampling. `account_balances` is declared at 21,600 s
- * (PRODUCER_CADENCE_SECS) and lands irregularly inside it -- measured across 57
+ * point rather than over-sampling. `account_balances` was declared at 21,600 s
+ * (its lane has since retired) and landed irregularly inside it -- measured across 57
  * gaps on 2026-08-15: 25 min minimum, 4.2 h mean, 23.5 h maximum. A consumer on
  * the SAME period as its producer is at the mercy of the phase between them and
  * can sit a full producer interval behind; halving the period halves that

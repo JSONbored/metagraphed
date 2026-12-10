@@ -17,7 +17,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
-  accountBalanceSyncRowSchema,
   accountIdentitySyncRowSchema,
   neuronSyncRowSchema,
   subnetHyperparamsSyncRowSchema,
@@ -187,57 +186,30 @@ describe("subnet-ownership sync rows", () => {
   });
 });
 
-describe("account-balance sync rows", () => {
-  const schema = accountBalanceSyncRowSchema({
-    columns: ["ss58", "free_tao", "reserved_tao", "captured_at"],
-    minCapturedAtMs: MIN_CAPTURED_AT,
-    maxKeyBytes: 128,
-  });
-  const valid = {
-    ss58: "5Acct",
-    free_tao: 10,
-    reserved_tao: 0,
-    captured_at: CAPTURED_AT,
-  };
-
-  test("requires both amounts to be non-negative and finite", () => {
-    assert.equal(schema.safeParse(valid).success, true);
-    assert.ok(rejects(schema, { ...valid, free_tao: -1 }), "negative free_tao");
-    assert.ok(
-      rejects(schema, { ...valid, reserved_tao: -1 }),
-      "negative reserved",
-    );
-    assert.ok(
-      rejects(schema, { ...valid, free_tao: Number.POSITIVE_INFINITY }),
-      "infinite free_tao",
-    );
-    assert.ok(rejects(schema, { ...valid, free_tao: "10" }), "string amount");
-  });
-});
-
 describe("validateSyncRows reports coordinates, which is the point", () => {
-  const schema = accountBalanceSyncRowSchema({
-    columns: ["ss58", "free_tao", "reserved_tao", "captured_at"],
+  const schema = subnetOwnershipSyncRowSchema({
+    columns: ["netuid", "owner_hotkey", "owner_coldkey", "captured_at"],
     minCapturedAtMs: MIN_CAPTURED_AT,
+    maxNetuid: 65_535,
     maxKeyBytes: 128,
   });
   const good = {
-    ss58: "5Acct",
-    free_tao: 1,
-    reserved_tao: 0,
+    netuid: 1,
+    owner_hotkey: "5Hot",
+    owner_coldkey: "5Cold",
     captured_at: CAPTURED_AT,
   };
 
   test("names the failing row index and field", () => {
     const result = validateSyncRows(
-      [good, good, { ...good, free_tao: -1 }],
+      [good, good, { ...good, netuid: -1 }],
       schema,
-      "account balance",
+      "subnet ownership",
     );
     assert.equal(result.ok, false);
     assert.match(
       (result as { error: string }).error,
-      /^row 2: free_tao /,
+      /^row 2: netuid /,
       "the operator needs the index AND the field, not just a shape name",
     );
   });
@@ -246,7 +218,7 @@ describe("validateSyncRows reports coordinates, which is the point", () => {
     const result = validateSyncRows(
       [{ ...good, bogus: 1 }],
       schema,
-      "account balance",
+      "subnet ownership",
     );
     assert.equal(result.ok, false);
     assert.match((result as { error: string }).error, /row 0: bogus /);
@@ -257,7 +229,7 @@ describe("validateSyncRows reports coordinates, which is the point", () => {
   // printing an empty field name.
   test("says `row` when the row itself is the problem, not a field", () => {
     for (const bad of [null, "nope", [good], 7]) {
-      const result = validateSyncRows([bad], schema, "account balance");
+      const result = validateSyncRows([bad], schema, "subnet ownership");
       assert.equal(result.ok, false, JSON.stringify(bad));
       assert.match((result as { error: string }).error, /^row 0: row /);
     }
@@ -265,7 +237,7 @@ describe("validateSyncRows reports coordinates, which is the point", () => {
 
   test("accepts a fully valid batch", () => {
     assert.deepEqual(
-      validateSyncRows([good, good], schema, "account balance"),
+      validateSyncRows([good, good], schema, "subnet ownership"),
       {
         ok: true,
       },
@@ -275,11 +247,11 @@ describe("validateSyncRows reports coordinates, which is the point", () => {
   // Unchanged from the predicates: an empty batch is a client error, and the
   // message stays the old shape-level one because there is no row to point at.
   test("still rejects an empty batch with the shape-level message", () => {
-    const result = validateSyncRows([], schema, "account balance");
+    const result = validateSyncRows([], schema, "subnet ownership");
     assert.equal(result.ok, false);
     assert.equal(
       (result as { error: string }).error,
-      "rows must match the account balance row shape",
+      "rows must match the subnet ownership row shape",
     );
   });
 });

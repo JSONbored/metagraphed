@@ -38,11 +38,9 @@
 // Substrate and is not ours to get wrong.
 import { fileURLToPath } from "node:url";
 import { storageMapPrefix, twox128 } from "../src/twox-storage-key.ts";
-import { ACCOUNT_BALANCES_EXPECTED_ACCOUNTS } from "../src/account-balances-staleness-watchdog.ts";
 import { NEURONS_EXPECTED_NETUIDS } from "../src/neurons-staleness-watchdog.ts";
 
 const NODE = process.env.CHAIN_RPC_URL ?? "https://archive.chain.opentensor.ai";
-const PAGE = 1000;
 
 /** The published value for `twox128("System")`. */
 const SYSTEM_PREFIX = "26aa394eea5630e07c48ae0c9558cef7";
@@ -77,41 +75,6 @@ async function rpc<T>(method: string, params: unknown[]): Promise<T> {
   };
   if (body.error) throw new Error(`${method}: ${body.error.message}`);
   return body.result as T;
-}
-
-/**
- * Every key under a storage prefix.
- *
- * The SHORT FINAL PAGE is the termination proof and is reported: a walk that
- * ends on a full page may have been cut off, and "ended cleanly and short" is
- * exactly what distinguishes a complete scan from a server-side truncation.
- */
-async function walkKeys(
-  prefix: string,
-  at: string,
-  onProgress?: (seen: number) => void,
-): Promise<{ keys: string[]; finalPage: number }> {
-  const keys: string[] = [];
-  let last: string | null = null;
-  // Assigned on every iteration before it is read; the loop always runs at
-  // least once, so there is no meaningful initial value to pick.
-  let finalPage: number;
-  for (;;) {
-    // startKey occupies slot 3 even when null -- passing `at` there instead is
-    // the second way this returned a confident zero.
-    const page: string[] = await rpc<string[]>("state_getKeysPaged", [
-      prefix,
-      PAGE,
-      last,
-      at,
-    ]);
-    keys.push(...page);
-    finalPage = page.length;
-    if (page.length < PAGE) break;
-    last = page[page.length - 1]!;
-    onProgress?.(keys.length);
-  }
-  return { keys, finalPage };
 }
 
 /**
@@ -173,26 +136,6 @@ async function main(): Promise<void> {
       declared: NEURONS_EXPECTED_NETUIDS,
       measured: total,
       note: "SubtensorModule::TotalNetworks -- NETUIDS, so subnets + root (netuid 0)",
-    });
-  }
-
-  if (wants("account-balances")) {
-    // Keys only. The lane's population is the NONZERO-balance subset, which
-    // needs storage VALUES for every account -- ~543k reads, and the walk timed
-    // out when attempted. So this reports the ceiling and says so rather than
-    // printing a number that means something else.
-    process.stdout.write("walking System::Account (slow) ...\n");
-    const prefix = prefixOf("System", "Account");
-    const { keys, finalPage } = await walkKeys(prefix, at, (n) => {
-      if (n % 100_000 === 0) process.stdout.write(`  ...${n}\n`);
-    });
-    rows.push({
-      lane: "account-balances",
-      declared: ACCOUNT_BALANCES_EXPECTED_ACCOUNTS,
-      measured: keys.length,
-      note:
-        `System::Account entries -- a CEILING, not the population: the lane skips ` +
-        `accounts whose free and reserved are both zero${finalPage < PAGE ? "" : " (FULL final page -- suspect truncation)"}`,
     });
   }
 

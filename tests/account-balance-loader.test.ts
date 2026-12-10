@@ -450,3 +450,143 @@ describe("loadAccountBalance", () => {
     }
   });
 });
+
+// Mainnet reads typed state (state.balances) through BALANCE_STORE; the
+// RPC above stays the reader for a non-default network and for a process
+// with no state store bound.
+describe("loadAccountBalance from typed state", () => {
+  const OBSERVED_MS = Date.UTC(2026, 11, 10, 6, 0, 0);
+
+  function storeEnv(
+    current: (account: string) => Promise<unknown>,
+    extra: Row = {},
+  ) {
+    return mockEnv({ BALANCE_STORE: { current }, ...extra });
+  }
+
+  function failFetch() {
+    const orig = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      throw new Error("the chain must not be read on mainnet");
+    }) as unknown as typeof fetch;
+    return () => {
+      globalThis.fetch = orig;
+    };
+  }
+
+  test("answers free, reserved and frozen from the stored row, never the RPC", async () => {
+    const restore = failFetch();
+    const asked: string[] = [];
+    try {
+      const data = await loadAccountBalance(
+        storeEnv(async (account) => {
+          asked.push(account);
+          return {
+            free: "2000000000",
+            reserved: "500000000",
+            frozen: "1000000000",
+            observed_block: "7000000",
+            observed_ms: String(OBSERVED_MS),
+          };
+        }),
+        SS58,
+      );
+      assert.deepEqual(asked, [SS58]);
+      assert.equal(data.balance_tao, 2.5);
+      assert.equal(data.free_tao, 2);
+      assert.equal(data.reserved_tao, 0.5);
+      assert.equal(data.frozen_tao, 1);
+      // When the producer read the chain, not when the route was asked.
+      assert.equal(data.queried_at, new Date(OBSERVED_MS).toISOString());
+      assert.deepEqual(data.field_sources, ACCOUNT_BALANCE_FIELD_SOURCES);
+    } finally {
+      restore();
+    }
+  });
+
+  test("an account the observed pass holds no row for is a measured zero", async () => {
+    const restore = failFetch();
+    try {
+      const data = await loadAccountBalance(
+        storeEnv(async () => ({
+          free: null,
+          reserved: null,
+          frozen: null,
+          observed_block: "7000000",
+          observed_ms: String(OBSERVED_MS),
+        })),
+        SS58,
+      );
+      assert.equal(data.balance_tao, 0);
+      assert.equal(data.free_tao, 0);
+      assert.equal(data.reserved_tao, 0);
+      assert.equal(data.frozen_tao, 0);
+    } finally {
+      restore();
+    }
+  });
+
+  test("no whole balances pass yet, a failed read or a malformed cell is null, never zero", async () => {
+    const restore = failFetch();
+    try {
+      for (const current of [
+        async () => null,
+        async () => {
+          throw new Error("connection refused");
+        },
+        async () => ({
+          free: "-1",
+          reserved: "0",
+          frozen: "0",
+          observed_block: "7000000",
+          observed_ms: String(OBSERVED_MS),
+        }),
+      ]) {
+        const data = await loadAccountBalance(storeEnv(current), SS58);
+        assert.equal(data.balance_tao, null);
+        assert.equal(data.free_tao, null);
+        assert.equal(data.reserved_tao, null);
+        assert.equal(data.frozen_tao, null);
+        assert.ok(data.queried_at);
+      }
+    } finally {
+      restore();
+    }
+  });
+
+  test("a non-default network keeps the live storage read", async () => {
+    const orig = globalThis.fetch;
+    let fetched = 0;
+    globalThis.fetch = (async () => {
+      fetched += 1;
+      return {
+        ok: true,
+        json: async () => ({
+          jsonrpc: "2.0",
+          id: 1,
+          result: accountInfoU64Hex(3_000_000_000n, 0n),
+        }),
+      };
+    }) as unknown as typeof fetch;
+    try {
+      const data = await loadAccountBalance(
+        storeEnv(async () => {
+          throw new Error("typed state has no testnet");
+        }),
+        SS58,
+        "testnet",
+      );
+      assert.equal(fetched, 1);
+      assert.equal(data.balance_tao, 3);
+    } finally {
+      globalThis.fetch = orig;
+    }
+  });
+
+  test("a store bound with the wrong shape is a configuration error", async () => {
+    await assert.rejects(
+      loadAccountBalance(mockEnv({ BALANCE_STORE: {} }), SS58),
+      /Invalid native balance store/,
+    );
+  });
+});

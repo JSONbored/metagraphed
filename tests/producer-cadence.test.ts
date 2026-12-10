@@ -20,10 +20,6 @@ import {
   type ProducerLane,
 } from "../src/producer-cadence.ts";
 import {
-  ACCOUNT_BALANCES_PASS_WINDOW_MS,
-  ACCOUNT_BALANCES_STALENESS_THRESHOLD_MS,
-} from "../src/account-balances-staleness-watchdog.ts";
-import {
   NEURONS_PASS_WINDOW_MS,
   NEURONS_STALENESS_THRESHOLD_MS,
 } from "../src/neurons-staleness-watchdog.ts";
@@ -40,7 +36,6 @@ const MINUTE = 60 * 1000;
 
 /** Every pass window, with the producer whose cadence bounds it. */
 const WINDOWS: [string, ProducerLane, number][] = [
-  ["account-balances", "account_balances", ACCOUNT_BALANCES_PASS_WINDOW_MS],
   ["neurons", "metagraph", NEURONS_PASS_WINDOW_MS],
 ];
 
@@ -63,11 +58,8 @@ describe("a pass window must stay under its producer's cadence", () => {
     // A watchdog that gains a pass window and is not added here is unguarded,
     // and the rule is invisible again. Counted rather than described.
     // The hotkey-alpha and validator-nominator-counts windows retired with
-    // their lanes (MET-7467).
-    assert.deepEqual(
-      WINDOWS.map(([name]) => name),
-      ["account-balances", "neurons"],
-    );
+    // their lanes (MET-7467), and the account-balances one with its own.
+    assert.deepEqual(WINDOWS.map(([name]) => name), ["neurons"]);
   });
 });
 
@@ -76,8 +68,6 @@ describe("thresholds are unchanged by the refactor", () => {
   // alarms on; the point of the change was to make the arithmetic visible, not
   // to move any of them.
   test("every migrated constant equals its former hardcoded value", () => {
-    assert.equal(ACCOUNT_BALANCES_STALENESS_THRESHOLD_MS, 12 * HOUR);
-    assert.equal(ACCOUNT_BALANCES_PASS_WINDOW_MS, 2 * HOUR);
     assert.equal(NEURONS_STALENESS_THRESHOLD_MS, 45 * MINUTE);
     assert.equal(NEURONS_PASS_WINDOW_MS, 5 * MINUTE);
     assert.equal(TOP_HOLDERS_FLOW_STALENESS_THRESHOLD_MS, 48 * HOUR);
@@ -116,6 +106,7 @@ describe("the cadence table", () => {
       "hotkey_alpha",
       "validator_nominators",
       "self_stake",
+      "account_balances",
     ])
       assert.equal(producer in PRODUCER_CADENCE_SECS, false, producer);
     for (const lane of [
@@ -127,6 +118,9 @@ describe("the cadence table", () => {
       "validator-nominator-counts",
       "self-stake",
       "neon:self-stake",
+      "account-balances",
+      "neon:account-balances",
+      "neon:account-balances-pass",
     ])
       assert.equal(lane in LANE_PRODUCER, false, lane);
   });
@@ -134,12 +128,12 @@ describe("the cadence table", () => {
   test("missedTicksMs is the cadence times the ticks, fractional allowed", () => {
     // Fractional ticks are allowed; forcing an integer would change a live
     // threshold for the sake of the abstraction.
-    assert.equal(missedTicksMs("account_balances", 2), 12 * HOUR);
-    assert.equal(missedTicksMs("account_balances", 1.5), 9 * HOUR);
+    assert.equal(missedTicksMs("account_identity", 2), 48 * HOUR);
+    assert.equal(missedTicksMs("account_identity", 1.5), 36 * HOUR);
   });
 
   test("passWindowMs is a fraction of the same cadence", () => {
-    assert.equal(passWindowMs("account_balances", 1 / 3), 2 * HOUR);
+    assert.equal(passWindowMs("account_identity", 1 / 3), 8 * HOUR);
     assert.equal(passWindowMs("metagraph", 1 / 3), 5 * MINUTE);
   });
 });

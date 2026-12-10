@@ -1,5 +1,14 @@
-// Live finney account TAO balance (free + reserved) via RPC (#1818).
-// Shared by GET /api/v1/accounts/{ss58}/balance and MCP get_account_balance.
+// An account's TAO balance (free + reserved) (#1818). Shared by GET
+// /api/v1/accounts/{ss58}/balance, GraphQL account_balance and MCP
+// get_account_balance.
+//
+// MAINNET READS TYPED STATE. state.balances (migration 0070) holds every
+// account's System.Account free, reserved and frozen as the producer's
+// balances pass observed it, so a mainnet read is one primary-key lookup
+// through the BALANCE_STORE seam rather than a chain RPC per request, and
+// `queried_at` is that pass's observation time, the moment the chain was
+// read. state has no network column, so a non-default network keeps the live
+// storage read below, as does a process that binds no state store.
 
 // node:crypto's createHash("blake2b512") is NOT implemented in the Cloudflare
 // Workers runtime (confirmed live: throws "Error: Digest method not
@@ -18,9 +27,14 @@ import type { FieldSources } from "./field-provenance.ts";
 import { raoBigToTao } from "./lib/rao.ts";
 import {
   type ChainNetworkId,
+  DEFAULT_CHAIN_NETWORK,
   networkKvKey,
   rpcUrlForNetwork,
 } from "./chain-network.ts";
+import {
+  selectedBalanceStore,
+  type BalanceStore,
+} from "./account-balance-history-store.ts";
 
 export const BALANCE_KV_TTL = 60; // seconds
 // Logical retry seconds; physical KV expiration is at least 60 seconds.
@@ -198,11 +212,75 @@ export const ACCOUNT_BALANCE_FIELD_SOURCES = {
   frozen_tao: { kind: "measured", storage: "System.Account" },
 } as const satisfies FieldSources;
 
+/** A bigint cell as rao, or null for anything that is not a non-negative
+ * integer. */
+function storedRao(cell: unknown): bigint | null {
+  if (typeof cell !== "string" && typeof cell !== "number") return null;
+  const text = String(cell).trim();
+  return /^\d+$/.test(text) ? BigInt(text) : null;
+}
+
+/**
+ * The mainnet balance from typed state (state.balances).
+ *
+ * Never throws, like the RPC path: a store that cannot be read, or a producer
+ * that has completed no balances pass yet, leaves every amount null. An
+ * account the newest pass holds no row for is a measured zero, as an absent
+ * System.Account entry is on the chain.
+ */
+async function loadStoredAccountBalance(
+  store: BalanceStore,
+  ss58: string,
+): Promise<AccountBalanceResultSnapshot> {
+  let parts: AccountInfoBalances | null = null;
+  let queriedAt: string | null = null;
+  try {
+    const read = accountIdFromSs58(ss58) ? await store.current(ss58) : null;
+    const observedMs = Number(read?.observed_ms);
+    if (read && Number.isSafeInteger(observedMs) && observedMs > 0) {
+      queriedAt = new Date(observedMs).toISOString();
+      // No row: the chain holds no System.Account entry for the account.
+      const absent = read.free === null;
+      const free = absent ? 0n : storedRao(read.free);
+      const reserved = absent ? 0n : storedRao(read.reserved);
+      const frozen = absent ? 0n : storedRao(read.frozen);
+      if (free !== null && reserved !== null && frozen !== null)
+        parts = { free, reserved, frozen };
+    }
+  } catch (error) {
+    console.error("balance store read failed:", error);
+  }
+  return {
+    schema_version: 1,
+    ss58,
+    // Summed in rao, then converted once, as the RPC path does.
+    balance_tao:
+      parts === null ? null : raoBigToTao(parts.free + parts.reserved),
+    free_tao: parts === null ? null : raoBigToTao(parts.free),
+    reserved_tao: parts === null ? null : raoBigToTao(parts.reserved),
+    frozen_tao:
+      parts === null || parts.frozen === null
+        ? null
+        : raoBigToTao(parts.frozen),
+    // The observation the value was read at; the request time only when no
+    // pass could be read, so a decline still says when it was asked.
+    queried_at: queriedAt ?? new Date().toISOString(),
+  };
+}
+
 async function loadAccountBalanceSnapshot(
   env: Env,
   ss58: string,
   network?: ChainNetworkId,
 ): Promise<AccountBalanceResultSnapshot> {
+  // Mainnet answers from typed state when the process binds it; the table is
+  // read per request (one primary-key lookup), so no KV entry stands in front.
+  const store =
+    (network ?? DEFAULT_CHAIN_NETWORK) === DEFAULT_CHAIN_NETWORK
+      ? selectedBalanceStore(env)
+      : null;
+  if (store) return loadStoredAccountBalance(store, ss58);
+
   // The same address holds different balances on each chain, and a testnet
   // developer checking whether they can afford a registration must never be
   // shown a finney balance.

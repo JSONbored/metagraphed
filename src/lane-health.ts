@@ -209,6 +209,14 @@ export const RETIRED_LANES: readonly string[] = [
   // it in code: no declared cadence and no expectation that the poller
   // reports it.
   "chain-archive",
+  // The account-balances ledger's lanes, retired with its sync route: the
+  // producer's balances pass writes state.balances, which every reader
+  // answers from. The poller's own scan verdict, the route's Neon write and
+  // its pass tally, and the ledger's staleness watchdog.
+  "account-balances",
+  "neon:account-balances",
+  "neon:account-balances-pass",
+  "account-balances-staleness",
 ];
 
 /**

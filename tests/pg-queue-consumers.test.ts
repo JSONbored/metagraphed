@@ -56,10 +56,24 @@ test("real probe and sync consumers retain malformed-body acknowledgments", asyn
 });
 
 test("real sync writer refusal retries the original message instead of acknowledging it", async () => {
+  // chain-detail, whose writer refuses with no chain core bound.
   const body = {
-    lane: "account-balances",
-    captured_at: 1000,
-    rows: [{ ss58: "fixture", free_tao: 1 }],
+    lane: "chain-detail",
+    captured_at: 1_780_000_000_000,
+    families: {
+      blockRows: [
+        {
+          block_number: 6_100_000,
+          block_hash: `0x${"ab".repeat(32)}`,
+          spec_version: 441,
+          extrinsic_count: 0,
+          chain_event_count: 0,
+          account_event_count: 0,
+          observed_at: 1_780_000_000_000,
+          synced_at: 1_780_000_000_000,
+        },
+      ],
+    },
   };
   await fixture.transport.binding("sync-batches").send(body);
   await fixture.flush("sync-batches");

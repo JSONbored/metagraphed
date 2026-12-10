@@ -90,8 +90,6 @@ describe("the staleness watchdog registry", () => {
         "chain-detail-staleness": 15,
         // was 2,32
         "projection-staleness": 30,
-        // was 4,34
-        "account-balances-staleness": 30,
         // was 22,52
         "top-holders-flow-staleness": 30,
       },
