@@ -9701,7 +9701,7 @@ export interface components {
         /** @description One subnet's newest captured Gamma state, keyed by its netuid. */
         ChainGammaSubnet: {
             captured_at: string | null;
-            /** @description Always null on the current runtime. SubtensorModule.SubnetGammaEmission is no longer one u64 counter but a list of (target subnet, share) pairs, which this u64 decimal-string field cannot hold, so the Gamma capture writes NULL here on every app.subnet_gamma row rather than serve a different quantity under this name. The shares are served as gamma_shares on GET /api/v1/subnets/{netuid}/emission-split. Never fabricated as 0. */
+            /** @description Always null on the current runtime. SubtensorModule.SubnetGammaEmission is no longer one u64 counter but a list of (target subnet, share) pairs, which this u64 decimal-string field cannot hold, so it is NULL on every capture rather than a different quantity served under this name. The shares are served as gamma_shares on GET /api/v1/subnets/{netuid}/emission-split. Never fabricated as 0. */
             emission: string | null;
             /** @description Whether Gamma is enabled on this subnet (SubtensorModule.SubnetGammaEnabled). Null when the capture did not carry the flag -- never coalesced to false, which would claim a measured off-switch. */
             enabled: boolean | null;
@@ -15712,7 +15712,7 @@ export interface components {
         /** @description One captured Gamma state of a subnet: the enablement flags, the raw price, and the emission counters with their capture stamp. */
         SubnetGammaState: {
             captured_at: string | null;
-            /** @description Always null on the current runtime. SubtensorModule.SubnetGammaEmission is no longer one u64 counter but a list of (target subnet, share) pairs, which this u64 decimal-string field cannot hold, so the Gamma capture writes NULL here on every app.subnet_gamma row rather than serve a different quantity under this name. The shares are served as gamma_shares on GET /api/v1/subnets/{netuid}/emission-split. Never fabricated as 0. */
+            /** @description Always null on the current runtime. SubtensorModule.SubnetGammaEmission is no longer one u64 counter but a list of (target subnet, share) pairs, which this u64 decimal-string field cannot hold, so it is NULL on every capture rather than a different quantity served under this name. The shares are served as gamma_shares on GET /api/v1/subnets/{netuid}/emission-split. Never fabricated as 0. */
             emission: string | null;
             /** @description Whether Gamma is enabled on this subnet (SubtensorModule.SubnetGammaEnabled). Null when the capture did not carry the flag -- never coalesced to false, which would claim a measured off-switch. */
             enabled: boolean | null;
