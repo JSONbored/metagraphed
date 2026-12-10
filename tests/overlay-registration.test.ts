@@ -310,3 +310,59 @@ describe("an on-chain name is inert in the catalog", () => {
     assert.equal(catalogText("AT&T"), "AT&amp;T");
   });
 });
+
+describe("a subnet that changed hands within one registration", () => {
+  // SN72's owner key moved and SN39 relaunched as a new project under the
+  // same key, both without a re-registration: the chain's registration block
+  // did not move, so the previous team's tenure is closed by a curator.
+  const chain = { netuid: 72, registered_at_block: 5_064_327 };
+  const previous = {
+    netuid: 72,
+    slug: "natix",
+    registered_at_block: 5_064_327,
+    held_until_block: 9_000_000,
+  };
+  const successor = {
+    netuid: 72,
+    slug: "coldev",
+    registered_at_block: 5_064_327,
+    held_from_block: 9_000_000,
+  };
+
+  test("a closed tenure never applies; its successor does", () => {
+    assert.equal(overlayDescribesRegistration(previous, chain), false);
+    assert.equal(overlayDescribesRegistration(previous, undefined), false);
+    assert.equal(overlayDescribesRegistration(successor, chain), true);
+    const { current, superseded } = partitionOverlaysByRegistration(
+      [previous, successor],
+      { subnets: [chain] },
+    );
+    assert.deepEqual(
+      [current.map((o) => o.slug), superseded.map((o) => o.slug)],
+      [["coldev"], ["natix"]],
+    );
+  });
+
+  test("a decision backs only the tenure it reviewed", () => {
+    const reviewedPrevious = {
+      netuid: 72,
+      registered_at_block: 5_064_327,
+      decision: "maintainer-reviewed",
+    };
+    assert.equal(
+      decisionDescribesRegistration(reviewedPrevious, previous),
+      true,
+    );
+    assert.equal(
+      decisionDescribesRegistration(reviewedPrevious, successor),
+      false,
+    );
+    assert.equal(
+      decisionDescribesRegistration(
+        { ...reviewedPrevious, held_from_block: 9_000_000 },
+        successor,
+      ),
+      true,
+    );
+  });
+});

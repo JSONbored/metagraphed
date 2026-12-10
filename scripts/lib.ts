@@ -779,10 +779,17 @@ export async function loadEntities(): Promise<Row[]> {
 // A netuid absent from the chain is left to the existing inactive handling,
 // and a chain row without a registration block (no snapshot omits it, only
 // hand-built fixtures) cannot tell registrations apart, so the netuid decides.
+//
+// A subnet can also change hands WITHIN one registration: its owner key is
+// transferred (SN72), or a new project launches under the same key (SN39). The
+// chain's registration block does not move, so a curator closes the previous
+// team's tenure with `held_until_block` and the successor's manifest opens with
+// `held_from_block`. A closed tenure is a record and never applies.
 export function overlayDescribesRegistration(
   overlay: Row,
   nativeSubnet: Row | undefined,
 ): boolean {
+  if (Number.isInteger(overlay.held_until_block)) return false;
   if (!nativeSubnet || !Number.isInteger(nativeSubnet.registered_at_block)) {
     return true;
   }
@@ -792,8 +799,19 @@ export function overlayDescribesRegistration(
   );
 }
 
-// A maintainer decision reviewed one registration's team, so it backs only a
-// manifest of that same registration, never the next team on the netuid.
+/** The block a manifest's (or a decision's) tenure begins: its own
+ * `held_from_block`, or else its registration's. */
+export function tenureStart(row: Row): number | undefined {
+  if (Number.isInteger(row.held_from_block))
+    return row.held_from_block as number;
+  return Number.isInteger(row.registered_at_block)
+    ? (row.registered_at_block as number)
+    : undefined;
+}
+
+// A maintainer decision reviewed one team's tenure, so it backs only a manifest
+// of that same registration and tenure, never the next team on the netuid --
+// whether that team re-registered it or took it over within the registration.
 export function decisionDescribesRegistration(
   decision: Row,
   overlay: Row | undefined,
@@ -802,7 +820,8 @@ export function decisionDescribesRegistration(
   if (!Number.isInteger(overlay.registered_at_block)) return true;
   return (
     Number.isInteger(decision.registered_at_block) &&
-    decision.registered_at_block === overlay.registered_at_block
+    decision.registered_at_block === overlay.registered_at_block &&
+    tenureStart(decision) === tenureStart(overlay)
   );
 }
 
