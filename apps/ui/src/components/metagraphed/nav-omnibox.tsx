@@ -31,7 +31,7 @@ import { useSlowFlag } from "@/hooks/use-slow-flag";
 import { shortHash } from "@/lib/metagraphed/blocks";
 import { numericQueryDestinations } from "@/lib/metagraphed/numeric-query";
 import { resolveAddress } from "@/lib/metagraphed/resolve-address";
-import { isCompositeExtrinsicRef } from "@/lib/metagraphed/extrinsics";
+import { explicitSearchDestination } from "@/lib/metagraphed/explicit-search-destination";
 import { pickPromotedSubnetHit, hitKind } from "@/lib/metagraphed/search-hit-score";
 import { groupSearchHits } from "@/lib/metagraphed/search-groups";
 
@@ -56,6 +56,8 @@ const KIND_ICON: Record<string, typeof Layers> = {
   endpoint: Wifi,
   provider: Network,
 };
+
+const EXPLICIT_ICONS = { subnet: Layers, extrinsic: ArrowRightLeft, validator: User };
 
 const NAV_LINKS = [
   {
@@ -266,15 +268,16 @@ export function NavOmnibox({ onOpenPalette }: Props) {
       );
     }
 
-    if (isCompositeExtrinsicRef(q)) {
+    const explicit = explicitSearchDestination(q);
+    if (explicit) {
       targets.push({
         kind: "nav",
-        label: `Extrinsic ${q}`,
-        hint: "Jump to extrinsic by block#index",
-        to: "/extrinsics/$hash",
-        params: { hash: q },
-        icon: ArrowRightLeft,
-        badge: "block#index",
+        label: explicit.label,
+        hint: explicit.hint,
+        to: explicit.to,
+        params: explicit.params,
+        icon: EXPLICIT_ICONS[explicit.kind],
+        badge: explicit.kind,
       });
     }
 
@@ -311,23 +314,10 @@ export function NavOmnibox({ onOpenPalette }: Props) {
       });
     }
 
-    const netuidMatch = /^(?:sn\s*(\d+)|netuid\s*(\d+))$/i.exec(q);
-    if (netuidMatch) {
-      const n = Number(netuidMatch[1] ?? netuidMatch[2]);
-      if (Number.isFinite(n) && n >= 0 && n <= 1024) {
-        targets.push({
-          kind: "nav",
-          label: `Subnet ${n}`,
-          hint: "Go to subnet by netuid",
-          to: "/subnets/$netuid",
-          params: { netuid: n },
-          icon: Layers,
-          badge: "subnet",
-        });
-      }
-    }
-
-    if (promotedSubnet?.netuid != null) {
+    if (
+      promotedSubnet?.netuid != null &&
+      !(explicit?.kind === "subnet" && explicit.value === String(promotedSubnet.netuid))
+    ) {
       targets.push({
         kind: "nav",
         label: promotedSubnet.title ?? `Subnet ${promotedSubnet.netuid}`,
@@ -509,8 +499,8 @@ export function NavOmnibox({ onOpenPalette }: Props) {
 
               <div className="mx-3 mb-2 rounded border border-border/60 px-3 py-2">
                 <p className="text-13 text-ink-muted leading-relaxed">
-                  <span className="font-medium text-ink">Paste anything:</span> wallet address
-                  (ss58), block number, transaction hash (0x…) or block hash to jump directly.
+                  Jump to a wallet address, block, extrinsic, subnet such as SN19, or
+                  <span className="font-medium text-ink"> validator + hotkey</span>.
                 </p>
               </div>
 

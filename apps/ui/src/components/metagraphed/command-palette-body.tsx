@@ -48,7 +48,7 @@ import { numericQueryDestinations } from "@/lib/metagraphed/numeric-query";
 import { groupSearchHits, looselyMatches, SEARCH_GROUP_CAP } from "@/lib/metagraphed/search-groups";
 import { hitKind } from "@/lib/metagraphed/search-hit-score";
 import { resolveAddress } from "@/lib/metagraphed/resolve-address";
-import { isCompositeExtrinsicRef } from "@/lib/metagraphed/extrinsics";
+import { explicitSearchDestination } from "@/lib/metagraphed/explicit-search-destination";
 import { isCopySelectedKey } from "@/lib/metagraphed/command-palette-keys";
 import { shouldShowAskRow } from "@/lib/metagraphed/ask-mode";
 import { getDocsNav } from "@/lib/docs-nav.functions";
@@ -258,6 +258,8 @@ const SEMANTIC_LIMIT = 8;
 
 /** The expansion key for the "Jump to" pages group. */
 const ROUTE_GROUP = "route";
+
+const EXPLICIT_ICONS = { subnet: Layers, extrinsic: ArrowRightLeft, validator: User };
 
 type Target =
   | {
@@ -593,31 +595,16 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
         icon: Hash,
       });
     }
-    // Parity with nav-omnibox (#6578): a composite extrinsic ref like "123#4"
-    // (block-number#index) is a direct-nav target there but fell through to
-    // keyword search here. It can't collide with the decimal-block or 0x-hash
-    // branches above -- the "#index" segment excludes it from both.
-    if (isCompositeExtrinsicRef(q)) {
+    const explicit = explicitSearchDestination(q);
+    if (explicit) {
       targets.push({
-        label: `Extrinsic ${q}`,
-        hint: "jump to extrinsic by block#index",
-        target: { to: "/extrinsics/$hash", params: { hash: q } },
-        kind: "extrinsic",
-        icon: ArrowRightLeft,
+        label: explicit.label,
+        hint: explicit.hint,
+        target: { to: explicit.to, params: explicit.params },
+        kind: explicit.kind,
+        icon: EXPLICIT_ICONS[explicit.kind],
+        searchValue: explicit.value,
       });
-    }
-    const netuidMatch = /^(?:sn\s*(\d+)|netuid\s*(\d+))$/i.exec(q);
-    if (netuidMatch) {
-      const n = Number(netuidMatch[1] ?? netuidMatch[2]);
-      if (Number.isFinite(n) && n >= 0 && n <= 1024) {
-        targets.push({
-          label: `Subnet ${n}`,
-          hint: "go to subnet by netuid",
-          target: { to: "/subnets/$netuid", params: { netuid: String(n) } },
-          kind: "subnet",
-          icon: Layers,
-        });
-      }
     }
     return targets;
   }, [debounced]);
