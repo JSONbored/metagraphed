@@ -12234,11 +12234,7 @@ describe("MCP economics + metagraph data tools", () => {
     },
   });
 
-  // neurons' D1 write path is retired (#4772) and the table is dropped in
-  // production, so get_subnet_metagraph always returns the schema-stable empty
-  // metagraph (buildSubnetMetagraph([], netuid)) regardless of validator_permit
-  // -- a store mock, if bound, is never queried.
-  test("get_subnet_metagraph returns a schema-stable empty metagraph (the neurons tier read is retired)", async () => {
+  test("get_subnet_metagraph returns a schema-stable empty metagraph without DATA_API", async () => {
     const res = await callTool("get_subnet_metagraph", { netuid: 7 }, {});
     const out = res.body.result.structuredContent;
     assert.equal(out.netuid, 7);
@@ -12246,6 +12242,7 @@ describe("MCP economics + metagraph data tools", () => {
     assert.equal(out.block_number, null);
     assert.equal(out.captured_at, null);
     assert.deepEqual(out.neurons, []);
+    assert.equal(out.degraded, undefined);
   });
 
   test("get_subnet_metagraph rejects a non-boolean validator_permit", async () => {
@@ -12267,26 +12264,13 @@ describe("MCP economics + metagraph data tools", () => {
   // result is a false alarm that teaches agents to ignore the field, which is
   // the same bug one step later.
   describe("degraded-tier marker (#9120)", () => {
-    // Tier flags on with no DATA_API bound: every tier read degrades.
-    //
-    // ONLY THE FLAGS THAT STILL FORWARD. The marker fires when a call advances
-    // tryDataApiTier's fallback generation, so a tool that reads no tier can
-    // never carry it -- and after #10190's sweep that is most of them.
-    // FORWARDABLE_TIER_FLAGS is the whole surviving set: NEURONS,
-    // SUBNET_HYPERPARAMS and ACCOUNT_IDENTITY. METAGRAPH_EXTRINSICS_SOURCE and
-    // METAGRAPH_ACCOUNT_EVENTS_SOURCE were here and are gone with the reads they
-    // gated; listing a flag whose call sites are deleted asserts a marker on
-    // something that cannot happen, which is how this test came to pass over
-    // two tools that never consulted a tier at all.
+    // A bound service that fails advances the fallback generation.
     const degradedEnv = {
-      METAGRAPH_NEURONS_SOURCE: "data-api",
-      METAGRAPH_SUBNET_HYPERPARAMS_SOURCE: "data-api",
-      METAGRAPH_ACCOUNT_IDENTITY_SOURCE: "data-api",
+      DATA_API: { fetch: async () => new Response(null, { status: 503 }) },
     };
 
     test("a tier miss is marked, whichever tool it happened in", async () => {
-      // One tool per surviving flag, so "whichever tool" still means what it
-      // says: the marker lives at the dispatch chokepoint, not in a handler.
+      // One tool from each of the three forwarded route families.
       const unmarked: string[] = [];
       for (const [name, args] of [
         ["get_subnet_metagraph", { netuid: 7 }],
@@ -12362,7 +12346,7 @@ describe("MCP economics + metagraph data tools", () => {
           if (args.netuid === 7) await failedRead;
           else {
             await tryDataApiTier(
-              { METAGRAPH_NEURONS_SOURCE: "data-api" } as Env,
+              degradedEnv as unknown as Env,
               new Request("https://api.metagraph.sh/api/v1/subnets/8/neurons"),
               "METAGRAPH_NEURONS_SOURCE",
             );
@@ -12415,7 +12399,6 @@ describe("MCP economics + metagraph data tools", () => {
         { netuid: 7 },
         {
           env: {
-            METAGRAPH_NEURONS_SOURCE: "data-api",
             DATA_API: {
               fetch: async () =>
                 Response.json({
