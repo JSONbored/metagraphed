@@ -56,13 +56,13 @@ export const TIMELINE_ENTRY_CAP = 2_000;
 
 type Kind = (typeof TIMELINE_KINDS)[number];
 
-export interface TimelineChange {
+interface TimelineChange {
   field: string;
   from: string | null;
   to: string | null;
 }
 
-export interface TimelineEntry {
+interface TimelineEntry {
   kind: Kind;
   block_number: number;
   observed_at: string | null;

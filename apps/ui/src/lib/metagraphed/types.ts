@@ -5926,7 +5926,7 @@ export interface AccountBalanceHistory {
 }
 
 /** One identity field's value before and after a change. */
-export interface SubnetTimelineChange {
+interface SubnetTimelineChange {
   field: string;
   from: string | null;
   to: string | null;
