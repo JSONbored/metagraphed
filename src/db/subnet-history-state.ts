@@ -16,8 +16,25 @@
 // deregistration inputs are each subnet's last epoch of that UTC day,
 // pinned to the day's newest epoch block, with the registration, mechanism
 // and immunity period held there.
+//
+// A subnet's timeline reads every state.subnets and state.subnet_identities
+// row of its netuid, oldest first, with the history walk's completeness
+// (state.subnet_history, migration 0128) and the time of each boundary
+// block; src/subnet-timeline.ts turns them into entries.
+
+import { encodeAccountId32 } from "../ss58.ts";
+import type { SubnetTimelineRead } from "../subnet-state-store.ts";
+import { SUBNET_IDENTITY_FIELDS } from "./state-sync-sql.ts";
 
 type Row = Record<string, unknown>;
+
+/** The most rows of either table one timeline reads: a netuid changes its
+ * owner, token or identity a few dozen times in its life. */
+const TIMELINE_ROW_CAP = 5_000;
+
+/** A stored key (32 bytes by the table's CHECK) as SS58. */
+const ss58 = (hex: string) =>
+  encodeAccountId32(Uint8Array.from(Buffer.from(hex, "hex"))) as string;
 
 interface Query {
   query<T = Row>(text: string, values?: unknown[]): Promise<T[]>;
@@ -150,6 +167,93 @@ export function createSubnetHistoryReads(
             a.netuid - b.netuid,
         )
         .slice(offset, offset + limit);
+    },
+
+    async timeline(netuid: number): Promise<SubnetTimelineRead | null> {
+      const mark = await observed("subnets");
+      if (!mark) return null;
+      // Qualify the sort keys to order by numeric block height.
+      const [subnets, identities, walks] = await Promise.all([
+        state.query<{
+          valid_from: string;
+          valid_to: string | null;
+          registered: string;
+          coldkey: string;
+          hotkey: string | null;
+          symbol: string | null;
+        }>(
+          "SELECT valid_from::text AS valid_from, valid_to::text AS valid_to, " +
+            "registered_at_block::text AS registered, " +
+            "encode(owner_coldkey, 'hex') AS coldkey, " +
+            "encode(owner_hotkey, 'hex') AS hotkey, token_symbol AS symbol " +
+            "FROM subnets AS s WHERE s.netuid = ? ORDER BY s.valid_from LIMIT ?",
+          [netuid, TIMELINE_ROW_CAP],
+        ),
+        state.query<Row & { valid_from: string; valid_to: string | null }>(
+          "SELECT valid_from::text AS valid_from, valid_to::text AS valid_to, " +
+            `${SUBNET_IDENTITY_FIELDS.join(", ")} FROM subnet_identities AS i ` +
+            "WHERE i.netuid = ? ORDER BY i.valid_from LIMIT ?",
+          [netuid, TIMELINE_ROW_CAP],
+        ),
+        state.query<{
+          complete_from: string;
+          exact_from: string | null;
+          subnets_floor: string;
+          identities_floor: string;
+        }>(
+          "SELECT complete_from::text AS complete_from, exact_from::text AS exact_from, " +
+            "subnets_floor::text AS subnets_floor, identities_floor::text AS identities_floor " +
+            "FROM subnet_history WHERE netuid = ?",
+          [netuid],
+        ),
+      ]);
+      const block = (value: string | null) =>
+        value === null ? null : Number(value);
+      const read: SubnetTimelineRead = {
+        observed_block: mark.block,
+        observed_ms: mark.ms,
+        walk: walks[0]
+          ? {
+              complete_from: Number(walks[0].complete_from),
+              exact_from: block(walks[0].exact_from),
+              subnets_floor: Number(walks[0].subnets_floor),
+              identities_floor: Number(walks[0].identities_floor),
+            }
+          : null,
+        subnets: subnets.map((row) => ({
+          valid_from: Number(row.valid_from),
+          valid_to: block(row.valid_to),
+          registered_at_block: Number(row.registered),
+          owner_coldkey: ss58(row.coldkey),
+          owner_hotkey: row.hotkey === null ? null : ss58(row.hotkey),
+          token_symbol: row.symbol,
+        })),
+        identities: identities.map((row) => ({
+          valid_from: Number(row.valid_from),
+          valid_to: block(row.valid_to),
+          fields: Object.fromEntries(
+            SUBNET_IDENTITY_FIELDS.map((field) => [
+              field,
+              typeof row[field] === "string" ? (row[field] as string) : null,
+            ]),
+          ),
+        })),
+        times: {},
+      };
+      const at = await times([
+        ...read.subnets.flatMap((row) => [
+          row.valid_from,
+          row.registered_at_block,
+          ...(row.valid_to === null ? [] : [row.valid_to]),
+        ]),
+        ...read.identities.flatMap((row) =>
+          row.valid_to === null
+            ? [row.valid_from]
+            : [row.valid_from, row.valid_to],
+        ),
+      ]);
+      read.times = Object.fromEntries(at);
+      return read;
     },
 
     async deregistrationDays(sinceDay: string) {

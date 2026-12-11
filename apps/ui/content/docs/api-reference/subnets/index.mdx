@@ -3,7 +3,7 @@ title: Subnets
 description: Every Subnets endpoint in the metagraphed API, with its method and path.
 ---
 
-94 endpoints.
+95 endpoints.
 
 - [Alpha Pool History](/docs/api-reference/subnets/alpha-pool-history) — `GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history`\
   Fetch one hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240, about twelve days): the pool's alpha, its shares and alpha per share, which rises only as an epoch's emission enters the pool; an epoch that held no pool for the hotkey carries null amounts.
@@ -161,6 +161,8 @@ description: Every Subnets endpoint in the metagraphed API, with its method and 
   Fetch one subnet's current balancer-based Swap state (#13165, runtime v490): the pool's TAO and alpha reservoirs (Swap.BalancerTaoReservoir / Swap.BalancerAlphaReservoir) as u64 atomic units in decimal strings, and the raw u16 fee rate (Swap.FeeRate, served verbatim — the engine's decode owns the scaling), with their capture stamp.
 - [Subnet Swap Quote](/docs/api-reference/subnets/subnet-swap-quote) — `GET /api/v1/subnets/{netuid}/swap-quote`\
   Fetch one subnet's simulated swap at the finalized head, from the runtime itself (SwapRuntimeApi.sim_swap_tao_for_alpha or sim_swap_alpha_for_tao, with current_alpha_price): for `amount` rao of TAO staked in, or raw alpha unstaked, the TAO and alpha amounts, the fee on each side and the slippage against spot, each the runtime's u64 as a decimal string.
+- [Subnet Timeline](/docs/api-reference/subnets/subnet-timeline) — `GET /api/v1/subnets/{netuid}/timeline`\
+  Fetch one netuid's whole record since genesis, oldest first: each registration (NetworkRegisteredAt, with its owner keys and token symbol) and its end, each owner change (`cause` `transfer` within a registration, `registration` for the owner a re-registration installed, which no SubnetOwnerChanged event describes), each token symbol change, and each identity change as a diff of its fields, every entry with its block and time.
 - [Subnet Trajectory](/docs/api-reference/subnets/subnet-trajectory) — `GET /api/v1/subnets/{netuid}/trajectory`\
   Fetch the week-over-week structural trajectory (completeness + surface/endpoint counts) for one subnet from daily snapshots (computed live from the store).
 - [Subnet Treasury](/docs/api-reference/subnets/subnet-treasury) — `GET /api/v1/subnets/{netuid}/treasury`\

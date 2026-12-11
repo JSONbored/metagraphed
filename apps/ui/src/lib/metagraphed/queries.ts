@@ -370,6 +370,8 @@ import type {
   SubnetAlphaPools,
   OwnerLinkedAccountRow,
   SubnetOwnerLinks,
+  SubnetTimeline,
+  SubnetTimelineEntry,
   InsiderSignalRow,
   SubnetInsiderSignals,
   SubnetInsiderScore,
@@ -10382,6 +10384,59 @@ export const subnetOwnerLinksQuery = (netuid: number) =>
         meta: res.meta,
         url: res.url,
       } as ApiResult<SubnetOwnerLinks>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** A netuid's whole record, oldest first: each registration and its end,
+ * each owner, token and identity change, with its block and time. */
+export const subnetTimelineQuery = (netuid: number) =>
+  queryOptions({
+    queryKey: k("subnet-timeline", netuid),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(`/api/v1/subnets/${netuid}/timeline`, {
+        signal,
+      });
+      const d = isRecord(res.data) ? res.data : {};
+      const text = (value: unknown) => coerceString(value) ?? null;
+      const entries = (Array.isArray(d.entries) ? d.entries : []).flatMap(
+        (raw): SubnetTimelineEntry[] => {
+          if (!isRecord(raw)) return [];
+          const block = firstFiniteNumber(raw.block_number);
+          const kind = coerceString(raw.kind);
+          if (block === undefined || !kind) return [];
+          return [
+            {
+              kind,
+              block_number: block,
+              observed_at: text(raw.observed_at),
+              block_exact: booleanValue(raw.block_exact) ?? false,
+              predates_capture: booleanValue(raw.predates_capture) ?? false,
+              cause: text(raw.cause),
+              owner_coldkey: text(raw.owner_coldkey),
+              previous_owner_coldkey: text(raw.previous_owner_coldkey),
+              token_symbol: text(raw.token_symbol),
+              previous_token_symbol: text(raw.previous_token_symbol),
+              changes: (Array.isArray(raw.changes) ? raw.changes : []).flatMap((change) => {
+                const field = isRecord(change) ? coerceString(change.field) : undefined;
+                return isRecord(change) && field
+                  ? [{ field, from: text(change.from), to: text(change.to) }]
+                  : [];
+              }),
+            },
+          ];
+        },
+      );
+      return {
+        data: {
+          complete_from: firstFiniteNumber(d.complete_from) ?? null,
+          walked: booleanValue(d.walked) ?? null,
+          entry_count: firstFiniteNumber(d.entry_count) ?? null,
+          entries,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetTimeline>;
     },
     staleTime: STALE_MED,
   });

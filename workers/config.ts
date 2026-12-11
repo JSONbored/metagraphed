@@ -807,6 +807,10 @@ export const ALPHA_POOL_HISTORY_PATH_PATTERN =
 // coldkey, from the state schema and the chain core, no static file.
 export const SUBNET_OWNER_LINKS_PATH_PATTERN =
   /^\/api\/v1\/subnets\/(\d+)\/owner-links$/;
+// A subnet's registrations, owners, tokens and identities over time, from
+// the state schema, no static file.
+export const SUBNET_TIMELINE_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/timeline$/;
 // A subnet's insider score, from the insider-signals reads, no static file.
 export const SUBNET_INSIDER_SCORE_PATH_PATTERN =
   /^\/api\/v1\/subnets\/(\d+)\/insider-score$/;

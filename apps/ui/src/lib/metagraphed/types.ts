@@ -5924,3 +5924,35 @@ export interface AccountBalanceHistory {
   degraded: boolean;
   points: AccountBalanceDay[];
 }
+
+/** One identity field's value before and after a change. */
+interface SubnetTimelineChange {
+  field: string;
+  from: string | null;
+  to: string | null;
+}
+
+/** One registration, deregistration, owner, token or identity change of a
+ * netuid, from /api/v1/subnets/{netuid}/timeline. */
+export interface SubnetTimelineEntry {
+  kind: string;
+  block_number: number;
+  observed_at: string | null;
+  block_exact: boolean;
+  predates_capture: boolean;
+  cause: string | null;
+  owner_coldkey: string | null;
+  previous_owner_coldkey: string | null;
+  token_symbol: string | null;
+  previous_token_symbol: string | null;
+  changes: SubnetTimelineChange[];
+}
+
+export interface SubnetTimeline {
+  /** The first block the record is whole from; null on the decline. */
+  complete_from: number | null;
+  walked: boolean | null;
+  /** Null until the subnets family is observed. */
+  entry_count: number | null;
+  entries: SubnetTimelineEntry[];
+}

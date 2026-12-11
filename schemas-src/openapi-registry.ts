@@ -430,6 +430,11 @@ import {
   SubnetOwnerLinksArtifactSchema,
 } from "./routes/subnet-owner-links.ts";
 import {
+  SubnetTimelineArtifactSchema,
+  SubnetTimelineChangeSchema,
+  SubnetTimelineEntrySchema,
+} from "./routes/subnet-timeline.ts";
+import {
   InsiderScoreFactorSchema,
   SubnetInsiderScoreArtifactSchema,
 } from "./routes/subnet-insider-score.ts";
@@ -1188,6 +1193,9 @@ register(OwnerLinkSchema, "OwnerLink");
 register(OwnerChildKeySchema, "OwnerChildKey");
 register(OwnerLinksCoverageSchema, "OwnerLinksCoverage");
 register(SubnetOwnerLinksArtifactSchema, "SubnetOwnerLinksArtifact");
+register(SubnetTimelineChangeSchema, "SubnetTimelineChange");
+register(SubnetTimelineEntrySchema, "SubnetTimelineEntry");
+register(SubnetTimelineArtifactSchema, "SubnetTimelineArtifact");
 register(InsiderScoreFactorSchema, "InsiderScoreFactor");
 register(SubnetInsiderScoreArtifactSchema, "SubnetInsiderScoreArtifact");
 register(InsiderScoreHistoryPointSchema, "InsiderScoreHistoryPoint");

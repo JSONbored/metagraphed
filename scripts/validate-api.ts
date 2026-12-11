@@ -1965,6 +1965,17 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/subnets/64/timeline",
+    (body) => {
+      // No subnet state store is bound in this harness, so the one honest
+      // body is the decline -- a NULL entry_count, never 0.
+      assert.equal(body.data.netuid, 64);
+      assert.equal(body.data.entry_count, null);
+      assert.equal(body.data.complete_from, null);
+      assert.deepEqual(body.data.entries, []);
+    },
+  ],
+  [
     "/api/v1/accounts/5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY/funding",
     (body) => {
       // No chain store is bound in this harness, so the one honest body is

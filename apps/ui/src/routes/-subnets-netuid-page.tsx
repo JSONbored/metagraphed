@@ -42,6 +42,7 @@ import { OwnerInsidersEvidence } from "@/components/metagraphed/subnet-detail/ow
 import { ActivitySection } from "@/components/metagraphed/subnet-detail/activity";
 import { ParticipationSection } from "@/components/metagraphed/subnet-detail/participation";
 import { PeersSection } from "@/components/metagraphed/subnet-detail/peers";
+import { SubnetTimelineSection } from "@/components/metagraphed/subnet-detail/timeline";
 import {
   emissionNotStarted,
   emissionRank,
@@ -388,6 +389,7 @@ export function SubnetDetailPage() {
           economicsError={economics.isError ? economics.error : null}
           onRetryEconomics={() => void economics.refetch()}
         />
+        <SubnetTimelineSection netuid={netuid} />
         <Raw rows={rawRows} title={`SN${netuid} identifiers, sources and API`}>
           <RawCode label="curl">
             {apiSnippet("curl", `${API_BASE}/api/v1/subnets/${netuid}/profile`)}

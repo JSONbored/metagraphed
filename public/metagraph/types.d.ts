@@ -6328,6 +6328,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subnets/{netuid}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch a subnet's timeline
+         * @description Fetch one netuid's whole record since genesis, oldest first: each registration (NetworkRegisteredAt, with its owner keys and token symbol) and its end, each owner change (`cause` `transfer` within a registration, `registration` for the owner a re-registration installed, which no SubnetOwnerChanged event describes), each token symbol change, and each identity change as a diff of its fields, every entry with its block and time. `block_exact` says whether an entry's block is the change's own (a registration, a change the subnet-history walk bisected or read from the chain's events) or the state lane pass that first saw it. `complete_from` is the first block the record is whole from: the walk's first block once a walk has landed, else the first block the state lanes hold for the netuid, and an entry before it is `predates_capture`. At most 2,000 entries, with entry_count counting every one. Served live from the state schema (no static file). Until the producer has observed the subnets family entry_count is null, never 0.
+         */
+        get: operations["subnetTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subnets/{netuid}/trajectory": {
         parameters: {
             query?: never;
@@ -17344,6 +17364,61 @@ export interface components {
             hotkey: string | null;
             /** @description The fund's target weight for the subnet, out of 65,535. */
             weight: number;
+        };
+        /** @description One netuid's registrations, deregistrations, owner, token and identity changes since genesis, oldest first. Mirrors GET /api/v1/subnets/{netuid}/timeline. */
+        SubnetTimelineArtifact: {
+            captured_at: string | null;
+            /** @description The first block the record is whole from: the history walk's first block once a walk has landed, else the first block the state lanes hold for the netuid. */
+            complete_from: number | null;
+            /** @description Oldest first; at one block a deregistration comes first. */
+            entries: components["schemas"]["SubnetTimelineEntry"][];
+            /** @description Every entry, past the returned cap of 2,000. Null until the producer has observed the subnets family. */
+            entry_count: number | null;
+            /** @description The first block from which the walk read its change blocks from the chain's events, so a change undone within the walk's sampling interval is still listed; null when none are. */
+            exact_from: number | null;
+            netuid: number;
+            /** @description The newest block the subnets family was observed at. */
+            observed_block: number | null;
+            schema_version: number;
+            /** @description Whether the subnet-history walk has landed for the netuid; null on the decline. */
+            walked: boolean | null;
+        };
+        /** @description One identity field's value before and after the change. */
+        SubnetTimelineChange: {
+            /** @enum {string} */
+            field: "subnet_name" | "description" | "github_repo" | "subnet_url" | "discord" | "logo_url";
+            from: string | null;
+            to: string | null;
+        };
+        /** @description One registration, deregistration, owner, token or identity change. */
+        SubnetTimelineEntry: {
+            /** @description True when the block is the change's own: a registration, a registration pruned by the next, or a change the history walk recorded. False when it is the state lane pass that first saw the change, which the change precedes. */
+            block_exact: boolean;
+            /** @description The entry's block: a registration's NetworkRegisteredAt, else where its row began or ended. */
+            block_number: number;
+            /** @description For an owner or token change: `registration` when a new registration of the netuid made it, `transfer` within one registration; else null. */
+            cause: ("registration" | "transfer") | null;
+            /** @description An identity change's fields, each from and to; empty for every other kind. */
+            changes: components["schemas"]["SubnetTimelineChange"][];
+            /**
+             * @description `registered`: the netuid was registered (NetworkRegisteredAt). `deregistered`: that registration ended. `owner_changed`: the owner coldkey or hotkey changed. `token_changed`: the token symbol changed. `identity_changed`: the identity's fields changed, listed in `changes`.
+             * @enum {string}
+             */
+            kind: "registered" | "deregistered" | "owner_changed" | "token_changed" | "identity_changed";
+            /** @description The block's time; null when no time for it is held. */
+            observed_at: string | null;
+            /** @description The owner coldkey (SubnetOwner) the entry leaves in place. */
+            owner_coldkey: string | null;
+            /** @description The owner hotkey (SubnetOwnerHotkey); null before that storage item existed. */
+            owner_hotkey: string | null;
+            /** @description True when the entry lies before complete_from, so the record before it is not held. */
+            predates_capture: boolean;
+            previous_owner_coldkey: string | null;
+            previous_owner_hotkey: string | null;
+            previous_token_symbol: string | null;
+            /** @description The registration the entry belongs to; null for an identity change while the netuid was not registered. */
+            registered_at_block: number | null;
+            token_symbol: string | null;
         };
         /** @description One subnet's weekly structural + economics trajectory from the daily snapshots (#5887). Mirrors GET /api/v1/subnets/{netuid}/trajectory's data envelope. The REST envelope's window-keyed deltas map (7d/30d) is exposed here as a list carrying each window label, since those keys are not valid GraphQL field names. */
         SubnetTrajectoryArtifact: {
@@ -62954,6 +63029,147 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["SwapQuoteArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    subnetTimeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "complete_from": 1,
+                     *         "entries": [
+                     *           {
+                     *             "block_exact": false,
+                     *             "block_number": 5000000,
+                     *             "cause": "registration",
+                     *             "changes": [
+                     *               {
+                     *                 "field": "subnet_name",
+                     *                 "from": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+                     *                 "to": "5D7FVSM1fJM56zHJuMBuQ5LH32mkLni52JonoeppFrezvyHy"
+                     *               }
+                     *             ],
+                     *             "kind": "registered",
+                     *             "observed_at": "2026-06-01T00:00:00.000Z",
+                     *             "owner_coldkey": "example",
+                     *             "owner_hotkey": "example",
+                     *             "predates_capture": false,
+                     *             "previous_owner_coldkey": "example",
+                     *             "previous_owner_hotkey": "example",
+                     *             "previous_token_symbol": "example",
+                     *             "registered_at_block": 5000000,
+                     *             "token_symbol": "example"
+                     *           }
+                     *         ],
+                     *         "entry_count": 1,
+                     *         "exact_from": 1,
+                     *         "netuid": 7,
+                     *         "observed_block": 5000000,
+                     *         "schema_version": 1,
+                     *         "walked": false
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SubnetTimelineArtifact"];
                     };
                 };
             };

@@ -1619,6 +1619,10 @@ import {
   GetSubnetOwnerLinksOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-owner-links.ts";
 import {
+  GetSubnetTimelineInputSchema,
+  GetSubnetTimelineOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-timeline.ts";
+import {
   GetAccountFundingInputSchema,
   GetAccountFundingOutputSchema,
 } from "../schemas-src/mcp-tools/get-account-funding.ts";
@@ -1737,6 +1741,7 @@ import {
   loadSubnetAlphaPools,
 } from "./alpha-pools.ts";
 import { buildSubnetOwnerLinks, loadSubnetOwnerLinks } from "./owner-links.ts";
+import { buildSubnetTimeline, loadSubnetTimeline } from "./subnet-timeline.ts";
 import {
   buildAccountFunding,
   loadAccountFunding,
@@ -10914,6 +10919,33 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_subnet_timeline",
+    title: "Get a subnet's registrations, owners, tokens and identities",
+    description:
+      "Fetch one netuid's whole record since genesis, oldest first: each " +
+      "registration and its end, each owner change (cause transfer within " +
+      "a registration, or registration for the owner a re-registration " +
+      "installed), each token symbol change, and each identity change as " +
+      "a diff of its fields, every entry with its block and time. " +
+      "block_exact says whether a block is the change's own or the state " +
+      "pass that first saw it. complete_from is the first block the record " +
+      "is whole from, and an entry before it is predates_capture. Netuids " +
+      "are reused, so this is how one registration is told from the next. " +
+      "Until the producer has observed the subnets family entry_count is " +
+      "NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/timeline.",
+    inputSchema: inputJsonSchema(GetSubnetTimelineInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetTimelineInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      return buildSubnetTimeline(
+        await loadSubnetTimeline(ctx.env, netuid),
+        netuid,
+      );
+    },
+  },
+  {
     name: "get_account_funding",
     title: "Get who first funded an account and whom it funds",
     description:
@@ -17646,6 +17678,7 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetAlphaPoolHistoryOutputSchema),
   get_subnet_owner_links: () =>
     outputJsonSchema(GetSubnetOwnerLinksOutputSchema),
+  get_subnet_timeline: () => outputJsonSchema(GetSubnetTimelineOutputSchema),
   get_subnet_insider_score: () =>
     outputJsonSchema(GetSubnetInsiderScoreOutputSchema),
   get_subnet_insider_score_history: () =>
