@@ -127,9 +127,6 @@ export type ForwardableTierFlag = (typeof FORWARDABLE_TIER_FLAGS)[number];
  * contract without adding a KV read before every cache lookup. The handler's
  * first miss can therefore spend its one storage read on the route-specific
  * materialization rather than reading a pointer first.
- *
- * METAGRAPH_NEURONS_SOURCE is fixed at "data-api" in every native
- * environment, so there is no lane to decline without.
  */
 export async function readExplorerDirectoryCacheStamp(
   _env: Env,
