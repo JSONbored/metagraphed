@@ -1,59 +1,12 @@
-// Executes the read loaders in src/analytics-live.ts against a REAL POSTGRES,
-// on the schema production actually has (#10227).
-//
-// ## Why this replaced the SQLite suite rather than joining it
-//
-// The predecessor built a SQLite database from a hand-kept fixture and ran
-// these loaders against it. That caught what a mock cannot -- the rank CTE, the
-// gap-island window functions, the HAVING-bound `min_samples` floor only fail
-// at execution -- but it proved those constructs run on an engine NOTHING
-// SERVES FROM. `src/graphql.ts` and `src/mcp-server.ts` reach these loaders
-// through `observationsReadDb`, which is Neon, and with D1 deleted there is no
-// second store for a SQLite pass to be evidence about. A Postgres-only failure
-// -- a type that resolves differently, a window frame Postgres rejects, an
-// aggregate over a `bigint` -- passed there and failed in production.
-//
-// `tests/no-sqlite-only-sql.test.ts` still guards the other direction, and it
-// is static: it reads SQL text for SQLite-only spellings. Neither it nor a mock
-// executes anything on Postgres. This does.
-//
-// ## Three seams, all of them the production ones
-//
-//   1. THE SCHEMA IS the retired Neon migrations, EXEC'D VERBATIM from
-//      tests/fixtures/neon-schema -- not transliterated. Production's schema is
-//      migrations/postgres now, so this is the copy the next step replaces: a
-//      hand-kept schema hides a silent failure, since a column production
-//      dropped still exists here and the query that reads it passes. `surface_checks.ok` is
-//      the standing example -- INTEGER in the retired SQLite fixture, BOOLEAN
-//      here, and six spellings compared it to a number before #10086.
-//   2. THE ADAPTER IS `pgObservationsReadDb`, the one src/graphql.ts gets.
-//      Two adapters in this tree present Postgres as a D1-shaped reader and
-//      they once disagreed about the result envelope; a bespoke test double
-//      would be a third opinion.
-//   3. THE PLACEHOLDERS GO THROUGH `toPositionalPlaceholders`, because the
-//      loaders bind `?` and Postgres only accepts `$n`. That rewrite is the
-//      one production's pooled runtime performs (src/pg-pool.ts), reused
-//      rather than reimplemented so this cannot pass on a conversion
-//      production does not perform.
-//
-// ## What pglite is and is not
-//
-// It is real Postgres compiled to wasm -- the same parser, planner and executor
-// -- in-process, so this needs no service and no credential. It is NOT the Neon
-// deployment: it cannot show a Hyperdrive behaviour, a connection-pool
-// interaction, or a plan chosen against production statistics. Those need a
-// throwaway branch (#10227 option 2) and are a different question from "does
-// this SQL execute on Postgres at all", which is the one that was unanswered.
-//
-// One detail worth naming because it looks like luck: BIGINT arrives as a JS
-// number here, and production agrees -- but only because src/pg-sql.ts sets an
-// int8 type parser to make it so (node-postgres returns int8 as a STRING by
-// default). The agreement is configured, not inherent.
+// Execute the observation loaders against the application schema in PGlite.
+// The parser and planner exercise the rank CTE, gap-island windows and
+// aggregate floors. Use the same read adapter and placeholder conversion as
+// the application so SQL and row envelopes are exercised together.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
-import { beforeAll, beforeEach, describe, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, test } from "vitest";
 import {
   loadGlobalIncidentRows,
   loadGlobalIncidents,
@@ -80,8 +33,8 @@ import { toPositionalPlaceholders } from "../src/pg-sql.ts";
  * primary key -- are exactly what a seed can violate.
  */
 const MIGRATIONS = [
-  "tests/fixtures/neon-schema/0001_side_tables.sql",
-  "tests/fixtures/neon-schema/0002_probe_observations.sql",
+  "migrations/postgres/0007_registry_health.sql",
+  "migrations/postgres/0022_closed_day_revisions.sql",
 ].map((f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"));
 
 /** The tables a test may write, emptied between tests. Named rather than
@@ -103,7 +56,10 @@ let pg: PGlite;
 beforeAll(async () => {
   pg = new PGlite();
   for (const sql of MIGRATIONS) await pg.exec(sql);
+  await pg.exec("SET search_path TO app");
 });
+
+afterAll(async () => pg.close());
 
 beforeEach(async () => {
   await pg.exec(`TRUNCATE ${SEEDED_TABLES.join(", ")}`);
