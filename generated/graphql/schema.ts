@@ -2398,7 +2398,7 @@ type SubnetValidatorEconomicsHistory {
   """
   Distinct days with neuron rows, reported emission, or a cap supported by a dated hyperparameter change. Zero emission is a reported observation. A recorded cap can support multiple days. Days using the current cap as a fallback are excluded from recorded cap coverage.
   """
-  coverage: SubnetValidatorEconomicsHistoryArtifactCoverage
+  coverage: ValidatorEconomicsHistoryCoverage
 
   """
   Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.
@@ -2438,7 +2438,7 @@ type ValidatorEconomicsHistoryPoint {
 """
 Distinct days with neuron rows, reported emission, or a cap supported by a dated hyperparameter change. Zero emission is a reported observation. A recorded cap can support multiple days. Days using the current cap as a fallback are excluded from recorded cap coverage.
 """
-type SubnetValidatorEconomicsHistoryArtifactCoverage {
+type ValidatorEconomicsHistoryCoverage {
   neuron_snapshots: DailyHistoryCoverage!
   emission_snapshots: DailyHistoryCoverage!
   recorded_validator_cap: DailyHistoryCoverage!

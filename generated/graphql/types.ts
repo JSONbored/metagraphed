@@ -9914,7 +9914,7 @@ export type SubnetValidatorEconomics = {
 export type SubnetValidatorEconomicsHistory = {
   __typename?: 'SubnetValidatorEconomicsHistory';
   /** Distinct days with neuron rows, reported emission, or a cap supported by a dated hyperparameter change. Zero emission is a reported observation. A recorded cap can support multiple days. Days using the current cap as a fallback are excluded from recorded cap coverage. */
-  coverage?: Maybe<SubnetValidatorEconomicsHistoryArtifactCoverage>;
+  coverage?: Maybe<ValidatorEconomicsHistoryCoverage>;
   /** Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
   field_sources: Scalars['JSON']['output'];
   netuid: Scalars['Int']['output'];
@@ -9922,14 +9922,6 @@ export type SubnetValidatorEconomicsHistory = {
   points: Array<ValidatorEconomicsHistoryPoint>;
   schema_version: Scalars['Int']['output'];
   window: Scalars['String']['output'];
-};
-
-/** Distinct days with neuron rows, reported emission, or a cap supported by a dated hyperparameter change. Zero emission is a reported observation. A recorded cap can support multiple days. Days using the current cap as a fallback are excluded from recorded cap coverage. */
-export type SubnetValidatorEconomicsHistoryArtifactCoverage = {
-  __typename?: 'SubnetValidatorEconomicsHistoryArtifactCoverage';
-  emission_snapshots: DailyHistoryCoverage;
-  neuron_snapshots: DailyHistoryCoverage;
-  recorded_validator_cap: DailyHistoryCoverage;
 };
 
 /** One subnet's current validator set (#6979). Mirrors GET /api/v1/subnets/{netuid}/validators' data envelope. */
@@ -10582,6 +10574,14 @@ export type ValidatorEconomicsExclusion = {
   __typename?: 'ValidatorEconomicsExclusion';
   netuid: Scalars['Int']['output'];
   reason: Scalars['String']['output'];
+};
+
+/** Distinct days with neuron rows, reported emission, or a cap supported by a dated hyperparameter change. Zero emission is a reported observation. A recorded cap can support multiple days. Days using the current cap as a fallback are excluded from recorded cap coverage. */
+export type ValidatorEconomicsHistoryCoverage = {
+  __typename?: 'ValidatorEconomicsHistoryCoverage';
+  emission_snapshots: DailyHistoryCoverage;
+  neuron_snapshots: DailyHistoryCoverage;
+  recorded_validator_cap: DailyHistoryCoverage;
 };
 
 /** One day's observed economics. The floors are read off the snapshot, not re-derived: StakeThreshold is sudo-settable, so re-running today's threshold against an old day would show a flat line across a governance change that actually moved the floor. */
@@ -11485,7 +11485,6 @@ export type ResolversTypes = ResolversObject<{
   SubnetUptime: ResolverTypeWrapper<SubnetUptime>;
   SubnetValidatorEconomics: ResolverTypeWrapper<SubnetValidatorEconomics>;
   SubnetValidatorEconomicsHistory: ResolverTypeWrapper<SubnetValidatorEconomicsHistory>;
-  SubnetValidatorEconomicsHistoryArtifactCoverage: ResolverTypeWrapper<SubnetValidatorEconomicsHistoryArtifactCoverage>;
   SubnetValidatorList: ResolverTypeWrapper<SubnetValidatorList>;
   SubnetVolume: ResolverTypeWrapper<SubnetVolume>;
   SubnetWeightDelegates: ResolverTypeWrapper<SubnetWeightDelegates>;
@@ -11526,6 +11525,7 @@ export type ResolversTypes = ResolversObject<{
   ValidatorBaskets: ResolverTypeWrapper<ValidatorBaskets>;
   ValidatorComparison: ResolverTypeWrapper<ValidatorComparison>;
   ValidatorEconomicsExclusion: ResolverTypeWrapper<ValidatorEconomicsExclusion>;
+  ValidatorEconomicsHistoryCoverage: ResolverTypeWrapper<ValidatorEconomicsHistoryCoverage>;
   ValidatorEconomicsHistoryPoint: ResolverTypeWrapper<ValidatorEconomicsHistoryPoint>;
   ValidatorEconomicsRanking: ResolverTypeWrapper<ValidatorEconomicsRanking>;
   ValidatorHistory: ResolverTypeWrapper<ValidatorHistory>;
@@ -12084,7 +12084,6 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetUptime: SubnetUptime;
   SubnetValidatorEconomics: SubnetValidatorEconomics;
   SubnetValidatorEconomicsHistory: SubnetValidatorEconomicsHistory;
-  SubnetValidatorEconomicsHistoryArtifactCoverage: SubnetValidatorEconomicsHistoryArtifactCoverage;
   SubnetValidatorList: SubnetValidatorList;
   SubnetVolume: SubnetVolume;
   SubnetWeightDelegates: SubnetWeightDelegates;
@@ -12125,6 +12124,7 @@ export type ResolversParentTypes = ResolversObject<{
   ValidatorBaskets: ValidatorBaskets;
   ValidatorComparison: ValidatorComparison;
   ValidatorEconomicsExclusion: ValidatorEconomicsExclusion;
+  ValidatorEconomicsHistoryCoverage: ValidatorEconomicsHistoryCoverage;
   ValidatorEconomicsHistoryPoint: ValidatorEconomicsHistoryPoint;
   ValidatorEconomicsRanking: ValidatorEconomicsRanking;
   ValidatorHistory: ValidatorHistory;
@@ -18101,18 +18101,12 @@ export type SubnetValidatorEconomicsResolvers<ContextType = GqlContext, ParentTy
 }>;
 
 export type SubnetValidatorEconomicsHistoryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetValidatorEconomicsHistory'] = ResolversParentTypes['SubnetValidatorEconomicsHistory']> = ResolversObject<{
-  coverage?: Resolver<Maybe<ResolversTypes['SubnetValidatorEconomicsHistoryArtifactCoverage']>, ParentType, ContextType>;
+  coverage?: Resolver<Maybe<ResolversTypes['ValidatorEconomicsHistoryCoverage']>, ParentType, ContextType>;
   field_sources?: Resolver<ResolversTypes['JSON'], ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   points?: Resolver<Array<ResolversTypes['ValidatorEconomicsHistoryPoint']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   window?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-}>;
-
-export type SubnetValidatorEconomicsHistoryArtifactCoverageResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetValidatorEconomicsHistoryArtifactCoverage'] = ResolversParentTypes['SubnetValidatorEconomicsHistoryArtifactCoverage']> = ResolversObject<{
-  emission_snapshots?: Resolver<ResolversTypes['DailyHistoryCoverage'], ParentType, ContextType>;
-  neuron_snapshots?: Resolver<ResolversTypes['DailyHistoryCoverage'], ParentType, ContextType>;
-  recorded_validator_cap?: Resolver<ResolversTypes['DailyHistoryCoverage'], ParentType, ContextType>;
 }>;
 
 export type SubnetValidatorListResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetValidatorList'] = ResolversParentTypes['SubnetValidatorList']> = ResolversObject<{
@@ -18562,6 +18556,12 @@ export type ValidatorComparisonResolvers<ContextType = GqlContext, ParentType ex
 export type ValidatorEconomicsExclusionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ValidatorEconomicsExclusion'] = ResolversParentTypes['ValidatorEconomicsExclusion']> = ResolversObject<{
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   reason?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type ValidatorEconomicsHistoryCoverageResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ValidatorEconomicsHistoryCoverage'] = ResolversParentTypes['ValidatorEconomicsHistoryCoverage']> = ResolversObject<{
+  emission_snapshots?: Resolver<ResolversTypes['DailyHistoryCoverage'], ParentType, ContextType>;
+  neuron_snapshots?: Resolver<ResolversTypes['DailyHistoryCoverage'], ParentType, ContextType>;
+  recorded_validator_cap?: Resolver<ResolversTypes['DailyHistoryCoverage'], ParentType, ContextType>;
 }>;
 
 export type ValidatorEconomicsHistoryPointResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ValidatorEconomicsHistoryPoint'] = ResolversParentTypes['ValidatorEconomicsHistoryPoint']> = ResolversObject<{
@@ -19294,7 +19294,6 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetUptime?: SubnetUptimeResolvers<ContextType>;
   SubnetValidatorEconomics?: SubnetValidatorEconomicsResolvers<ContextType>;
   SubnetValidatorEconomicsHistory?: SubnetValidatorEconomicsHistoryResolvers<ContextType>;
-  SubnetValidatorEconomicsHistoryArtifactCoverage?: SubnetValidatorEconomicsHistoryArtifactCoverageResolvers<ContextType>;
   SubnetValidatorList?: SubnetValidatorListResolvers<ContextType>;
   SubnetVolume?: SubnetVolumeResolvers<ContextType>;
   SubnetWeightDelegates?: SubnetWeightDelegatesResolvers<ContextType>;
@@ -19335,6 +19334,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   ValidatorBaskets?: ValidatorBasketsResolvers<ContextType>;
   ValidatorComparison?: ValidatorComparisonResolvers<ContextType>;
   ValidatorEconomicsExclusion?: ValidatorEconomicsExclusionResolvers<ContextType>;
+  ValidatorEconomicsHistoryCoverage?: ValidatorEconomicsHistoryCoverageResolvers<ContextType>;
   ValidatorEconomicsHistoryPoint?: ValidatorEconomicsHistoryPointResolvers<ContextType>;
   ValidatorEconomicsRanking?: ValidatorEconomicsRankingResolvers<ContextType>;
   ValidatorHistory?: ValidatorHistoryResolvers<ContextType>;
