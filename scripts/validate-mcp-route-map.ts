@@ -39,13 +39,8 @@ const AGENT_UNREACHABLE: Record<string, string> = {
   "/api/v1/accounts/directory":
     "A compact HTTP/SSR projection for the website directory. Agents already receive independently sortable account rows through list_accounts; mirroring this bounded payload would expose a second, less capable answer to the same question.",
   "/api/v1/export/chain-events":
-    "The paid export tier (#11600). Deliberately HTTP-only: the x402 gate " +
-    "prices a request by its RESOLVED pathname, and every MCP call arrives on " +
-    "/mcp, which is the `edge` family at weight 1. A tool mirroring this route " +
-    "would therefore serve a 25,000-row export for free through the very " +
-    "surface the payment exists to bound -- a paywall with a documented way " +
-    "around it. The free, paginated twin (list_chain_events) is what agents " +
-    "get, and it is unchanged.",
+    "The HTTP-only bulk export uses a 60-unit anonymous data debit. " +
+    "The MCP list_chain_events tool offers the paginated feed.",
   "/api/v1/chain/stream":
     "The realtime firehose (#11045). A request/response tool cannot hold an " +
     "event stream open; MCP sessions subscribe through the hub's own " +

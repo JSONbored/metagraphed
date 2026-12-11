@@ -191,7 +191,7 @@ const env = createLocalArtifactEnv({
     async fetch(request: Request) {
       const pathname = new URL(request.url).pathname;
       const headers = { "content-type": "application/json" };
-      // The paid export tier serves the SAME shape from the SAME reader, so
+      // The bulk export serves the same shape from the same reader, so
       // it is mocked identically (#11600). Mocking it differently would let
       // the two drift here without the harness noticing.
       if (
@@ -2797,13 +2797,12 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
-    // A paid export fails closed when this credential-free harness has no
-    // payment configuration: disabling settlement must not grant the paid
-    // work for free. Configured quotes and settlement are covered by the x402
-    // protocol and router tests (tests/x402-*.test.ts).
     "/api/v1/export/chain-events",
-    (body) => assert.equal((body.error as Row).code, "x402_unavailable"),
-    { expect_status: 503, data_api: true },
+    (body) => {
+      assert.equal(Array.isArray(body.data.events), true);
+      assert.equal(typeof body.data.count, "number");
+    },
+    { data_api: true },
   ],
   [
     // Postgres-backed all-events tier (ADR 0013): DATA_API is mocked above; api.ts

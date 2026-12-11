@@ -715,6 +715,8 @@ export function apiRouteUrl(
   if (routePath === "/api/v1/subnets") {
     url.searchParams.set("limit", "3");
     url.searchParams.set("sort", "netuid");
+  } else if (routePath === "/api/v1/export/chain-events") {
+    url.searchParams.set("limit", "1");
   } else if (routePath === "/api/v1/compare") {
     // compare requires `netuids` — a bare GET is a 400 (#1682).
     url.searchParams.set("netuids", "7,8");

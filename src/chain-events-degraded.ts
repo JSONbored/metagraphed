@@ -160,7 +160,7 @@ export function degradedChainEventsPayload(url: URL): Row | null {
 
   if (
     path === "/api/v1/chain-events" ||
-    // The paid export tier answers the SAME schema, so it degrades to the same
+    // The bulk export answers the same schema and degrades to the same
     // shape (#11600). It has to be listed: the dispatch admits only paths this
     // map covers, and a path added to the router without being added here
     // returns 503 data_tier_unavailable instead of the marked empty -- which
@@ -325,10 +325,7 @@ export async function coldTierChainEventsPayload(
   // kinds the curated account_events stream drops entirely (PrometheusServed
   // exists only here). The reader bounds each page to a block window and
   // declines a window the events coverage does not span.
-  // The paid export tier (#11600): same reader, same rows, export bounds.
-  // Reusing loadChainEventsPage rather than writing a second query is the
-  // point -- an export that drifted from the feed it exports would be a
-  // different answer sold at a higher price.
+  // The bulk export uses the same reader and rows with export bounds.
   const core = (data: Row | null, final = false): ColdTierAnswer | null =>
     data ? { data, source: CHAIN_CORE_TIER, final } : null;
   const feed = url.pathname === "/api/v1/chain-events";
