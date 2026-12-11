@@ -59,7 +59,6 @@ import { X402_PAID_FAMILIES } from "./x402-pricing.ts";
 export {
   X402_ATOMIC_UNITS_PER_COST_WEIGHT,
   X402_PAID_FAMILIES,
-  X402_REQUIRED_FAMILIES,
   x402PriceFor,
   x402RequiresPayment,
 } from "./x402-pricing.ts";

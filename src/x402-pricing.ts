@@ -40,7 +40,7 @@ export const X402_PAID_FAMILIES: readonly string[] = [
  * weight. Anonymous users can export within that budget, and callers can
  * still present an optional payment for additional headroom.
  */
-export const X402_REQUIRED_FAMILIES: readonly string[] = [];
+const X402_REQUIRED_FAMILIES: readonly string[] = [];
 
 /** Does this route refuse a caller who presents no payment at all? */
 export function x402RequiresPayment(pathname: string): boolean {
