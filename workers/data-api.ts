@@ -803,8 +803,7 @@ function stripClientSnapshotDate(row: Row) {
   return rest;
 }
 
-// --- Neurons-family READS on the store (box decommission; tests/fixtures/sqlite-schema/0007) ------
-//
+// --- Neuron synchronization -------------------------------------------------
 const reportNeuronWriteFailure = createNeuronWriteReporter();
 
 async function handleNeuronsSync(
@@ -5426,8 +5425,8 @@ function requireBlockToken(request: Request, env: DataApiEnv) {
 // than recording that one made a request.
 //
 // Account-level, not key-level: blocking a single key of an abusive account
-// just invites minting another. Reversible by design, with the whole history
-// kept -- see the api_key_blocks comment in schema.sql.
+// just invites minting another. The block ledger keeps the history when a block
+// is lifted.
 async function handleApiKeyBlock(
   request: Request,
   env: DataApiEnv,
@@ -6114,7 +6113,7 @@ async function handleAccountKeysRoute(
   );
 }
 
-// --- Neurons-family store read routes (box decommission; tests/fixtures/sqlite-schema/0007) --
+// --- Neurons-family store read routes --------------------------------------
 //
 // The D1 twins of every neurons/neuron_daily/account_position_daily read the
 // deleted Postgres dispatcher served, matched whenever METAGRAPH_NEURONS_SOURCE
@@ -6157,22 +6156,14 @@ async function handleAccountKeysRoute(
 // indistinguishable from "no data yet" -- so nothing but a row-count baseline
 // caught them.
 //
-// Cross-tier joins: subnet_snapshots has a live D1 home (tests/fixtures/sqlite-schema/
-// 0002_observations.sql), so the alpha_price_tao joins/loads port for real.
-// The remaining enrichment side tables (featured_validators, account_identity)
-// have NO D1 home yet -- their families are frozen or port separately -- so the
-// twins pass each builder the degraded value the retired Postgres loader's own
-// catch branch produced (empty set/map, null), rather than issuing a query that
-// can only ever throw. Wire the real reads in when those tables land on the store.
+// During the D1 port, subnet_snapshots supplied the alpha_price_tao joins and
+// reads. The routes passed fallback values to the builders for enrichment
+// tables that had yet to move.
 //
-// subnet_hyperparams' TEMPO no longer belongs to that list either (#9342). It
-// landed on the store in tests/fixtures/sqlite-schema/0009 and is populated for every subnet, but both
-// validator handlers kept passing `tempoByNetuid: new Map()` -- the placeholder
-// this comment told them to pass. An empty map means every lookup misses, and
-// accumulateApyRow skips a membership whose tempo is unresolved, so apy_estimate
-// was `null` and apy_estimate_eligible_subnet_count was 0 on EVERY served
-// response. A degraded placeholder that outlives the gap it stood in for reads
-// exactly like a real absence, which is why it survived this long.
+// subnet_hyperparams carries tempo for each subnet. Both validator handlers
+// used to pass `tempoByNetuid: new Map()` (#9342), so every lookup missed.
+// accumulateApyRow skips memberships with unresolved tempo, which made
+// apy_estimate null and apy_estimate_eligible_subnet_count zero on every response.
 //
 // The nominator count no longer belongs to that list. The native neuron
 // summary store answers it from the state schema's stake shares, so this tier
@@ -6776,8 +6767,7 @@ function scheduleExplorerDirectoryRefresh(
   );
 }
 
-// --- Hyperparams + account-identity store read routes (box decommission;
-// tests/fixtures/sqlite-schema/0009_hyperparams_identity.sql) ------------------------------
+// --- Hyperparams and account-identity store read routes ---------------------
 //
 // The D1 twins of the four family reads the deleted Postgres dispatcher
 // served -- the same contract as matchNeuronsStoreRoute above, switched
@@ -8485,11 +8475,8 @@ async function dispatchDataApiRequest(
       }
     }
 
-    // Hyperparams + account-identity reads on the store (box decommission,
-    // tests/fixtures/sqlite-schema/0009) -- the same shape as the neurons block above, with
-    // the per-family flag check folded into the matcher (each family switches
-    // independently). Same catch envelope: log + masked-route capture + an
-    // opaque 502 that never leaks DB detail.
+    // Hyperparams and account-identity reads use the same error handling as the
+    // neurons routes above.
     {
       const hyperparamsIdentityStoreHandler =
         matchHyperparamsIdentityStoreRoute(url);

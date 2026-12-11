@@ -3,9 +3,9 @@
 //
 // `usd_per_tao` is NULLABLE throughout, and that is the contract rather than
 // laxity: the producer writes `price_basis: insufficient_pools` with a null
-// price when the two-of-three pool quorum was not met, and 0004_user_state.sql enforces
-// the pairing as a CHECK. Null means "not priceable at that block"; a zero
-// would mean TAO is worthless.
+// price when the two-of-three pool quorum was not met. The CHECK constraint on
+// market.tao_usd enforces the pairing. Null means "not priceable at that block";
+// a zero would mean TAO is worthless.
 import { z } from "zod";
 import { DurationMillisSchema } from "../shared.ts";
 
