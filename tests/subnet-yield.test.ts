@@ -481,13 +481,13 @@ describe("buildSubnetYieldHistory", () => {
         validator_permit: 0,
       },
       {
-        snapshot_date: "2026-06-26",
+        snapshot_date: "2026-06-25",
         stake_tao: 100,
         emission_tao: 10,
         validator_permit: 1,
       },
       {
-        snapshot_date: "2026-06-26",
+        snapshot_date: "2026-06-25",
         stake_tao: 100,
         emission_tao: 10,
         validator_permit: 0,
@@ -498,6 +498,9 @@ describe("buildSubnetYieldHistory", () => {
     assert.equal(data.netuid, 7);
     assert.equal(data.window, "30d");
     assert.equal(data.point_count, 2);
+    assert.equal(data.oldest_day, "2026-06-25");
+    assert.equal(data.newest_day, "2026-06-27");
+    assert.equal(data.days_covered, 2);
     assert.equal(data.points[0].snapshot_date, "2026-06-27"); // newest first
     assert.equal(data.points[0].neuron_count, 2);
     assert.equal(data.points[0].validator_count, 1);
@@ -555,6 +558,16 @@ describe("buildSubnetYieldHistory", () => {
     }) as Row;
     assert.equal(data.point_count, 1);
     assert.equal(data.points[0].snapshot_date, "2026-06-27");
+    assert.equal(data.oldest_day, "2026-06-27");
+    assert.equal(data.days_covered, 1);
+
+    const partialOnly = buildSubnetYieldHistory(rows.slice(0, 1), 1, {
+      capped: true,
+    });
+    assert.equal(partialOnly.point_count, 0);
+    assert.equal(partialOnly.oldest_day, null);
+    assert.equal(partialOnly.newest_day, null);
+    assert.equal(partialOnly.days_covered, 0);
   });
 
   test("skips rows with no snapshot_date and is cold-store safe", () => {
@@ -576,6 +589,9 @@ describe("buildSubnetYieldHistory", () => {
       assert.equal(empty.point_count, 0);
       assert.deepEqual(empty.points, []);
       assert.equal(empty.window, "30d");
+      assert.equal(empty.oldest_day, null);
+      assert.equal(empty.newest_day, null);
+      assert.equal(empty.days_covered, 0);
     }
   });
 

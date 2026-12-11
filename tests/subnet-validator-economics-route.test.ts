@@ -1133,6 +1133,45 @@ describe("buildSubnetValidatorEconomicsHistoryPayload", () => {
     assert.equal(points[0].emission_gate_open, true);
   });
 
+  test("reports separate days with neuron rows, emission, and a recorded cap", async () => {
+    const { env } = historyEnv(
+      [dayRow("2026-08-03"), dayRow("2026-08-01"), dayRow("2026-08-01")],
+      [
+        { snapshot_date: "2026-08-03", tao_in_emission_tao: null },
+        { snapshot_date: "2026-08-02", tao_in_emission_tao: 0 },
+      ],
+      [{ observed_at: Date.parse("2026-08-02T12:00:00Z"), max_validators: 64 }],
+    );
+    const { data } = await buildSubnetValidatorEconomicsHistoryPayload(
+      env,
+      7,
+      "30d",
+      {
+        loadEconomicsRow: async () => ({
+          row: { max_validators: 32 },
+          generatedAt: null,
+        }),
+      },
+    );
+    assert.deepEqual(data.coverage, {
+      neuron_snapshots: {
+        oldest_day: "2026-08-01",
+        newest_day: "2026-08-03",
+        days_covered: 2,
+      },
+      emission_snapshots: {
+        oldest_day: "2026-08-02",
+        newest_day: "2026-08-02",
+        days_covered: 1,
+      },
+      recorded_validator_cap: {
+        oldest_day: "2026-08-02",
+        newest_day: "2026-08-03",
+        days_covered: 2,
+      },
+    });
+  });
+
   test("echoes the window it actually served", async () => {
     const { env } = historyEnv([dayRow("2026-08-01")]);
     const { data } = await buildSubnetValidatorEconomicsHistoryPayload(
@@ -1164,6 +1203,12 @@ describe("buildSubnetValidatorEconomicsHistoryPayload", () => {
       "30d",
     );
     assert.deepEqual(data.points, []);
+    const empty = { oldest_day: null, newest_day: null, days_covered: 0 };
+    assert.deepEqual(data.coverage, {
+      neuron_snapshots: empty,
+      emission_snapshots: empty,
+      recorded_validator_cap: empty,
+    });
   });
 
   // "tolerates a result set with no rows array" was DELETED here, for the same

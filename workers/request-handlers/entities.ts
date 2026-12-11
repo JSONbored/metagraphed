@@ -324,6 +324,7 @@ import {
 import {
   buildNeuronHistory,
   buildSubnetHistory,
+  dailyHistoryCoverage,
 } from "../../src/neuron-history.ts";
 import {
   INGESTED_EVENT_KINDS,
@@ -5661,23 +5662,31 @@ export async function buildSubnetValidatorEconomicsHistoryPayload(
       : [];
 
   const { row: economics } = await readEconomicsRow(env, netuid);
+  const points = buildValidatorEconomicsHistory(neuronRows, emissionRows, {
+    maxValidators:
+      economics?.max_validators != null
+        ? Number(economics.max_validators)
+        : null,
+    capHistory,
+    ownerHotkey:
+      economics?.owner_hotkey != null ? String(economics.owner_hotkey) : null,
+  });
 
   return {
     data: {
       schema_version: 1,
       netuid: Number(netuid),
       window: windowLabel,
-      points: buildValidatorEconomicsHistory(neuronRows, emissionRows, {
-        maxValidators:
-          economics?.max_validators != null
-            ? Number(economics.max_validators)
-            : null,
-        capHistory,
-        ownerHotkey:
-          economics?.owner_hotkey != null
-            ? String(economics.owner_hotkey)
-            : null,
-      }),
+      points,
+      coverage: {
+        neuron_snapshots: dailyHistoryCoverage(neuronRows),
+        emission_snapshots: dailyHistoryCoverage(
+          points.filter((point) => point.tao_inflow_per_day !== null),
+        ),
+        recorded_validator_cap: dailyHistoryCoverage(
+          points.filter((point) => point.max_validators_source === "observed"),
+        ),
+      },
       field_sources: VALIDATOR_ECONOMICS_HISTORY_FIELD_SOURCES,
     },
   };
