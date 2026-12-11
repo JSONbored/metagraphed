@@ -64,19 +64,7 @@ export const DEFINITIONS = {
     "Whether this site and its API are up, measured the same way it measures others.",
 
   "Emission share": "The fraction of each block's TAO emission the chain directs to this subnet.",
-  "Estimated emission share":
-    "The subnet's moving price as a share of the sum of reported moving prices.",
   "Alpha price": "What one unit of this subnet's alpha token costs in TAO on its own pool.",
-  "Runtime alpha price": "The chain runtime's pool quote in TAO per alpha.",
-  "Hourly alpha price change":
-    "The latest pool quote compared with the last eligible sample at least an hour earlier.",
-  "24-hour alpha price change":
-    "The latest daily pool quote compared with the last available quote at least 24 hours earlier.",
-  "7-day alpha price change":
-    "The latest daily pool quote compared with the last available quote at least seven days earlier.",
-  "Estimated alpha market cap":
-    "The alpha price in TAO multiplied by reported total stake as a circulating supply proxy.",
-  "Subnet volume": "The chain's SubnetVolume counter for this subnet, in TAO.",
   "Gamma price": "The highest price, in TAO per alpha, at which this subnet's alpha mints gamma.",
   "Pending gamma": "Alpha emission set aside for gamma that has not been minted yet.",
   "Unconverted gamma": "Alpha minted for gamma that has not been converted yet.",

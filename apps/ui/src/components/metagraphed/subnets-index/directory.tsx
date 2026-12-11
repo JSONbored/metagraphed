@@ -3,6 +3,7 @@ import {
   AnalyticsSection,
   BrandIcon,
   DataTable,
+  DefinitionsProvider,
   type DataTableColumn,
   type SortState,
 } from "@jsonbored/ui-kit";
@@ -11,10 +12,27 @@ import { RouterLink } from "@/components/metagraphed/router-link";
 import { SubnetCompareBar } from "@/components/metagraphed/compare-bar";
 import { CompareToggle } from "@/components/metagraphed/compare-toggle";
 import { ShareBar } from "@/components/metagraphed/share-bar";
+import { DEFINITIONS } from "@/lib/metagraphed/definitions";
 import { formatDecimal, formatNumber, formatSignedPct, formatTao } from "@/lib/metagraphed/format";
 import { fmtAlpha, type DirectoryRow } from "./subnets-index-logic";
 
 const signedPct = (value: unknown) => formatSignedPct(typeof value === "number" ? value : null, 1);
+
+const DIRECTORY_DEFINITIONS = {
+  ...DEFINITIONS,
+  "Estimated emission share":
+    "The subnet's moving price as a share of the sum of reported moving prices.",
+  "Runtime alpha price": "The chain runtime's pool quote in TAO per alpha.",
+  "Hourly alpha price change":
+    "The latest pool quote compared with the last eligible sample at least an hour earlier.",
+  "24-hour alpha price change":
+    "The latest daily pool quote compared with the last available quote at least 24 hours earlier.",
+  "7-day alpha price change":
+    "The latest daily pool quote compared with the last available quote at least seven days earlier.",
+  "Estimated alpha market cap":
+    "The alpha price in TAO multiplied by reported total stake as a circulating supply proxy.",
+  "Subnet volume": "The chain's SubnetVolume counter for this subnet, in TAO.",
+};
 
 export interface DirectoryFilters {
   domain: string;
@@ -270,30 +288,32 @@ export function DirectorySection({
                 : "These filters need data that is currently unavailable. Retry the source or reset the filters."}
             </p>
           ) : (
-            <DataTable
-              rows={rows}
-              columns={columns}
-              rowKey={(row) => String(row.netuid)}
-              // The table appends the row count itself; the caption says what was
-              // filtered OUT, which the count alone cannot.
-              caption={
-                rows.length === total
-                  ? "Every application subnet, plus root"
-                  : `${formatNumber(rows.length)} of ${formatNumber(total)} chain netuids`
-              }
-              rowHref={(row) => `/subnets/${row.netuid}`}
-              link={RouterLink}
-              // Every row in the server-rendered bytes -- see the note above.
-              paginate={false}
-              sort={sortableSort(columns, sort)}
-              onSort={onSort}
-              source="subnet-row"
-              storageKey="subnets-directory-columns"
-              mobile="cards"
-              compactMobileLabels
-              className="max-lg:[&_td[data-mobile-lead=true]]:before:hidden [&_.mg-dt-status]:self-start [&_.mg-dt-menu-trigger]:min-h-11 [&_.mg-dt-menu-trigger]:min-w-11"
-              empty="No subnets match these filters."
-            />
+            <DefinitionsProvider definitions={DIRECTORY_DEFINITIONS}>
+              <DataTable
+                rows={rows}
+                columns={columns}
+                rowKey={(row) => String(row.netuid)}
+                // The table appends the row count itself; the caption says what was
+                // filtered OUT, which the count alone cannot.
+                caption={
+                  rows.length === total
+                    ? "Every application subnet, plus root"
+                    : `${formatNumber(rows.length)} of ${formatNumber(total)} chain netuids`
+                }
+                rowHref={(row) => `/subnets/${row.netuid}`}
+                link={RouterLink}
+                // Every row in the server-rendered bytes -- see the note above.
+                paginate={false}
+                sort={sortableSort(columns, sort)}
+                onSort={onSort}
+                source="subnet-row"
+                storageKey="subnets-directory-columns"
+                mobile="cards"
+                compactMobileLabels
+                className="max-lg:[&_td[data-mobile-lead=true]]:before:hidden [&_.mg-dt-status]:self-start [&_.mg-dt-menu-trigger]:min-h-11 [&_.mg-dt-menu-trigger]:min-w-11"
+                empty="No subnets match these filters."
+              />
+            </DefinitionsProvider>
           )}
           <SubnetCompareBar />
         </>
