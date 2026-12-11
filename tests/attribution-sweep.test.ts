@@ -385,26 +385,18 @@ describe("the wiring — a correct lane nobody calls is the defect", () => {
   // exist. "A reader names a table no migration creates" is owned by
   // tests/neon-sole-store-tables-exist.test.ts, derived from the code.
 
-  test("the migration declares both tables and their verdict vocabulary", async () => {
-    const sql = await fs.readFile(
-      path.join(
-        repoRoot,
-        "tests/fixtures/neon-schema/0018_attribution_sweeps.sql",
+  test("the migration-derived catalog contains both app tables", async () => {
+    const snapshot = JSON.parse(
+      await fs.readFile(
+        path.join(repoRoot, "generated/db/schema.json"),
+        "utf8",
       ),
-      "utf8",
-    );
-    assert.match(sql, /CREATE TABLE IF NOT EXISTS attribution_sweeps/);
-    assert.match(sql, /CREATE TABLE IF NOT EXISTS attribution_candidates/);
-    // The four verdicts the code emits must all be storable, or a pass that
-    // reaches nothing fails its write instead of recording that it reached
-    // nothing.
-    for (const verdict of [
-      "none-published",
-      "candidates-found",
-      "unreachable",
-      "no-sources",
-    ]) {
-      assert.ok(sql.includes(`'${verdict}'`), `${verdict} is not storable`);
+    ) as { schema: string; table: string }[];
+    for (const table of ["attribution_sweeps", "attribution_candidates"]) {
+      assert.ok(
+        snapshot.some((row) => row.schema === "app" && row.table === table),
+        `app.${table} is missing`,
+      );
     }
   });
 });
@@ -1301,7 +1293,7 @@ describe("the listing cap", () => {
 });
 
 // #11227: the verdict list had THREE mirrors and they drifted. `listings-only`
-// was added to the lane's union and to tests/fixtures/neon-schema/0031's CHECK constraint,
+// was added to the lane's union and to the database CHECK constraint,
 // and NOT to the published Zod enum -- so six subnets in production served a
 // value their own contract rejects, and the only thing that noticed was the MCP
 // mirror validating its own response:
