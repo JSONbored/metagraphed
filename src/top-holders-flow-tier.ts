@@ -1,14 +1,13 @@
-// Top-holder flows come from qualified native analytics facts. Holdings join
-// the complete coldkey population on their own D1 refresh cadence; each leg
-// retains its own capture timestamp and supported ranking keys.
+// Top-holder flows come from the chain core's account rollups for the
+// holdings leg's own accounts (src/chain-core-top-holder-flows.ts). Holdings
+// join on their own refresh cadence; each leg retains its own capture
+// timestamp and supported ranking keys.
 
 import { artifactBucket } from "./projection-store.ts";
 
 import type { ProjectionLane } from "./projection-lanes.ts";
-import { STAKE_ADDED_KIND, STAKE_REMOVED_KIND } from "./chain-stake-flow.ts";
-import { DEFAULT_CHAIN_NETWORK, chainTable } from "./chain-network.ts";
+import { DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import type { ChainNetworkId } from "./chain-network.ts";
-import { loadNativeTopHoldersFlow } from "./top-holders-native-flow.ts";
 import { loadChainCoreTopHolderFlows } from "./chain-core-top-holder-flows.ts";
 import { buildTopHoldersList } from "./top-holders.ts";
 import {
@@ -59,11 +58,6 @@ export const TOP_HOLDERS_FLOW_WINDOW_DAYS: Record<string, number> = {
   net_flow_90d: 90,
 };
 
-/** Matches the analytics routes' day arithmetic (src/projection-lanes.ts's
- * own DAY_MS) so a window cutoff here is the same instant the sibling
- * stake-flow lanes compute for the same label. */
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 /**
  * How many rows the artifact keeps per sort key.
  *
@@ -74,40 +68,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * would be a ~4 MB object to answer a 100-row page from.
  */
 export const TOP_HOLDERS_FLOW_ROW_CAP = 1_000;
-
-/**
- * The one statement, all three windows.
- *
- * Every value is a module constant or an integer computed from `nowMs` —
- * never caller input — per src/history-readers.ts's no-bound-parameters contract.
- *
- * The outer predicate is the WIDEST window, and the narrower ones are
- * conditional sums over the same scanned rows. Three separate window queries
- * would scan the same files three times for 2.5 GB instead of 1.65 GB and
- * return three row sets to reconcile.
- */
-export function topHoldersFlowSql(
-  nowMs: number,
-  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
-): string {
-  const table = chainTable("account_events", network);
-  const net = (cutoff: number) =>
-    `SUM(CASE WHEN event_kind = '${STAKE_ADDED_KIND}'` +
-    ` AND observed_at >= ${cutoff} THEN amount_tao ELSE 0 END)` +
-    ` - SUM(CASE WHEN event_kind = '${STAKE_REMOVED_KIND}'` +
-    ` AND observed_at >= ${cutoff} THEN amount_tao ELSE 0 END)`;
-  const widest = nowMs - TOP_HOLDERS_FLOW_WINDOW_DAYS.net_flow_90d! * DAY_MS;
-  const columns = TOP_HOLDERS_FLOW_SORTS.map(
-    (key) =>
-      `${net(nowMs - TOP_HOLDERS_FLOW_WINDOW_DAYS[key]! * DAY_MS)} AS ${key}`,
-  ).join(", ");
-  return (
-    `SELECT coldkey, ${columns} FROM ${table}` +
-    ` WHERE observed_at >= ${widest}` +
-    ` AND event_kind IN ('${STAKE_ADDED_KIND}', '${STAKE_REMOVED_KIND}')` +
-    ` AND coldkey IS NOT NULL GROUP BY coldkey`
-  );
-}
 
 /** A finite flow cell, or null. Signed on purpose: a net outflow is a real
  * negative, and only a non-finite/absent cell is missing data. */
@@ -199,34 +159,16 @@ export function buildTopHoldersFlowRows(
   );
 }
 
-/** The chain core's flows for the holdings leg's accounts, in the native
- * leg's shape. */
-async function coreFlows(
-  env: Env,
-  network: ChainNetworkId,
-  now: number,
-  accounts: string[],
-) {
-  const rows = await loadChainCoreTopHolderFlows(
-    env,
-    network,
-    now,
-    accounts,
-    TOP_HOLDERS_FLOW_WINDOW_DAYS,
-  );
-  return rows === null ? null : { generatedAt: now, rows };
-}
-
 /**
- * The artifact body, or null when neither leg could answer — which leaves the
- * previous ranking in place rather than replacing it with an empty one
- * (runProjectionLane's contract).
+ * The artifact body, or null when the holdings leg could not answer -- which
+ * leaves the previous ranking in place rather than replacing it with an empty
+ * one (runProjectionLane's contract).
  *
- * Each leg publishes on its own. The holdings leg ranks the default sort
- * (`total_tao`) from the balance and pool ledgers, so it no longer waits on a
- * flow source: where no flow facts exist, as on a deployment with no native
- * flow producer, the body carries the holdings sorts alone and declares only
- * those, and the reader declines the flow sorts it does not list.
+ * The holdings leg ranks the default sort (`total_tao`) from the balance and
+ * pool ledgers, and names the accounts whose flows the chain core reads. Where
+ * the rollups do not answer, the body carries the holdings sorts alone and
+ * declares only those, and the reader declines the flow sorts it does not
+ * list.
  */
 export async function computeTopHoldersFlow(
   env: Env,
@@ -238,20 +180,21 @@ export async function computeTopHoldersFlow(
   // reading the mainnet ones for it would mislabel another chain's accounts.
   const holdings =
     network === DEFAULT_CHAIN_NETWORK ? await topHoldersHoldings(env) : null;
-  // The flows: the native producer's facts where it still writes them, else
-  // the chain core's rollups for the holdings leg's own accounts
+  // The flows: the chain core's rollups for the holdings leg's own accounts
   // (src/chain-core-top-holder-flows.ts), which bounds the read by the set.
-  const native =
-    (await loadNativeTopHoldersFlow(env, network, now)) ??
-    (holdings == null
-      ? null
-      : await coreFlows(env, network, now, [...holdings.cells.keys()]));
-  if (native == null && holdings == null) return null;
-  const generatedAt = native?.generatedAt ?? now;
-  const rows = native?.rows ?? [];
+  // With no holdings leg there is no set to rank, and the previous ranking
+  // stays.
+  if (holdings == null) return null;
+  const flows = await loadChainCoreTopHolderFlows(
+    env,
+    network,
+    now,
+    [...holdings.cells.keys()],
+    TOP_HOLDERS_FLOW_WINDOW_DAYS,
+  );
   const shaped = buildTopHoldersFlowRows(
-    rows,
-    generatedAt,
+    flows ?? [],
+    now,
     TOP_HOLDERS_FLOW_ROW_CAP,
     holdings,
   );
@@ -259,7 +202,7 @@ export async function computeTopHoldersFlow(
     // Deliberately the SAME shape src/top-holders-artifact.ts reads, so the
     // reader below is the frozen reader's twin rather than a second dialect.
     schema_version: 1,
-    generated_at: new Date(generatedAt).toISOString(),
+    generated_at: new Date(now).toISOString(),
     // WHEN THE HOLDINGS HALF LAST RAN, which after #9632 is not the same tick:
     // src/top-holders-holdings-refresh.ts rewrites these columns every three
     // hours over the row set this scan produced. Written here too -- by the
@@ -272,7 +215,7 @@ export async function computeTopHoldersFlow(
     // src/top-holders-staleness-watchdog.ts, and that question must not be
     // answerable by a producer that stopped. The data's own age is the row
     // stamp.
-    ...(holdings ? { holdings_generated_at: new Date(now).toISOString() } : {}),
+    holdings_generated_at: new Date(now).toISOString(),
     row_count: shaped.length,
     // WHICH SORTS THIS BODY CAN RANK, declared by the writer rather than
     // assumed by the reader. The legs fail independently and each holdings
@@ -281,8 +224,8 @@ export async function computeTopHoldersFlow(
     // what lets a ledger start backing its sort with no deploy and no flag.
     // The holdings leg reports its OWN sorts rather than a fixed three.
     sorts: [
-      ...(native == null ? [] : TOP_HOLDERS_FLOW_SORTS),
-      ...(holdings?.sorts ?? []),
+      ...(flows == null ? [] : TOP_HOLDERS_FLOW_SORTS),
+      ...holdings.sorts,
     ],
     rows: shaped,
   };

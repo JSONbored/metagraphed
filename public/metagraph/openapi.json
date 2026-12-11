@@ -80819,6 +80819,17 @@
             }
           },
           {
+            "description": "Base64-encoded x402 v2 signed payment payload. Copy one quote's accepts entry unchanged into accepted, then sign using the matching payment scheme. Omit this header to request a quote on required-payment operations or use anonymous limits on optional-payment operations.",
+            "in": "header",
+            "name": "payment-signature",
+            "required": false,
+            "schema": {
+              "contentEncoding": "base64",
+              "contentMediaType": "application/json",
+              "type": "string"
+            }
+          },
+          {
             "description": "Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `7d`, `30d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed.",
             "in": "query",
             "name": "window",
@@ -80904,6 +80915,9 @@
               "etag": {
                 "$ref": "#/components/headers/ETag"
               },
+              "payment-response": {
+                "$ref": "#/components/headers/X402PaymentResponse"
+              },
               "x-metagraph-contract-version": {
                 "$ref": "#/components/headers/ContractVersion"
               }
@@ -80920,7 +80934,22 @@
                 }
               }
             },
-            "description": "Query parameters were malformed or unsupported."
+            "description": "Query parameters or payment encoding were malformed or unsupported."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/X402PaymentRequired"
+                }
+              }
+            },
+            "description": "Payment is optional for this operation. Requests without payment use anonymous limits; rejected payments receive a fresh x402 quote. The direct JSON quote is also base64-encoded in PAYMENT-REQUIRED. Malformed payment encoding returns 400; replay conflicts and uncertain settlement outcomes use 409 or 503 instead.",
+            "headers": {
+              "payment-required": {
+                "$ref": "#/components/headers/X402PaymentRequired"
+              }
+            }
           },
           "404": {
             "content": {
@@ -80942,6 +80971,22 @@
             },
             "description": "HTTP method is not supported."
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The signed payment was already consumed or conflicts with an earlier request. `x402_payment_consumed` returns its saved settlement receipt in PAYMENT-RESPONSE without repeating the paid operation. `x402_payment_conflict` means the same signed payment identity was reused for a different HTTP method, URL, or body; no receipt is returned. Neither error supplies a new payment quote.",
+            "headers": {
+              "payment-response": {
+                "$ref": "#/components/headers/X402PaymentResponse",
+                "description": "Saved settlement receipt for x402_payment_consumed. Omitted for x402_payment_conflict."
+              }
+            }
+          },
           "500": {
             "content": {
               "application/json": {
@@ -80951,6 +80996,25 @@
               }
             },
             "description": "Unexpected backend error."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Payment handling is temporarily unavailable. `x402_settlement_pending` means a submitted settlement has an unresolved outcome; the error meta carries `payment_status: pending` and `retry: same_payment_payload`. After Retry-After, retry the identical HTTP request with the identical PAYMENT-SIGNATURE to reconcile that attempt; do not create a new payment. `x402_unavailable` means payment discovery, the attempt store, or a pre-settlement dependency is unavailable. Neither error supplies a fresh quote or PAYMENT-REQUIRED header. An available facilitator result may be returned in PAYMENT-RESPONSE for a pending settlement.",
+            "headers": {
+              "payment-response": {
+                "$ref": "#/components/headers/X402PaymentResponse",
+                "description": "Optional facilitator result for x402_settlement_pending; a transaction reference is not confirmation that settlement completed."
+              },
+              "retry-after": {
+                "$ref": "#/components/headers/X402RetryAfter"
+              }
+            }
           }
         },
         "summary": "Fetch network-wide cross-subnet stake flow",
@@ -96662,6 +96726,17 @@
         "operationId": "chainStakeFlow",
         "parameters": [
           {
+            "description": "Base64-encoded x402 v2 signed payment payload. Copy one quote's accepts entry unchanged into accepted, then sign using the matching payment scheme. Omit this header to request a quote on required-payment operations or use anonymous limits on optional-payment operations.",
+            "in": "header",
+            "name": "payment-signature",
+            "required": false,
+            "schema": {
+              "contentEncoding": "base64",
+              "contentMediaType": "application/json",
+              "type": "string"
+            }
+          },
+          {
             "description": "Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `7d`, `30d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed.",
             "in": "query",
             "name": "window",
@@ -96747,6 +96822,9 @@
               "etag": {
                 "$ref": "#/components/headers/ETag"
               },
+              "payment-response": {
+                "$ref": "#/components/headers/X402PaymentResponse"
+              },
               "x-metagraph-contract-version": {
                 "$ref": "#/components/headers/ContractVersion"
               }
@@ -96763,7 +96841,22 @@
                 }
               }
             },
-            "description": "Query parameters were malformed or unsupported."
+            "description": "Query parameters or payment encoding were malformed or unsupported."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/X402PaymentRequired"
+                }
+              }
+            },
+            "description": "Payment is optional for this operation. Requests without payment use anonymous limits; rejected payments receive a fresh x402 quote. The direct JSON quote is also base64-encoded in PAYMENT-REQUIRED. Malformed payment encoding returns 400; replay conflicts and uncertain settlement outcomes use 409 or 503 instead.",
+            "headers": {
+              "payment-required": {
+                "$ref": "#/components/headers/X402PaymentRequired"
+              }
+            }
           },
           "404": {
             "content": {
@@ -96785,6 +96878,22 @@
             },
             "description": "HTTP method is not supported."
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The signed payment was already consumed or conflicts with an earlier request. `x402_payment_consumed` returns its saved settlement receipt in PAYMENT-RESPONSE without repeating the paid operation. `x402_payment_conflict` means the same signed payment identity was reused for a different HTTP method, URL, or body; no receipt is returned. Neither error supplies a new payment quote.",
+            "headers": {
+              "payment-response": {
+                "$ref": "#/components/headers/X402PaymentResponse",
+                "description": "Saved settlement receipt for x402_payment_consumed. Omitted for x402_payment_conflict."
+              }
+            }
+          },
           "500": {
             "content": {
               "application/json": {
@@ -96794,6 +96903,25 @@
               }
             },
             "description": "Unexpected backend error."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Payment handling is temporarily unavailable. `x402_settlement_pending` means a submitted settlement has an unresolved outcome; the error meta carries `payment_status: pending` and `retry: same_payment_payload`. After Retry-After, retry the identical HTTP request with the identical PAYMENT-SIGNATURE to reconcile that attempt; do not create a new payment. `x402_unavailable` means payment discovery, the attempt store, or a pre-settlement dependency is unavailable. Neither error supplies a fresh quote or PAYMENT-REQUIRED header. An available facilitator result may be returned in PAYMENT-RESPONSE for a pending settlement.",
+            "headers": {
+              "payment-response": {
+                "$ref": "#/components/headers/X402PaymentResponse",
+                "description": "Optional facilitator result for x402_settlement_pending; a transaction reference is not confirmation that settlement completed."
+              },
+              "retry-after": {
+                "$ref": "#/components/headers/X402RetryAfter"
+              }
+            }
           }
         },
         "summary": "Fetch network-wide cross-subnet stake flow",
@@ -123147,6 +123275,17 @@
         "operationId": "subnetStakeFlow",
         "parameters": [
           {
+            "description": "Base64-encoded x402 v2 signed payment payload. Copy one quote's accepts entry unchanged into accepted, then sign using the matching payment scheme. Omit this header to request a quote on required-payment operations or use anonymous limits on optional-payment operations.",
+            "in": "header",
+            "name": "payment-signature",
+            "required": false,
+            "schema": {
+              "contentEncoding": "base64",
+              "contentMediaType": "application/json",
+              "type": "string"
+            }
+          },
+          {
             "description": "The subnet's numeric id on the Bittensor network, as used by the chain itself.",
             "example": 1,
             "in": "path",
@@ -123221,6 +123360,9 @@
               "etag": {
                 "$ref": "#/components/headers/ETag"
               },
+              "payment-response": {
+                "$ref": "#/components/headers/X402PaymentResponse"
+              },
               "x-metagraph-contract-version": {
                 "$ref": "#/components/headers/ContractVersion"
               }
@@ -123237,7 +123379,22 @@
                 }
               }
             },
-            "description": "Query parameters were malformed or unsupported."
+            "description": "Query parameters or payment encoding were malformed or unsupported."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/X402PaymentRequired"
+                }
+              }
+            },
+            "description": "Payment is optional for this operation. Requests without payment use anonymous limits; rejected payments receive a fresh x402 quote. The direct JSON quote is also base64-encoded in PAYMENT-REQUIRED. Malformed payment encoding returns 400; replay conflicts and uncertain settlement outcomes use 409 or 503 instead.",
+            "headers": {
+              "payment-required": {
+                "$ref": "#/components/headers/X402PaymentRequired"
+              }
+            }
           },
           "404": {
             "content": {
@@ -123259,6 +123416,22 @@
             },
             "description": "HTTP method is not supported."
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The signed payment was already consumed or conflicts with an earlier request. `x402_payment_consumed` returns its saved settlement receipt in PAYMENT-RESPONSE without repeating the paid operation. `x402_payment_conflict` means the same signed payment identity was reused for a different HTTP method, URL, or body; no receipt is returned. Neither error supplies a new payment quote.",
+            "headers": {
+              "payment-response": {
+                "$ref": "#/components/headers/X402PaymentResponse",
+                "description": "Saved settlement receipt for x402_payment_consumed. Omitted for x402_payment_conflict."
+              }
+            }
+          },
           "500": {
             "content": {
               "application/json": {
@@ -123268,6 +123441,25 @@
               }
             },
             "description": "Unexpected backend error."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Payment handling is temporarily unavailable. `x402_settlement_pending` means a submitted settlement has an unresolved outcome; the error meta carries `payment_status: pending` and `retry: same_payment_payload`. After Retry-After, retry the identical HTTP request with the identical PAYMENT-SIGNATURE to reconcile that attempt; do not create a new payment. `x402_unavailable` means payment discovery, the attempt store, or a pre-settlement dependency is unavailable. Neither error supplies a fresh quote or PAYMENT-REQUIRED header. An available facilitator result may be returned in PAYMENT-RESPONSE for a pending settlement.",
+            "headers": {
+              "payment-response": {
+                "$ref": "#/components/headers/X402PaymentResponse",
+                "description": "Optional facilitator result for x402_settlement_pending; a transaction reference is not confirmation that settlement completed."
+              },
+              "retry-after": {
+                "$ref": "#/components/headers/X402RetryAfter"
+              }
+            }
           }
         },
         "summary": "Fetch one subnet's net stake flow",

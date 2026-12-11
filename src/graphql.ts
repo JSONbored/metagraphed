@@ -16,6 +16,7 @@ import {
 import {
   GraphQLBoolean,
   GraphQLError,
+  type DocumentNode,
   type GraphQLArgument,
   type GraphQLObjectType,
   buildSchema,
@@ -27,6 +28,13 @@ import {
   specifiedRules,
   validate,
 } from "graphql";
+import {
+  applyTieredRateLimit,
+  tieredRejectionResponse,
+} from "../workers/tiered-rate-limit.ts";
+import { DATA_TIERED_RATE_LIMIT } from "./api-tiers.ts";
+import { graphqlCostUnits } from "./graphql-field-cost.ts";
+import { DEFAULT_ROUTE_COST_WEIGHT } from "./route-cost-weights.ts";
 // Extracted to keep the firehose hub off this module at startup (#10900);
 // re-exported so every pre-existing importer keeps working.
 export * from "./graphql-limits.ts";
@@ -144,7 +152,6 @@ import {
   loadValidatorBaskets,
 } from "./validator-baskets.ts";
 import { readArtifact, readHealthKv } from "../workers/storage.ts";
-import { loadChainStakeFlowFromArtifact } from "./chain-stake-flow-artifact.ts";
 import { loadChainStakeMovesFromArtifact } from "./chain-stake-moves-artifact.ts";
 import { loadChainStakeTransfersFromArtifact } from "./chain-stake-transfers-artifact.ts";
 import { loadChainSignersFromArtifact } from "./chain-signers-artifact.ts";
@@ -680,7 +687,11 @@ import {
   loadSubnetDeregistrationsFromArtifact,
   markDeregistrationsNotDerived,
 } from "./chain-deregistrations-artifact.ts";
-import { loadSubnetStakeFlowFromArtifact } from "./subnet-stake-flow-artifact.ts";
+import {
+  loadChainStakeFlow,
+  loadSubnetStakeFlowFromChainCore,
+  UNCACHED_STAKE_FLOW_COLD_DAYS,
+} from "./chain-core-stake-flow.ts";
 import { buildAccountPortfolio } from "./account-portfolio.ts";
 import { YIELD_WINDOW_DAYS } from "./stake-capital-store.ts";
 import { unavailableAccountPositions } from "./account-nominator-positions.ts";
@@ -4312,11 +4323,13 @@ const rootValue = {
       // NO TIER READ (#10190): METAGRAPH_ACCOUNT_EVENTS_SOURCE reads "retired" in
       // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
       // resolved to null before it could touch DATA_API.
-      // #9146: same chain-stake-flow projection slice REST and MCP read.
+      // This subnet's groups of the chain core's account index, the reader
+      // REST and MCP share (src/chain-core-stake-flow.ts).
       ((
-        await loadSubnetStakeFlowFromArtifact(context.env, netuid, {
+        await loadSubnetStakeFlowFromChainCore(context.env, netuid, {
           window: windowParam,
           direction: directionParam,
+          coldDaysMax: UNCACHED_STAKE_FLOW_COLD_DAYS,
         })
       )?.data as Row | undefined) ??
       buildStakeFlow([], netuid, { window: windowParam });
@@ -8998,10 +9011,10 @@ const rootValue = {
       // NO TIER READ (#10190): METAGRAPH_ACCOUNT_EVENTS_SOURCE reads "retired" in
       // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
       // resolved to null before it could touch DATA_API.
-      // The projection tier REST and MCP both read (#9540). Without this rung
-      // the ladder below is the whole answer, and the retired flag above
-      // guarantees we reach it -- a confident zero, with no error to say so.
-      ((await loadChainStakeFlowFromArtifact(
+      // The chain core's groups, the reader REST and MCP share
+      // (src/chain-core-stake-flow.ts). Without this rung the ladder below is
+      // the whole answer -- a confident zero, with no error to say so.
+      ((await loadChainStakeFlow(
         context.env,
         {
           window: requestedWindow,
@@ -10467,6 +10480,65 @@ const graphqlHeaders = (extra = {}) => ({
   ...extra,
 });
 
+/**
+ * A document selecting a costly root field (src/graphql-field-cost.ts) is
+ * held to the data routes' per-client limits and charged its cost against
+ * the caller's daily quota, as the same work over REST is; any other
+ * document is left to the GraphQL request limiter alone. Null when it may
+ * run, else the refusal.
+ */
+async function chargeCostlyDocument(
+  request: Request,
+  env: Env,
+  document: DocumentNode,
+): Promise<Response | null> {
+  const costUnits = graphqlCostUnits(document);
+  // Too many selections to price is too complex to run: refused, never free.
+  if (costUnits === null)
+    return new Response(
+      JSON.stringify({
+        errors: [
+          {
+            message: "Query is too complex to price; simplify its fragments.",
+            extensions: { code: "COMPLEXITY_LIMIT_EXCEEDED" },
+          },
+        ],
+      }),
+      {
+        status: 400,
+        headers: graphqlHeaders({
+          "x-metagraph-error-code": "graphql_validation_error",
+        }),
+      },
+    );
+  if (costUnits <= DEFAULT_ROUTE_COST_WEIGHT) return null;
+  const rateLimit = await applyTieredRateLimit(
+    request,
+    env,
+    DATA_TIERED_RATE_LIMIT,
+    { costUnits },
+  );
+  const rejection = tieredRejectionResponse(rateLimit, {
+    code: "graphql_rate_limited",
+    message: "Too many costly GraphQL reads from this client; slow down.",
+  });
+  if (!rejection) return null;
+  return new Response(
+    JSON.stringify({
+      errors: [
+        { message: rejection.message, extensions: { code: rejection.code } },
+      ],
+    }),
+    {
+      status: rejection.status,
+      headers: graphqlHeaders({
+        ...rejection.headers,
+        "x-metagraph-error-code": rejection.code,
+      }),
+    },
+  );
+}
+
 // --- Handler ---
 
 async function readLimitedJson(request: Request) {
@@ -10665,6 +10737,9 @@ export async function handleGraphQLRequest(
       },
     );
   }
+
+  const costly = await chargeCostlyDocument(request, env, document);
+  if (costly) return costly;
 
   const result = await execute({
     schema,

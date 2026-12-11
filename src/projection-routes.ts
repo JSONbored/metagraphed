@@ -34,13 +34,24 @@ export const PROJECTION_ROUTE_PATHS: readonly string[] = [
   "/api/v1/chain/registrations",
   "/api/v1/chain/serving",
   "/api/v1/chain/signers",
-  "/api/v1/chain/stake-flow",
   "/api/v1/chain/stake-moves",
   "/api/v1/chain/stake-transfers",
   "/api/v1/chain/transfer-pairs",
   "/api/v1/chain/transfers",
   "/api/v1/chain/weights",
   "/api/v1/chain/weights/setters",
+];
+
+/**
+ * Routes the same table dispatches that read the chain core at request time
+ * rather than a card: no lane computes them, so they answer on a network
+ * exactly where the chain core holds its window, and decline to their
+ * schema-stable unmeasured card elsewhere. Listed apart from the projection
+ * routes because a lane backs each of those, and
+ * tests/projection-networks.test.ts holds every lane to one such route.
+ */
+export const CHAIN_CORE_TABLE_ROUTE_PATHS: readonly string[] = [
+  "/api/v1/chain/stake-flow",
 ];
 
 export const PROJECTION_ROUTE_SET: ReadonlySet<string> = new Set(
