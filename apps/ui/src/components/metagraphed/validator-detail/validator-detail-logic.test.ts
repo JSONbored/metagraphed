@@ -144,6 +144,8 @@ describe("validator basket, live", () => {
   it("orders holdings by spot value and sets each beside its target share", () => {
     const rows = validatorBasketRows(live, {
       accepted_at: null,
+      stale: null,
+      targets_count: null,
       targets: [{ netuid: 104, weight: 65_535 }],
     });
     expect(rows.map((row) => row.netuid)).toEqual([104, 9, 3]);
@@ -233,15 +235,32 @@ describe("basketHasTargets (#12022)", () => {
 });
 
 describe("basketHoldingsCaption (#12022)", () => {
+  const capture = {
+    accepted_at: "2026-12-11T13:01:38Z",
+    stale: false,
+    targets_count: 0,
+    targets: [],
+  };
+
   it("labels a target as future reward direction, never a rebalance", () => {
-    const caption = basketHoldingsCaption(true);
-    expect(caption).toContain("direct future rewards");
-    expect(caption).toContain("do not rebalance");
+    const caption = basketHoldingsCaption({
+      ...capture,
+      targets_count: 1,
+      targets: [{ netuid: 7, weight: 65_535 }],
+    });
+    expect(caption).toContain("direct future rewards only");
   });
 
-  it("says a fund with no target vector still holds a basket", () => {
-    const caption = basketHoldingsCaption(false);
-    expect(caption).toContain("No target vector");
-    expect(caption).toContain("still holds");
+  it("states zero target weights only when a current capture reports zero", () => {
+    expect(basketHoldingsCaption(capture)).toContain("reported zero target weights");
+    for (const unavailable of [
+      undefined,
+      { ...capture, targets_count: null },
+      { ...capture, targets_count: 2 },
+      { ...capture, stale: true },
+      { ...capture, accepted_at: null },
+    ]) {
+      expect(basketHoldingsCaption(unavailable)).toContain("allocation details are unavailable");
+    }
   });
 });

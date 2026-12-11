@@ -605,52 +605,6 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     coveredBy: "subnet-lifecycle",
   },
 
-  // The retired Root basket capture receiver's tables: no writer and no
-  // reader, the basket routes answering from the market store (migration
-  // 0078). Kept, since no basket sample can hold their funds (0131).
-  root_basket_captures: {
-    column: "finished_at_ms",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "receiver retired; no writer or reader",
-  },
-  root_basket_capture_pages: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "receiver retired; no writer or reader",
-  },
-  root_basket_fund_snapshots: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "receiver retired; no writer or reader",
-  },
-  root_basket_holdings: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "receiver retired; no writer or reader",
-  },
-  root_basket_targets: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "receiver retired; no writer or reader",
-  },
-  root_basket_capture_completions: {
-    column: "accepted_at_ms",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "receiver retired; no writer or reader",
-  },
-  root_basket_current: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "receiver retired; no writer or reader",
-  },
-
   // --- the native store's own tables -------------------------------------
   //
   // The metagraph capture's native documents (0024). The `neurons`,
@@ -719,13 +673,6 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     kind: "ms",
     maxAgeMs: 4 * HOUR,
     reason: "the chain-gamma lane on SUBNET_BURN_CAPTURE_CRON, 4x hourly",
-  },
-  // The typed state serves current gamma. The old captures are retained.
-  chain_gamma: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "retired: kept, since no typed row can hold its captures (0131)",
   },
 
   // The poller's state-snapshots lane posts each family whole every

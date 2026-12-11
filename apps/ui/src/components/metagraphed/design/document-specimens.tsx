@@ -71,6 +71,62 @@ export function DocumentSection() {
   );
 }
 
+const PAGE_COMPOSITIONS = [
+  {
+    title: "Directory",
+    example: "Subnet directory",
+    href: "/subnets",
+    description:
+      "Start with search and table controls. Keep the identity, sort direction, units and freshness next to the rows.",
+  },
+  {
+    title: "Entity detail",
+    example: "Subnet 7",
+    href: "/subnets/7",
+    description:
+      "Identify the entity in the hero, summarize the current observation, then group deeper records by question.",
+  },
+  {
+    title: "Analytical workspace",
+    example: "Chain explorer",
+    href: "/chain",
+    description:
+      "Share the time window across charts and tables. Keep the selected date and series visible when the reader explores another value.",
+  },
+  {
+    title: "Reading and settings",
+    example: "Documentation",
+    href: "/docs",
+    description:
+      "Give the content one reading column. Keep navigation and related actions alongside it on wide screens and reachable on narrow ones.",
+  },
+] as const;
+
+export function PageCompositions() {
+  return (
+    <AnalyticsSection
+      id="page-compositions"
+      name="Page compositions"
+      question="How should the page organize the reader’s task?"
+      visual={
+        <dl className="divide-y divide-rule">
+          {PAGE_COMPOSITIONS.map(({ title, example, href, description }) => (
+            <div key={title} className="grid gap-2 py-4 md:grid-cols-3">
+              <dt className="text-13 font-medium">{title}</dt>
+              <dd className="text-13 text-ink-muted md:col-span-2">
+                {description}{" "}
+                <RouterLink href={href} className="text-ink underline underline-offset-2">
+                  {example}
+                </RouterLink>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      }
+    />
+  );
+}
+
 /* -------------------------------------------------------------- entity hero */
 
 export function HeroSection() {
