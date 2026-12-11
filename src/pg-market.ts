@@ -724,6 +724,7 @@ const BASKET_COLUMNS = [
   ["deposited_tao", "bigint"],
   ["redeemed_tao", "bigint"],
   ["holdings_count", "integer"],
+  ["targets_count", "integer"],
   ["spot_price", "numeric"],
   ["display_price", "numeric"],
   ["stake_price", "numeric"],
@@ -937,7 +938,7 @@ const BASKET_FUND_COLUMNS =
   `${Q64("staker_twr")} AS staker_twr_q64_bits, ` +
   `${Q64("staker_yield")} AS pending_entitlement_q64_bits, ` +
   "provisional::int AS provisional, first_block::text AS first_block, " +
-  "holdings_count, NULL::int AS targets_count";
+  "holdings_count, targets_count";
 
 /** One basket sample in the history routes' row shape. */
 const HISTORY_POINT_COLUMNS =

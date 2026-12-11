@@ -1,33 +1,18 @@
-// Supplemental `Env` fields `wrangler types` can't see (metagraphed#7513).
+// The application's Env types, hand-owned: no generator writes this file.
 //
-// `npm run types:workers` generates `Env` from each wrangler*.jsonc's
-// COMMITTED `vars`/bindings only. Runtime-only overrides — deploy-time
-// `wrangler secret put` values, dashboard-set vars, and env vars this repo's
-// own scripts/tests set locally to override a default (`process.env.X` read
-// via `env.X` in a Worker context) — are real, legitimate `env.X` reads
-// throughout `workers/` and `src/`, but never appear in any wrangler*.jsonc,
-// so the generated interface doesn't declare them and every such access
-// would otherwise fail to typecheck.
+// src/native-environment.ts builds one environment per owner (api, data,
+// registry) from that owner's settings (src/native-runtime-settings.ts) and
+// the bindings it constructs, and src/native-application.ts refuses every
+// binding the retired Cloudflare stack carried (D1, Hyperdrive, the Durable
+// Object hubs, the history-asset services and the rest of its list). The end
+// of this file declares each owner's env from those two sources; the
+// interfaces before it declare the concerns that read optional settings and
+// bindings.
 //
-// FOUR NAMED CONCERNS, NOT FOUR `interface Env` BLOCKS (#11339). They used to
-// be four top-level `interface Env` declarations, which TypeScript merged into
-// the same global `Env` every generated file also declared -- so a secret only
-// data-api holds typed cleanly inside wss-lb, and a binding only the registry
-// sync worker has typed cleanly inside data-api. Naming them lets each Worker
-// declare which concerns it actually carries, at the bottom of this file.
-//
-// SECRETS STAY SHARED, BINDINGS DO NOT. A secret is deployed per Worker with
-// `wrangler secret put` and appears in no wrangler*.jsonc, so this repo has no
-// per-Worker record to split them by; `?: string` already says "may be absent"
-// and every read type-guards. A BINDING is declared per config, is what
-// #10186's trap was about (a KV/queue/DO that types cleanly and is `undefined`
-// at runtime), and is now per-Worker by construction.
-//
-// Hand-maintained, unlike the four `*.worker-configuration.d.ts` files — add a field here (as `string | undefined`, since an unset runtime
-// var reads as `undefined`, not absent) the first time a real `env.X` access
-// needs a type and `X` isn't in any wrangler*.jsonc `vars` block. Keep it
-// alphabetized; don't add a field speculatively for something not yet read
-// anywhere.
+// Add a field the first time a real `env.X` read needs one: a setting as
+// `?: string`, since an unset setting reads as `undefined`, and only a name
+// NATIVE_SETTING_KEYS accepts (tests/native-environment-contracts.test.ts
+// holds that). Don't add a field speculatively for something nothing reads.
 interface RuntimeSecretEnv {
   /** The P-256 private JWK (ES256) that signs owner-approved Auth.md identity
    * assertions (src/agent-auth-jwt.ts). Absent or invalid means the
@@ -204,7 +189,6 @@ interface RuntimeSecretEnv {
    * to some other provider's node.
    */
   ETH_RPC_URL?: string;
-  HEALTH_CHECKS_SYNC_SECRET?: string;
   POLLER_LANE_HEALTH_SYNC_SECRET?: string;
   /** The sync-batches producer binding (metagraphed-infra#346). Absent means
    * every lane writes D1 inline, exactly as before. */
@@ -247,8 +231,6 @@ interface RuntimeSecretEnv {
   MCP_SURFACE_CREDENTIAL_SECRET?: string;
   NEURON_DAILY_BACKFILL_SECRET?: string;
   NEURONS_SYNC_SECRET?: string;
-  /** Authentication for the fixed-table native D1 archive export. */
-  STATE_EXPORT_SECRET?: string;
   /** Authentication for the producer's state-family snapshots
    * (src/state-snapshot-sync.ts) and its state-sync passes
    * (src/state-sync-route.ts); each route is unprovisioned without it. */
@@ -268,7 +250,6 @@ interface RuntimeSecretEnv {
   RESEND_API_KEY?: string;
   RESEND_FROM_ADDRESS?: string;
   ROLLUP_SYNC_SECRET?: string;
-  RPC_USAGE_SYNC_SECRET?: string;
   SUBNET_HYPERPARAMS_SYNC_SECRET?: string;
   SUBNET_IDENTITY_SYNC_SECRET?: string;
   SUBNET_OWNERSHIP_SYNC_SECRET?: string;
@@ -332,16 +313,11 @@ interface RawCaptureLaneEnv {
   RAW_CAPTURE_STORAGE?: string;
 }
 
-// RPC reverse-proxy usage telemetry on Workers Analytics Engine (#9228).
-//
-// The WRITE binding is declared in wrangler.jsonc and needs no secret. The
-// READ path is a separate Cloudflare API token with the
-// `Account | Account Analytics | Read` scope, which is the only scope the AE
-// SQL API accepts -- so it is a genuinely new credential, not a reuse of
-// R2_SQL_TOKEN (different product, different permission). Optional because a
-// deployment without it must still type-check and still serve: the hot tier
-// declines and /api/v1/rpc/usage falls through to the lakehouse cold tier.
-interface RpcUsageAnalyticsEnv {
+// RPC reverse-proxy usage (src/rpc-usage-hot-tier.ts): the native store that
+// records every proxied request and answers /api/v1/rpc/usage. Optional
+// because a deployment without it still serves: the hot tier declines and the
+// route falls through to its cold tier.
+interface RpcUsageStoreEnv {
   RPC_USAGE_STORE?: import("../src/rpc-usage-store.ts").RpcUsageStore;
 }
 
@@ -367,66 +343,164 @@ interface SubtleCryptoDeriveKeyAlgorithm {
   public?: CryptoKey;
 }
 
-/** Logical object interface installed by withArchiveObjects at each main/data
- * entrypoint. Native storage keeps the existing consumer API without a physical
- * R2 binding. Other Workers do not receive this interface. */
+/** The archive objects withArchiveObjects installs at the API and data
+ * entrypoints. Declared until the change that retires its readers lands; it
+ * then goes with them. */
 interface ArchiveObjectEnv {
   METAGRAPH_ARCHIVE: R2Bucket;
 }
 
-// --- Which Worker carries which concern -------------------------------------
-//
-// Declaration merge, not redeclaration: each generated file already declares
-// `interface <Name>Env extends __BaseEnv_<Name>Env {}`, and a second
-// declaration with an `extends` clause combines with it. So each Worker's env
-// is exactly its OWN bindings plus the concerns named here -- and referencing
-// another Worker's binding is now a type error rather than a runtime
-// `undefined` (#10186, #11339).
+/** The realtime services that replaced the Durable Object hubs. */
+type SubnetStatusService =
+  import("../src/subnet-status-service.ts").SubnetStatusService;
+type McpSessionService =
+  import("../src/mcp-session-service.ts").McpSessionService;
+type NativeProducerSelection =
+  import("../src/native-producer-store.ts").NativeProducerSelection;
+type ProducerStoreEnv =
+  import("../src/native-producer-store.ts").NativeProducerEnv;
 
-/** The main API Worker (wrangler.jsonc) carries every concern. */
 interface NativeRealtimeEnv {
-  ALERTER_SERVICE?: import("../src/subnet-status-service.ts").SubnetStatusService;
-  MCP_SESSION_SERVICE?: import("../src/mcp-session-service.ts").McpSessionService;
-  CHAIN_FIREHOSE_SERVICE?: import("../src/subnet-status-service.ts").SubnetStatusService;
-  SUBNET_STATUS_SERVICE?: import("../src/subnet-status-service.ts").SubnetStatusService;
+  ALERTER_SERVICE?: SubnetStatusService;
+  MCP_SESSION_SERVICE?: McpSessionService;
+  CHAIN_FIREHOSE_SERVICE?: SubnetStatusService;
+  SUBNET_STATUS_SERVICE?: SubnetStatusService;
 }
 
 interface NativeProducerBindingEnv {
-  NATIVE_PRODUCER_STORE?: import("../src/native-producer-store.ts").NativeProducerSelection;
-  NATIVE_WRITE_RUNNERS?: import("../src/native-producer-store.ts").NativeProducerEnv["NATIVE_WRITE_RUNNERS"];
+  NATIVE_PRODUCER_STORE?: NativeProducerSelection;
+  NATIVE_WRITE_RUNNERS?: ProducerStoreEnv["NATIVE_WRITE_RUNNERS"];
 }
 
+/** The chain-detail sync POST's speed bump, which the data owner takes after
+ * the route's secret (src/chain-detail-sync-limits.ts). */
+interface ChainDetailSyncLimitEnv {
+  CHAIN_DETAIL_SYNC_RATE_LIMITER?: RateLimit;
+}
+
+// --- What each owner's environment carries ----------------------------------
+
+/** Each owner's default settings, typed by the settings module. */
+interface NativeSettingsImport {
+  owners: import("../src/native-runtime-settings.ts").NativeSettingsByOwner;
+}
+type NativeSettingsEnv = NativeSettingsImport["owners"];
+
+/** Settings a concern above declares itself, as a value a deployment may leave
+ * unset; an owner's defaults do not restate them. */
+type NativeConcernSetting =
+  keyof RuntimeSecretEnv | keyof ChainHeadPollEnv | keyof RawCaptureLaneEnv;
+
+/** Bindings src/native-environment.ts gives every owner. */
+interface NativeBindingEnv {
+  ASSETS: Fetcher;
+  METAGRAPH_CONTROL: KVNamespace;
+  PROBE_JOBS: Queue;
+}
+
+/** The rate limits src/native-rate-policies.ts declares, which every owner
+ * receives. AGENT_AUTH, X402_PAYMENT and CHAIN_DETAIL_SYNC are optional
+ * members of the concerns that read them. */
+interface NativeRateLimiterEnv {
+  ACCOUNT_KEYS_MINT_RATE_LIMITER: RateLimit;
+  AI_RATE_LIMITER: RateLimit;
+  AI_RATE_LIMITER_COMMUNITY: RateLimit;
+  AI_RATE_LIMITER_KEYED: RateLimit;
+  AI_RATE_LIMITER_PAID: RateLimit;
+  ALERT_TRIGGER_CREATE_RATE_LIMITER: RateLimit;
+  CHAIN_FIREHOSE_INGEST_RATE_LIMITER: RateLimit;
+  DATA_RATE_LIMITER: RateLimit;
+  DATA_RATE_LIMITER_COMMUNITY: RateLimit;
+  DATA_RATE_LIMITER_KEYED: RateLimit;
+  DATA_RATE_LIMITER_PAID: RateLimit;
+  FULLNODE_RPC_GUESS_RATE_LIMITER: RateLimit;
+  FULLNODE_RPC_RATE_LIMITER: RateLimit;
+  FULLNODE_RPC_RATE_LIMITER_GITTENSOR: RateLimit;
+  FULLNODE_RPC_RATE_LIMITER_UNLIMITED: RateLimit;
+  INTERNAL_SYNC_RATE_LIMITER: RateLimit;
+  MCP_RATE_LIMITER: RateLimit;
+  MCP_RATE_LIMITER_COMMUNITY: RateLimit;
+  MCP_RATE_LIMITER_KEYED: RateLimit;
+  MCP_RATE_LIMITER_PAID: RateLimit;
+  REGISTRY_SYNC_RATE_LIMITER: RateLimit;
+  RPC_RATE_LIMITER: RateLimit;
+  STATE_QUERY_RATE_LIMITER: RateLimit;
+  STATE_QUERY_RATE_LIMITER_COMMUNITY: RateLimit;
+  STATE_QUERY_RATE_LIMITER_KEYED: RateLimit;
+  STATE_QUERY_RATE_LIMITER_PAID: RateLimit;
+  WALLET_AUTH_RATE_LIMITER: RateLimit;
+  WEBHOOK_SUBSCRIPTION_RATE_LIMITER: RateLimit;
+  WEBHOOK_SUBSCRIPTION_RATE_LIMITER_COMMUNITY: RateLimit;
+  WEBHOOK_SUBSCRIPTION_RATE_LIMITER_KEYED: RateLimit;
+  WEBHOOK_SUBSCRIPTION_RATE_LIMITER_PAID: RateLimit;
+}
+
+/** The API owner's service bindings to the data and registry owners, and the
+ * OAuth grant store src/pg-oauth-provider.ts hands its handlers. */
+interface NativeApiBindingEnv {
+  DATA_API: Fetcher;
+  OAUTH_KV: KVNamespace;
+  REGISTRY_SYNC_API: Fetcher;
+}
+
+/** Version metadata no owner carries, so it is optional: src/mcp-server.ts
+ * still reads it, and it goes when that read does. */
+interface RetiringVersionEnv {
+  CF_VERSION_METADATA?: WorkerVersionMetadata;
+}
+
+/** The Durable Object hubs src/native-application.ts refuses. Declared until
+ * their last readers go: scripts/validate-mcp.ts and the hubs' own fallbacks
+ * behind the realtime services. */
+interface RetiringHubEnv {
+  ALERTER_HUB: DurableObjectNamespace;
+  CHAIN_FIREHOSE_HUB: DurableObjectNamespace;
+  MCP_SESSION_HUB: DurableObjectNamespace;
+  SUBNET_STATUS_HUB: DurableObjectNamespace;
+}
+
+/** The API owner carries every concern. */
 interface Env
   extends
+    Omit<NativeSettingsEnv["api"], NativeConcernSetting>,
+    NativeBindingEnv,
+    NativeRateLimiterEnv,
+    NativeApiBindingEnv,
+    RetiringVersionEnv,
+    RetiringHubEnv,
     NativeProducerBindingEnv,
     NativeRealtimeEnv,
     RuntimeSecretEnv,
     ArchiveObjectEnv,
     ChainHeadPollEnv,
     RawCaptureLaneEnv,
-    RpcUsageAnalyticsEnv {}
+    RpcUsageStoreEnv {}
 
-// An `extends`-only body IS the declaration merge here -- it is how a second
-// declaration adds a supertype to the generated interface without restating a
-// single member. The rule below cannot see that, and collapsing these into the
-// generated files is not an option: those are regenerated by
-// `npm run types:workers` and would lose it every time.
-
-/** The chain-detail sync POST's speed bump, which data-api takes after the
- * route's secret (src/chain-detail-sync-limits.ts). */
-interface ChainDetailSyncLimitEnv {
-  CHAIN_DETAIL_SYNC_RATE_LIMITER?: RateLimit;
-  INTERNAL_SYNC_RATE_LIMITER?: RateLimit;
-}
-
-/** data-api serves the authenticated surfaces, so it holds the secrets. */
+/** The data owner serves the authenticated surfaces, so it holds the
+ * secrets. */
 interface DataApiEnv
   extends
+    Omit<NativeSettingsEnv["data"], NativeConcernSetting>,
+    NativeBindingEnv,
+    NativeRateLimiterEnv,
+    RetiringVersionEnv,
     NativeProducerBindingEnv,
     RuntimeSecretEnv,
     ArchiveObjectEnv,
     ChainDetailSyncLimitEnv {}
 
-/** The registry sync Worker authenticates its own callers. */
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- one supertype, merged as above
-interface RegistrySyncApiEnv extends RuntimeSecretEnv {}
+/** The registry owner authenticates its own callers. */
+interface RegistrySyncApiEnv
+  extends
+    NativeBindingEnv,
+    NativeRateLimiterEnv,
+    RetiringVersionEnv,
+    RuntimeSecretEnv {}
+
+/** The runtime types' own default env (`cloudflare:workers`, the entrypoint
+ * classes) is the API owner's. */
+type NativeApiEnv = Env;
+declare namespace Cloudflare {
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- one supertype, merged as the runtime types expect
+  interface Env extends NativeApiEnv {}
+}

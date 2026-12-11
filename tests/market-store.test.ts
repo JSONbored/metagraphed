@@ -176,6 +176,7 @@ beforeEach(async () => {
     "0061_subnet_commitments.sql",
     "0074_market.sql",
     "0078_market_economics.sql",
+    "0133_basket_targets_count.sql",
     "0080_market_pool_days.sql",
     "0081_market_registration_cost.sql",
     "0088_market_chain_params.sql",
@@ -1189,6 +1190,7 @@ describe("migration 0078 after 0077", () => {
       "0074_market.sql",
       "0077_state_storage_values.sql",
       "0078_market_economics.sql",
+      "0133_basket_targets_count.sql",
     ])
       await fresh.exec(migration(file));
     for (const family of [
@@ -1271,6 +1273,9 @@ describe("migration 0078: chain samples, baskets and the new ranges", () => {
     first_block: "8767561",
     provisional: false,
     trading_frozen: byte === 0x22,
+    // A spec-448 summary's weight vector length; the other fund's runtime
+    // has none.
+    targets_count: byte === 0x22 ? 3 : null,
   });
 
   test("a chain sample once a block, a basket sample once an hour, the newest holdings whole", async () => {
@@ -1359,6 +1364,7 @@ describe("migration 0078: chain samples, baskets and the new ranges", () => {
     assert.equal(first.display_price_q64_bits, "17678129737304987292");
     assert.equal(first.provisional, 0);
     assert.equal(first.targets_count, null);
+    assert.equal(listed!.funds[1].targets_count, 3);
     const one = await market.basket("0x" + "22".repeat(32));
     assert.deepEqual(
       one?.holdings.map((h) => [
@@ -1866,6 +1872,7 @@ describe("migration 0080: the pool half of the daily snapshots", () => {
       "0061_subnet_commitments.sql",
       "0074_market.sql",
       "0078_market_economics.sql",
+      "0133_basket_targets_count.sql",
       "0080_market_pool_days.sql",
     ])
       await fresh.exec(migration(file));
@@ -1981,6 +1988,7 @@ describe("migration 0085: the rest of the daily snapshots, typed", () => {
       "0061_subnet_commitments.sql",
       "0074_market.sql",
       "0078_market_economics.sql",
+      "0133_basket_targets_count.sql",
       "0080_market_pool_days.sql",
       "0085_subnet_days.sql",
     ])
@@ -2180,6 +2188,7 @@ describe("migration 0087: app.subnet_snapshots, a view of its typed tables", () 
       "0061_subnet_commitments.sql",
       "0074_market.sql",
       "0078_market_economics.sql",
+      "0133_basket_targets_count.sql",
       "0080_market_pool_days.sql",
       "0085_subnet_days.sql",
     ])
