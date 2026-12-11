@@ -25,22 +25,10 @@ test("a successful wallet key revoke prevents the next fullnode request with a c
   let upstreamCalls = 0;
   const pending: Promise<unknown>[] = [];
   try {
-    const migration = readFileSync(
-      "tests/fixtures/neon-schema/0005_remaining_d1_tables.sql",
-      "utf8",
-    );
     await db.exec(
-      migration.slice(
-        migration.indexOf("CREATE TABLE IF NOT EXISTS rpc_accounts"),
-        migration.indexOf("-- The partial unique index is the constraint"),
-      ),
+      readFileSync("migrations/postgres/0010_account_state.sql", "utf8"),
     );
-    await db.exec(
-      readFileSync(
-        "tests/fixtures/neon-schema/0038_api_key_revocation_intent.sql",
-        "utf8",
-      ),
-    );
+    await db.exec("SET search_path TO app");
     await db.query(
       "INSERT INTO rpc_accounts (id,ss58,tier,created_at) VALUES (11,'5SyntheticOwner','free',0)",
     );
