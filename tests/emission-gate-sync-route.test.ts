@@ -376,6 +376,7 @@ test("an enablement flip appends one row per flipped subnet, both directions", a
   await post(baseBody());
   const res = await post(
     baseBody({
+      observed_at: OBSERVED_AT + 60_000,
       current_enabled: [
         [1, false],
         [2, true],
