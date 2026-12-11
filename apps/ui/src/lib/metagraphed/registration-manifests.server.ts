@@ -4,10 +4,10 @@ interface RegistryManifest {
   name: string;
 }
 
-const manifests = import.meta.glob<RegistryManifest>(
-  "../../../../../registry/subnets/*.json",
-  { eager: true, import: "default" },
-);
+const manifests = import.meta.glob<RegistryManifest>("../../../../../registry/subnets/*.json", {
+  eager: true,
+  import: "default",
+});
 
 export function registrationManifests(netuid: number) {
   return Object.entries(manifests).flatMap(([path, manifest]) => {
