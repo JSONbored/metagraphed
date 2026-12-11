@@ -388,7 +388,9 @@ export function SearchBox({ variant = "default" }: { variant?: "default" | "land
           <input
             type="text"
             required
-            placeholder={landing ? "Block, subnet, address, or validator + hotkey" : "video generation"}
+            placeholder={
+              landing ? "Block, subnet, address, or validator + hotkey" : "video generation"
+            }
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className={
