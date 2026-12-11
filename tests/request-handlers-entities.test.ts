@@ -4379,9 +4379,10 @@ describe("handleBlock", () => {
     };
 
     const cold = nativeDetailReaders({
-      blocks: [blockRow()],
-      extrinsics: [extrinsicRow({ success: true, tip_tao: 0 })],
-      account_events: [transferEventRow({ amount_tao: 1.25 })],
+      // The chain core's block row carries its economics, decoded whole.
+      blocks: [
+        blockRow({ decode_status: "complete", economic_activity_tao: "1.25" }),
+      ],
     });
     try {
       const response = await handleBlock(
@@ -4417,8 +4418,12 @@ describe("handleBlock", () => {
     };
 
     const cold = nativeDetailReaders({
-      blocks: [blockRow()],
-      account_events: null,
+      blocks: [
+        blockRow({
+          decode_status: "unavailable",
+          economic_activity_tao: null,
+        }),
+      ],
     });
     try {
       const response = await handleBlock(

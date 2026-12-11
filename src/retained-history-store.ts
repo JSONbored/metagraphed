@@ -1,12 +1,9 @@
-import type { ArtifactStoreEnv } from "./projection-store.ts";
-import { type HistoryReadEnv } from "./history-readers.ts";
+import { recordOrNull } from "./read-store.ts";
 
 /** An enabled native history owner remains configured without a SQL token.
  * An artifact bucket alone can contain only registry/build artifacts. */
-export function hasRetainedHistoryStore(
-  env: (HistoryReadEnv & ArtifactStoreEnv) | null | undefined,
-): boolean {
-  return env?.NATIVE_PROJECTIONS === "enabled";
+export function hasRetainedHistoryStore(env: unknown): boolean {
+  return recordOrNull(env)?.NATIVE_PROJECTIONS === "enabled";
 }
 
 /** A configured history owner cannot turn an unqualified read into absence. */
@@ -23,7 +20,7 @@ export async function requireRetainedHistoryAnswer<T>(
   pending: Promise<T | null | undefined>,
 ): Promise<T | null | undefined> {
   const answer = await pending;
-  if (answer == null && hasRetainedHistoryStore(env as HistoryReadEnv)) {
+  if (answer == null && hasRetainedHistoryStore(env)) {
     throw new RetainedHistoryUnavailableError();
   }
   return answer;

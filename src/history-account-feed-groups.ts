@@ -1,49 +1,7 @@
-import type { HistoryFeedNode } from "../schemas-src/artifacts/history-account-feed.ts";
-import {
-  boundedParquetBuffer,
-  type ParquetRangeSource,
-  type ParquetReadBudget,
-} from "./indexed-parquet.ts";
 import {
   mergeAccountFeedEntries,
   type IndexedAccountFeedEntry,
 } from "./history-account-feed.ts";
-
-/** Sixteen streams retain at most sixteen 256 KiB windows. Charge all fetched
- * bytes to the shared operation budget, including unused read-ahead bytes. */
-export function accountFeedReadAhead(
-  source: ParquetRangeSource,
-  budget: ParquetReadBudget,
-) {
-  const windows = new Map<
-    string,
-    { start: number; end: number; bytes: Promise<ArrayBuffer> }
-  >();
-  return async (
-    node: Extract<HistoryFeedNode, { height: 0 }>,
-  ): Promise<ArrayBuffer> => {
-    const { object, offset, length } = node;
-    const key = `${object.key}:${object.etag}:${object.bytes}`;
-    let window = windows.get(key);
-    if (!window || offset < window.start || offset + length > window.end) {
-      const end = Math.min(object.bytes, offset + Math.max(length, 256 * 1024));
-      window = {
-        start: offset,
-        end,
-        bytes: Promise.resolve(
-          boundedParquetBuffer(source, object, budget).slice(offset, end),
-        ),
-      };
-    }
-    windows.delete(key);
-    windows.set(key, window);
-    if (windows.size > 16) windows.delete(windows.keys().next().value!);
-    return (await window.bytes).slice(
-      offset - window.start,
-      offset - window.start + length,
-    );
-  };
-}
 
 export interface AccountFeedGroup extends Record<string, unknown> {
   event_kind: string | null;
