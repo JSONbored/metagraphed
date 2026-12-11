@@ -23,6 +23,7 @@ import {
 import { accountIdFromSs58, isFinneySs58Address } from "./finney-ss58.ts";
 import { encodeAccountId32 } from "./ss58.ts";
 import { coalescedReadMemo } from "./coalesced-read-memo.ts";
+import { registerModuleStateReset } from "./module-state-registry.ts";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import {
   selectedAxonTransitionStore,
@@ -110,6 +111,9 @@ const subnetRollupMemos = new Map<
   string,
   ReturnType<typeof subnetRollupMemo>
 >();
+registerModuleStateReset("src/axon-removals-loader.ts", () => {
+  subnetRollupMemos.clear();
+});
 
 /**
  * Derived removals, rolled up per subnet.
