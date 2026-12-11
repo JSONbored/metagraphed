@@ -725,7 +725,7 @@ test("THE CHECK CONSTRAINTS REFUSE A DECLARATION THAT CONTRADICTS ITSELF", async
          observed_at, first_seen, found, miner) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [...base, false, JSON.stringify({ cpu: {} })],
     ),
-    /nothing_found_declares_nothing/,
+    { code: "23514" },
   );
   // ...and found:true must carry one.
   await assert.rejects(
@@ -734,7 +734,7 @@ test("THE CHECK CONSTRAINTS REFUSE A DECLARATION THAT CONTRADICTS ITSELF", async
          observed_at, first_seen, found) VALUES (?, ?, ?, ?, ?, ?)`,
       [...base, true],
     ),
-    /finding_needs_a_stanza/,
+    { code: "23514" },
   );
   // A stanza must be an OBJECT. A YAML list reaching this column means the
   // extractor read the wrong node, and every reader below would be indexing
@@ -745,7 +745,7 @@ test("THE CHECK CONSTRAINTS REFUSE A DECLARATION THAT CONTRADICTS ITSELF", async
          observed_at, first_seen, found, miner) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [...base, true, JSON.stringify(["4 cores"])],
     ),
-    /stanzas_are_objects/,
+    { code: "23514", constraint: "compute_declarations_miner_check" },
   );
   // Seconds where millis belong is the shape a unit mix-up takes.
   await assert.rejects(
@@ -754,7 +754,12 @@ test("THE CHECK CONSTRAINTS REFUSE A DECLARATION THAT CONTRADICTS ITSELF", async
          observed_at, first_seen, found, miner) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [7, "u2", "sha1234", 1760000000, 1760000000000, true, JSON.stringify({})],
     ),
-    /observed_at_is_millis/,
+    { code: "23514", constraint: "compute_declarations_observed_at_check" },
+  );
+  await seed(
+    `INSERT INTO compute_declarations (netuid, source_url, read_at_sha,
+       observed_at, first_seen, found, miner) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [...base, true, JSON.stringify({ cpu: {} })],
   );
 });
 
@@ -767,7 +772,7 @@ test("THE CHECK CONSTRAINTS REFUSE A SELF-CONTRADICTING ROW", async () => {
          first_seen, found, declared_share) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [7, "u1", "sha", 1760000000000, 1760000000000, false, 0.1],
     ),
-    /nothing_found_declares_nothing/,
+    { code: "23514" },
     "found:false may not carry a share",
   );
   await assert.rejects(
@@ -776,7 +781,7 @@ test("THE CHECK CONSTRAINTS REFUSE A SELF-CONTRADICTING ROW", async () => {
          first_seen, found) VALUES (?, ?, ?, ?, ?, ?)`,
       [7, "u2", "sha", 1760000000000, 1760000000000, true],
     ),
-    /finding_needs_a_share/,
+    { code: "23514" },
     "found:true must say what it found",
   );
   await assert.rejects(
@@ -785,8 +790,13 @@ test("THE CHECK CONSTRAINTS REFUSE A SELF-CONTRADICTING ROW", async () => {
          first_seen, found, declared_share) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [7, "u3", "sha", 1760000000000, 1760000000000, true, 10],
     ),
-    /share_is_a_fraction/,
+    { code: "23514", constraint: "treasury_readings_declared_share_check" },
     "a percentage written where a fraction belongs must not land",
+  );
+  await seed(
+    `INSERT INTO treasury_readings (netuid, source_url, read_at_sha, observed_at,
+       first_seen, found, declared_share) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [7, "u1", "sha", 1760000000000, 1760000000000, true, 0.1],
   );
 });
 
