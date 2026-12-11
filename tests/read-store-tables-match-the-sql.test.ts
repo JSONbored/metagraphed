@@ -63,7 +63,7 @@ function knownTables(): string[] {
   // read (#10051) answered a question about a deleted database, and the
   // snapshot is both wider and cannot lag a migration.
   const schema = JSON.parse(
-    readFileSync("generated/db/schema.json", "utf8"),
+    readFileSync("db/legacy-row-schema.json", "utf8"),
   ) as { name?: string; table?: string }[];
   const names = schema
     .map((t) => t.name ?? t.table)

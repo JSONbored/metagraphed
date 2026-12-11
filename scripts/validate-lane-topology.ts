@@ -5,7 +5,7 @@
 // producer prunes only its own rows, that a partial pass is partial in
 // coldkeys. Those are declarations and stay declarations. What this gates is
 // the half that IS checkable: every column the declaration names must exist in
-// `generated/db/schema.json`, the snapshot introspected from live Neon.
+// the compatibility row snapshot.
 //
 // WHY THAT MATTERS MORE THAN IT SOUNDS. The declaration is consumed by coverage
 // rules to scope their queries. A column renamed upstream would not fail those
@@ -19,14 +19,13 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { SNAPSHOT_PATH } from "./generate-db-types.ts";
 import { repoRoot } from "./lib.ts";
 import {
   COVERAGE_UNIT_ROWS,
   LANE_TABLE_TOPOLOGY,
   type LaneTableTopology,
 } from "../src/lane-table-topology.ts";
-
-const SNAPSHOT_PATH = "generated/db/schema.json";
 
 interface ColumnRow {
   table: string;

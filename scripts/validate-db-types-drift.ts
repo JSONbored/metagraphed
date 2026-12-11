@@ -1,7 +1,7 @@
 // The committed db types must be what the snapshot generates (#10261).
 //
 // Deterministic and credential-free: it regenerates `generated/db/types.ts`
-// from the committed `generated/db/schema.json` and compares. That catches a
+// from the committed compatibility row snapshot and compares. That catches a
 // hand-edit to a generated file and a snapshot updated without regenerating --
 // which is the pair `validate:contract-drift` catches for `openapi.json`, and
 // the same reason it exists.
@@ -11,7 +11,12 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { repoRoot } from "./lib.ts";
-import { emitTypes, readSnapshot, TYPES_PATH } from "./generate-db-types.ts";
+import {
+  emitTypes,
+  readSnapshot,
+  SNAPSHOT_PATH,
+  TYPES_PATH,
+} from "./generate-db-types.ts";
 
 const committed = readFileSync(path.join(repoRoot, TYPES_PATH), "utf8");
 const regenerated = emitTypes(readSnapshot());
@@ -32,7 +37,7 @@ const at = committedLines.findIndex(
   (line, index) => line !== regeneratedLines[index],
 );
 console.error(
-  `db-types drift: ${TYPES_PATH} is not what ${"generated/db/schema.json"} generates -- run \`npm run build:db-types\` and commit the result.`,
+  `db-types drift: ${TYPES_PATH} is not what ${SNAPSHOT_PATH} generates -- run \`npm run build:db-types\` and commit the result.`,
 );
 if (at >= 0) {
   console.error(`  first difference at line ${at + 1}:`);

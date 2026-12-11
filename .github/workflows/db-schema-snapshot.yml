@@ -1,0 +1,116 @@
+name: PostgreSQL schema snapshot
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/db-schema-snapshot.yml
+      - .github/actions/install-deps/**
+      - generated/db/schema.json
+      - generated/db/types.ts
+      - db/legacy-row-schema.json
+      - migrations/postgres/**
+      - package.json
+      - package-lock.json
+      - scripts/generate-db-types.ts
+      - tests/db-schema-snapshot.ci.ts
+      - tests/helpers/migration-sql.ts
+      - tests/helpers/pg18-fixture.ts
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/db-schema-snapshot.yml
+      - .github/actions/install-deps/**
+      - generated/db/schema.json
+      - generated/db/types.ts
+      - db/legacy-row-schema.json
+      - migrations/postgres/**
+      - package.json
+      - package-lock.json
+      - scripts/generate-db-types.ts
+      - tests/db-schema-snapshot.ci.ts
+      - tests/helpers/migration-sql.ts
+      - tests/helpers/pg18-fixture.ts
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-schema-snapshot-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Timescale's immutable pg18.7-ts2.32.1-r630.1 linux/amd64 release
+      # includes both extensions needed for one full migration replay.
+      TSDB_IMAGE: timescale/timescaledb-ha@sha256:5f5256bd9c4a4abb5f2f2b4a2b0048d6c6428bef5e39b34e9bafb92515001375
+      TSDB_CONTAINER: metagraphed-schema-snapshot
+      METAGRAPH_TSDB_URL: postgresql://metagraphed_fixture:fixture-only@127.0.0.1:54330/metagraphed_tsdb_fixture
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.23.4
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install fixture dependencies
+        timeout-minutes: 5
+        uses: ./.github/actions/install-deps
+      - name: Start bounded disposable PostgreSQL
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          timeout 180 docker pull --platform linux/amd64 "$TSDB_IMAGE"
+          timeout 60 docker run --detach --platform linux/amd64 --name "$TSDB_CONTAINER" \
+            --cpus 2 --memory 3g --memory-swap 3g --pids-limit 128 \
+            --read-only --shm-size 256m \
+            --tmpfs /var/lib/postgresql:rw,size=2g,mode=1777 \
+            --tmpfs /var/run/postgresql:rw,size=8m,mode=1777 \
+            --tmpfs /tmp:rw,size=64m,mode=1777 \
+            --publish 127.0.0.1:54330:5432 \
+            --env POSTGRES_USER=metagraphed_fixture \
+            --env POSTGRES_PASSWORD=fixture-only \
+            --env POSTGRES_DB=metagraphed_tsdb_fixture \
+            --env PGDATA=/var/lib/postgresql/data \
+            --env NO_TS_TUNE=true \
+            "$TSDB_IMAGE" \
+            -c shared_preload_libraries=timescaledb -c timescaledb.telemetry_level=off \
+            -c max_connections=12 -c shared_buffers=64MB \
+            -c max_wal_size=512MB -c min_wal_size=64MB
+          for _ in $(seq 1 60); do
+            if timeout 1 docker exec "$TSDB_CONTAINER" pg_isready \
+              --host 127.0.0.1 --username metagraphed_fixture --dbname metagraphed_tsdb_fixture; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+      - name: Regenerate the PostgreSQL snapshot
+        timeout-minutes: 5
+        run: node --experimental-strip-types tests/db-schema-snapshot.ci.ts
+      - name: Compare the committed database artifacts
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          npm run build:db-types
+          git add --intent-to-add -- generated/db/schema.json
+          if ! git diff --quiet -- generated/db/schema.json generated/db/types.ts; then
+            echo '::group::Database artifact patch'
+            git diff --no-color --no-ext-diff --no-renames -- generated/db/schema.json generated/db/types.ts
+            echo '::endgroup::'
+            exit 1
+          fi
+      - name: Show failed fixture logs
+        if: failure()
+        run: timeout 10 docker logs --tail 80 "$TSDB_CONTAINER" || true
+      - name: Remove the disposable PostgreSQL container
+        if: always()
+        run: |
+          if timeout 5 docker container inspect "$TSDB_CONTAINER" >/dev/null 2>&1; then
+            timeout 20 docker rm --force --volumes "$TSDB_CONTAINER"
+          fi

@@ -243,7 +243,7 @@ export function validateBundleSnapshots(input: {
 
 function main(): void {
   const snapshot = JSON.parse(
-    readFileSync(path.join(repoRoot, "generated/db/schema.json"), "utf8"),
+    readFileSync(path.join(repoRoot, "db/legacy-row-schema.json"), "utf8"),
   ) as BundleSourceColumn[];
   const tables = neonTables(snapshot);
   const { unclassified, stale, pending } = compare(tables);

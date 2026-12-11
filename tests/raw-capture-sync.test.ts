@@ -4,32 +4,15 @@
 // store or watermark must be a loud no-op, never a quiet one, because a lane
 // that silently does nothing looks exactly like a healthy one.
 import assert from "node:assert/strict";
+import { PGlite } from "@electric-sql/pglite";
+import { afterAll, beforeAll, beforeEach, describe, test } from "vitest";
 import { RAW_CAPTURE_CRON } from "../workers/config.ts";
-import { DatabaseSync } from "node:sqlite";
-import fs from "node:fs";
-import path from "node:path";
-import { beforeEach, describe, test, vi } from "vitest";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
-import type { WatermarkStore } from "../src/raw-chain-capture.ts";
-import type { ChainNetworkId } from "../src/chain-network.ts";
 import type { LaneHealthRecord } from "../src/lane-health.ts";
-
-// The lane's reads reach Postgres through their own `new Client(...)`, so
-// there is no handle a caller can inject. Mocking the module is the seam, and
-// the real SQLite fixture below is attached to the controller so the SQL is
-// EXECUTED rather than merely recorded: the one thing that can break here is a
-// column name, and a fake that records SQL never parses it. The capture bytes
-// and the watermark go to the native owner the env binds, and the lane's
-// verdicts to the typed verdict store the env binds (kept in `verdicts`).
-//
-// See tests/helpers/pg-mock.ts for why the controller has to be built inside
-// vi.hoisted: vi.mock is hoisted above every import, so a plain `const` is read
-// before initialisation.
-const { pg } = await vi.hoisted(async () => ({
-  pg: (await import("./helpers/pg-mock.ts")).createPgMock(),
-}));
-vi.mock("pg", () => pg.module);
-
+import type { NativeRawCapture } from "../src/native-raw-capture.ts";
+import { NATIVE_SOURCE_RELATIONS } from "../src/native-source-manifest.ts";
+import { createPgRawCapture } from "../src/pg-raw-capture.ts";
+import { migrationSql } from "./helpers/ops-schema.ts";
+import { pgliteRuntime } from "./helpers/pglite-runtime.ts";
 import {
   watermarkRead,
   RAW_CAPTURE_GENESIS_FLOOR,
@@ -43,64 +26,40 @@ import {
   TESTNET_RAW_CAPTURE_GENESIS_FLOOR,
 } from "../src/raw-capture-sync.ts";
 
-/**
- * The raw-capture migrations, IN ORDER — 0006 creates the table and 0013
- * rebuilds it with a network dimension (#8700).
- *
- * Applied as a chain rather than as a single final schema on purpose. D1
- * migrations in this repo are applied BY HAND to production, so the thing worth
- * proving is not "the end state parses" but "0013 applies cleanly on top of a
- * live 0006 table and carries its row across" — 0013 drops and recreates the
- * table, and a mistake there silently resets the mainnet watermark to the
- * floor, which would re-capture ~3,000 blocks and briefly report a gap that
- * does not exist.
- */
-const MIGRATIONS = ["0006_raw_capture.sql", "0013_raw_capture_network.sql"].map(
-  (name) =>
-    fs.readFileSync(
-      path.join(process.cwd(), "tests/fixtures/sqlite-schema", name),
-      "utf8",
-    ),
-);
-
-function applyMigrations(target: InstanceType<typeof DatabaseSync>) {
-  for (const sql of MIGRATIONS) target.exec(sql);
-}
-
-let db: InstanceType<typeof DatabaseSync>;
+let db: PGlite;
+let runtime: ReturnType<typeof pgliteRuntime>;
+let native: NativeRawCapture;
 /** Every verdict the lane handed its verdict store this test. */
 let verdicts: LaneHealthRecord[] = [];
 /** The mainnet lane's verdict stamped `at`. */
 const health = (at: number) =>
   verdicts.find((v) => v.lane === "raw-capture:mainnet" && v.checked_at === at);
-beforeEach(() => {
-  verdicts = [];
-  db = new DatabaseSync(":memory:");
-  applyMigrations(db);
-  pg.control.db = db;
-  pg.control.queries.length = 0;
-});
 
-/** A `first()/run()/query()` facade over the same real SQLite database.
- *
- * Still hand-built rather than taken from the mock, because `watermarkRead` is
- * a READ-ONLY helper that takes a handle, so its tests exercise the function
- * directly rather than through a store the lane resolves for itself. */
-function runner() {
-  return {
-    first: async (sql: string, values: unknown[] = []) =>
-      (db.prepare(sql).get(...(values as never[])) ?? null) as Record<
-        string,
-        unknown
-      > | null,
-    run: async (sql: string, values: unknown[] = []) => {
-      db.prepare(sql).run(...(values as never[]));
-      return { changes: 1 };
-    },
-    query: async (sql: string, values: unknown[] = []) =>
-      db.prepare(sql).all(...(values as never[])) as Record<string, unknown>[],
-  };
-}
+// Exercise the real PostgreSQL watermark writer while keeping captured bytes
+// in memory for the lane's failure and endpoint assertions.
+beforeAll(async () => {
+  db = new PGlite();
+  await db.exec(migrationSql("0018_raw_capture.sql"));
+  await db.exec("INSERT INTO app.raw_capture_budget(id) VALUES(1)");
+  await db.exec(
+    `BEGIN; ${migrationSql("0019_raw_capture_activate.sql")} COMMIT;`,
+  );
+  await db.exec("SET search_path TO app");
+  runtime = pgliteRuntime(db);
+  native = createPgRawCapture({
+    relations: NATIVE_SOURCE_RELATIONS.app,
+    access: "read-write",
+    transaction: runtime.transaction,
+  });
+});
+beforeEach(async () => {
+  verdicts = [];
+  await db.exec("TRUNCATE app.raw_capture_state");
+});
+afterAll(async () => {
+  await runtime?.close();
+  await db?.close();
+});
 
 /** One call's answer, or a whole-request HTTP failure. */
 type NodeReply =
@@ -186,23 +145,6 @@ function rpcFetch(
   });
 }
 
-/** The native owner's watermark over this file's SQLite fixture: the native
- * writer's monotonic upsert and committed readback (src/pg-raw-capture.ts), so
- * a test reads back exactly what the lane committed. */
-function fixtureWatermark(network: string): WatermarkStore {
-  const read = watermarkRead(runner(), network as ChainNetworkId);
-  return {
-    read,
-    async write(value: number) {
-      db.prepare(
-        "INSERT INTO raw_capture_state(network,last_contiguous_block,updated_at) VALUES(?,?,0) ON CONFLICT(network) DO UPDATE SET last_contiguous_block=MAX(raw_capture_state.last_contiguous_block,excluded.last_contiguous_block)",
-      ).run(network, value);
-      if (((await read()) ?? -1) < value)
-        throw new Error("Raw capture watermark was not committed");
-    },
-  };
-}
-
 function envWith(over: Record<string, unknown> = {}) {
   const puts = new Map<string, string>();
   const env = {
@@ -212,14 +154,13 @@ function envWith(over: Record<string, unknown> = {}) {
       store: {
         put: async (key: string, value: string) => void puts.set(key, value),
       },
-      watermark: fixtureWatermark,
+      watermark: native.watermark,
     },
     METAGRAPH_ARCHIVE: {
       put: async () => {
         throw new Error("retired R2 capture writer must never run");
       },
     },
-    ...pgMockEnv(),
     // The lane's verdicts, kept for the assertions below.
     LANE_HEALTH_STORE: {
       insert: async (record: LaneHealthRecord) => {
@@ -299,24 +240,16 @@ describe("runRawCaptureSync — refusal paths", () => {
 describe("runRawCaptureSync — capture", () => {
   test("native storage captures without legacy bindings and never advances after a failed byte write", async () => {
     const { env, puts } = envWith();
-    const frontiers = new Map<string, number>();
     let fail = false;
     const nativeEnv = {
       ...env,
       NATIVE_RAW_CAPTURE: {
+        ...env.NATIVE_RAW_CAPTURE,
         store: {
           async put(key: string, value: string) {
             if (fail) throw new Error("fixture byte storage failed");
             puts.set(key, value);
           },
-        },
-        watermark(network: string) {
-          return {
-            read: async () => frontiers.get(network) ?? null,
-            write: async (value: number) => {
-              frontiers.set(network, value);
-            },
-          };
         },
       },
     };
@@ -327,7 +260,10 @@ describe("runRawCaptureSync — capture", () => {
       recordException: async () => false,
     });
     assert.equal(result.ok, true);
-    assert.equal(frontiers.get("mainnet"), RAW_CAPTURE_GENESIS_FLOOR + 2);
+    assert.equal(
+      await native.watermark("mainnet").read(),
+      RAW_CAPTURE_GENESIS_FLOOR + 2,
+    );
     assert.equal(puts.size, 1);
     fail = true;
     await runRawCaptureSync(nativeEnv, {
@@ -336,7 +272,10 @@ describe("runRawCaptureSync — capture", () => {
       fetchImpl: rpcFetch(RAW_CAPTURE_GENESIS_FLOOR + 5),
       recordException: async () => false,
     });
-    assert.equal(frontiers.get("mainnet"), RAW_CAPTURE_GENESIS_FLOOR + 2);
+    assert.equal(
+      await native.watermark("mainnet").read(),
+      RAW_CAPTURE_GENESIS_FLOOR + 2,
+    );
     assert.equal(puts.size, 1);
   });
 
@@ -354,7 +293,7 @@ describe("runRawCaptureSync — capture", () => {
     // The native owner stamps the row with its own clock
     // (src/pg-raw-capture.ts); the height is the lane's.
     assert.equal(
-      await watermarkRead(runner() as never, "mainnet")(),
+      await native.watermark("mainnet").read(),
       RAW_CAPTURE_GENESIS_FLOOR + 2,
     );
   });
@@ -530,58 +469,34 @@ describe("runRawCaptureSync — capture", () => {
   });
 });
 
-// The read half of the watermark, which is all that survives as a standalone
-// helper: the WRITE is the native owner's (src/pg-raw-capture.ts, whose
-// monotonic upsert tests/native-raw-capture.pg18.ts runs on PostgreSQL). Its
-// one reader, the lakehouse-seam watchdog, retired with the decode lane.
-//
-// Executed against a real engine rather than a recording fake, because the one
-// thing that can break here is the column names being wrong -- and a fake that
-// records SQL never parses it.
+// The standalone reader runs against the same table as the native writer.
 describe("watermarkRead", () => {
   test("returns null when no row exists yet", async () => {
-    assert.equal(await watermarkRead(runner() as never)(), null);
+    assert.equal(await watermarkRead(runtime.store)(), null);
   });
 
   test("reads back the row the capture lane writes, per network", async () => {
-    db.prepare(
-      `INSERT INTO raw_capture_state (network, last_contiguous_block, updated_at)
-       VALUES (?, ?, ?)`,
-    ).run("mainnet", 42, 7);
-    db.prepare(
-      `INSERT INTO raw_capture_state (network, last_contiguous_block, updated_at)
-       VALUES (?, ?, ?)`,
-    ).run("testnet", 99, 7);
-    assert.equal(await watermarkRead(runner() as never, "mainnet")(), 42);
-    assert.equal(await watermarkRead(runner() as never, "testnet")(), 99);
+    await native.watermark("mainnet").write(42);
+    await native.watermark("testnet").write(99);
+    assert.equal(await watermarkRead(runtime.store, "mainnet")(), 42);
+    assert.equal(await watermarkRead(runtime.store, "testnet")(), 99);
   });
 
-  // A value that is not a number is not a watermark of zero: the capture
-  // treats null as "start at the floor" and 0 as a real position, so
-  // conflating them would re-capture from block 0.
-  //
-  // ASSERTED AGAINST A STUB, not the fixture, and deliberately so: 0013
-  // declares `last_contiguous_block INTEGER NOT NULL`, and SQLite enforces it
-  // -- the row this guard is about cannot be inserted at all. What CAN reach
-  // the guard is a non-number from the driver: `pg` returns int8 as a STRING
-  // unless a type parser is installed, and `typeof "8756635"` is not "number".
-  // So the shapes below are the ones the store can actually hand back, which
-  // is what the type guard is for.
+  // The driver can represent an integer as a string. The standalone reader
+  // returns null for those values and preserves zero as a real height.
   test("a non-numeric reading is null, never 0", async () => {
     for (const value of [null, undefined, "8756635", {}]) {
       const stub = {
-        prepare: () => ({
-          bind: () => ({
-            first: async () => ({ last_contiguous_block: value }),
-          }),
-        }),
+        first: async () => ({ last_contiguous_block: value }),
       };
       assert.equal(
-        await watermarkRead(stub as never, "mainnet")(),
+        await watermarkRead(stub, "mainnet")(),
         null,
         JSON.stringify(value ?? null),
       );
     }
+    const zero = { first: async () => ({ last_contiguous_block: 0 }) };
+    assert.equal(await watermarkRead(zero)(), 0);
   });
 });
 
@@ -620,15 +535,17 @@ describe("the testnet capture lane", () => {
       "testnet bytes must not land under the mainnet prefix",
     );
 
-    // Spread to a plain object: node:sqlite returns null-prototype rows, which
-    // deepEqual rejects against object literals even when every value matches.
     const rows = (
-      db
-        .prepare(
-          `SELECT network, last_contiguous_block FROM raw_capture_state ORDER BY network`,
-        )
-        .all() as Record<string, unknown>[]
-    ).map((row) => ({ ...row }));
+      await db.query<{
+        network: string;
+        last_contiguous_block: number | string;
+      }>(
+        "SELECT network, last_contiguous_block FROM app.raw_capture_state ORDER BY network",
+      )
+    ).rows.map((row) => ({
+      network: row.network,
+      last_contiguous_block: Number(row.last_contiguous_block),
+    }));
     assert.deepEqual(rows, [
       {
         network: "mainnet",
@@ -701,23 +618,13 @@ describe("the testnet capture lane", () => {
 
     // Mainnet's watermark advanced and its bytes landed, despite the sibling.
     assert.equal(
-      (
-        db
-          .prepare(
-            `SELECT last_contiguous_block FROM raw_capture_state WHERE network = 'mainnet'`,
-          )
-          .get() as Record<string, number>
-      ).last_contiguous_block,
+      await native.watermark("mainnet").read(),
       RAW_CAPTURE_GENESIS_FLOOR + 1,
     );
     assert.equal([...puts.keys()].length, 1);
     assert.equal(
-      db
-        .prepare(
-          `SELECT COUNT(*) AS n FROM raw_capture_state WHERE network = 'testnet'`,
-        )
-        .get()?.n,
-      0,
+      await native.watermark("testnet").read(),
+      null,
       "a failed lane must not leave a watermark claiming bytes it never wrote",
     );
   });
@@ -971,7 +878,7 @@ describe("the archive endpoints a lane reads from", () => {
         ],
       );
       assert.equal(
-        await watermarkRead(runner() as never, "testnet")(),
+        await native.watermark("testnet").read(),
         TESTNET_RAW_CAPTURE_GENESIS_FLOOR + 1,
       );
       assert.equal(
@@ -1041,7 +948,7 @@ describe("the archive endpoints a lane reads from", () => {
       ],
     );
     assert.equal(
-      await watermarkRead(runner() as never, "testnet")(),
+      await native.watermark("testnet").read(),
       TESTNET_RAW_CAPTURE_GENESIS_FLOOR + 1,
     );
   });
@@ -1077,7 +984,7 @@ describe("the archive endpoints a lane reads from", () => {
     assert.equal(testnet?.stoppedAt, TESTNET_RAW_CAPTURE_GENESIS_FLOOR);
     assert.match(testnet?.reason ?? "", /events unavailable/);
     assert.equal(puts.size, 0);
-    assert.equal(await watermarkRead(runner() as never, "testnet")(), null);
+    assert.equal(await native.watermark("testnet").read(), null);
     assert.deepEqual([...hosts].sort(), [
       "test.chain.opentensor.ai",
       "test.finney.opentensor.ai",
