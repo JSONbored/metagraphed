@@ -8,12 +8,10 @@
 // failed WRITE loses rows nothing else is producing, because a cut-over lane
 // has no second path.
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
-import fs from "node:fs";
-import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { beforeEach, describe, test, vi } from "vitest";
 
+import type { ChainCoreRows, ChainCoreStore } from "../src/chain-core-pg.ts";
 import { syncDeadLetterKv } from "./helpers/sync-dead-letter-kv.ts";
 import {
   NO_NATIVE_WRITERS,
@@ -21,9 +19,8 @@ import {
   pgMockEnv,
 } from "./helpers/pg-mock.ts";
 
-// The store is Postgres now (#10179). The consumer reaches it through
-// `new Client(...)` several layers down, so the module is the only injectable
-// seam -- see tests/helpers/pg-mock.ts.
+// Capture queries from the consumer's other PostgreSQL bindings, including
+// unexpected writes from a rejected pruning message.
 const { pg } = await vi.hoisted(async () => ({
   pg: (await import("./helpers/pg-mock.ts")).createPgMock(),
 }));
@@ -31,17 +28,7 @@ vi.mock("pg", () => pg.module);
 
 const { default: worker } = await import("../workers/data-api.ts");
 
-const SCHEMA = fs.readFileSync(
-  path.join(
-    process.cwd(),
-    "tests/fixtures/sqlite-schema/0010_chain_detail.sql",
-  ),
-  "utf8",
-);
-
 const COLDKEY = "5CXRfP2ekFhYQ6BCwEy5V8YyxgLmUmTNzHZTKAfTHKhKPBqE";
-
-let db: InstanceType<typeof DatabaseSync>;
 
 /** Make the next chain-core write fail, so the retry path is reachable. */
 let failNextCore: Error | null = null;
@@ -87,12 +74,9 @@ function positionMessage(overrides: Record<string, unknown> = {}) {
 }
 
 /** Every chain-detail batch the chain core was handed, by family. */
-let coreWrites: Record<string, Record<string, unknown>[]>[] = [];
-const CHAIN_CORE_STORE = {
-  async write(
-    _network: string,
-    rows: Record<string, Record<string, unknown>[]>,
-  ) {
+let coreWrites: ChainCoreRows[] = [];
+const CHAIN_CORE_STORE: ChainCoreStore = {
+  async write(_network, rows) {
     if (failNextCore) {
       const error = failNextCore;
       failNextCore = null;
@@ -100,12 +84,13 @@ const CHAIN_CORE_STORE = {
     }
     coreWrites.push(rows);
     return {
-      blocks: rows.blockRows!.length,
-      extrinsics: rows.extrinsicRows!.length,
-      events: rows.chainEventRows!.length,
-      accountEvents: rows.accountEventRows!.length,
+      blocks: rows.blockRows.length,
+      extrinsics: rows.extrinsicRows.length,
+      events: rows.chainEventRows.length,
+      accountEvents: rows.accountEventRows.length,
       accounts: 0,
       coverage: null,
+      below: false,
     };
   },
 };
@@ -134,23 +119,8 @@ beforeEach(() => {
   pg.control.failNext = null;
   failNextCore = null;
   coreWrites = [];
-  db = new DatabaseSync(":memory:");
-  db.exec(SCHEMA);
 });
 
-// WHAT COUNTS AS "THE ROWS LANDED", now that the store is Postgres.
-//
-// These used to read the fixture table back. They cannot any more, and not for
-// a reason worth working around: the Neon writers emit `(VALUES ...) AS src
-// (cols)` and `::type` casts, and node:sqlite parses NEITHER -- verified, both
-// are hard syntax errors on SQLite 3.53. Translating those shapes in the double
-// would mean testing the translator.
-//
-// So the evidence moves from the table to the STATEMENT LOG. That is the right
-// level for this file anyway: what is under test here is the consumer's
-// ack/retry disposal, never a lane's SQL, and "an INSERT for this table was
-// issued with these rows bound" is exactly the claim each of these assertions
-// was making. Lane SQL is asserted where it belongs, in the per-writer suites.
 function inserts(table: string) {
   return pg.control.queries.filter((q) =>
     new RegExp(`INSERT INTO ${table}\\b`).test(q.text),
@@ -275,7 +245,7 @@ describe("the sync queue consumer", () => {
     assert.deepEqual(neighbour.calls, ["ack"], "and its batch-mate is fine");
     assert.equal(coreWrites.length, 2, "written, not acked into the void");
     assert.equal(
-      coreWrites[0]!.blockRows![0]!.block_number,
+      coreWrites[0]!.blockRows[0]!.block_number,
       6_100_001,
       "the decompressed block reached the write",
     );
@@ -504,9 +474,9 @@ describe("the sync queue consumer", () => {
     assert.deepEqual(chainDetail.calls, ["ack"]);
     assert.deepEqual(neighbour.calls, ["ack"], "the batch-mate still landed");
     assert.equal(coreWrites.length, 2, "and its rows were written");
-    assert.equal(coreWrites[0]!.blockRows![0]!.block_number, 6_100_000);
+    assert.equal(coreWrites[0]!.blockRows[0]!.block_number, 6_100_000);
     assert.equal(
-      coreWrites[0]!.extrinsicRows!.length,
+      coreWrites[0]!.extrinsicRows.length,
       1,
       "both families landed in one write, which is why they travel together",
     );
