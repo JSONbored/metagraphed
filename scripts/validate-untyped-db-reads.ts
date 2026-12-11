@@ -57,7 +57,7 @@ import { repoRoot } from "./lib.ts";
  * How they were typed matters more than that they were. A read is not typed by
  * writing down what its author believed the row looked like -- that is the
  * same hand-rolling in a longer form. Each one names the GENERATED interface
- * for its table (`generated/db/types.ts`, introspected from Neon), narrowed
+ * for its table (`generated/db/types.ts`, from the compatibility row snapshot), narrowed
  * with `Pick` to the columns it selects and indexed access for a single
  * column, so a column whose Postgres type changes changes the read's type
  * without anybody being told to look. Where a constant builds the SQL text,

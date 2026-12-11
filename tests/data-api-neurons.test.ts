@@ -14,9 +14,8 @@
 // query on the way.
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
-import fs from "node:fs";
-import path from "node:path";
-import { beforeAll, beforeEach, test, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, beforeEach, test, vi } from "vitest";
 import { NO_NATIVE_WRITERS, pgMockEnv } from "./helpers/pg-mock.ts";
 import type { Row } from "./row-type.ts";
 import {
@@ -54,64 +53,47 @@ const {
   refreshExplorerDirectoryMaterialization,
 } = await import("../workers/data-api.ts");
 
-/**
- * The REAL Neon DDL for every table this route family touches (#10328).
- *
- * Six SQLite fixtures became four migrations, and the collapse is the point:
- * the fixture set was a hand-curated subset, so "which tables does this lane
- * need" was a judgement made once and never rechecked. On the real files a
- * lane either finds its table or it does not.
- *
- * coerceNeuronSyncRow turns three flag columns into real booleans for Postgres
- * BOOLEAN -- a bind node:sqlite refuses outright -- and the prune emits
- * `unnest($1::int[], $2::bigint[])`, an ARRAY-typed cast the SQLite
- * translation deleted before the engine ever saw it.
- */
 const MIGRATIONS = [
-  "tests/fixtures/neon-schema/0001_side_tables.sql",
-  "tests/fixtures/neon-schema/0002_probe_observations.sql",
-  "tests/fixtures/neon-schema/0005_remaining_d1_tables.sql",
-  "tests/fixtures/neon-schema/0007_hand_created_tables.sql",
-  // #10929: owner-capture joins the rollup to the declared owner, and
-  // `subnet_ownership` arrives in its own later migration.
-  "tests/fixtures/neon-schema/0024_subnet_ownership.sql",
-  // #10933: the treasury readings store, exercised end to end because its
-  // CHECK constraints are the only thing standing between a private extractor
-  // and a published contradiction.
-  "tests/fixtures/neon-schema/0028_treasury_readings.sql",
-  // #10932: same argument for the compute declarations -- the extractor writes
-  // from a private lane, so its CHECK constraints are the only enforcement.
-  "tests/fixtures/neon-schema/0029_compute_declarations.sql",
-  // #11282: and the migration that widened those CHECKs for a declaration
-  // naming no role. Applied here because this file exists to run the REAL DDL
-  // -- omitting it would test the extractor against a schema production no
-  // longer has, which is the failure mode the hand-curated fixture set had.
-  "tests/fixtures/neon-schema/0030_compute_declarations_unscoped.sql",
-]
-  .map((f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"))
-  // #11095: the emission-split USD legs read tao_usd_index, whose home
-  // migration (0003) also creates history tables that collide with the
-  // shapes the later files above establish under IF NOT EXISTS. Slice the
-  // ONE table's block out of the real migration rather than restating its
-  // DDL: the CREATE TABLE and its trailing index, single-sourced.
-  .concat(
-    (() => {
-      const migration = fs.readFileSync(
-        path.join(
-          process.cwd(),
-          "tests/fixtures/neon-schema/0003_append_only_histories.sql",
-        ),
-        "utf8",
+  "0007_registry_health.sql",
+  "0012_economic_history.sql",
+  "0022_closed_day_revisions.sql",
+  "0024_neuron_documents.sql",
+].map((file) => readFileSync(`migrations/postgres/${file}`, "utf8"));
+
+type CompatibilityColumn = {
+  table: string;
+  column: string;
+  udt: string;
+  nullable: boolean;
+};
+
+const compatibilityColumns = JSON.parse(
+  readFileSync("db/legacy-row-schema.json", "utf8"),
+) as CompatibilityColumn[];
+
+const compatibilityKeys = {
+  neurons: "netuid, uid",
+  neuron_daily: "netuid, uid, snapshot_date",
+  account_position_daily: "account, netuid, snapshot_date",
+};
+
+const identifier = (name: string) => `"${name.replaceAll('"', '""')}"`;
+
+// The compatibility writer still accepts flat rows for these three tables.
+// The snapshot supplies their columns. Their composite keys exercise the
+// writer's conflict targets independently of the SQL it emits.
+const compatibilitySchema = Object.entries(compatibilityKeys)
+  .map(([table, key]) => {
+    const columns = compatibilityColumns
+      .filter((entry) => entry.table === table)
+      .map(
+        ({ column, udt, nullable }) =>
+          `${identifier(column)} pg_catalog.${identifier(udt)}${nullable ? "" : " NOT NULL"}`,
       );
-      const start = migration.indexOf(
-        "CREATE TABLE IF NOT EXISTS tao_usd_index",
-      );
-      const end = migration.indexOf("CREATE TABLE", start + 1);
-      if (start === -1 || end === -1)
-        throw new Error("tao_usd_index block not found in migration 0003");
-      return [migration.slice(start, end)];
-    })(),
-  );
+    assert.ok(columns.length > 0, table);
+    return `CREATE TABLE IF NOT EXISTS app.${identifier(table)} (${columns.join(", ")}, PRIMARY KEY (${key}));`;
+  })
+  .join("\n");
 
 /** Tables a test may write, emptied between tests. */
 const SEEDED_TABLES = [
@@ -342,16 +324,17 @@ const count = async (table: string) =>
       .n,
   );
 
-// ONE instance for the file, TRUNCATE between tests. Several tests DROP a
-// table on purpose to reach a decline path, so beforeEach re-applies the
-// migrations first -- every statement is IF NOT EXISTS, a no-op otherwise.
 beforeAll(async () => {
   db = new PGlite();
   for (const sql of MIGRATIONS) await db.exec(sql);
+  await db.exec("SET search_path TO app");
 });
 
+afterAll(async () => db.close());
+
 beforeEach(async () => {
-  for (const sql of MIGRATIONS) await db.exec(sql);
+  // Error-path tests remove a compatibility relation to exercise real SQL failures.
+  await db.exec(compatibilitySchema);
   await db.exec(`TRUNCATE ${SEEDED_TABLES.join(", ")}`);
   pg.control.queries.length = 0;
   pg.control.failNext = null;
@@ -403,7 +386,7 @@ test("neurons-sync writes neurons, neuron_daily, and account_position_daily from
   assert.equal(stored.hotkey, "5Hot7-0");
   // A REAL BOOLEAN. This read `1, "boolean stored as INTEGER 1"` -- which was
   // node:sqlite's coercion showing through the double, not the store: the
-  // column is BOOLEAN in tests/fixtures/neon-schema/0007.
+  // column is BOOLEAN in the compatibility schema.
   assert.equal(stored.validator_permit, true);
   assert.equal(stored.take, 0.18);
   const daily = await one(
@@ -742,7 +725,7 @@ test("THE CHECK CONSTRAINTS REFUSE A DECLARATION THAT CONTRADICTS ITSELF", async
          observed_at, first_seen, found, miner) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [...base, false, JSON.stringify({ cpu: {} })],
     ),
-    /nothing_found_declares_nothing/,
+    { code: "23514" },
   );
   // ...and found:true must carry one.
   await assert.rejects(
@@ -751,7 +734,7 @@ test("THE CHECK CONSTRAINTS REFUSE A DECLARATION THAT CONTRADICTS ITSELF", async
          observed_at, first_seen, found) VALUES (?, ?, ?, ?, ?, ?)`,
       [...base, true],
     ),
-    /finding_needs_a_stanza/,
+    { code: "23514" },
   );
   // A stanza must be an OBJECT. A YAML list reaching this column means the
   // extractor read the wrong node, and every reader below would be indexing
@@ -762,7 +745,7 @@ test("THE CHECK CONSTRAINTS REFUSE A DECLARATION THAT CONTRADICTS ITSELF", async
          observed_at, first_seen, found, miner) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [...base, true, JSON.stringify(["4 cores"])],
     ),
-    /stanzas_are_objects/,
+    { code: "23514", constraint: "compute_declarations_miner_check" },
   );
   // Seconds where millis belong is the shape a unit mix-up takes.
   await assert.rejects(
@@ -771,7 +754,12 @@ test("THE CHECK CONSTRAINTS REFUSE A DECLARATION THAT CONTRADICTS ITSELF", async
          observed_at, first_seen, found, miner) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [7, "u2", "sha1234", 1760000000, 1760000000000, true, JSON.stringify({})],
     ),
-    /observed_at_is_millis/,
+    { code: "23514", constraint: "compute_declarations_observed_at_check" },
+  );
+  await seed(
+    `INSERT INTO compute_declarations (netuid, source_url, read_at_sha,
+       observed_at, first_seen, found, miner) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [...base, true, JSON.stringify({ cpu: {} })],
   );
 });
 
@@ -784,7 +772,7 @@ test("THE CHECK CONSTRAINTS REFUSE A SELF-CONTRADICTING ROW", async () => {
          first_seen, found, declared_share) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [7, "u1", "sha", 1760000000000, 1760000000000, false, 0.1],
     ),
-    /nothing_found_declares_nothing/,
+    { code: "23514" },
     "found:false may not carry a share",
   );
   await assert.rejects(
@@ -793,7 +781,7 @@ test("THE CHECK CONSTRAINTS REFUSE A SELF-CONTRADICTING ROW", async () => {
          first_seen, found) VALUES (?, ?, ?, ?, ?, ?)`,
       [7, "u2", "sha", 1760000000000, 1760000000000, true],
     ),
-    /finding_needs_a_share/,
+    { code: "23514" },
     "found:true must say what it found",
   );
   await assert.rejects(
@@ -802,8 +790,13 @@ test("THE CHECK CONSTRAINTS REFUSE A SELF-CONTRADICTING ROW", async () => {
          first_seen, found, declared_share) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [7, "u3", "sha", 1760000000000, 1760000000000, true, 10],
     ),
-    /share_is_a_fraction/,
+    { code: "23514", constraint: "treasury_readings_declared_share_check" },
     "a percentage written where a fraction belongs must not land",
+  );
+  await seed(
+    `INSERT INTO treasury_readings (netuid, source_url, read_at_sha, observed_at,
+       first_seen, found, declared_share) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [7, "u1", "sha", 1760000000000, 1760000000000, true, 0.1],
   );
 });
 
