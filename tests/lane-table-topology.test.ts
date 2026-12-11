@@ -192,7 +192,9 @@ describe("the gate refuses declarations that would misdirect a rule", () => {
       Record<string, LaneTableTopology>
     >;
     assert.ok(
-      problemsFor(bad, cols).join("\n").includes(`absent from ${SNAPSHOT_PATH}`),
+      problemsFor(bad, cols)
+        .join("\n")
+        .includes(`absent from ${SNAPSHOT_PATH}`),
     );
   });
 
