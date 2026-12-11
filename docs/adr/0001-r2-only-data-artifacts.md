@@ -119,8 +119,9 @@ not need redeploying when data changes):
   Smart Placement.
 - **Data → scheduled refresh** (`publish-cloudflare.yml`, repurposed). On a 6h
   cron (and `workflow_dispatch`): production build (probes + adapters) → validate
-  (freshness/probe-health gate) → `r2:upload` (versioned + `latest/`) →
-  `kv:publish` (the `metagraph:latest` pointer) → `smoke:live`. No worker deploy
+  (freshness/probe-health gate) → `registry:stage` (check the staged artifact bytes
+  against their manifest) → `registry:publish` (publish, verify, and select the new
+  `metagraph:latest` pointer) → `smoke:live`. No worker deploy
   (Cloudflare Builds owns it); the redundant Cloudflare dry-runs removed.
 
 Net: a docs commit no longer re-probes 1k+ surfaces; data refreshes on its own

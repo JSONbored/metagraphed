@@ -532,7 +532,7 @@ Known status is distinct from configured monitoring and freshness. Endpoint-reso
 - `METAGRAPH_WRITE_PROBE_RESULTS=1 npm run probes:smoke`: run live read-only probes and persist the RPC/endpoint artifacts, per-subnet badge data, and the daily `health/history` snapshot. Current-state health now persists to the local fallback cache only (`.cache/metagraphed/health/latest.json`, which `build-artifacts.ts` reads) — it no longer writes the retired static `health/latest.json`, `health/summary.json`, or `health/subnets/*.json` paths the live API serves from KV and unconditionally 410s.
 - `npm run r2:manifest`: regenerate the Cloudflare R2 manifest from current public artifacts.
 - `npm run r2:download:dry-run`: summarize an R2 restore/download without writing local files.
-- `npm run kv:publish:dry-run`: summarize KV latest pointer, feature flags, endpoint pool, and freshness control records.
+- `npm run registry:publish:dry-run`: verify the staged artifacts against their manifest and report the artifact count and total bytes, with zero remote writes.
 - `npm run validate:schemas`: run strict JSON Schema validation over registry inputs and public artifacts.
 - `npm run validate:api`: validate Worker API routes over local artifacts.
 - `npm run validate:contract-drift`: validate schema bundle, OpenAPI, generated TypeScript, generated client, and typed route response parity.
