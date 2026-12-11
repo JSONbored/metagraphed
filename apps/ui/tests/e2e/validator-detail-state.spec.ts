@@ -93,7 +93,7 @@ test.describe("Validator detail secondary query states", () => {
 test.describe("Validator basket holdings", () => {
   test.use({ hasTouch: true });
 
-  test("opens exact holding amounts by touch and keyboard at each comparison width", async ({
+  test("opens exact holding amounts by touch and keyboard in both themes at each width", async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
@@ -129,23 +129,26 @@ test.describe("Validator basket holdings", () => {
     const alpha = table.getByText("1234567890.123456789 α", { exact: true });
     const spot = table.getByText("140774116.426904167τ", { exact: true });
     const realizable = table.getByText("130000000.000000001τ", { exact: true });
-    for (const width of [375, 768, 1280]) {
-      await page.setViewportSize({ width, height: 900 });
-      await expect(disclosure).toBeVisible();
-      if (width === 375) {
-        await disclosure.tap();
-      } else {
-        await disclosure.press("Enter");
+    for (const colorScheme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      for (const width of [375, 768, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect(disclosure).toBeVisible();
+        if (width === 375) {
+          await disclosure.tap();
+        } else {
+          await disclosure.press("Enter");
+        }
+        await expect(alpha).toBeVisible();
+        await expect(spot).toBeVisible();
+        await expect(realizable).toBeVisible();
+        await expect(table.getByRole("link", { name: "SN7", exact: true })).toHaveAttribute(
+          "href",
+          "/subnets/7",
+        );
+        await table.getByRole("button", { name: "Collapse row", exact: true }).press("Space");
+        await expect(alpha).toHaveCount(0);
       }
-      await expect(alpha).toBeVisible();
-      await expect(spot).toBeVisible();
-      await expect(realizable).toBeVisible();
-      await expect(table.getByRole("link", { name: "SN7", exact: true })).toHaveAttribute(
-        "href",
-        "/subnets/7",
-      );
-      await table.getByRole("button", { name: "Collapse row", exact: true }).press("Space");
-      await expect(alpha).toHaveCount(0);
     }
   });
 });
