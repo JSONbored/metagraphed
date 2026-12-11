@@ -78,7 +78,7 @@ jobs:
         if: ${{ inputs.suite != 'stake' }}
         shell: bash
         env:
-          ECONOMICS_PARITY_RPC_URL: https://archive.chain.opentensor.ai
+          ECONOMICS_PARITY_RPC_URL: https://bittensor-finney.api.onfinality.io/public
           ECONOMICS_PARITY_SAMPLE: ${{ inputs.sample || '5' }}
         run: |
           set -o pipefail
