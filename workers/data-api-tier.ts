@@ -336,7 +336,8 @@ export async function tryDataApiTier(
   request: Request,
   flagName: ForwardableTierFlag,
 ): Promise<Record<string, unknown> | null> {
-  if (!env.DATA_API) return markDataApiTierFallback();
+  // An unbound deployment takes its ordinary fallback and cache policy.
+  if (!env.DATA_API) return null;
   const upstreamRequest =
     request.method === "HEAD"
       ? new Request(request, { method: "GET" })

@@ -116,12 +116,12 @@ test("tryDataApiTier: a non-2xx from a forwarded 'd1' flag degrades to null (the
   assert.equal(result, null);
 });
 
-test("tryDataApiTier: no DATA_API binding falls back and bumps the fallback generation", async () => {
+test("tryDataApiTier: no DATA_API binding falls back without marking an outage", async () => {
   const before = currentDataApiTierFallbackGeneration();
   const env = mockEnv({ METAGRAPH_NEURONS_SOURCE: "data-api" });
   const result = await tryDataApiTier(env, req(), "METAGRAPH_NEURONS_SOURCE");
   assert.equal(result, null);
-  assert.equal(currentDataApiTierFallbackGeneration(), before + 1);
+  assert.equal(currentDataApiTierFallbackGeneration(), before);
 });
 
 test("tryDataApiTier: DATA_API.fetch throwing falls back and bumps the fallback generation", async () => {

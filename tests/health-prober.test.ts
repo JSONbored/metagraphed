@@ -1491,11 +1491,17 @@ describe("runHealthProber probe-sweep persistence", () => {
     assert.equal(called, false);
   });
 
-  test("no-ops (no DATA_API call) when no health source forwards", async () => {
-    let called = false;
+  test("reads prior status from bound DATA_API without a source setting", async () => {
+    const requests: string[] = [];
     const result = await runHealthProber(
       mockEnv({
-        DATA_API: { fetch: async () => ((called = true), new Response("{}")) },
+        DATA_API: {
+          async fetch(request: Request) {
+            const url = new URL(request.url);
+            requests.push(url.pathname + url.search);
+            return Response.json({ rows: [] });
+          },
+        },
       }),
       FAKE_CTX,
       proberOverrides({
@@ -1508,7 +1514,7 @@ describe("runHealthProber probe-sweep persistence", () => {
       }),
     );
     assert.equal(result.ok, true);
-    assert.equal(called, false);
+    assert.deepEqual(requests, ["/api/v1/internal/health-status-live?since=0"]);
   });
 
   test("a DATA_API failure never affects runHealthProber's own result", async () => {

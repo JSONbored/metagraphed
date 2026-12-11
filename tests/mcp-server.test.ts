@@ -24299,10 +24299,9 @@ describe("MCP chain-*/subnet-* analytics tools — Postgres tier wiring", () => 
         ? `${tool} (validator_permit=true)`
         : tool;
 
-    test(`${label}: flag=postgres uses Postgres data at the REST-equivalent path`, async () => {
+    test(`${label}: uses bound DATA_API at the REST-equivalent path`, async () => {
       let captured;
       const env = {
-        METAGRAPH_NEURONS_SOURCE: "data-api",
         DATA_API: {
           fetch: async (req: Request) => {
             const reqUrl = new URL(req.url);
@@ -24328,9 +24327,8 @@ describe("MCP chain-*/subnet-* analytics tools — Postgres tier wiring", () => 
       assert.equal(captured, path, label);
     });
 
-    test(`${label}: flag=postgres falls back to the schema-stable empty shape on failure`, async () => {
+    test(`${label}: falls back to the schema-stable empty shape on binding failure`, async () => {
       const env = {
-        METAGRAPH_NEURONS_SOURCE: "data-api",
         DATA_API: {
           fetch: async () => {
             throw new Error("boom");
@@ -24343,20 +24341,11 @@ describe("MCP chain-*/subnet-* analytics tools — Postgres tier wiring", () => 
     });
   }
 
-  test("flag absent uses the schema-stable empty shape even when DATA_API is bound (unflipped)", async () => {
-    const env = {
-      DATA_API: {
-        fetch: async () =>
-          Response.json({ schema_version: 1, marker: "should-not-be-used" }),
-      },
-    };
+  test("uses the schema-stable fallback when DATA_API is absent", async () => {
     for (const { tool, args } of CASES) {
-      const res = await callTool(tool, args, { env });
-      assert.equal(
-        res.body.result.structuredContent.marker,
-        undefined,
-        `${tool} should not reach DATA_API without the flag`,
-      );
+      const res = await callTool(tool, args);
+      assert.equal(res.body.result.isError, false, tool);
+      assert.ok(res.body.result.structuredContent, tool);
     }
   });
 });
@@ -24640,15 +24629,10 @@ describe("MCP blocks-tier chain-explorer tools — no tier read (#10190)", () =>
   }
 });
 
-// get_subnet_hyperparams / get_subnet_hyperparams_history are gated on
-// METAGRAPH_SUBNET_HYPERPARAMS_SOURCE, not METAGRAPH_NEURONS_SOURCE, so they
-// don't fit the shared CASES loop above (which hardcodes the neurons-tier
-// flag) -- same two-test-per-tool contract, just with the correct flag name.
 describe("MCP get_subnet_hyperparams* tools — Postgres tier wiring", () => {
-  test("get_subnet_hyperparams: flag=postgres uses Postgres data at the REST-equivalent path", async () => {
+  test("get_subnet_hyperparams: uses bound DATA_API at the REST-equivalent path", async () => {
     let captured;
     const env = {
-      METAGRAPH_SUBNET_HYPERPARAMS_SOURCE: "data-api",
       DATA_API: {
         fetch: async (req: Request) => {
           const reqUrl = new URL(req.url);
@@ -24667,9 +24651,8 @@ describe("MCP get_subnet_hyperparams* tools — Postgres tier wiring", () => {
     assert.equal(captured, "/api/v1/subnets/7/hyperparameters");
   });
 
-  test("get_subnet_hyperparams: flag=postgres falls back to the schema-stable empty shape on failure", async () => {
+  test("get_subnet_hyperparams: falls back on binding failure", async () => {
     const env = {
-      METAGRAPH_SUBNET_HYPERPARAMS_SOURCE: "data-api",
       DATA_API: {
         fetch: async () => {
           throw new Error("boom");
@@ -24685,25 +24668,15 @@ describe("MCP get_subnet_hyperparams* tools — Postgres tier wiring", () => {
     assert.equal(res.body.result.structuredContent.marker, undefined);
   });
 
-  test("get_subnet_hyperparams: flag absent uses the schema-stable empty shape even when DATA_API is bound (unflipped)", async () => {
-    const env = {
-      DATA_API: {
-        fetch: async () =>
-          Response.json({ schema_version: 1, marker: "should-not-be-used" }),
-      },
-    };
-    const res = await callTool(
-      "get_subnet_hyperparams",
-      { netuid: 7 },
-      { env },
-    );
-    assert.equal(res.body.result.structuredContent.marker, undefined);
+  test("get_subnet_hyperparams: returns an empty snapshot without DATA_API", async () => {
+    const res = await callTool("get_subnet_hyperparams", { netuid: 7 });
+    assert.equal(res.body.result.isError, false);
+    assert.equal(res.body.result.structuredContent.hyperparameters, null);
   });
 
-  test("get_subnet_hyperparams_history: flag=postgres uses Postgres data at the REST-equivalent path", async () => {
+  test("get_subnet_hyperparams_history: uses bound DATA_API at the REST-equivalent path", async () => {
     let captured;
     const env = {
-      METAGRAPH_SUBNET_HYPERPARAMS_SOURCE: "data-api",
       DATA_API: {
         fetch: async (req: Request) => {
           const reqUrl = new URL(req.url);
@@ -24725,10 +24698,9 @@ describe("MCP get_subnet_hyperparams* tools — Postgres tier wiring", () => {
     );
   });
 
-  test("get_subnet_hyperparams_history: flag=postgres forwards a supplied limit/offset", async () => {
+  test("get_subnet_hyperparams_history: forwards a supplied limit/offset", async () => {
     let captured;
     const env = {
-      METAGRAPH_SUBNET_HYPERPARAMS_SOURCE: "data-api",
       DATA_API: {
         fetch: async (req: Request) => {
           const reqUrl = new URL(req.url);
@@ -24748,10 +24720,9 @@ describe("MCP get_subnet_hyperparams* tools — Postgres tier wiring", () => {
     );
   });
 
-  test("get_subnet_hyperparams_history: flag=postgres forwards a supplied cursor", async () => {
+  test("get_subnet_hyperparams_history: forwards a supplied cursor", async () => {
     let captured;
     const env = {
-      METAGRAPH_SUBNET_HYPERPARAMS_SOURCE: "data-api",
       DATA_API: {
         fetch: async (req: Request) => {
           const reqUrl = new URL(req.url);
@@ -24771,9 +24742,8 @@ describe("MCP get_subnet_hyperparams* tools — Postgres tier wiring", () => {
     );
   });
 
-  test("get_subnet_hyperparams_history: flag=postgres falls back to the schema-stable empty shape on failure", async () => {
+  test("get_subnet_hyperparams_history: falls back on binding failure", async () => {
     const env = {
-      METAGRAPH_SUBNET_HYPERPARAMS_SOURCE: "data-api",
       DATA_API: {
         fetch: async () => {
           throw new Error("boom");
@@ -24789,19 +24759,10 @@ describe("MCP get_subnet_hyperparams* tools — Postgres tier wiring", () => {
     assert.equal(res.body.result.structuredContent.marker, undefined);
   });
 
-  test("get_subnet_hyperparams_history: flag absent uses the schema-stable empty shape even when DATA_API is bound (unflipped)", async () => {
-    const env = {
-      DATA_API: {
-        fetch: async () =>
-          Response.json({ schema_version: 1, marker: "should-not-be-used" }),
-      },
-    };
-    const res = await callTool(
-      "get_subnet_hyperparams_history",
-      { netuid: 7 },
-      { env },
-    );
-    assert.equal(res.body.result.structuredContent.marker, undefined);
+  test("get_subnet_hyperparams_history: returns empty history without DATA_API", async () => {
+    const res = await callTool("get_subnet_hyperparams_history", { netuid: 7 });
+    assert.equal(res.body.result.isError, false);
+    assert.deepEqual(res.body.result.structuredContent.entries, []);
   });
 });
 
