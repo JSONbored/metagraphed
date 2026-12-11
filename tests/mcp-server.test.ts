@@ -26350,9 +26350,9 @@ describe("MCP event-stream honesty (#9307)", () => {
       } as unknown as ExecutionContext,
     );
     assert.equal(rest.status, 200);
-    const out = SubnetDeregistrationsArtifactSchema.parse(
-      (await rest.json()).data,
-    );
+    const body = (await rest.json()) as Row;
+    assert.equal(body.ok, true);
+    const out = SubnetDeregistrationsArtifactSchema.parse(body.data);
     assert.deepEqual(out, mcp.body.result.structuredContent);
     assert.equal(out.deregistrations, 1);
     assert.deepEqual(out.events, [
