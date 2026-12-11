@@ -2,9 +2,7 @@ import { expect, test } from "@playwright/test";
 import { gotoThroughRestart } from "./server-restart";
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`design compositions keep examples reachable in ${colorScheme} mode`, async ({
-    page,
-  }) => {
+  test(`design compositions keep examples reachable in ${colorScheme} mode`, async ({ page }) => {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await gotoThroughRestart(page, "/design/primitives");
     const section = page.locator("#page-compositions");
