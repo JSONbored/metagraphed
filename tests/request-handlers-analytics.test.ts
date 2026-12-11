@@ -1969,9 +1969,7 @@ describe("health analytics use the observations store", () => {
     } as unknown as Fetcher;
     env.METAGRAPH_HEALTH_DB.prepare = () => {
       d1Called = true;
-      throw new Error(
-        "the retired health store must not be queried",
-      );
+      throw new Error("the retired health store must not be queried");
     };
     const res = await handleBulkHealthTrends(
       req("/api/v1/health/trends"),
@@ -2008,9 +2006,7 @@ describe("health analytics use the observations store", () => {
     } as unknown as Fetcher;
     env.METAGRAPH_HEALTH_DB.prepare = () => {
       d1Called = true;
-      throw new Error(
-        "the retired health store must not be queried",
-      );
+      throw new Error("the retired health store must not be queried");
     };
     const p = `/api/v1/subnets/${NETUID}/health/trends`;
     const res = await handleHealthTrends(req(p), env, NETUID, url(p), ctx);
@@ -2043,9 +2039,7 @@ describe("health analytics use the observations store", () => {
     } as unknown as Fetcher;
     env.METAGRAPH_HEALTH_DB.prepare = () => {
       d1Called = true;
-      throw new Error(
-        "the retired health store must not be queried",
-      );
+      throw new Error("the retired health store must not be queried");
     };
     const p = `/api/v1/subnets/${NETUID}/health/percentiles?window=7d`;
     const res = await handleHealthPercentiles(req(p), env, NETUID, url(p), ctx);
@@ -2078,9 +2072,7 @@ describe("health analytics use the observations store", () => {
     } as unknown as Fetcher;
     env.METAGRAPH_HEALTH_DB.prepare = () => {
       d1Called = true;
-      throw new Error(
-        "the retired health store must not be queried",
-      );
+      throw new Error("the retired health store must not be queried");
     };
     const p = `/api/v1/subnets/${NETUID}/health/incidents?window=7d`;
     const res = await handleHealthIncidents(req(p), env, NETUID, url(p), ctx);
@@ -2117,9 +2109,7 @@ describe("health analytics use the observations store", () => {
     } as unknown as Fetcher;
     env.METAGRAPH_HEALTH_DB.prepare = () => {
       d1Called = true;
-      throw new Error(
-        "the retired health store must not be queried",
-      );
+      throw new Error("the retired health store must not be queried");
     };
     const p = "/api/v1/incidents?window=7d";
     const res = await handleGlobalIncidents(req(p), env, url(p));
