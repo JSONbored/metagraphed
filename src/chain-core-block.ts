@@ -13,7 +13,7 @@ import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import { safeBlockNumber } from "./history-readers.ts";
 import { recordOrNull } from "./read-store.ts";
 
-export interface ChainCoreBlock {
+interface ChainCoreBlock {
   row: Record<string, unknown>;
   neighbours: { prev?: number; next?: number };
 }
