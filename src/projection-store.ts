@@ -22,11 +22,10 @@ export interface ArtifactObjectStore {
   ): Promise<{ json(): Promise<unknown>; etag?: string; size?: number } | null>;
 }
 
-/** Optional bindings are checked at runtime, including untyped history-reader D1 ports. */
+/** Optional bindings are checked at runtime. */
 export interface ArtifactStoreEnv {
   METAGRAPH_R2_TIMEOUT_MS?: string;
   NATIVE_PROJECTIONS?: string;
-  D1_STATE?: unknown;
   METAGRAPH_ARCHIVE?: Partial<ArtifactObjectStore>;
 }
 

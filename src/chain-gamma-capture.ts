@@ -1,15 +1,14 @@
 // The Gamma subsystem, the on-chain service registry and the TAO/USD oracle,
 // captured from chain storage.
 //
-// Migrations 0047 and 0048 gave this state its tables and the serving tier its
-// readers (REST, GraphQL, MCP) at runtime v490, and left the writers to an
-// engine that never ran: every route answered 200 with `captured_at: null`
-// while mainnet carried live deposits, prices and services. This lane fills
-// them from the runtime's own storage, read at ONE finalized block so every row
-// of a capture describes the same chain state.
+// This lane reads it from the runtime's own storage at ONE finalized block, so
+// every row of a capture describes the same chain state, and writes it to the
+// typed tables of migration 0074 (the market store's pool samples and oracle
+// anchor, the gamma state store's validity ranges) and each subnet's
+// mechanisms to app.subnet_mechanisms.
 //
 // THE SHAPES ARE v497's, read from the runtime (opentensor/subtensor
-// `pallets/subtensor/src/lib.rs`), not v490's that the tables were drawn for:
+// `pallets/subtensor/src/lib.rs`):
 //
 //   GammaEnabled                    bool
 //   SubnetGammaEnabled              Identity(NetUid) -> bool
@@ -42,13 +41,10 @@
 // decode, never for what the chain simply defaults. The subnets are the ones
 // SubnetState lists, the same set the emission capture reads.
 //
-// Where v497 moved a shape the v490 column cannot hold, the column is left
-// NULL rather than filled with something else under its name:
-// `SubnetGammaEmission` is now a list of (target, share) pairs, so
-// `subnet_gamma.emission` stays NULL until a column carries the shares;
-// `UnconvertedGammaEmission` is now per target, so the column carries the
-// subnet's total across its targets; a deposit has no spender any more, so
-// `spender` is NULL.
+// `SubnetGammaEmission` is now a list of (target, share) pairs, which the
+// routes' `emission` field does not carry, so it stays NULL;
+// `UnconvertedGammaEmission` is now per target, so a pool sample carries the
+// subnet's total across its targets; a deposit has no spender any more.
 
 import { chainRpc } from "./chain-rpc.ts";
 import {
@@ -91,24 +87,11 @@ import {
   subnetNetuids,
 } from "./chain-storage-read.ts";
 
-/** The tables one capture writes, in one transaction. */
+/** The app tables one capture writes, in one transaction. Gamma, its
+ * deposits, the services and the oracle go to the typed tables alone. */
 export const CHAIN_GAMMA_CAPTURE_TABLES = Object.freeze([
-  "chain_gamma",
-  "subnet_gamma",
-  "gamma_deposits",
-  "subnet_services",
   "subnet_mechanisms",
-  "tao_usd_oracle",
 ] as const);
-
-/** How much of the per-subnet series is kept: the history route caps a read
- * at 1,024 rows a subnet, and a 15-minute capture fills that in ten days. */
-export const SUBNET_GAMMA_RETENTION_MS = 30 * 86_400_000;
-/** One bounded sweep per tick, like every capture lane's retention. */
-export const SUBNET_GAMMA_PRUNE_MAX_ROWS = 5_000;
-
-/** TaoUsdPrice is in gamma units per TAO, and gamma is 10^9 units a dollar. */
-const GAMMA_UNITS_PER_USD = 1e9;
 
 const prefix = (item: string) =>
   bytesToHex(storageMapPrefix("SubtensorModule", item));
@@ -522,48 +505,13 @@ function valueQuery<T>(
   return value === undefined ? fallback : decoded(value, read, miss);
 }
 
-/** The statements one capture writes, in order, for one transaction. Pure. */
+/** The statements one capture writes to its app table, in order, for one
+ * transaction: each subnet's mechanisms. Pure. */
 export function chainGammaStatements(
   snapshot: ChainGammaSnapshot,
   capturedAt: number,
 ): { text: string; values: unknown[] }[] {
   const out: { text: string; values: unknown[] }[] = [];
-  if (snapshot.enabled !== null)
-    out.push({
-      text: "INSERT INTO chain_gamma (enabled, captured_at) VALUES (?, ?) ON CONFLICT (captured_at) DO NOTHING",
-      values: [snapshot.enabled, capturedAt],
-    });
-  for (const s of snapshot.subnets)
-    out.push({
-      text:
-        "INSERT INTO subnet_gamma (netuid, enabled, price, emission, pending_emission, " +
-        "unconverted_emission, whitelisted, captured_at) VALUES (?, ?, ?, NULL, ?, ?, ?, ?) " +
-        "ON CONFLICT (netuid, captured_at) DO NOTHING",
-      values: [
-        s.netuid,
-        s.enabled,
-        s.price,
-        s.pending,
-        s.unconverted,
-        s.whitelisted,
-        capturedAt,
-      ],
-    });
-  if (snapshot.services !== null) {
-    for (const s of snapshot.services)
-      out.push({
-        text:
-          "INSERT INTO subnet_services (netuid, hotkey, service_url, set_at, captured_at) " +
-          "VALUES (?, ?, ?, NULL, ?) ON CONFLICT (netuid, hotkey) DO UPDATE SET " +
-          "service_url = EXCLUDED.service_url, captured_at = EXCLUDED.captured_at",
-        values: [s.netuid, s.hotkey, s.url, capturedAt],
-      });
-    // A whole listing proves what is gone: a removed service deletes its row.
-    out.push({
-      text: "DELETE FROM subnet_services WHERE captured_at < ?",
-      values: [capturedAt],
-    });
-  }
   if (snapshot.mechanisms !== null) {
     for (const m of snapshot.mechanisms)
       out.push({
@@ -580,52 +528,12 @@ export function chainGammaStatements(
       values: [capturedAt],
     });
   }
-  if (snapshot.deposits !== null) {
-    for (const d of snapshot.deposits)
-      out.push({
-        text:
-          "INSERT INTO gamma_deposits (coldkey, hotkey, netuid, balance, spender, daily_cap, " +
-          "closed_at, captured_at) VALUES (?, ?, ?, ?, NULL, ?, NULL, ?) " +
-          "ON CONFLICT (coldkey, hotkey, netuid) DO UPDATE SET balance = EXCLUDED.balance, " +
-          "daily_cap = EXCLUDED.daily_cap, closed_at = NULL, captured_at = EXCLUDED.captured_at",
-        values: [
-          d.coldkey,
-          d.hotkey,
-          d.netuid,
-          d.balance,
-          d.dailyCap,
-          capturedAt,
-        ],
-      });
-    // A deposit a whole listing no longer holds was closed by this block.
-    out.push({
-      text: "UPDATE gamma_deposits SET closed_at = ? WHERE closed_at IS NULL AND captured_at < ?",
-      values: [snapshot.block, capturedAt],
-    });
-  }
-  if (snapshot.oracle !== null) {
-    const usd = Number(snapshot.oracle.accepted) / GAMMA_UNITS_PER_USD;
-    out.push({
-      text:
-        "INSERT INTO tao_usd_oracle (block_number, usd_per_tao, price_raw, oracle, observed_at, " +
-        "captured_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (block_number) DO NOTHING",
-      values: [
-        snapshot.oracle.fedAt,
-        usd > 0 ? usd : null,
-        snapshot.oracle.accepted,
-        snapshot.oracle.oracle,
-        capturedAt,
-        capturedAt,
-      ],
-    });
-  }
   return out;
 }
 
 /** The minimal producer-store surface (src/producer-store.ts), structural so
  * tests inject a plain object. */
 export interface ChainGammaDb {
-  run?(text: string, values?: unknown[]): Promise<{ changes: number }>;
   transaction?(
     statements: readonly { text: string; values?: unknown[] }[],
   ): Promise<{ changes: number }[]>;
@@ -784,7 +692,7 @@ export async function captureChainGamma(
   typed?: number;
   reason?: string;
 }> {
-  if (!db?.transaction || !db?.run)
+  if (!db?.transaction)
     return { ok: false, captured: 0, undecoded: 0, reason: "no_store_binding" };
   let snapshot: ChainGammaSnapshot;
   try {
@@ -811,16 +719,6 @@ export async function captureChainGamma(
       undecoded: snapshot.undecoded,
       reason: `write_failed: ${String((error as Error)?.message ?? error)}`,
     };
-  }
-  try {
-    await db.run(
-      `DELETE FROM subnet_gamma WHERE (netuid, captured_at) IN (
-        SELECT netuid, captured_at FROM subnet_gamma
-        WHERE captured_at < ? ORDER BY captured_at LIMIT ?)`,
-      [capturedAt - SUBNET_GAMMA_RETENTION_MS, SUBNET_GAMMA_PRUNE_MAX_ROWS],
-    );
-  } catch {
-    // Retention is housekeeping; the capture is what matters.
   }
   const typed = await writeTyped(snapshot, capturedAt, { market, gammaState });
   const problems = [

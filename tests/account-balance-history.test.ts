@@ -23,6 +23,7 @@ import {
   BALANCE_HISTORY_ROW_CAP,
   CAPTURED_FROM_TTL_MS,
   createStateBalanceDaysStore,
+  createStateBalancesStore,
 } from "../src/db/state-balance-days.ts";
 import { raoBigToTao } from "../src/lib/rao.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
@@ -713,5 +714,84 @@ describe("the route and MCP tool", () => {
       ((refused.structuredContent as Row).error as Row).code,
       "invalid_params",
     );
+  });
+});
+
+// The current balance /accounts/{ss58}/balance reads on mainnet, against the
+// real migration: state.balances joined to the balances family's
+// observation.
+describe("createStateBalancesStore", () => {
+  const OBSERVED_AT = "2026-12-04T14:00:00Z";
+
+  async function observe(block = 7_000_000) {
+    await db.query(
+      "INSERT INTO observations (family, block_number, observed_at) " +
+        "VALUES ('balances', $1, $2::timestamptz)",
+      [block, OBSERVED_AT],
+    );
+  }
+
+  async function balance(
+    account: string,
+    free: bigint,
+    reserved: bigint,
+    frozen: bigint,
+  ) {
+    await db.query(
+      "INSERT INTO balances (account, free, reserved, frozen, block_number) " +
+        "VALUES (decode($1, 'hex'), $2::bigint, $3::bigint, $4::bigint, 6999999)",
+      [account, String(free), String(reserved), String(frozen)],
+    );
+  }
+
+  test("reads the account's row at the family's newest whole observation", async () => {
+    await observe();
+    await balance(ACCOUNT_HEX, 5n * RAO, RAO, 2n);
+    await balance(OTHER_HEX, 9n * RAO, 0n, 0n);
+    const got = await createStateBalancesStore({ query: run(db) }).current(
+      ACCOUNT,
+    );
+    assert.deepEqual(got, {
+      observed_block: "7000000",
+      observed_ms: String(Date.parse(OBSERVED_AT)),
+      free: String(5n * RAO),
+      reserved: String(RAO),
+      frozen: "2",
+    });
+  });
+
+  test("an account without a row reads as observed with null amounts", async () => {
+    await observe();
+    await balance(OTHER_HEX, 9n * RAO, 0n, 0n);
+    const got = await createStateBalancesStore({ query: run(db) }).current(
+      EMPTY,
+    );
+    assert.deepEqual(got, {
+      observed_block: "7000000",
+      observed_ms: String(Date.parse(OBSERVED_AT)),
+      free: null,
+      reserved: null,
+      frozen: null,
+    });
+  });
+
+  test("no whole balances pass is null, even with rows present", async () => {
+    await balance(ACCOUNT_HEX, 5n * RAO, 0n, 0n);
+    assert.equal(
+      await createStateBalancesStore({ query: run(db) }).current(ACCOUNT),
+      null,
+    );
+  });
+
+  test("an invalid address is refused before any query", async () => {
+    let queried = false;
+    const store = createStateBalancesStore({
+      query: async () => {
+        queried = true;
+        return [];
+      },
+    });
+    await assert.rejects(store.current(BAD), /Invalid native balance identity/);
+    assert.equal(queried, false);
   });
 });

@@ -438,7 +438,14 @@ jobs:
           npm run format:check & fmt=$!
           rc=0
           wait $lint || rc=$?
-          wait $fmt || rc=$?
+          wait $fmt || {
+            rc=1
+            # Print the formatter's own rendering of each file it refuses,
+            # so a failure is fixable from this log alone.
+            npx prettier --list-different . | while read -r file; do
+              npx prettier "$file" | diff -u "$file" - || true
+            done
+          }
           exit $rc
 
       # Same class of check as Lint + format above: cheap, no build, no network
@@ -815,7 +822,7 @@ jobs:
         run: |
           npm run r2:manifest:dry-run
           npm run r2:download:dry-run
-          npm run kv:publish:dry-run
+          npm run registry:publish:dry-run
 
       - name: Worker bundle-size budget
         if: env.DOCS_ONLY != 'true'
@@ -1584,7 +1591,7 @@ jobs:
       # that out either.
       #
       # dist/native/, the node-server build's output (vite.config.ts sets it
-      # for METAGRAPHED_UI_BUILD_TARGET=node), not Nitro's library-default
+      # for every build), not Nitro's library-default
       # .output/. Both gates below measure the build the e2e job served.
       - name: SSR content isolation
         run: npm run check:ssr-content-isolation --workspace=apps/ui

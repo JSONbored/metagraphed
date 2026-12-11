@@ -127,7 +127,6 @@ describe("data-api's bundle boundary", () => {
     "src/mcp-server.ts",
     "src/x402.ts",
     "src/projection-write-store.ts",
-    "src/root-basket-pg.ts",
     "src/pg-pool.ts",
     "src/pg-caller.ts",
     "src/pg-store-runtime.ts",
@@ -614,17 +613,6 @@ describe("data-api's bundle boundary", () => {
         `something large was re-imported. See the named checks above.`,
     );
   });
-});
-
-test("indexed chain windows do not import capture cron wiring or route contracts", () => {
-  const graph = inputs("src/indexed-chain-windows.ts");
-  assert.ok(graph["src/raw-capture-floors.ts"]);
-  for (const forbidden of [
-    "src/raw-capture-sync.ts",
-    "src/contracts.ts",
-    "workers/config.ts",
-  ])
-    assert.ok(!graph[forbidden], `history reader imports ${forbidden}`);
 });
 
 test("websocket worker bundles without Node compatibility", () => {

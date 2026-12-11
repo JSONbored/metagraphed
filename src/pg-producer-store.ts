@@ -1,8 +1,6 @@
 import type { NativeSource } from "./native-api-process.ts";
 import type { NativeProducerEnv } from "./native-producer-store.ts";
 import { FAMILY_MIRROR_PLANS } from "./hyperparams-identity-neon-write.ts";
-import { LEDGER_MIRROR_PLANS } from "./ledger-neon-write.ts";
-import { PASS_TABLES } from "./pass-completeness.ts";
 import {
   BLOCKS_HEAD_NEON_LANE,
   RAW_CAPTURE_STATE_NEON_LANE,
@@ -13,12 +11,6 @@ const laneTables: Readonly<Record<string, readonly string[]>> = Object.freeze({
     Object.entries(FAMILY_MIRROR_PLANS).map(([lane, plan]) => [
       lane,
       [plan.latest.table, plan.history.table],
-    ]),
-  ),
-  ...Object.fromEntries(
-    Object.entries(LEDGER_MIRROR_PLANS).map(([lane, plan]) => [
-      lane,
-      [plan.table, PASS_TABLES[lane]],
     ]),
   ),
   [BLOCKS_HEAD_NEON_LANE]: ["blocks_head"],

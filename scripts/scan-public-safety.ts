@@ -81,13 +81,6 @@ const patterns: SafetyPattern[] = [
   {
     name: "local absolute path",
     regex: /\/Users\/|\/home\/|C:\\Users\\/,
-    // deploy/docker-compose.yml's --chain flag points at a path INSIDE the
-    // third-party subtensor Docker image (/home/subtensor/chainspecs/...),
-    // not a contributor's own machine -- verified against that image's
-    // documented layout. Allowlisted by this one exact, known-safe path
-    // rather than broadening /home/ generally, which stays a real signal for
-    // an actual leaked developer home directory.
-    allow: /\/home\/subtensor\//g,
   },
   { name: "private key marker", regex: /BEGIN [A-Z ]*PRIVATE KEY/ },
   // Covers every GitHub token prefix, not just the personal-access ghp_: gho_
@@ -401,23 +394,16 @@ function isSelfReferential(relativePath: string): boolean {
   return SELF_REFERENTIAL_PATHS.has(relativePath);
 }
 
-// `npm run types:workers` (TypeScript migration, metagraphed#7510/#7513) writes
-// these three via `wrangler types` -- verbatim Cloudflare Workers runtime type
-// declarations (Web Crypto's `CryptoKeyPair { publicKey; privateKey }`,
-// `URLPattern`'s `{ username; password; ... }` component-result shape, ...),
-// never hand-authored. Standard Web API vocabulary, not a real credential --
-// same rationale as isMirroredExternalSpec, but these can't be scoped by a
-// path-prefix regex the way a whole artifact directory can, since they live
-// alongside hand-written `workers/*.mjs`/`.ts` source. Re-running `wrangler
-// types` after a wrangler*.jsonc change can shift line numbers or add new
-// standard-library interfaces; if that adds a new soft-pattern false positive,
-// extend this set rather than loosen the underlying regex. Hard secret-value
-// patterns still apply.
-const GENERATED_WORKER_TYPES_PATHS = new Set([
-  "workers/worker-configuration.d.ts",
-  "workers/data-api.worker-configuration.d.ts",
-  "workers/registry-sync-api.worker-configuration.d.ts",
-]);
+// workers/workerd-runtime.d.ts holds the workerd runtime's type declarations
+// as `wrangler types` emitted them (Web Crypto's `CryptoKeyPair { publicKey;
+// privateKey }`, `URLPattern`'s `{ username; password; ... }` component-result
+// shape, ...), never hand-authored. Standard Web API vocabulary, not a real
+// credential -- same rationale as isMirroredExternalSpec, but it can't be
+// scoped by a path-prefix regex the way a whole artifact directory can, since
+// it lives alongside hand-written `workers/*.ts` source. If a runtime-types
+// update adds a new soft-pattern false positive, extend this set rather than
+// loosen the underlying regex. Hard secret-value patterns still apply.
+const GENERATED_WORKER_TYPES_PATHS = new Set(["workers/workerd-runtime.d.ts"]);
 function isGeneratedWorkerTypes(relativePath: string): boolean {
   return GENERATED_WORKER_TYPES_PATHS.has(relativePath);
 }

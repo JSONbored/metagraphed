@@ -2,7 +2,10 @@ import * as identities from "../../src/indexed-subnet-identities.ts";
 import { afterEach, beforeEach, vi } from "vitest";
 import * as accounts from "../../src/indexed-account-feeds.ts";
 import * as history from "../../src/indexed-history-store.ts";
-import * as windows from "../../src/indexed-chain-windows.ts";
+import * as core from "../../src/chain-core-detail.ts";
+import { blocksSeamFloor } from "../../src/blocks-seam.ts";
+import type { ChainNetworkId } from "../../src/chain-network.ts";
+import { resolveDecodeWatermark } from "../../src/decode-watermark.ts";
 import * as daily from "../../src/account-history-indexed.ts";
 import * as subnet from "../../src/subnet-indexed-aggregates.ts";
 import * as weights from "../../src/account-weight-setters-native.ts";
@@ -28,8 +31,11 @@ export function installNativeSurfaceFixtures() {
     groups: accounts.loadIndexedAccountFeedGroups,
     block: history.readSelectedHistoryBlock,
     hash: history.readSelectedHistoryHash,
-    window: windows.loadIndexedChainWindow,
-    stats: windows.loadIndexedChainWindowStats,
+    coverage: core.chainEventsCoverage,
+    feed: core.loadChainEventsHeadHotTier,
+    blockEvents: core.loadBlockChainEventsHotTier,
+    blockHash: core.chainBlockHeightByHash,
+    stats: core.loadChainEventsStatsHotTier,
     daily: daily.loadIndexedAccountHistoryRows,
     ohlc: subnet.loadIndexedSubnetOhlcRows,
     summary: subnet.loadIndexedSubnetEventSummaryRows,
@@ -238,27 +244,89 @@ export function installNativeSurfaceFixtures() {
           return result === null ? null : (result[0] ?? []);
         }).mockRestore,
     );
+    // The chain-events reads, at the chain core's boundary (ADR 0033): the
+    // fixture holds the events family whole from genesis to the published
+    // decode watermark, never below the configured seam -- where the
+    // archive's own reads ended -- and each read is the fixture query the
+    // archive's used to be.
+    const fixtureHead = async (env: unknown, network?: ChainNetworkId) =>
+      Math.max(
+        blocksSeamFloor(env),
+        (await resolveDecodeWatermark(env, {}, network))?.decodedThrough ?? 0,
+      );
     restores.push(
       vi
-        .spyOn(windows, "loadIndexedChainWindow")
+        .spyOn(core, "chainEventsCoverage")
+        .mockImplementation(async (...args) => {
+          const [env, network] = args;
+          if (!active(env)) return originals.coverage(...args);
+          return { floor: 0, head: await fixtureHead(env, network) };
+        }).mockRestore,
+    );
+    restores.push(
+      vi
+        .spyOn(core, "loadChainEventsHeadHotTier")
         .mockImplementation(async (...args) => {
           const [env, q, network] = args;
-          if (!active(env)) return originals.window(...args);
+          if (!active(env)) return originals.feed(...args);
           const result = await rows(
-            `SELECT * FROM ${table("chain_events", network)} WHERE block_number > ${q.first} AND block_number <= ${q.last}${q.pallet ? ` AND pallet = '${q.pallet}'` : ""}${q.method ? ` AND method = '${q.method}'` : ""}${q.cursor ? ` AND event_index < ${q.cursor[2]}` : ""} ORDER BY block_number DESC, event_index DESC LIMIT ${q.limit}`,
+            `SELECT * FROM ${table("chain_events", network)} WHERE block_number > ${q.floor} AND block_number <= ${q.ceiling}${q.pallet ? ` AND pallet = '${q.pallet}'` : ""}${q.method ? ` AND method = '${q.method}'` : ""}${q.cursorEventIndex != null ? ` AND event_index < ${q.cursorEventIndex}` : ""} ORDER BY block_number DESC, event_index DESC LIMIT ${q.limit}`,
           );
           return result?.map(chainRow) ?? null;
         }).mockRestore,
     );
     restores.push(
       vi
-        .spyOn(windows, "loadIndexedChainWindowStats")
+        .spyOn(core, "loadBlockChainEventsHotTier")
         .mockImplementation(async (...args) => {
-          const [env, first, last, network] = args;
+          const [env, height, network] = args;
+          if (!active(env)) return originals.blockEvents(...args);
+          const result = await rows(
+            `SELECT * FROM ${table("chain_events", network)} WHERE block_number = ${height}`,
+          );
+          if (result === null) return null;
+          const events = result
+            .map(chainRow)
+            .sort((a, b) => Number(a.event_index) - Number(b.event_index))
+            .map(core.formatChainEvent)
+            .filter((event): event is core.ChainEventApi => Boolean(event));
+          return { block_number: height, count: events.length, events };
+        }).mockRestore,
+    );
+    restores.push(
+      vi
+        .spyOn(core, "chainBlockHeightByHash")
+        .mockImplementation(async (...args) => {
+          const [env, hash, network] = args;
+          if (!active(env)) return originals.blockHash(...args);
+          const result = await rows(
+            `SELECT * FROM ${table("blocks", network)} WHERE block_hash = '${String(hash).toLowerCase()}' LIMIT 1`,
+          );
+          const height = Number(result?.[0]?.block_number);
+          return Number.isSafeInteger(height) ? height : null;
+        }).mockRestore,
+    );
+    restores.push(
+      vi
+        .spyOn(core, "loadChainEventsStatsHotTier")
+        .mockImplementation(async (...args) => {
+          const [env, blocks, network] = args;
           if (!active(env)) return originals.stats(...args);
-          return rows(
+          const last = await fixtureHead(env, network);
+          const first = Math.max(0, last - blocks + 1);
+          const result = await rows(
             `SELECT pallet, method, COUNT(*) AS count FROM ${table("chain_events", network)} WHERE block_number > ${first - 1} AND block_number <= ${last} GROUP BY pallet, method`,
           );
+          if (result === null) return null;
+          return {
+            first,
+            last,
+            groups: result.map((group) => ({
+              pallet: typeof group.pallet === "string" ? group.pallet : null,
+              method: typeof group.method === "string" ? group.method : null,
+              count: Number(group.count ?? group.event_count ?? 0),
+            })),
+          };
         }).mockRestore,
     );
     restores.push(

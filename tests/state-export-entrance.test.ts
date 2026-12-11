@@ -5,7 +5,7 @@ import dataWorker from "../workers/data-api.ts";
 import apiWorker from "../workers/api.ts";
 import { apiEnv, dataApiEnv } from "./helpers/worker-env.ts";
 
-const payload = { table: "account_balances", kind: "schema" };
+const payload = { table: "account_identity", kind: "schema" };
 const native = {
   export: async (body: unknown) => Response.json({ native: body }),
 };

@@ -189,6 +189,11 @@ export const CHAIN_CORE_DETAIL = Object.freeze({
     "FROM (SELECT MAX(complete_from) AS floor, MIN(complete_through) AS head, COUNT(*) AS families " +
     `FROM chain.coverage WHERE network_id = ? AND family IN ${DETAIL_FAMILIES}) w ` +
     "WHERE w.families = 3 AND w.floor <= w.head",
+  /** (network): the block range the events family holds completely -- the
+   * window every chain-events read (feed, stats, one block) may answer from. */
+  eventsCoverage:
+    "SELECT complete_from AS floor, complete_through AS head FROM chain.coverage " +
+    "WHERE network_id = ? AND family = 'events'",
   /** (network, height): a row only when the block is covered. */
   coveredHeight: `SELECT b.block_number FROM chain.blocks b WHERE b.network_id = ? AND b.block_number = ? AND ${COVERED} LIMIT 1`,
   /** (network, hash hex without 0x): the height a hash names, through the base

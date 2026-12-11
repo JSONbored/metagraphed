@@ -1,6 +1,6 @@
 // @lovable.dev/vite-tanstack-config already includes the following — do NOT add them manually
 // or the app will break with duplicate plugins:
-//   - tanstackStart, viteReact, tailwindcss, tsConfigPaths, nitro (build-only using cloudflare as a default target),
+//   - tanstackStart, viteReact, tailwindcss, tsConfigPaths, nitro (build-only; its Cloudflare default is overridden below),
 //     componentTagger (dev-only), VITE_* env injection, @ path alias, React/TanStack dedupe,
 //     error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
@@ -24,7 +24,6 @@ import mdx from "fumadocs-mdx/vite";
 import { createRequire } from "node:module";
 
 const requireOptional = createRequire(import.meta.url);
-const nativeBuild = process.env.METAGRAPHED_UI_BUILD_TARGET === "node";
 // Returns a Vite/Rollup plugin -- typed as the plugin array's own element
 // so `withTolerantSourcemapUpload` still type-checks its argument.
 type PosthogRollupPlugin = (options: Record<string, unknown>) => Plugin;
@@ -230,13 +229,10 @@ export default defineConfig({
       },
     },
   },
-  // Force-enable the nitro deploy plugin. By default it only runs inside
-  // Lovable's CI ("No Lovable context detected — skipping nitro deploy
-  // plugin"), so every other builder — crucially Cloudflare Workers Builds —
-  // produced no dist/server/wrangler.json, and `wrangler deploy` failed with
-  // ENOENT. That broke production deploys: metagraph.sh kept serving a stale
-  // build while merged PRs never shipped. Forcing it on generates the
-  // cloudflare worker bundle + merged wrangler.json everywhere.
+  // Every build is the Node server the native application image serves:
+  // Nitro's `node-server` preset into dist/native, with the local logo-asset
+  // plugin. The wrapper's Cloudflare default is never built; the Worker that
+  // deployed it is retired.
   //
   // #5236: @polkadot/extension-dapp is only ever reached via a dynamic
   // import() inside a client-only function body (lib/metagraphed/
@@ -253,17 +249,13 @@ export default defineConfig({
   // step (confirmed by testing — same failure persisted).
   //
   // A plain top-level `nitro: { rollupConfig: { external: fn } }` also isn't
-  // safe here: the cloudflare-module preset sets up its OWN externals for
-  // Cloudflare/Node builtins (`cloudflare:workers`, etc.) via a `unenv`-based
-  // mechanism inside its `build:before` hook (enableNodeCompat,
-  // node_modules/nitro/dist/_presets.mjs) — a raw config-level `external`
-  // fully REPLACES that rather than composing with it (confirmed live: doing
-  // so broke `cloudflare:workers` resolution, a real regression). The
-  // `rollup:before` hook fires immediately before the actual Rollup call, once
-  // every preset/module hook (including the unenv one) has already finished
-  // configuring `rollupConfig.external` — wrapping the value already sitting
-  // there at that point, instead of setting it earlier, preserves everything
-  // Nitro itself needs while adding the one exception this feature needs.
+  // safe here: a Nitro preset sets up its OWN externals in its hooks, and a
+  // raw config-level `external` fully REPLACES them rather than composing with
+  // them. The `rollup:before` hook fires immediately before the actual Rollup
+  // call, once every preset/module hook has already finished configuring
+  // `rollupConfig.external` — wrapping the value already sitting there at that
+  // point, instead of setting it earlier, preserves everything Nitro itself
+  // needs while adding the one exception this feature needs.
   // Matching by prefix rather than an explicit package list so a transitive
   // @polkadot/* addition later (e.g. #5237's own @polkadot/api usage) doesn't
   // silently reintroduce this same failure.
@@ -276,17 +268,13 @@ export default defineConfig({
   // upstream `NitroPluginConfig` type rather than `any` so this stays
   // type-checked against Nitro's real config shape.
   nitro: {
-    ...(nativeBuild
-      ? {
-          preset: "node-server",
-          output: {
-            dir: "dist/native",
-            serverDir: "dist/native/server",
-            publicDir: "dist/native/public",
-          },
-          plugins: ["./src/native-assets.plugin.ts"],
-        }
-      : {}),
+    preset: "node-server",
+    output: {
+      dir: "dist/native",
+      serverDir: "dist/native/server",
+      publicDir: "dist/native/public",
+    },
+    plugins: ["./src/native-assets.plugin.ts"],
     hooks: {
       "rollup:before": (_nitro, rollupConfig) => {
         const prevExternal = rollupConfig.external;

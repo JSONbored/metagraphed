@@ -37,8 +37,8 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // Website-sized holder rankings derived live from that same neuron snapshot.
   /^accounts\/directory\.json$/,
   // Balance-based top-holder leaderboard (#6741/#6743): computed live from
-  // the account_balances/nominator_positions Postgres tier, the coldkey/
-  // balance-centric counterpart to accounts.json above.
+  // the chain-derived state tables, the coldkey/balance-centric counterpart
+  // to accounts.json above.
   /^top-holders\.json$/,
   // metagraphed's own uptime (#8318): computed live from the self_health_*
   // Postgres tier the indexer box's poller writes. Never a file -- a status
@@ -578,7 +578,7 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // Network-wide validator-set turnover across every subnet, computed live from the
   // neuron_daily store rollup at /api/v1/chain/turnover — never a file.
   /^chain\/turnover\.json$/,
-  // the chain_events lakehouse tier: the recent-events feed, the
+  // the chain core's events: the recent-events feed, the
   // per-block all-events list, and the activity-stats aggregate are served live
   // by the dedicated data Worker at /api/v1/chain-events* — never written as
   // files. R2-only so the contract maps a schema without the build expecting a

@@ -46,16 +46,6 @@ const NONE: PassCompleteness = {
  */
 export const PASS_TABLES: Readonly<Record<string, string>> = {
   neurons: "neurons_passes",
-  // Absent until #10124, which is why account_balances_passes had ZERO rows in
-  // Neon while the store's copy filled: writeAccountBalancesToStore takes the pass and
-  // writes the tally, but mirrorLedgerToNeon skips any lane missing from this
-  // map -- silently, since a lane with no pass table is a legitimate state.
-  //
-  // `scanned` and `outcome` exist on the store table and on Neon's, and NEITHER
-  // writer sets them; they are nullable leftovers. So the generic four-column
-  // tally is not a narrowing here -- it writes exactly what the store's own statement
-  // writes.
-  "account-balances": "account_balances_passes",
 };
 
 /**

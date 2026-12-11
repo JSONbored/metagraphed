@@ -1,15 +1,10 @@
 // The on-chain TAO/USD oracle block (#13164): the pure builder, the native
-// store seam, the PostgreSQL store module, and the three serving surfaces of
-// /network/tao-usd carrying it. The real PostgreSQL schema behind
-// createPgTaoUsdOracleStore is proven by tests/pg-tao-usd-oracle.pg18.ts.
+// store seam and the three serving surfaces of /network/tao-usd carrying it.
+// The typed store behind it is proven by tests/market-store.test.ts.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import { buildTaoUsdOracle, loadTaoUsdOracle } from "../src/tao-usd-oracle.ts";
 import { selectedTaoUsdOracleStore } from "../src/tao-usd-oracle-store.ts";
-import {
-  TAO_USD_ORACLE_ROW_CAP,
-  createPgTaoUsdOracleStore,
-} from "../src/pg-tao-usd-oracle.ts";
 import { buildTaoUsdSeries } from "../src/tao-usd-series.ts";
 import { handleRequest } from "../workers/api.ts";
 import { handleGraphQLRequest } from "../src/graphql.ts";
@@ -167,29 +162,6 @@ describe("selectedTaoUsdOracleStore / loadTaoUsdOracle", () => {
         /Invalid native tao usd oracle store/,
       );
     }
-  });
-});
-
-describe("createPgTaoUsdOracleStore", () => {
-  test("reads the feed history, newest block first, capped", async () => {
-    const calls: { sql: string; params?: readonly unknown[] }[] = [];
-    const store = createPgTaoUsdOracleStore({
-      read: {
-        async query<T>(sql: string, params?: readonly unknown[]) {
-          calls.push({ sql, params });
-          return [feedRow()] as T[];
-        },
-        async first() {
-          throw new Error("unexpected first");
-        },
-      },
-    });
-    assert.deepEqual(await store.rows(), [feedRow()]);
-    assert.equal(calls.length, 1);
-    assert.match(calls[0].sql, /FROM app\.tao_usd_oracle/);
-    assert.match(calls[0].sql, /ORDER BY block_number DESC/);
-    assert.match(calls[0].sql, new RegExp(`LIMIT ${TAO_USD_ORACLE_ROW_CAP}$`));
-    assert.equal(calls[0].params, undefined);
   });
 });
 

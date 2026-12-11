@@ -19,7 +19,6 @@ import {
 import { resetModuleState } from "../src/module-state-registry.ts";
 import { parquetReadBudget } from "../src/indexed-parquet.ts";
 import { currentIndexedHistoryFailureGeneration } from "../src/indexed-history-status.ts";
-import { loadBlockChainEventsColdTier } from "../src/events-cold-tier.ts";
 import { loadExtrinsicColdTier } from "../src/extrinsics-cold-tier.ts";
 import { buildExtrinsic } from "../src/extrinsics.ts";
 beforeEach(() => {
@@ -406,54 +405,4 @@ test("hash lookups distinguish a base miss and uncovered rows from an index fail
     testnet.get.mock.calls[0][0],
     "metagraph/indexed-history/v1/testnet/extrinsics/current.json",
   );
-});
-test("the chain-events route keeps payload parity and makes no SQL request for selected blocks", async () => {
-  const { env } = fixture();
-  const fetch = vi.fn(() => {
-    throw new Error("SQL must not execute");
-  });
-  vi.stubGlobal("fetch", fetch);
-  const row = {
-    block_number: 7n,
-    event_index: 2n,
-    pallet: "System",
-    method: "ExtrinsicSuccess",
-    args: "{}",
-    phase: "ApplyExtrinsic",
-    extrinsic_index: 0n,
-    observed_at: 10n,
-  };
-  readers.block.mockResolvedValue([row, { ...row, event_index: 1n }]);
-  const result = await loadBlockChainEventsColdTier(env, "7");
-  assert.ok(result);
-  assert.equal(result?.count, 2);
-  assert.deepEqual(
-    result.events.map((event) => event.event_index),
-    [1, 2],
-  );
-  assert.equal(fetch.mock.calls.length, 0);
-  readers.block.mockRejectedValue(new Error("missing artifact"));
-  assert.equal(await loadBlockChainEventsColdTier(env, "7"), null);
-  assert.equal(fetch.mock.calls.length, 0);
-  readers.block.mockResolvedValue([{ ...row, event_index: "bad" }]);
-  assert.equal(await loadBlockChainEventsColdTier(env, "7"), null);
-  const hashes = fixture("blocks");
-  readers.hash.mockResolvedValue({ block_number: 7n });
-  const get = vi.fn(async (key: string) =>
-    key.includes("/blocks/")
-      ? { size: 100, json: async () => hashes.selected }
-      : { size: 100, json: async () => fixture().selected },
-  );
-  readers.block.mockResolvedValue([row]);
-  const both = { ...env, METAGRAPH_ARCHIVE: { get } };
-  assert.equal(
-    (await loadBlockChainEventsColdTier(both, "0x" + "a".repeat(64)))?.count,
-    1,
-  );
-  readers.hash.mockRejectedValue(new Error("hash failure"));
-  assert.equal(
-    await loadBlockChainEventsColdTier(both, "0x" + "b".repeat(64)),
-    null,
-  );
-  assert.equal(fetch.mock.calls.length, 0);
 });

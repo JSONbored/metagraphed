@@ -90,8 +90,6 @@ describe("the staleness watchdog registry", () => {
         "chain-detail-staleness": 15,
         // was 2,32
         "projection-staleness": 30,
-        // was 4,34
-        "account-balances-staleness": 30,
         // was 22,52
         "top-holders-flow-staleness": 30,
       },
@@ -152,9 +150,10 @@ describe("the staleness watchdog registry", () => {
     );
     // Eight consolidated lanes, three of which (hotkey-alpha,
     // nominator-positions, validator-nominator-counts) retired with their sync
-    // lanes (MET-7467). `container-lanes`, which joined the heartbeat rather
-    // than claiming a cron minute, retired with the decode container whose
-    // five status objects it read.
-    assert.equal(STALENESS_WATCHDOGS.length, 5);
+    // lanes (MET-7467), and account-balances with its own (state.balances).
+    // `container-lanes`, which joined the heartbeat rather than claiming a
+    // cron minute, retired with the decode container whose five status
+    // objects it read.
+    assert.equal(STALENESS_WATCHDOGS.length, 4);
   });
 });

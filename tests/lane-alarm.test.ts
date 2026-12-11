@@ -249,37 +249,37 @@ describe("laneAlarmPlan", () => {
     const plan = laneAlarmPlan({
       ...base,
       latest: {
-        "neon:account-balances": record({
-          lane: "neon:account-balances",
+        "neon:account-identity": record({
+          lane: "neon:account-identity",
           verdict: "ok",
-          // Well past the 90-minute floor, and well inside the declared 6h.
+          // Well past the 90-minute floor, and well inside the declared 24h.
           checked_at: NOW - 2 * HOUR,
         }),
       },
       // The mean-gap number that caused the false alarms.
-      observedMaxGap: { "neon:account-balances": 60_000 },
+      observedMaxGap: { "neon:account-identity": 60_000 },
     });
     assert.deepEqual(plan.open, []);
   });
 
   test("a lane with a declared producer still alarms past three intervals", () => {
     // The floor must not become a mute button: three cadences of slack, then it
-    // fires. account_balances is 6h, so 20h is past 3x.
+    // fires. account_identity is 24h, so 80h is past 3x.
     const plan = laneAlarmPlan({
       ...base,
       latest: {
-        "neon:account-balances": record({
-          lane: "neon:account-balances",
+        "neon:account-identity": record({
+          lane: "neon:account-identity",
           verdict: "ok",
-          checked_at: NOW - 20 * HOUR,
+          checked_at: NOW - 80 * HOUR,
         }),
       },
-      observedMaxGap: { "neon:account-balances": 60_000 },
+      observedMaxGap: { "neon:account-identity": 60_000 },
     });
     assert.equal(plan.open.length, 1);
     assert.equal(plan.open[0].kind, "silent");
     // The DECLARED cadence is what it reports, not the one-minute observation.
-    assert.equal(plan.open[0].cadence_ms, 6 * HOUR);
+    assert.equal(plan.open[0].cadence_ms, 24 * HOUR);
   });
 
   test("a lane with NO declared producer still uses its observed gap", () => {

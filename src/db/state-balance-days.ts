@@ -16,6 +16,8 @@
 import type {
   BalanceDayRow,
   BalanceHistoryStore,
+  BalanceStore,
+  CurrentBalanceRead,
 } from "../account-balance-history-store.ts";
 import { finneyKeyHex } from "../state-account-keys.ts";
 
@@ -95,6 +97,35 @@ export function createStateBalanceDaysStore(
           (a.day < b.day ? -1 : a.day > b.day ? 1 : 0),
       );
       return { rows: ordered, captured_from: from };
+    },
+  });
+}
+
+/**
+ * One account's current balance from state.balances (migration 0070), as of
+ * the balances family's newest whole observation (state.observations).
+ *
+ * One primary-key read joined to the family's one observation row. No
+ * observation means the producer has not completed a balances pass, so the
+ * table cannot yet say an absent account holds nothing: that is null, the
+ * route's decline. With an observation, an absent row is an account the
+ * chain holds no System.Account entry for, a measured zero.
+ */
+export function createStateBalancesStore(state: Query): BalanceStore {
+  return Object.freeze({
+    async current(account: string): Promise<CurrentBalanceRead | null> {
+      const hex = finneyKeyHex(account);
+      if (hex === null) throw new TypeError("Invalid native balance identity");
+      const [row] = await state.query<CurrentBalanceRead>(
+        "SELECT o.block_number::text AS observed_block, " +
+          "(extract(epoch FROM o.observed_at) * 1000)::bigint::text AS observed_ms, " +
+          "b.free::text AS free, b.reserved::text AS reserved, " +
+          "b.frozen::text AS frozen FROM observations o " +
+          "LEFT JOIN balances b ON b.account = decode(?, 'hex') " +
+          "WHERE o.family = 'balances'",
+        [hex],
+      );
+      return row ?? null;
     },
   });
 }

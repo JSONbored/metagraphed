@@ -7,10 +7,7 @@
 //
 // The native application binds RPC_USAGE_STORE (src/pg-rpc-usage.ts), which
 // records every proxied request and answers the window with measured p50/p95
-// under the `postgresql` coverage source. The Analytics Engine reader that
-// used to sit here is gone: the native application refuses the
-// RPC_USAGE_ANALYTICS binding and its SQL token (src/native-application.ts),
-// so that path could only ever decline.
+// under the `postgresql` coverage source.
 
 type Row = Record<string, unknown>;
 

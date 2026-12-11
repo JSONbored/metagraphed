@@ -496,6 +496,8 @@ export interface BasketFund {
   deposited_tao: string;
   redeemed_tao: string;
   holdings_count: number;
+  /** The weight vector's length, where the runtime has one (to spec 448). */
+  targets_count?: number | null;
   spot_price: string | null;
   display_price: string | null;
   stake_price: string | null;

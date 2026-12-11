@@ -222,6 +222,7 @@ test("generation presets preserve default sync and isolate exact read-only jobs"
   const inputs = workflow.on.workflow_dispatch.inputs;
   assert.deepEqual(Object.keys(inputs).sort(), [
     "artifact_preset",
+    "branch",
     "mode",
     "source_sha",
   ]);
@@ -229,6 +230,7 @@ test("generation presets preserve default sync and isolate exact read-only jobs"
     "sync",
     "generate-only",
     "resolve-lock",
+    "commit-to-branch",
   ]);
   assert.equal(inputs.mode.default, "sync");
   assert.deepEqual(inputs.artifact_preset.options, [
@@ -609,3 +611,323 @@ for (const operation of ["modify", "delete"] as const) {
     }
   });
 }
+
+const COMMIT_JOBS = ["commit-request", "commit-regenerate", "commit-push"];
+const SYNC_PATHS = CONTRACT_PATHS.slice(0, 5);
+const CAPTURE_STEP = "Capture the contract artifact patch";
+const APPLY_STEP = "Apply only the contract artifact paths";
+const PUSH_STEP = "Commit and push one fast-forward commit";
+const READ_PATHS = 'mapfile -t paths <<< "$CONTRACT_ARTIFACT_PATHS"';
+const COMMIT =
+  'git commit --quiet -m "chore(contracts): regenerate for $BRANCH" -- ' +
+  '"${paths[@]}"';
+
+function jobStep(job: string, name: string): Step {
+  const selected = (workflow.jobs[job].steps as Step[]).filter(
+    (step) => step.name === name,
+  );
+  assert.equal(selected.length, 1, `${job} has one step named ${name}`);
+  return selected[0];
+}
+
+function bash(script: string, cwd: string, env: Record<string, string>) {
+  // Actions' `shell: bash` is `bash --noprofile --norc -eo pipefail {0}`.
+  const args = ["--noprofile", "--norc", "-eo", "pipefail", "-c", script];
+  return spawnSync("bash", args, {
+    cwd,
+    env: { ...process.env, ...env },
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+}
+
+test("commit-to-branch commits only the sync job's paths, built the sync job's way", () => {
+  const listed = workflow.env.CONTRACT_ARTIFACT_PATHS.split("\n");
+  assert.deepEqual(listed, SYNC_PATHS);
+  const sync = workflow.jobs.sync;
+  const opened = (sync.steps as Step[]).find((step) =>
+    step.uses?.startsWith("peter-evans/create-pull-request@"),
+  );
+  assert.equal(
+    opened?.with?.["add-paths"],
+    "${{ env.CONTRACT_ARTIFACT_PATHS }}",
+  );
+  // The list lives once, so neither job can widen it alone.
+  const raw = readFileSync(workflowFile, "utf8");
+  for (const name of SYNC_PATHS) {
+    const lines = raw.split("\n").filter((line) => line.trim() === name);
+    assert.equal(lines.length, 1, `${name} is listed exactly once`);
+  }
+  const build = (steps: Step[]) =>
+    steps
+      .filter(
+        (step) =>
+          step.uses?.startsWith("actions/setup-node@") ||
+          step.run === "npm ci" ||
+          step.run === "npm run build",
+      )
+      .map((step) => ({ uses: step.uses, with: step.with, run: step.run }));
+  const regenerate = workflow.jobs["commit-regenerate"];
+  assert.deepEqual(build(regenerate.steps), build(sync.steps));
+  assert.equal(build(regenerate.steps).length, 3);
+  const checkout = (regenerate.steps as Step[]).find((step) =>
+    step.uses?.startsWith("actions/checkout@"),
+  );
+  assert.equal(checkout?.with?.["fetch-depth"], 0);
+  assert.equal(checkout?.with?.["persist-credentials"], false);
+  assert.equal(checkout?.with?.ref, "${{ needs.commit-request.outputs.sha }}");
+  const capture = jobStep("commit-regenerate", CAPTURE_STEP);
+  assert.ok(capture.run?.includes(READ_PATHS));
+  const push = jobStep("commit-push", PUSH_STEP);
+  assert.ok(push.run?.includes(COMMIT));
+  assert.ok(!/--force|\+HEAD:/.test(push.run ?? ""));
+});
+
+test("commit-to-branch is gated, least-privilege and keeps inputs out of scripts", () => {
+  const raw = readFileSync(workflowFile, "utf8");
+  assert.ok(!raw.includes("pull_request_target"));
+  const request = workflow.jobs["commit-request"];
+  assert.match(request.if, /workflow_dispatch/);
+  assert.match(request.if, /inputs\.mode == 'commit-to-branch'/);
+  assert.deepEqual(request.permissions, {
+    contents: "read",
+    "pull-requests": "read",
+  });
+  const regenerate = workflow.jobs["commit-regenerate"];
+  assert.deepEqual(regenerate.needs, "commit-request");
+  assert.deepEqual(regenerate.permissions, { contents: "read" });
+  const push = workflow.jobs["commit-push"];
+  assert.deepEqual(push.needs, ["commit-request", "commit-regenerate"]);
+  assert.equal(push.if, "needs.commit-regenerate.outputs.changed == 'true'");
+  assert.deepEqual(push.permissions, {
+    contents: "read",
+    "pull-requests": "read",
+  });
+  const secrets: string[] = [];
+  for (const job of COMMIT_JOBS) {
+    for (const step of workflow.jobs[job].steps as Step[]) {
+      // Inputs and outputs reach a script only through env.
+      assert.ok(!step.run?.includes("${{"), `${job}: ${step.name}`);
+      if (step.uses?.startsWith("actions/checkout@")) {
+        assert.equal(step.with?.["persist-credentials"], false);
+      }
+      for (const [key, value] of Object.entries(step.env ?? {})) {
+        if (value.includes("secrets.")) secrets.push(`${job}/${key}`);
+      }
+      assert.ok(!JSON.stringify(step.with ?? {}).includes("secrets."));
+    }
+  }
+  // The push token is in scope for exactly one step, which runs no npm.
+  assert.deepEqual(secrets, ["commit-push/PUSH_TOKEN"]);
+  const pushStep = jobStep("commit-push", PUSH_STEP);
+  assert.equal(pushStep.env?.PUSH_TOKEN, "${{ secrets.RELEASE_PLEASE_TOKEN }}");
+  for (const step of push.steps as Step[]) {
+    assert.ok(!/\b(npm|npx|node)\b/.test(step.run ?? ""), step.name);
+    assert.ok(!step.uses?.startsWith("actions/setup-node@"), step.name);
+  }
+  const check = jobStep(
+    "commit-request",
+    "Require a same-repository branch with an open PR into main",
+  );
+  for (const guard of [
+    ".protected",
+    "rules/branches/$BRANCH",
+    "default_branch",
+    ".head.repo.full_name == env.GITHUB_REPOSITORY",
+    '.base.ref == "main"',
+  ]) {
+    assert.ok(check.run?.includes(guard), guard);
+  }
+});
+
+test("commit-to-branch refuses every branch name outside the strict form", () => {
+  const step = jobStep("commit-request", "Validate the branch name");
+  assert.equal(step.env?.BRANCH, "${{ inputs.branch }}");
+  const run = (branch: string, ref = "refs/heads/main") =>
+    bash(step.run!, tmpdir(), { BRANCH: branch, GITHUB_REF: ref });
+  for (const branch of [
+    "a",
+    "feat/route-docs",
+    "ci/contract-sync-branch",
+    "renovate/zod-4.x",
+    "fix/Issue_123.v2",
+  ]) {
+    const result = run(branch);
+    assert.equal(result.status, 0, `${branch}: ${result.stderr}`);
+  }
+  for (const branch of [
+    "",
+    "main",
+    "master",
+    "HEAD",
+    "gh-pages",
+    "release-please--branches--main",
+    "../main",
+    "a..b",
+    "a//b",
+    "/a",
+    "a/",
+    "-a",
+    ".a",
+    "a/.b",
+    "a.",
+    "a.lock",
+    "a.lock/b",
+    "a b",
+    "a;id",
+    "$(id)",
+    "a\nmain",
+    "a?b",
+    "a%2Fb",
+    "a@{0}",
+    "x".repeat(201),
+  ]) {
+    const result = run(branch);
+    assert.notEqual(result.status, 0, JSON.stringify(branch));
+    assert.match(result.stderr, /Refused/, JSON.stringify(branch));
+  }
+  const elsewhere = run("feat/route-docs", "refs/heads/feat/route-docs");
+  assert.notEqual(elsewhere.status, 0);
+  assert.match(elsewhere.stderr, /dispatch commit-to-branch from main/);
+});
+
+test("commit-to-branch applies only regular-file edits to the listed paths", () => {
+  const step = jobStep("commit-push", APPLY_STEP);
+  const base = mkdtempSync(path.join(tmpdir(), "contract-commit-"));
+  try {
+    const root = path.join(base, "repository");
+    const runner = path.join(base, "runner");
+    mkdirSync(path.join(runner, "contract-commit"), { recursive: true });
+    mkdirSync(root);
+    for (const name of [...SYNC_PATHS, "src/other.ts"]) {
+      put(root, name, `committed ${name}\n`);
+    }
+    git(root, "init", "-q");
+    git(root, "config", "core.fileMode", "true");
+    git(root, "add", "--", ...SYNC_PATHS, "src/other.ts");
+    git(
+      root,
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      "-c",
+      "core.hooksPath=/dev/null",
+      "commit",
+      "-qm",
+      "fixture",
+    );
+    const head = git(root, "rev-parse", "HEAD").toString().trim();
+    const patch = path.join(runner, "contract-commit", "contracts.patch");
+    const output = path.join(runner, "output");
+    const apply = (edit: () => void, source = head) => {
+      edit();
+      writeFileSync(patch, git(root, "diff", "--binary", "--no-renames"));
+      git(root, "checkout", "-q", "--", ".");
+      writeFileSync(output, "");
+      const result = bash(step.run!, root, {
+        CONTRACT_ARTIFACT_PATHS: SYNC_PATHS.join("\n"),
+        GITHUB_OUTPUT: output,
+        RUNNER_TEMP: runner,
+        SOURCE_SHA: source,
+      });
+      git(root, "reset", "-q", "--hard", head);
+      return result;
+    };
+    const openapi = path.join(root, SYNC_PATHS[0]);
+    const accepted = apply(() => writeFileSync(openapi, "regenerated\n"));
+    assert.equal(accepted.status, 0, accepted.stderr);
+    assert.equal(readFileSync(output, "utf8"), "changed=true\n");
+    const other = path.join(root, "src/other.ts");
+    const outside = apply(() => writeFileSync(other, "widened\n"));
+    assert.notEqual(outside.status, 0);
+    assert.match(outside.stderr, /outside CONTRACT_ARTIFACT_PATHS/);
+    const mode = apply(() => chmodSync(openapi, 0o755));
+    assert.notEqual(mode.status, 0);
+    assert.match(mode.stderr, /file mode/);
+    const moved = apply(
+      () => writeFileSync(openapi, "regenerated\n"),
+      "0".repeat(40),
+    );
+    assert.notEqual(moved.status, 0);
+    assert.match(moved.stderr, /not the PR head/);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("commit-to-branch also regenerates and admits the PR-only derived files", () => {
+  const extra = workflow.env.PR_GENERATED_PATHS.split("\n");
+  assert.deepEqual(extra, [
+    "generated/graphql/schema.ts",
+    "generated/graphql/types.ts",
+    "apps/ui/content/docs/api-reference/",
+  ]);
+  const names = (workflow.jobs["commit-regenerate"].steps as Step[]).map(
+    (step) => step.name,
+  );
+  const built = names.indexOf("Build");
+  assert.ok(built >= 0);
+  assert.equal(names[built + 1], "Generate the GraphQL types");
+  assert.equal(names[built + 2], "Generate the API reference pages");
+  assert.equal(names[built + 3], CAPTURE_STEP);
+
+  const step = jobStep("commit-push", APPLY_STEP);
+  const base = mkdtempSync(path.join(tmpdir(), "contract-commit-"));
+  try {
+    const root = path.join(base, "repository");
+    const runner = path.join(base, "runner");
+    mkdirSync(path.join(runner, "contract-commit"), { recursive: true });
+    mkdirSync(root);
+    const page = "apps/ui/content/docs/api-reference/chain/index.mdx";
+    const sibling = "apps/ui/content/docs/api-reference-notes.mdx";
+    const files = [...SYNC_PATHS, extra[0], page, sibling];
+    for (const name of files) put(root, name, `committed ${name}\n`);
+    git(root, "init", "-q");
+    git(root, "add", "--", ...files);
+    git(
+      root,
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      "-c",
+      "core.hooksPath=/dev/null",
+      "commit",
+      "-qm",
+      "fixture",
+    );
+    const head = git(root, "rev-parse", "HEAD").toString().trim();
+    const patch = path.join(runner, "contract-commit", "contracts.patch");
+    const output = path.join(runner, "output");
+    const apply = (name: string) => {
+      writeFileSync(path.join(root, name), "regenerated\n");
+      writeFileSync(patch, git(root, "diff", "--binary", "--no-renames"));
+      git(root, "checkout", "-q", "--", ".");
+      writeFileSync(output, "");
+      const result = bash(step.run!, root, {
+        CONTRACT_ARTIFACT_PATHS: SYNC_PATHS.join("\n"),
+        PR_GENERATED_PATHS: extra.join("\n"),
+        GITHUB_OUTPUT: output,
+        RUNNER_TEMP: runner,
+        SOURCE_SHA: head,
+      });
+      git(root, "reset", "-q", "--hard", head);
+      return result;
+    };
+    for (const name of [extra[0], page]) {
+      const accepted = apply(name);
+      assert.equal(accepted.status, 0, `${name}: ${accepted.stderr}`);
+    }
+    // A sibling sharing the directory's prefix is not beneath it.
+    const outside = apply(sibling);
+    assert.notEqual(outside.status, 0);
+    assert.match(outside.stderr, /outside CONTRACT_ARTIFACT_PATHS/);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});

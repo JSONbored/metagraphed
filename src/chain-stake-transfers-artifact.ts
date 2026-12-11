@@ -1,6 +1,6 @@
 // Chain-stake-transfers served from a SCHEDULED PROJECTION artifact when the
 // Postgres tier misses (#9146). Same shape as
-// src/chain-stake-flow-artifact.ts (see src/chain-transfers-artifact.ts's
+// src/chain-transfers-artifact.ts (see that module's
 // header for the projection-vs-reader argument): the chain-stake-transfers
 // lane stores data-api's network DISTINCT row and per-subnet StakeTransferred
 // aggregate verbatim for every supported window, and this reader hands them

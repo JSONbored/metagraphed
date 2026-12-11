@@ -309,26 +309,21 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
 
   // --- slow ledgers -------------------------------------------------------
   //
-  // The header this replaced said "12h/30h/48h producers". NONE of those
-  // numbers was a cadence this poller had: account_balances is 21,600s (6h).
-  // The stated basis for a bound must be a producer that exists -- prose is
-  // what the next bound gets sized against, which is exactly how
-  // account_identity got its.
+  // The account-balances ledger retired with its sync lane: state.balances
+  // holds every balance the producer reads, and every reader answers from it.
+  // Dropped by 0132; classified because the census reads every table a
+  // migration declared.
   account_balances: {
-    column: "captured_at",
+    column: "",
     kind: "ms",
-    maxAgeMs: missedTicksMs("account_balances", 4),
-    reason: "4 ticks of ACCOUNT_BALANCES_POLL_SECS (6h)",
-    producer: "account_balances",
-    // 74 MB scanned for a stamp account_balances_passes holds in 80 kB.
-    stampFrom: "account_balances_passes",
+    maxAgeMs: null,
+    reason: "retired with its sync lane (state.balances); dropped by 0132",
   },
   account_balances_passes: {
-    column: "captured_at",
+    column: "",
     kind: "ms",
-    maxAgeMs: missedTicksMs("account_balances", 4),
-    reason: "written with account_balances",
-    producer: "account_balances",
+    maxAgeMs: null,
+    reason: "retired with its sync lane (state.balances); dropped by 0132",
   },
   // The stake ledgers retired with their sync lanes (MET-7467): nothing
   // writes or reads them, their readers answer from the chain-derived state
@@ -741,56 +736,50 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     coveredBy: "subnet-lifecycle",
   },
 
-  // Unserved observation storage has no scheduled writer yet (#12019).
-  // Enable cadence and completeness checks when the producer is introduced.
-  // Child rows have no arrival stamp; a parent capture timestamp cannot prove
-  // their persistence or supply the child's stamp required by crossCheckSql.
+  // The retired Root basket capture receiver's tables: no writer and no
+  // reader, the basket routes answering from the market store (migration
+  // 0078). Kept, since no basket sample can hold their funds (0131).
   root_basket_captures: {
     column: "finished_at_ms",
     kind: "ms",
     maxAgeMs: null,
-    reason:
-      "storage contract only; no producer or published current view (#12019)",
+    reason: "receiver retired; no writer or reader",
   },
   root_basket_capture_pages: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason:
-      "no child timestamp; no producer or published current view (#12019)",
+    reason: "receiver retired; no writer or reader",
   },
   root_basket_fund_snapshots: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason:
-      "no child timestamp; no producer or published current view (#12019)",
+    reason: "receiver retired; no writer or reader",
   },
   root_basket_holdings: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason:
-      "no child timestamp; no producer or published current view (#12019)",
+    reason: "receiver retired; no writer or reader",
   },
   root_basket_targets: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason:
-      "no child timestamp; no producer or published current view (#12019)",
+    reason: "receiver retired; no writer or reader",
   },
   root_basket_capture_completions: {
     column: "accepted_at_ms",
     kind: "ms",
     maxAgeMs: null,
-    reason: "protected capture receiver only; no scheduled producer (#12019)",
+    reason: "receiver retired; no writer or reader",
   },
   root_basket_current: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "capture pointer has no timestamp; no scheduled producer (#12019)",
+    reason: "receiver retired; no writer or reader",
   },
 
   // Retained migration history describes the former database, not active
@@ -868,46 +857,60 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     producer: "metagraph",
   },
 
-  // The chain-gamma lane (MET-7365) writes these on the burn capture's tick,
-  // the same cadence as subnet_burn_history. gamma_deposits is the exception:
-  // a closed deposit keeps its last stamp, so a chain with none open reads old
-  // with nothing wrong, and chain_gamma carries the tick.
-  chain_gamma: {
-    column: "captured_at",
-    kind: "ms",
-    maxAgeMs: 4 * HOUR,
-    reason: "the chain-gamma lane on SUBNET_BURN_CAPTURE_CRON, 4x hourly",
-  },
-  subnet_gamma: {
-    column: "captured_at",
-    kind: "ms",
-    maxAgeMs: 4 * HOUR,
-    reason: "the chain-gamma lane on SUBNET_BURN_CAPTURE_CRON, 4x hourly",
-  },
-  subnet_services: {
-    column: "captured_at",
-    kind: "ms",
-    maxAgeMs: 4 * HOUR,
-    reason: "the chain-gamma lane on SUBNET_BURN_CAPTURE_CRON, 4x hourly",
-  },
+  // The chain-gamma lane writes subnet_mechanisms on the burn capture's tick,
+  // the same cadence as subnet_burn_history.
   subnet_mechanisms: {
     column: "captured_at",
     kind: "ms",
     maxAgeMs: 4 * HOUR,
     reason: "the chain-gamma lane on SUBNET_BURN_CAPTURE_CRON, 4x hourly",
   },
-  tao_usd_oracle: {
-    column: "captured_at",
-    kind: "ms",
-    maxAgeMs: 4 * HOUR,
-    reason: "the chain-gamma lane on SUBNET_BURN_CAPTURE_CRON, 4x hourly",
-  },
-  gamma_deposits: {
-    column: "captured_at",
+  // Gamma, its deposits, the services, the oracle, the balancer and the alpha
+  // assets answer from the typed market and state tables (migration 0074),
+  // and 0131 drops these app tables but chain_gamma, which it keeps.
+  // Classified as dropped because the census reads every table a migration
+  // declared.
+  chain_gamma: {
+    column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason:
-      "closed deposits keep their last stamp; chain_gamma carries the chain-gamma tick",
+    reason: "retired: kept, since no typed row can hold its captures (0131)",
+  },
+  subnet_gamma: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "read from the typed tables (0074); dropped by 0131",
+  },
+  subnet_services: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "read from the typed tables (0074); dropped by 0131",
+  },
+  tao_usd_oracle: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "read from the typed tables (0074); dropped by 0131",
+  },
+  gamma_deposits: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "read from the typed tables (0074); dropped by 0131",
+  },
+  swap_balancer: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "read from the typed tables (0074); dropped by 0131",
+  },
+  alpha_assets: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "read from the typed tables (0074); dropped by 0131",
   },
 
   // The poller's state-snapshots lane posts each family whole every
@@ -940,18 +943,6 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     reason: "8 passes of the poller's state-snapshots lane (1800s)",
   },
   key_successors: {
-    column: "captured_at",
-    kind: "ms",
-    maxAgeMs: 4 * HOUR,
-    reason: "8 passes of the poller's state-snapshots lane (1800s)",
-  },
-  swap_balancer: {
-    column: "captured_at",
-    kind: "ms",
-    maxAgeMs: 4 * HOUR,
-    reason: "8 passes of the poller's state-snapshots lane (1800s)",
-  },
-  alpha_assets: {
     column: "captured_at",
     kind: "ms",
     maxAgeMs: 4 * HOUR,
