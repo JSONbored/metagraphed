@@ -16,25 +16,12 @@
 // A test that only walks the happy path here would prove nothing: the happy
 // path is the rare one.
 import assert from "node:assert/strict";
+import { afterAll, beforeAll, beforeEach, describe, test } from "vitest";
 import { resetSurfacesMemo } from "../src/revenue-load.ts";
-import { DatabaseSync } from "node:sqlite";
-import fs from "node:fs";
-import path from "node:path";
-import { beforeEach, describe, test, vi } from "vitest";
-
-// The price now comes from `tao_usd_index` through readStore, which builds its
-// own client -- there is no binding a route caller can inject. Mocking the
-// module is the seam; see tests/helpers/pg-mock.ts for why the controller has
-// to be built inside vi.hoisted.
-const { pg } = await vi.hoisted(async () => ({
-  pg: (await import("./helpers/pg-mock.ts")).createPgMock(),
-}));
-vi.mock("pg", () => pg.module);
-
 import { handleRequest } from "../workers/api.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { jsonBody, mockEnv, type Row } from "./row-type.ts";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { taoUsdFixture } from "./helpers/tao-usd-fixture.ts";
 import { TAO_USD_MAX_AGE_MS } from "../src/alpha-usd.ts";
 import {
   DECLARED_OWNER_PARTS,
@@ -42,57 +29,21 @@ import {
   emissionStore,
 } from "./helpers/emission-store.ts";
 
-// The surfaces map is memoized per ISOLATE and the registry resets module state
-// between test FILES, not between tests -- so without this a fixture from one
-// case would answer the next one's read. Same reason
-// tests/account-summary-projection.test.ts resets its pointer cache.
-beforeEach(() => resetSurfacesMemo());
-
-// The real DDL, so the CHECK pairing a null price with `insufficient_pools` is
-// enforced here too -- a fixture that could store a null price under
-// `wrapped_onchain_median` would be testing a state production cannot reach.
-const TAO_USD_SCHEMA = (() => {
-  const sql = fs.readFileSync(
-    path.join(
-      process.cwd(),
-      "tests/fixtures/sqlite-schema/0004_user_state.sql",
-    ),
-    "utf8",
-  );
-  const start = sql.indexOf("CREATE TABLE IF NOT EXISTS tao_usd_index");
-  const end = sql.indexOf(
-    "CREATE INDEX IF NOT EXISTS idx_tao_usd_index_observed",
-  );
-  return sql.slice(start, sql.indexOf(";", end) + 1);
-})();
-
-let taoUsdDb: InstanceType<typeof DatabaseSync>;
-
-beforeEach(() => {
-  taoUsdDb = new DatabaseSync(":memory:");
-  taoUsdDb.exec(TAO_USD_SCHEMA);
-  pg.control.db = taoUsdDb;
-  pg.control.queries.length = 0;
+let fixture: Awaited<ReturnType<typeof taoUsdFixture>>;
+beforeAll(async () => {
+  fixture = await taoUsdFixture();
 });
+beforeEach(async () => {
+  // The surfaces memo and the price rows are scoped to one test.
+  resetSurfacesMemo();
+  await fixture.reset();
+});
+afterAll(async () => fixture?.close());
 
 /** One reading in the index, `ageMs` old. A null price stores itself as the
  * `insufficient_pools` decline the CHECK constraint requires. */
 function seedTaoUsd(usd: number | null, ageMs = 60_000) {
-  taoUsdDb
-    .prepare(
-      `INSERT INTO tao_usd_index
-         (block_number, observed_at, usd_per_tao, price_basis, eth_usd, pool_count, pools)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
-      25_692_599,
-      Date.now() - ageMs,
-      usd,
-      usd === null ? "insufficient_pools" : "wrapped_onchain_median",
-      1906.04,
-      usd === null ? 0 : 2,
-      "[]",
-    );
+  return fixture.seed({ usd, observedAt: Date.now() - ageMs });
 }
 
 const ECONOMICS_PATH = "/metagraph/economics.json";
@@ -174,13 +125,11 @@ function req(path: string) {
   return new Request(`https://api.metagraph.sh${path}`);
 }
 
-/** artifactEnv plus the Hyperdrive binding the price read resolves its store
- * from, so a route test can exercise the priced path as well as the declining
- * one. */
+/** The route's fixture artifacts and native market price binding. */
 function pricedEnv(artifacts: ArtifactMap, throwOn?: string) {
   return {
     ...(artifactEnv(artifacts, throwOn) as unknown as Record<string, unknown>),
-    ...pgMockEnv(),
+    NATIVE_MARKET_READ_STORE: fixture.binding,
   } as never;
 }
 
@@ -189,7 +138,7 @@ function mcpCtx(artifacts: ArtifactMap, throwOn?: string) {
   return {
     env: {
       ...(mockEnv() as unknown as Record<string, unknown>),
-      ...pgMockEnv(),
+      NATIVE_MARKET_READ_STORE: fixture.binding,
     },
     readArtifact: async (_env: unknown, path: string) => {
       if (throwOn && path === throwOn)
@@ -377,7 +326,7 @@ describe("the TAO/USD read is allowed to come back empty", () => {
   test("an unpriced newest reading declines rather than publishing a 0 rate", async () => {
     // `price_basis: insufficient_pools` with a null price is ADR 0025's
     // published decline. Multiplying by it would say TAO is worthless.
-    seedTaoUsd(null);
+    await seedTaoUsd(null);
     const res = await handleRequest(
       req("/api/v1/subnets/64/revenue"),
       pricedEnv({ [ECONOMICS_PATH]: { subnets: [SN64_ECONOMICS] } }),
@@ -389,7 +338,7 @@ describe("the TAO/USD read is allowed to come back empty", () => {
   });
 
   test("a reading past the freshness bound declines too", async () => {
-    seedTaoUsd(204.03, TAO_USD_MAX_AGE_MS + 60_000);
+    await seedTaoUsd(204.03, TAO_USD_MAX_AGE_MS + 60_000);
     const res = await handleRequest(
       req("/api/v1/subnets/64/revenue"),
       pricedEnv({ [ECONOMICS_PATH]: { subnets: [SN64_ECONOMICS] } }),
@@ -403,12 +352,9 @@ describe("the TAO/USD read is allowed to come back empty", () => {
     // The whole route must not 500 because the price lane is broken: the
     // revenue answer does not depend on it.
     const env = pricedEnv({ [ECONOMICS_PATH]: { subnets: [SN64_ECONOMICS] } });
-    pg.control.db = {
-      prepare() {
-        throw new Error("store exploded");
-      },
-    } as never;
-    const res = await handleRequest(req("/api/v1/subnets/64/revenue"), env);
+    const res = await fixture.withoutPriceView(() =>
+      handleRequest(req("/api/v1/subnets/64/revenue"), env),
+    );
     assert.equal(res.status, 200);
     const emission = (((await jsonBody(res)).data as Row).revenue as Row)
       .emission as Row;
@@ -422,7 +368,7 @@ describe("the TAO/USD read is allowed to come back empty", () => {
 // a hard 0 shipped to all 129 subnets unnoticed.
 describe("a live price reaches every USD leg", () => {
   test("non-zero TAO emission with a live rate never serialises usd: 0", async () => {
-    seedTaoUsd(204.03);
+    await seedTaoUsd(204.03);
     const res = await handleRequest(
       req("/api/v1/subnets/64/revenue"),
       withSplits(
@@ -454,7 +400,7 @@ describe("a live price reaches every USD leg", () => {
   });
 
   test("the cross-subnet sweep prices every row the same way", async () => {
-    seedTaoUsd(204.03);
+    await seedTaoUsd(204.03);
     const res = await handleRequest(
       req("/api/v1/chain/revenue-coverage"),
       pricedEnv({ [ECONOMICS_PATH]: { subnets: [SN64_ECONOMICS] } }),
@@ -657,14 +603,8 @@ describe("the get_subnet_revenue MCP tool", () => {
 
   test("a price read that throws is caught, not propagated", async () => {
     const ctx = mcpCtx({ [ECONOMICS_PATH]: { subnets: [SN64_ECONOMICS] } });
-    pg.control.db = {
-      prepare() {
-        throw new Error("store exploded");
-      },
-    } as never;
-    const out = (await tool("get_subnet_revenue").handler(
-      { netuid: 64 },
-      ctx,
+    const out = (await fixture.withoutPriceView(() =>
+      tool("get_subnet_revenue").handler({ netuid: 64 }, ctx),
     )) as Row;
     assert.equal(((out.revenue as Row).emission as Row).usd, null);
   });
