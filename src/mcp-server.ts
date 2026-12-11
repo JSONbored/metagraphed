@@ -231,6 +231,7 @@ import {
   GetSubnetDeregistrationsInputSchema,
   GetSubnetDeregistrationsOutputSchema,
 } from "../schemas-src/mcp-tools/subnet-activity.ts";
+import { SUBNET_DEREGISTRATIONS_DESCRIPTION } from "../schemas-src/routes/subnet-activity.ts";
 import {
   GetSubnetPerformanceHistoryInputSchema,
   GetSubnetPerformanceHistoryOutputSchema,
@@ -9545,24 +9546,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   {
     name: "get_subnet_deregistrations",
     title: "Get subnet deregistration activity",
-    description:
-      "Fetch neuron-deregistration activity for one subnet over a 7d or 30d " +
-      "window (default 7d): the distinct deregistered hotkeys, the " +
-      "NeuronDeregistered event count, and the average deregistrations per " +
-      "hotkey, computed live from the account_events NeuronDeregistered stream. " +
-      "Raw deregistration/eviction activity — the exit-side companion to " +
-      "NeuronRegistered demand. `events` carries the INDIVIDUAL evictions " +
-      "behind those counts (#9873): per row the UID that turned over, the " +
-      "hotkey that LOST it, the hotkey that took it, the block, and how long " +
-      'the loser had held the slot. Use it to answer "is MY uid at risk" — ' +
-      "a subnet-wide rate cannot, and the tenure/incentive ordering across " +
-      "rows is what tells you whether pruning is oldest-first or " +
-      "lowest-incentive-first. There is deliberately NO risk score: that " +
-      "would be a model presented as a measurement. `derivation.is_lower_bound` " +
-      "applies to `events` too — an eviction whose displaced holder registered " +
-      "before the lookback cannot be attributed and is counted in " +
-      "`unattributed_registrations` rather than guessed at here. " +
-      "Mirrors GET /api/v1/subnets/{netuid}/deregistrations.",
+    description: `${SUBNET_DEREGISTRATIONS_DESCRIPTION} Mirrors GET /api/v1/subnets/{netuid}/deregistrations.`,
     inputSchema: inputJsonSchema(GetSubnetDeregistrationsInputSchema),
     async handler(
       args: z.infer<typeof GetSubnetDeregistrationsInputSchema>,

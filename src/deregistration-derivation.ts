@@ -64,11 +64,8 @@ export const DEREGISTRATION_DERIVATION_METHOD = "uid-reuse";
 /**
  * What a deregistration payload says about its own derivation.
  *
- * `unattributed_registrations` is the honest part: the published totals are a
- * LOWER BOUND by exactly that many events, because those registrations
- * displaced someone the pulled data cannot name. Publishing the bound next to
- * the number is the difference between "at least this many" and a figure that
- * reads as complete.
+ * `unattributed_registrations` counts registrations with an unobserved
+ * previous holder. These can be first uses of a slot or unobserved evictions.
  */
 export interface DeregistrationDerivation {
   method: string;
@@ -161,8 +158,7 @@ export function slotKey(netuid: number, uid: number): string {
 export interface DerivedDeregistrations {
   events: DerivedDeregistration[];
   /** Registrations in the window whose slot had no observed predecessor, so
-   * no displaced holder could be named. The published total is a lower bound
-   * by exactly this many events. */
+   * the derivation cannot establish a displacement. */
   unattributed: number;
   /** Registrations observed inside the window -- the denominator the two
    * numbers above are read against. */
