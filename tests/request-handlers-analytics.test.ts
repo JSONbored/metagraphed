@@ -68,42 +68,6 @@ import { jsonBody, type AnyFn, type Row } from "./row-type.ts";
 // still prove a Postgres-tier hit never falls through to a store read.
 type TestEnv = Env & { __healthMeta?: unknown; METAGRAPH_HEALTH_DB: Row };
 
-/** The METAGRAPH_*_SOURCE keys the generated Env declares. */
-type SourceFlagName = Extract<keyof Env, `METAGRAPH_${string}_SOURCE`>;
-
-/**
- * Configure a mock env as if the DEPLOYMENT set `flag` to `value`.
- *
- * `wrangler types` pins each of these vars to the string LITERAL currently in
- * wrangler.jsonc ("d1", "retired"), so `env.METAGRAPH_HEALTH_SOURCE =
- * "postgres"` is a type error. The handlers do not read them that narrowly --
- * they pass the flag NAME to tryDataApiTier, which compares `env[flagName]`
- * at runtime with no narrowing -- so it is the generated TYPE, not the code,
- * that objects.
- *
- * BE HONEST ABOUT WHAT THE "postgres" CALLERS BELOW PIN. No deployed flag in
- * any of the three wrangler configs holds "postgres" any more; they are all
- * "d1" or "retired". So these tests pin tryDataApiTier's own forwarding
- * CONTRACT, not a path production takes -- the live path is its other
- * disjunct, `"d1"` plus membership in FORWARDABLE_TIER_FLAGS. They are kept because
- * that contract, and the `=== "postgres"` branch implementing it, are still in
- * the tree: deleting the tests while the branch stays would leave it untested
- * rather than retired. Retiring the disjunct itself is the change that makes
- * them genuinely removable, and it is tracked in #10190 -- a serving change,
- * not a types one.
- *
- * Keeping TestEnv itself assignable to Env matters more than avoiding this
- * cast: every handler call in this suite passes the mock as `env: Env`, and
- * widening the flags on the type would break all of them.
- */
-function setSourceFlag(
-  env: TestEnv,
-  flag: SourceFlagName,
-  value: string,
-): void {
-  (env as unknown as Record<string, string>)[flag] = value;
-}
-
 // `caches` is `declare const caches: CacheStorage` -- a module-scope const,
 // not a `globalThis` property -- so stubbing/restoring it for a test needs
 // this cast (matches workers/request-handlers/analytics.ts's own precedent).
@@ -1995,14 +1959,10 @@ describe("chain analytics ?format=csv export", () => {
 // pinned at runtime is the compiler's now, held by the ForwardableTierFlag
 // union and its expect-error pin in tests/data-api-tier.test.ts.
 
-// #4832 gap-closure: METAGRAPH_HEALTH_SOURCE is a NEW flag, deliberately
-// left unset in wrangler.jsonc (see handleBulkHealthTrends' own header
-// comment) -- these tests only prove the wiring, not a live flip.
-describe("health analytics: postgres tier wiring", () => {
-  test("handleBulkHealthTrends: flag=data-api serves the DATA_API response, the store never queried", async () => {
+describe("health analytics use the observations store", () => {
+  test("handleBulkHealthTrends: serves without querying the retired store", async () => {
     let d1Called = false;
     const { env } = dbWith({ rows: [] });
-    setSourceFlag(env, "METAGRAPH_HEALTH_SOURCE", "data-api");
     env.DATA_API = {
       fetch: async () =>
         Response.json({ schema_version: 1, windows: { "7d": {}, "30d": {} } }),
@@ -2010,7 +1970,7 @@ describe("health analytics: postgres tier wiring", () => {
     env.METAGRAPH_HEALTH_DB.prepare = () => {
       d1Called = true;
       throw new Error(
-        "the retired tier must not be queried when Postgres serves the request",
+        "the retired health store must not be queried",
       );
     };
     const res = await handleBulkHealthTrends(
@@ -2025,9 +1985,8 @@ describe("health analytics: postgres tier wiring", () => {
     assert.equal(d1Called, false);
   });
 
-  test("handleBulkHealthTrends: flag=postgres falls back to the empty card when DATA_API fails", async () => {
+  test("handleBulkHealthTrends: returns the schema when DATA_API fails", async () => {
     const { env } = dbWith({ rows: [] });
-    setSourceFlag(env, "METAGRAPH_HEALTH_SOURCE", "data-api");
     env.DATA_API = {
       fetch: async () => {
         throw new Error("boom");
@@ -2040,10 +1999,9 @@ describe("health analytics: postgres tier wiring", () => {
     assert.equal(body.data.schema_version, 1);
   });
 
-  test("handleHealthTrends: flag=data-api serves the DATA_API response, the store never queried", async () => {
+  test("handleHealthTrends: serves without querying the retired store", async () => {
     let d1Called = false;
     const { env } = dbWith({ rows: [] });
-    setSourceFlag(env, "METAGRAPH_HEALTH_SOURCE", "data-api");
     env.DATA_API = {
       fetch: async () =>
         Response.json({ schema_version: 1, netuid: NETUID, windows: {} }),
@@ -2051,7 +2009,7 @@ describe("health analytics: postgres tier wiring", () => {
     env.METAGRAPH_HEALTH_DB.prepare = () => {
       d1Called = true;
       throw new Error(
-        "the retired tier must not be queried when Postgres serves the request",
+        "the retired health store must not be queried",
       );
     };
     const p = `/api/v1/subnets/${NETUID}/health/trends`;
@@ -2062,9 +2020,8 @@ describe("health analytics: postgres tier wiring", () => {
     assert.equal(d1Called, false);
   });
 
-  test("handleHealthTrends: flag=postgres falls back to the empty card when DATA_API fails", async () => {
+  test("handleHealthTrends: returns the schema when DATA_API fails", async () => {
     const { env } = dbWith({ rows: [] });
-    setSourceFlag(env, "METAGRAPH_HEALTH_SOURCE", "data-api");
     env.DATA_API = {
       fetch: async () => {
         throw new Error("boom");
@@ -2077,10 +2034,9 @@ describe("health analytics: postgres tier wiring", () => {
     assert.equal(body.data.schema_version, 1);
   });
 
-  test("handleHealthPercentiles: flag=data-api serves the DATA_API response, the store never queried", async () => {
+  test("handleHealthPercentiles: serves without querying the retired store", async () => {
     let d1Called = false;
     const { env } = dbWith({ rows: [] });
-    setSourceFlag(env, "METAGRAPH_HEALTH_SOURCE", "data-api");
     env.DATA_API = {
       fetch: async () =>
         Response.json({ schema_version: 1, netuid: NETUID, surfaces: [] }),
@@ -2088,7 +2044,7 @@ describe("health analytics: postgres tier wiring", () => {
     env.METAGRAPH_HEALTH_DB.prepare = () => {
       d1Called = true;
       throw new Error(
-        "the retired tier must not be queried when Postgres serves the request",
+        "the retired health store must not be queried",
       );
     };
     const p = `/api/v1/subnets/${NETUID}/health/percentiles?window=7d`;
@@ -2099,9 +2055,8 @@ describe("health analytics: postgres tier wiring", () => {
     assert.equal(d1Called, false);
   });
 
-  test("handleHealthPercentiles: flag=postgres falls back to the empty card when DATA_API fails", async () => {
+  test("handleHealthPercentiles: returns the schema when DATA_API fails", async () => {
     const { env } = dbWith({ rows: [] });
-    setSourceFlag(env, "METAGRAPH_HEALTH_SOURCE", "data-api");
     env.DATA_API = {
       fetch: async () => {
         throw new Error("boom");
@@ -2114,10 +2069,9 @@ describe("health analytics: postgres tier wiring", () => {
     assert.equal(body.data.schema_version, 1);
   });
 
-  test("handleHealthIncidents: flag=data-api serves the DATA_API response, the store never queried", async () => {
+  test("handleHealthIncidents: serves without querying the retired store", async () => {
     let d1Called = false;
     const { env } = dbWith({ rows: [] });
-    setSourceFlag(env, "METAGRAPH_HEALTH_SOURCE", "data-api");
     env.DATA_API = {
       fetch: async () =>
         Response.json({ schema_version: 1, netuid: NETUID, surfaces: [] }),
@@ -2125,7 +2079,7 @@ describe("health analytics: postgres tier wiring", () => {
     env.METAGRAPH_HEALTH_DB.prepare = () => {
       d1Called = true;
       throw new Error(
-        "the retired tier must not be queried when Postgres serves the request",
+        "the retired health store must not be queried",
       );
     };
     const p = `/api/v1/subnets/${NETUID}/health/incidents?window=7d`;
@@ -2136,9 +2090,8 @@ describe("health analytics: postgres tier wiring", () => {
     assert.equal(d1Called, false);
   });
 
-  test("handleHealthIncidents: flag=postgres falls back to the empty card when DATA_API fails", async () => {
+  test("handleHealthIncidents: returns the schema when DATA_API fails", async () => {
     const { env } = dbWith({ rows: [] });
-    setSourceFlag(env, "METAGRAPH_HEALTH_SOURCE", "data-api");
     env.DATA_API = {
       fetch: async () => {
         throw new Error("boom");
@@ -2151,10 +2104,9 @@ describe("health analytics: postgres tier wiring", () => {
     assert.equal(body.data.schema_version, 1);
   });
 
-  test("handleGlobalIncidents: flag=data-api serves the DATA_API response, the store never queried", async () => {
+  test("handleGlobalIncidents: serves without querying the retired store", async () => {
     let d1Called = false;
     const { env } = dbWith({ rows: [] });
-    setSourceFlag(env, "METAGRAPH_HEALTH_SOURCE", "data-api");
     env.DATA_API = {
       fetch: async () =>
         Response.json({
@@ -2166,7 +2118,7 @@ describe("health analytics: postgres tier wiring", () => {
     env.METAGRAPH_HEALTH_DB.prepare = () => {
       d1Called = true;
       throw new Error(
-        "the retired tier must not be queried when Postgres serves the request",
+        "the retired health store must not be queried",
       );
     };
     const p = "/api/v1/incidents?window=7d";
@@ -2177,9 +2129,8 @@ describe("health analytics: postgres tier wiring", () => {
     assert.equal(d1Called, false);
   });
 
-  test("handleGlobalIncidents: flag=postgres falls back to the empty card when DATA_API fails", async () => {
+  test("handleGlobalIncidents: returns the schema when DATA_API fails", async () => {
     const { env } = dbWith({ rows: [] });
-    setSourceFlag(env, "METAGRAPH_HEALTH_SOURCE", "data-api");
     env.DATA_API = {
       fetch: async () => {
         throw new Error("boom");
