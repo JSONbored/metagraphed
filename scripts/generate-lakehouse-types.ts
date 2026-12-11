@@ -3,7 +3,7 @@
 //
 // THE LAKEHOUSE WAS THE ONE STORE WHOSE SCHEMA GENERATED NOTHING. Everywhere
 // else the schema is the contract and types fall out of it -- `schemas-src/` ->
-// openapi.json -> `ApiSchema<>`, and `generated/db/schema.json` ->
+// openapi.json -> `ApiSchema<>`, and `db/legacy-row-schema.json` ->
 // `generated/db/types.ts` for every Neon table (#10261). The Iceberg tables
 // have a live schema in the catalog and every producer built rows against it
 // FROM MEMORY: the Rust decoder constructs row maps by hand, and so does every

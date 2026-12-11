@@ -26,7 +26,7 @@
 // Postgres knows the columns; it cannot know that one producer prunes only its
 // own rows, or that a partial pass is partial in coldkeys. What IS checkable is
 // that the declaration matches the schema, and scripts/validate-lane-topology.ts
-// does exactly that against `generated/db/schema.json` -- so a column renamed
+// does exactly that against `db/legacy-row-schema.json` -- so a column renamed
 // upstream fails CI here instead of silently un-scoping a rule.
 import { type ProducerLane } from "./producer-cadence.ts";
 
@@ -41,7 +41,7 @@ export const COVERAGE_UNIT_ROWS = "rows";
  * all. `schemas-src/` is for PUBLISHED contract components; a Zod schema here
  * would parse a compile-time constant against itself, which proves nothing the
  * type does not already. The check that has teeth is the declaration against
- * `generated/db/schema.json`, and that is schema-vs-schema, the house pattern.
+ * `db/legacy-row-schema.json`, and that is schema-vs-schema, the house pattern.
  */
 export interface LaneTableTopology {
   /**
