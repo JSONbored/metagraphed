@@ -1,43 +1,32 @@
-import { HistorySourceCeilingSchema } from "../schemas-src/artifacts/history-source-ceiling.ts";
-import { RUNTIME_CURATED_EVENT_KINDS } from "../schemas-src/artifacts/runtime-account-curation.ts";
+// One account feed -- a page, a (kind, subnet) fold or a bounded aggregate --
+// from the chain core alone, which holds every account event from genesis
+// (ADR 0033). A request the core cannot answer whole declines: with a native
+// history owner configured, as `history_unavailable`.
 import type { AccountEventsRow } from "../generated/lakehouse/types.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
-import { TESTNET_RAW_CAPTURE_GENESIS_FLOOR } from "./raw-capture-floors.ts";
-import { readSelectedHistorySegments } from "./indexed-history-store.ts";
-import { loadHistoryBlockGeneration } from "./history-generation.ts";
-import { parquetReadBudget, r2ParquetSource } from "./indexed-parquet.ts";
-import { historyAssetSource } from "./history-asset-source.ts";
-import { recordIndexedHistoryFailure } from "./indexed-history-status.ts";
 import { requireRetainedHistoryAnswer } from "./retained-history-store.ts";
 import {
-  answerChainCoreAccountFeed,
+  loadChainCoreAccountFeed,
   loadChainCoreAccountGroups,
-  readChainCoreAccountFeed,
 } from "./chain-core-account-feed.ts";
 import {
-  loadRuntimeAccountCuration,
-  readRuntimeCurationObject,
-  excludeRuntimeCorrectedRows,
-  validateRuntimeCorrectedRows,
-} from "./runtime-account-curation.ts";
-import {
-  iterateAccountFeed,
   mergeAccountFeedPage,
   mergeAccountFeedEntries,
-  validateAccountFeed,
   type AccountFeedSelector,
   type IndexedAccountFeedEntry,
 } from "./history-account-feed.ts";
 import {
-  accountFeedReadAhead,
   foldAccountFeedGroups,
   type AccountFeedGroup,
 } from "./history-account-feed-groups.ts";
+import {
+  RUNTIME_CURATED_EVENT_KINDS,
+  RUNTIME_CURATION_FIRST_BLOCK,
+} from "../schemas-src/artifacts/runtime-account-curation.ts";
 
-type Bucket = Pick<R2Bucket, "get">;
+const RUNTIME_KINDS: ReadonlySet<string> = new Set(RUNTIME_CURATED_EVENT_KINDS);
 
-/** Missing qualification preserves the migration path. A corrupt selected
- * index fails closed, and must never turn into either an empty page or SQL. */
+/** One newest-first page of the selectors' merged rows. */
 export function loadIndexedAccountFeedPage(
   env: unknown,
   selectors: readonly AccountFeedSelector[],
@@ -47,7 +36,7 @@ export function loadIndexedAccountFeedPage(
 ): Promise<AccountEventsRow[] | null | undefined> {
   return requireRetainedHistoryAnswer(
     env,
-    loadSelectedAccountFeed(
+    loadCoreAccountFeed(
       env,
       selectors,
       network,
@@ -63,23 +52,48 @@ export async function loadIndexedAccountFeedGroups(
   selectors: readonly AccountFeedSelector[],
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
 ): Promise<AccountFeedGroup[] | null | undefined> {
-  // A fold wholly inside the chain core's window comes from its day rollup
-  // (migration 0093); every other fold reads rows.
+  // A fold the day rollup holds (migration 0093) comes from it; every other
+  // fold reads the rows.
   const rolled = await loadChainCoreAccountGroups(env, selectors, network);
   if (rolled) return rolled;
   return requireRetainedHistoryAnswer(
     env,
-    loadSelectedAccountFeed(
-      env,
-      selectors,
-      network,
-      true,
-      foldAccountFeedGroups,
-    ),
+    loadCoreAccountFeed(env, selectors, network, true, foldAccountFeedGroups),
   );
 }
 
-/** Stream one complete qualified selection into a bounded route aggregate. */
+/** The newer runtime's account event kinds an account's compact lifetime fold
+ * predates (src/account-summary-projection.ts), read from the first block
+ * that emits them up to the fold's edge. The chain core decodes them from
+ * genesis, so these are its rows; RootClaimed is folded already and is left
+ * out, as the archive's correction left it out. Null when the core could
+ * not answer (a configured history owner never serves a short fold), and
+ * undefined only where neither is bound, which keeps the fold as it is. */
+export async function loadRuntimeAccountSummaryGroups(
+  env: unknown,
+  account: string,
+  observedEnd: number,
+): Promise<AccountFeedGroup[] | null | undefined> {
+  const groups = await loadIndexedAccountFeedGroups(
+    env,
+    (["hotkey", "coldkey"] as const).map((side) => ({
+      side,
+      account,
+      blockStart: RUNTIME_CURATION_FIRST_BLOCK.mainnet,
+      observedEnd,
+    })),
+  ).catch(() => null);
+  return (
+    groups &&
+    groups.filter(
+      (group) =>
+        group.event_kind !== "RootClaimed" &&
+        RUNTIME_KINDS.has(String(group.event_kind)),
+    )
+  );
+}
+
+/** Stream one complete selection into a bounded route aggregate. */
 export function loadIndexedAccountFeedAggregate<T>(
   env: unknown,
   selectors: readonly AccountFeedSelector[],
@@ -88,13 +102,15 @@ export function loadIndexedAccountFeedAggregate<T>(
 ): Promise<T | null | undefined> {
   return requireRetainedHistoryAnswer(
     env,
-    loadSelectedAccountFeed(env, selectors, network, true, (streams) =>
+    loadCoreAccountFeed(env, selectors, network, true, (streams) =>
       consume(mergeAccountFeedEntries(streams)),
     ),
   );
 }
 
-async function loadSelectedAccountFeed<T>(
+/** The core's answer, undefined where it cannot give one whole, or null when
+ * the selection itself is out of budget. */
+async function loadCoreAccountFeed<T>(
   env: unknown,
   selectors: readonly AccountFeedSelector[],
   network: ChainNetworkId,
@@ -102,247 +118,18 @@ async function loadSelectedAccountFeed<T>(
   consume: (streams: AsyncGenerator<IndexedAccountFeedEntry>[]) => Promise<T>,
   pageSize?: number,
 ): Promise<T | null | undefined> {
+  if (selectors.length < 1 || selectors.length > (aggregate ? 4 : 2))
+    return null;
   try {
-    if (selectors.length < 1 || selectors.length > (aggregate ? 4 : 2))
-      throw new Error("Account feed selector count exceeds budget");
-    // The chain core first, wherever it answers whole: a page it fills, or a
-    // request inside its window (src/chain-core-account-feed.ts). The core is
-    // read ONCE: every fallback below answers from this read, never a second one.
-    // An aggregate it declines (past its row bound, or reaching below its
-    // floor) is declined in every mode, and a short page reaching below the
-    // floor holds exactly the rows the labelled answer serves; reading them
-    // again doubled the time every such request took to answer or fail.
-    const core = await readChainCoreAccountFeed(
+    return await loadChainCoreAccountFeed(
       env,
       selectors,
       network,
       aggregate,
+      consume,
       pageSize,
     );
-    const covered = await answerChainCoreAccountFeed(core, consume, true);
-    if (covered !== undefined) return covered;
-    const segments = await readSelectedHistorySegments(
-      env,
-      "account_events",
-      network,
-    );
-    // The chain core's own window (ADR 0029 phase 1b) answers what the
-    // indexed segments cannot, and declines whatever it cannot answer whole:
-    // while no account_events generation is selected, and while the selected
-    // ones are not yet an account index; answering "unavailable" there turned
-    // every account timeline into a 503.
-    const chainCore = async () =>
-      answerChainCoreAccountFeed(core, consume, false);
-    if (!segments) return await chainCore();
-    const floor = network === "mainnet" ? 0 : TESTNET_RAW_CAPTURE_GENESIS_FLOOR;
-    const requestedStart = Math.max(
-      floor,
-      Math.min(...selectors.map((s) => s.blockStart ?? floor)),
-    );
-    if (segments[0].firstBlock > requestedStart) return await chainCore();
-    const bucket = (env as { METAGRAPH_ARCHIVE: Bucket }).METAGRAPH_ARCHIVE;
-    const base = `metagraph/indexed-history/v1/${network}/account_events`;
-    const ceilingKey = `${base}/source-ceiling.json`;
-    const before = await bucket.get(ceilingKey);
-    if (!before) return await chainCore();
-    if (before.size > 8192)
-      throw new Error("Account feed source ceiling exceeds budget");
-    const ceiling = HistorySourceCeilingSchema.parse(await before.json());
-    if (
-      ceiling.network !== network ||
-      ceiling.table !== "account_events" ||
-      !before.etag
-    )
-      throw new Error("Account feed source ceiling scope mismatch");
-    const requestedEnd = Math.min(
-      ceiling.through,
-      Math.max(...selectors.map((s) => s.blockEnd ?? ceiling.through)),
-    );
-    // No store holds rows past the newest segment: the segments answer only
-    // windows they cover, and declines the rest to the caller's own owner.
-    if (requestedEnd > segments.at(-1)!.lastBlock) return undefined;
-    const source = historyAssetSource(
-      env,
-      historyAssetSource(env, r2ParquetSource(bucket), "NATIVE_HISTORY"),
-      "ACCOUNT_HISTORY",
-    );
-    const budget = aggregate
-      ? parquetReadBudget(128 * 1024 * 1024, 1024)
-      : parquetReadBudget(24 * 1024 * 1024, 128);
-    const readPage = aggregate
-      ? accountFeedReadAhead(source, budget)
-      : undefined;
-    const correction = await loadRuntimeAccountCuration(
-      bucket,
-      source,
-      network,
-      budget,
-    );
-    if (correction && correction.selection.lastBlock > ceiling.through)
-      return undefined;
-    if (
-      !correction &&
-      selectors.some(
-        (selector) =>
-          (RUNTIME_CURATED_EVENT_KINDS as readonly string[]).includes(
-            selector.kind ?? "",
-          ) && selector.kind !== "RootClaimed",
-      )
-    )
-      return undefined;
-    const streams = [];
-    for (const segment of segments) {
-      if (
-        segment.lastBlock < requestedStart ||
-        segment.firstBlock > requestedEnd
-      )
-        continue;
-      const object = await bucket.get(
-        `${base}/generations/${segment.generation}/accounts/v1/manifest.json`,
-      );
-      if (!object) return await chainCore();
-      if (object.size > 16 * 1024)
-        throw new Error("Account feed manifest exceeds budget");
-      const feed = validateAccountFeed(await object.json(), {
-        ...segment,
-        table: "account_events",
-      });
-      const generation = await loadHistoryBlockGeneration(
-        source,
-        segment.blockManifest,
-        segment,
-        budget,
-      );
-      if (
-        feed.rows !== generation.rows ||
-        feed.sourceSnapshot !== generation.sourceSnapshot
-      )
-        throw new Error(
-          "Account feed source census differs from its generation",
-        );
-      for (const selector of selectors) {
-        const rows = iterateAccountFeed(
-          source,
-          feed,
-          selector,
-          budget,
-          readPage,
-        );
-        streams.push(
-          correction ? excludeRuntimeCorrectedRows(rows, correction) : rows,
-        );
-      }
-    }
-    if (
-      correction &&
-      correction.selection.lastBlock >= requestedStart &&
-      correction.selection.firstBlock <= requestedEnd
-    ) {
-      const feed = validateAccountFeed(
-        await readRuntimeCurationObject(
-          source,
-          correction.accountManifest,
-          budget,
-        ),
-        correction.selection,
-      );
-      const generation = await loadHistoryBlockGeneration(
-        source,
-        correction.selection.blockManifest,
-        correction.selection,
-        budget,
-      );
-      if (
-        feed.rows !== correction.rows ||
-        generation.rows !== correction.rows ||
-        feed.sourceSnapshot !== correction.sourceSnapshot ||
-        generation.sourceSnapshot !== correction.sourceSnapshot
-      )
-        throw new Error(
-          "Runtime correction feed census differs from its source",
-        );
-      for (const selector of selectors)
-        streams.push(
-          validateRuntimeCorrectedRows(
-            iterateAccountFeed(source, feed, selector, budget, readPage),
-            correction,
-          ),
-        );
-    }
-    const rows = await consume(streams);
-    const after = await bucket.get(ceilingKey);
-    return after !== null && after.etag === before.etag ? rows : undefined;
   } catch {
-    recordIndexedHistoryFailure();
-    return null;
-  }
-}
-
-/** Only newly curated historical kinds augment the legacy lifetime fold.
- * RootClaimed identities were already counted; their repaired amounts are
- * handled by ordinary corrected pages and native analytics. */
-export async function loadRuntimeAccountSummaryGroups(
-  env: unknown,
-  account: string,
-  observedEnd: number,
-): Promise<AccountFeedGroup[] | null | undefined> {
-  const bucket = (env as { METAGRAPH_ARCHIVE?: Bucket } | null | undefined)
-    ?.METAGRAPH_ARCHIVE;
-  if (!bucket) return undefined;
-  try {
-    const source = historyAssetSource(
-      env,
-      historyAssetSource(env, r2ParquetSource(bucket), "NATIVE_HISTORY"),
-      "ACCOUNT_HISTORY",
-    );
-    const budget = parquetReadBudget(128 * 1024 * 1024, 1024);
-    const correction = await loadRuntimeAccountCuration(
-      bucket,
-      source,
-      DEFAULT_CHAIN_NETWORK,
-      budget,
-    );
-    if (!correction) return undefined;
-    const feed = validateAccountFeed(
-      await readRuntimeCurationObject(
-        source,
-        correction.accountManifest,
-        budget,
-      ),
-      correction.selection,
-    );
-    const generation = await loadHistoryBlockGeneration(
-      source,
-      correction.selection.blockManifest,
-      correction.selection,
-      budget,
-    );
-    if (
-      feed.rows !== correction.rows ||
-      generation.rows !== correction.rows ||
-      feed.sourceSnapshot !== correction.sourceSnapshot ||
-      generation.sourceSnapshot !== correction.sourceSnapshot
-    )
-      throw new Error("Runtime summary correction differs from its source");
-    const readPage = accountFeedReadAhead(source, budget);
-    const streams = (["hotkey", "coldkey"] as const).map((side) =>
-      (async function* () {
-        for await (const entry of validateRuntimeCorrectedRows(
-          iterateAccountFeed(
-            source,
-            feed,
-            { side, account, observedEnd },
-            budget,
-            readPage,
-          ),
-          correction,
-        ))
-          if (entry.row.event_kind !== "RootClaimed") yield entry;
-      })(),
-    );
-    return await foldAccountFeedGroups(streams);
-  } catch {
-    recordIndexedHistoryFailure();
     return null;
   }
 }

@@ -2457,7 +2457,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "The chain_events lakehouse feed as a single unpaginated export (newest first), served live at /api/v1/export/chain-events (no static file). Same rows and same filters as /api/v1/chain-events; what differs is the ceiling -- up to 25,000 events in one call against that route's 100 -- and that the call REQUIRES an x402 payment. See /.well-known/x402.",
+      "description": "The all-events feed from the chain core as a single unpaginated export (newest first), served live at /api/v1/export/chain-events (no static file). Same rows and same filters as /api/v1/chain-events; what differs is the ceiling -- up to 25,000 events in one call against that route's 100 -- and that the call REQUIRES an x402 payment. See /.well-known/x402.",
       "id": "export-chain-events",
       "path": "/metagraph/export/chain-events.json",
       "retirement": null,
@@ -2468,7 +2468,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "Recent all-events feed (newest first) from the chain_events lakehouse table, served live at /api/v1/chain-events; pass ?format=csv to download the page as CSV (no static file). Each page reads one bounded block window below its ceiling, so a short page still carries a continuation. Distinct from the curated account-attributed event stream.",
+      "description": "All-events feed (newest first) from the chain core's events, genesis to head, served live at /api/v1/chain-events; pass ?format=csv to download the page as CSV (no static file). Each page reads one bounded block window below its ceiling, so a short page still carries a continuation. Distinct from the curated account-attributed event stream.",
       "id": "chain-events-feed",
       "path": "/metagraph/chain-events.json",
       "retirement": null,
@@ -2479,7 +2479,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "Every raw pallet-level event in one block (event_index ascending), served live at /api/v1/blocks/{ref}/chain-events from the live-follow hot tier above the decode seam and the chain_events lakehouse at or below it (no static file). The complete stream the block header's event_count counts; /blocks/{ref}/events is its curated account-attributed subset.",
+      "description": "Every raw pallet-level event in one block (event_index ascending), served live at /api/v1/blocks/{ref}/chain-events from the chain core's events, genesis to head (no static file). The complete stream the block header's event_count counts; /blocks/{ref}/events is its curated account-attributed subset.",
       "id": "block-chain-events",
       "path": "/metagraph/blocks/{ref}/chain-events.json",
       "retirement": null,
@@ -2490,7 +2490,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "Chain-activity aggregate (pallet.method event distribution over the most recent N blocks the decode lane has published) from the chain_events lakehouse table, served live at /api/v1/chain-events/stats (no static file) and consumed by the get_chain_activity MCP tool.",
+      "description": "Chain-activity aggregate (pallet.method event distribution over the most recent N blocks the chain core holds) from the chain core's events, served live at /api/v1/chain-events/stats (no static file) and consumed by the get_chain_activity MCP tool.",
       "id": "chain-events-stats",
       "path": "/metagraph/chain-events/stats.json",
       "retirement": null,

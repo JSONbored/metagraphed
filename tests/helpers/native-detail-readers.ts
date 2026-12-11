@@ -1,6 +1,6 @@
 import { afterEach, vi } from "vitest";
 import * as history from "../../src/indexed-history-store.ts";
-import * as feeds from "../../src/indexed-extrinsic-feeds.ts";
+import * as core from "../../src/chain-core-detail.ts";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -10,9 +10,8 @@ afterEach(() => {
 type Row = Record<string, unknown>;
 /** Surface-wiring fixture at the native storage boundary. The actual formatters,
  * input guards, seam/cursor composition and REST/MCP/GraphQL dispatch still run.
- * Immutable Parquet and feed-tree semantics have
- * separate integration fixtures in history-generation
- * and indexed-extrinsic-feeds. */
+ * The extrinsic feeds read the chain core, held here whole from genesis; one
+ * block's records read the archive's block and hash lookups. */
 export function nativeDetailReaders(input: {
   blocks?: Row[];
   extrinsics?: Row[];
@@ -21,7 +20,7 @@ export function nativeDetailReaders(input: {
 }) {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
   const extrinsicFeed = vi
-    .spyOn(feeds, "loadIndexedExtrinsicFeedPage")
+    .spyOn(core, "loadExtrinsicsHeadHotTier")
     .mockResolvedValue(
       (input.extrinsics ?? []).map((row) =>
         Object.assign(
@@ -42,6 +41,9 @@ export function nativeDetailReaders(input: {
         ),
       ),
     );
+  const coverage = vi
+    .spyOn(core, "chainDetailCoverage")
+    .mockResolvedValue({ floor: 0, head: 2 ** 32, headObservedAt: null });
   const block = vi
     .spyOn(history, "readSelectedHistoryBlock")
     .mockImplementation(async (_env, table, height) =>
@@ -62,6 +64,7 @@ export function nativeDetailReaders(input: {
     );
   const restore = () => {
     extrinsicFeed.mockRestore();
+    coverage.mockRestore();
     block.mockRestore();
     hash.mockRestore();
   };

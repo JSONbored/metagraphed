@@ -1733,7 +1733,7 @@ export interface paths {
         };
         /**
          * List every raw pallet event in one block
-         * @description Fetch EVERY raw pallet-level event in one block (by numeric block_number; event_index ascending), served live from the live-follow hot tier above the decode seam and the chain_events lakehouse at or below it (no static file). This is the complete stream, so its count matches the block header's own event_count; /api/v1/blocks/{ref}/events is deliberately a SUBSET of it -- the curated account-attributed projection, which is smaller by design and not a loss. A block neither tier can read declines with a typed 503 (block_detail_unavailable) rather than an empty list, because count:0 is indistinguishable from a block that emitted nothing.
+         * @description Fetch EVERY raw pallet-level event in one block (by numeric block_number; event_index ascending), served live from the chain core's events, genesis to head (no static file). This is the complete stream, so its count matches the block header's own event_count; /api/v1/blocks/{ref}/events is deliberately a SUBSET of it -- the curated account-attributed projection, which is smaller by design and not a loss. A block neither tier can read declines with a typed 503 (block_detail_unavailable) rather than an empty list, because count:0 is indistinguishable from a block that emitted nothing.
          */
         get: operations["blockChainEvents"];
         put?: never;
@@ -1853,7 +1853,7 @@ export interface paths {
         };
         /**
          * List recent chain events, newest first
-         * @description Fetch the recent all-events feed (newest first) from the chain_events lakehouse table — every raw pallet.method event, distinct from the curated account-attributed stream. ?pallet / ?method narrow by event id (1-64 ASCII identifier chars); ?block (+ optional ?extrinsic) scopes to one block or extrinsic; ?cursor is the lossless block_number.event_index keyset cursor and ?before is the legacy block_number-only cursor; ?limit caps the page (<=200, default 50). Pass ?format=csv to download the page as CSV. Each page reads one bounded block window below its ceiling, so a short page still carries a continuation rather than ending the feed. Served live, no static file.
+         * @description Fetch the all-events feed (newest first) from the chain core's events, genesis to head — every raw pallet.method event, distinct from the curated account-attributed stream. ?pallet / ?method narrow by event id (1-64 ASCII identifier chars); ?block (+ optional ?extrinsic) scopes to one block or extrinsic; ?cursor is the lossless block_number.event_index keyset cursor and ?before is the legacy block_number-only cursor; ?limit caps the page (<=200, default 50). Pass ?format=csv to download the page as CSV. Each page reads one bounded block window below its ceiling, so a short page still carries a continuation rather than ending the feed. Served live, no static file.
          */
         get: operations["chainEventsFeed"];
         put?: never;
@@ -1873,7 +1873,7 @@ export interface paths {
         };
         /**
          * Fetch the event distribution over recent blocks
-         * @description Fetch the chain-activity aggregate — the pallet.method event distribution over the most recent N blocks the decode lane has published — from the chain_events lakehouse table. ?blocks sets the window (default 1000, capped 5000); activity is ordered by count descending (top 100). Backs the get_chain_activity MCP tool. Served live, no static file.
+         * @description Fetch the chain-activity aggregate — the pallet.method event distribution over the most recent N blocks the chain core holds — from the chain core's events. ?blocks sets the window (default 1000, capped 5000); activity is ordered by count descending (top 100). Backs the get_chain_activity MCP tool. Served live, no static file.
          */
         get: operations["chainEventsStats"];
         put?: never;
@@ -5957,7 +5957,7 @@ export interface paths {
         };
         /**
          * List one subnet's ownership transfers
-         * @description Fetch every ownership transfer one subnet has undergone (#6637, part of the conviction/ownership-contest tracker epic #4302) — see docs/conviction-lock-mechanism.md for the on-chain mechanism: a permissionless, conviction-weighted contest that runs continuously for every subnet, where ownership transfers automatically once a challenger's rolled conviction overtakes the incumbent owner's (no vote, no owner cooperation required). Two sources, labelled per record by `source`: `chain-event` records are decoded from the chain_events SubnetOwnerChanged stream and carry the block that emitted them, while `owner-observation` records are inferred from two consecutive owner captures, so their observed_at is when the change was NOTICED and block_number is null. Both are needed because a subnet's owning account can change without that event ever being emitted. observed_through reports how far the observation source covers this subnet at all. Served live from the all-events tier (ADR 0013), falling to the R2 lakehouse reader when that tier cannot answer, no static file. A subnet that has never changed hands returns an empty ownership_changes array, not an error — that's the common case.
+         * @description Fetch every ownership transfer one subnet has undergone (#6637, part of the conviction/ownership-contest tracker epic #4302) — see docs/conviction-lock-mechanism.md for the on-chain mechanism: a permissionless, conviction-weighted contest that runs continuously for every subnet, where ownership transfers automatically once a challenger's rolled conviction overtakes the incumbent owner's (no vote, no owner cooperation required). Three sources, labelled per record by `source`: `chain-event` records are decoded from the chain_events SubnetOwnerChanged stream and carry the block that emitted them; `owner-observation` records are inferred from two consecutive owner captures, so their observed_at is when the change was NOTICED and block_number is null, unless the subnet-history walk recorded the change at its exact block; `registration` records are the owner a re-registration of the netuid installed, at the registration's block. All are needed because a subnet's owning account can change without that event ever being emitted. observed_through reports how far the observation source covers this subnet at all. Served live from the all-events tier (ADR 0013), falling to the R2 lakehouse reader when that tier cannot answer, no static file. A subnet that has never changed hands returns an empty ownership_changes array, not an error — that's the common case.
          */
         get: operations["subnetOwnershipHistory"];
         put?: never;
@@ -9590,7 +9590,7 @@ export interface components {
             /** @description Every subnet the chain held, ascending by netuid. */
             subnets: components["schemas"]["ChainEmissionSplitEntry"][];
         };
-        /** @description Paginated all-events feed from the chain_events lakehouse table. Mirrors GET /api/v1/chain-events (and MCP list_chain_events). Distinct from Subscription.chainEvents. */
+        /** @description Paginated all-events feed from the chain core's events, genesis to head. Mirrors GET /api/v1/chain-events (and MCP list_chain_events). Distinct from Subscription.chainEvents. */
         ChainEventsFeedArtifact: {
             count: number;
             events: {
@@ -9609,7 +9609,7 @@ export interface components {
             next_before?: number | null;
             next_cursor?: string | null;
         };
-        /** @description Chain-activity aggregate (pallet.method event distribution) over the most recent N blocks from the chain_events lakehouse table. The aggregate sibling of ChainEventsFeed. Mirrors GET /api/v1/chain-events/stats (and MCP get_chain_activity). */
+        /** @description Chain-activity aggregate (pallet.method event distribution) over the most recent N blocks from the chain core's events. The aggregate sibling of ChainEventsFeed. Mirrors GET /api/v1/chain-events/stats (and MCP get_chain_activity). */
         ChainEventsStatsArtifact: {
             activity: {
                 count: number;
@@ -16774,14 +16774,14 @@ export interface components {
             netuid: number;
             /** @description The newest owner observation for this subnet, ISO-8601 -- how far the observation source covers it at all, so watched-but-never-changed-hands is distinguishable from not-watched-since. Null when no observations were read. */
             observed_through?: string | null;
-            /** @description Each record carries a source: chain-event (announced on chain, block-stamped) or owner-observation (inferred from two consecutive owner captures, so observed_at is when the change was NOTICED and block_number is null). */
+            /** @description Each record carries a source: chain-event (announced on chain, block-stamped), owner-observation (inferred from two consecutive owner captures, so observed_at is when the change was NOTICED and block_number is null, unless the subnet-history walk recorded it at its exact block) or registration (the owner a re-registration of the netuid installed, at the registration's block; no SubnetOwnerChanged event describes it). */
             ownership_changes: {
                 block_number?: number | null;
                 netuid?: number | null;
                 new_coldkey?: string | null;
                 observed_at?: string | null;
                 old_coldkey?: string | null;
-                source?: ("chain-event" | "owner-observation") | null;
+                source?: ("chain-event" | "owner-observation" | "registration") | null;
             }[];
             schema_version: number;
         };

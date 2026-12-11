@@ -10,6 +10,9 @@ import { beforeEach, describe, test } from "vitest";
 import { StateSyncSchema } from "../schemas-src/state-sync.ts";
 import { createPgStateSyncStore } from "../src/db/state-sync.ts";
 import { createSubnetHistoryReads } from "../src/db/subnet-history-state.ts";
+import { createPgSubnetStateStore } from "../src/db/subnet-state.ts";
+import { encodeAccountId32 } from "../src/ss58.ts";
+import { buildSubnetOwnershipHistory } from "../src/subnet-ownership-history.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import type {
   StateSyncQuery,
@@ -341,6 +344,41 @@ describe("the subnet-history writer (PGlite)", () => {
         (event) => event.event === "deregistered" && event.block_number === 500,
       ),
       "the first registration ends where the second began",
+    );
+  });
+
+  test("the owner ledger names a re-registration's owner at its block", async () => {
+    await write(walk(2500));
+    const ledger = await createPgSubnetStateStore(
+      { query: run(db) },
+      { query: async <T>() => [] as T[] },
+    ).ownerObservations(1);
+    // The walk's rows begin at exact blocks; the forward rows at a pass.
+    assert.deepEqual(
+      ledger?.map((row) => [row.block_number, row.registered_at_block]),
+      [
+        [10, 10],
+        [500, 500],
+        [null, 500],
+        [null, 500],
+        [null, 500],
+      ],
+    );
+    const ss58 = (n: number) =>
+      encodeAccountId32(Uint8Array.from(Buffer.from(k(n).slice(2), "hex")));
+    const history = buildSubnetOwnershipHistory([], 1, {
+      observations: ledger,
+    });
+    assert.deepEqual(
+      (history.ownership_changes as Record<string, unknown>[]).map((change) => [
+        change.source,
+        change.block_number,
+        change.new_coldkey,
+      ]),
+      [
+        ["registration", 500, ss58(106)],
+        ["owner-observation", null, ss58(107)],
+      ],
     );
   });
 });

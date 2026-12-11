@@ -9215,24 +9215,6 @@ describe("graphql — runtime (#5898, lakehouse spec-version timeline)", () => {
     }
   });
 
-  test("reads the indexed timeline and its independent rollback head", async () => {
-    const native = nativeRuntimeEnv(
-      [
-        { spec_version: 200, block_number: 100, observed_at: 1 },
-        { spec_version: 201, block_number: 200, observed_at: 2 },
-      ],
-      { spec_version: 200, block_number: 300 },
-    );
-    const { body } = await gql(
-      "{ runtime { transition_count current_spec_version } }",
-      native.env,
-    );
-    assert.equal(body.data.runtime.transition_count, 2);
-    assert.equal(body.data.runtime.current_spec_version, 200);
-    assert.ok(native.keys.some((key) => key.endsWith("/runtime.json")));
-    assert.ok(native.keys.some((key) => key.endsWith("/block-manifest.json")));
-  });
-
   test("`current` resolves the upgrade radar when it is SELECTED", async () => {
     // Parity with /api/v1/runtime, which has composed the radar beside the
     // timeline since #8702 while this field served the timeline alone (#10790).

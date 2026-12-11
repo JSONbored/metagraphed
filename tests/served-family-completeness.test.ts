@@ -1389,6 +1389,22 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/pg-market.ts", symbol: '["targets_count", "integer"]' },
     ],
   },
+  // The gamma network's switch and oracle before the gamma capture began,
+  // written by the gamma-network-history state-sync family into
+  // state.gamma_network: gamma_network_history holds the floor.
+  "0134_state_gamma_network_history.sql": {
+    tables: ["state.gamma_network_history"],
+    anchors: [
+      {
+        file: "src/db/state-sync-gamma-history.ts",
+        symbol: "writeGammaNetworkHistory",
+      },
+      {
+        file: "schemas-src/state-sync.ts",
+        symbol: "GammaNetworkHistorySyncSchema",
+      },
+    ],
+  },
   // app.chain_gamma and the Root basket receiver's tables, dropped once
   // state.gamma_network and market.basket_samples hold their history.
   "0135_legacy_gamma_and_basket_tables_dropped.sql": {

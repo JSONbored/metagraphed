@@ -1,38 +1,36 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, test, vi } from "vitest";
+import * as core from "../src/chain-core-runtime.ts";
 import { loadRuntimeVersionHistoryColdTier } from "../src/runtime-versions-cold-tier.ts";
-import { loadIndexedRuntimeHistory } from "../src/indexed-runtime-history.ts";
 import { buildRuntimeVersionHistory } from "../src/runtime-versions.ts";
-vi.mock("../src/indexed-runtime-history.ts", () => ({
-  loadIndexedRuntimeHistory: vi.fn(),
-}));
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
-const env = {
-  NATIVE_PROJECTIONS: "enabled",
-  NATIVE_HISTORY_FIXTURE: "legacy-test",
-};
-test("verified indexed timeline preserves rollback and nullable observations", async () => {
+const env = { NATIVE_PROJECTIONS: "enabled" };
+
+test("the chain core's timeline is the answer", async () => {
   const expected = buildRuntimeVersionHistory(
     [
       { spec_version: 1, block_number: 0, observed_at: null },
       { spec_version: 2, block_number: 10, observed_at: 1000 },
     ],
-    { spec_version: 1, block_number: 20 },
+    { spec_version: 2, block_number: 10 },
   );
-  vi.mocked(loadIndexedRuntimeHistory).mockResolvedValue(expected);
+  const read = vi
+    .spyOn(core, "loadChainCoreRuntimeHistory")
+    .mockResolvedValue(expected);
   assert.deepEqual(await loadRuntimeVersionHistoryColdTier(env), expected);
+  assert.deepEqual(read.mock.lastCall, [env]);
 });
-test("missing and failed indexed owners decline without SQL", async () => {
+
+test("a core that cannot answer declines, with no other store asked", async () => {
   const fetch = vi
     .spyOn(globalThis, "fetch")
     .mockRejectedValue(Error("No SQL"));
-  for (const value of [undefined, null]) {
-    vi.mocked(loadIndexedRuntimeHistory).mockResolvedValue(value);
-    assert.equal(await loadRuntimeVersionHistoryColdTier(env), null);
-  }
+  vi.spyOn(core, "loadChainCoreRuntimeHistory").mockResolvedValue(null);
+  assert.equal(await loadRuntimeVersionHistoryColdTier(env), null);
   assert.equal(fetch.mock.calls.length, 0);
 });
 
