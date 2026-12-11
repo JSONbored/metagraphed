@@ -8532,12 +8532,11 @@ async function dispatchDataApiRequest(
 //       same height collides on the primary key and DO NOTHING is a real
 //       no-op rather than a near-duplicate insert.
 //
-// RATE-LIMIT DISCIPLINE (requirement 5). Two HTTP requests per tick -- one
-// eth_getBlockByNumber, one 7-call batch -- so 2,880 requests/day against
-// whatever endpoint ETH_RPC_URL names. No surveyed public endpoint publishes a
-// numeric ceiling to cite; this is the ceiling WE impose, and it is the number
-// that matters for staying well inside an unstated one.
+// RATE-LIMIT DISCIPLINE (requirement 5). The normal tick makes two HTTP
+// requests: one header and one observation batch. An unpriceable batch with
+// an unreadable pool observation may repeat once at the original block.
 const TAO_USD_RPC_TIMEOUT_MS = 10_000;
+const TAO_USD_OBSERVATION_RETRY_DELAY_MS = 500;
 
 async function ethRpc(
   url: string,
@@ -8710,16 +8709,33 @@ export async function ingestTaoUsdIndex(
     // is worse than no row: it is one this tick can never recognise again.
     if (!header) return { ok: false, reason: "block_header_unreadable" };
 
-    const batch = await ethRpc(
-      env.ETH_RPC_URL,
-      buildObservationBatch(header.blockTag),
-    );
-    const row = rowFromBatch({
+    const request = buildObservationBatch(header.blockTag);
+    const atBlock = {
       blockNumber: header.blockNumber,
       blockTimestampSeconds: header.timestampSeconds,
-      response: batch,
-    });
+    };
+    const response = await ethRpc(env.ETH_RPC_URL, request);
+    let row = rowFromBatch({ ...atBlock, response });
     if (!row) return { ok: false, reason: "observation_unusable" };
+
+    if (
+      row.price_basis === "insufficient_pools" &&
+      row.pools.some((pool) => pool.reason === "twap_unavailable")
+    ) {
+      // Re-read the complete batch so no price combines responses from
+      // different attempts. Preserve the first refusal if the retry fails.
+      await new Promise<void>((resolve) =>
+        setTimeout(resolve, TAO_USD_OBSERVATION_RETRY_DELAY_MS),
+      );
+      const retried = await ethRpc(env.ETH_RPC_URL, request).catch(() => null);
+      const recovered = rowFromBatch({ ...atBlock, response: retried });
+      if (recovered?.price_basis === "wrapped_onchain_median") {
+        row = recovered;
+        console.info("data-api tao-usd-index recovered pool observations", {
+          block_number: row.block_number,
+        });
+      }
+    }
 
     // The typed series is the whole write wherever a market store is bound:
     // app.tao_usd_index is its view (migration 0088), which takes no insert,
