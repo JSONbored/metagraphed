@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { subnetsSearchSchema } from "@/routes/subnets.index";
-import { sortableSort } from "./directory";
+import { directoryParticipantCount, sortableSort } from "./directory";
 
 const columns = [
   { key: "netuid", sortable: true },
@@ -26,5 +26,13 @@ describe("the subnets directory's sort lives in the URL (#12026)", () => {
     expect(sortableSort(columns, { key: "name", dir: "asc" })).toBeNull();
     expect(sortableSort(columns, { key: "retired-column", dir: "desc" })).toBeNull();
     expect(sortableSort(columns, null)).toBeNull();
+  });
+
+  it("orders by a participant total only when both counts are available", () => {
+    expect(directoryParticipantCount({ validator_count: 21, miner_count: 0 })).toBe(21);
+    expect(directoryParticipantCount({ validator_count: 0, miner_count: 0 })).toBe(0);
+    expect(directoryParticipantCount({ validator_count: 21 })).toBeNull();
+    expect(directoryParticipantCount({ miner_count: 21 })).toBeNull();
+    expect(directoryParticipantCount({})).toBeNull();
   });
 });

@@ -33,6 +33,13 @@ export function sortableSort(
   return sort && columns.some((column) => column.sortable && column.key === sort.key) ? sort : null;
 }
 
+export function directoryParticipantCount({
+  validator_count,
+  miner_count,
+}: Pick<DirectoryRow, "validator_count" | "miner_count">): number | null {
+  return validator_count != null && miner_count != null ? validator_count + miner_count : null;
+}
+
 /**
  * Every subnet, sortable, with filter controls available during secondary read failures.
  *
@@ -108,7 +115,7 @@ export function DirectorySection({
       { key: "domain", label: "Domain", kind: "text", value: (row) => row.domain ?? "—" },
       {
         key: "emission",
-        label: "Emission",
+        label: "Est. emission",
         kind: "number",
         sortable: true,
         value: (row) => (row.emission_share == null ? null : row.emission_share * 100),
@@ -123,13 +130,14 @@ export function DirectorySection({
             }
           />
         ),
-        definition: "Emission share",
+        definition: "Estimated emission share",
       },
       {
         key: "price",
         label: "Price",
         kind: "number",
         sortable: true,
+        definition: "Runtime alpha price",
         value: (row) => row.alpha_price_tao ?? null,
         format: (value) => (typeof value === "number" ? `${formatDecimal(value, 4)}τ` : "—"),
       },
@@ -139,7 +147,7 @@ export function DirectorySection({
         kind: "delta",
         demote: true,
         sortable: true,
-        definition: "The alpha price against its last pool sample at least an hour before.",
+        definition: "Hourly alpha price change",
         value: (row) => row.alpha_price_change_1h ?? null,
         format: signedPct,
       },
@@ -148,6 +156,7 @@ export function DirectorySection({
         label: "Δ 24h",
         kind: "delta",
         sortable: true,
+        definition: "24-hour alpha price change",
         value: (row) => row.alpha_price_change_1d ?? null,
         format: signedPct,
       },
@@ -156,6 +165,7 @@ export function DirectorySection({
         label: "Δ 7d",
         kind: "delta",
         sortable: true,
+        definition: "7-day alpha price change",
         value: (row) => row.alpha_price_change_7d ?? null,
         format: signedPct,
       },
@@ -164,7 +174,7 @@ export function DirectorySection({
         label: "Market cap",
         kind: "number",
         sortable: true,
-        definition: "Alpha price times the alpha staked on the subnet, in TAO.",
+        definition: "Estimated alpha market cap",
         value: (row) => row.alpha_market_cap_tao ?? null,
         format: (value) => (typeof value === "number" ? formatTao(value) : "—"),
       },
@@ -174,10 +184,8 @@ export function DirectorySection({
         kind: "number",
         demote: true,
         sortable: true,
-        value: (row) =>
-          row.validator_count == null && row.miner_count == null
-            ? null
-            : (row.validator_count ?? 0) + (row.miner_count ?? 0),
+        definition: "Miners / Validators",
+        value: directoryParticipantCount,
         format: (_, row) =>
           row.validator_count == null && row.miner_count == null
             ? "—"
@@ -190,6 +198,7 @@ export function DirectorySection({
         kind: "number",
         demote: true,
         sortable: true,
+        definition: "Subnet volume",
         value: (row) => row.subnet_volume_tao ?? null,
         format: (value) => (typeof value === "number" ? `${fmtAlpha(value)}τ` : "—"),
       },
