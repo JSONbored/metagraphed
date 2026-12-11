@@ -28,6 +28,7 @@ import {
   type ApiKeyValidationResult,
 } from "../src/api-key-validation.ts";
 import { routeCost } from "../src/route-cost-weights.ts";
+import type { NativeRateLimit } from "../src/pg-rate-limits.ts";
 import { evaluateBlock, type BlockVerdict } from "../src/api-key-abuse.ts";
 import { DEFAULT_ACCOUNT_KIND, type AccountKind } from "../src/account-kind.ts";
 import { recordOrNull } from "../src/read-store.ts";
@@ -54,10 +55,10 @@ import { selectedAccountStateStore } from "../src/account-state-store.ts";
 export function rateLimiterBinding(
   env: unknown,
   name: string,
-): RateLimit | undefined {
+): NativeRateLimit | undefined {
   const binding = recordOrNull(env)?.[name];
-  return typeof (binding as RateLimit | undefined)?.limit === "function"
-    ? (binding as RateLimit)
+  return typeof (binding as NativeRateLimit | undefined)?.limit === "function"
+    ? (binding as NativeRateLimit)
     : undefined;
 }
 
@@ -378,12 +379,15 @@ export async function applyTieredRateLimit(
    * uses it; the per-minute limiter counts requests, not units.
    */
   {
+    anonymousCostUnits,
     costUnits,
     deferQuota,
     oauthIdentity,
     clientIdentity,
     paidIdentity,
   }: {
+    /** Units debited atomically from the anonymous per-minute budget. */
+    anonymousCostUnits?: number;
     costUnits?: number;
     /**
      * An ALREADY-VERIFIED OAuth caller and the tier resolved for them
@@ -624,6 +628,7 @@ export async function applyTieredRateLimit(
   if (!limiter?.limit) return { allowed: true, ...anonymous };
   const { success } = await limiter.limit({
     key: `${config.keyPrefix}:${resolveClientIp(request)}`,
+    ...(anonymousCostUnits === undefined ? {} : { cost: anonymousCostUnits }),
   });
   return { allowed: success, ...anonymous };
 }

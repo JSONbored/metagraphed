@@ -2,9 +2,9 @@
 
 The registry and ordinary reads remain available under their anonymous limits.
 Eligible routes accept an optional payment for additional rate and quota
-headroom. Bulk chain-event exports require payment. The route-family policy in
-`src/x402-pricing.ts` owns that distinction; the generated OpenAPI document
-describes each operation's payment behavior.
+headroom. An anonymous `GET /api/v1/export/chain-events` spends 60 units from
+the shared 60-unit, 60-second data budget. The route-family policy lives in
+`src/x402-pricing.ts`. OpenAPI describes each operation's payment behavior.
 
 The API never holds a wallet key. It quotes a price, asks the configured
 facilitator to verify a payment the payer signed, and asks the same facilitator
@@ -74,14 +74,13 @@ not create it. Never request a wallet seed.
 
 ## Client flow and retries
 
-1. Request the desired operation without a payment. A required-payment route
-   returns HTTP 402 with a direct JSON quote and the identical quote encoded as
-   base64 JSON in `PAYMENT-REQUIRED`. Optional-payment routes retain anonymous
-   access when the header is absent.
-2. Select an entry in `accepts`. Copy it unchanged into the v2 payment's
-   `accepted` field, then prepare the scheme-specific signed authorization.
-   Prices, assets, recipients, timeouts and facilitator extras come from this
-   quote. Send the base64 JSON payload in `PAYMENT-SIGNATURE`.
+1. Request the operation without a payment to use its anonymous budget.
+   The export accepts the same filters as the paginated chain-event feed.
+2. To buy additional headroom, check `/.well-known/x402` for the deployment's
+   active payment networks. A rejected payment receives HTTP 402 with a direct
+   JSON quote, also encoded as base64 JSON in `PAYMENT-REQUIRED`. Copy one
+   entry from `accepts` unchanged into the v2 payment's `accepted` field and
+   send the signed authorization as base64 JSON in `PAYMENT-SIGNATURE`.
 3. On success, read the base64 JSON `PAYMENT-RESPONSE` settlement receipt.
    A receipt authorizes one paid operation. It is not a reusable access token.
 
@@ -91,9 +90,8 @@ PostgreSQL journal. It keeps the original facilitator URL and envelope so an
 uncertain attempt is reconciled with the same bytes after a provider, network
 or capability change. A conditional update grants paid execution once.
 Consumed attempts keep the receipt permanently and discard the envelope.
-Without the journal, or with payments unconfigured, every explicit payment and
-every required-payment export answers `503`: disabling settlement never grants
-paid work for free.
+An explicit payment returns `503` when settlement or its journal is
+unavailable. An unpaid export still uses the anonymous budget.
 
 | Response                        | Client action                                                                                                                                       |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -119,7 +117,7 @@ native-bootstrap phase; the serving process writes it, and refuses to start
 until its login holds the relation (`src/native-source-manifest.ts`). It is
 internal settlement state and is never exported.
 
-Passive checks may inspect `/.well-known/x402`, facilitator capabilities and an
-unpaid export quote. They must not submit `/settle`, sign a payment, create a
+Passive checks may inspect `/.well-known/x402`, facilitator capabilities and
+the unpaid export. They must not submit `/settle`, sign a payment, create a
 receiving token account or buy credits. A real mainnet settlement is a
 separate wallet-owner action and is not implied by a passing test.

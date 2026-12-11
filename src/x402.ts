@@ -32,10 +32,9 @@
 // ## WHY IT IS INERT WITHOUT CONFIGURATION
 //
 // `resolveX402Config` returns null unless a payTo address is set. Ordinary
-// anonymous requests retain their existing access. Required-payment exports
-// and explicit payment attempts return 503 while configuration is absent:
-// disabling settlement must not silently grant paid work. Discovery never
-// advertises a payment rail the deployment cannot honor.
+// anonymous requests retain their existing access. Explicit payment attempts
+// return 503 while configuration is absent. Discovery advertises only the
+// payment rails the deployment can honor.
 //
 // ## THE WIRE FORMAT IS v2, WHICH IS NOT v1 WITH A BUMP
 //

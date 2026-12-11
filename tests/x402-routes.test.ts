@@ -357,9 +357,18 @@ describe("payment method preflight", () => {
   });
 
   test.each(["GET", "HEAD"])(
-    "still settles a supported export %s",
+    "settles an optional export payment on %s using the payer's rate limit",
     async (method) => {
-      const env = paid();
+      const payerKeys: string[] = [];
+      const env = paid({
+        DATA_RATE_LIMITER: { limit: async () => ({ success: false }) },
+        DATA_RATE_LIMITER_PAID: {
+          async limit({ key }: { key: string }) {
+            payerKeys.push(key);
+            return { success: true };
+          },
+        },
+      });
       const acceptedExport = paymentRequirements(
         resolveX402Config(env)!,
         x402PriceFor("/api/v1/export/chain-events")!.atomicAmount,
@@ -373,15 +382,20 @@ describe("payment method preflight", () => {
         ),
         () =>
           handleRequest(
-            new Request("https://api.metagraph.sh/api/v1/export/chain-events", {
-              method,
-              headers: {
-                [X402_SIGNATURE_HEADER]: btoa(JSON.stringify(exportPayment)),
+            new Request(
+              "https://api.metagraph.sh/api/v1/export/chain-events?limit=1",
+              {
+                method,
+                headers: {
+                  [X402_SIGNATURE_HEADER]: btoa(JSON.stringify(exportPayment)),
+                },
               },
-            }),
+            ),
             env,
           ),
       );
+      assert.equal(res.status, 200);
+      assert.deepEqual(payerKeys, ["data:paid:x402:0xpayer"]);
       const receipt = res.headers.get(X402_RESPONSE_HEADER);
       assert.ok(receipt);
       assert.equal((JSON.parse(atob(receipt)) as Row).transaction, "0xtx");

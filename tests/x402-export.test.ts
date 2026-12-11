@@ -1,31 +1,17 @@
-// #11600: the one route family that REQUIRES payment, and the reason it can.
-//
-// Every other route on this API serves an unpaid caller normally -- that is
-// the invariant infra#629 shipped and tests/x402-routes.test.ts guards. The
-// `export` family is the deliberate exception, and it is only defensible
-// because it is NEW: nothing was ever served from it for free, apps/ui does
-// not call it, and no free tier was withdrawn to create it. The invariant
-// protects calls that would otherwise have succeeded; there were none here.
-//
-// So these tests are written in pairs. Every assertion that the export route
-// demands payment is matched by one that its free twin still does not.
+// The bulk export accepts optional payment alongside a weighted anonymous read.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test, vi } from "vitest";
 import { createX402Fixture } from "./x402-fixtures.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
 import { handleRequest } from "../workers/api.ts";
-import {
-  X402_REQUIRED_FAMILIES,
-  x402PriceFor,
-  x402RequiresPayment,
-} from "../src/x402.ts";
+import { x402PriceFor, x402RequiresPayment } from "../src/x402.ts";
 import { routeCost } from "../src/route-cost-weights.ts";
 import {
   EXPORT_CHAIN_EVENTS_LIMIT_DEFAULT,
   EXPORT_CHAIN_EVENTS_LIMIT_MAX,
+  CHAIN_EVENTS_LIMIT_MAX,
 } from "../src/route-limits.ts";
-import { CHAIN_EVENTS_LIMIT_MAX } from "../src/route-limits.ts";
-import { jsonBody, mockEnv, type Row } from "./row-type.ts";
+import { jsonBody, mockEnv } from "./row-type.ts";
 
 const PAY_TO = "0x224809C91CF942d00ef04b23f7BaB87d5DA5013f";
 const EXPORT = "/api/v1/export/chain-events";
@@ -55,63 +41,80 @@ afterEach(() => {
   fixtures.splice(0).forEach((fixture) => fixture.close());
   vi.unstubAllGlobals();
 });
+const CLIENT_IP = "203.0.113.9";
 const get = (path: string, env: Env) =>
-  handleRequest(new Request(`https://api.metagraph.sh${path}?limit=5`), env);
+  handleRequest(
+    new Request(`https://api.metagraph.sh${path}?limit=1`, {
+      headers: { "cf-connecting-ip": CLIENT_IP },
+    }),
+    env,
+  );
 
-describe("x402RequiresPayment", () => {
-  test("is true for the export family and false for everything else", () => {
-    assert.equal(x402RequiresPayment(EXPORT), true);
-    for (const path of [FREE, "/api/v1/ask", "/api/v1/subnets", "/mcp"]) {
-      assert.equal(x402RequiresPayment(path), false, path);
-    }
-  });
+describe("anonymous export", () => {
+  test.each([EXPORT, "/api/v1/finney/export/chain-events"])(
+    "%s reaches the reader without making a payment attempt",
+    async (path) => {
+      const inputs: { key: string; cost?: number }[] = [];
+      const env = paidEnv();
+      env.DATA_RATE_LIMITER = {
+        async limit(input) {
+          inputs.push(input);
+          return { success: true };
+        },
+      };
+      const res = await get(path, env);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get("payment-required"), null);
+      assert.equal(res.headers.get("payment-response"), null);
+      assert.ok(Array.isArray((await jsonBody(res)).data.events));
+      assert.deepEqual(inputs, [{ key: `data:${CLIENT_IP}`, cost: 60 }]);
+      expectNoFacilitator();
+    },
+  );
 
-  test("every required family is also a PAID family", () => {
-    // A family that demands payment but has no price would 402 with a quote
-    // of nothing, which a client cannot satisfy.
-    for (const family of X402_REQUIRED_FAMILIES) {
-      const priced = ["/api/v1/export/chain-events"].some(
-        (p) => routeCost(p).family === family && x402PriceFor(p),
-      );
-      assert.ok(priced, `${family} demands payment but prices nothing`);
-    }
-  });
-});
-
-describe("the export route demands payment", () => {
-  test("402 with a quote when none is presented", async () => {
-    const res = await get(EXPORT, paidEnv());
-    assert.equal(res.status, 402);
-    assert.ok(res.headers.get("payment-required"), "the quote must be there");
-    assert.ok(
-      res.headers
-        .get("access-control-expose-headers")
-        ?.includes("payment-required"),
+  test("a rejecting anonymous limiter returns the normal data 429", async () => {
+    const calls: { key: string; cost?: number }[] = [];
+    const res = await get(
+      EXPORT,
+      mockEnv({
+        DATA_RATE_LIMITER: {
+          async limit(input: { key: string; cost?: number }) {
+            calls.push(input);
+            return { success: false };
+          },
+        },
+      }),
     );
-    const accepts = ((await jsonBody(res)).accepts as Row[])[0]!;
-    assert.equal(accepts.payTo, PAY_TO);
+    assert.equal(res.status, 429);
+    assert.equal((await jsonBody(res)).error.code, "data_rate_limited");
+    assert.deepEqual(calls, [{ key: `data:${CLIENT_IP}`, cost: 60 }]);
+    expectNoFacilitator();
   });
 
-  test("HEAD still challenges rather than running the paid export for free", async () => {
+  test("HEAD serves without a payment configuration", async () => {
     const res = await handleRequest(
-      new Request(`https://api.metagraph.sh${EXPORT}`, { method: "HEAD" }),
-      paidEnv(),
+      new Request(`https://api.metagraph.sh${EXPORT}?limit=1`, {
+        method: "HEAD",
+      }),
+      mockEnv(),
     );
-    assert.equal(res.status, 402);
-    assert.ok(res.headers.get("payment-required"));
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("payment-required"), null);
+    assert.equal(await res.text(), "");
   });
 
-  test("and its FREE twin does not, in the same deployment", async () => {
-    // The pair that matters. Same env, same request shape, opposite answer.
-    const res = await get(FREE, paidEnv());
-    assert.notEqual(res.status, 402);
+  test("GET serves without a payment configuration", async () => {
+    const res = await get(EXPORT, mockEnv());
+    assert.equal(res.status, 200);
+    assert.ok(Array.isArray((await jsonBody(res)).data.events));
+    assert.equal(res.headers.get("payment-required"), null);
   });
 
   test("a malformed payment is still 400, not 402", async () => {
     // The caller DID present something. Telling them to pay again for an
     // encoding problem is a loop they cannot exit.
     const res = await handleRequest(
-      new Request(`https://api.metagraph.sh${EXPORT}`, {
+      new Request(`https://api.metagraph.sh${EXPORT}?limit=1`, {
         headers: { "payment-signature": "!!!" },
       }),
       paidEnv(),
@@ -120,16 +123,13 @@ describe("the export route demands payment", () => {
   });
 });
 
-describe("a deployment that cannot collect does not pretend to", () => {
-  test("an unconfigured collector cannot run the required-payment export", async () => {
-    const res = await get(EXPORT, mockEnv({}));
-    assert.equal(res.status, 503);
-    assert.equal((await jsonBody(res)).error.code, "x402_unavailable");
-    assert.equal(res.headers.get("payment-required"), null);
-    const free = await get(FREE, mockEnv({}));
-    assert.notEqual(free.status, 402);
-  });
-});
+function expectNoFacilitator() {
+  assert.ok(
+    !vi.mocked(fetch).mock.calls.some(([target]) =>
+      /\/(supported|verify|settle)$/.test(String(target)),
+    ),
+  );
+}
 
 describe("the export tier is priced from the cost model", () => {
   test("costs more than the paginated read it replaces", () => {
@@ -154,5 +154,6 @@ describe("the export tier is priced from the cost model", () => {
     // that entry won, an export would be billed at a twelfth of its cost.
     assert.equal(routeCost(EXPORT).family, "export");
     assert.equal(routeCost(FREE).family, "deep-history");
+    assert.equal(x402RequiresPayment(EXPORT), false);
   });
 });

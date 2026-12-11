@@ -677,6 +677,30 @@ describe(
       assert.equal(front.calls.length, 0);
     });
 
+    it("admits one anonymous export against the shared native data budget", async () => {
+      const front = frontEnvironment();
+      const read = (path: string) =>
+        handleRequest(
+          new Request(`https://api.metagraph.sh${path}?limit=1`, {
+            headers: { "cf-connecting-ip": clientIp },
+          }),
+          front.env,
+        );
+      const exportPath = "/api/v1/export/chain-events";
+      const outcomes = await Promise.all([read(exportPath), read(exportPath)]);
+      assert.deepEqual(outcomes.map((res) => res.status).sort(), [200, 429]);
+      assert.equal((await read("/api/v1/chain-events")).status, 429);
+      assert.equal(
+        (
+          await control.query(
+            "SELECT sum(requests)::int AS units FROM auth.rate_limit_buckets WHERE binding='DATA_RATE_LIMITER'",
+          )
+        ).rows[0].units,
+        60,
+      );
+      assert.deepEqual(errors, []);
+    });
+
     it("MCP prices deferred cost once and preserves native cache and blocklist precedence", async () => {
       const front = frontEnvironment(),
         quota = createPgDailyQuota(runtime);
