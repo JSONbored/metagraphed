@@ -6336,7 +6336,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Fetch a subnet's registrations, owners, tokens and identities over time
+         * Fetch a subnet's timeline
          * @description Fetch one netuid's whole record since genesis, oldest first: each registration (NetworkRegisteredAt, with its owner keys and token symbol) and its end, each owner change (`cause` `transfer` within a registration, `registration` for the owner a re-registration installed, which no SubnetOwnerChanged event describes), each token symbol change, and each identity change as a diff of its fields, every entry with its block and time. `block_exact` says whether an entry's block is the change's own (a registration, a change the subnet-history walk bisected or read from the chain's events) or the state lane pass that first saw it. `complete_from` is the first block the record is whole from: the walk's first block once a walk has landed, else the first block the state lanes hold for the netuid, and an entry before it is `predates_capture`. At most 2,000 entries, with entry_count counting every one. Served live from the state schema (no static file). Until the producer has observed the subnets family entry_count is null, never 0.
          */
         get: operations["subnetTimeline"];

@@ -124954,7 +124954,7 @@
             "description": "Unexpected backend error."
           }
         },
-        "summary": "Fetch a subnet's registrations, owners, tokens and identities over time",
+        "summary": "Fetch a subnet's timeline",
         "tags": [
           "subnets",
           "analytics"
