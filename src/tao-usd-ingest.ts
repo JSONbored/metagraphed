@@ -4,11 +4,9 @@
 // decisions -- which calls, pinned to which height, and what the answers mean
 // once combined -- live here so they are testable with a Map and no network.
 //
-// TWO REQUESTS PER TICK, NOT ELEVEN. The height is fetched first, then all
-// ten `eth_call`s go out as ONE JSON-RPC batch pinned to it. That is both
-// politer to whatever endpoint is configured and the only way the reading is
-// coherent: ten separate `latest` calls straddle block boundaries, and an
-// index composed from two different heights is not reproducible at either.
+// The height is fetched first. All ten `eth_call`s go out as one JSON-RPC
+// batch pinned to it, and any retry repeats that same batch. This keeps the
+// index reproducible at a single Ethereum height.
 
 import {
   computeTaoUsdIndex,

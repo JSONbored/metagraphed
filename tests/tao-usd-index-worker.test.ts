@@ -273,7 +273,8 @@ describe("the ingestion tick", () => {
     // The next block, 12 s on, where only the anchor's observe answers: every
     // pool is unreadable, so the tick declines.
     const LATER = { number: "0x19521af", timestamp: "0x6b1193a3" };
-    stubRpc([{ result: LATER }, LIVE_BATCH.filter((e) => e.id === 0)]);
+    const anchorOnly = LIVE_BATCH.filter((e) => e.id === 0);
+    stubRpc([{ result: LATER }, anchorOnly, anchorOnly]);
     const declined = await ingestTaoUsdIndex(kvEnv, ctx);
     expect(declined).toMatchObject({
       ok: true,
@@ -435,6 +436,49 @@ describe("the ingestion tick", () => {
     expect(insert.values[1]).toBe(1_796_314_007_000);
   });
 
+  it("retries an unpriceable observation batch at the same block before writing", async () => {
+    const partial = LIVE_BATCH.filter(
+      (entry) => entry.id !== 1 && entry.id !== 7,
+    );
+    const { fetchMock, requests } = stubRpc([
+      { result: LIVE_HEADER },
+      partial,
+      LIVE_BATCH,
+    ]);
+
+    await expect(ingestTaoUsdIndex(env, ctx)).resolves.toMatchObject({
+      ok: true,
+      block_number: 26_550_702,
+      price_basis: "wrapped_onchain_median",
+      pool_count: 3,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(requests[2]).toEqual(requests[1]);
+    const inserts = sqlCalls.filter((call) =>
+      call.text.includes("INSERT INTO tao_usd_index"),
+    );
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0].values[1]).toBe(1_796_314_007_000);
+    expect(inserts[0].values[2]).toBeCloseTo(179.35, 2);
+  });
+
+  it("keeps the normal request count when readable pools fail the liquidity floor", async () => {
+    const observationIds = new Set([0, 1, 4, 7]);
+    const noLiquidity = LIVE_BATCH.map((entry) =>
+      observationIds.has(entry.id)
+        ? entry
+        : { ...entry, result: `0x${"0".repeat(64)}` },
+    );
+    const { fetchMock } = stubRpc([{ result: LIVE_HEADER }, noLiquidity]);
+
+    await expect(ingestTaoUsdIndex(env, ctx)).resolves.toMatchObject({
+      ok: true,
+      price_basis: "insufficient_pools",
+      usd_per_tao: null,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("reports a re-ingested height without failing", async () => {
     // Indistinguishable from a first write now, deliberately -- see the
     // "reports the write as issued" case above.
@@ -450,7 +494,9 @@ describe("the ingestion tick", () => {
     // Requirement 4(a): one failing read costs its own pool, not the run. A
     // recorded refusal is more useful than a gap in the series.
     const noPools = LIVE_BATCH.filter((entry) => entry.id === 0);
-    stubRpc([{ result: LIVE_HEADER }, noPools]);
+    const { fetchMock } = stubRpc([{ result: LIVE_HEADER }, noPools], {
+      throwOn: 2,
+    });
     const result = await ingestTaoUsdIndex(env, ctx);
     expect(result).toMatchObject({
       ok: true,
@@ -464,6 +510,7 @@ describe("the ingestion tick", () => {
     const pools = JSON.parse(String(insert.values[6]));
     expect(pools).toHaveLength(3);
     expect(pools.every((p: Row) => p.included === false)).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("refuses an unreadable header rather than keying a row on now", async () => {
