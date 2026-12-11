@@ -80,6 +80,45 @@ async function openDirectory(
   return table;
 }
 
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`keeps validator comparisons in the first viewport in ${colorScheme} mode`, async ({
+    page,
+  }, testInfo) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const table = await openDirectory(page);
+    const search = page.getByRole("searchbox", { name: "Search operators" });
+    const rows = table.locator(".mg-dt-row");
+    for (const [width, height] of [
+      [1280, 900],
+      [768, 900],
+      [375, 812],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect(search).toBeInViewport({ ratio: 1 });
+      await expect(rows.first()).toBeInViewport({ ratio: 1 });
+      if (width === 1280) {
+        await expect(table.getByRole("columnheader", { name: /^Operator/ })).toBeInViewport();
+        await expect(rows.nth(4)).toBeInViewport({ ratio: 1 });
+        const heights = await rows.evaluateAll((elements) =>
+          elements.slice(0, 5).map((row) => row.getBoundingClientRect().height),
+        );
+        for (const rowHeight of heights) {
+          expect(rowHeight).toBeGreaterThanOrEqual(44);
+          expect(rowHeight).toBeLessThanOrEqual(52);
+        }
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      await testInfo.attach(`validators-${width}-${colorScheme}`, {
+        body: await page.screenshot(),
+        contentType: "image/png",
+      });
+    }
+  });
+}
+
 test("source freshness stays older than publication metadata and missing stays unknown", async ({
   page,
 }) => {
