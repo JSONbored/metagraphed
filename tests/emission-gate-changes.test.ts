@@ -19,22 +19,8 @@ import { successEnvelopeSchema } from "../schemas-src/envelope.ts";
 import { EmissionGateChangesArtifactSchema } from "../schemas-src/routes/emission-gate-changes.ts";
 import { parseJsonBody } from "./row-type.ts";
 import assert from "node:assert/strict";
-import { PGlite } from "@electric-sql/pglite";
-import fs from "node:fs";
-import path from "node:path";
-import { beforeAll, beforeEach, describe, test, vi } from "vitest";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
-
-// The serving paths (REST/GraphQL/MCP) reach their store through
-// `new Client(...)` inside src/read-store.ts (#10179), which none of their
-// callers can inject into -- so the `pg` module is the seam. The DIRECT
-// loadEmissionChanges tests below keep passing their own D1-shaped fake,
-// because that function still takes its store as an argument; only the three
-// surfaces that resolve one from `env` need this.
-const { pg } = await vi.hoisted(async () => ({
-  pg: (await import("./helpers/pg-mock.ts")).createPgMock(),
-}));
-vi.mock("pg", () => pg.module);
+import { afterAll, beforeAll, beforeEach, describe, test } from "vitest";
+import { emissionGateFixture } from "./helpers/emission-gate-fixture.ts";
 
 import {
   EMISSION_CHANGES_LIMIT_DEFAULT,
@@ -49,53 +35,14 @@ import { handleGraphQLRequest } from "../src/graphql.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import type { Row } from "./row-type.ts";
 
-/**
- * The real NEON DDL, so every CHECK constraint -- the source enum, the
- * two-armed shape check on emission_flow_watch -- is the one production
- * enforces (#10328).
- *
- * The fixture this replaced described the same constraints against 0/1
- * INTEGER columns. They are BOOLEAN here (`predates_capture`, `enabled`,
- * `previous_enabled`, `is_set`), so the seeds below now pass real booleans:
- * Postgres rejects an integer for a boolean column outright, which is exactly
- * the bind node:sqlite refuses in the other direction and the reason the
- * retired double had to map values at all.
- */
-const MIGRATIONS = [
-  "tests/fixtures/neon-schema/0003_append_only_histories.sql",
-  "tests/fixtures/neon-schema/0005_remaining_d1_tables.sql",
-].map((f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"));
-
 const T = 1_785_900_000_000;
-let db: PGlite;
+let fixture: Awaited<ReturnType<typeof emissionGateFixture>>;
 
-/** Seed helper: the fixtures read clearly with `?`, and Postgres takes `$n`. */
-const seed = async (sql: string, params: unknown[] = []) => {
-  let i = 0;
-  await db.query(
-    sql.replace(/\?/g, () => `$${++i}`),
-    params as never[],
-  );
-};
-
-function storeHandle() {
-  return {
-    async query<Row>(text: string, values: unknown[] = []) {
-      return (await db.query(text, values as never[])).rows as Row[];
-    },
-  };
-}
-/** An env whose store is the same in-memory fixture `storeHandle()` wraps.
- *
- * Assigned per call rather than once, because `db` is rebuilt in beforeEach --
- * a controller still holding the previous test's database would answer from a
- * fixture this test never wrote to. */
-const env = () => {
-  pg.control.postgres = async (text, values) =>
-    (await db.query(text, values as never[])).rows;
-  pg.control.rows = null;
-  return pgMockEnv() as unknown as Env;
-};
+const storeHandle = () => fixture.binding.store;
+const seed = (sql: string, params: unknown[]) => storeHandle().run(sql, params);
+// The app history covers the SQL union used before the state store observes
+// the typed parameter and subnet families.
+const env = () => ({ NATIVE_READ_STORE: fixture.binding }) as unknown as Env;
 
 async function param(
   at: number,
@@ -156,22 +103,13 @@ async function flow(
   );
 }
 
-// ONE instance for the file, TRUNCATE between tests.
 beforeAll(async () => {
-  db = new PGlite();
-  for (const sql of MIGRATIONS) await db.exec(sql);
+  fixture = await emissionGateFixture();
 });
-
 beforeEach(async () => {
-  // RE-APPLY, not just TRUNCATE: one instance serves the file and a test below
-  // DROPs emission_flow_watch on purpose to reach the degraded read. Every
-  // statement is IF NOT EXISTS, so this is a no-op on every other tick.
-  for (const sql of MIGRATIONS) await db.exec(sql);
-  await db.exec(
-    "TRUNCATE emission_gate_param_history, subnet_emission_enabled_history," +
-      " emission_flow_watch",
-  );
+  await fixture.reset();
 });
+afterAll(async () => fixture?.close());
 
 describe("predates_capture is never lost", () => {
   test("a first observation is flagged and counted separately", async () => {
@@ -348,8 +286,16 @@ describe("buildEmissionChanges edges", () => {
 
   test("no binding and a failed read both return null", async () => {
     assert.equal(await loadEmissionChanges(null), null);
-    await db.exec("DROP TABLE emission_flow_watch");
-    assert.equal(await loadEmissionChanges(storeHandle()), null);
+    await storeHandle().run(
+      "ALTER TABLE emission_flow_watch RENAME TO unavailable_emission_flow_watch",
+    );
+    try {
+      assert.equal(await loadEmissionChanges(storeHandle()), null);
+    } finally {
+      await storeHandle().run(
+        "ALTER TABLE unavailable_emission_flow_watch RENAME TO emission_flow_watch",
+      );
+    }
   });
 
   test("a non-numeric value reads as unmeasured, not zero", () => {
