@@ -138,7 +138,7 @@ export function SubnetTimelineSection({ netuid }: { netuid: number }) {
                 <EntryText entry={entry} />
                 {entry.kind === "registered"
                   ? manifests
-                      ?.filter(({ block }) => block === entry.registered_at_block)
+                      ?.filter(({ block }) => block === entry.block_number)
                       .map(({ href, name }) => (
                         <span key={href}>
                           {" · "}
