@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { SectionHead } from "@jsonbored/ui-kit";
+import { useState } from "react";
 import { subnetTimelineQuery } from "@/lib/metagraphed/queries";
+import { getRegistrationManifests } from "@/lib/metagraphed/registration-manifests.functions";
 import { formatAbsoluteTime, formatNumber } from "@/lib/metagraphed/format";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
@@ -9,7 +11,7 @@ import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { ErrorState } from "@/components/metagraphed/states";
 import type { SubnetTimelineEntry } from "@/lib/metagraphed/types";
 
-/** The entries an opened subnet lists, newest first; the count says how many. */
+/** The number of entries to add when a reader asks for earlier history. */
 const ENTRIES_SHOWN = 50;
 
 const FIELD_LABEL: Record<string, string> = {
@@ -96,10 +98,18 @@ function EntryText({ entry }: { entry: SubnetTimelineEntry }) {
  */
 export function SubnetTimelineSection({ netuid }: { netuid: number }) {
   const { ref, nearViewport } = useNearViewport<HTMLDivElement>();
+  const [shownCount, setShownCount] = useState(ENTRIES_SHOWN);
   useRegisterApiSource(nearViewport ? [`/api/v1/subnets/${netuid}/timeline`] : []);
   const { data, isPending, isError, error, refetch } = useQuery({
     ...subnetTimelineQuery(netuid),
     enabled: nearViewport,
+    retry: 0,
+  });
+  const { data: manifests } = useQuery({
+    queryKey: ["registration-manifests", netuid],
+    queryFn: () => getRegistrationManifests({ data: netuid }),
+    enabled: nearViewport,
+    staleTime: Infinity,
     retry: 0,
   });
   const hydrated = useHydrated();
@@ -119,19 +129,37 @@ export function SubnetTimelineSection({ netuid }: { netuid: number }) {
           <ErrorState error={error} onRetry={() => void refetch()} context="subnet timeline" />
         ) : entries.length > 0 ? (
           <ol className="flex flex-col gap-1 text-11">
-            {entries.slice(0, ENTRIES_SHOWN).map((entry, index) => (
+            {entries.slice(0, shownCount).map((entry, index) => (
               <li key={`${entry.kind}-${entry.block_number}-${index}`}>
                 {`Block ${formatNumber(entry.block_number)}`}
                 {entry.block_exact ? "" : " (first seen)"}
                 {entry.observed_at ? ` · ${formatAbsoluteTime(entry.observed_at) ?? ""}` : ""}
                 {" · "}
                 <EntryText entry={entry} />
+                {entry.kind === "registered"
+                  ? manifests
+                      ?.filter(({ block }) => block === entry.block_number)
+                      .map(({ href, name }) => (
+                        <span key={href}>
+                          {" · "}
+                          <a className="underline underline-offset-2" href={href}>
+                            {name} registry manifest
+                          </a>
+                        </span>
+                      ))
+                  : null}
                 {entry.predates_capture ? " · before the record is complete" : ""}
               </li>
             ))}
-            {entries.length > ENTRIES_SHOWN ? (
+            {entries.length > shownCount ? (
               <li className="text-ink-muted">
-                and {formatNumber(entries.length - ENTRIES_SHOWN)} earlier entries
+                <button
+                  type="button"
+                  className="underline underline-offset-2"
+                  onClick={() => setShownCount((count) => count + ENTRIES_SHOWN)}
+                >
+                  Show earlier entries ({formatNumber(entries.length - shownCount)})
+                </button>
               </li>
             ) : null}
           </ol>
