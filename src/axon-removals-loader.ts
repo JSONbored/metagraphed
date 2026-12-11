@@ -22,6 +22,7 @@ import {
 } from "./axon-transition-pg.ts";
 import { accountIdFromSs58, isFinneySs58Address } from "./finney-ss58.ts";
 import { encodeAccountId32 } from "./ss58.ts";
+import { coalescedReadMemo } from "./coalesced-read-memo.ts";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import {
   selectedAxonTransitionStore,
@@ -90,6 +91,23 @@ export interface AxonRemovalsLoadDeps {
   hotkey?: string;
 }
 
+// The native HTTP path has no edge Cache API. Keep the commonly repeated
+// subnet cards within the public short cache's 60-second freshness window.
+// Each memo isolates store instances and shares one pending read.
+const MAX_SUBNET_ROLLUP_MEMOS = 64;
+
+function subnetRollupMemo(netuid: number, windowDays: number) {
+  return coalescedReadMemo(
+    (store: AxonTransitionStore) =>
+      readAxonRemovalRollup({ netuid, windowDays }, (cutoff, sinceDate) =>
+        loadComposedAxonRemovalRows(store, { netuid }, cutoff, sinceDate),
+      ),
+    60_000,
+  );
+}
+
+const subnetRollupMemos = new Map<string, ReturnType<typeof subnetRollupMemo>>();
+
 /**
  * Derived removals, rolled up per subnet.
  *
@@ -101,6 +119,41 @@ export interface AxonRemovalsLoadDeps {
 export async function loadAxonRemovals(
   env: unknown,
   deps: AxonRemovalsLoadDeps = {},
+): Promise<AxonRemovalsRollup | null> {
+  const { netuid, windowDays } = deps;
+  if (
+    netuid !== undefined &&
+    (windowDays === 7 || windowDays === 30) &&
+    deps.hotkey === undefined &&
+    !deps.query &&
+    !deps.now
+  ) {
+    const store = selectedAxonTransitionStore(env);
+    if (store === null) return null;
+    const now = Date.now();
+    const key = `${netuid}:${windowDays}:${isoDaysAgo(now, 0)}`;
+    let memo = subnetRollupMemos.get(key);
+    if (!memo) {
+      if (subnetRollupMemos.size >= MAX_SUBNET_ROLLUP_MEMOS) {
+        const oldest = subnetRollupMemos.keys().next();
+        if (!oldest.done) subnetRollupMemos.delete(oldest.value);
+      }
+      memo = subnetRollupMemo(netuid, windowDays);
+      subnetRollupMemos.set(key, memo);
+    }
+    return memo.read(store, now);
+  }
+  return readAxonRemovalRollup(deps, (cutoff, sinceDate) =>
+    loadAxonRemovalRows(env, deps, cutoff, sinceDate),
+  );
+}
+
+async function readAxonRemovalRollup(
+  deps: AxonRemovalsLoadDeps,
+  readRows: (
+    cutoff: string,
+    sinceDate?: string,
+  ) => Promise<NeuronAxonDayRow[] | null>,
 ): Promise<AxonRemovalsRollup | null> {
   const nowMs = (deps.now ?? Date.now)();
   // Keep the existing 30-day context for short windows and read wider account
@@ -116,7 +169,7 @@ export async function loadAxonRemovals(
     deps.windowDays === undefined
       ? undefined
       : isoDaysAgo(nowMs, deps.windowDays);
-  const rows = await loadAxonRemovalRows(env, deps, cutoff, sinceDate);
+  const rows = await readRows(cutoff, sinceDate);
   if (rows === null) return null;
   return rollupAxonRemovals(
     deriveAxonRemovals(rows, {

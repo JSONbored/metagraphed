@@ -36,6 +36,37 @@ function removalSeries(netuid: number, uid: number, hotkey: string) {
 }
 
 describe("loadAxonRemovals", () => {
+  test("shares native subnet reads across callers without mixing windows or stores", async () => {
+    let queries = 0;
+    const store = {
+      async readings() {
+        return "state" as const;
+      },
+      async projectionReady() {
+        return true;
+      },
+      async assertReadable() {},
+      async query() {
+        queries += 1;
+        return [];
+      },
+    };
+    const env = { AXON_TRANSITION_STORE: store };
+    const deps = { netuid: 7, windowDays: 7 };
+    const [first, second] = await Promise.all([
+      loadAxonRemovals(env, deps),
+      loadAxonRemovals({ ...env }, deps),
+    ]);
+    assert.ok(first);
+    assert.equal(first, second);
+    assert.equal(await loadAxonRemovals(env, deps), first);
+    assert.equal(queries, 1);
+    await loadAxonRemovals(env, { ...deps, windowDays: 30 });
+    await loadAxonRemovals(env, { ...deps, netuid: 8 });
+    await loadAxonRemovals({ AXON_TRANSITION_STORE: { ...store } }, deps);
+    assert.equal(queries, 4);
+  });
+
   test("rolls removals up per subnet, most active first", async () => {
     const rows = [
       ...removalSeries(7, 1, "hkA"),
