@@ -3628,37 +3628,20 @@ describe("handleScheduled EMISSION_GATE_SAMPLE_CRON", () => {
   });
 
   test("samples the chain and persists through the real sync handler", async () => {
-    // End to end minus the network: a stubbed RPC chain on globalThis.fetch,
-    // the REAL sync handler, and a REAL sqlite loaded with the emission-gate
-    // migration -- the same wiring production runs, one tick.
-    const { PGlite } = await import("@electric-sql/pglite");
-    const fs = await import("node:fs");
-    const db = new PGlite();
-    // BOTH migrations: the lane appends to emission_gate_param_history (0003)
-    // and reads emission_flow_watch (0005). The retired SQLite fixture carried
-    // the pair in one file; on the real DDL they live apart, and omitting the
-    // second one fails the write rather than the read -- the lane declines the
-    // whole tick.
-    for (const f of [
-      "tests/fixtures/neon-schema/0003_append_only_histories.sql",
-      "tests/fixtures/neon-schema/0005_remaining_d1_tables.sql",
-    ])
-      await db.exec(fs.readFileSync(f, "utf8"));
-    // REAL POSTGRES, on the real Neon DDL, standing behind the pg double
-    // (#10328).
-    //
-    // This is the case that most needed it. The SQLite fixture this replaced
-    // carried CHECK constraints written against 0/1, while the gate lane has
-    // written REAL BOOLEANS since #10112 -- node:sqlite takes no boolean at
-    // all, so the double had to map the binds before the fixture would accept
-    // them. The suite was therefore asserting that a translated write
-    // satisfied a constraint production does not have.
-    pg.control.postgres = async (text, values) =>
-      (await db.query(text, values as never[])).rows;
-    pg.control.rows = null;
-    pg.control.answers = [];
-    pg.control.failNext = null;
-    pg.control.onQuery = null;
+    // Stub the chain reads and run the scheduled handler with a PostgreSQL
+    // producer store wired to the tables from the native economic migration.
+    const { emissionGateFixture } = await import(
+      "./helpers/emission-gate-fixture.ts"
+    );
+    const fixture = await emissionGateFixture();
+    const env = {
+      EMISSION_GATE_SYNC_SECRET: "cron-test-secret",
+      NATIVE_PRODUCER_STORE: fixture.binding,
+    } as unknown as Env;
+    const countHistory = () =>
+      fixture.binding.store.first<{ n: number }>(
+        "SELECT count(*)::int AS n FROM emission_gate_param_history",
+      );
     const realFetch = globalThis.fetch;
     let unavailable = true;
     globalThis.fetch = (async (_u: string, init: RequestInit) => {
@@ -3688,20 +3671,13 @@ describe("handleScheduled EMISSION_GATE_SAMPLE_CRON", () => {
             {
               cron: workerConfig.EMISSION_GATE_SAMPLE_CRON,
             } as unknown as ScheduledController,
-            {
-              EMISSION_GATE_SYNC_SECRET: "cron-test-secret",
-              ...pgMockEnv(),
-            } as unknown as Env,
+            env,
             {} as unknown as ExecutionContext,
           ),
         /state_queryStorageAt: pinned block unavailable/,
       );
       assert.equal(
-        (
-          await db.query<{ n: number }>(
-            "SELECT count(*) AS n FROM emission_gate_param_history",
-          )
-        ).rows[0]?.n,
+        (await countHistory())?.n,
         0,
         "an unavailable sample must not write history through the real handler",
       );
@@ -3710,10 +3686,7 @@ describe("handleScheduled EMISSION_GATE_SAMPLE_CRON", () => {
         {
           cron: workerConfig.EMISSION_GATE_SAMPLE_CRON,
         } as unknown as ScheduledController,
-        {
-          EMISSION_GATE_SYNC_SECRET: "cron-test-secret",
-          ...pgMockEnv(),
-        } as unknown as Env,
+        env,
         {} as unknown as ExecutionContext,
       )) as Row;
       assert.equal(result.ok, true, JSON.stringify(result));
@@ -3722,14 +3695,10 @@ describe("handleScheduled EMISSION_GATE_SAMPLE_CRON", () => {
       // First observation writes one history row PER gate parameter (bar,
       // quantile, exponent, halvings) -- proof the differs ran against the
       // real store, not merely that the handler returned 200.
-      const rows = (
-        await db.query<{ n: number }>(
-          "SELECT count(*) AS n FROM emission_gate_param_history",
-        )
-      ).rows[0]!;
-      assert.equal(Number(rows.n), 4);
+      assert.equal((await countHistory())?.n, 4);
     } finally {
       globalThis.fetch = realFetch;
+      await fixture.close();
     }
   });
 });
