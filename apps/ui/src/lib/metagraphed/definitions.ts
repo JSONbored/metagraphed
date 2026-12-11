@@ -75,7 +75,7 @@ export const DEFINITIONS = {
   "7-day alpha price change":
     "The latest daily pool quote compared with the last available quote at least seven days earlier.",
   "Estimated alpha market cap":
-    "Alpha price times reported total stake, which serves as a circulating supply proxy. Expressed in TAO.",
+    "The alpha price in TAO multiplied by reported total stake as a circulating supply proxy.",
   "Subnet volume": "The chain's SubnetVolume counter for this subnet, in TAO.",
   "Gamma price": "The highest price, in TAO per alpha, at which this subnet's alpha mints gamma.",
   "Pending gamma": "Alpha emission set aside for gamma that has not been minted yet.",
