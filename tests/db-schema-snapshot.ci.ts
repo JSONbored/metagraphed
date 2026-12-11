@@ -112,7 +112,10 @@ const columnKeys = columns.map(({ schema, table, column }) =>
 );
 assert.equal(new Set(columnKeys).size, columns.length, "Duplicate columns");
 const snapshot = `[\n${columns.map((row) => `  ${JSON.stringify(row)}`).join(",\n")}\n]\n`;
-writeFileSync(new URL("../generated/db/schema.json", import.meta.url), snapshot);
+writeFileSync(
+  new URL("../generated/db/schema.json", import.meta.url),
+  snapshot,
+);
 console.log(
   JSON.stringify({
     migrations: files.length,
