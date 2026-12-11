@@ -5783,6 +5783,8 @@ export interface ValidatorBasketReturns {
  * (`/validators/{hotkey}/basket`). */
 export interface ValidatorBasketTargets {
   accepted_at: string | null;
+  stale: boolean | null;
+  targets_count: number | null;
   targets: { netuid: number; weight: number }[];
 }
 

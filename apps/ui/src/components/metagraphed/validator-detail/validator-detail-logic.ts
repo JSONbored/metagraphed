@@ -133,13 +133,16 @@ export function basketHasTargets(rows: readonly { target: number | null }[]): bo
   return rows.some((row) => row.target !== null);
 }
 
-/** The holdings table's caption (#12022): a target weight directs where the
- * fund's future rewards go and never rebalances what it holds, and a fund with
- * no target vector still holds a basket. */
-export function basketHoldingsCaption(hasTargets: boolean): string {
-  return hasTargets
-    ? "Basket holdings, live from the runtime. Target weights direct future rewards; they do not rebalance these holdings."
-    : "Basket holdings, live from the runtime. No target vector is set; the basket still holds these.";
+/** Describe the target capture independently of the live holdings. */
+export function basketHoldingsCaption(targets: ValidatorBasketTargets | undefined): string {
+  const holdings = "Basket holdings, live from the runtime.";
+  if (targets?.targets.length) {
+    return `${holdings} Reported target weights direct future rewards only.`;
+  }
+  if (targets?.accepted_at && targets.stale === false && targets.targets_count === 0) {
+    return `${holdings} The latest capture reported zero target weights.`;
+  }
+  return `${holdings} Target allocation details are unavailable.`;
 }
 
 /** Why a return window is not served, in the reader's words. */
