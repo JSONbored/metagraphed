@@ -71,6 +71,7 @@ import {
   writeGammaDepositSeed,
   writeStorageValues,
 } from "./state-sync-storage.ts";
+import { writeGammaNetworkHistory } from "./state-sync-gamma-history.ts";
 import { writeSubnetHistory } from "./state-sync-history.ts";
 import {
   STATE_SYNC_CONFLICT,
@@ -112,6 +113,7 @@ const FAMILIES: Readonly<
   "account-info": { name: "account_info", lock: 74_660_713 },
   "gamma-deposit-seed": { name: "gamma_deposit_seed", lock: 74_660_714 },
   "subnet-history": { name: "subnet_history", lock: 74_660_715 },
+  "gamma-network-history": { name: "gamma_network_history", lock: 74_660_716 },
 });
 
 async function writeSubnets(
@@ -780,6 +782,8 @@ function apply(
       return writeGammaDepositSeed(tx, body);
     case "subnet-history":
       return writeSubnetHistory(tx, body);
+    case "gamma-network-history":
+      return writeGammaNetworkHistory(tx, body);
   }
 }
 

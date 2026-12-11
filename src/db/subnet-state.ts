@@ -402,20 +402,33 @@ export function createPgSubnetStateStore(
     async ownerObservations(netuid: number) {
       const mark = await observed("subnets");
       if (!mark) return null;
+      // A row the history walk wrote (before the netuid's floor, migration
+      // 0128) begins at the block its change was bisected or read from an
+      // event to; a forward row begins at the pass that first saw it.
       const rows = await state.query<{
         block: string;
         current: boolean;
         coldkey: string;
+        registered: string;
+        walked: boolean;
       }>(
-        "SELECT valid_from::text AS block, valid_to IS NULL AS current, " +
-          "encode(owner_coldkey, 'hex') AS coldkey FROM subnets WHERE netuid = ? " +
-          "ORDER BY valid_from",
+        "SELECT s.valid_from::text AS block, s.valid_to IS NULL AS current, " +
+          "encode(s.owner_coldkey, 'hex') AS coldkey, " +
+          "s.registered_at_block::text AS registered, " +
+          "COALESCE(s.valid_from < h.subnets_floor, false) AS walked " +
+          "FROM subnets s LEFT JOIN subnet_history h ON h.netuid = s.netuid " +
+          "WHERE s.netuid = ? ORDER BY s.valid_from",
         [netuid],
       );
-      const at = await times(rows.map((row) => Number(row.block)));
+      const at = await times(
+        rows.flatMap((row) => [Number(row.block), Number(row.registered)]),
+      );
       const observations: Row[] = rows.map((row) => ({
         owner_coldkey: ss58(row.coldkey),
         captured_at: at.get(Number(row.block)) ?? null,
+        block_number: row.walked ? Number(row.block) : null,
+        registered_at_block: Number(row.registered),
+        registered_at: at.get(Number(row.registered)) ?? null,
       }));
       // The current owner was observed again at the newest pass, which is how
       // far the ledger covers the subnet.
@@ -424,6 +437,9 @@ export function createPgSubnetStateStore(
         observations.push({
           owner_coldkey: ss58(last.coldkey),
           captured_at: mark.ms,
+          block_number: null,
+          registered_at_block: Number(last.registered),
+          registered_at: at.get(Number(last.registered)) ?? null,
         });
       return observations;
     },

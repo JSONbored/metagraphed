@@ -20,9 +20,16 @@ const SubnetOwnershipChangeSchema = z
     // decoded from the SubnetOwnerChanged stream and carry the block that
     // emitted them; "owner-observation" records are inferred from two
     // consecutive owner captures, so `observed_at` is when the change was
-    // NOTICED and `block_number` is null. A caller that cannot tell them apart
-    // would read a capture lag as a transfer time.
-    source: z.enum(["chain-event", "owner-observation"]).nullable().optional(),
+    // NOTICED and `block_number` is null, unless the subnet-history walk
+    // recorded the change, whose blocks are exact; "registration" records are
+    // the owner a re-registration of the netuid installed, at the
+    // registration's block, which no SubnetOwnerChanged event describes. A
+    // caller that cannot tell them apart would read a capture lag as a
+    // transfer time.
+    source: z
+      .enum(["chain-event", "owner-observation", "registration"])
+      .nullable()
+      .optional(),
   })
   .strict();
 
@@ -50,7 +57,7 @@ export const SubnetOwnershipHistoryArtifactSchema = z
     ownership_changes: z
       .array(SubnetOwnershipChangeSchema)
       .describe(
-        "Each record carries a source: chain-event (announced on chain, block-stamped) or owner-observation (inferred from two consecutive owner captures, so observed_at is when the change was NOTICED and block_number is null).",
+        "Each record carries a source: chain-event (announced on chain, block-stamped), owner-observation (inferred from two consecutive owner captures, so observed_at is when the change was NOTICED and block_number is null, unless the subnet-history walk recorded it at its exact block) or registration (the owner a re-registration of the netuid installed, at the registration's block; no SubnetOwnerChanged event describes it).",
       ),
     // How far the owner-observation source covers this subnet at all (#9312),
     // ISO-8601. Optional because the DATA_API tier does not read that source;

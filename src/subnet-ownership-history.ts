@@ -123,8 +123,21 @@ export function buildSubnetOwnershipHistory(
 export const OWNERSHIP_SOURCE_EVENT = "chain-event";
 
 /** A transfer inferred from two consecutive owner observations: real, but
- * timed by when it was NOTICED and with no block behind it. */
+ * timed by when it was NOTICED, and with no block behind it unless the
+ * subnet-history walk recorded it, whose change blocks are exact. */
 export const OWNERSHIP_SOURCE_OBSERVATION = "owner-observation";
+
+/** The owner a registration installed: the netuid was registered again, by
+ * another coldkey, at `block_number` (NetworkRegisteredAt). No
+ * SubnetOwnerChanged event is emitted for it. */
+export const OWNERSHIP_SOURCE_REGISTRATION = "registration";
+
+/** A block number the ledger carried, or null. */
+function blockOrNull(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n >= 0 ? n : null;
+}
 
 /** The newest `captured_at` in the ledger slice, as ISO -- how far the
  * observation source covers this subnet at all, so a caller can tell "watched,
@@ -161,13 +174,32 @@ function mergeOwnershipSources(
   );
   const derived: Row[] = [];
   let previous: string | null = null;
+  let previousRegistration: number | null = null;
   for (const row of observations) {
     const owner =
       typeof row?.owner_coldkey === "string" && row.owner_coldkey.length > 0
         ? row.owner_coldkey
         : null;
     if (owner === null) continue;
-    if (
+    // The state ledger names each row's registration (NetworkRegisteredAt);
+    // the app ledger and the archive name none.
+    const registration = blockOrNull(row.registered_at_block);
+    const registered =
+      registration !== null &&
+      previousRegistration !== null &&
+      registration !== previousRegistration;
+    if (previous !== null && previous !== owner && registered) {
+      // A re-registration's owner: its block is the registration's, and no
+      // event of the chain's stream describes it, so nothing dedupes it.
+      derived.push({
+        netuid: numberOrNull(netuid),
+        old_coldkey: previous,
+        new_coldkey: owner,
+        block_number: registration,
+        observed_at: isoOrNull(row.registered_at ?? row.captured_at),
+        source: OWNERSHIP_SOURCE_REGISTRATION,
+      });
+    } else if (
       previous !== null &&
       previous !== owner &&
       !seen.has(`${previous}|${owner}`)
@@ -176,12 +208,13 @@ function mergeOwnershipSources(
         netuid: numberOrNull(netuid),
         old_coldkey: previous,
         new_coldkey: owner,
-        block_number: null,
+        block_number: blockOrNull(row.block_number),
         observed_at: isoOrNull(row.captured_at),
         source: OWNERSHIP_SOURCE_OBSERVATION,
       });
     }
     previous = owner;
+    previousRegistration = registration;
   }
   if (derived.length === 0) return events;
   // Ascending by time, the order the event stream already arrives in. A record

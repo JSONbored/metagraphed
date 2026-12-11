@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
 import { afterEach, test, vi } from "vitest";
 import {
   computeNativeProjections,
@@ -20,11 +19,10 @@ import type { HistoricalQueryReader } from "../src/history-readers.ts";
 import type { ChainNetworkId } from "../src/chain-network.ts";
 
 const fixture = JSON.parse(
-  gunzipSync(
-    readFileSync(
-      new URL("./fixtures/native-projections/native.json.gz", import.meta.url),
-    ),
-  ).toString(),
+  readFileSync(
+    new URL("./fixtures/native-projections/native.json", import.meta.url),
+    "utf8",
+  ),
 ) as {
   now: number;
   queries: Record<string, Record<string, unknown>[]>;

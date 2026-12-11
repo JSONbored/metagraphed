@@ -63,8 +63,9 @@ const DAY_MS = 86_400_000;
 export const STAKE_FLOW_MEMO_MS = 60_000;
 /** Chain-wide windows kept per store, one per (network, cutoff minute). */
 export const STAKE_FLOW_MEMO_CAP = 256;
-/** The longest subnet window a caller with no response cache in front of it
- * (GraphQL, MCP) may aggregate cold; a longer one answers only from the memo. */
+/** The longest subnet window a caller may aggregate cold: GraphQL and MCP,
+ * which no response cache stands in front of, and the REST route, which a
+ * cache miss reaches; a longer one answers only from the memo. */
 export const UNCACHED_STAKE_FLOW_COLD_DAYS = 30;
 
 // Every subnet's groups, per bound store and keyed by (network, cutoff

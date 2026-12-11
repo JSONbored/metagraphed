@@ -652,7 +652,10 @@ import { withUsdAtTx } from "../../src/price-at-tx.ts";
 import { readTaoUsdCurrentKv } from "../tao-usd-current.ts";
 import { buildAccountStakeFlow } from "../../src/account-stake-flow.ts";
 import { loadSubnetStakeFlowFromMarket } from "../../src/subnet-stake-flow-market.ts";
-import { loadSubnetStakeFlowFromChainCore } from "../../src/chain-core-stake-flow.ts";
+import {
+  loadSubnetStakeFlowFromChainCore,
+  UNCACHED_STAKE_FLOW_COLD_DAYS,
+} from "../../src/chain-core-stake-flow.ts";
 import { selectedMarketStore } from "../../src/market-store.ts";
 import {
   buildValidatorNominators,
@@ -4996,7 +4999,9 @@ export async function handleSubnetStakeFlow(
   // market build's hourly candles, wherever its coverage holds the window
   // whole; this subnet's groups of the chain core's account index otherwise
   // (src/chain-core-stake-flow.ts). Each reader declines (null) when it
-  // cannot answer faithfully, which keeps the zeroed card as the floor.
+  // cannot answer faithfully, which keeps the zeroed card as the floor. An
+  // edge-cache miss reaches here, so a window past the uncached cap answers
+  // only from an aggregate the memo already holds, as GraphQL's and MCP's do.
   let market: ReturnType<typeof selectedMarketStore>;
   try {
     market = selectedMarketStore(env);
@@ -5011,6 +5016,7 @@ export async function handleSubnetStakeFlow(
     (await loadSubnetStakeFlowFromChainCore(env, netuid, {
       window: windowParam,
       direction,
+      coldDaysMax: UNCACHED_STAKE_FLOW_COLD_DAYS,
     }));
   const { data, generatedAt } = projected ?? {
     data: buildStakeFlow([], netuid, { window: windowParam }),

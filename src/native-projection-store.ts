@@ -15,7 +15,6 @@ export const NATIVE_PROJECTION_FILES = [
   "chain-deregistrations-by-hotkey.json",
   "chain-deregistrations-by-uid.json",
   "chain-transfers.json",
-  "chain-stake-flow.json",
   "chain-activity.json",
   "chain-calls.json",
   "chain-fees.json",
