@@ -31,21 +31,13 @@
 // integer column fails. That is a fact about Postgres, and it can only be
 // demonstrated on Postgres.
 //
-// pglite is real Postgres compiled to wasm, and the retired Neon migrations
-// (`tests/fixtures/neon-schema/*.sql`) apply to it verbatim -- not a
-// transliteration, though production's schema is migrations/postgres now.
+// PGlite applies the PostgreSQL account observations migration that first
+// declared these two tables in the native schema.
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
+import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import { beforeAll, beforeEach, describe, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, test } from "vitest";
 import { buildPgUpsert, pgFlatValues } from "../src/neon-write.ts";
-
-/** The real DDL for the two tables the hotkey-alpha mirror touches. */
-const MIGRATIONS = [
-  "tests/fixtures/neon-schema/0007_hand_created_tables.sql",
-  "tests/fixtures/neon-schema/0008_hotkey_alpha.sql",
-].map((f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"));
 
 const COLUMNS = ["hotkey", "netuid", "total_alpha", "captured_at"] as const;
 const CONFLICT = ["hotkey", "netuid"] as const;
@@ -67,8 +59,13 @@ let pg: PGlite;
 
 beforeAll(async () => {
   pg = new PGlite();
-  for (const sql of MIGRATIONS) await pg.exec(sql);
+  await pg.exec(
+    readFileSync("migrations/postgres/0014_account_observations.sql", "utf8"),
+  );
+  await pg.exec("SET search_path TO app");
 });
+
+afterAll(async () => pg.close());
 
 beforeEach(async () => {
   await pg.exec("TRUNCATE hotkey_alpha, nominator_positions");
