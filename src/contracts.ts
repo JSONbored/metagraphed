@@ -7514,8 +7514,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "alpha-pool-history": "Fetch a hotkey's alpha pool over recent epochs",
   "subnet-owner-links":
     "Fetch a subnet owner's keys and its on-chain linked accounts",
-  "subnet-timeline":
-    "Fetch a subnet's registrations, owners, tokens and identities over time",
+  "subnet-timeline": "Fetch a subnet's timeline",
   "subnet-insider-score":
     "Fetch a subnet's insider score and the factors behind it",
   "subnet-insider-score-history": "Fetch a subnet's insider score by day",

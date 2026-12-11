@@ -30,7 +30,7 @@ type Row = Record<string, unknown>;
 
 /** The most rows of either table one timeline reads: a netuid changes its
  * owner, token or identity a few dozen times in its life. */
-export const TIMELINE_ROW_CAP = 5_000;
+const TIMELINE_ROW_CAP = 5_000;
 
 /** A stored key (32 bytes by the table's CHECK) as SS58. */
 const ss58 = (hex: string) =>
@@ -172,6 +172,7 @@ export function createSubnetHistoryReads(
     async timeline(netuid: number): Promise<SubnetTimelineRead | null> {
       const mark = await observed("subnets");
       if (!mark) return null;
+      // Qualify the sort keys to order by numeric block height.
       const [subnets, identities, walks] = await Promise.all([
         state.query<{
           valid_from: string;
@@ -185,13 +186,13 @@ export function createSubnetHistoryReads(
             "registered_at_block::text AS registered, " +
             "encode(owner_coldkey, 'hex') AS coldkey, " +
             "encode(owner_hotkey, 'hex') AS hotkey, token_symbol AS symbol " +
-            "FROM subnets WHERE netuid = ? ORDER BY valid_from LIMIT ?",
+            "FROM subnets AS s WHERE s.netuid = ? ORDER BY s.valid_from LIMIT ?",
           [netuid, TIMELINE_ROW_CAP],
         ),
         state.query<Row & { valid_from: string; valid_to: string | null }>(
           "SELECT valid_from::text AS valid_from, valid_to::text AS valid_to, " +
-            `${SUBNET_IDENTITY_FIELDS.join(", ")} FROM subnet_identities ` +
-            "WHERE netuid = ? ORDER BY valid_from LIMIT ?",
+            `${SUBNET_IDENTITY_FIELDS.join(", ")} FROM subnet_identities AS i ` +
+            "WHERE i.netuid = ? ORDER BY i.valid_from LIMIT ?",
           [netuid, TIMELINE_ROW_CAP],
         ),
         state.query<{
