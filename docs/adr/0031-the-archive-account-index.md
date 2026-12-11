@@ -48,7 +48,7 @@ churn is the cost to design out.
    It is written after the sets it names, so it never points at an
    unpublished object.
 4. **Reads.**
-   - Above the archive's read seam (`ICEBERG_BLOCKS_MAX`), the chain core's
+   - Above the archive's read seam, the chain core's
      `account_event_rows` answers.
    - At or below it, a selector's key picks its candidate partitions from one
      cached Bloom object per group: about 12 reads for all of history. Each

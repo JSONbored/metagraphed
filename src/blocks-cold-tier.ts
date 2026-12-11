@@ -32,11 +32,7 @@ import {
 import type { HistoryReadEnv } from "./history-readers.ts";
 import { resolveReadBlocksSeam } from "./blocks-seam.ts";
 import { readChainCoreBlock } from "./chain-core-block.ts";
-export {
-  DEFAULT_BLOCKS_SEAM,
-  blocksSeamFloor,
-  resolveBlocksSeam,
-} from "./blocks-seam.ts";
+export { DEFAULT_BLOCKS_SEAM, resolveBlocksSeam } from "./blocks-seam.ts";
 
 /**
  * What the chain core's block read returns (chain.block_rows, src/chain-core-read.ts).
@@ -326,7 +322,7 @@ export async function loadBlockFeedColdTier(
     (chainViewsStore(env) !== null && query.author == null);
   if (!mainnet || !storeAnswers) return unavailable();
   // One seam for the whole page, bounded by the range's own top: a range
-  // inside the configured floor asks only the chain core's floor, never the
+  // inside the default floor asks only the chain core's floor, never the
   // watermark (src/blocks-seam.ts).
   const seam = await resolveReadBlocksSeam(env, {}, network, hi);
   if (hi !== null && hi <= seam) return unavailable();

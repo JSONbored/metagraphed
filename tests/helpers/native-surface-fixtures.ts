@@ -2,7 +2,7 @@ import * as identities from "../../src/indexed-subnet-identities.ts";
 import { afterEach, beforeEach, vi } from "vitest";
 import * as accounts from "../../src/indexed-account-feeds.ts";
 import * as core from "../../src/chain-core-detail.ts";
-import { blocksSeamFloor } from "../../src/blocks-seam.ts";
+import { DEFAULT_BLOCKS_SEAM } from "../../src/blocks-seam.ts";
 import type { ChainNetworkId } from "../../src/chain-network.ts";
 import { resolveDecodeWatermark } from "../../src/decode-watermark.ts";
 import * as daily from "../../src/account-history-indexed.ts";
@@ -241,12 +241,12 @@ export function installNativeSurfaceFixtures() {
     );
     // The chain-events reads, at the chain core's boundary (ADR 0033): the
     // fixture holds the events family whole from genesis to the published
-    // decode watermark, never below the configured seam -- where the
+    // decode watermark, never below the default seam -- where the
     // archive's own reads ended -- and each read is the fixture query the
     // archive's used to be.
     const fixtureHead = async (env: unknown, network?: ChainNetworkId) =>
       Math.max(
-        blocksSeamFloor(env),
+        DEFAULT_BLOCKS_SEAM,
         (await resolveDecodeWatermark(env, {}, network))?.decodedThrough ?? 0,
       );
     restores.push(

@@ -428,15 +428,8 @@ test("a hash the chain core does not hold is absent, a failing lookup declines, 
   assert.equal(await loadBlockColdTier(env, String(BASE + 1), "testnet"), null);
 });
 
-test("a height the chain core holds is its own inside the configured floor too, and the core is the only source", async () => {
-  // The fleet's configured floor (ICEBERG_BLOCKS_MAX) sat above the chain
-  // core's own floor, and every height under it went to the archive: block
-  // 9,450,123 took 6.4 s and 59 archive reads (measured 2026-11-30).
-  const floored: Record<string, unknown> = {
-    ...env,
-    ICEBERG_BLOCKS_MAX: String(BASE + 3),
-  };
-  const held = await loadBlockColdTier(floored, String(BASE + 2));
+test("the chain core answers the heights it holds", async () => {
+  const held = await loadBlockColdTier(env, String(BASE + 2));
   assert.equal(
     (held?.block as { block_hash?: string } | undefined)?.block_hash,
     hash(BASE + 2),
@@ -444,7 +437,7 @@ test("a height the chain core holds is its own inside the configured floor too, 
   // A range inside the core's window is its alone, short page and all.
   assert.deepEqual(
     numbers(
-      await loadBlockFeedColdTier(floored, {
+      await loadBlockFeedColdTier(env, {
         limit: 10,
         offset: 0,
         blockStart: BASE + 1,
@@ -454,31 +447,16 @@ test("a height the chain core holds is its own inside the configured floor too, 
     [BASE + 3, BASE + 2, BASE + 1],
   );
   // A height the core does not hold is a confirmed absence, not a decline.
-  const below = await loadBlockColdTier(floored, String(BASE - 1));
+  const below = await loadBlockColdTier(env, String(BASE - 1));
   assert.equal(below?.block ?? null, null);
   assert.equal(below && "degraded" in below, false);
   // With no core bound and no history owner there is nothing to answer.
-  assert.equal(
-    await loadBlockColdTier(
-      { ICEBERG_BLOCKS_MAX: String(BASE + 3) },
-      String(BASE + 2),
-    ),
-    null,
-  );
-  // A core whose head is below the configured floor still answers its own.
-  const stalled = await loadBlockColdTier(
-    { ...floored, ICEBERG_BLOCKS_MAX: String(BASE + 100) },
-    String(BASE + 1),
-  );
-  assert.equal(
-    (stalled?.block as { block_number?: number } | undefined)?.block_number,
-    BASE + 1,
-  );
+  assert.equal(await loadBlockColdTier({}, String(BASE + 2)), null);
   // A feed reaching below the floor has no other leg: a configured history
   // owner declines it rather than ending the chain at the core's floor.
   await assert.rejects(
     loadBlockFeedColdTier(
-      { ...floored, NATIVE_PROJECTIONS: "enabled" },
+      { ...env, NATIVE_PROJECTIONS: "enabled" },
       { limit: 10, offset: 0 },
     ),
     RetainedHistoryUnavailableError,
@@ -515,7 +493,6 @@ test("what the chain core cannot answer declines, and never reads the archive", 
   // declines rather than reading as absent, at any height, and the feed,
   // which has no other leg, declines behind a configured history owner.
   const failing: Record<string, unknown> = {
-    ICEBERG_BLOCKS_MAX: String(BASE + 3),
     NATIVE_CHAIN_READ_STORE: {
       tables: [],
       store: {
@@ -535,13 +512,7 @@ test("what the chain core cannot answer declines, and never reads the archive", 
     RetainedHistoryUnavailableError,
   );
   assert.equal(
-    await loadBlockFeedColdTier(
-      { ...env, ICEBERG_BLOCKS_MAX: String(BASE + 3) } as Record<
-        string,
-        unknown
-      >,
-      { limit: 10, offset: 0, author: ALICE },
-    ),
+    await loadBlockFeedColdTier(env, { limit: 10, offset: 0, author: ALICE }),
     null,
   );
   for (const height of [BASE + 2, BASE + 4]) {

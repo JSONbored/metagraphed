@@ -646,19 +646,16 @@ test("a covered block answers, and a block the window does not hold declines", a
   assert.equal(outside.kind, "gap");
 });
 
-test("a block the chain core holds whole answers even below the configured seam", async () => {
-  // The configured floor sits above the core's floor; the core answers every
-  // height it holds, and one it does not hold declines, with nothing else read.
-  const archived = { ...env, ICEBERG_BLOCKS_MAX: String(BASE + 2) };
+test("the chain detail declines gaps and returns an empty answer without a history owner", async () => {
   const ops = {
-    hot: (height: number) => loadBlockChainEventsHotTier(archived, height),
+    hot: (height: number) => loadBlockChainEventsHotTier(env, height),
   };
-  const covered = await answerBlockDetail(archived, String(BASE + 2), ops);
+  const covered = await answerBlockDetail(env, String(BASE + 2), ops);
   assert.equal(covered.kind, "answer");
-  const below = await answerBlockDetail(archived, String(BASE - 1), ops);
+  const below = await answerBlockDetail(env, String(BASE - 1), ops);
   assert.equal(below.kind, "gap");
   // With no chain core and no history owner the route keeps its empty answer.
-  const unbound = { ICEBERG_BLOCKS_MAX: String(BASE + 2) };
+  const unbound = {};
   const none = await answerBlockDetail(unbound, String(BASE + 2), {
     hot: (height: number) => loadBlockChainEventsHotTier(unbound, height),
   });

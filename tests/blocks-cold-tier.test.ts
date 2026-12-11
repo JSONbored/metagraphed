@@ -21,7 +21,6 @@ const { pg } = await vi.hoisted(async () => ({
 vi.mock("pg", () => pg.module);
 
 import {
-  blocksSeamFloor,
   storeCanServe,
   DEFAULT_BLOCKS_SEAM,
   loadBlockColdTier,
@@ -257,28 +256,6 @@ describe("the chain core bounds block routing", () => {
   });
 });
 
-describe("blocksSeamFloor", () => {
-  test("defaults to the verified lakehouse maximum", () => {
-    assert.equal(blocksSeamFloor(undefined), DEFAULT_BLOCKS_SEAM);
-    assert.equal(blocksSeamFloor({}), DEFAULT_BLOCKS_SEAM);
-  });
-
-  test("is overridable so a deployment can raise its own floor", () => {
-    assert.equal(blocksSeamFloor({ ICEBERG_BLOCKS_MAX: "9000000" }), 9_000_000);
-  });
-
-  test("a malformed override falls back rather than serving from block 0", () => {
-    // Number("abc") is NaN but Number("") is 0 -- an unguarded parse would put
-    // the seam at 0 and route the ENTIRE chain to D1, which holds days of it.
-    for (const bad of ["abc", "", "-5", "1.5"]) {
-      assert.equal(
-        blocksSeamFloor({ ICEBERG_BLOCKS_MAX: bad }),
-        DEFAULT_BLOCKS_SEAM,
-      );
-    }
-  });
-});
-
 describe("resolveBlocksSeam — the constant is a FLOOR, never a ceiling", () => {
   test("a published watermark ahead of the floor moves the seam", async () => {
     // The whole point: the decode lane extends the lakehouse hourly and the
@@ -308,16 +285,6 @@ describe("resolveBlocksSeam — the constant is a FLOOR, never a ceiling", () =>
       resetDecodeWatermarkCache();
       assert.equal(await resolveBlocksSeam(archive(body)), SEAM);
     }
-  });
-
-  test("the env floor still wins when it is the higher of the two", async () => {
-    assert.equal(
-      await resolveBlocksSeam({
-        ...archive({ decoded_through: SEAM + 10 }),
-        ICEBERG_BLOCKS_MAX: String(SEAM + 5_000),
-      }),
-      SEAM + 5_000,
-    );
   });
 });
 

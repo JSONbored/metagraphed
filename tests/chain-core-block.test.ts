@@ -53,9 +53,11 @@ test("a hash resolves its block with the neighbours the core holds", async () =>
   );
 });
 
-test("a block the core does not hold is null", async () => {
+test("a block the core does not hold is null for a height and a hash", async () => {
   const bound = core([]);
   assert.equal(await readChainCoreBlock(bound.env, "mainnet", 5), null);
+  assert.equal(await readChainCoreBlock(bound.env, "mainnet", HASH), null);
+  assert.ok(!bound.queries.includes(CHAIN_CORE_BLOCK_NEIGHBOURS));
 });
 
 test("unknown neighbours never fail the block", async () => {

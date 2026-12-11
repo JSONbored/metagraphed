@@ -40,8 +40,9 @@ export async function readChainCoreBlock(
       ? await core.query(CHAIN_CORE_BLOCK_BY_HEIGHT, [id, ref])
       : await core.query(CHAIN_CORE_BLOCK_BY_HASH, [id, id, ref.slice(2)]);
   const row = recordOrNull(rows[0]);
-  if (!row) return null;
-  return { row, neighbours: await neighbours(core, id, row.block_number) };
+  return row
+    ? { row, neighbours: await neighbours(core, id, row.block_number) }
+    : null;
 }
 
 /** A failed neighbour read leaves them unknown rather than failing the block. */
