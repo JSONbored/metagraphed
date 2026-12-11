@@ -350,7 +350,6 @@ import {
 } from "./chain-core-detail.ts";
 import { loadTopHoldersFlowTier } from "./top-holders-flow-tier.ts";
 import { loadChainTransfersFromArtifact } from "./chain-transfers-artifact.ts";
-import { loadChainStakeFlowFromArtifact } from "./chain-stake-flow-artifact.ts";
 import { loadChainRegistrationsFromArtifact } from "./chain-registrations-artifact.ts";
 import {
   loadAccountDeregistrationsFromArtifact,
@@ -358,7 +357,11 @@ import {
   loadSubnetDeregistrationsFromArtifact,
   markDeregistrationsNotDerived,
 } from "./chain-deregistrations-artifact.ts";
-import { loadSubnetStakeFlowFromArtifact } from "./subnet-stake-flow-artifact.ts";
+import {
+  loadChainStakeFlow,
+  loadSubnetStakeFlowFromChainCore,
+  UNCACHED_STAKE_FLOW_COLD_DAYS,
+} from "./chain-core-stake-flow.ts";
 import { loadChainActivityFromArtifact } from "./chain-activity-artifact.ts";
 import { loadChainCallsFromArtifact } from "./chain-calls-artifact.ts";
 import { loadChainFeesFromArtifact } from "./chain-fees-artifact.ts";
@@ -8379,10 +8382,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         // NO TIER READ (#10190): METAGRAPH_ACCOUNT_EVENTS_SOURCE reads "retired" in
         // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
         // resolved to null before it could touch DATA_API.
-        // The projection tier (#9146): the cron-recomputed lakehouse
-        // aggregate, through the same builder. See
-        // src/chain-stake-flow-artifact.ts.
-        (await loadChainStakeFlowFromArtifact(ctx.env, { window, limit })) ??
+        // The chain core's groups through the same builder
+        // (src/chain-core-stake-flow.ts).
+        (await loadChainStakeFlow(ctx.env, { window, limit })) ??
         buildChainStakeFlow([], {
           window,
           limit,
@@ -9178,12 +9180,13 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         // NO TIER READ (#10190): METAGRAPH_ACCOUNT_EVENTS_SOURCE reads "retired" in
         // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
         // resolved to null before it could touch DATA_API.
-        // #9146: same chain-stake-flow projection slice REST reads, so the
-        // MCP tool and the route cannot disagree about one subnet's flow.
+        // This subnet's groups of the chain core's account index
+        // (src/chain-core-stake-flow.ts).
         (
-          await loadSubnetStakeFlowFromArtifact(ctx.env, netuid, {
+          await loadSubnetStakeFlowFromChainCore(ctx.env, netuid, {
             window,
             direction,
+            coldDaysMax: UNCACHED_STAKE_FLOW_COLD_DAYS,
           })
         )?.data ?? buildStakeFlow([], netuid, { window })
       );

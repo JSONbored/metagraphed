@@ -31,9 +31,7 @@ const SUBNET_HYPERPARAMS_SYNC_SECRET = "test-subnet-hyperparams-sync-secret";
 const SUBNET_LOCKS_SYNC_SECRET = "test-subnet-locks-sync-secret";
 const ACCOUNT_IDENTITY_SYNC_SECRET = "test-account-identity-sync-secret";
 const SUBNET_IDENTITY_SYNC_SECRET = "test-subnet-identity-sync-secret";
-const HEALTH_CHECKS_SYNC_SECRET = "test-health-checks-sync-secret";
 const SUBNET_SNAPSHOT_SYNC_SECRET = "test-subnet-snapshot-sync-secret";
-const RPC_USAGE_SYNC_SECRET = "test-rpc-usage-sync-secret";
 /** Statements the write path issued, so a test can assert the snapshot really
  *  reached the store rather than merely being acknowledged.
  *
@@ -68,9 +66,7 @@ const env = {
   SUBNET_LOCKS_SYNC_SECRET,
   ACCOUNT_IDENTITY_SYNC_SECRET,
   SUBNET_IDENTITY_SYNC_SECRET,
-  HEALTH_CHECKS_SYNC_SECRET,
   SUBNET_SNAPSHOT_SYNC_SECRET,
-  RPC_USAGE_SYNC_SECRET,
 };
 const ctx = { waitUntil() {} } as unknown as ExecutionContext;
 const req = (path: string, init?: RequestInit) =>

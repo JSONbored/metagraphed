@@ -137,3 +137,21 @@ export const MCP_TIERED_RATE_LIMIT: TieredRateLimitConfig = {
   tiers: buildTierPolicies("MCP_RATE_LIMITER", 500),
   keyPrefix: "mcp",
 };
+
+// #8386: anonymous stays the existing, regression-tested DATA_RATE_LIMITER
+// policy (60/60s, unchanged); a caller with a valid mg_... key gets 5x via a
+// SEPARATE Cloudflare Rate Limiting binding (DATA_RATE_LIMITER_KEYED,
+// wrangler.jsonc), never the same binding with a different number -- one
+// named binding is always one fixed limit/period pair.
+// Here rather than in workers/api.ts, for the reason MCP_TIERED_RATE_LIMIT is:
+// src/graphql.ts charges a costly document against it and must not import
+// api.ts, which re-exports it. tests/api-tiers.test.ts pins every tier's
+// advertised limit against the wrangler.jsonc binding that enforces it.
+export const DATA_TIERED_RATE_LIMIT: TieredRateLimitConfig = {
+  anonymous: { envVar: "DATA_RATE_LIMITER", limit: 60, windowSeconds: 60 },
+  keyed: { envVar: "DATA_RATE_LIMITER_KEYED", limit: 300, windowSeconds: 60 },
+  // #8608: per-tier ceilings. `free` keeps DATA_RATE_LIMITER_KEYED's existing
+  // 300/min; community and paid get their own bindings (buildTierPolicies).
+  tiers: buildTierPolicies("DATA_RATE_LIMITER", 300),
+  keyPrefix: "data",
+};

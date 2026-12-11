@@ -19,7 +19,7 @@ import { repoRoot } from "./lib.ts";
 // exact repo-relative path WITH a comment explaining why — never disable the
 // check instead. Note `.d.ts` files are deliberately NOT flagged: they are
 // TypeScript (declaration form) — the generated worker-configuration/contract
-// declarations and the ambient workers/env-extra.d.ts merge are all correct
+// declarations and the ambient workers/native-env.d.ts merge are all correct
 // uses, not migration debt.
 const ALLOWLIST = new Set<string>([
   // Committed tsup/build output of the published workspace packages —

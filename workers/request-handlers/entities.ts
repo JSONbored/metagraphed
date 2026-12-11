@@ -658,10 +658,8 @@ import { withAlphaVolumeUsd } from "../../src/alpha-usd-overlay.ts";
 import { withUsdAtTx } from "../../src/price-at-tx.ts";
 import { readTaoUsdCurrentKv } from "../tao-usd-current.ts";
 import { buildAccountStakeFlow } from "../../src/account-stake-flow.ts";
-import {
-  loadSubnetStakeFlowFromArtifact,
-  loadSubnetStakeFlowFromMarket,
-} from "../../src/subnet-stake-flow-artifact.ts";
+import { loadSubnetStakeFlowFromMarket } from "../../src/subnet-stake-flow-market.ts";
+import { loadSubnetStakeFlowFromChainCore } from "../../src/chain-core-stake-flow.ts";
 import { selectedMarketStore } from "../../src/market-store.ts";
 import {
   buildValidatorNominators,
@@ -5001,22 +4999,11 @@ export async function handleSubnetStakeFlow(
     DEFAULT_STAKE_FLOW_WINDOW,
   );
   const direction = routeText(url, "direction");
-  // #4909 D1 retirement: account_events' D1 write path is retired (#4772) and
-  // the table is dropped in production, so a store query here would always miss
-  // (#6016/#6017). Postgres → schema-stable empty stub.
-  // NO TIER READ (#10190): METAGRAPH_ACCOUNT_EVENTS_SOURCE reads "retired" in
-  // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so the tier arm
-  // below resolved to null on every request.
-  //
-  // #9146: slice this subnet out of the chain-stake-flow
-  // projection rather than serving zeros -- that lane already groups by
-  // (netuid, event_kind), so the numbers exist and were simply unread. The
-  // reader declines (null) when it cannot answer faithfully, which keeps the
-  // zeroed card as the floor.
-  //
   // The typed table first (migration 0074): the buy and sell legs of the
   // market build's hourly candles, wherever its coverage holds the window
-  // whole; the projection slice otherwise.
+  // whole; this subnet's groups of the chain core's account index otherwise
+  // (src/chain-core-stake-flow.ts). Each reader declines (null) when it
+  // cannot answer faithfully, which keeps the zeroed card as the floor.
   let market: ReturnType<typeof selectedMarketStore>;
   try {
     market = selectedMarketStore(env);
@@ -5028,7 +5015,7 @@ export async function handleSubnetStakeFlow(
       window: windowParam,
       direction,
     })) ??
-    (await loadSubnetStakeFlowFromArtifact(env, netuid, {
+    (await loadSubnetStakeFlowFromChainCore(env, netuid, {
       window: windowParam,
       direction,
     }));

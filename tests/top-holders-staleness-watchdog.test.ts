@@ -6,7 +6,6 @@
 // first test below replays that exact artifact.
 import assert from "node:assert/strict";
 import { describe, test, vi } from "vitest";
-import * as nativeFlow from "../src/top-holders-native-flow.ts";
 import * as holdings from "../src/top-holders-holdings.ts";
 import {
   evaluateTopHoldersStaleness,
@@ -278,49 +277,50 @@ describe("readTopHoldersArtifactState", () => {
   });
 
   test("the actual daily writer cannot turn a declined or partial holdings leg healthy", async () => {
-    const flowAt = NOW - HOUR;
-    const readNative = vi
-      .spyOn(nativeFlow, "loadNativeTopHoldersFlow")
-      .mockResolvedValue({
-        generatedAt: flowAt,
-        rows: [
-          { coldkey: "5A", net_flow_7d: 1, net_flow_30d: 2, net_flow_90d: 3 },
-        ],
-      });
+    // The chain core's rollups answer one account's flows.
+    const flowRow = {
+      coldkey: "5A",
+      net_flow_7d: 1,
+      net_flow_30d: 2,
+      net_flow_90d: 3,
+    };
+    const env = {
+      NATIVE_CHAIN_READ_STORE: {
+        store: {
+          query: async (sql: string) =>
+            sql.includes("chain.coverage")
+              ? [{ rolled: true, whole_from: "2000-01-01" }]
+              : [flowRow],
+        },
+      },
+    } as unknown as Env;
     const readHoldings = vi.spyOn(holdings, "topHoldersHoldings");
     const clock = vi.spyOn(Date, "now").mockReturnValue(NOW);
     try {
-      for (const sorts of [[], ["free_tao"], TOP_HOLDERS_HOLDINGS_SORTS]) {
-        readHoldings.mockResolvedValue(
-          sorts.length === 0
-            ? null
-            : {
-                sorts,
-                capturedAt: NOW - 2 * HOUR,
-                cells: new Map([
-                  [
-                    "5A",
-                    {
-                      free_tao: 1,
-                      ...(sorts.includes("delegated_tao")
-                        ? { delegated_tao: 2, total_tao: 3 }
-                        : {}),
-                    },
-                  ],
-                ]),
+      for (const sorts of [["free_tao"], TOP_HOLDERS_HOLDINGS_SORTS]) {
+        readHoldings.mockResolvedValue({
+          sorts,
+          capturedAt: NOW - 2 * HOUR,
+          cells: new Map([
+            [
+              "5A",
+              {
+                free_tao: 1,
+                ...(sorts.includes("delegated_tao")
+                  ? { delegated_tao: 2, total_tao: 3 }
+                  : {}),
               },
-        );
-        const body = await computeTopHoldersFlow({} as Env);
+            ],
+          ]),
+        });
+        const body = await computeTopHoldersFlow(env);
         assert.ok(body);
         assert.deepEqual(body.sorts, [...TOP_HOLDERS_FLOW_SORTS, ...sorts]);
-        assert.equal(
-          body.holdings_generated_at,
-          sorts.length ? new Date(NOW).toISOString() : undefined,
-        );
+        assert.equal(body.holdings_generated_at, new Date(NOW).toISOString());
         assert.deepEqual(
           await readTopHoldersArtifactState(bucket(body)),
           present(
-            new Date(flowAt).toISOString(),
+            new Date(NOW).toISOString(),
             1,
             sorts.length === TOP_HOLDERS_HOLDINGS_SORTS.length
               ? new Date(NOW).toISOString()
@@ -328,10 +328,13 @@ describe("readTopHoldersArtifactState", () => {
           ),
         );
       }
+      // A declined holdings leg writes nothing: the previous body stays, and
+      // the watchdog keeps judging its stamps.
+      readHoldings.mockResolvedValue(null);
+      assert.equal(await computeTopHoldersFlow(env), null);
     } finally {
       clock.mockRestore();
       readHoldings.mockRestore();
-      readNative.mockRestore();
     }
   });
 

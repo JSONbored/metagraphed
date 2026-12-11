@@ -13,6 +13,7 @@ const { pg } = await vi.hoisted(async () => ({
 }));
 vi.mock("pg", () => pg.module);
 import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { chainCoreStakeFlowEnv } from "./helpers/cold-tier-env.ts";
 import { handleRequest } from "../workers/api.ts";
 import { afterEach, describe, test, vi } from "vitest";
 import {
@@ -2243,31 +2244,24 @@ describe("projection artifact answers when Postgres misses (windowed aggregates)
     assert.equal(body.data.top_sender_share, 600 / 2000);
   });
 
-  test("handleChainStakeFlow serves the projected leaderboard for ?window=30d", async () => {
-    const env = archiveEnv({
-      schema_version: 1,
-      windows: {
-        "30d": {
-          days: 30,
-          rows: [
-            {
-              netuid: 7,
-              event_kind: "StakeAdded",
-              total_tao: "100",
-              event_count: "3",
-              last_observed: NEWEST,
-            },
-            {
-              netuid: 7,
-              event_kind: "StakeRemoved",
-              total_tao: "40",
-              event_count: "2",
-              last_observed: NEWEST - 1000,
-            },
-          ],
-        },
+  test("handleChainStakeFlow serves the chain core's leaderboard for ?window=30d", async () => {
+    const core = chainCoreStakeFlowEnv([
+      {
+        netuid: 7,
+        event_kind: "StakeAdded",
+        total_tao: 100,
+        event_count: "3",
+        last_observed: String(NEWEST),
       },
-    });
+      {
+        netuid: 7,
+        event_kind: "StakeRemoved",
+        total_tao: 40,
+        event_count: "2",
+        last_observed: String(NEWEST - 1000),
+      },
+    ]);
+    const env = { ...core, ...archiveEnv(null) } as unknown as TestEnv;
     const p = "/api/v1/chain/stake-flow?window=30d";
     const body = await json(await handleChainStakeFlow(req(p), env, url(p)));
     assert.equal(body.data.window, "30d");
@@ -2275,6 +2269,20 @@ describe("projection artifact answers when Postgres misses (windowed aggregates)
     assert.equal(body.data.subnets[0].netuid, 7);
     assert.equal(body.data.subnets[0].net_flow_tao, 60);
     assert.equal(body.data.observed_at, new Date(NEWEST).toISOString());
+    // The window's network is the chain core's name for mainnet.
+    assert.equal(core.queries[0]!.values[0], "finney");
+  });
+
+  test("handleChainStakeFlow serves the unmeasured card where the core covers no window", async () => {
+    const env = {
+      ...chainCoreStakeFlowEnv(null),
+      ...archiveEnv(null),
+    } as unknown as TestEnv;
+    const p = "/api/v1/chain/stake-flow?window=7d";
+    const res = await handleChainStakeFlow(req(p), env, url(p));
+    const body = await json(res);
+    assert.equal(body.data.subnet_count, 0);
+    assert.deepEqual(body.data.subnets, []);
   });
 
   test("a missing artifact still degrades to the schema-stable empty", async () => {
