@@ -19,9 +19,8 @@
 // claim, measured rather than asserted.
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
-import fs from "node:fs";
-import path from "node:path";
-import { beforeAll, beforeEach, test, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, beforeEach, test, vi } from "vitest";
 import type { Row } from "./row-type.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import { mockNativeWriters } from "./helpers/pg-mock.ts";
@@ -37,15 +36,6 @@ const { default: worker } = await import("../workers/data-api.ts");
 const SECRET = "test-subnet-identity-sync-secret";
 const TOKEN_HEADER = "x-subnet-identity-sync-token";
 const PATH = "/api/v1/internal/subnet-identity-sync";
-
-// The REAL Neon DDL for this family, applied verbatim. 0021 carries the unique
-// index the history's ON CONFLICT names; an ON CONFLICT over columns with no
-// unique index behind them is a runtime error, not a slower query, so a
-// hand-written fixture that omitted it would pass tests production could not.
-const MIGRATIONS = [
-  "tests/fixtures/neon-schema/0021_subnet_identity_history.sql",
-  "tests/fixtures/neon-schema/0023_subnet_identity_latest.sql",
-].map((f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"));
 
 let db: PGlite;
 
@@ -97,18 +87,21 @@ function row(overrides: Row = {}): Row {
 
 beforeAll(async () => {
   db = new PGlite();
+  await db.exec(
+    readFileSync("migrations/postgres/0012_economic_history.sql", "utf8"),
+  );
+  await db.exec("SET search_path TO app");
 });
 
+afterAll(async () => db.close());
+
 beforeEach(async () => {
-  // Re-applied rather than truncated: one test DROPs a table on purpose to
-  // reach the 502 path, so the next test needs the DDL back.
-  await db.exec("DROP TABLE IF EXISTS subnet_identity");
-  await db.exec("DROP TABLE IF EXISTS subnet_identity_history");
-  for (const sql of MIGRATIONS) await db.exec(sql);
+  await db.exec(
+    "TRUNCATE subnet_identity, subnet_identity_history RESTART IDENTITY",
+  );
   pg.control.queries.length = 0;
   pg.control.failNext = null;
-  // Handed over VERBATIM, so the ON CONFLICT finds 0021's real unique index
-  // rather than one a fixture patched in.
+  // The write uses the production unique index for its conflict target.
   pg.control.postgres = async (text, values) =>
     (await db.query(text, values as never[])).rows;
 });
@@ -273,9 +266,15 @@ test("a write failure is the request's failure, not a silent success", async () 
   // Neon is the only store for this family, so swallowing a failure here would
   // report a pass that wrote nothing -- the exact shape of the bug this route
   // exists to end.
-  await db.exec("DROP TABLE subnet_identity_history");
-  const res = await call(req([row()]));
-  assert.equal(res.status, 502);
+  await db.exec("ALTER TABLE subnet_identity_history RENAME TO hidden_history");
+  try {
+    const res = await call(req([row()]));
+    assert.equal(res.status, 502);
+  } finally {
+    await db.exec(
+      "ALTER TABLE hidden_history RENAME TO subnet_identity_history",
+    );
+  }
 });
 
 test("an oversized body is a 413 before any parsing", async () => {

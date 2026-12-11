@@ -24,9 +24,8 @@
 // the sibling table's first-seen bug survived its own "appends nothing" test.
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
-import fs from "node:fs";
-import path from "node:path";
-import { beforeAll, beforeEach, test, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, beforeEach, test, vi } from "vitest";
 import type { Row } from "./row-type.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import { mockNativeWriters } from "./helpers/pg-mock.ts";
@@ -42,15 +41,6 @@ const { default: worker } = await import("../workers/data-api.ts");
 const SECRET = "test-subnet-ownership-sync-secret";
 const TOKEN_HEADER = "x-subnet-ownership-sync-token";
 const PATH = "/api/v1/internal/subnet-ownership-sync";
-
-// The REAL Neon DDL, applied verbatim. 0026 carries the unique index the
-// history's ON CONFLICT names -- an ON CONFLICT over columns with no unique
-// index behind them is a runtime ERROR, not a slower query, so a hand-written
-// fixture that omitted it would pass a test production could not.
-const MIGRATIONS = [
-  "tests/fixtures/neon-schema/0024_subnet_ownership.sql",
-  "tests/fixtures/neon-schema/0026_subnet_ownership_history_revision.sql",
-].map((f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"));
 
 let db: PGlite;
 
@@ -100,14 +90,18 @@ function row(overrides: Row = {}): Row {
 
 beforeAll(async () => {
   db = new PGlite();
+  await db.exec(
+    readFileSync("migrations/postgres/0012_economic_history.sql", "utf8"),
+  );
+  await db.exec("SET search_path TO app");
 });
 
+afterAll(async () => db.close());
+
 beforeEach(async () => {
-  // Re-applied rather than truncated: one test DROPs a table on purpose to
-  // reach the 502 path, so the next test needs the DDL back.
-  await db.exec("DROP TABLE IF EXISTS subnet_ownership");
-  await db.exec("DROP TABLE IF EXISTS subnet_ownership_history");
-  for (const sql of MIGRATIONS) await db.exec(sql);
+  await db.exec(
+    "TRUNCATE subnet_ownership, subnet_ownership_history RESTART IDENTITY",
+  );
   pg.control.queries.length = 0;
   pg.control.failNext = null;
   pg.control.postgres = async (text, values) =>
@@ -326,9 +320,17 @@ test("an empty row set is refused rather than pruning the whole card", async () 
 test("a write failure is the request's failure, not a silent success", async () => {
   // Neon is the only store, so swallowing a failure here would report a pass
   // that wrote nothing.
-  await db.exec("DROP TABLE subnet_ownership_history");
-  const res = await call(req([row()]));
-  assert.equal(res.status, 502);
+  await db.exec(
+    "ALTER TABLE subnet_ownership_history RENAME TO hidden_history",
+  );
+  try {
+    const res = await call(req([row()]));
+    assert.equal(res.status, 502);
+  } finally {
+    await db.exec(
+      "ALTER TABLE hidden_history RENAME TO subnet_ownership_history",
+    );
+  }
 });
 
 // "a lane absent from NEON_DUAL_WRITE_LANES fails rather than silently
