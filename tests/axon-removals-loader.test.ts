@@ -65,6 +65,13 @@ describe("loadAxonRemovals", () => {
     await loadAxonRemovals(env, { ...deps, netuid: 8 });
     await loadAxonRemovals({ AXON_TRANSITION_STORE: { ...store } }, deps);
     assert.equal(queries, 4);
+    assert.equal(await loadAxonRemovals({}, deps), null);
+
+    for (let netuid = 100; netuid < 164; netuid += 1) {
+      await loadAxonRemovals(env, { ...deps, netuid });
+    }
+    assert.notEqual(await loadAxonRemovals(env, deps), first);
+    assert.equal(queries, 69);
   });
 
   test("rolls removals up per subnet, most active first", async () => {
