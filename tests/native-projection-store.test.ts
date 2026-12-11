@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
 import { beforeEach, afterEach, test, vi } from "vitest";
 import { z } from "zod";
 import {
@@ -24,11 +23,10 @@ import type { ChainNetworkId } from "../src/chain-network.ts";
 
 type ObjectFixture = { raw: string; etag: string; size: number };
 const objects: Record<string, ObjectFixture> = JSON.parse(
-  gunzipSync(
-    readFileSync(
-      new URL("./fixtures/native-projections/serving.json.gz", import.meta.url),
-    ),
-  ).toString(),
+  readFileSync(
+    new URL("./fixtures/native-projections/serving.json", import.meta.url),
+    "utf8",
+  ),
 );
 const currentKey = (network: ChainNetworkId) =>
   `metagraph/native-projections/v1/${network}/current.json`;
