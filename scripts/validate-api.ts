@@ -9,6 +9,7 @@ import {
 import { buildSubnetConviction } from "../src/subnet-conviction.ts";
 import { GPU_REQUIREMENT_STATES } from "../schemas-src/compute.ts";
 import { handleRequest } from "../workers/api.ts";
+import { FORWARDABLE_TIER_FLAGS } from "../workers/data-api-tier.ts";
 import {
   createLocalArtifactEnv,
   latestArtifactDate,
@@ -182,10 +183,8 @@ function compileResponseValidator(schema: unknown): ValidateFunction {
   return validator;
 }
 
-// The chain-events routes proxy to the Postgres-backed data Worker (DATA_API
-// service binding). It's a separate Worker not present in this harness, so mock it
-// with the bare response shapes it serves (ADR 0013) — api.ts rewraps them in the
-// canonical envelope, which is what the checks below assert.
+// The service-binding cases mock the bare responses the data API serves.
+// The other checks exercise the unbound environment and its artifact fallbacks.
 const baseEnv = createLocalArtifactEnv() as Row;
 const env = createLocalArtifactEnv({
   DATA_API: {
@@ -263,10 +262,13 @@ const env = createLocalArtifactEnv({
           { status: 200, headers },
         );
       }
-      return new Response(
-        JSON.stringify({ block_number: 100, count: 0, events: [] }),
-        { status: 200, headers },
-      );
+      if (pathname === "/api/v1/blocks/100/chain-events") {
+        return new Response(
+          JSON.stringify({ block_number: 100, count: 0, events: [] }),
+          { status: 200, headers },
+        );
+      }
+      return new Response(null, { status: 404 });
     },
   },
   METAGRAPH_ARCHIVE: {
@@ -291,6 +293,7 @@ const env = createLocalArtifactEnv({
     },
   },
 });
+const coldEnv = { ...env, DATA_API: undefined };
 // health/latest.json is no longer generated (live-only health). Daily
 // health-history snapshots are R2-only locally, so validate against the newest
 // staged/public snapshot instead of inferring a date from an unrelated artifact.
@@ -315,6 +318,8 @@ assert.ok(
  */
 interface CheckOptions {
   method?: string;
+  /** Bind the data API fixture for this check. */
+  data_api?: boolean;
   /** JSON request body; sets content-type and forces a non-GET dispatch. */
   body?: unknown;
   /** Expected status. Anything but 200 asserts the ERROR envelope instead. */
@@ -2627,6 +2632,7 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
       assert.equal(Array.isArray(body.data.ownership_changes), true);
       assert.equal(typeof body.data.count, "number");
     },
+    { data_api: true },
   ],
   [
     "/api/v1/subnets/7/conviction",
@@ -2635,6 +2641,7 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
       assert.equal(Array.isArray(body.data.leaderboard), true);
       assert.equal(typeof body.data.count, "number");
     },
+    { data_api: true },
   ],
   [
     "/api/v1/subnets/7/lease",
@@ -2686,6 +2693,7 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
       assert.equal(Array.isArray(body.data.lease_events), true);
       assert.equal(typeof body.data.count, "number");
     },
+    { data_api: true },
   ],
   [
     "/api/v1/blocks",
@@ -2795,7 +2803,7 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     // protocol and router tests (tests/x402-*.test.ts).
     "/api/v1/export/chain-events",
     (body) => assert.equal((body.error as Row).code, "x402_unavailable"),
-    { expect_status: 503 },
+    { expect_status: 503, data_api: true },
   ],
   [
     // Postgres-backed all-events tier (ADR 0013): DATA_API is mocked above; api.ts
@@ -2805,6 +2813,7 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
       assert.equal(Array.isArray(body.data.events), true);
       assert.equal(typeof body.data.count, "number");
     },
+    { data_api: true },
   ],
   [
     "/api/v1/chain-events/stats",
@@ -2813,6 +2822,7 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
       assert.equal(typeof body.data.window_blocks, "number");
       assert.equal(typeof body.data.groups, "number");
     },
+    { data_api: true },
   ],
   [
     "/api/v1/blocks/100/chain-events",
@@ -2820,6 +2830,7 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
       assert.equal(Array.isArray(body.data.events), true);
       assert.equal(typeof body.data.count, "number");
     },
+    { data_api: true },
   ],
   [
     "/api/v1/chain/activity",
@@ -3739,7 +3750,7 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
   [
     "/api/v1/alerts/triggers/definitely-not-a-trigger",
     (body) => assert.equal((body.error as Row).code, "alert_trigger_not_found"),
-    { expect_status: 404 },
+    { expect_status: 404, data_api: true },
   ],
   // Probed with an id that resolves NOWHERE, on purpose. A real surface id
   // makes this a live outbound request to a third-party host (measured 252ms
@@ -3772,7 +3783,7 @@ for (const [route, assertion, options = {}] of checks) {
             body: JSON.stringify(options.body),
           },
     ),
-    apiEnv(env),
+    apiEnv(options.data_api ? env : coldEnv),
     {},
   );
   assert.equal(
@@ -3815,20 +3826,8 @@ for (const [route, assertion, options = {}] of checks) {
   assertion(body);
 }
 
-// #6359: eight METAGRAPH_*_SOURCE flags make the live Worker serve their routes
-// via tryDataApiTier → DATA_API rather than answering from the cold artifact.
-// The cold harness above never sets them, so AJV only ever saw the empty
-// fallback. Validate one representative route per flag with a DATA_API mock
-// whose body is built by the same src/* builders workers/data-api.ts uses.
-//
-// THE VALUE USED BELOW IS "postgres", WHICH NO DEPLOYMENT SETS. Measured
-// 2026-08-11 against the deployed Workers, not just the configs: metagraphed
-// reads "retired" x8 and "d1" x5, metagraphed-data-api reads "d1" x3, and
-// nothing anywhere reads "postgres". So this exercises the forwarding path
-// through the one disjunct production cannot take -- the three flags that
-// really forward do so via "d1" plus FORWARDABLE_TIER_FLAGS membership, which
-// no case here covers. The AJV shapes it proves are still worth proving; the
-// gap is that the gate does not test the branch production runs. #10223.
+// Validate one representative route per forwarded family with a bound
+// DATA_API mock. The mock uses the same builders as the service.
 {
   const SS58 = "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5";
   const OBSERVED_AT_MS = 1_750_009_000_000;
@@ -3962,7 +3961,6 @@ for (const [route, assertion, options = {}] of checks) {
   } of dataApiTierChecks) {
     let capturedPath: string | null = null;
     const forwardingEnv = createLocalArtifactEnv({
-      [flag]: "data-api",
       DATA_API: {
         async fetch(request: Request) {
           const url = new URL(request.url);
@@ -3992,31 +3990,9 @@ for (const [route, assertion, options = {}] of checks) {
     assertion(body);
   }
 
-  // THE ONE VALUE PRODUCTION RUNS. #10660 caught this gate proving the
-  // forward through "postgres" -- a disjunct no deployment set -- while the
-  // live spelling had no coverage. #10223 collapsed the disjunction: the tier
-  // forwards on exactly "data-api", which is what every deployed config now
-  // sets, so the loop above drives the branch production takes and there is no
-  // second spelling left to miss.
-  //
-  // Both directions matter, and the negative is the load-bearing one:
-  //
-  //   forwards     the three flags in the set must forward on "data-api", or
-  //                three live routes silently start serving the empty fallback.
-  //   does NOT     a flag outside the set must not forward even on "data-api"
-  //                -- the swept-family loop below. Widening the set (or
-  //                fat-fingering a flag name into it) would make those routes
-  //                forward, take a non-2xx, and fire captureDataApiTierFallback
-  //                on every request -- with this gate still green.
-  //
-  // Mirrored rather than imported because the real set is module-private to
-  // workers/data-api-tier.ts. The membership assertion below is what keeps the
-  // mirror honest: add a flag there without adding a case here and it fails.
-  const forwardableTierFlags = new Set<string>([
-    "METAGRAPH_NEURONS_SOURCE",
-    "METAGRAPH_SUBNET_HYPERPARAMS_SOURCE",
-    "METAGRAPH_ACCOUNT_IDENTITY_SOURCE",
-  ]);
+  // Keep the forwarding cases aligned with the route-family labels, and
+  // exercise previously retired routes with the same bound service below.
+  const forwardableTierFlags = new Set<string>(FORWARDABLE_TIER_FLAGS);
   assert.deepEqual(
     dataApiTierChecks.map((check) => check.flag).sort(),
     [...forwardableTierFlags].sort(),
@@ -4041,11 +4017,7 @@ for (const [route, assertion, options = {}] of checks) {
       `${flag}: a swept family's flag must not be in FORWARDABLE_TIER_FLAGS`,
     );
     let asked: string | null = null;
-    // Driven at "data-api" -- the ONE value that forwards -- so passing here
-    // proves the family has no tier read at all, not that it declined a
-    // spelling nothing answers to.
     const sweptEnv = createLocalArtifactEnv({
-      [flag]: "data-api",
       DATA_API: {
         async fetch(request: Request) {
           asked = new URL(request.url).pathname;
@@ -4064,15 +4036,14 @@ for (const [route, assertion, options = {}] of checks) {
     assert.equal(
       asked,
       null,
-      `${flag} ${route}: the tier read is retired (#10190) -- DATA_API must ` +
-        `not be asked even with the flag set to "data-api"`,
+      `${flag} ${route}: the tier read is retired (#10190)`,
     );
   }
 
   console.log(
     `Validated ${dataApiTierChecks.length} data-api-tier Worker API route(s) ` +
-      `forwarding at "data-api", plus ${sweptFamilyRoutes.length} swept ` +
-      `famil(ies) proven to read no tier even at "data-api".`,
+      `using the binding, plus ${sweptFamilyRoutes.length} retired ` +
+      `families that do not use it.`,
   );
 }
 

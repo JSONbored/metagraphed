@@ -23,10 +23,11 @@ import {
   problemsFor,
 } from "../scripts/validate-lane-topology.ts";
 import { repoRoot } from "../scripts/lib.ts";
+import { SNAPSHOT_PATH } from "../scripts/generate-db-types.ts";
 
 /** The real snapshot, so the declaration is checked against real columns. */
 const COLUMNS = columnsByTable(
-  readFileSync(path.join(repoRoot, "db/legacy-row-schema.json"), "utf8"),
+  readFileSync(path.join(repoRoot, SNAPSHOT_PATH), "utf8"),
 );
 
 /** A valid single-producer declaration, cloned per case so edits stay local. */
@@ -190,9 +191,10 @@ describe("the gate refuses declarations that would misdirect a rule", () => {
     const bad = { gone: valid() } as unknown as Readonly<
       Record<string, LaneTableTopology>
     >;
-    assert.match(
-      problemsFor(bad, cols).join("\n"),
-      /absent from generated\/db\/schema\.json/,
+    assert.ok(
+      problemsFor(bad, cols)
+        .join("\n")
+        .includes(`absent from ${SNAPSHOT_PATH}`),
     );
   });
 

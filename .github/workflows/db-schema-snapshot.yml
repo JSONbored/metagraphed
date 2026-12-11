@@ -69,13 +69,14 @@ jobs:
           timeout 60 docker run --detach --platform linux/amd64 --name "$TSDB_CONTAINER" \
             --cpus 2 --memory 3g --memory-swap 3g --pids-limit 128 \
             --read-only --shm-size 256m \
-            --tmpfs /home/postgres/pgdata:rw,size=2g,mode=1777 \
+            --tmpfs /var/lib/postgresql:rw,size=2g,mode=1777 \
             --tmpfs /var/run/postgresql:rw,size=8m,mode=1777 \
             --tmpfs /tmp:rw,size=64m,mode=1777 \
             --publish 127.0.0.1:54330:5432 \
             --env POSTGRES_USER=metagraphed_fixture \
             --env POSTGRES_PASSWORD=fixture-only \
             --env POSTGRES_DB=metagraphed_tsdb_fixture \
+            --env PGDATA=/var/lib/postgresql/data \
             --env NO_TS_TUNE=true \
             "$TSDB_IMAGE" \
             -c shared_preload_libraries=timescaledb -c timescaledb.telemetry_level=off \
