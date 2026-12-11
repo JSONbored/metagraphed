@@ -8,10 +8,9 @@
 // retired SQLite double used to answer wrongly, so these run the real
 // migration on pglite and read the rows back.
 import fs from "node:fs";
-import path from "node:path";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
-import { beforeAll, beforeEach, describe, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, test } from "vitest";
 import {
   DEREGISTRATION_DAILY_COVERAGE_FLOOR,
   deregistrationDailyBinds,
@@ -25,9 +24,10 @@ import {
 import { NATIVE_PRODUCER_LANES } from "../src/pg-producer-store.ts";
 import type { LaneHealthRecord } from "../src/lane-health.ts";
 
-const MIGRATIONS = [
-  "tests/fixtures/neon-schema/0015_subnet_deregistration_daily.sql",
-].map((f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"));
+const MIGRATION = fs.readFileSync(
+  new URL("../migrations/postgres/0012_economic_history.sql", import.meta.url),
+  "utf8",
+);
 
 const T = 1_786_300_000_000;
 const DATE = snapshotDateFor(T);
@@ -36,13 +36,13 @@ let db: PGlite;
 
 beforeAll(async () => {
   db = new PGlite();
-  for (const sql of MIGRATIONS) await db.exec(sql);
+  await db.exec(MIGRATION);
+  await db.exec("SET search_path TO app");
 });
 
+afterAll(async () => db.close());
+
 beforeEach(async () => {
-  // Re-apply rather than only TRUNCATE: one instance serves the file and a test
-  // below drops the table on purpose. The migration is IF NOT EXISTS.
-  for (const sql of MIGRATIONS) await db.exec(sql);
   await db.exec("TRUNCATE subnet_deregistration_daily");
 });
 
@@ -305,15 +305,20 @@ describe("the lane", () => {
   });
 
   test("a failing write is reported, never swallowed", async () => {
-    await db.exec("DROP TABLE subnet_deregistration_daily");
-    const out = await runSubnetDeregistrationDailyLane(env, {
-      readEconomics: async () => blob(DEREGISTRATION_DAILY_COVERAGE_FLOOR),
-      sql,
-      laneHealthDb,
-      now: () => T,
-    });
-    assert.equal(out.ok, false);
-    assert.equal(out.reason, "write_failed");
+    await db.exec("BEGIN");
+    try {
+      await db.exec("DROP TABLE subnet_deregistration_daily");
+      const out = await runSubnetDeregistrationDailyLane(env, {
+        readEconomics: async () => blob(DEREGISTRATION_DAILY_COVERAGE_FLOOR),
+        sql,
+        laneHealthDb,
+        now: () => T,
+      });
+      assert.equal(out.ok, false);
+      assert.equal(out.reason, "write_failed");
+    } finally {
+      await db.exec("ROLLBACK");
+    }
   });
 
   test("every path records a verdict, including the failures", async () => {
