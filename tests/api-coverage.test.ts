@@ -3630,9 +3630,8 @@ describe("handleScheduled EMISSION_GATE_SAMPLE_CRON", () => {
   test("samples the chain and persists through the real sync handler", async () => {
     // Stub the chain reads and run the scheduled handler with a PostgreSQL
     // producer store wired to the tables from the native economic migration.
-    const { emissionGateFixture } = await import(
-      "./helpers/emission-gate-fixture.ts"
-    );
+    const { emissionGateFixture } =
+      await import("./helpers/emission-gate-fixture.ts");
     const fixture = await emissionGateFixture();
     const env = {
       EMISSION_GATE_SYNC_SECRET: "cron-test-secret",
