@@ -199,7 +199,7 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
                 context="basket returns"
               />
             ) : history.isPending ? (
-              <p role="status" className="text-sm text-ink-muted">
+              <p role="status" className="text-13 text-ink-muted">
                 Loading basket returns
               </p>
             ) : returnRows.length > 0 ? (
@@ -213,7 +213,7 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
                 dense
               />
             ) : (
-              <p className="text-sm text-ink-muted">Basket return windows are unavailable.</p>
+              <p className="text-13 text-ink-muted">Basket return windows are unavailable.</p>
             )}
             {standingRows.length > 0 && shared ? (
               <DataTable
