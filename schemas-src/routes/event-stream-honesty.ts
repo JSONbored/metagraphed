@@ -54,9 +54,8 @@ export const UnavailableDegradedSchema = z
 /**
  * How a deregistration feed was derived.
  *
- * `unattributed_registrations` is the load-bearing field: the published totals
- * are a LOWER BOUND by that many events, because those registrations displaced
- * a holder the derivation's lookback cannot name.
+ * `unattributed_registrations` counts registrations whose previous holder was
+ * unobserved, which includes first uses of a slot.
  */
 export const DeregistrationDerivationSchema = z
   .object({
@@ -87,15 +86,13 @@ export const DeregistrationDerivationSchema = z
     is_lower_bound: z
       .boolean()
       .describe(
-        "True when the count is a floor rather than a measurement: some " +
-          "registrations in the window displaced a holder the derivation's " +
-          "lookback cannot name, so the real figure is higher by at least " +
-          "`unattributed_registrations`. Treat the value as 'at least this " +
-          "many', never as a total.",
+        "True when the derivation could not observe a previous holder for some " +
+          "registrations. Treat the observed eviction count as a lower bound. " +
+          "Unattributed registrations may include first uses of a slot.",
       )
       .meta({ examples: [true] }),
   })
   .strict()
   .describe(
-    "How a deregistration feed was derived (#9307). NeuronDeregistered has never been emitted, so deregistrations are derived from UID reuse: a NeuronRegistered on a (netuid, uid) slot already held by a different hotkey IS the deregistration of the previous occupant. unattributed_registrations is the honest part -- the published totals are a LOWER BOUND by that many events, because those registrations displaced a holder the derivation's lookback cannot name.",
+    "Network-wide evidence behind a deregistration projection. A NeuronRegistered event that assigns an occupied UID to a different hotkey witnesses the previous holder's eviction. Registrations without an observed previous holder may be first uses of a slot or unobserved evictions.",
   );

@@ -111,7 +111,9 @@ import { EVM_PRECOMPILE_BY_ADDRESS } from "../src/evm-precompiles.ts";
 import {
   CHAIN_DEREGISTRATIONS_HOTKEY_PROJECTION_KEY,
   CHAIN_DEREGISTRATIONS_PROJECTION_KEY,
+  CHAIN_DEREGISTRATIONS_UID_PROJECTION_KEY,
 } from "../src/chain-deregistrations-artifact.ts";
+import { SubnetDeregistrationsArtifactSchema } from "../schemas-src/routes/subnet-activity.ts";
 import {
   AXON_REMOVALS_DEGRADED_NEVER_EMITTED,
   DEREGISTRATIONS_DEGRADED_NOT_DERIVED,
@@ -26302,15 +26304,68 @@ describe("MCP event-stream honesty (#9307)", () => {
     assert.equal(out.degraded, undefined);
   });
 
-  test("get_subnet_deregistrations reads the same derived rows", async () => {
-    const res = await callTool(
+  test("subnet REST and MCP report the same witnessed eviction and derivation", async () => {
+    const observedAt = Date.now() - 60_000;
+    const blockNumber = 9_451_234;
+    const displaced = "5AcrossTheWindow";
+    const incoming = "5NewHolder";
+    const env = projectionEnv({
+      [CHAIN_DEREGISTRATIONS_PROJECTION_KEY]: {
+        schema_version: 1,
+        windows: {
+          "7d": {
+            rows: [
+              {
+                netuid: 3,
+                deregistrations: 1,
+                distinct_deregistered_hotkeys: 1,
+                newest_observed: observedAt,
+              },
+            ],
+            derivation: DERIVATION,
+          },
+        },
+      },
+      [CHAIN_DEREGISTRATIONS_UID_PROJECTION_KEY]: {
+        schema_version: 1,
+        by_netuid: {
+          3: [[7, displaced, incoming, blockNumber, observedAt, 150]],
+          8: [[9, "5OtherHolder", incoming, blockNumber, observedAt, 150]],
+        },
+      },
+    });
+    const mcp = await callTool(
       "get_subnet_deregistrations",
       { netuid: 3, window: "7d" },
-      { env: ROLLUP_ENV },
+      { env },
     );
-    const out = res.body.result.structuredContent;
-    assert.equal(out.deregistrations, 441);
-    assert.equal(out.derivation.unattributed_registrations, 1726);
+    const rest = await handleRequest(
+      new Request(
+        "https://api.metagraph.sh/api/v1/subnets/3/deregistrations?window=7d",
+      ),
+      env as unknown as Env,
+      {
+        waitUntil() {},
+        passThroughOnException() {},
+      } as unknown as ExecutionContext,
+    );
+    assert.equal(rest.status, 200);
+    const body = (await rest.json()) as Row;
+    assert.equal(body.ok, true);
+    const out = SubnetDeregistrationsArtifactSchema.parse(body.data);
+    assert.deepEqual(out, mcp.body.result.structuredContent);
+    assert.equal(out.deregistrations, 1);
+    assert.deepEqual(out.events, [
+      {
+        uid: 7,
+        hotkey: displaced,
+        replaced_by_hotkey: incoming,
+        block_number: blockNumber,
+        observed_at: new Date(observedAt).toISOString(),
+        tenure_blocks: 150,
+      },
+    ]);
+    assert.deepEqual(out.derivation, DERIVATION);
     assert.equal(out.degraded, undefined);
   });
 

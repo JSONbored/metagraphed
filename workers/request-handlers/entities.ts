@@ -4963,10 +4963,8 @@ export function canonicalSubnetDeregistrationsCachePath(url: URL) {
   return `${url.pathname}?window=${encodeURIComponent(windowParam)}`;
 }
 
-// GET /api/v1/subnets/{netuid}/deregistrations?window=7d|30d: neuron-deregistration activity for one
-// subnet over the window — distinct deregistered hotkeys, NeuronDeregistered event count, and
-// deregistrations per hotkey — read live from the account_events NeuronDeregistered stream. The
-// exit-side companion to /registrations. Cold/absent store → 200 with a zeroed card (never 404).
+// GET /api/v1/subnets/{netuid}/deregistrations?window=7d|30d: evictions witnessed by
+// UID reuse in NeuronRegistered. An unanswered window returns a degraded card.
 export async function handleSubnetDeregistrations(
   request: Request,
   env: Env,
