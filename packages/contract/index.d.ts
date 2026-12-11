@@ -11090,6 +11090,12 @@ export interface components {
             source_count?: number;
             verified_at?: string | null;
         };
+        /** @description Earliest day, latest day, and number of distinct UTC days supported by this response. The count excludes days without supporting observations. Zero reports no supported days in the response. */
+        DailyHistoryCoverage: {
+            days_covered: number;
+            newest_day: string | null;
+            oldest_day: string | null;
+        };
         /** @description An event-derived result could not be measured because its source is unavailable, its stream was never emitted, or its derivation could not answer this request. Absent on measured answers, including successfully read quiet windows. */
         DegradedInfo: {
             detail?: string;
@@ -17604,6 +17610,12 @@ export interface components {
             validator_slots_open: number | null;
         };
         SubnetValidatorEconomicsHistoryArtifact: {
+            /** @description Distinct days with neuron rows, reported emission, or a cap supported by a dated hyperparameter change. Zero emission is a reported observation. A recorded cap can support multiple days. Days using the current cap as a fallback are excluded from recorded cap coverage. */
+            coverage?: {
+                emission_snapshots: components["schemas"]["DailyHistoryCoverage"];
+                neuron_snapshots: components["schemas"]["DailyHistoryCoverage"];
+                recorded_validator_cap: components["schemas"]["DailyHistoryCoverage"];
+            };
             /** @description Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
             field_sources: {
                 [key: string]: {
@@ -17891,9 +17903,12 @@ export interface components {
             total_stake_alpha: number;
             validator_count: number;
         };
-        /** @description Per-day emission-yield distribution trend for one subnet (newest first) over a 7d/30d/90d window: the subnet-wide return plus the mean/median/p25/p75/p90 of the per-UID emission-per-stake yields. The return-rate twin of /concentration/history and the time-series companion to the /yield snapshot — the per-UID yield distribution (median/percentiles) is not reconstructable from the stake+emission totals in /history. Computed live from the neuron_daily rollup. */
+        /** @description Per-day emission-yield distribution trend for one subnet (newest first) over a 7d/30d/90d window: the subnet-wide return plus the mean/median/p25/p75/p90 of the per-UID emission-per-stake yields. The return-rate twin of /concentration/history and the time-series companion to the /yield snapshot — the per-UID yield distribution (median/percentiles) is not reconstructable from the stake+emission totals in /history. Computed live from the neuron_daily rollup. Coverage gives the oldest and newest returned snapshot dates and counts the distinct days present. An empty series has zero returned days. */
         SubnetYieldHistoryArtifact: {
+            days_covered?: number;
             netuid: number;
+            newest_day?: string | null;
+            oldest_day?: string | null;
             point_count: number;
             points: {
                 /** @description Unweighted mean of the per-UID emission/stake yields. Over neurons holding at least 1 alpha of stake: a dust-stake neuron's emission/stake return is unbounded and would set the mean and the upper tail alone. The stake-weighted aggregate yields count every staked neuron. */
@@ -63993,6 +64008,23 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "coverage": {
+                     *           "emission_snapshots": {
+                     *             "days_covered": 1,
+                     *             "newest_day": "example",
+                     *             "oldest_day": "example"
+                     *           },
+                     *           "neuron_snapshots": {
+                     *             "days_covered": 1,
+                     *             "newest_day": "example",
+                     *             "oldest_day": "example"
+                     *           },
+                     *           "recorded_validator_cap": {
+                     *             "days_covered": 1,
+                     *             "newest_day": "example",
+                     *             "oldest_day": "example"
+                     *           }
+                     *         },
                      *         "field_sources": {
                      *           "example": {
                      *             "kind": "measured",
@@ -65404,7 +65436,10 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "days_covered": 1,
                      *         "netuid": 7,
+                     *         "newest_day": "example",
+                     *         "oldest_day": "example",
                      *         "point_count": 1,
                      *         "points": [
                      *           {

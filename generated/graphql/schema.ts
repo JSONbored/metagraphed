@@ -2396,6 +2396,11 @@ type SubnetValidatorEconomicsHistory {
   points: [ValidatorEconomicsHistoryPoint!]!
 
   """
+  Distinct days with neuron rows, reported emission, or a cap supported by a dated hyperparameter change. Zero emission is a reported observation. A recorded cap can support multiple days. Days using the current cap as a fallback are excluded from recorded cap coverage.
+  """
+  coverage: SubnetValidatorEconomicsHistoryArtifactCoverage
+
+  """
   Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.
   """
   field_sources: JSON!
@@ -2428,6 +2433,24 @@ type ValidatorEconomicsHistoryPoint {
   Whether the permit set was full on this day (validators_permitted >= max_validators). NOT the same measure as the current record's cap_binding, which counts UIDs clearing the threshold against slots -- only the permitted set survives in a daily snapshot.
   """
   permit_set_full: Boolean
+}
+
+"""
+Distinct days with neuron rows, reported emission, or a cap supported by a dated hyperparameter change. Zero emission is a reported observation. A recorded cap can support multiple days. Days using the current cap as a fallback are excluded from recorded cap coverage.
+"""
+type SubnetValidatorEconomicsHistoryArtifactCoverage {
+  neuron_snapshots: DailyHistoryCoverage!
+  emission_snapshots: DailyHistoryCoverage!
+  recorded_validator_cap: DailyHistoryCoverage!
+}
+
+"""
+Earliest day, latest day, and number of distinct UTC days supported by this response. The count excludes days without supporting observations. Zero reports no supported days in the response.
+"""
+type DailyHistoryCoverage {
+  oldest_day: String
+  newest_day: String
+  days_covered: Int!
 }
 
 """
@@ -4590,7 +4613,7 @@ type SubnetYieldNeuron {
 }
 
 """
-Per-day emission-yield distribution trend for one subnet (newest first) over a 7d/30d/90d window: the subnet-wide return plus the mean/median/p25/p75/p90 of the per-UID emission-per-stake yields. The return-rate twin of /concentration/history and the time-series companion to the /yield snapshot — the per-UID yield distribution (median/percentiles) is not reconstructable from the stake+emission totals in /history. Computed live from the neuron_daily rollup.
+Per-day emission-yield distribution trend for one subnet (newest first) over a 7d/30d/90d window: the subnet-wide return plus the mean/median/p25/p75/p90 of the per-UID emission-per-stake yields. The return-rate twin of /concentration/history and the time-series companion to the /yield snapshot — the per-UID yield distribution (median/percentiles) is not reconstructable from the stake+emission totals in /history. Computed live from the neuron_daily rollup. Coverage gives the oldest and newest returned snapshot dates and counts the distinct days present. An empty series has zero returned days.
 """
 type SubnetYieldHistory {
   schema_version: Int!
@@ -4600,6 +4623,9 @@ type SubnetYieldHistory {
   window: String
   point_count: Int!
   points: [SubnetYieldHistoryPoint!]!
+  oldest_day: String
+  newest_day: String
+  days_covered: Int
 }
 
 type SubnetYieldHistoryPoint {

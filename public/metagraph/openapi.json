@@ -17208,6 +17208,23 @@
       "SubnetValidatorEconomicsHistoryArtifactResponse": {
         "value": {
           "data": {
+            "coverage": {
+              "emission_snapshots": {
+                "days_covered": 1,
+                "newest_day": "example",
+                "oldest_day": "example"
+              },
+              "neuron_snapshots": {
+                "days_covered": 1,
+                "newest_day": "example",
+                "oldest_day": "example"
+              },
+              "recorded_validator_cap": {
+                "days_covered": 1,
+                "newest_day": "example",
+                "oldest_day": "example"
+              }
+            },
             "field_sources": {
               "example": {
                 "kind": "measured",
@@ -17780,7 +17797,10 @@
       "SubnetYieldHistoryArtifactResponse": {
         "value": {
           "data": {
+            "days_covered": 1,
             "netuid": 7,
+            "newest_day": "example",
+            "oldest_day": "example",
             "point_count": 1,
             "points": [
               {
@@ -40399,6 +40419,35 @@
         "required": [
           "level",
           "review_state"
+        ],
+        "type": "object"
+      },
+      "DailyHistoryCoverage": {
+        "additionalProperties": false,
+        "description": "Earliest day, latest day, and number of distinct UTC days supported by this response. The count excludes days without supporting observations. Zero reports no supported days in the response.",
+        "properties": {
+          "days_covered": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "newest_day": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "oldest_day": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "oldest_day",
+          "newest_day",
+          "days_covered"
         ],
         "type": "object"
       },
@@ -72374,6 +72423,27 @@
       "SubnetValidatorEconomicsHistoryArtifact": {
         "additionalProperties": false,
         "properties": {
+          "coverage": {
+            "additionalProperties": false,
+            "description": "Distinct days with neuron rows, reported emission, or a cap supported by a dated hyperparameter change. Zero emission is a reported observation. A recorded cap can support multiple days. Days using the current cap as a fallback are excluded from recorded cap coverage.",
+            "properties": {
+              "emission_snapshots": {
+                "$ref": "#/components/schemas/DailyHistoryCoverage"
+              },
+              "neuron_snapshots": {
+                "$ref": "#/components/schemas/DailyHistoryCoverage"
+              },
+              "recorded_validator_cap": {
+                "$ref": "#/components/schemas/DailyHistoryCoverage"
+              }
+            },
+            "required": [
+              "neuron_snapshots",
+              "emission_snapshots",
+              "recorded_validator_cap"
+            ],
+            "type": "object"
+          },
           "field_sources": {
             "additionalProperties": {
               "additionalProperties": false,
@@ -73854,12 +73924,29 @@
       },
       "SubnetYieldHistoryArtifact": {
         "additionalProperties": false,
-        "description": "Per-day emission-yield distribution trend for one subnet (newest first) over a 7d/30d/90d window: the subnet-wide return plus the mean/median/p25/p75/p90 of the per-UID emission-per-stake yields. The return-rate twin of /concentration/history and the time-series companion to the /yield snapshot — the per-UID yield distribution (median/percentiles) is not reconstructable from the stake+emission totals in /history. Computed live from the neuron_daily rollup.",
+        "description": "Per-day emission-yield distribution trend for one subnet (newest first) over a 7d/30d/90d window: the subnet-wide return plus the mean/median/p25/p75/p90 of the per-UID emission-per-stake yields. The return-rate twin of /concentration/history and the time-series companion to the /yield snapshot — the per-UID yield distribution (median/percentiles) is not reconstructable from the stake+emission totals in /history. Computed live from the neuron_daily rollup. Coverage gives the oldest and newest returned snapshot dates and counts the distinct days present. An empty series has zero returned days.",
         "properties": {
+          "days_covered": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
           "netuid": {
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
+          },
+          "newest_day": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "oldest_day": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "point_count": {
             "maximum": 9007199254740991,
