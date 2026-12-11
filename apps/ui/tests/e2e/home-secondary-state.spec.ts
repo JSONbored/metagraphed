@@ -96,6 +96,39 @@ test.describe("homepage secondary analytics", () => {
     expect(indexReads).toBe(2);
   });
 
+  test("offers the same explicit chain destinations in the homepage and header searches", async ({
+    page,
+  }) => {
+    const hotkey = "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u";
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.route("**/api/v1/search-index?*", (route) =>
+      route.fulfill({ json: { ok: true, data: [] } }),
+    );
+    await page.route("**/api/v1/search/resolve?*", (route) => route.fulfill({ status: 503 }));
+    await page.route("**/api/v1/search/semantic?*", (route) => route.fulfill({ status: 503 }));
+    await gotoThroughRestart(page, "/");
+
+    const header = page.getByRole("combobox", { name: "Search the registry" });
+    const searchBox = page.locator(".mg-search-box--landing");
+    const home = searchBox.getByRole("textbox", { name: "Search the subnet registry" });
+    for (const [query, label, href] of [
+      ["SN19", /^Subnet 19/, "/subnets/19"],
+      ["9699210-2", /^Extrinsic 9699210-2/, "/extrinsics/9699210-2"],
+      [`validator ${hotkey}`, /^Validator 5E2LP6En/, `/validators/${hotkey}`],
+    ] as const) {
+      await header.fill(query);
+      await expect(page.getByRole("option", { name: label })).toBeVisible();
+      await header.press("Escape");
+      await home.fill(query);
+      await searchBox.getByRole("button", { name: "Search", exact: true }).click();
+      await expect(searchBox.locator(`a[href="${href}"]`)).toBeVisible();
+    }
+
+    await header.fill(`validator ${hotkey}`);
+    await page.getByRole("option", { name: /^Validator 5E2LP6En/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/validators/${hotkey}$`));
+  });
+
   test("keeps the three lower instruments structured during delayed mobile reads", async ({
     page,
   }) => {

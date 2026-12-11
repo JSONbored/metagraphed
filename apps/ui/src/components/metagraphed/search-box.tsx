@@ -14,6 +14,7 @@ import { searchResolveQuery, semanticSearchQuery } from "@/lib/metagraphed/queri
 import { classNames } from "@/lib/metagraphed/format";
 import { captureEvent } from "@/lib/analytics";
 import { numericQueryDestinations } from "@/lib/metagraphed/numeric-query";
+import { explicitSearchDestination } from "@/lib/metagraphed/explicit-search-destination";
 import { searchQuery, type SearchIndexHit } from "@/lib/metagraphed/search-query";
 import type { ResolvedIdentifier, SemanticSearchResult } from "@/lib/metagraphed/types";
 
@@ -166,7 +167,7 @@ function ResultRow({ result }: { result: SemanticSearchResult }) {
 }
 
 /** Human label for a resolved kind — the word a user would use for it. */
-export function identifierKindLabel(kind: ResolvedIdentifier["kind"]): string {
+export function identifierKindLabel(kind: IdentifierMatch["kind"]): string {
   switch (kind) {
     case "account":
       return "Account";
@@ -180,6 +181,8 @@ export function identifierKindLabel(kind: ResolvedIdentifier["kind"]): string {
       return "Subnet";
     case "neuron":
       return "Neuron";
+    case "validator":
+      return "Validator";
   }
 }
 
@@ -189,7 +192,9 @@ export function shortenIdentifier(value: string): string {
   return value.length > 24 ? `${value.slice(0, 10)}…${value.slice(-8)}` : value;
 }
 
-type IdentifierMatch = Pick<ResolvedIdentifier, "kind" | "value" | "ui_path">;
+type IdentifierMatch =
+  | Pick<ResolvedIdentifier, "kind" | "value" | "ui_path">
+  | { kind: "validator"; value: string; ui_path: string };
 
 function IdentifierRow({ match }: { match: IdentifierMatch }) {
   return (
@@ -324,7 +329,8 @@ export function SearchBox({ variant = "default" }: { variant?: "default" | "land
   });
   const searchIsFetching = semantic.isFetching || (semantic.isError && indexSearch.isFetching);
   const slowSearch = useSlowFlag(resolved.isFetching || searchIsFetching);
-  const matches =
+  const explicit = explicitSearchDestination(submitted);
+  const resolvedMatches =
     resolved.data?.data.matches ??
     (resolved.isError
       ? numericQueryDestinations(submitted).map<IdentifierMatch>((destination) =>
@@ -337,6 +343,9 @@ export function SearchBox({ variant = "default" }: { variant?: "default" | "land
             : { kind: "block", value: destination.ref, ui_path: `/blocks/${destination.ref}` },
         )
       : []);
+  const matches: IdentifierMatch[] = explicit
+    ? [{ kind: explicit.kind, value: explicit.value, ui_path: explicit.href }]
+    : resolvedMatches;
   const indexedResults = indexSearch.data?.data ?? [];
 
   useEffect(() => {
@@ -379,7 +388,7 @@ export function SearchBox({ variant = "default" }: { variant?: "default" | "land
           <input
             type="text"
             required
-            placeholder={landing ? "Block, subnet, or address" : "video generation"}
+            placeholder={landing ? "Block, subnet, address, or validator + hotkey" : "video generation"}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className={
