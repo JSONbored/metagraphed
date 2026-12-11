@@ -68,7 +68,7 @@ export const ROUTE_COST_WEIGHTS: RouteCostFamily[] = [
     // families #8386 tiered first.
     family: "deep-history",
     weight: 5,
-    test: /^\/api\/v1\/(chain-events|accounts\/[^/]+\/(events|history|transfers|positions)|subnets\/\d+\/(ownership-history|conviction|lease)|extrinsics|blocks)(?=[/?]|$)/,
+    test: /^\/api\/v1\/(chain-events|chain\/stake-flow|accounts\/[^/]+\/(events|history|transfers|positions)|subnets\/\d+\/(ownership-history|conviction|lease|stake-flow)|extrinsics|blocks)(?=[/?]|$)/,
   },
   {
     // Metered edge reads with near-zero marginal cost: a cache hit costs the

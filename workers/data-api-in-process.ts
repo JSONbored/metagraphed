@@ -16,8 +16,8 @@
 // change entangled with a deploy.
 //
 // The env is the INTERSECTION of both Workers' envs, not either one alone. The
-// data tier's handlers read bindings the main Worker also has (D1_STATE,
-// METAGRAPH_CONTROL, the history-shard services) plus members only its own
+// data tier's handlers read bindings the main Worker also has
+// (METAGRAPH_CONTROL, the archive objects) plus members only its own
 // config declares today (UNKEY_API_ID, SYNC_BATCHES, its rate limiters, its
 // sync secrets). A merged deployment carries both sets; the type says so, and
 // a call site that cannot produce both sets cannot construct the adapter.

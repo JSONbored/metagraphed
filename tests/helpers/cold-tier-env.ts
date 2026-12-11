@@ -155,3 +155,43 @@ export function forbiddenDataApi() {
     },
   };
 }
+
+export interface ChainCoreStakeFlowDouble {
+  /** Every statement asked, in order -- so a read is provable. */
+  queries: { text: string; values: unknown[] }[];
+  NATIVE_CHAIN_READ_STORE: {
+    tables: string[];
+    store: { query(text: string, values?: unknown[]): Promise<unknown[]> };
+  };
+}
+
+/**
+ * An env fragment whose chain core holds one whole stake-flow window and
+ * answers its (netuid, event_kind) groups with `rows`, or covers no window at
+ * all (`null`), which is how the stake-flow readers' decline is reached
+ * (src/chain-core-stake-flow.ts). The rows are returned as given: a test of
+ * one subnet hands over that subnet's rows, as the netuid filter would.
+ */
+export function chainCoreStakeFlowEnv(
+  rows: Record<string, unknown>[] | null,
+): ChainCoreStakeFlowDouble {
+  const queries: { text: string; values: unknown[] }[] = [];
+  return {
+    queries,
+    NATIVE_CHAIN_READ_STORE: {
+      tables: [],
+      store: {
+        async query(text: string, values: unknown[] = []) {
+          queries.push({ text, values });
+          if (text.includes("AS window_first"))
+            return rows === null
+              ? []
+              : [{ floor: 1, through: 3, window_first: 2 }];
+          if (text.startsWith("SELECT kind FROM chain.event_kinds"))
+            return [{ kind: 1 }, { kind: 2 }];
+          return rows ?? [];
+        },
+      },
+    },
+  };
+}

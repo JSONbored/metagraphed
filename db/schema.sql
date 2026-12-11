@@ -25,31 +25,6 @@ SET default_tablespace = '';
 SET default_table_access_method = heap;
 
 --
--- Name: account_balances; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.account_balances (
-    ss58 text NOT NULL,
-    free_tao double precision NOT NULL,
-    reserved_tao double precision NOT NULL,
-    captured_at bigint NOT NULL
-)
-WITH (fillfactor='85');
-
---
--- Name: account_balances_passes; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.account_balances_passes (
-    captured_at bigint NOT NULL,
-    expected_rows integer NOT NULL,
-    received_rows integer DEFAULT 0 NOT NULL,
-    completed_at bigint,
-    scanned integer,
-    outcome text
-);
-
---
 -- Name: account_identity; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1345,20 +1320,6 @@ ALTER TABLE ONLY public.subnet_lifecycle ALTER COLUMN id SET DEFAULT nextval('pu
 ALTER TABLE ONLY public.subnet_ownership_history ALTER COLUMN id SET DEFAULT nextval('public.subnet_ownership_history_id_seq'::regclass);
 
 --
--- Name: account_balances_passes account_balances_passes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.account_balances_passes
-    ADD CONSTRAINT account_balances_passes_pkey PRIMARY KEY (captured_at);
-
---
--- Name: account_balances account_balances_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.account_balances
-    ADD CONSTRAINT account_balances_pkey PRIMARY KEY (ss58);
-
---
 -- Name: account_identity_history account_identity_history_account_observed_at_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1872,12 +1833,6 @@ CREATE INDEX emission_flow_watch_item_observed_idx ON public.emission_flow_watch
 --
 
 CREATE INDEX emission_gate_param_history_param_observed_idx ON public.emission_gate_param_history USING btree (param, observed_at DESC);
-
---
--- Name: idx_account_balances_passes_completed; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_account_balances_passes_completed ON public.account_balances_passes USING btree (completed_at DESC);
 
 --
 -- Name: idx_account_identity_history_account_observed; Type: INDEX; Schema: public; Owner: -

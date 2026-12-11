@@ -9,7 +9,7 @@ import { handleStateExport } from "../src/state-export.ts";
 
 describe("native export selection and policy", () => {
   it("authenticates before native dispatch and never falls back after a native failure", async () => {
-    const input = { table: "account_balances", kind: "schema" };
+    const input = { table: "account_identity", kind: "schema" };
     const request = (token = "fixture") =>
       new Request("https://example.invalid/api/v1/internal/state-export", {
         method: "POST",
@@ -140,9 +140,9 @@ describe("native export selection and policy", () => {
         ledger,
       });
       const base = {
-        table: "account_balances",
+        table: "account_identity",
         kind: "rows",
-        columns: ["ss58"],
+        columns: ["account"],
       };
       for (const input of [
         null,
@@ -150,15 +150,15 @@ describe("native export selection and policy", () => {
         { ...base, extra: true },
         { ...base, table: "__proto__" },
         { ...base, columns: ["private"] },
-        { ...base, columns: ["ss58", "ss58"] },
+        { ...base, columns: ["account", "account"] },
         { ...base, columns: undefined },
         { ...base, kind: "days" },
         { ...base, day: "2020-01-01" },
         { ...base, cursor: ["x"] },
         { ...base, revision: 1, cursor: ["x", "y"] },
-        { ...base, watermark: ["ss58"], since: [1] },
+        { ...base, watermark: ["account"], since: [1] },
         { ...base, since: [1] },
-        { ...base, encoding: "lossless-v1", columns: ["ss58"] },
+        { ...base, encoding: "lossless-v1", columns: ["account"] },
         { ...base, encoding: "lossless-v1", kind: "days" },
         { ...base, encoding: "lossless-v1", day: "2020-01-01" },
         { ...base, revision_scope: "day" },

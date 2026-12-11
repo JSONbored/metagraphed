@@ -137,6 +137,7 @@ describe("the basket history's reads on TimescaleDB", () => {
       "0061_subnet_commitments.sql",
       "0074_market.sql",
       "0078_market_economics.sql",
+      "0133_basket_targets_count.sql",
       "0080_market_pool_days.sql",
       "0081_market_registration_cost.sql",
       "0088_market_chain_params.sql",

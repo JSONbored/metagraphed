@@ -77,13 +77,14 @@ export function isBinaryOrGenerated(file: string): boolean {
     file.endsWith(".webp") ||
     file.endsWith(".ico") ||
     file.startsWith("public/metagraph/") ||
-    // wrangler-generated Env/runtime types (npm run types:workers) -- never
-    // hand-edited (see .prettierignore/eslint.config.ts's own carve-out for
-    // these same 3 files). Cloudflare's own public Workers AI model catalog
+    // wrangler-emitted runtime and Env types -- never hand-edited (see
+    // .prettierignore/eslint.config.ts's own carve-out for these files).
+    // Cloudflare's own public Workers AI model catalog
     // now includes real, public model ids like "@cf/openai/gpt-oss-120b" that
     // collide with the "provider-specific private model route" pattern above,
     // which targets a DIFFERENT, actually-private internal route -- a false
     // positive on Cloudflare's own generated content, not a real leak.
+    file === "workers/workerd-runtime.d.ts" ||
     file.endsWith("worker-configuration.d.ts")
   );
 }
