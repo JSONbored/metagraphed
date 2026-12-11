@@ -1026,7 +1026,6 @@ describe("handleCompare", () => {
 
   test("health dimension: falls back to an empty health row when DATA_API fails", async () => {
     const env = createLocalArtifactEnv();
-    env.METAGRAPH_HEALTH_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () => {
         throw new Error("boom");
@@ -1195,7 +1194,6 @@ describe("handleCompareValidators", () => {
 
   test("netuid context: a single batch response preserves the detail projection", async () => {
     const env = createLocalArtifactEnv();
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     const requestedPaths: string[] = [];
     env.DATA_API = {
       fetch: async (request: Request) => {
@@ -1247,7 +1245,6 @@ describe("handleCompareValidators", () => {
 
   test("generated_at tracks the latest captured_at across mixed-order per-hotkey responses", async () => {
     const env = createLocalArtifactEnv();
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     const HOTKEY_C = "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy";
     const capturedAtByHotkey: Record<string, string> = {
       [HOTKEY_A]: "2026-06-20T00:00:00.000Z",

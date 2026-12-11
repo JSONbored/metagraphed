@@ -44,35 +44,16 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "vitest";
-import { NATIVE_ROLE_DEFAULTS } from "../src/native-runtime-settings.ts";
+import { FORWARDABLE_TIER_FLAGS } from "../workers/data-api-tier.ts";
 
 const GRAPHQL_SRC = path.join(process.cwd(), "src/graphql.ts");
 const MCP_SRC = path.join(process.cwd(), "src/mcp-server.ts");
 const REST_DIR = path.join(process.cwd(), "workers/request-handlers");
 
-/** Flags whose configured value names a tier that can actually answer. Read
- * from the API owner's native defaults (which replaced the retired Worker
- * config's vars) rather than hardcoded, so flipping a flag live automatically
- * narrows what this test polices.
- *
- * INVERTED from the original retired-value allowlist (#10228): the fossil
- * flags are deleted from config now, not spelled "retired", and an allowlist
- * of retired spellings drained to zero the moment they left -- the same
- * self-blinding #10250 describes and this gate has already been rebuilt out
- * of once. A LIVE allowlist cannot drain that way: a note naming a deleted
- * flag, a "retired" value, or the one "postgres" holdout (#10893) all stay
- * counted, and only a flag that really forwards excuses its ladder. */
-function liveFlags(): Set<string> {
-  const flags = new Set<string>();
-  for (const [name, value] of Object.entries(NATIVE_ROLE_DEFAULTS.api)) {
-    if (/^METAGRAPH_[A-Z_]*SOURCE$/.test(name) && value === "data-api")
-      flags.add(name);
-  }
-  return flags;
-}
+const FORWARDING_LABELS = new Set<string>(FORWARDABLE_TIER_FLAGS);
 
 /** A #10190 sweep note marks a ladder the sweep emptied. It stays a DEAD
- * ladder unless every flag it names is live in config -- a note naming no
+ * ladder unless every label it names identifies a forwarding family. A note naming no
  * flag at all is dead too, because the note itself is the tombstone. */
 function deadTierNote(body: string, live: Set<string>): boolean {
   if (!/NO TIER READ \(#10190\)/.test(body)) return false;
@@ -101,7 +82,7 @@ interface Resolver {
  */
 function resolvers(): Resolver[] {
   const lines = fs.readFileSync(GRAPHQL_SRC, "utf8").split("\n");
-  const live = liveFlags();
+  const live = FORWARDING_LABELS;
   const out: Resolver[] = [];
   for (const [start, line] of lines.entries()) {
     if (!/^ {2}(?:async )?[a-z_0-9]+\(/.test(line)) continue;
@@ -140,8 +121,7 @@ function buildResolver(
     //
     // The question is unchanged -- "this ladder's tier was emptied, so does it
     // still have a rung?" -- so it keys on the sweep's own marker, excused
-    // only by a flag that is LIVE in config today (see deadTierNote). A
-    // deleted flag stays dead forever without a line to drain.
+    // only by a label that still identifies a forwarding family.
     usesRetiredTier: deadTierNote(body, live),
     // The rung: any shared cold-tier / artifact reader, OR a composer that owns
     // the whole ladder on the resolver's behalf.
@@ -153,10 +133,11 @@ function buildResolver(
     // only `load` reported subnet_events as missing a rung it already had, which
     // would have sent someone to "fix" a correct resolver.
     //
-    // Suffix matching is not an option either: loadChainActivity and friends do
-    // not follow the ColdTier/FromArtifact convention. Comments count as body
-    // text, which is why the brace-accurate slice above matters.
-    hasLoader: /\b(?:load|answer)[A-Z][A-Za-z]*\s*\(/.test(body),
+    // A direct store query also serves rows. The comparison route reads its
+    // health dimension through storeAll with the named read-store tables.
+    hasLoader:
+      /\b(?:load|answer)[A-Z][A-Za-z]*\s*\(/.test(body) ||
+      /\bstoreAll\(\s*readStore\(/.test(body),
   };
 }
 
@@ -222,7 +203,7 @@ function mcpTools(live: Set<string>): Resolver[] {
 
 /** Every ladder on every surface, which is the set the assertions run over. */
 function ladders(): Resolver[] {
-  const live = liveFlags();
+  const live = FORWARDING_LABELS;
   return [...resolvers(), ...restHandlers(live), ...mcpTools(live)];
 }
 
