@@ -13,6 +13,7 @@ import { useSlowFlag } from "@/hooks/use-slow-flag";
 import { searchResolveQuery, semanticSearchQuery } from "@/lib/metagraphed/queries";
 import { classNames } from "@/lib/metagraphed/format";
 import { captureEvent } from "@/lib/analytics";
+import { numericQueryDestinations } from "@/lib/metagraphed/numeric-query";
 import { searchQuery, type SearchIndexHit } from "@/lib/metagraphed/search-query";
 import type { ResolvedIdentifier, SemanticSearchResult } from "@/lib/metagraphed/types";
 
@@ -188,7 +189,9 @@ export function shortenIdentifier(value: string): string {
   return value.length > 24 ? `${value.slice(0, 10)}…${value.slice(-8)}` : value;
 }
 
-function IdentifierRow({ match }: { match: ResolvedIdentifier }) {
+type IdentifierMatch = Pick<ResolvedIdentifier, "kind" | "value" | "ui_path">;
+
+function IdentifierRow({ match }: { match: IdentifierMatch }) {
   return (
     <li>
       <a href={match.ui_path} className="block px-3 py-2 hover:bg-card">
@@ -215,7 +218,7 @@ function IdentifierRow({ match }: { match: ResolvedIdentifier }) {
  * Keeping the corpus results visible means that case degrades to "here is what
  * else matched" rather than a dead end.
  */
-function IdentifierMatches({ matches }: { matches: ResolvedIdentifier[] }) {
+function IdentifierMatches({ matches }: { matches: IdentifierMatch[] }) {
   if (matches.length === 0) return null;
   return (
     <section className="mt-4">
@@ -320,8 +323,20 @@ export function SearchBox({ variant = "default" }: { variant?: "default" | "land
     retry: 0,
   });
   const searchIsFetching = semantic.isFetching || (semantic.isError && indexSearch.isFetching);
-  const slowSearch = useSlowFlag(searchIsFetching);
-  const matches = resolved.data?.data.matches ?? [];
+  const slowSearch = useSlowFlag(resolved.isFetching || searchIsFetching);
+  const matches =
+    resolved.data?.data.matches ??
+    (resolved.isError
+      ? numericQueryDestinations(submitted).map<IdentifierMatch>((destination) =>
+          destination.kind === "subnet"
+            ? {
+                kind: "subnet",
+                value: String(destination.netuid),
+                ui_path: `/subnets/${destination.netuid}`,
+              }
+            : { kind: "block", value: destination.ref, ui_path: `/blocks/${destination.ref}` },
+        )
+      : []);
   const indexedResults = indexSearch.data?.data ?? [];
 
   useEffect(() => {
@@ -338,10 +353,11 @@ export function SearchBox({ variant = "default" }: { variant?: "default" | "land
     captureEvent("agent_live_test_run", { mode: "search" });
     startedAtRef.current = Date.now();
     setLatencyMs(null);
-    // setState intentionally ignores an identical string. Refetching here
-    // makes “try again” actually retry after a transient search failure.
+    // Resubmitting the same query retries every failed lookup.
     if (trimmed === submitted) {
       void semantic.refetch();
+      if (resolved.isError) void resolved.refetch();
+      if (semantic.isError && indexSearch.isError) void indexSearch.refetch();
     } else {
       setSubmitted(trimmed);
     }
