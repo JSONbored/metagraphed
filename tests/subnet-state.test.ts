@@ -387,10 +387,18 @@ describe("owners", () => {
       ],
       captured_at: new Date(at(200)).toISOString(),
     });
+    // Forward rows carry no exact block; each names its registration.
+    const seen = (owner: number, block: number) => ({
+      owner_coldkey: ss58(owner),
+      captured_at: at(block),
+      block_number: null,
+      registered_at_block: 3,
+      registered_at: null,
+    });
     assert.deepEqual(await store.ownerObservations(1), [
-      { owner_coldkey: ss58(11), captured_at: at(100) },
-      { owner_coldkey: ss58(31), captured_at: at(200) },
-      { owner_coldkey: ss58(31), captured_at: at(200) },
+      seen(11, 100),
+      seen(31, 200),
+      seen(31, 200),
     ]);
 
     // The burn owner is the owner's two keys, whatever MinerBurned reads
@@ -425,8 +433,8 @@ describe("owners", () => {
     await subnets(300, [subnetRow(2, 20)]);
     assert.deepEqual(await store.owner(1), { owner: null });
     assert.deepEqual(await store.ownerObservations(1), [
-      { owner_coldkey: ss58(11), captured_at: at(100) },
-      { owner_coldkey: ss58(31), captured_at: at(200) },
+      seen(11, 100),
+      seen(31, 200),
     ]);
   });
 });

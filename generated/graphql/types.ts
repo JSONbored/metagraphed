@@ -9213,7 +9213,7 @@ export type SubnetOwnershipHistory = {
   netuid: Scalars['Int']['output'];
   /** The newest owner observation for this subnet, ISO-8601 -- how far the observation source covers it at all, so watched-but-never-changed-hands is distinguishable from not-watched-since. Null when no observations were read. */
   observed_through?: Maybe<Scalars['String']['output']>;
-  /** Each record carries a source: chain-event (announced on chain, block-stamped) or owner-observation (inferred from two consecutive owner captures, so observed_at is when the change was NOTICED and block_number is null). */
+  /** Each record carries a source: chain-event (announced on chain, block-stamped), owner-observation (inferred from two consecutive owner captures, so observed_at is when the change was NOTICED and block_number is null, unless the subnet-history walk recorded it at its exact block) or registration (the owner a re-registration of the netuid installed, at the registration's block; no SubnetOwnerChanged event describes it). */
   ownership_changes: Array<SubnetOwnershipHistoryArtifactOwnershipChanges>;
   schema_version: Scalars['Int']['output'];
 };

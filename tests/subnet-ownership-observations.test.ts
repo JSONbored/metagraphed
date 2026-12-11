@@ -19,6 +19,7 @@ import {
   OWNERSHIP_CHANGE_EVENT_METHOD,
   OWNERSHIP_SOURCE_EVENT,
   OWNERSHIP_SOURCE_OBSERVATION,
+  OWNERSHIP_SOURCE_REGISTRATION,
 } from "../src/subnet-ownership-history.ts";
 import type { Row } from "./row-type.ts";
 
@@ -254,5 +255,80 @@ describe("owner observations as a second ownership source", () => {
     assert.equal(changes(data)[0]!.source, OWNERSHIP_SOURCE_EVENT);
     assert.equal(OWNERSHIP_SOURCE_EVENT, "chain-event");
     assert.equal(OWNERSHIP_SOURCE_OBSERVATION, "owner-observation");
+  });
+});
+
+// The state ledger names each row's registration (NetworkRegisteredAt), and
+// the subnet-history walk's rows their exact block: a netuid registered again
+// by another coldkey changes hands with no SubnetOwnerChanged event at all.
+describe("the owner a re-registration installs", () => {
+  const T = 1_790_000_000_000;
+  const row = (
+    owner: string,
+    at: number,
+    registration: number,
+    extra: Row = {},
+  ): Row => ({
+    owner_coldkey: owner,
+    captured_at: T + at,
+    registered_at_block: registration,
+    ...extra,
+  });
+
+  test("is a registration record at its block, and a walked transfer keeps its block", () => {
+    const data = buildSubnetOwnershipHistory([], 7, {
+      filterByNetuid: true,
+      observations: [
+        row(OWNER_A, 1_000, 10, { block_number: "" }),
+        // Registered again by B at 500; its time is the registration's when
+        // the ledger holds one, else the row's.
+        row(OWNER_B, 2_000, 500, { block_number: 500 }),
+        row(OWNER_A, 3_000, 500, { block_number: "" }),
+        row(OWNER_B, 4_000, 500, { block_number: 900 }),
+        row(OWNER_A, 5_000, 500, { block_number: -5 }),
+        row(OWNER_B, 7_000, 800, { registered_at: T + 6_000 }),
+      ],
+    });
+    const iso = (at: number) => new Date(T + at).toISOString();
+    assert.deepEqual(
+      changes(data).map((change) => [
+        change.source,
+        change.block_number,
+        change.new_coldkey,
+        change.observed_at,
+      ]),
+      [
+        [OWNERSHIP_SOURCE_REGISTRATION, 500, OWNER_B, iso(2_000)],
+        [OWNERSHIP_SOURCE_OBSERVATION, null, OWNER_A, iso(3_000)],
+        [OWNERSHIP_SOURCE_OBSERVATION, 900, OWNER_B, iso(4_000)],
+        [OWNERSHIP_SOURCE_OBSERVATION, null, OWNER_A, iso(5_000)],
+        [OWNERSHIP_SOURCE_REGISTRATION, 800, OWNER_B, iso(6_000)],
+      ],
+    );
+    assert.equal(OWNERSHIP_SOURCE_REGISTRATION, "registration");
+  });
+
+  test("a registration an event also names is still listed once from each", () => {
+    // SubnetOwnerChanged is the conviction contest's; a registration emits
+    // none, so the pair an event carries never hides a registration.
+    const data = buildSubnetOwnershipHistory([event(7)], 7, {
+      filterByNetuid: true,
+      observations: [
+        row(OLD_COLDKEY_SS58, 1_000, 10),
+        row(NEW_COLDKEY_SS58, 2_000, 500),
+      ],
+    });
+    assert.deepEqual(
+      changes(data).map((change) => change.source),
+      [OWNERSHIP_SOURCE_EVENT, OWNERSHIP_SOURCE_REGISTRATION],
+    );
+  });
+
+  test("the same owner registering again is no change of hands", () => {
+    const data = buildSubnetOwnershipHistory([], 7, {
+      filterByNetuid: true,
+      observations: [row(OWNER_A, 1_000, 10), row(OWNER_A, 2_000, 500)],
+    });
+    assert.equal(data.count, 0);
   });
 });
