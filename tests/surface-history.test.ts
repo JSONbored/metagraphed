@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import fs from "node:fs";
 import path from "node:path";
-import { beforeAll, beforeEach, describe, test, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, test, vi } from "vitest";
 
 // `surface_history` is declared Neon's (#10179), so this reader is reached
 // through readStore -> `new Client({ connectionString })`, which no caller can
@@ -45,20 +45,9 @@ import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 import type { Row } from "./row-type.ts";
 
-/**
- * The real NEON DDL, applied verbatim (#10328).
- *
- * `overlay` is TEXT here, which is the point: the loader reads it as
- * `overlay::jsonb ->> 'key'`, and the SQLite path deleted that cast and then
- * ASSUMED SQLite's `->>` performed the identical extraction. It is a
- * reasonable assumption and it was never tested against the engine that
- * actually runs it -- casting TEXT to jsonb is exactly the kind of operation
- * whose failure modes (invalid JSON, a non-object, a null) differ between
- * engines. Running it on Postgres turns the assumption into a result.
- */
-const MIGRATIONS = [
-  "tests/fixtures/neon-schema/0005_remaining_d1_tables.sql",
-].map((f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"));
+// The registry migration stores overlay as text. The loader's JSON cast runs
+// against that column in PostgreSQL.
+const MIGRATION = "migrations/postgres/0007_registry_health.sql";
 
 const NETUID = 7;
 const T = 1_785_642_908_000;
@@ -116,15 +105,13 @@ async function change({
 // ONE instance for the file, TRUNCATE between tests.
 beforeAll(async () => {
   db = new PGlite();
-  for (const sql of MIGRATIONS) await db.exec(sql);
+  await db.exec(fs.readFileSync(path.join(process.cwd(), MIGRATION), "utf8"));
+  await db.exec("SET search_path TO app");
 });
 
+afterAll(async () => db.close());
+
 beforeEach(async () => {
-  // RE-APPLY, not just TRUNCATE. One instance serves the whole file, and a
-  // test below DROPS the table on purpose to reach the failed-read path -- so
-  // "empty the table" is not enough to undo it. The migrations are all
-  // `IF NOT EXISTS`, so this is a no-op on every tick except that one.
-  for (const sql of MIGRATIONS) await db.exec(sql);
   await db.exec("TRUNCATE surface_history");
   // The double answers from the real registry table rather than canned rows,
   // because half of what is asserted below -- the COALESCE, the ordering, the
@@ -195,10 +182,16 @@ describe("loadSurfaceHistory", () => {
 
   test("no binding and a failed read both return null", async () => {
     assert.equal(await loadSurfaceHistory(null, NETUID), null);
-    // beforeEach re-applies the migrations, so this does not leak into the
-    // rest of the file the way it would with a plain TRUNCATE.
-    await db.exec("DROP TABLE surface_history");
-    assert.equal(await loadSurfaceHistory(store(), NETUID), null);
+    await db.exec(
+      "ALTER TABLE surface_history RENAME TO hidden_surface_history",
+    );
+    try {
+      assert.equal(await loadSurfaceHistory(store(), NETUID), null);
+    } finally {
+      await db.exec(
+        "ALTER TABLE hidden_surface_history RENAME TO surface_history",
+      );
+    }
   });
 });
 
