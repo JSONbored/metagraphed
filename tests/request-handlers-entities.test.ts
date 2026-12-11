@@ -10,6 +10,7 @@ import { nativeDetailReaders } from "./helpers/native-detail-readers.ts";
 import assert from "node:assert/strict";
 import { visibleInWindow } from "./helpers/scan-window.ts";
 import {
+  chainCoreStakeFlowEnv,
   forbiddenDataApi,
   lakehouse,
   LAKEHOUSE_ENV,
@@ -2542,6 +2543,38 @@ describe("handleSubnetStakeFlow", () => {
     // account_events provenance, not the metagraph snapshot; null on a cold store.
     assert.equal(body.meta.source, "chain-events");
     assert.equal(body.meta.generated_at, null);
+  });
+
+  test("a cold window past the uncached cap declines without a chain-core scan", async () => {
+    const { queries, ...env } = chainCoreStakeFlowEnv([
+      {
+        netuid: NETUID,
+        event_kind: "StakeAdded",
+        total_tao: 100,
+        event_count: "3",
+        last_observed: String(Date.now() - 1000),
+      },
+    ]);
+    const card = async (window: string) =>
+      (
+        await json(
+          await handleSubnetStakeFlow(
+            req(`/api/v1/subnets/${NETUID}/stake-flow?window=${window}`),
+            env as never,
+            NETUID,
+            url(`/api/v1/subnets/${NETUID}/stake-flow?window=${window}`),
+          ),
+        )
+      ).data;
+    // 90 days is past the cap GraphQL and MCP hold: the zeroed card, and
+    // nothing asked of the chain core.
+    const cold = await card("90d");
+    assert.equal(cold.window, "90d");
+    assert.equal(cold.stake_events, 0);
+    assert.equal(queries.length, 0);
+    // Within the cap the route still aggregates cold.
+    assert.equal((await card("30d")).stake_events, 3);
+    assert.ok(queries.length > 0);
   });
 
   describe("canonicalSubnetStakeFlowCachePath", () => {
