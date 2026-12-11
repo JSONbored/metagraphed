@@ -177,16 +177,11 @@ import {
 } from "./account-feeds-cold-tier.ts";
 import { loadAccountEventsColdTier } from "./events-cold-tier.ts";
 import { loadAccountExtrinsicsColdTier } from "./extrinsics-cold-tier.ts";
-import { loadExtrinsicColdTier } from "./extrinsics-cold-tier.ts";
 import { answerBlock, answerBlockFeed } from "./blocks-answer.ts";
-import { loadBlockExtrinsicsColdTier } from "./extrinsics-cold-tier.ts";
-import { loadBlockEventsColdTier } from "./events-cold-tier.ts";
 import {
   answerBlockDetail,
   answerExtrinsicDetail,
   chainDetailGapMessage,
-  isEmptyEventPayload,
-  isEmptyExtrinsicPayload,
   loadBlockEventsHotTier,
   loadBlockExtrinsicsHotTier,
   type ChainDetailAnswer,
@@ -6072,21 +6067,13 @@ const rootValue = {
   },
 
   async extrinsic({ ref }: QueryExtrinsicArgs, context: GqlContext) {
-    const data =
-      // NO TIER READ (#10190): METAGRAPH_EXTRINSICS_SOURCE reads "retired" in
-      // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
-      // resolved to null before it could touch DATA_API.
-      // The same hot/cold cascade REST and MCP run (#9540). A composite
-      // "<block>-<index>" ref routes through answerBlockDetail, so it inherits
-      // the gap case -- raised, not flattened to an empty extrinsic.
-      toRow(
-        gapAwareBlockDetail(
-          await answerExtrinsicDetail(context.env, ref, () =>
-            loadExtrinsicColdTier(context.env, ref),
-          ),
-          () => buildExtrinsic(undefined, ref),
-        ),
-      );
+    // The same routing REST and MCP run (#9540). A composite "<block>-<index>"
+    // ref routes through answerBlockDetail, so it inherits the gap case --
+    // raised, not flattened to an empty extrinsic.
+    const answer = await answerExtrinsicDetail(context.env, ref);
+    const data = toRow(
+      gapAwareBlockDetail(answer, () => buildExtrinsic(undefined, ref)),
+    );
     return {
       ref: data.ref ?? ref,
       extrinsic: extrinsicNode(rowOf(data.extrinsic)),
@@ -6345,8 +6332,8 @@ const rootValue = {
       // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
       // resolved to null before it could touch DATA_API.
       {
-        // The hot/cold cascade REST and MCP both run (#9540). Not a plain loader:
-        // a ref can land in the GAP between the decoded seam and the hot window,
+        // The routing REST and MCP both run (#9540). Not a plain loader:
+        // a ref can land in a GAP the chain core cannot answer whole,
         // and that is a decline, not an empty -- REST answers it 503
         // block_detail_unavailable and MCP throws. Returning the empty builder
         // there would state "this block has no extrinsics", which is the confident
@@ -6361,22 +6348,6 @@ const rootValue = {
                   limit: safeLimit,
                   offset: safeOffset,
                 }),
-              // #10394: the network reaches the COLD leg too. It was passed to
-              // answerBlockDetail (which uses it to skip the mainnet-only hot
-              // tier) but not to the reader underneath, so `network: test`
-              // skipped mainnet's hot tier and then read mainnet's lakehouse --
-              // an answer labelled testnet built from mainnet rows. Hidden until
-              // now because the test asserted the path of a tier that never
-              // answered (#10190).
-              cold: () =>
-                loadBlockExtrinsicsColdTier(
-                  context.env,
-                  ref,
-                  { limit: safeLimit, offset: safeOffset },
-                  DEFAULT_CHAIN_NETWORK,
-                ),
-              isEmpty: isEmptyExtrinsicPayload,
-              coldCoverageTable: "extrinsics",
             },
             // Off mainnet `answerBlockDetail` skips the hot tier entirely --
             // blocks_head and the whole hot path are written by the mainnet
@@ -6414,8 +6385,8 @@ const rootValue = {
       // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
       // resolved to null before it could touch DATA_API.
       {
-        // The hot/cold cascade REST and MCP both run (#9540). Not a plain loader:
-        // a ref can land in the GAP between the decoded seam and the hot window,
+        // The routing REST and MCP both run (#9540). Not a plain loader:
+        // a ref can land in a GAP the chain core cannot answer whole,
         // and that is a decline, not an empty -- REST answers it 503
         // block_detail_unavailable and MCP throws. Returning the empty builder
         // there would state "this block has no events", which is the confident
@@ -6430,17 +6401,6 @@ const rootValue = {
                   limit: safeLimit,
                   offset: safeOffset,
                 }),
-              // #10394, same as block_extrinsics above: the cold leg needs the
-              // network or a testnet ref resolves out of mainnet's lakehouse.
-              cold: () =>
-                loadBlockEventsColdTier(
-                  context.env,
-                  ref,
-                  { limit: safeLimit, offset: safeOffset },
-                  DEFAULT_CHAIN_NETWORK,
-                ),
-              isEmpty: isEmptyEventPayload,
-              coldCoverageTable: "account_events",
             },
             // Off mainnet `answerBlockDetail` skips the hot tier entirely --
             // blocks_head and the whole hot path are written by the mainnet

@@ -1,10 +1,6 @@
 // Native account and raw-event readers preserve the shared formatters, filters
 // and cursor contracts. Missing or invalid coverage declines the whole read.
-import {
-  buildAccountEvents,
-  buildBlockEvents,
-  buildSubnetEvents,
-} from "./account-events.ts";
+import { buildAccountEvents, buildSubnetEvents } from "./account-events.ts";
 import { decodeCursor, encodeCursor } from "./cursor.ts";
 import { type ChainNetworkId } from "./chain-network.ts";
 interface FeedKeyed {
@@ -14,7 +10,6 @@ interface FeedKeyed {
 }
 import {
   safeBlockNumber,
-  safeHexLiteral,
   safeNameLiteral,
   safeSs58Literal,
 } from "./history-readers.ts";
@@ -22,15 +17,6 @@ import { offsetBeyondEmulationCap } from "./cold-tier-offset.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
 import { loadIndexedAccountFeedPage } from "./indexed-account-feeds.ts";
 import type { AccountFeedSelector } from "./history-account-feed.ts";
-import {
-  readSelectedHistoryBlock,
-  readSelectedHistoryHash,
-} from "./indexed-history-store.ts";
-import { AccountEventsRowSchema } from "../schemas-src/lakehouse.ts";
-import {
-  parquetReadBudget,
-  type ParquetReadBudget,
-} from "./indexed-parquet.ts";
 
 /** The 3-part key the account-events feed pages on, mirroring data-api. */
 const CURSOR_ARITY = 3;
@@ -215,70 +201,4 @@ export async function loadSubnetEventsColdTier(
       ])
     : null;
   return buildSubnetEvents(page, subnet, { limit, offset, nextCursor });
-}
-
-/**
- * Every event in one block, in natural read order (event_index ASC — the one
- * feed in this family that is not newest-first, because a block is read
- * top-to-bottom). `ref` is a height or a block hash.
- */
-export async function loadBlockEventsColdTier(
-  env: HistoryReadEnv | null | undefined,
-  ref: string,
-  page: { limit: number; offset?: number | null },
-  /** Which chain's lakehouse namespace to read (#8700). */
-  network?: ChainNetworkId,
-): Promise<ReturnType<typeof buildBlockEvents> | null> {
-  const limit = safeBlockNumber(page.limit);
-  const offset = safeBlockNumber(page.offset ?? 0);
-  if (limit === null || offset === null || limit <= 0) return null;
-  if (offsetBeyondEmulationCap(offset)) return null;
-
-  const budget = parquetReadBudget();
-  const height = await resolveBlockHeight(env, ref, network, budget);
-  if (height === null) return null;
-  const selected = await readSelectedHistoryBlock(
-    env,
-    "account_events",
-    height,
-    network,
-    budget,
-  );
-  if (selected == null) return null;
-  const parsed = AccountEventsRowSchema.array().safeParse(selected);
-  if (!parsed.success) return null;
-  const rows = parsed.data
-    .sort((a, b) => Number(a.event_index) - Number(b.event_index))
-    .slice(0, limit + offset);
-  const window = offset > 0 ? rows.slice(offset) : rows;
-  // A short read PROVES the end of the block was reached, so `rows.length` is
-  // the block's true total -- free, no second query. A full read means there may
-  // be more beyond the window, so the total stays unknown and `event_count`
-  // falls back to the page length rather than inventing a ceiling.
-  const totalCount = rows.length < limit + offset ? rows.length : null;
-  return buildBlockEvents(window, ref, height, { limit, offset, totalCount });
-}
-
-/** A block hash resolved to its height, or the height itself. */
-async function resolveBlockHeight(
-  env: HistoryReadEnv | null | undefined,
-  ref: string,
-  /** Which chain's lakehouse namespace to read (#8700). */
-  network?: ChainNetworkId,
-  budget: ParquetReadBudget = parquetReadBudget(),
-): Promise<number | null> {
-  const asNumber = safeBlockNumber(ref);
-  if (asNumber !== null) return asNumber;
-  const asHash = safeHexLiteral(ref);
-  if (asHash === null) return null;
-  const indexed = await readSelectedHistoryHash(
-    env,
-    "blocks",
-    asHash,
-    network,
-    budget,
-  );
-  return indexed == null || Array.isArray(indexed)
-    ? null
-    : safeBlockNumber(indexed.block_number);
 }

@@ -459,15 +459,10 @@ import { loadUpgradeRadar } from "../../src/upgrade-radar.ts";
 import { answerBlock, answerBlockFeed } from "../../src/blocks-answer.ts";
 import {
   loadAccountExtrinsicsColdTier,
-  loadBlockExtrinsicsColdTier,
-  loadExtrinsicColdTier,
   loadExtrinsicFeedColdTier,
 } from "../../src/extrinsics-cold-tier.ts";
 import { loadSudoFeed } from "../../src/root-calls.ts";
-import {
-  loadAccountEventsColdTier,
-  loadBlockEventsColdTier,
-} from "../../src/events-cold-tier.ts";
+import { loadAccountEventsColdTier } from "../../src/events-cold-tier.ts";
 import { answerSubnetEvents } from "../../src/subnet-events-answer.ts";
 import {
   answerChainIdentityHistory,
@@ -477,8 +472,6 @@ import {
   answerBlockDetail,
   answerExtrinsicDetail,
   chainDetailGapMessage,
-  isEmptyEventPayload,
-  isEmptyExtrinsicPayload,
   loadBlockEventsHotTier,
   loadBlockExtrinsicsHotTier,
   type ChainDetailAnswer,
@@ -8634,43 +8627,29 @@ export async function handleBlockExtrinsics(
   // NO TIER READ (#10190): METAGRAPH_EXTRINSICS_SOURCE reads "retired" in wrangler.jsonc
   // and is absent from FORWARDABLE_TIER_FLAGS, so the tier read this branch
   // guarded resolved to null before it could touch DATA_API.
-  // #9208: hot tier above the decode seam, lakehouse at or below it, and a
-  // DECLINE for a block neither can answer -- an empty extrinsics array is
-  // indistinguishable from a block that genuinely had none, which is the exact
-  // ambiguity this route used to produce for every recent block. Reached only
-  // when the Postgres tier missed, so the lakehouse is still not queried on the
-  // hot path.
-  const answer = await answerBlockDetail(env, ref, {
-    hot: (height) =>
-      loadBlockExtrinsicsHotTier(env, ref, height, { limit, offset }),
-    cold: () =>
-      loadBlockExtrinsicsColdTier(env, ref, { limit, offset }, network),
-    isEmpty: isEmptyExtrinsicPayload,
-    coldCoverageTable: "extrinsics",
-  });
+  // #9208: the chain core answers a block it covers, and a block it cannot
+  // answer whole DECLINES -- an empty extrinsics array is indistinguishable
+  // from a block that genuinely had none.
+  const answer = await answerBlockDetail(
+    env,
+    ref,
+    {
+      hot: (height) =>
+        loadBlockExtrinsicsHotTier(env, ref, height, { limit, offset }),
+    },
+    network,
+  );
   if (answer?.kind === "gap") return chainDetailGapResponse(answer);
   const data =
     answer?.kind === "answer"
       ? answer.data
       : buildBlockExtrinsics([], ref, null, { limit, offset });
-  // #11018: name the settledness withChainDetailEdgeCache reads off this
-  // response. COLD *and* NON-EMPTY, and the second half is the one that matters
-  // here. answerBlockDetail returns `tier: "cold"` whenever the lakehouse
-  // loader returned anything, and that loader answers a confirmed absence with
-  // the schema-stable empty payload rather than null (#11016 found the same
-  // trap on handleExtrinsic) -- so `cold` alone is also true for "the lakehouse
-  // looked and this block is not there".
-  //
-  // On THIS route that distinction is the whole point of #9208: an empty
-  // extrinsics array and a block that genuinely had none are the same bytes.
-  // Pinning an empty answer for an hour would convert "we cannot see it yet"
-  // into "this block had none", which is exactly what chainDetailGapResponse
-  // exists to prevent. isEmptyExtrinsicPayload is already in scope for the
-  // ladder's own use, so the condition is expressible without inventing one.
+  // #11018: the chain core writes finalized blocks only, so a covered block's
+  // extrinsics cannot change and take the `static` profile. An EMPTY answer
+  // stays `short`: an empty list and a block that genuinely had none are the
+  // same bytes, and pinning it for an hour is the ambiguity #9208 removed.
   const cacheProfile =
-    answer?.kind === "answer" &&
-    answer.tier === "cold" &&
-    !isEmptyExtrinsicPayload(answer.data)
+    answer?.kind === "answer" && answer.data.extrinsic_count > 0
       ? "static"
       : "short";
   // CSV reuses handleExtrinsics's transform + columns — buildBlockExtrinsics maps
@@ -8721,29 +8700,27 @@ export async function handleBlockEvents(
   // NO TIER READ (#10190): METAGRAPH_ACCOUNT_EVENTS_SOURCE is deleted from every config (#10228)
   // and is absent from FORWARDABLE_TIER_FLAGS, so the tier read this branch
   // guarded resolved to null before it could touch DATA_API.
-  // #9208, same hot/cold/decline routing as handleBlockExtrinsics above and for
-  // the same reason -- and it matters more here, because a block CAN legitimately
-  // emit zero account-scoped events, so an empty list is a plausible-looking lie.
-  const answer = await answerBlockDetail(env, ref, {
-    hot: (height) =>
-      loadBlockEventsHotTier(env, ref, height, { limit, offset }),
-    cold: () => loadBlockEventsColdTier(env, ref, { limit, offset }, network),
-    isEmpty: isEmptyEventPayload,
-    coldCoverageTable: "account_events",
-  });
+  // #9208, the same routing as handleBlockExtrinsics above, and it matters
+  // more here: a block CAN legitimately emit zero account-scoped events, so an
+  // empty list for a block the core does not cover is a plausible-looking lie.
+  const answer = await answerBlockDetail(
+    env,
+    ref,
+    {
+      hot: (height) =>
+        loadBlockEventsHotTier(env, ref, height, { limit, offset }),
+    },
+    network,
+  );
   if (answer?.kind === "gap") return chainDetailGapResponse(answer);
   const data =
     answer?.kind === "answer"
       ? answer.data
       : buildBlockEvents([], ref, null, { limit, offset });
-  // #11018, same rule and same reason as handleBlockExtrinsics above: cold AND
-  // non-empty. An empty event list and a block that genuinely emitted none are
-  // the same bytes, so caching the empty one would answer a later caller with a
-  // confident "this block had no events" we never measured.
+  // #11018, the same rule as handleBlockExtrinsics above: a covered block's
+  // events are final, and an EMPTY list stays `short`.
   const cacheProfile =
-    answer?.kind === "answer" &&
-    answer.tier === "cold" &&
-    !isEmptyEventPayload(answer.data)
+    answer?.kind === "answer" && answer.data.event_count > 0
       ? "static"
       : "short";
   // CSV reuses the account-events EVENTS_CSV_COLUMNS — buildBlockEvents maps the
@@ -9335,37 +9312,19 @@ export async function handleExtrinsic(
   // NO TIER READ (#10190): METAGRAPH_EXTRINSICS_SOURCE reads "retired" in wrangler.jsonc
   // and is absent from FORWARDABLE_TIER_FLAGS, so the tier read this branch
   // guarded resolved to null before it could touch DATA_API.
-  // #9208: the composite `<block>-<index>` form is a POSITION and follows the
-  // seam, declining in the gap; the hash form asks hot-then-cold and keeps its
-  // schema-stable `extrinsic: null`, because a hash absent from a few-thousand-
-  // block window proves nothing. See answerExtrinsicDetail for the argument.
-  const answer = await answerExtrinsicDetail(env, ref, () =>
-    loadExtrinsicColdTier(env, ref, network),
-  );
+  // #9208: the composite `<block>-<index>` form is a POSITION and declines in
+  // a gap; the hash form keeps its schema-stable `extrinsic: null` for a hash
+  // the chain core does not hold. See answerExtrinsicDetail.
+  const answer = await answerExtrinsicDetail(env, ref, network);
   if (answer?.kind === "gap") return chainDetailGapResponse(answer);
   const data =
     answer?.kind === "answer" ? answer.data : buildExtrinsic(undefined, ref);
-  // #11001: name the immutability the tier already knows, the way handleBlock
-  // above does. A COLD (lakehouse) answer is decoded and settled, so it cannot
-  // change within a contract version and takes the `static` profile. Everything
-  // else stays `short`: a HOT-window answer is still inside the live-follow
-  // range and may yet move, and an unresolved hash keeps its schema-stable
-  // `extrinsic: null` precisely because absence from that window proves nothing
-  // — a client must re-check both. withChainDetailEdgeCache reads this profile
-  // to decide what may be stored at the edge, so getting it wrong here would
-  // cache a moving answer, not merely mis-advertise one.
-  // ...and RESOLVED, not merely cold. `loadExtrinsicColdTier` returns the
-  // schema-stable payload for a confirmed absence rather than null, so
-  // `tier === "cold"` alone is true for "the lakehouse looked and this hash is
-  // not there" — which is exactly the answer that must NOT be pinned for an
-  // hour. A hash absent from the decoded range proves nothing (it may land, or
-  // sit outside it), which is the same reason this route keeps its
-  // `extrinsic: null` instead of 404ing. handleBlock draws the line in the same
-  // place with `data.block ? "static" : "short"`.
-  const cacheProfile =
-    answer?.kind === "answer" && answer.tier === "cold" && data.extrinsic
-      ? "static"
-      : "short";
+  // #11001: a resolved extrinsic is a finalized block's (the chain core writes
+  // nothing else), so it cannot change within a contract version and takes
+  // the `static` profile. An unresolved one stays `short`: absence proves
+  // nothing, and a client must re-check it. withChainDetailEdgeCache reads
+  // this profile to decide what may be stored at the edge.
+  const cacheProfile = data.extrinsic ? "static" : "short";
   return envelopeResponse(
     request,
     {

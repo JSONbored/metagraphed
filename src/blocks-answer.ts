@@ -9,7 +9,7 @@ import {
 import { blockEconomicsUsd } from "./block-economics.ts";
 import { DEFAULT_CHAIN_NETWORK, type ChainNetworkId } from "./chain-network.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
-import type { BlockFeedQuery } from "./r2-sql-blocks.ts";
+import type { BlockFeedQuery } from "./block-feed-query.ts";
 import { readTaoUsdCurrentKv } from "../workers/tao-usd-current.ts";
 
 function currentPrice(env: unknown, network: ChainNetworkId, now: number) {

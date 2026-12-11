@@ -190,18 +190,19 @@ describe("REST drill-down above the decode seam", () => {
     assert.equal((await json(res)).meta.hot_window, null);
   });
 
-  test("a block BELOW the seam is untouched by any of this", async () => {
-    // The lakehouse owns it, has no R2 SQL token here, and the route keeps its
-    // pre-#9208 schema-stable empty rather than declining.
+  test("a block BELOW the seam the chain core does not cover declines too", async () => {
+    // No other source holds it: the chain core is the only one, so a block it
+    // cannot answer whole is a gap at any height, never an empty list.
     const res = await handleRequest(
       req(`/api/v1/blocks/${SEAM - 1000}/extrinsics`),
       envWith({ covered: [] }),
       {} as never,
     );
-    assert.equal(res.status, 200);
-    const body = await json(res);
-    assert.equal(body.data.extrinsic_count, 0);
-    assert.equal(body.data.ref, String(SEAM - 1000));
+    assert.equal(res.status, 503);
+    assert.equal(
+      res.headers.get("x-metagraph-error-code"),
+      "block_detail_unavailable",
+    );
   });
 
   test("CSV of a covered block carries the hot rows", async () => {
@@ -248,11 +249,10 @@ describe("REST extrinsic detail", () => {
     assert.equal(res.status, 200);
     // The hot tier DOES hold this hash in the stub, so it answers with the row.
     assert.equal((await json(res)).data.extrinsic.extrinsic_hash, XT_HASH);
-    // #11001: and because it came from the LIVE-FOLLOW window rather than the
-    // lakehouse, it is not settled — withChainDetailEdgeCache reads this header
-    // to decide what may sit at the edge for an hour, so a hot answer must not
-    // advertise itself as storable.
-    assert.equal(res.headers.get("x-metagraph-cache-profile"), "short");
+    // #11001: the chain core writes finalized blocks only, so a resolved
+    // extrinsic is settled -- withChainDetailEdgeCache reads this header to
+    // decide what may sit at the edge for an hour.
+    assert.equal(res.headers.get("x-metagraph-cache-profile"), "static");
   });
 });
 

@@ -11,7 +11,7 @@
 - **Relates to:** [0006](0006-provenance-tiered-storage.md),
   [0025](0025-on-chain-tao-usd-index.md),
   [0028](0028-public-private-repo-boundary.md),
-  [indexed Parquet history](../indexed-parquet-history.md)
+  indexed Parquet history (retired with its reader; ADR 0033)
 
 ## Context
 
@@ -185,7 +185,7 @@ checked by a test over every migration, not by review.
   after the phase's first partitions measure real bytes per block.
 - **The cold tier is Parquet** in object storage. It is written per detached
   partition and read through the existing
-  [indexed Parquet history](../indexed-parquet-history.md) reader.
+  indexed Parquet history (retired with its reader; ADR 0033) reader.
   `ops.cold_segments` is the manifest: object key, digest, row count, block
   range. A partition is dropped only after its segment is published and
   verified. Readers fall through from hot to cold on block range.

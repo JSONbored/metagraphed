@@ -163,15 +163,8 @@ describe("the resolvers ask the twin path", () => {
     assert.equal(liveReads, 0, "the live KV must not be consulted off mainnet");
   });
 
-  test("on MAINNET the same cascade consults the hot tier", async () => {
-    // The other side of the branch the network decides. `answerBlockDetail`
-    // routes to the hot leg only on mainnet AND only for a ref above the seam
-    // -- off mainnet the seam is 0 and every block comes from the lakehouse,
-    // which is why a testnet query can never run the hot callback.
-    //
-    // Reaching it needs a store that owns the chain_detail tables; with none
-    // bound, `readStore` answers undefined.
-    const env = { ICEBERG_BLOCKS_MAX: "1" };
+  test("on mainnet an unbound history owner keeps the GraphQL response stable", async () => {
+    const env = {};
     const extrinsics = await query(
       '{ block_extrinsics(ref: "9") { block_number extrinsic_count } }',
       env,

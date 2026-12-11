@@ -417,7 +417,7 @@ describe("the route dispatch labels the chain core", () => {
         {} as never,
         url("/api/v1/blocks/1000/chain-events"),
       ),
-      { kind: "answer", data: payload, tier: "hot" },
+      { kind: "answer", data: payload },
     );
     const hash = `0x${"ab".repeat(32)}`;
     byHash.mockResolvedValue(1000);

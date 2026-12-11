@@ -1,18 +1,13 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test, vi } from "vitest";
 import * as feeds from "../src/indexed-account-feeds.ts";
-import * as history from "../src/indexed-history-store.ts";
 import { nativeAccountRow } from "./helpers/native-account-row.ts";
 import {
   loadAccountEventsColdTier,
   loadSubnetEventsColdTier,
-  loadBlockEventsColdTier,
 } from "../src/events-cold-tier.ts";
-const ADDR = "5EYCAe5jLQhn6ofDSvqF6iY53erXNkwhyE1aCEgvi1NNs91F",
-  HASH = "0x" + "ab".repeat(32);
-const page = vi.spyOn(feeds, "loadIndexedAccountFeedPage"),
-  block = vi.spyOn(history, "readSelectedHistoryBlock"),
-  hash = vi.spyOn(history, "readSelectedHistoryHash");
+const ADDR = "5EYCAe5jLQhn6ofDSvqF6iY53erXNkwhyE1aCEgvi1NNs91F";
+const page = vi.spyOn(feeds, "loadIndexedAccountFeedPage");
 const row = (i = 1) =>
   nativeAccountRow({
     block_number: 100,
@@ -23,8 +18,6 @@ const row = (i = 1) =>
   });
 beforeEach(() => {
   page.mockReset().mockResolvedValue([row(2), row(1)]);
-  block.mockReset().mockResolvedValue([row(2), row(1)]);
-  hash.mockReset().mockResolvedValue({ block_number: 100 });
   vi.stubGlobal(
     "fetch",
     vi.fn(() => {
@@ -139,52 +132,6 @@ describe("native account and subnet event pages", () => {
         assert.equal(a, null);
         assert.equal(s, null);
       }
-    }
-  });
-});
-describe("native block event detail", () => {
-  test("numeric and hash refs return natural event order and truthful offset counts", async () => {
-    for (const ref of ["100", HASH]) {
-      const result = await loadBlockEventsColdTier(
-        {},
-        ref,
-        { limit: 3, offset: 1 },
-        "testnet",
-      );
-      assert.equal(result?.event_count, 2);
-      assert.equal(result.events.length, 1);
-      assert.equal(result.events[0].event_index, 2);
-      assert.equal(block.mock.lastCall?.[1], "account_events");
-      assert.equal(block.mock.lastCall?.[2], 100);
-      assert.equal(block.mock.lastCall?.[3], "testnet");
-    }
-    assert.equal(hash.mock.lastCall?.[2], HASH);
-    assert.equal(
-      (await loadBlockEventsColdTier({}, "100", { limit: 1 }))?.events[0]
-        .event_index,
-      1,
-    );
-  });
-  test("unknown hashes, invalid refs, malformed rows and failed selected reads decline", async () => {
-    for (const value of [null, undefined, [] as [], { block_number: "bad" }]) {
-      hash.mockResolvedValue(value);
-      assert.equal(await loadBlockEventsColdTier({}, HASH, { limit: 2 }), null);
-    }
-    for (const ref of ["bad", "-1"]) {
-      assert.equal(await loadBlockEventsColdTier({}, ref, { limit: 2 }), null);
-    }
-    for (const args of [
-      { limit: 0 },
-      { limit: 2, offset: -1 },
-      { limit: 2, offset: 100000 },
-    ])
-      assert.equal(await loadBlockEventsColdTier({}, "100", args), null);
-    for (const value of [null, undefined, [{ block_number: "bad" }]]) {
-      block.mockResolvedValue(value);
-      assert.equal(
-        await loadBlockEventsColdTier({}, "100", { limit: 2 }),
-        null,
-      );
     }
   });
 });
