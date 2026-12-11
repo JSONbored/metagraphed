@@ -179,11 +179,7 @@ const fixed = {
     "CHAIN_HEAD_EVENT_COUNT_ENABLED",
     "CHAIN_HEAD_AUTHOR_ENABLED",
   ],
-  data: [
-    "ARCHIVE_OBJECT_STORAGE",
-    "NATIVE_PROJECTIONS",
-    "SYNC_QUEUE_LANES",
-  ],
+  data: ["ARCHIVE_OBJECT_STORAGE", "NATIVE_PROJECTIONS", "SYNC_QUEUE_LANES"],
   registry: [],
 } as const;
 
