@@ -106,7 +106,10 @@ function subnetRollupMemo(netuid: number, windowDays: number) {
   );
 }
 
-const subnetRollupMemos = new Map<string, ReturnType<typeof subnetRollupMemo>>();
+const subnetRollupMemos = new Map<
+  string,
+  ReturnType<typeof subnetRollupMemo>
+>();
 
 /**
  * Derived removals, rolled up per subnet.
