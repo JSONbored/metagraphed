@@ -48,7 +48,7 @@ test("an unforwardable flag no longer COMPILES -- membership moved into the type
   assert.equal(typeof call, "function");
 });
 
-test("tryDataApiTier: a retired VALUE returns null without touching DATA_API or bumping the fallback generation", async () => {
+test("tryDataApiTier: an old setting does not block the bound service", async () => {
   const before = currentDataApiTierFallbackGeneration();
   let called = false;
   const env = mockEnv({
@@ -59,18 +59,14 @@ test("tryDataApiTier: a retired VALUE returns null without touching DATA_API or 
     }),
   });
   const result = await tryDataApiTier(env, req(), "METAGRAPH_NEURONS_SOURCE");
-  assert.equal(result, null);
-  assert.equal(called, false);
+  assert.deepEqual(result, {});
+  assert.equal(called, true);
   assert.equal(currentDataApiTierFallbackGeneration(), before);
 });
 
-test("tryDataApiTier: a DATA_API-D1 flag set to 'd1' FORWARDS to DATA_API", async () => {
-  // The neurons dispatcher lives in DATA_API ahead of its Hyperdrive gate, so
-  // "d1" on this flag must still forward -- short-circuiting here would make
-  // the fully-seeded D1 tables unreachable and serve empties.
+test("tryDataApiTier: the neurons family forwards without a source setting", async () => {
   let called = false;
   const env = mockEnv({
-    METAGRAPH_NEURONS_SOURCE: "data-api",
     DATA_API: dataApi(async () => {
       called = true;
       return Response.json({ data: { neurons: [1] } });
@@ -81,26 +77,20 @@ test("tryDataApiTier: a DATA_API-D1 flag set to 'd1' FORWARDS to DATA_API", asyn
   assert.deepEqual(result, { data: { neurons: [1] } });
 });
 
-test("tryDataApiTier: the hyperparams and account-identity flags set to 'd1' FORWARD to DATA_API", async () => {
-  // Their dispatchers (matchHyperparamsIdentityStoreRoute) live in DATA_API
-  // ahead of its Hyperdrive gate, same as the neurons one -- and the
-  // cold-tier fallback depends on the forward too: DATA_API 503s while its
-  // table is empty, which is what sends the serving handler on to the
-  // lakehouse cold-tier reader instead of a schema-stable mask.
+test("tryDataApiTier: the hyperparameters and account identity families forward", async () => {
   for (const flagName of [
     "METAGRAPH_SUBNET_HYPERPARAMS_SOURCE",
     "METAGRAPH_ACCOUNT_IDENTITY_SOURCE",
   ] as const) {
     let called = false;
     const env = mockEnv({
-      [flagName]: "data-api",
       DATA_API: dataApi(async () => {
         called = true;
         return Response.json({ data: { ok: true } });
       }),
     });
     const result = await tryDataApiTier(env, req(), flagName);
-    assert.equal(called, true, `${flagName} must forward on "data-api"`);
+    assert.equal(called, true, `${flagName} must forward to DATA_API`);
     assert.deepEqual(result, { data: { ok: true } });
   }
 });
@@ -124,39 +114,6 @@ test("tryDataApiTier: a non-2xx from a forwarded 'd1' flag degrades to null (the
     "METAGRAPH_SUBNET_HYPERPARAMS_SOURCE",
   );
   assert.equal(result, null);
-});
-
-test("tryDataApiTier: a retired value short-circuits even with DATA_API bound", async () => {
-  // Health and subnet-snapshot D1 loaders live in THIS worker; forwarding
-  // their "d1" to DATA_API would hit Postgres-only legs there. The allowlist
-  // is per-flag on purpose.
-  let called = false;
-  const env = mockEnv({
-    METAGRAPH_NEURONS_SOURCE: "retired",
-    DATA_API: dataApi(async () => {
-      called = true;
-      return Response.json({});
-    }),
-  });
-  const result = await tryDataApiTier(env, req(), "METAGRAPH_NEURONS_SOURCE");
-  assert.equal(result, null);
-  assert.equal(called, false);
-});
-
-test("tryDataApiTier: 'retired' on the neurons flag short-circuits too", async () => {
-  let called = false;
-  const env = mockEnv({
-    METAGRAPH_NEURONS_SOURCE: "retired",
-    DATA_API: dataApi(async () => {
-      called = true;
-      return Response.json({});
-    }),
-  });
-  assert.equal(
-    await tryDataApiTier(env, req(), "METAGRAPH_NEURONS_SOURCE"),
-    null,
-  );
-  assert.equal(called, false);
 });
 
 test("tryDataApiTier: no DATA_API binding falls back and bumps the fallback generation", async () => {
