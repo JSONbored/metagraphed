@@ -4221,7 +4221,7 @@ export async function handleChainEventsFamily(
     env,
     DATA_TIERED_RATE_LIMIT,
     url.pathname === "/api/v1/export/chain-events"
-      ? { anonymousCostUnits: routeCost(url.pathname).weight }
+      ? { minuteCostUnits: routeCost(url.pathname).weight }
       : undefined,
   );
   markRequestAuthTier(request, rateLimit.tier, rateLimit.accountId);

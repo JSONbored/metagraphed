@@ -374,21 +374,18 @@ export async function applyTieredRateLimit(
   request: Request,
   env: Env,
   config: TieredRateLimitConfig,
-  /**
-   * What this request costs, when its pathname cannot say. Only the daily quota
-   * uses it; the per-minute limiter counts requests, not units.
-   */
   {
-    anonymousCostUnits,
     costUnits,
     deferQuota,
+    minuteCostUnits,
     oauthIdentity,
     clientIdentity,
     paidIdentity,
   }: {
-    /** Units debited atomically from the anonymous per-minute budget. */
-    anonymousCostUnits?: number;
+    /** A daily quota override for work the pathname cannot price. */
     costUnits?: number;
+    /** A weighted minute debit, also used for the daily quota by default. */
+    minuteCostUnits?: number;
     /**
      * An ALREADY-VERIFIED OAuth caller and the tier resolved for them
      * (#11562). Supplied by the surface that holds the OAuth context; this
@@ -434,6 +431,8 @@ export async function applyTieredRateLimit(
     deferQuota?: boolean;
   } = {},
 ): Promise<TieredRateLimitResult> {
+  const minuteDebit =
+    minuteCostUnits === undefined ? {} : { cost: minuteCostUnits };
   // An explicitly-passed identity wins; otherwise honour a payment the router
   // already settled for this exact request.
   const settledPayment = paidIdentity ?? paidCalls.get(request) ?? null;
@@ -583,6 +582,7 @@ export async function applyTieredRateLimit(
                     `x402:${settledPayment.payer}`
                   : `ip:${resolveClientIp(request)}`
         }`,
+        ...minuteDebit,
       });
       if (!success) return { allowed: false, ...result };
     }
@@ -604,7 +604,7 @@ export async function applyTieredRateLimit(
         accountId,
         accountKind,
         policy.dailyUnits,
-        costUnits,
+        costUnits ?? minuteCostUnits,
       );
       if (quota && !quota.allowed) {
         return { allowed: false, ...result, quota };
@@ -628,7 +628,7 @@ export async function applyTieredRateLimit(
   if (!limiter?.limit) return { allowed: true, ...anonymous };
   const { success } = await limiter.limit({
     key: `${config.keyPrefix}:${resolveClientIp(request)}`,
-    ...(anonymousCostUnits === undefined ? {} : { cost: anonymousCostUnits }),
+    ...minuteDebit,
   });
   return { allowed: success, ...anonymous };
 }

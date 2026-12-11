@@ -2,8 +2,9 @@
 
 The registry and ordinary reads remain available under their anonymous limits.
 Eligible routes accept an optional payment for additional rate and quota
-headroom. An anonymous `GET /api/v1/export/chain-events` spends 60 units from
-the shared 60-unit, 60-second data budget. The route-family policy lives in
+headroom. Each `GET /api/v1/export/chain-events` spends 60 units from the
+caller's data rate budget and any applicable daily quota. The shared anonymous
+data budget is 60 units over 60 seconds. The route-family policy lives in
 `src/x402-pricing.ts`. OpenAPI describes each operation's payment behavior.
 
 The API never holds a wallet key. It quotes a price, asks the configured

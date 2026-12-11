@@ -366,12 +366,12 @@ describe("payment method preflight", () => {
   test.each(["GET", "HEAD"])(
     "settles an optional export payment on %s using the payer's rate limit",
     async (method) => {
-      const payerKeys: string[] = [];
+      const payerDebits: { key: string; cost?: number }[] = [];
       const env = paid({
         DATA_RATE_LIMITER: { limit: async () => ({ success: false }) },
         DATA_RATE_LIMITER_PAID: {
-          async limit({ key }: { key: string }) {
-            payerKeys.push(key);
+          async limit(input: { key: string; cost?: number }) {
+            payerDebits.push(input);
             return { success: true };
           },
         },
@@ -399,7 +399,9 @@ describe("payment method preflight", () => {
           ),
       );
       assert.equal(res.status, 200);
-      assert.deepEqual(payerKeys, ["data:paid:x402:0xpayer"]);
+      assert.deepEqual(payerDebits, [
+        { key: "data:paid:x402:0xpayer", cost: 60 },
+      ]);
       const receipt = res.headers.get(X402_RESPONSE_HEADER);
       assert.ok(receipt);
       assert.equal((JSON.parse(atob(receipt)) as Row).transaction, "0xtx");
