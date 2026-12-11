@@ -43,9 +43,7 @@ export const MAX_HISTORY_POINTS = 400;
  * actually present, so the two together say "33 days spanning 2026-07-10 to
  * 2026-08-11" rather than implying a dense month.
  */
-export function dailyHistoryCoverage(
-  points: readonly { snapshot_date?: unknown }[],
-): {
+export function dailyHistoryCoverage(points: readonly Row[]): {
   oldest_day: string | null;
   newest_day: string | null;
   days_covered: number;
