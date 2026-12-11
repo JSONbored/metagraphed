@@ -5131,24 +5131,15 @@ async function handlePollerLaneHealthSyncProxy(request: Request, env: Env) {
 }
 
 // --- POST /api/v1/internal/emission-gate-sync (#8748/#8750 restored) --------
-// The persistence half of the emission-gate sampling lane, moved off the
-// decommissioned box's Postgres onto the store. scripts/sample-emission-gate.ts (now
-// on a 10-minute GitHub Actions schedule, .github/workflows/
-// sample-emission-gate.yml) keeps ALL the chain reading and POSTs one
-// observation here; this handler loads the last known state per key from D1,
-// runs the same PURE differs the box run called (src/emission-gate-history.ts,
-// src/emission-flow-monitor.ts), batch-inserts only the rows they return, and
-// replies with the summary the script used to log. Idempotent by construction:
-// the differs return [] when nothing moved, so re-POSTing an unchanged
-// observation writes nothing.
+// scripts/sample-emission-gate.ts posts one chain observation here. The handler
+// loads the latest state per key from the native PostgreSQL store and writes
+// the changes returned by src/emission-gate-history.ts and
+// src/emission-flow-monitor.ts. Reposting an unchanged observation writes nothing.
 //
 // Auth mirrors handleNeuronsSync (workers/data-api.ts): a single shared-secret
 // header compared timing-safely, 503 when unprovisioned, 401 on mismatch --
 // with api.ts's own errorResponse envelope, like the other secret-gated route
-// that lives in this Worker (handleChainFirehoseIngest). Direct D1
-// (METAGRAPH_HEALTH_DB), not the DATA_API service binding: these tables live
-// in the same D1 database as the observation tables (tests/fixtures/sqlite-schema/
-// 0005_emission_gate.sql), not in the chain-indexer Postgres.
+// that lives in this Worker (handleChainFirehoseIngest).
 const EMISSION_GATE_SYNC_TOKEN_HEADER = "x-emission-gate-sync-token";
 // One observation is ~130 [netuid, boolean] pairs + ~130 EMA entries + four
 // scalar params -- a few KB. 1 MB is generous headroom without inviting a

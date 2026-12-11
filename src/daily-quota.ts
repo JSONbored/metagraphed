@@ -1,9 +1,7 @@
 // Per-account daily quota accounting (#8608).
 //
-// Counters live in `api_quota_daily`, now a store table (tests/fixtures/sqlite-schema), reached over
-// the DATA_API service binding --
-// the same path workers/api.ts's recordApiKeyUsage already uses on every keyed
-// request. See the schema comment for why that beat a Durable Object and Redis.
+// The native quota store uses `app.quota_daily`. The internal DATA_API handler
+// uses `app.api_quota_daily`. Migration 0083 keeps the counters in sync.
 //
 // This module is deliberately storage-free: it holds the day arithmetic and the
 // spend DECISION as pure functions, so the accounting is unit-testable without

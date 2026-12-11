@@ -1,13 +1,7 @@
 // Tests for scripts/validate-migrations.ts's sequence rule.
 //
-// The rule guards tests/fixtures/sqlite-schema, and `0001` is legal there. It was NOT legal under
-// Postgres: the live schema_migrations table recorded 0001-0044, so a file numbered
-// below that was silently skipped by the migration runner — CI green, PR merged, table
-// never created, surfacing later as a production 502 (#5348/#5353, three incidents).
-//
-// Postgres is gone (#9426) and wrangler consults no version table, so the floor went
-// with the reason for it. What survives is the part that always mattered, and it matters
-// MORE now: D1 migrations are applied BY HAND, so nothing else would catch a duplicate.
+// The rule validates the filenames in migrations/postgres. The current tree
+// has one documented gap at 0023.
 
 import { describe, expect, it } from "vitest";
 import { migrationSequenceErrors } from "../scripts/validate-migrations.ts";
@@ -44,7 +38,6 @@ describe("sequencing", () => {
   });
 
   it("passes on an empty directory", () => {
-    // The current state: #6477 deleted all 81 D1 files, #6486 kept the dir.
     expect(migrationSequenceErrors([])).toEqual([]);
   });
 });

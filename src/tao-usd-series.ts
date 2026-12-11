@@ -19,12 +19,10 @@ import { round9 } from "./lib/rao.ts";
 // `pool_count` and the stored per-pool breakdown ride along with the latest
 // reading.
 //
-// A NULL PRICE IS A STATED OUTCOME, NOT A GAP. The producer writes
-// `price_basis: insufficient_pools` with a NULL `usd_per_tao` when the quorum
-// was not met, and tests/fixtures/sqlite-schema/0004_user_state.sql enforces that pairing as a
-// CHECK constraint. Coalescing it to 0 here would erase the one distinction the
-// producer and the schema both went to the trouble of recording, and would
-// publish "TAO is worthless" where the truth is "not priceable at that block".
+// The producer writes `price_basis: insufficient_pools` with a NULL
+// `usd_per_tao` when the quorum was not met. A CHECK constraint on
+// market.tao_usd enforces that pairing. The series preserves the null to
+// report that the block could not be priced.
 //
 // ## THE SERIES IS DAYS DEEP, NOT MONTHS
 //
