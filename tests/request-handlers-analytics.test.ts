@@ -913,7 +913,11 @@ describe("withEdgeCache", () => {
       "blocks-summary",
       async () => {
         await tryDataApiTier(
-          { METAGRAPH_NEURONS_SOURCE: "data-api" } as unknown as Env,
+          {
+            DATA_API: {
+              fetch: async () => new Response(null, { status: 503 }),
+            },
+          } as unknown as Env,
           req("/api/v1/blocks/summary"),
           "METAGRAPH_NEURONS_SOURCE",
         );

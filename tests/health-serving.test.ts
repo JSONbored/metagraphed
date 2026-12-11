@@ -2015,17 +2015,10 @@ describe("resolveLiveHealth (KV → Postgres → null)", () => {
     assert.equal(live, null);
   });
 
-  // D1 fully eliminated (2026-07-16, item 5 of the D1->Postgres cleanup): the
-  // KV-cold fallback now reads Postgres ONLY via
-  // tryDataApiTier(METAGRAPH_HEALTH_SOURCE) against
-  // /api/v1/internal/health-status-live -- no store fallback remains (surface_
-  // status's own D1 write is retired too, see runHealthProber's own header
-  // comment in src/health-prober.ts).
-  describe("Postgres tier (item 5)", () => {
-    test("serves Postgres surface_status rows when the flag is on", async () => {
+  describe("Postgres continuity through DATA_API", () => {
+    test("serves Postgres surface_status rows through the bound service", async () => {
       let requestedUrl: string | undefined;
       const env = {
-        METAGRAPH_HEALTH_SOURCE: "data-api",
         DATA_API: {
           fetch: async (request: Request) => {
             requestedUrl = request.url;
@@ -2068,7 +2061,6 @@ describe("resolveLiveHealth (KV → Postgres → null)", () => {
 
     test("returns null when the Postgres tier returns no rows", async () => {
       const env = {
-        METAGRAPH_HEALTH_SOURCE: "data-api",
         DATA_API: {
           fetch: async () =>
             new Response(JSON.stringify({ rows: [] }), { status: 200 }),
@@ -2084,7 +2076,6 @@ describe("resolveLiveHealth (KV → Postgres → null)", () => {
 
     test("returns null when the Postgres fetch fails", async () => {
       const env = {
-        METAGRAPH_HEALTH_SOURCE: "data-api",
         DATA_API: {
           fetch: async () => {
             throw new Error("network down");
@@ -2099,24 +2090,12 @@ describe("resolveLiveHealth (KV → Postgres → null)", () => {
       assert.equal(live, null);
     });
 
-    test("never reaches Postgres when the flag is off, and returns null", async () => {
-      let fetched = false;
-      const env = {
-        DATA_API: {
-          fetch: async () => {
-            fetched = true;
-            return new Response(JSON.stringify({ rows: [] }), {
-              status: 200,
-            });
-          },
-        },
-      } as unknown as Env;
+    test("returns null when the service binding is absent", async () => {
       const live = (await resolveLiveHealth({
         readHealthKv: async () => null,
-        env,
+        env: mockEnv({ METAGRAPH_HEALTH_SOURCE: "data-api" }),
         now: () => 1_700_000_600_000,
       })) as Row;
-      assert.equal(fetched, false);
       assert.equal(live, null);
     });
   });
