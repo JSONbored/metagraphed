@@ -35,22 +35,10 @@ const now = 1_800_000_000_000;
 
 beforeAll(async () => {
   db = new PGlite();
-  const schema = readFileSync(
-    "tests/fixtures/neon-schema/0005_remaining_d1_tables.sql",
-    "utf8",
-  );
   await db.exec(
-    schema.slice(
-      schema.indexOf("CREATE TABLE IF NOT EXISTS rpc_accounts"),
-      schema.indexOf("-- The partial unique index is the constraint"),
-    ),
+    readFileSync("migrations/postgres/0010_account_state.sql", "utf8"),
   );
-  await db.exec(
-    readFileSync(
-      "tests/fixtures/neon-schema/0038_api_key_revocation_intent.sql",
-      "utf8",
-    ),
-  );
+  await db.exec("SET search_path TO app");
   pg.control.postgres = async (text, values) => {
     if (
       stateFailure === "intent" &&

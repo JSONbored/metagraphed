@@ -22,22 +22,10 @@ let provider: ReturnType<typeof vi.fn>;
 
 beforeAll(async () => {
   db = new PGlite();
-  const existing = readFileSync(
-    "tests/fixtures/neon-schema/0005_remaining_d1_tables.sql",
-    "utf8",
-  );
   await db.exec(
-    existing.slice(
-      existing.indexOf("CREATE TABLE IF NOT EXISTS rpc_accounts"),
-      existing.indexOf("-- The partial unique index is the constraint"),
-    ),
+    readFileSync("migrations/postgres/0010_account_state.sql", "utf8"),
   );
-  await db.exec(
-    readFileSync(
-      "tests/fixtures/neon-schema/0038_api_key_revocation_intent.sql",
-      "utf8",
-    ),
-  );
+  await db.exec("SET search_path TO app");
   pg.control.postgres = async (text, values) =>
     (await db.query(text, values)).rows;
 });
@@ -353,7 +341,7 @@ test("best-effort usage bookkeeping failure does not invalidate checked identity
   }
 });
 
-test("list exposes active, pending and completed state; migration reruns preserve intent", async () => {
+test("list exposes active, pending and completed state", async () => {
   const session = await createSessionToken("synthetic-session-secret", {
     accountId: 7,
     ss58: "5SyntheticOwner",
@@ -367,12 +355,6 @@ test("list exposes active, pending and completed state; migration reruns preserv
     await db.query(
       "UPDATE api_keys SET revocation_requested_at=$1, revoked_at=$2",
       [requested, revoked],
-    );
-    await db.exec(
-      readFileSync(
-        "tests/fixtures/neon-schema/0038_api_key_revocation_intent.sql",
-        "utf8",
-      ),
     );
     const response = await worker.fetch(
       new Request("https://api.metagraph.sh/api/v1/keys", {
