@@ -37,6 +37,7 @@ import {
   ROUTE_QUERY_SCHEMAS,
 } from "../schemas-src/route-queries.ts";
 import { QUERY_ENUMS } from "../schemas-src/query-enums.ts";
+import { SUBNET_DEREGISTRATIONS_DESCRIPTION } from "../schemas-src/routes/subnet-activity.ts";
 import { MAX_LIMIT } from "../workers/request-params.ts";
 
 /** Appended to every route that serves a per-UID emission series. */
@@ -1480,7 +1481,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "subnet-deregistrations",
     "/metagraph/subnets/{netuid}/deregistrations.json",
-    "Neuron-deregistration activity for one subnet over a 7d or 30d window — the distinct deregistered hotkeys, NeuronDeregistered event count, and average deregistrations per hotkey — DERIVED from UID reuse in the NeuronRegistered stream at /api/v1/subnets/{netuid}/deregistrations (no static file) — NeuronDeregistered has never been emitted by the runtime, so deregistration is read as a registration landing on a (netuid, uid) slot already held by a different hotkey; the payload's `derivation` block states how many window registrations had no observable previous holder, and `degraded` marks an answer nothing derived. Raw deregistration/eviction activity, the exit-side companion to the NeuronRegistered demand in /api/v1/subnets/{netuid}/registrations.",
+    `${SUBNET_DEREGISTRATIONS_DESCRIPTION} Served live from GET /api/v1/subnets/{netuid}/deregistrations.`,
     "SubnetDeregistrationsArtifact",
     COMPUTED_LIVE,
   ),
@@ -3760,7 +3761,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/subnets/{netuid}/deregistrations",
     "/metagraph/subnets/{netuid}/deregistrations.json",
-    "Fetch neuron-deregistration activity for one subnet over a 7d or 30d window: the distinct deregistered hotkeys, the NeuronDeregistered event count, and the average deregistrations per hotkey, DERIVED from UID reuse in the NeuronRegistered stream (NeuronDeregistered has never been emitted by the runtime). Raw deregistration/eviction activity — the exit-side companion to the NeuronRegistered demand in GET /api/v1/subnets/{netuid}/registrations and the account_events companion to the neuron_daily churn in GET /api/v1/subnets/{netuid}/turnover (net snapshot change, not raw event volume). The card carries a `derivation` block stating how many window registrations had no observable previous holder, and a `degraded` block when nothing derived it.",
+    SUBNET_DEREGISTRATIONS_DESCRIPTION,
     "short",
     ["subnets", "analytics"],
     [],

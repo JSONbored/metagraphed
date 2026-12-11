@@ -1601,7 +1601,7 @@ type ChainSubnetLifecycle {
 }
 
 """
-Per-subnet neuron-deregistration activity over a window (#5719). Zeroed card (0 counts) on a cold/absent store. Mirrors GET /api/v1/subnets/{netuid}/deregistrations.
+Observed neuron evictions for one subnet over 7d or 30d (default 7d). The projection counts a NeuronRegistered event when it reuses a UID held by a different hotkey. The counts and events describe the requested subnet. Each event gives the UID, displaced and incoming hotkeys, block, observation time, and known tenure in blocks. The derivation counters describe the whole network. A registration with no observed previous holder may be a first use of the slot, so unattributed registrations cannot be added to the observed eviction count. Counts can still be returned when the event index is unavailable. A degraded marker means the rollup could not answer the window.
 """
 type SubnetDeregistrations {
   schema_version: Int!
@@ -1626,7 +1626,7 @@ type SubnetDeregistrationEvent {
 }
 
 """
-How a deregistration feed was derived (#9307). NeuronDeregistered has never been emitted, so deregistrations are derived from UID reuse: a NeuronRegistered on a (netuid, uid) slot already held by a different hotkey IS the deregistration of the previous occupant. unattributed_registrations is the honest part -- the published totals are a LOWER BOUND by that many events, because those registrations displaced a holder the derivation's lookback cannot name.
+Network-wide evidence behind a deregistration projection. A NeuronRegistered event that assigns an occupied UID to a different hotkey witnesses the previous holder's eviction. Registrations without an observed previous holder may be first uses of a slot or unobserved evictions.
 """
 type DeregistrationDerivation {
   method: String!
@@ -1641,7 +1641,7 @@ type DeregistrationDerivation {
   unattributed_registrations: Int!
 
   """
-  True when the count is a floor rather than a measurement: some registrations in the window displaced a holder the derivation's lookback cannot name, so the real figure is higher by at least \`unattributed_registrations\`. Treat the value as 'at least this many', never as a total.
+  True when the derivation could not observe a previous holder for some registrations. Treat the observed eviction count as a lower bound. Unattributed registrations may include first uses of a slot.
   """
   is_lower_bound: Boolean!
 }
