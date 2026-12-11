@@ -1405,6 +1405,12 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // app.chain_gamma and the Root basket receiver's tables, dropped once
+  // state.gamma_network and market.basket_samples hold their history.
+  "0135_legacy_gamma_and_basket_tables_dropped.sql": {
+    tables: [],
+    anchors: [],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:
