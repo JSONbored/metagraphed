@@ -95,7 +95,10 @@ type SnapshotColumn = { schema: string; table: string; column: string };
 
 function columnsByRelation(): Map<string, Set<string>> {
   const snapshot = JSON.parse(
-    readFileSync(new URL("../generated/db/schema.json", import.meta.url), "utf8"),
+    readFileSync(
+      new URL("../generated/db/schema.json", import.meta.url),
+      "utf8",
+    ),
   ) as SnapshotColumn[];
   const columns = new Map<string, Set<string>>();
   for (const { schema, table, column } of snapshot) {
