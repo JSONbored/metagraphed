@@ -120,6 +120,3 @@ export const SubnetTimelineArtifactSchema = z
   .describe(
     "One netuid's registrations, deregistrations, owner, token and identity changes since genesis, oldest first. Mirrors GET /api/v1/subnets/{netuid}/timeline.",
   );
-export type SubnetTimelineArtifact = z.infer<
-  typeof SubnetTimelineArtifactSchema
->;
