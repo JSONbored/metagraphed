@@ -65,7 +65,7 @@ export const ChainEventsFeedArtifactSchema = z
   })
   .strict()
   .describe(
-    "Paginated all-events feed from the chain_events lakehouse table. Mirrors GET /api/v1/chain-events (and MCP list_chain_events). Distinct from Subscription.chainEvents.",
+    "Paginated all-events feed from the chain core's events, genesis to head. Mirrors GET /api/v1/chain-events (and MCP list_chain_events). Distinct from Subscription.chainEvents.",
   );
 export type ChainEventsFeedArtifact = z.infer<
   typeof ChainEventsFeedArtifactSchema
@@ -90,7 +90,7 @@ export const ChainEventsStatsArtifactSchema = z
   })
   .strict()
   .describe(
-    "Chain-activity aggregate (pallet.method event distribution) over the most recent N blocks from the chain_events lakehouse table. The aggregate sibling of ChainEventsFeed. Mirrors GET /api/v1/chain-events/stats (and MCP get_chain_activity).",
+    "Chain-activity aggregate (pallet.method event distribution) over the most recent N blocks from the chain core's events. The aggregate sibling of ChainEventsFeed. Mirrors GET /api/v1/chain-events/stats (and MCP get_chain_activity).",
   );
 export type ChainEventsStatsArtifact = z.infer<
   typeof ChainEventsStatsArtifactSchema

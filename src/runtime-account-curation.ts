@@ -12,7 +12,6 @@ import {
   type ParquetRangeSource,
   type ParquetReadBudget,
 } from "./indexed-parquet.ts";
-import type { IndexedAccountFeedEntry } from "./history-account-feed.ts";
 
 type Bucket = Pick<R2Bucket, "get">;
 const kinds: ReadonlySet<string> = new Set(RUNTIME_CURATED_EVENT_KINDS);
@@ -90,23 +89,4 @@ export function isRuntimeCorrectedRow(
     typeof row.event_kind === "string" &&
     kinds.has(row.event_kind)
   );
-}
-
-export async function* excludeRuntimeCorrectedRows(
-  rows: AsyncGenerator<IndexedAccountFeedEntry>,
-  correction: RuntimeAccountCuration,
-): AsyncGenerator<IndexedAccountFeedEntry> {
-  for await (const entry of rows)
-    if (!isRuntimeCorrectedRow(correction, entry.row)) yield entry;
-}
-
-export async function* validateRuntimeCorrectedRows(
-  rows: AsyncGenerator<IndexedAccountFeedEntry>,
-  correction: RuntimeAccountCuration,
-): AsyncGenerator<IndexedAccountFeedEntry> {
-  for await (const entry of rows) {
-    if (!isRuntimeCorrectedRow(correction, entry.row))
-      throw new Error("Runtime correction feed contains an unrelated row");
-    yield entry;
-  }
 }

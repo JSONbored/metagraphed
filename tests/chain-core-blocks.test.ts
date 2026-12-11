@@ -510,12 +510,11 @@ test("a chain core holding every block from genesis leaves the archive nothing t
   assert.equal(lake.length, 0);
 });
 
-test("what the chain core cannot answer keeps the archive's own seam", async () => {
+test("what the chain core cannot answer declines, and never reads the archive", async () => {
   const lake = nativeDetailReaders({ blocks: [] });
-  // The core's window is readable but its rows are not: one block the
-  // archive's seam covers is the archive's, and a failed read above it
-  // declines rather than reading as absent. The feed has no archive leg, so
-  // a configured history owner declines it.
+  // The core's window is readable but its rows are not: a failed read
+  // declines rather than reading as absent, at any height, and the feed,
+  // which has no other leg, declines behind a configured history owner.
   const failing: Record<string, unknown> = {
     ICEBERG_BLOCKS_MAX: String(BASE + 3),
     NATIVE_CHAIN_READ_STORE: {
@@ -546,12 +545,16 @@ test("what the chain core cannot answer keeps the archive's own seam", async () 
     ),
     null,
   );
-  await loadBlockColdTier(failing, String(BASE + 2));
-  assert.equal(lake.block.mock.calls.at(-1)?.[2], BASE + 2);
-  const blocks = lake.block.mock.calls.length;
-  const declined = await loadBlockColdTier(failing, String(BASE + 4));
-  assert.equal(lake.block.mock.calls.length, blocks);
-  assert.equal((declined as { block?: unknown } | null)?.block ?? null, null);
+  for (const height of [BASE + 2, BASE + 4]) {
+    const declined = await loadBlockColdTier(failing, String(height));
+    const { block, degraded } = (declined ?? {}) as {
+      block?: unknown;
+      degraded?: { reason?: string };
+    };
+    assert.equal(block ?? null, null);
+    assert.equal(degraded?.reason, "unavailable");
+  }
+  assert.equal(lake.block.mock.calls.length, 0);
 });
 
 test("a block the chain core answers names the neighbours it holds", async () => {

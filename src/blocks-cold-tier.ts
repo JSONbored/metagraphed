@@ -67,10 +67,7 @@ import {
 } from "./block-feed-cursor.ts";
 import { recordOrNull } from "./read-store.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
-import {
-  resolveArchiveBlocksSeam,
-  resolveReadBlocksSeam,
-} from "./blocks-seam.ts";
+import { resolveReadBlocksSeam } from "./blocks-seam.ts";
 export {
   DEFAULT_BLOCKS_SEAM,
   blocksSeamFloor,
@@ -454,19 +451,9 @@ export async function loadBlockColdTier(
           await coreNeighbours(core, network, row.block_number),
         );
     } catch {
-      // A failed read is no evidence of absence. A height the archive's own
-      // seam covers is still its to answer; any other declines.
-      if (aboveSeam) {
-        const archived = await resolveArchiveBlocksSeam(
-          env,
-          {},
-          network,
-          asNumber,
-        );
-        return asNumber! <= archived
-          ? loadBlockWithEconomicsFromR2Sql(env, ref, network)
-          : declineBlock(ref);
-      }
+      // A failed read is no evidence of absence: the chain core holds every
+      // block from genesis (ADR 0033), so a height it was asked declines.
+      if (aboveSeam) return declineBlock(ref);
     }
     if (aboveSeam) return buildBlock(undefined, ref);
   }

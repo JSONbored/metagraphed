@@ -1,5 +1,5 @@
 ---
-metaDescription: "Fetch the recent all-events feed (newest first) from the chain_events lakehouse table — every raw pallet.method event, distinct… GET /api/v1/chain-events"
+metaDescription: "Fetch the all-events feed (newest first) from the chain core's events, genesis to head — every raw pallet.method event, distinct… GET /api/v1/chain-events"
 title: Chain Events Feed
 full: true
 _openapi:
@@ -11,8 +11,8 @@ _openapi:
   structuredData:
     headings: []
     contents:
-      - content: Fetch the recent all-events feed (newest first) from the chain_events
-          lakehouse table — every raw pallet.method event, distinct from the
+      - content: Fetch the all-events feed (newest first) from the chain core's events,
+          genesis to head — every raw pallet.method event, distinct from the
           curated account-attributed stream. ?pallet / ?method narrow by event
           id (1-64 ASCII identifier chars); ?block (+ optional ?extrinsic)
           scopes to one block or extrinsic; ?cursor is the lossless
