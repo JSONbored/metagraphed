@@ -31,10 +31,14 @@ beforeAll(async () => {
   db = new PGlite();
   await db.exec(
     fs.readFileSync(
-      "tests/fixtures/neon-schema/0002_probe_observations.sql",
+      new URL(
+        "../migrations/postgres/0007_registry_health.sql",
+        import.meta.url,
+      ),
       "utf8",
     ),
   );
+  await db.exec("SET search_path TO app");
 });
 afterAll(async () => db.close());
 beforeEach(async () => {
