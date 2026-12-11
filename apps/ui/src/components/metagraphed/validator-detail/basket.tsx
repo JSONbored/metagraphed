@@ -184,7 +184,7 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
                 rows={rows}
                 columns={columns}
                 rowKey={(row) => String(row.netuid)}
-                caption={basketHoldingsCaption(basketHasTargets(rows))}
+                caption={basketHoldingsCaption(targets.data?.data)}
                 link={RouterLink}
                 source="validator-basket"
                 pageSize={10}
@@ -192,7 +192,17 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
                 dense
               />
             ) : null}
-            {returnRows.length > 0 ? (
+            {history.isError ? (
+              <ErrorState
+                error={history.error}
+                onRetry={() => void history.refetch()}
+                context="basket returns"
+              />
+            ) : history.isPending ? (
+              <p role="status" className="text-13 text-ink-muted">
+                Loading basket returns
+              </p>
+            ) : returnRows.length > 0 ? (
               <DataTable
                 rows={returnRows}
                 columns={RETURN_COLUMNS}
@@ -202,7 +212,9 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
                 mobile="scroll"
                 dense
               />
-            ) : null}
+            ) : (
+              <p className="text-13 text-ink-muted">Basket return windows are unavailable.</p>
+            )}
             {standingRows.length > 0 && shared ? (
               <DataTable
                 rows={standingRows}
@@ -239,7 +251,9 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
               ? "Basket unavailable"
               : `Read from the runtime at block ${formatNumber(block)}${
                   targets.data?.data.accepted_at
-                    ? ` · targets from the capture accepted ${targets.data.data.accepted_at}`
+                    ? ` · target capture accepted ${targets.data.data.accepted_at}${
+                        targets.data.data.stale ? " (stale)" : ""
+                      }`
                     : ""
                 } · chain-direct`
       }
