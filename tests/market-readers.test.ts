@@ -10,7 +10,7 @@ import type {
   MarketFlow,
 } from "../src/pg-market.ts";
 import { loadSubnetOhlcFromMarket } from "../src/subnet-ohlc-market.ts";
-import { loadSubnetStakeFlowFromMarket } from "../src/subnet-stake-flow-artifact.ts";
+import { loadSubnetStakeFlowFromMarket } from "../src/subnet-stake-flow-market.ts";
 import { MAX_CANDLES } from "../src/subnet-ohlc.ts";
 import {
   selectedGammaStateStore,

@@ -35,7 +35,7 @@ export const DEFAULT_CHAIN_STAKE_FLOW_WINDOW = "7d";
 // blank/whitespace-only string explicitly so neither is silently coerced to subnet 0
 // (Number(null), Number(""), and Number("  ") all === 0); a malformed direct row must be
 // skipped, never counted as netuid 0.
-function normalizedNetuid(value: unknown): number | null {
+export function normalizedNetuid(value: unknown): number | null {
   if (value == null) return null;
   if (typeof value === "string" && value.trim() === "") return null;
   const netuid = Number(value);

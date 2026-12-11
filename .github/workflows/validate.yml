@@ -438,7 +438,14 @@ jobs:
           npm run format:check & fmt=$!
           rc=0
           wait $lint || rc=$?
-          wait $fmt || rc=$?
+          wait $fmt || {
+            rc=1
+            # Print the formatter's own rendering of each file it refuses,
+            # so a failure is fixable from this log alone.
+            npx prettier --list-different . | while read -r file; do
+              npx prettier "$file" | diff -u "$file" - || true
+            done
+          }
           exit $rc
 
       # Same class of check as Lint + format above: cheap, no build, no network

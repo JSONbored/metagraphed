@@ -9,8 +9,6 @@
 // the ORDER, not merely that a number came back -- a non-null field with the
 // wrong ranking is the exact failure that shipped.
 import assert from "node:assert/strict";
-import * as nativeFlow from "../src/top-holders-native-flow.ts";
-const nativeFlowReader = vi.spyOn(nativeFlow, "loadNativeTopHoldersFlow");
 import { beforeEach, describe, test, vi } from "vitest";
 
 // The HOLDINGS leg answers from the stake state seam since MET-7467; the module
@@ -25,11 +23,9 @@ import {
   buildTopHoldersFlowRows,
   computeTopHoldersFlow,
   topHoldersFlowRows,
-  topHoldersFlowSql,
   TOP_HOLDERS_FLOW_LANE,
   TOP_HOLDERS_FLOW_PROJECTION_KEY,
   TOP_HOLDERS_FLOW_SORTS,
-  TOP_HOLDERS_FLOW_WINDOW_DAYS,
   TOP_HOLDERS_HOLDINGS_SORTS,
   TOP_HOLDERS_LIVE_SORTS,
   topHoldersArtifactSorts,
@@ -41,7 +37,6 @@ const GENERATED_AT = Date.parse("2026-08-05T01:34:00.000Z");
  * fixtures would let a row carrying one stamp pass an assertion about the
  * other. */
 const HOLDINGS_CAPTURED_AT = Date.parse("2026-08-05T00:50:48.000Z");
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** An aggregate row as the lakehouse hands it back. */
 function aggregate(
@@ -103,57 +98,6 @@ function d1With(rows: unknown[] | null) {
   } as unknown as Env;
   return { seen, env };
 }
-
-describe("topHoldersFlowSql", () => {
-  test("scans ONE window -- the widest -- and derives the rest from it", () => {
-    const sql = topHoldersFlowSql(GENERATED_AT);
-    const widest = GENERATED_AT - 90 * DAY_MS;
-    // Exactly one lower bound on the scan itself: three separate window
-    // queries would re-scan the same 1.65 GB of files three times over.
-    assert.equal(
-      (sql.match(/WHERE observed_at >= \d+/g) ?? []).length,
-      1,
-      "one scan predicate",
-    );
-    assert.ok(sql.includes(`WHERE observed_at >= ${widest}`));
-    for (const key of TOP_HOLDERS_FLOW_SORTS) {
-      const cutoff = GENERATED_AT - TOP_HOLDERS_FLOW_WINDOW_DAYS[key]! * DAY_MS;
-      assert.ok(sql.includes(`AS ${key}`), `${key} projected`);
-      assert.ok(
-        sql.includes(`observed_at >= ${cutoff}`),
-        `${key} narrows to its own cutoff`,
-      );
-    }
-    assert.ok(sql.includes("GROUP BY coldkey"));
-    // Not COUNT(DISTINCT ...): that is the aggregate R2 SQL refuses with
-    // 40015, and avoiding it is why this runs at all.
-    assert.ok(!/COUNT\s*\(\s*DISTINCT/i.test(sql));
-  });
-
-  test("interpolates only integers -- R2 SQL has no bound parameters", () => {
-    const sql = topHoldersFlowSql(GENERATED_AT);
-    // Every quoted literal is a module constant (the two event kinds), never
-    // anything derived from a caller.
-    assert.deepEqual(
-      [...sql.matchAll(/'([^']*)'/g)].map((m) => m[1]).sort(),
-      [
-        // one pair per window, plus the scan's own IN list
-        ...TOP_HOLDERS_FLOW_SORTS.flatMap(() => ["StakeAdded", "StakeRemoved"]),
-        "StakeAdded",
-        "StakeRemoved",
-      ].sort(),
-    );
-  });
-
-  test("scopes to the requested chain's namespace", () => {
-    assert.ok(topHoldersFlowSql(GENERATED_AT).includes("chain.account_events"));
-    assert.ok(
-      !topHoldersFlowSql(GENERATED_AT, "testnet").includes(
-        " chain.account_events",
-      ),
-    );
-  });
-});
 
 describe("buildTopHoldersFlowRows", () => {
   test("keeps the top N per sort key, as a union across keys", () => {
@@ -375,7 +319,6 @@ describe("topHoldersArtifactSorts", () => {
 
 describe("computeTopHoldersFlow", () => {
   beforeEach(() => {
-    nativeFlowReader.mockReset().mockResolvedValue(undefined);
     vi.stubGlobal(
       "fetch",
       vi.fn(() => {
@@ -383,54 +326,25 @@ describe("computeTopHoldersFlow", () => {
       }),
     );
   });
-  test("missing or invalid native facts preserve the previous ranking", async () => {
-    for (const value of [null, undefined]) {
-      nativeFlowReader.mockResolvedValue(value);
-      assert.equal(await computeTopHoldersFlow({} as Env), null);
-    }
+  /** A chain core whose rollups answer `rows`, recording the accounts each
+   * read names; `rolled: false` is rollups that do not answer yet. */
+  function chainCore(rows: Record<string, unknown>[], rolled = true) {
+    const named: unknown[] = [];
+    const store = {
+      async query(sql: string, values?: unknown[]) {
+        if (sql.includes("chain.coverage"))
+          return [{ rolled, whole_from: rolled ? "2000-01-01" : null }];
+        named.push(values?.at(-1));
+        return rows;
+      },
+    };
+    return { named, env: { NATIVE_CHAIN_READ_STORE: { store } } };
+  }
+  test("with no holdings leg, the previous ranking stays", async () => {
+    assert.equal(await computeTopHoldersFlow({} as Env), null);
+    assert.equal(await computeTopHoldersFlow(d1With(null).env), null);
   });
-  test("shapes verified native flows into the published artifact with its actual source timestamp", async () => {
-    nativeFlowReader.mockResolvedValue({
-      generatedAt: 1700000000000,
-      rows: [
-        { coldkey: "5A", net_flow_7d: 2, net_flow_30d: 5, net_flow_90d: 9 },
-      ],
-    });
-    const body = await computeTopHoldersFlow({} as Env);
-    assert.ok(body);
-    assert.equal(body.schema_version, 1);
-    assert.equal(body.row_count, 1);
-    assert.ok(topHoldersFlowRows(body));
-    assert.equal(body.generated_at, new Date(1700000000000).toISOString());
-  });
-  test("declares only rankings backed by their own complete legs", async () => {
-    nativeFlowReader.mockResolvedValue({
-      generatedAt: Date.now(),
-      rows: [
-        { coldkey: "5A", net_flow_7d: 1, net_flow_30d: 1, net_flow_90d: 1 },
-      ],
-    });
-    const without = await computeTopHoldersFlow({} as Env);
-    assert.deepEqual(without?.sorts, TOP_HOLDERS_FLOW_SORTS);
-    const withHoldings = await computeTopHoldersFlow(
-      d1With([
-        {
-          ss58: "5Exchange",
-          free_tao: 900,
-          delegated_tao: 100,
-          total_tao: 1000,
-        },
-      ]).env as Env,
-    );
-    assert.deepEqual(withHoldings?.sorts, TOP_HOLDERS_LIVE_SORTS);
-    assert.equal(withHoldings?.row_count, 2);
-    const partial = await computeTopHoldersFlow(
-      d1With([{ ss58: "5Exchange", free_tao: 900 }]).env as Env,
-    );
-    assert.deepEqual(partial?.sorts, [...TOP_HOLDERS_FLOW_SORTS, "free_tao"]);
-  });
-  test("with no flow facts, the holdings leg publishes the sorts it ranks alone", async () => {
-    nativeFlowReader.mockResolvedValue(null);
+  test("with the rollups unanswered, the holdings leg publishes the sorts it ranks alone", async () => {
     const before = Date.now();
     const body = await computeTopHoldersFlow(
       d1With([
@@ -446,44 +360,34 @@ describe("computeTopHoldersFlow", () => {
     assert.deepEqual(body.sorts, TOP_HOLDERS_HOLDINGS_SORTS);
     assert.equal(body.row_count, 1);
     assert.ok(Date.parse(body.generated_at as string) >= before);
-    // Neither leg answering still leaves the previous ranking in place.
-    assert.equal(await computeTopHoldersFlow({} as Env), null);
+    assert.ok(topHoldersFlowRows(body));
+    // A partial holdings leg declares only the sort it can rank.
+    const partial = await computeTopHoldersFlow(
+      d1With([{ ss58: "5Exchange", free_tao: 900 }]).env as Env,
+    );
+    assert.deepEqual(partial?.sorts, ["free_tao"]);
   });
-  test("with no native flows, the chain core's rollups fill the holdings leg's own accounts", async () => {
-    nativeFlowReader.mockResolvedValue(null);
+  test("the chain core's rollups fill the holdings leg's own accounts", async () => {
     const { env } = d1With([
       { ss58: "5Exchange", free_tao: 900, delegated_tao: 100, total_tao: 1000 },
       { ss58: "5Whale", free_tao: 10, delegated_tao: 2000, total_tao: 2010 },
     ]);
-    const named: unknown[] = [];
-    const store = {
-      async query(sql: string, values?: unknown[]) {
-        if (sql.includes("chain.coverage"))
-          return [{ rolled: true, whole_from: "2000-01-01" }];
-        named.push(values?.at(-1));
-        return [
-          {
-            coldkey: "5Whale",
-            net_flow_7d: 5,
-            net_flow_30d: -3,
-            net_flow_90d: 40,
-          },
-          {
-            coldkey: "5Exchange",
-            net_flow_7d: 0,
-            net_flow_30d: 7,
-            net_flow_90d: 7,
-          },
-        ];
+    const core = chainCore([
+      { coldkey: "5Whale", net_flow_7d: 5, net_flow_30d: -3, net_flow_90d: 40 },
+      {
+        coldkey: "5Exchange",
+        net_flow_7d: 0,
+        net_flow_30d: 7,
+        net_flow_90d: 7,
       },
-    };
+    ]);
     const body = await computeTopHoldersFlow({
       ...(env as object),
-      NATIVE_CHAIN_READ_STORE: { store },
+      ...core.env,
     } as unknown as Env);
     assert.ok(body);
     // Keyed by the leg's set alone, in one statement.
-    assert.deepEqual(named, ["5Exchange,5Whale"]);
+    assert.deepEqual(core.named, ["5Exchange,5Whale"]);
     assert.deepEqual(body.sorts, TOP_HOLDERS_LIVE_SORTS);
     const rows = body.rows as Record<string, unknown>[];
     const whale = rows.find((row) => row.ss58 === "5Whale");
@@ -492,22 +396,13 @@ describe("computeTopHoldersFlow", () => {
     // And with the rollups unanswered, the holdings sorts publish alone.
     const declined = await computeTopHoldersFlow({
       ...(env as object),
-      NATIVE_CHAIN_READ_STORE: {
-        store: { query: async () => [{ rolled: false, whole_from: null }] },
-      },
+      ...chainCore([], false).env,
     } as unknown as Env);
     assert.deepEqual(declined?.sorts, TOP_HOLDERS_HOLDINGS_SORTS);
   });
   test("testnet never consults the mainnet balance ledger", async () => {
-    nativeFlowReader.mockResolvedValue({
-      generatedAt: Date.now(),
-      rows: [
-        { coldkey: "5A", net_flow_7d: 1, net_flow_30d: 1, net_flow_90d: 1 },
-      ],
-    });
     const { env, seen } = d1With([{ ss58: "5Exchange", free_tao: 900 }]);
-    const body = await computeTopHoldersFlow(env as Env, "testnet");
-    assert.deepEqual(body?.sorts, TOP_HOLDERS_FLOW_SORTS);
+    assert.equal(await computeTopHoldersFlow(env as Env, "testnet"), null);
     assert.deepEqual(seen, []);
   });
   test("the lane declares the reader's artifact and compute", () => {

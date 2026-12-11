@@ -879,7 +879,7 @@ describe("native application composition", () => {
     };
     vi.spyOn(api, "fetch").mockImplementation(async (_request, env) => {
       assert.equal(Object.isFrozen(env.DATA_API), true);
-      assert.equal(env.D1_STATE, undefined);
+      assert.equal(Reflect.get(env, "D1_STATE"), undefined);
       return new Response("frozen");
     });
     const app = await f.create();

@@ -1380,6 +1380,15 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // The retired account balance copy, dropped with its rows only where the
   // typed balance state holds every account of its newest pass.
   "0132_account_balances_dropped.sql": { tables: [], anchors: [] },
+  // A basket sample's target count, written by the market-sync route and
+  // served by the basket routes.
+  "0133_basket_targets_count.sql": {
+    tables: [],
+    anchors: [
+      { file: "schemas-src/market-sync.ts", symbol: "targets_count" },
+      { file: "src/pg-market.ts", symbol: '["targets_count", "integer"]' },
+    ],
+  },
   // app.chain_gamma and the Root basket receiver's tables, dropped once
   // state.gamma_network and market.basket_samples hold their history.
   "0135_legacy_gamma_and_basket_tables_dropped.sql": {

@@ -154,6 +154,7 @@ describe("market sync", () => {
           {
             ...FUND,
             stake_price: "1.5",
+            targets_count: 3,
             first_block: "100",
             provisional: true,
           },
@@ -177,6 +178,9 @@ describe("market sync", () => {
     assert.equal(rows[0].stake_price, null);
     assert.equal(rows[0].provisional, null);
     assert.equal(rows[1].stake_price, "1.5");
+    // The weight vector's length where the runtime has one, else NULL.
+    assert.equal(rows[0].targets_count, null);
+    assert.equal(rows[1].targets_count, 3);
   });
 
   test("a basket sample missing what every fund holds, or naming no account, is refused", async () => {
@@ -197,6 +201,10 @@ describe("market sync", () => {
     );
     assert.equal(
       await status({ ...BASKETS, rows: [{ ...FUND, shares: "-1" }] }),
+      400,
+    );
+    assert.equal(
+      await status({ ...BASKETS, rows: [{ ...FUND, targets_count: -1 }] }),
       400,
     );
     // Base58 of the right length that is no account: its checksum fails.

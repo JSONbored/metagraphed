@@ -1,7 +1,7 @@
 // Scheduled projections over the chain lakehouse (#9146).
 //
 // WHY A CRON, NOT A ONE-SHOT ARTIFACT AND NOT A REQUEST-TIME READER. The
-// windowed aggregate routes (chain/transfers, chain/stake-flow) anchor their
+// windowed aggregate routes (chain/transfers, chain/activity) anchor their
 // windows to the current date, so a one-shot materialization — the
 // top-holders answer, whose inputs are frozen — would rot within a day. And
 // R2 SQL is a second-scale engine with no indexes (src/history-readers.ts's measured
@@ -32,7 +32,6 @@ import {
   NATIVE_PROJECTION_STALE_MS,
 } from "./native-projection-store.ts";
 import { chainCoreProjectionEnv } from "./chain-core-projection.ts";
-import { chainViewsStore } from "./chain-core-read.ts";
 import {
   loadChainCoreWeightIdentityRollup,
   loadChainCoreWeightRollup,
@@ -43,7 +42,6 @@ import {
   type ChainCoreTransferPairsWindow,
   type ChainCoreTransfersWindow,
 } from "./chain-core-transfers.ts";
-import { loadChainCoreStakeFlow } from "./chain-core-stake-flow.ts";
 import { loadChainCoreExtrinsicDays } from "./chain-core-extrinsic-days.ts";
 
 import { CHAIN_OWNERSHIP_PROJECTION_KEY } from "./subnet-ownership-artifact.ts";
@@ -71,14 +69,8 @@ import {
   CHAIN_TRANSFER_LIMIT_MAX,
   CHAIN_TRANSFER_WINDOWS,
 } from "./chain-transfers.ts";
-import {
-  CHAIN_STAKE_FLOW_WINDOWS,
-  STAKE_ADDED_KIND,
-  STAKE_REMOVED_KIND,
-} from "./chain-stake-flow.ts";
+import { STAKE_ADDED_KIND, STAKE_REMOVED_KIND } from "./chain-stake-flow.ts";
 import { CHAIN_TRANSFERS_PROJECTION_KEY } from "./chain-transfers-artifact.ts";
-import { CHAIN_STAKE_FLOW_PROJECTION_KEY } from "./chain-stake-flow-artifact.ts";
-import { STAKE_FLOW_WINDOWS } from "./stake-flow.ts";
 import { ANALYTICS_WINDOW_DAYS } from "../workers/config.ts";
 import {
   CHAIN_STAKE_MOVES_WINDOWS,
@@ -386,65 +378,6 @@ async function computeChainTransfers(
       receivers,
     };
     rowCount += senders.length + receivers.length;
-  }
-  return {
-    schema_version: 1,
-    generated_at: new Date(generatedAt).toISOString(),
-    row_count: rowCount,
-    windows,
-  };
-}
-
-/** GET /api/v1/chain/stake-flow, every supported window — data-api's single
- * GROUP BY netuid, event_kind aggregate in R2 SQL, rows stored verbatim so
- * the reader's buildChainStakeFlow pass serves every limit. */
-/**
- * The windows this lane precomputes: the UNION of the chain-wide route's set
- * and the per-subnet route's, because both are served from this one artifact
- * (src/subnet-stake-flow-artifact.ts). The rows are grouped by
- * (netuid, event_kind) either way, so the per-subnet route costs no extra
- * query -- only the 90d window it accepts and the chain route does not.
- *
- * Each reader still gates on its OWN route's window set, so widening this does
- * not widen either route's accepted parameters.
- */
-export const STAKE_FLOW_PROJECTION_WINDOWS: Record<string, number> = {
-  ...CHAIN_STAKE_FLOW_WINDOWS,
-  ...STAKE_FLOW_WINDOWS,
-};
-
-async function computeChainStakeFlow(
-  env: Env,
-  network: ChainNetworkId,
-): Promise<Record<string, unknown> | null> {
-  const generatedAt = projectionNow(env);
-  // The chain core holds mainnet alone; another network keeps its reader.
-  const coreOwns =
-    network === DEFAULT_CHAIN_NETWORK && chainViewsStore(env) !== null;
-  const windows: Record<string, unknown> = {};
-  let rowCount = 0;
-  for (const [label, days] of projectionWindows(
-    env,
-    network,
-    ACCOUNT_TABLES,
-    STAKE_FLOW_PROJECTION_WINDOWS,
-  )) {
-    const cutoff = generatedAt - days * DAY_MS;
-    // The generic native reader shares the same account-events table and
-    // cannot supply missing coverage. Only a separate owner may serve here.
-    const rows = coreOwns
-      ? await loadChainCoreStakeFlow(env, network, cutoff)
-      : await laneQuery(
-          env,
-          `SELECT netuid, event_kind, COALESCE(SUM(amount_tao), 0) AS total_tao, ` +
-            `COUNT(*) AS event_count, MAX(observed_at) AS last_observed ` +
-            `FROM ${chainTable("account_events", network)} ` +
-            `WHERE event_kind IN ('${STAKE_ADDED_KIND}', '${STAKE_REMOVED_KIND}') ` +
-            `AND observed_at >= ${cutoff} GROUP BY netuid, event_kind`,
-        );
-    if (rows === null) return null;
-    windows[label] = { days, rows };
-    rowCount += rows.length;
   }
   return {
     schema_version: 1,
@@ -1878,11 +1811,6 @@ export const PROJECTION_LANES: ProjectionLane[] = [
     name: "chain-transfers",
     artifactKey: CHAIN_TRANSFERS_PROJECTION_KEY,
     compute: computeChainTransfers,
-  },
-  {
-    name: "chain-stake-flow",
-    artifactKey: CHAIN_STAKE_FLOW_PROJECTION_KEY,
-    compute: computeChainStakeFlow,
   },
   {
     name: "chain-activity",

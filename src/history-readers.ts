@@ -2,8 +2,6 @@ import type { TelemetryEnv } from "./usage-telemetry.ts";
 import { isIsoDay } from "./iso-date-window.ts";
 /** Native historical storage selection shared by reader entry points. */
 export interface HistoryReadEnv extends TelemetryEnv {
-  D1_STATE?: unknown;
-  D1_STATE_TABLES?: string;
   NATIVE_PROJECTIONS?: string;
   NEURON_HISTORY_STORE?: import("./neuron-history-store.ts").NeuronHistoryStore;
 }

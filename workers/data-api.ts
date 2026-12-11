@@ -24,10 +24,9 @@ import { sha256Hex } from "../src/sha256-hex.ts";
 // api.ts Worker (which is near its bundle budget); the main Worker routes the
 // relevant paths in via a service binding (DATA_API).
 //
-// D1 owns the migrated serving and ingestion tables through explicit
-// D1_STATE_TABLES selection. The dispatcher also serves internal sync writes,
-// account/API-key state and the TAO/USD index. Read-store adapters preserve
-// compatibility for table families whose configured owner has not moved.
+// PostgreSQL owns the serving and ingestion tables through the native stores
+// the application binds. The dispatcher also serves internal sync writes,
+// account/API-key state and the TAO/USD index.
 import { DEFAULT_ACCOUNT_KIND, asAccountKind } from "../src/account-kind.ts";
 import { selectedDailyQuotaStore } from "../src/daily-quota-store.ts";
 import { appKv } from "../src/app-kv.ts";

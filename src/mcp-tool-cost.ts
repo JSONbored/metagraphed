@@ -44,6 +44,7 @@ export const MCP_TOOL_COST_PATHS: Record<string, string> = {
   get_account_transfers: "/api/v1/accounts/{ss58}/transfers",
   get_block_chain_events: "/api/v1/blocks/{block_number}/chain-events",
   get_block_events: "/api/v1/blocks/{ref}/events",
+  get_chain_stake_flow: "/api/v1/chain/stake-flow",
   get_chain_activity: "/api/v1/chain-events/stats",
   get_extrinsic_chain_events: "/api/v1/chain-events",
   list_block_extrinsics: "/api/v1/blocks/{ref}/extrinsics",
@@ -59,6 +60,7 @@ export const MCP_TOOL_COST_PATHS: Record<string, string> = {
   get_block: "/api/v1/blocks",
   get_extrinsic: "/api/v1/extrinsics",
   get_subnet_conviction: "/api/v1/subnets/1/conviction",
+  get_subnet_stake_flow: "/api/v1/subnets/1/stake-flow",
   get_subnet_lease: "/api/v1/subnets/1/lease",
   get_subnet_ownership_history: "/api/v1/subnets/1/ownership-history",
 };

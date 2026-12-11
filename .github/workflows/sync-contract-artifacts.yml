@@ -46,11 +46,13 @@ name: Sync contract artifacts
 #
 #   commit-request     Read-only API checks; pins the PR head commit.
 #   commit-regenerate  Checks out that commit with full history and runs the
-#                      same `npm ci` + `npm run build` the sync job runs, with
+#                      same `npm ci` + `npm run build` the sync job runs, then
+#                      the GraphQL types and the UI API reference pages, with
 #                      no secrets. Its output is a patch of CONTRACT_ARTIFACT_PATHS
-#                      only (the list the sync job stages), or nothing.
+#                      (the list the sync job stages) and PR_GENERATED_PATHS, or
+#                      nothing.
 #   commit-push        A fresh checkout that never runs repository code applies
-#                      the patch, refuses any path outside that list or any
+#                      the patch, refuses any path outside those lists or any
 #                      non-regular file mode, re-checks that the PR is still open
 #                      at the same head, and pushes one fast-forward commit
 #                      "chore(contracts): regenerate for <branch>". Nothing
@@ -104,6 +106,13 @@ env:
     public/metagraph/api-index.json
     public/metagraph/types.d.ts
     packages/contract/index.d.ts
+  # The derived files a PR branch also carries, which validate checks against
+  # the PR's own sources but the daily sync does not stage: commit-to-branch
+  # may commit these too. A trailing slash admits a directory's existing files.
+  PR_GENERATED_PATHS: |-
+    generated/graphql/schema.ts
+    generated/graphql/types.ts
+    apps/ui/content/docs/api-reference/
 
 concurrency:
   # Not cancel-in-progress: a run started by an earlier merge is still checking
@@ -858,11 +867,22 @@ jobs:
       - name: Build
         run: npm run build
 
+      # The two derived trees validate checks beyond the contract artifacts:
+      # the GraphQL SDL and types, and the UI's API reference pages.
+      - name: Generate the GraphQL types
+        run: npm run build:graphql-types
+
+      - name: Generate the API reference pages
+        working-directory: apps/ui
+        run: node scripts/generate-openapi-docs.ts
+
       - name: Capture the contract artifact patch
         id: diff
         shell: bash
         run: |
           mapfile -t paths <<< "$CONTRACT_ARTIFACT_PATHS"
+          [ -z "${PR_GENERATED_PATHS:-}" ] ||
+            mapfile -t -O "${#paths[@]}" paths <<< "$PR_GENERATED_PATHS"
           if git diff --quiet -- "${paths[@]}"; then
             echo "contract artifacts already match a fresh build of the PR head"
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -917,12 +937,20 @@ jobs:
         run: |
           refuse() { echo "Refused: $1" >&2; exit 1; }
           mapfile -t paths <<< "$CONTRACT_ARTIFACT_PATHS"
+          [ -z "${PR_GENERATED_PATHS:-}" ] ||
+            mapfile -t -O "${#paths[@]}" paths <<< "$PR_GENERATED_PATHS"
           [ "$(git rev-parse HEAD)" = "$SOURCE_SHA" ] || refuse "checkout is not the PR head"
           git apply --index "$RUNNER_TEMP/contract-commit/contracts.patch"
           while IFS= read -r -d '' name; do
             allowed=false
             for path in "${paths[@]}"; do
+              [ -n "$path" ] || continue
               [ "$name" = "$path" ] && allowed=true
+              # A directory entry admits files beneath it, never the path
+              # itself or a sibling that merely shares its prefix.
+              case "$path" in
+                */) [ "${name#"$path"}" != "$name" ] && allowed=true ;;
+              esac
             done
             [ "$allowed" = true ] || refuse "patch touches $name, outside CONTRACT_ARTIFACT_PATHS"
           done < <(git diff --cached --name-only -z)
@@ -963,6 +991,8 @@ jobs:
         run: |
           [ -n "$PUSH_TOKEN" ] || { echo "RELEASE_PLEASE_TOKEN is not available" >&2; exit 1; }
           mapfile -t paths <<< "$CONTRACT_ARTIFACT_PATHS"
+          [ -z "${PR_GENERATED_PATHS:-}" ] ||
+            mapfile -t -O "${#paths[@]}" paths <<< "$PR_GENERATED_PATHS"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit --quiet -m "chore(contracts): regenerate for $BRANCH" -- "${paths[@]}"

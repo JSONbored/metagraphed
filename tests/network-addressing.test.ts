@@ -31,7 +31,10 @@ import { isMainnetOnlyApiPath } from "../workers/api.ts";
 import { NETWORK_PUBLISHED_ARTIFACT_PATHS } from "../src/network-artifacts.ts";
 import { LIVE_CHAIN_ROUTE_PATHS } from "../src/live-chain-routes.ts";
 import { CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS } from "../src/chain-history-routes.ts";
-import { PROJECTION_ROUTE_PATHS } from "../src/projection-routes.ts";
+import {
+  CHAIN_CORE_TABLE_ROUTE_PATHS,
+  PROJECTION_ROUTE_PATHS,
+} from "../src/projection-routes.ts";
 import { loadOpenApiComponentSchemas } from "../scripts/openapi-components.ts";
 
 /**
@@ -251,6 +254,7 @@ describe("mainnet-only annotation (#8698)", () => {
       ...LIVE_CHAIN_ROUTE_PATHS,
       ...CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS,
       ...PROJECTION_ROUTE_PATHS,
+      ...CHAIN_CORE_TABLE_ROUTE_PATHS,
     ]);
     const neither = API_ROUTES.filter(
       (route) =>
@@ -278,6 +282,7 @@ describe("mainnet-only annotation (#8698)", () => {
       ...LIVE_CHAIN_ROUTE_PATHS,
       ...CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS,
       ...PROJECTION_ROUTE_PATHS,
+      ...CHAIN_CORE_TABLE_ROUTE_PATHS,
     ]);
     const taken = API_ROUTES.filter(
       (route) =>
