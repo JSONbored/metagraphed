@@ -857,3 +857,77 @@ test("commit-to-branch applies only regular-file edits to the listed paths", () 
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+test("commit-to-branch also regenerates and admits the PR-only derived files", () => {
+  const extra = workflow.env.PR_GENERATED_PATHS.split("\n");
+  assert.deepEqual(extra, [
+    "generated/graphql/schema.ts",
+    "generated/graphql/types.ts",
+    "apps/ui/content/docs/api-reference/",
+  ]);
+  const names = (workflow.jobs["commit-regenerate"].steps as Step[]).map(
+    (step) => step.name,
+  );
+  const built = names.indexOf("Build");
+  assert.ok(built >= 0);
+  assert.equal(names[built + 1], "Generate the GraphQL types");
+  assert.equal(names[built + 2], "Generate the API reference pages");
+  assert.equal(names[built + 3], CAPTURE_STEP);
+
+  const step = jobStep("commit-push", APPLY_STEP);
+  const base = mkdtempSync(path.join(tmpdir(), "contract-commit-"));
+  try {
+    const root = path.join(base, "repository");
+    const runner = path.join(base, "runner");
+    mkdirSync(path.join(runner, "contract-commit"), { recursive: true });
+    mkdirSync(root);
+    const page = "apps/ui/content/docs/api-reference/chain/index.mdx";
+    const sibling = "apps/ui/content/docs/api-reference-notes.mdx";
+    const files = [...SYNC_PATHS, extra[0], page, sibling];
+    for (const name of files) put(root, name, `committed ${name}\n`);
+    git(root, "init", "-q");
+    git(root, "add", "--", ...files);
+    git(
+      root,
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      "-c",
+      "core.hooksPath=/dev/null",
+      "commit",
+      "-qm",
+      "fixture",
+    );
+    const head = git(root, "rev-parse", "HEAD").toString().trim();
+    const patch = path.join(runner, "contract-commit", "contracts.patch");
+    const output = path.join(runner, "output");
+    const apply = (name: string) => {
+      writeFileSync(path.join(root, name), "regenerated\n");
+      writeFileSync(patch, git(root, "diff", "--binary", "--no-renames"));
+      git(root, "checkout", "-q", "--", ".");
+      writeFileSync(output, "");
+      const result = bash(step.run!, root, {
+        CONTRACT_ARTIFACT_PATHS: SYNC_PATHS.join("\n"),
+        PR_GENERATED_PATHS: extra.join("\n"),
+        GITHUB_OUTPUT: output,
+        RUNNER_TEMP: runner,
+        SOURCE_SHA: head,
+      });
+      git(root, "reset", "-q", "--hard", head);
+      return result;
+    };
+    for (const name of [extra[0], page]) {
+      const accepted = apply(name);
+      assert.equal(accepted.status, 0, `${name}: ${accepted.stderr}`);
+    }
+    // A sibling sharing the directory's prefix is not beneath it.
+    const outside = apply(sibling);
+    assert.notEqual(outside.status, 0);
+    assert.match(outside.stderr, /outside CONTRACT_ARTIFACT_PATHS/);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
