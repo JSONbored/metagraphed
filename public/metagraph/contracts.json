@@ -2468,7 +2468,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "The all-events feed from the chain core as a single unpaginated export (newest first), served live at /api/v1/export/chain-events (no static file). Same rows and same filters as /api/v1/chain-events; what differs is the ceiling -- up to 25,000 events in one call against that route's 100 -- and that the call REQUIRES an x402 payment. See /.well-known/x402.",
+      "description": "The all-events feed from the chain core as a single unpaginated export (newest first), served live at /api/v1/export/chain-events (no static file). The export uses the same rows and filters as /api/v1/chain-events and allows up to 25,000 events per request under export rate limits.",
       "id": "export-chain-events",
       "path": "/metagraph/export/chain-events.json",
       "retirement": null,
