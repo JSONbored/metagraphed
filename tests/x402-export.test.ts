@@ -125,9 +125,11 @@ describe("anonymous export", () => {
 
 function expectNoFacilitator() {
   assert.ok(
-    !vi.mocked(fetch).mock.calls.some(([target]) =>
-      /\/(supported|verify|settle)$/.test(String(target)),
-    ),
+    !vi
+      .mocked(fetch)
+      .mock.calls.some(([target]) =>
+        /\/(supported|verify|settle)$/.test(String(target)),
+      ),
   );
 }
 
