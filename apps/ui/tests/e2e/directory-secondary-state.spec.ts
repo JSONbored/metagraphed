@@ -357,6 +357,7 @@ test("subnet directory withholds weighted stake and old ranking links recover ho
   });
   await page.setViewportSize({ width: 1280, height: 800 });
   await gotoThroughRestart(page, "/subnets?metric=stake");
+  await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
 
   const directory = page.locator("section#directory");
   await expect(directory.getByRole("columnheader", { name: /stake/i })).toHaveCount(0);
@@ -364,7 +365,7 @@ test("subnet directory withholds weighted stake and old ranking links recover ho
   const root = directory.getByRole("row").filter({ has: page.locator('a[href="/subnets/0"]') });
   await expect(root).toHaveCount(1);
   await expect(directory.getByRole("button", { name: "Price", exact: true })).toBeVisible();
-  await directory.getByRole("button", { name: "What is Runtime alpha price", exact: true }).hover();
+  await directory.getByRole("button", { name: "What is Runtime alpha price", exact: true }).focus();
   await expect(directory.getByRole("tooltip")).toContainText(
     "The chain runtime's pool quote in TAO per alpha.",
   );
