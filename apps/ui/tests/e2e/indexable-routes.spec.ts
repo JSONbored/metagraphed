@@ -117,7 +117,7 @@ const MUST_BE_301: ReadonlyArray<readonly [from: string, to: string, carries?: s
   ["/endpoints", "/apis/endpoints"],
   ["/providers", "/apis/providers"],
   ["/gaps", "/contribute"],
-  ["/portfolio", "/settings", "#wallet"],
+  ["/portfolio", "/accounts", "#account-lookup"],
   ["/sudo", "/chain", "#governance"],
   // #11625 merged /status into /health: the self-health verdict is its fourth
   // section, so the redirect lands on that section rather than the top.
@@ -143,6 +143,25 @@ const MUST_BE_301: ReadonlyArray<readonly [from: string, to: string, carries?: s
   ["/chain/governance", "/chain", "#governance"],
   ["/chain/runtime", "/chain", "#governance"],
 ];
+
+test("a populated watchlist links to a read-only account lookup", async ({ page }) => {
+  const address = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
+  await page.addInitScript((account) => {
+    localStorage.setItem(
+      "metagraphed:watchlist:account",
+      JSON.stringify({ version: 2, ids: [account] }),
+    );
+  }, address);
+  await gotoThroughRestart(page, "/settings#wallet");
+  await expect(page.getByRole("group", { name: "Saved items" })).toBeVisible();
+  await page.getByRole("link", { name: "Look up an account", exact: true }).click();
+
+  await expect(page).toHaveURL(/\/accounts#account-lookup$/);
+  const lookup = page.getByRole("search", { name: "Account lookup" });
+  await lookup.getByLabel("Look up an account by address").fill(address);
+  await lookup.getByRole("button", { name: "Look up", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/accounts/${address}$`));
+});
 
 for (const route of ["/", "/graphql/explorer"]) {
   test(`retired GraphiQL editor is absent from the cold ${route} visit graph`, async ({ page }) => {
