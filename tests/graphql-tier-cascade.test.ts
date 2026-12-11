@@ -133,10 +133,11 @@ function buildResolver(
     // only `load` reported subnet_events as missing a rung it already had, which
     // would have sent someone to "fix" a correct resolver.
     //
-    // Suffix matching is not an option either: loadChainActivity and friends do
-    // not follow the ColdTier/FromArtifact convention. Comments count as body
-    // text, which is why the brace-accurate slice above matters.
-    hasLoader: /\b(?:load|answer)[A-Z][A-Za-z]*\s*\(/.test(body),
+    // A direct store query also serves rows. The comparison route reads its
+    // health dimension through storeAll with the named read-store tables.
+    hasLoader:
+      /\b(?:load|answer)[A-Z][A-Za-z]*\s*\(/.test(body) ||
+      /\bstoreAll\(\s*readStore\(/.test(body),
   };
 }
 
