@@ -372,8 +372,8 @@ export const PROJECTION_LANES_CRON = "11,41 * * * *";
 // windows are 7/30/90 days, and the sibling holdings columns it sits beside
 // are a fixed 2026-08-02 snapshot." The windows part still holds. The second
 // clause does not: #9502 and its follow-ups retired that frozen artifact, so
-// free_tao/delegated_tao/total_tao are composed live from account_balances
-// (~1-4 h) and hotkey_alpha (~20 min). The leaderboard therefore publishes
+// free_tao/delegated_tao/total_tao are composed live from the state tables
+// (state.balances and state.stake_shares). The leaderboard therefore publishes
 // them up to 24 h behind sources that move several times a day -- measured at
 // ~225 TAO off on the top holder, three hours after a complete 364,568-account
 // pass had already landed in D1.
@@ -409,8 +409,8 @@ export const TOP_HOLDERS_FLOW_CRON = "34 1 * * *";
  * (#9632). See src/top-holders-holdings-refresh.ts for the lane.
  *
  * THREE-HOURLY, against a six-hourly producer, and the factor of two is the
- * point rather than over-sampling. `account_balances` is declared at 21,600 s
- * (PRODUCER_CADENCE_SECS) and lands irregularly inside it -- measured across 57
+ * point rather than over-sampling. `account_balances` was declared at 21,600 s
+ * (its lane has since retired) and landed irregularly inside it -- measured across 57
  * gaps on 2026-08-15: 25 min minimum, 4.2 h mean, 23.5 h maximum. A consumer on
  * the SAME period as its producer is at the mercy of the phase between them and
  * can sit a full producer interval behind; halving the period halves that

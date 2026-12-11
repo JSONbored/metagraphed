@@ -519,7 +519,6 @@ describe(
         chain: url.username,
         jobs: url.username,
         realtime: url.username,
-        retained: url.username,
         search: url.username,
         state: url.username,
         market: url.username,

@@ -41,7 +41,6 @@ import type { LaneVerdict } from "./lane-health.ts";
  * neverSucceededLanes. Mirrors POLLER_ONLY in metagraphed-infra's
  * Dockerfile.poller; the wiring guard there keeps that list honest. */
 export const EXPECTED_POLLER_LANES = [
-  "account-balances",
   "account-identity",
   "chain-detail",
   "metagraph",

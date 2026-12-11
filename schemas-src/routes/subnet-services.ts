@@ -1,6 +1,6 @@
 // GET /api/v1/subnets/{netuid}/services (#13164; #13161, epic #13142). One
 // subnet's on-chain service-URL registry, served live from
-// app.subnet_services (migration 0047) through the native store seam. The
+// state.subnet_services (migration 0074) through the native store seam. The
 // burn tick's Gamma capture (src/chain-gamma-capture.ts) fills it from
 // SubtensorModule.Services (events ServiceSet / ServiceRemoved), so until a
 // store is bound and a capture observed this route serves the schema-stable

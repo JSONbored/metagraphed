@@ -129,9 +129,9 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   "0048_tao_usd_oracle.sql": {
     tables: ["app.tao_usd_oracle"],
     anchors: [
-      // Served through the economics artifact (TAO/USD cron writes, the
-      // economics read path serves); the store is the contract boundary.
-      { file: "src/pg-tao-usd-oracle.ts", symbol: "tao_usd_oracle" },
+      // Dropped by 0131: the oracle answers from market.tao_usd_feeds, and
+      // this is the surface it serves.
+      { file: "schemas-src/routes/tao-usd.ts", symbol: "TaoUsdOracleSchema" },
     ],
   },
   "0049_swap_liquidity.sql": {
@@ -617,6 +617,11 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       {
         file: "src/db/state-balance-days.ts",
         symbol: "createStateBalanceDaysStore",
+      },
+      // /accounts/{ss58}/balance reads state.balances.
+      {
+        file: "src/db/state-balance-days.ts",
+        symbol: "createStateBalancesStore",
       },
     ],
   },
@@ -1362,6 +1367,26 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
         file: "src/db/state-stake-reads.ts",
         symbol: "AND valid_to > ${block} AND valid_from <= ${block}",
       },
+    ],
+  },
+  // The retained block copy and its schema, dropped with their rows once
+  // every block route answered from the chain core (#13852), and only where
+  // the chain core's coverage already holds every height the copy served.
+  "0130_retained_blocks_dropped.sql": { tables: [], anchors: [] },
+  // The legacy economics tables (0047, 0048, 0049) but app.chain_gamma, which
+  // no typed row can hold, dropped once their routes answered from the typed
+  // market and state tables (0074).
+  "0131_legacy_economics_tables_dropped.sql": { tables: [], anchors: [] },
+  // The retired account balance copy, dropped with its rows only where the
+  // typed balance state holds every account of its newest pass.
+  "0132_account_balances_dropped.sql": { tables: [], anchors: [] },
+  // A basket sample's target count, written by the market-sync route and
+  // served by the basket routes.
+  "0133_basket_targets_count.sql": {
+    tables: [],
+    anchors: [
+      { file: "schemas-src/market-sync.ts", symbol: "targets_count" },
+      { file: "src/pg-market.ts", symbol: '["targets_count", "integer"]' },
     ],
   },
 };

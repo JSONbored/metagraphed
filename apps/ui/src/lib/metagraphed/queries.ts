@@ -3142,10 +3142,10 @@ export const accountHistoryQuery = (ss58: string, params: AccountHistoryParams =
   });
 
 /**
- * Live TAO balance (free + reserved) for one account, queried from the finney
- * RPC at request time (60s server-side KV cache). Separate from accountQuery so
- * a slow/failed RPC never blocks the rest of the entity page; balance_tao is
- * null on RPC failure.
+ * TAO balance (free + reserved) for one account, from the producer's newest
+ * System.Account pass on mainnet. Separate from accountQuery so a slow or
+ * failed read never blocks the rest of the entity page; balance_tao is null
+ * when no value can be read.
  */
 export const accountBalanceQuery = (ss58: string) =>
   queryOptions({

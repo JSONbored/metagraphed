@@ -21,10 +21,9 @@ export async function handleValidatorOperatorDirectory(
   env: Env,
 ) {
   const publishedAtPromise = publishedAt(env);
-  const materialized =
-    env.METAGRAPH_NEURONS_SOURCE === "data-api"
-      ? await readCurrentValidatorDirectory(env.METAGRAPH_CONTROL)
-      : null;
+  const materialized = await readCurrentValidatorDirectory(
+    env.METAGRAPH_CONTROL,
+  );
   const data =
     materialized ??
     ((await tryDataApiTier(
@@ -50,10 +49,7 @@ export async function handleValidatorOperatorDirectory(
 
 export async function handleAccountHolderDirectory(request: Request, env: Env) {
   const publishedAtPromise = publishedAt(env);
-  const materialized =
-    env.METAGRAPH_NEURONS_SOURCE === "data-api"
-      ? await readCurrentAccountDirectory(env.METAGRAPH_CONTROL)
-      : null;
+  const materialized = await readCurrentAccountDirectory(env.METAGRAPH_CONTROL);
   const data =
     materialized ??
     ((await tryDataApiTier(

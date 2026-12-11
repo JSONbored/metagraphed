@@ -128,23 +128,10 @@ CREATE INDEX IF NOT EXISTS idx_surface_history_surface
   ON surface_history (surface_id, recorded_at DESC);
 
 -- --------------------------------------------------------------------------
--- 2. The five completeness ledgers. One row per capture pass, keyed on the
+-- 2. The completeness ledgers. One row per capture pass, keyed on the
 --    pass's own timestamp; `completed_at` is set exactly once, by the request
 --    that brings received_rows up to expected_rows, and never cleared.
---    account_balances_passes carries two extra columns the others do not.
 -- --------------------------------------------------------------------------
-
-CREATE TABLE IF NOT EXISTS account_balances_passes (
-  captured_at   BIGINT  NOT NULL PRIMARY KEY,
-  expected_rows INTEGER NOT NULL,
-  received_rows INTEGER NOT NULL DEFAULT 0,
-  completed_at  BIGINT,
-  scanned       INTEGER,
-  outcome       TEXT
-);
-
-CREATE INDEX IF NOT EXISTS idx_account_balances_passes_completed
-  ON account_balances_passes (completed_at DESC);
 
 CREATE TABLE IF NOT EXISTS hotkey_alpha_passes (
   captured_at   BIGINT  NOT NULL PRIMARY KEY,

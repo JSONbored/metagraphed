@@ -1,10 +1,10 @@
 // GET /api/v1/subnets/{netuid}/gamma and its /history (#13164; #13161, epic
-// #13142). One subnet's Gamma state, served live from app.subnet_gamma
-// (migration 0047) through the native store seam. The table's writers -- the
-// engine's SubnetGammaEnabled / SubnetGammaPrice / SubnetGammaEmission /
+// #13142). One subnet's Gamma state, served live from market.pool_samples
+// (migration 0074) through the native store seam: the burn tick's Gamma
+// capture decodes SubnetGammaEnabled / SubnetGammaPrice /
 // PendingGammaEmission / UnconvertedGammaEmission /
-// SubnetGammaEmissionWhitelisted decode -- land separately, so until a store
-// is bound and filled these routes serve the schema-stable decline below,
+// SubnetGammaEmissionWhitelisted into each pool sample, so until a store is
+// bound and filled these routes serve the schema-stable decline below,
 // never a fabricated Gamma-off subnet.
 import { z } from "zod";
 
@@ -26,7 +26,7 @@ export const SubnetGammaStateSchema = z
       .string()
       .nullable()
       .describe(
-        "Always null on the current runtime. SubtensorModule.SubnetGammaEmission is no longer one u64 counter but a list of (target subnet, share) pairs, which this u64 decimal-string field cannot hold, so the Gamma capture writes NULL here on every app.subnet_gamma row rather than serve a different quantity under this name. The shares are served as gamma_shares on GET /api/v1/subnets/{netuid}/emission-split. Never fabricated as 0.",
+        "Always null on the current runtime. SubtensorModule.SubnetGammaEmission is no longer one u64 counter but a list of (target subnet, share) pairs, which this u64 decimal-string field cannot hold, so it is NULL on every capture rather than a different quantity served under this name. The shares are served as gamma_shares on GET /api/v1/subnets/{netuid}/emission-split. Never fabricated as 0.",
       ),
     pending_emission: z
       .string()

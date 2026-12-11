@@ -8,8 +8,6 @@ import type {
 export const NATIVE_SOURCE_RELATIONS = Object.freeze({
   app: Object.freeze([
     "account_api_keys",
-    "account_balances",
-    "account_balances_passes",
     "account_identity",
     "account_identity_history",
     "account_position_daily_documents",
@@ -19,7 +17,6 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "agent_auth_tokens",
     "alert_deliveries",
     "alert_triggers",
-    "alpha_assets",
     "api_key_blocks",
     "api_key_usage_daily",
     "api_quota_daily",
@@ -38,7 +35,6 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "compute_declarations",
     "emission_flow_watch",
     "emission_gate_param_history",
-    "gamma_deposits",
     "generated_artifacts",
     "github_accounts",
     "key_successors",
@@ -90,7 +86,6 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "subnet_burn_history",
     "subnet_deregistration_daily",
     "subnet_emission_enabled_history",
-    "subnet_gamma",
     "subnet_hyperparams",
     "subnet_hyperparams_history",
     "subnet_identity",
@@ -101,7 +96,6 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "subnet_ownership",
     "subnet_ownership_history",
     "subnet_registry_days",
-    "subnet_services",
     "subnets",
     "surface_checks",
     "surface_failure_daily",
@@ -109,8 +103,6 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "surface_status",
     "surface_uptime_daily",
     "surfaces",
-    "swap_balancer",
-    "tao_usd_oracle",
     "treasury_readings",
     "usage_daily",
     "user_blocks",
@@ -142,16 +134,6 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "mcp_sessions",
     "subnet_status_actor",
   ]),
-  retained: Object.freeze([
-    "history_block_authors",
-    "history_block_chunks",
-    "history_block_counts",
-    "history_block_source_counts",
-    "history_block_sources",
-    "history_block_state",
-    "history_blocks",
-  ]),
-  retained_views: Object.freeze(["history_block_rows"]),
   search: Object.freeze(["indexes", "vectors"]),
   // The chain core (ADR 0029, migration 0057): finalized chain facts, written
   // by the producer profile's chain-detail lane and read by everything else.
@@ -346,15 +328,9 @@ export type NativeSourceName = keyof typeof NATIVE_SOURCE_RELATIONS;
 /** A `_views` source is the read-only views of the schema its name begins with. */
 export type NativeSchemaName = Exclude<
   NativeSourceName,
-  | "retained_views"
-  | "chain_views"
-  | "state_views"
-  | "market_views"
-  | "app_views"
-  | "ops_views"
+  "chain_views" | "state_views" | "market_views" | "app_views" | "ops_views"
 >;
 const VIEW_SOURCES: Readonly<Record<string, NativeSchemaName>> = Object.freeze({
-  retained_views: "retained",
   chain_views: "chain",
   state_views: "state",
   market_views: "market",
@@ -368,7 +344,7 @@ export type NativeSourceOwners = Readonly<Record<NativeSchemaName, string>>;
  * is the public HTTP composition: reads everywhere, writes only the user-state
  * relations below -- so the narrow serving role passes startup verification
  * with exactly its own grants and a leaked serving credential cannot touch
- * acquisition, custody or retained history. */
+ * acquisition, custody or chain history. */
 export type NativeProcessProfile = "trusted" | "serving" | "producer";
 
 /** The relations the PUBLIC SERVING process writes, per schema -- user state
@@ -464,7 +440,6 @@ export const NATIVE_SERVING_WRITES: Readonly<
     "mcp_sessions",
     "subnet_status_actor",
   ]),
-  retained: Object.freeze([]),
   search: Object.freeze([]),
   chain: Object.freeze([]),
   state: Object.freeze([]),
@@ -503,7 +478,6 @@ export function nativeSourceDefinitions(
     "chain",
     "jobs",
     "realtime",
-    "retained",
     "search",
     "state",
     "market",

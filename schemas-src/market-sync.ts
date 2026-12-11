@@ -169,6 +169,9 @@ const BasketSampleRowSchema = z.strictObject({
   deposited_tao: held(U63),
   redeemed_tao: held(U63),
   holdings_count: z.int().min(0).max(65_536),
+  // BasketSummary.weights' length where the runtime carries it (to spec
+  // 448); absent or null where it does not.
+  targets_count: z.int().min(0).max(65_536).nullable().default(null),
   spot_price: decimal,
   display_price: decimal,
   stake_price: decimal,

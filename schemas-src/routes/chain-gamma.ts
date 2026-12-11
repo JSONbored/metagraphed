@@ -1,10 +1,9 @@
 // GET /api/v1/chain/gamma (#13164; #13161, epic #13142). The chain-wide
 // Gamma state: the global switch (SubtensorModule.GammaEnabled) beside every
-// subnet's newest captured Gamma state, served live from app.chain_gamma and
-// app.subnet_gamma (migration 0047) through the native store seam. The
-// writers land with the engine, so until a store is bound and filled this
-// route serves the schema-stable decline below, never a fabricated
-// Gamma-less chain.
+// subnet's newest captured Gamma state, served live from state.gamma_network
+// and market.pool_samples (migration 0074) through the native store seam.
+// Until a capture is observed this route serves the schema-stable decline
+// below, never a fabricated Gamma-less chain.
 import { z } from "zod";
 import { SubnetGammaStateSchema } from "./subnet-gamma.ts";
 

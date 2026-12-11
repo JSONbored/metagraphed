@@ -88,19 +88,6 @@ export interface LaneTableTopology {
  * expectation read off our own sink reproduces whatever that sink accumulated.
  */
 export const LANE_TABLE_TOPOLOGY = {
-  account_balances: {
-    prunes: false,
-    producers: {
-      lanes: ["account_balances"],
-      column: null,
-      fullScanValue: null,
-    },
-    coverageUnit: "ss58",
-    // The one lane whose expectation only GROWS, and the reason a ratio copied
-    // from its siblings would be wrong here.
-    populationSource:
-      "chain: accounts that have ever held a balance -- monotonic, unlike every other lane here",
-  },
   neurons: {
     prunes: false,
     producers: { lanes: ["metagraph"], column: null, fullScanValue: null },

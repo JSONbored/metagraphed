@@ -1,9 +1,8 @@
 // GET /api/v1/subnets/{netuid}/swap (#13165; #13161, epic #13142). One
 // subnet's v490 balancer-based Swap state, served live from the newest
-// market.pool_samples capture (migration 0074, with app.swap_balancer of
-// migration 0049 behind it) through the native store seam. Until a store is
-// bound and filled this route serves the schema-stable decline below, never
-// a fabricated empty pool.
+// market.pool_samples capture (migration 0074) through the native store
+// seam. Until a store is bound and filled this route serves the
+// schema-stable decline below, never a fabricated empty pool.
 //
 // The reservoirs read "0" on every subnet sampled, and that is the chain's
 // own value, not a missed decode: Swap.BalancerTaoReservoir and

@@ -853,7 +853,7 @@ export interface paths {
         };
         /**
          * Fetch one account's live TAO balance
-         * @description Fetch the live TAO balance (free + reserved, in TAO) for one account, queried from the finney RPC at request time with 60s KV cache. Returns 400 on invalid ss58; balance_tao is null on RPC failure (200, consistent with blocks/extrinsics null-on-miss).
+         * @description Fetch the TAO balance (free + reserved, in TAO) for one account: on mainnet from the producer's newest System.Account pass in typed state, queried_at that pass's observation time; on testnet from the chain at request time with a 60s KV cache. Returns 400 on invalid ss58; balance_tao is null when no value can be read (200, consistent with blocks/extrinsics null-on-miss).
          */
         get: operations["accountBalance"];
         put?: never;
@@ -1533,7 +1533,7 @@ export interface paths {
         };
         /**
          * List the top holders by TAO balance
-         * @description Fetch the balance-based top-holder leaderboard: every account (coldkey) with a nonzero free balance and/or delegated stake position, with free, delegated and total TAO columns, which /api/v1/accounts cannot derive. Sort by total_tao (default), free_tao, delegated_tao, or cross-subnet stake flow over a window (net_flow_7d, net_flow_30d, net_flow_90d, #6886/#6887); limit caps the list (default 20, max 100). free_tao is sourced from a direct System::Account chain-state scan (not event-reconstructed, so it can't drift); delegated_tao is this account's own stake positions across every hotkey/subnet, VALUED IN TAO: every position is non-root and therefore denominated in its subnet's alpha token, so each is multiplied by that netuid's alpha_price_tao from the latest daily subnet_snapshots row before summing (#8803) -- a DAILY cadence, so the price can lag up to ~24h behind the live economics tier, and a netuid with no usable price is excluded from the sum rather than counted as zero. total_tao adds it to free_tao, which is valid because both are TAO; net_flow_* is StakeAdded minus StakeRemoved over the window -- a negative value is a real net outflow, not a missing value -- and null-valued rows sort last on the net_flow_* keys. TWO TIERS, SELECTED BY SORT (#9469/#9502). The net_flow_* sorts are LIVE: the top-holders-flow projection lane recomputes all three windows daily from chain.account_events, so captured_at advances and the ranking is a real one. The same lane composes the three holdings sorts from the store -- free_tao from account_balances, delegated_tao by valuing each nominator_positions row as share_fraction x hotkey_alpha.total_alpha x that netuid's alpha_price_tao (#9502 captured the pool totals; neurons.stake_tao covers only hotkeys holding a UID on that exact subnet, 22.8% of position rows, so recomputing from it would drop real top holders out of the ranking), and total_tao as free + delegated ranked across the FULL tables rather than summed over the other two sorts' capped rows, since the top of a sum is not contained in the union of the tops of its addends. A holdings sort is served live ONLY while its producer's most recent pass is recorded COMPLETE: ranking over a partially-loaded ledger returns the largest values PRESENT rather than the largest that EXIST, which is a well-formed leaderboard quietly missing real top holders, and for the pool ledger a missing total silently UNDERPRICES rather than dropping a row. While an input is unproven that sort DECLINES and answers from a fixed materialization taken 2026-08-02 whose captured_at and last_updated do not advance -- an account that has moved TAO since is misreported and one first funded since is absent, so read that ranking as historical and use GET /api/v1/accounts/{ss58}/balance for the live per-account balance. Which sorts are currently live is a property of the artifact, not a fixed list. On a net_flow_*-sorted page the three holdings columns are null rather than zero, because a zero would assert an empty wallet.
+         * @description Fetch the balance-based top-holder leaderboard: every account (coldkey) with a nonzero free balance and/or delegated stake position, with free, delegated and total TAO columns, which /api/v1/accounts cannot derive. Sort by total_tao (default), free_tao, delegated_tao, or cross-subnet stake flow over a window (net_flow_7d, net_flow_30d, net_flow_90d, #6886/#6887); limit caps the list (default 20, max 100). free_tao is sourced from a direct System::Account chain-state scan (not event-reconstructed, so it can't drift); delegated_tao is this account's own stake positions across every hotkey/subnet, VALUED IN TAO: every position is non-root and therefore denominated in its subnet's alpha token, so each is multiplied by that netuid's alpha_price_tao from the latest daily subnet_snapshots row before summing (#8803) -- a DAILY cadence, so the price can lag up to ~24h behind the live economics tier, and a netuid with no usable price is excluded from the sum rather than counted as zero. total_tao adds it to free_tao, which is valid because both are TAO; net_flow_* is StakeAdded minus StakeRemoved over the window -- a negative value is a real net outflow, not a missing value -- and null-valued rows sort last on the net_flow_* keys. TWO TIERS, SELECTED BY SORT (#9469/#9502). The net_flow_* sorts are LIVE: the top-holders-flow projection lane recomputes all three windows daily from chain.account_events, so captured_at advances and the ranking is a real one. The same lane composes the three holdings sorts from the chain-derived state tables -- free_tao from state.balances, delegated_tao by valuing each account's state.stake_shares position against its pool's newest state.hotkey_alpha_epochs row and that netuid's newest daily alpha price, and total_tao as free + delegated ranked across every account rather than summed over the other two sorts' capped rows, since the top of a sum is not contained in the union of the tops of its addends. A holdings sort is served live ONLY once the producer has observed every state family it rests on: ranking over a partially-loaded ledger returns the largest values PRESENT rather than the largest that EXIST, which is a well-formed leaderboard quietly missing real top holders, and for the pool ledger a missing total silently UNDERPRICES rather than dropping a row. While an input is unproven that sort DECLINES and answers from a fixed materialization taken 2026-08-02 whose captured_at and last_updated do not advance -- an account that has moved TAO since is misreported and one first funded since is absent, so read that ranking as historical and use GET /api/v1/accounts/{ss58}/balance for the live per-account balance. Which sorts are currently live is a property of the artifact, not a fixed list. On a net_flow_*-sorted page the three holdings columns are null rather than zero, because a zero would assert an empty wallet.
          */
         get: operations["topHolders"];
         put?: never;
@@ -9701,7 +9701,7 @@ export interface components {
         /** @description One subnet's newest captured Gamma state, keyed by its netuid. */
         ChainGammaSubnet: {
             captured_at: string | null;
-            /** @description Always null on the current runtime. SubtensorModule.SubnetGammaEmission is no longer one u64 counter but a list of (target subnet, share) pairs, which this u64 decimal-string field cannot hold, so the Gamma capture writes NULL here on every app.subnet_gamma row rather than serve a different quantity under this name. The shares are served as gamma_shares on GET /api/v1/subnets/{netuid}/emission-split. Never fabricated as 0. */
+            /** @description Always null on the current runtime. SubtensorModule.SubnetGammaEmission is no longer one u64 counter but a list of (target subnet, share) pairs, which this u64 decimal-string field cannot hold, so it is NULL on every capture rather than a different quantity served under this name. The shares are served as gamma_shares on GET /api/v1/subnets/{netuid}/emission-split. Never fabricated as 0. */
             emission: string | null;
             /** @description Whether Gamma is enabled on this subnet (SubtensorModule.SubnetGammaEnabled). Null when the capture did not carry the flag -- never coalesced to false, which would claim a measured off-switch. */
             enabled: boolean | null;
@@ -15712,7 +15712,7 @@ export interface components {
         /** @description One captured Gamma state of a subnet: the enablement flags, the raw price, and the emission counters with their capture stamp. */
         SubnetGammaState: {
             captured_at: string | null;
-            /** @description Always null on the current runtime. SubtensorModule.SubnetGammaEmission is no longer one u64 counter but a list of (target subnet, share) pairs, which this u64 decimal-string field cannot hold, so the Gamma capture writes NULL here on every app.subnet_gamma row rather than serve a different quantity under this name. The shares are served as gamma_shares on GET /api/v1/subnets/{netuid}/emission-split. Never fabricated as 0. */
+            /** @description Always null on the current runtime. SubtensorModule.SubnetGammaEmission is no longer one u64 counter but a list of (target subnet, share) pairs, which this u64 decimal-string field cannot hold, so it is NULL on every capture rather than a different quantity served under this name. The shares are served as gamma_shares on GET /api/v1/subnets/{netuid}/emission-split. Never fabricated as 0. */
             emission: string | null;
             /** @description Whether Gamma is enabled on this subnet (SubtensorModule.SubnetGammaEnabled). Null when the capture did not carry the flag -- never coalesced to false, which would claim a measured off-switch. */
             enabled: boolean | null;
@@ -21373,7 +21373,10 @@ export interface operations {
                 /** @description Response format override. Use `csv` to download the per-subnet capital-flow leaderboard as text/csv; `json` (default) keeps the response envelope (which also carries the network rollup + net-flow distribution). */
                 format?: "json" | "csv";
             };
-            header?: never;
+            header?: {
+                /** @description Base64-encoded x402 v2 signed payment payload. Copy one quote's accepts entry unchanged into accepted, then sign using the matching payment scheme. Omit this header to request a quote on required-payment operations or use anonymous limits on optional-payment operations. */
+                "payment-signature"?: string;
+            };
             path: {
                 /** @description Network to address. `mainnet` and `finney` are the same network, as are `testnet` and `test`. */
                 network: "finney" | "mainnet" | "test" | "testnet";
@@ -21387,6 +21390,7 @@ export interface operations {
                 headers: {
                     "cache-control": components["headers"]["CacheControl"];
                     etag: components["headers"]["ETag"];
+                    "payment-response": components["headers"]["X402PaymentResponse"];
                     "x-metagraph-contract-version": components["headers"]["ContractVersion"];
                     [name: string]: unknown;
                 };
@@ -21480,13 +21484,23 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Query parameters were malformed or unsupported. */
+            /** @description Query parameters or payment encoding were malformed or unsupported. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Payment is optional for this operation. Requests without payment use anonymous limits; rejected payments receive a fresh x402 quote. The direct JSON quote is also base64-encoded in PAYMENT-REQUIRED. Malformed payment encoding returns 400; replay conflicts and uncertain settlement outcomes use 409 or 503 instead. */
+            402: {
+                headers: {
+                    "payment-required": components["headers"]["X402PaymentRequired"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["X402PaymentRequired"];
                 };
             };
             /** @description Artifact or API route was not found. */
@@ -21507,9 +21521,32 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description The signed payment was already consumed or conflicts with an earlier request. `x402_payment_consumed` returns its saved settlement receipt in PAYMENT-RESPONSE without repeating the paid operation. `x402_payment_conflict` means the same signed payment identity was reused for a different HTTP method, URL, or body; no receipt is returned. Neither error supplies a new payment quote. */
+            409: {
+                headers: {
+                    /** @description Saved settlement receipt for x402_payment_consumed. Omitted for x402_payment_conflict. */
+                    "payment-response": components["headers"]["X402PaymentResponse"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unexpected backend error. */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Payment handling is temporarily unavailable. `x402_settlement_pending` means a submitted settlement has an unresolved outcome; the error meta carries `payment_status: pending` and `retry: same_payment_payload`. After Retry-After, retry the identical HTTP request with the identical PAYMENT-SIGNATURE to reconcile that attempt; do not create a new payment. `x402_unavailable` means payment discovery, the attempt store, or a pre-settlement dependency is unavailable. Neither error supplies a fresh quote or PAYMENT-REQUIRED header. An available facilitator result may be returned in PAYMENT-RESPONSE for a pending settlement. */
+            503: {
+                headers: {
+                    /** @description Optional facilitator result for x402_settlement_pending; a transaction reference is not confirmation that settlement completed. */
+                    "payment-response": components["headers"]["X402PaymentResponse"];
+                    "retry-after": components["headers"]["X402RetryAfter"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -37610,7 +37647,10 @@ export interface operations {
                 /** @description Response format override. Use `csv` to download the per-subnet capital-flow leaderboard as text/csv; `json` (default) keeps the response envelope (which also carries the network rollup + net-flow distribution). */
                 format?: "json" | "csv";
             };
-            header?: never;
+            header?: {
+                /** @description Base64-encoded x402 v2 signed payment payload. Copy one quote's accepts entry unchanged into accepted, then sign using the matching payment scheme. Omit this header to request a quote on required-payment operations or use anonymous limits on optional-payment operations. */
+                "payment-signature"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -37621,6 +37661,7 @@ export interface operations {
                 headers: {
                     "cache-control": components["headers"]["CacheControl"];
                     etag: components["headers"]["ETag"];
+                    "payment-response": components["headers"]["X402PaymentResponse"];
                     "x-metagraph-contract-version": components["headers"]["ContractVersion"];
                     [name: string]: unknown;
                 };
@@ -37714,13 +37755,23 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Query parameters were malformed or unsupported. */
+            /** @description Query parameters or payment encoding were malformed or unsupported. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Payment is optional for this operation. Requests without payment use anonymous limits; rejected payments receive a fresh x402 quote. The direct JSON quote is also base64-encoded in PAYMENT-REQUIRED. Malformed payment encoding returns 400; replay conflicts and uncertain settlement outcomes use 409 or 503 instead. */
+            402: {
+                headers: {
+                    "payment-required": components["headers"]["X402PaymentRequired"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["X402PaymentRequired"];
                 };
             };
             /** @description Artifact or API route was not found. */
@@ -37741,9 +37792,32 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description The signed payment was already consumed or conflicts with an earlier request. `x402_payment_consumed` returns its saved settlement receipt in PAYMENT-RESPONSE without repeating the paid operation. `x402_payment_conflict` means the same signed payment identity was reused for a different HTTP method, URL, or body; no receipt is returned. Neither error supplies a new payment quote. */
+            409: {
+                headers: {
+                    /** @description Saved settlement receipt for x402_payment_consumed. Omitted for x402_payment_conflict. */
+                    "payment-response": components["headers"]["X402PaymentResponse"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unexpected backend error. */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Payment handling is temporarily unavailable. `x402_settlement_pending` means a submitted settlement has an unresolved outcome; the error meta carries `payment_status: pending` and `retry: same_payment_payload`. After Retry-After, retry the identical HTTP request with the identical PAYMENT-SIGNATURE to reconcile that attempt; do not create a new payment. `x402_unavailable` means payment discovery, the attempt store, or a pre-settlement dependency is unavailable. Neither error supplies a fresh quote or PAYMENT-REQUIRED header. An available facilitator result may be returned in PAYMENT-RESPONSE for a pending settlement. */
+            503: {
+                headers: {
+                    /** @description Optional facilitator result for x402_settlement_pending; a transaction reference is not confirmation that settlement completed. */
+                    "payment-response": components["headers"]["X402PaymentResponse"];
+                    "retry-after": components["headers"]["X402RetryAfter"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -61871,7 +61945,10 @@ export interface operations {
                 /** @description Which side of the flow to count, relative to the account or subnet this route is scoped to. Omit to count both. Options are per-route; see this parameter's enum. */
                 direction?: "all" | "in" | "out";
             };
-            header?: never;
+            header?: {
+                /** @description Base64-encoded x402 v2 signed payment payload. Copy one quote's accepts entry unchanged into accepted, then sign using the matching payment scheme. Omit this header to request a quote on required-payment operations or use anonymous limits on optional-payment operations. */
+                "payment-signature"?: string;
+            };
             path: {
                 /**
                  * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
@@ -61888,6 +61965,7 @@ export interface operations {
                 headers: {
                     "cache-control": components["headers"]["CacheControl"];
                     etag: components["headers"]["ETag"];
+                    "payment-response": components["headers"]["X402PaymentResponse"];
                     "x-metagraph-contract-version": components["headers"]["ContractVersion"];
                     [name: string]: unknown;
                 };
@@ -61947,13 +62025,23 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Query parameters were malformed or unsupported. */
+            /** @description Query parameters or payment encoding were malformed or unsupported. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Payment is optional for this operation. Requests without payment use anonymous limits; rejected payments receive a fresh x402 quote. The direct JSON quote is also base64-encoded in PAYMENT-REQUIRED. Malformed payment encoding returns 400; replay conflicts and uncertain settlement outcomes use 409 or 503 instead. */
+            402: {
+                headers: {
+                    "payment-required": components["headers"]["X402PaymentRequired"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["X402PaymentRequired"];
                 };
             };
             /** @description Artifact or API route was not found. */
@@ -61974,9 +62062,32 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description The signed payment was already consumed or conflicts with an earlier request. `x402_payment_consumed` returns its saved settlement receipt in PAYMENT-RESPONSE without repeating the paid operation. `x402_payment_conflict` means the same signed payment identity was reused for a different HTTP method, URL, or body; no receipt is returned. Neither error supplies a new payment quote. */
+            409: {
+                headers: {
+                    /** @description Saved settlement receipt for x402_payment_consumed. Omitted for x402_payment_conflict. */
+                    "payment-response": components["headers"]["X402PaymentResponse"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unexpected backend error. */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Payment handling is temporarily unavailable. `x402_settlement_pending` means a submitted settlement has an unresolved outcome; the error meta carries `payment_status: pending` and `retry: same_payment_payload`. After Retry-After, retry the identical HTTP request with the identical PAYMENT-SIGNATURE to reconcile that attempt; do not create a new payment. `x402_unavailable` means payment discovery, the attempt store, or a pre-settlement dependency is unavailable. Neither error supplies a fresh quote or PAYMENT-REQUIRED header. An available facilitator result may be returned in PAYMENT-RESPONSE for a pending settlement. */
+            503: {
+                headers: {
+                    /** @description Optional facilitator result for x402_settlement_pending; a transaction reference is not confirmation that settlement completed. */
+                    "payment-response": components["headers"]["X402PaymentResponse"];
+                    "retry-after": components["headers"]["X402RetryAfter"];
                     [name: string]: unknown;
                 };
                 content: {

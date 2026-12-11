@@ -127,7 +127,7 @@ test("the unconditional request guard precedes checkout and shares the write-mod
     [],
   );
   for (const step of publishSteps.filter((step) =>
-    /npm run (?:r2:upload|kv:publish)|node scripts\/r2-(?:registry|history)-gc\.ts --write/.test(
+    /npm run (?:registry:stage|registry:publish)|node scripts\/r2-(?:registry|history)-gc\.ts --write/.test(
       step.run ?? "",
     ),
   )) {

@@ -35,7 +35,8 @@
 -- `chain.total_hotkey_alpha` / `chain.hotkey_alpha` do not exist, and
 -- `chain.neurons` has the same registered-only hole.
 --
--- SHAPE MIRRORS 0017_account_balances.sql, including its prune posture: the
+-- SHAPE MIRRORED the account balance ledger (0017, since removed with its
+-- table), including its prune posture: the
 -- producer skips a zero pool rather than writing a zero row, so "absent from
 -- the batch" says nothing about a pool's size and a prune would delete exactly
 -- the hotkeys that emptied. Upsert-only on (hotkey, netuid), never deleting.

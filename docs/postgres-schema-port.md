@@ -10,8 +10,8 @@ credential material or production connection settings.
 The import this document qualified is complete and D1 is retired. The
 differential SQLite/PostgreSQL suites it links are pinned at the last commit
 that ran them; each family's runtime behaviour is owned by its native
-PostgreSQL suites (for example `tests/root-basket-runtime.pg18.ts`,
-`tests/native-raw-capture.pg18.ts` and `tests/pg-account-state.pg18.ts`).
+PostgreSQL suites (for example `tests/native-raw-capture.pg18.ts` and
+`tests/pg-account-state.pg18.ts`).
 
 ## Source baseline and complete coverage
 
@@ -181,8 +181,10 @@ the established fixture database and immutable PostgreSQL 18.6 image.
 
 The retained runtime port (its sync route, readers and PostgreSQL capability)
 is retired: the copy had no writer once the chain core held every block from
-genesis, and the block routes read the chain core alone. The `retained` tables
-stay in place until a later migration drops them.
+genesis, and the block routes read the chain core alone. Migration 0130 drops
+the `retained` tables, view and schema, with the copy's two `source_meta`
+ledgers, once the chain core's blocks coverage holds every height the view
+served.
 [Cursor index](../migrations/postgres/0003_retained_feed_order.sql)
 
 ## Raw-capture staging and archive transitions

@@ -22,7 +22,6 @@ import {
   chainDetailHead,
   formatChainEvent,
   hotBlockNumber,
-  isEmptyChainEventPayload,
   isEmptyEventPayload,
   isEmptyExtrinsicPayload,
   loadBlockChainEventsHotTier,
@@ -183,8 +182,6 @@ describe("the empty-payload predicates", () => {
     assert.equal(isEmptyExtrinsicPayload({ extrinsic_count: 3 }), false);
     assert.equal(isEmptyEventPayload({ event_count: 0 }), true);
     assert.equal(isEmptyEventPayload({ event_count: 12 }), false);
-    assert.equal(isEmptyChainEventPayload({ count: 0 }), true);
-    assert.equal(isEmptyChainEventPayload({ count: 400 }), false);
   });
 });
 

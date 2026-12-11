@@ -325,22 +325,6 @@ export function subnetOwnershipSyncRowSchema({
     .superRefine((row, ctx) => onlyKnownColumns(columns)(row as Row, ctx));
 }
 
-/** account_balances. Both amounts are non-negative TAO. */
-export function accountBalanceSyncRowSchema({
-  columns,
-  minCapturedAtMs,
-  maxKeyBytes,
-}: SyncRowSchemaOptions & { maxKeyBytes: number }) {
-  return z
-    .looseObject({
-      ss58: keyString(maxKeyBytes),
-      free_tao: z.number().finite("must be finite").min(0),
-      reserved_tao: z.number().finite("must be finite").min(0),
-      captured_at: capturedAtMs(minCapturedAtMs),
-    })
-    .superRefine((row, ctx) => onlyKnownColumns(columns)(row as Row, ctx));
-}
-
 export type SyncRowsResult = { ok: true } | { ok: false; error: string };
 
 /**

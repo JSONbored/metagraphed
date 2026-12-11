@@ -1,10 +1,8 @@
 // GET /api/v1/subnets/{netuid}/alpha-assets (#13165; #13161, epic #13142).
-// One subnet's AlphaAssets accounting, served live from app.alpha_assets
-// (migration 0049) through the native store seam. The table's writers -- the
-// engine's AlphaAssets.TotalAlphaIssuance / AlphaAssets.AlphaBurned /
-// AlphaAssets.AlphaRecycled decode -- land separately, so until a store is
-// bound and filled this route serves the schema-stable decline below, never
-// a fabricated zero-issuance subnet.
+// One subnet's AlphaAssets accounting, served live from the newest
+// market.pool_samples capture (migration 0074) through the native store seam.
+// Until a store is bound and filled this route serves the schema-stable
+// decline below, never a fabricated zero-issuance subnet.
 import { z } from "zod";
 
 export const SubnetAlphaAssetsStateSchema = z

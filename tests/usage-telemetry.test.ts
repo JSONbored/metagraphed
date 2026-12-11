@@ -1959,7 +1959,7 @@ describe("classifyMcpErrorType", () => {
     // These reach toolError from helper modules that mint their own codes and
     // are the reason the classifier is not a hand-maintained lookup alone.
     assert.equal(
-      classifyMcpErrorType("account_balances_sync_unavailable"),
+      classifyMcpErrorType("account_identity_sync_unavailable"),
       "api_5xx",
     );
     assert.equal(classifyMcpErrorType("provider_unreachable"), "api_5xx");

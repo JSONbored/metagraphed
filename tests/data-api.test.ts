@@ -31,10 +31,7 @@ const SUBNET_HYPERPARAMS_SYNC_SECRET = "test-subnet-hyperparams-sync-secret";
 const SUBNET_LOCKS_SYNC_SECRET = "test-subnet-locks-sync-secret";
 const ACCOUNT_IDENTITY_SYNC_SECRET = "test-account-identity-sync-secret";
 const SUBNET_IDENTITY_SYNC_SECRET = "test-subnet-identity-sync-secret";
-const HEALTH_CHECKS_SYNC_SECRET = "test-health-checks-sync-secret";
 const SUBNET_SNAPSHOT_SYNC_SECRET = "test-subnet-snapshot-sync-secret";
-const RPC_USAGE_SYNC_SECRET = "test-rpc-usage-sync-secret";
-const ACCOUNT_BALANCES_SYNC_SECRET = "test-account-balances-sync-secret";
 /** Statements the write path issued, so a test can assert the snapshot really
  *  reached the store rather than merely being acknowledged.
  *
@@ -69,10 +66,7 @@ const env = {
   SUBNET_LOCKS_SYNC_SECRET,
   ACCOUNT_IDENTITY_SYNC_SECRET,
   SUBNET_IDENTITY_SYNC_SECRET,
-  HEALTH_CHECKS_SYNC_SECRET,
   SUBNET_SNAPSHOT_SYNC_SECRET,
-  RPC_USAGE_SYNC_SECRET,
-  ACCOUNT_BALANCES_SYNC_SECRET,
 };
 const ctx = { waitUntil() {} } as unknown as ExecutionContext;
 const req = (path: string, init?: RequestInit) =>
@@ -1005,98 +999,6 @@ test("account-identity-sync rejects an empty array (400)", async () => {
     secret: ACCOUNT_IDENTITY_SYNC_SECRET,
   });
   expect(res.status).toBe(400);
-});
-
-// #6742: POST /api/v1/internal/account-balances-sync -- the write path into
-// account_balances (see workers/data-api.ts's handleAccountBalancesSync).
-// A latest-only upsert on a single-column key.
-function accountBalanceRow(overrides = {}) {
-  return {
-    ss58: "5Whale1",
-    free_tao: 1000.5,
-    reserved_tao: 25.25,
-    captured_at: 1_780_000_000_000,
-    ...overrides,
-  };
-}
-
-function postAccountBalances(
-  body: unknown,
-  { secret, raw }: { secret?: string; raw?: string } = {},
-) {
-  const headers: Record<string, string> = {
-    "content-type": "application/json",
-  };
-  if (secret !== undefined) headers["x-account-balances-sync-token"] = secret;
-  return req("/api/v1/internal/account-balances-sync", {
-    method: "POST",
-    headers,
-    body: raw !== undefined ? raw : JSON.stringify(body ?? []),
-  });
-}
-
-test("account-balances-sync rejects a missing or wrong token (401)", async () => {
-  const wrong = await postAccountBalances([accountBalanceRow()], {
-    secret: "nope",
-  });
-  expect(wrong.status).toBe(401);
-  const missing = await postAccountBalances([accountBalanceRow()]);
-  expect(missing.status).toBe(401);
-});
-
-test("account-balances-sync is disabled (503) when ACCOUNT_BALANCES_SYNC_SECRET is not configured", async () => {
-  const res = await worker.fetch(
-    new Request("https://d/api/v1/internal/account-balances-sync", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-account-balances-sync-token": ACCOUNT_BALANCES_SYNC_SECRET,
-      },
-      body: JSON.stringify([accountBalanceRow()]),
-    }),
-    dataApiEnv({ ...env, ACCOUNT_BALANCES_SYNC_SECRET: undefined }),
-    ctx,
-  );
-  expect(res.status).toBe(503);
-});
-
-test("account-balances-sync accepts the lane onto the queue (#9478)", async () => {
-  // It answered 503 for the whole period top-holders was frozen (#9193 retired
-  // it with the box), which is why /api/v1/accounts/top-holders served a
-  // `captured_at` stuck at 2026-08-02. The end-to-end write contract lives in
-  // tests/data-api-account-balances.test.ts against a real SQLite database;
-  // this asserts only that the route no longer dead-ends here.
-  //
-  // `stores: ["queue"]` since metagraphed-infra#353: the route is enqueue-only,
-  // and the D1 write it used to do inline is the consumer's now. So the binding
-  // this route needs is SYNC_BATCHES, which this env did not have.
-  const enqueued: unknown[] = [];
-  const res = await worker.fetch(
-    new Request("https://d/api/v1/internal/account-balances-sync", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-account-balances-sync-token": ACCOUNT_BALANCES_SYNC_SECRET,
-      },
-      body: JSON.stringify([accountBalanceRow()]),
-    }),
-    dataApiEnv({
-      ...env,
-      SYNC_BATCHES: {
-        send: async (m: unknown) => {
-          enqueued.push(m);
-        },
-      },
-    }),
-    ctx,
-  );
-  expect(res.status).toBe(200);
-  expect(await res.json()).toMatchObject({
-    ok: true,
-    account_balances_written: 1,
-    stores: ["queue"],
-  });
-  expect(enqueued).toHaveLength(1);
 });
 
 // #4832 Tier 2: the 12 chain-wide account_events analytics routes

@@ -127,7 +127,7 @@ import { buildChainWeights } from "../../src/chain-weights.ts";
 import { buildChainWeightSetters } from "../../src/chain-weight-setters.ts";
 import { buildChainStakeFlow } from "../../src/chain-stake-flow.ts";
 import { loadChainTransfersFromArtifact } from "../../src/chain-transfers-artifact.ts";
-import { loadChainStakeFlowFromArtifact } from "../../src/chain-stake-flow-artifact.ts";
+import { loadChainStakeFlow } from "../../src/chain-core-stake-flow.ts";
 import { loadChainRegistrationsFromArtifact } from "../../src/chain-registrations-artifact.ts";
 import {
   loadChainDeregistrationsFromArtifact,
@@ -1347,7 +1347,7 @@ export async function handleChainStakeFlow(
   env: Env,
   url: URL,
   ctx: EdgeCacheCtx = {},
-  /** Which chain's projection to serve (#9412). */
+  /** Which chain to read (#9412). */
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
 ): Promise<Response> {
   const { label } = analyticsWindow(url);
@@ -1366,19 +1366,12 @@ export async function handleChainStakeFlow(
     env,
     edgeCacheScope("chain-stake-flow", network),
     async () => {
-      // #4909 D1 retirement: account_events' D1 write path is retired (#4772)
-      // and the table is dropped in production, so a store query here would
-      // always miss (#6013). Postgres → schema-stable empty stub, never a
-      // live store read.
+      // The window's per-(netuid, event_kind) groups from the chain core's
+      // account index at request time; the shared builder owns ranking and
+      // the limit (src/chain-core-stake-flow.ts). A window the core cannot
+      // answer whole is the schema-stable unmeasured card.
       const data =
-        // NO TIER READ (#10190): METAGRAPH_ACCOUNT_EVENTS_SOURCE reads "retired" in
-        // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
-        // resolved to null before it could touch DATA_API.
-        // The projection tier (#9146): a cron recomputes this window's
-        // per-(netuid, event_kind) aggregate from the lakehouse; the shared
-        // builder owns ranking and the limit. See
-        // src/chain-stake-flow-artifact.ts.
-        (await loadChainStakeFlowFromArtifact(
+        (await loadChainStakeFlow(
           env,
           {
             window: label,

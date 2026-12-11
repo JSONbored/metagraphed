@@ -43,25 +43,26 @@ describe("laneSilenceCadenceMs", () => {
   test("takes the observed gap when it exceeds the declared cadence", () => {
     // Observation is the half that notices a real interval drifting away from
     // the configured one -- the floor must not throw that away.
-    const observed = 40 * 60 * MIN; // 40h, past account_balances' declared 6h
-    assert.equal(laneSilenceCadenceMs("account-balances", observed), observed);
+    const observed = 40 * 60 * MIN; // 40h, past account_identity's declared 24h
+    assert.equal(laneSilenceCadenceMs("account-identity", observed), observed);
   });
 
   test("takes the declared cadence when the observation reads short", () => {
     // The `neon:*-pass` case: a burst then silence, so the max gap inside the
-    // burst is minutes against a six-hour producer.
+    // burst is minutes against a 15-minute producer.
     assert.equal(
-      laneSilenceCadenceMs("neon:account-balances-pass", 48 * MIN),
-      cadenceMs("account_balances"),
+      laneSilenceCadenceMs("neon:neurons-pass", 4 * MIN),
+      cadenceMs("metagraph"),
     );
   });
 
   test("a mirror writing many rows per pass cannot drive the bound to zero", () => {
-    // The measured `neon:account-balances` pathology: mean 1 minute, median 0.
-    // Even handed a 1-minute observation the bound stays at its producer's 6h.
+    // The measured `neon:account-balances` pathology (since retired): mean 1
+    // minute, median 0. Even handed a 1-minute observation the bound stays at
+    // its producer's 24h.
     assert.equal(
-      laneSilenceCadenceMs("neon:account-balances", 1 * MIN),
-      cadenceMs("account_balances"),
+      laneSilenceCadenceMs("neon:account-identity", 1 * MIN),
+      cadenceMs("account_identity"),
     );
   });
 
@@ -119,8 +120,9 @@ describe("LANE_PRODUCER", () => {
       if (!producer) continue;
       declarations.push([lane, producer]);
     }
+    // Two since the account-balances watchdog retired with its lane.
     assert.ok(
-      declarations.length >= 3,
+      declarations.length >= 2,
       `expected several per-lane staleness watchdogs, found ${declarations.length}`,
     );
     for (const [lane, producer] of declarations) {
@@ -166,8 +168,9 @@ describe("LANE_PRODUCER", () => {
         l.startsWith("neon:") &&
         l.slice("neon:".length).replace(/-(pass|prune)$/, "") in LANE_PRODUCER,
     );
+    // Five since the account-balances lane and its pass mirror retired.
     assert.ok(
-      pairs.length >= 6,
+      pairs.length >= 5,
       `expected several mirror/bare pairs, found ${pairs.length}`,
     );
     assert.deepEqual(unmapped, []);
@@ -175,7 +178,6 @@ describe("LANE_PRODUCER", () => {
 
   test("a mirror shares its parent's producer", () => {
     for (const [mirror, parent] of [
-      ["neon:account-balances", "account-balances"],
       ["neon:neurons", "neurons"],
       ["neon:account-identity", "account-identity"],
       ["neon:subnet-hyperparams", "subnet-hyperparams"],

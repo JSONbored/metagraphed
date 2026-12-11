@@ -416,7 +416,7 @@ export type DeploymentEnvironment = "production" | "development";
  * because a telemetry dimension must never be the thing that breaks a request.
  *
  * Typed `Partial<WorkerVersionMetadata>` against Cloudflare's own generated
- * binding type (workers/worker-configuration.d.ts) rather than a hand-written
+ * binding type (workers/workerd-runtime.d.ts) rather than a hand-written
  * shape -- but PARTIAL, because the generated type describes the binding as it
  * exists on a real deployment, and the case this function exists to detect is
  * precisely the one where it does not.

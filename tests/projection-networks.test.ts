@@ -19,6 +19,7 @@ import { loadChainPrometheusFromArtifact } from "../src/chain-prometheus-artifac
 import { loadChainWeightsFromArtifact } from "../src/chain-weights-artifact.ts";
 import { loadChainWeightSettersFromArtifact } from "../src/chain-weight-setters-artifact.ts";
 import {
+  CHAIN_CORE_TABLE_ROUTE_PATHS,
   isProjectionRouteTemplate,
   PROJECTION_ROUTE_PATHS,
 } from "../src/projection-routes.ts";
@@ -77,6 +78,16 @@ describe("the projection route list is derived from the router", () => {
         isProjectionRouteTemplate(template),
         `${template} is listed but the predicate does not recognise it`,
       );
+    }
+    // The chain-core routes the same table dispatches: served off mainnet
+    // too, and never mistaken for a lane-backed projection route.
+    for (const template of CHAIN_CORE_TABLE_ROUTE_PATHS) {
+      assert.equal(
+        isMainnetOnlyApiPath(concretePath(template)),
+        false,
+        `${template} is dispatched by the projection table but still gated`,
+      );
+      assert.equal(isProjectionRouteTemplate(template), false);
     }
   });
 

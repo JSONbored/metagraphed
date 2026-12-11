@@ -199,7 +199,7 @@ export async function encryptPushPayload(
   const sharedSecret = new Uint8Array(
     await crypto.subtle.deriveBits(
       // `public`, not `$public`: the generated types misname this member, and
-      // workers/env-extra.d.ts corrects it by declaration merge rather than
+      // workers/native-env.d.ts corrects it by declaration merge rather than
       // this call site asserting past the whole parameter (#11339).
       { name: "ECDH", public: uaKey },
       serverKeys.privateKey,

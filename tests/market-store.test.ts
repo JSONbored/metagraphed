@@ -176,6 +176,7 @@ beforeEach(async () => {
     "0061_subnet_commitments.sql",
     "0074_market.sql",
     "0078_market_economics.sql",
+    "0133_basket_targets_count.sql",
     "0080_market_pool_days.sql",
     "0081_market_registration_cost.sql",
     "0088_market_chain_params.sql",
@@ -680,50 +681,22 @@ describe("gamma state as validity ranges", () => {
 });
 
 describe("the store contracts answered from the typed tables", () => {
-  const legacyRows = (rows: Record<string, unknown>[]) => async () => rows;
-  const legacy = {
-    gamma: {
-      latest: legacyRows([{ price: "legacy" }]),
-      history: legacyRows([{ price: "a" }, { price: "b" }]),
-      chain: legacyRows([{ netuid: 1, price: "legacy" }]),
-      enabled: legacyRows([{ enabled: false, captured_at: "1" }]),
-    },
-    deposits: { rows: legacyRows([{ hotkey: "legacy" }]) },
-    services: {
-      rows: legacyRows([{ hotkey: "legacy" }]),
-      observedAt: async () => "1",
-    },
-    swap: { latest: legacyRows([{ tao_reservoir: "legacy" }]) },
-    alphaAssets: { latest: legacyRows([{ total_issuance: "legacy" }]) },
-    oracle: {
-      rows: legacyRows([{ block_number: "1" }, { block_number: "2" }]),
-    },
-  };
-
-  test("each read is the app table's until the typed family holds it", async () => {
+  test("each read is empty until the typed family holds it", async () => {
     await chainCore(10);
     const { createTypedEconomicsStores } =
       await import("../src/typed-economics-stores.ts");
-    const stores = createTypedEconomicsStores(source(db, "market"), legacy);
-    // Nothing typed yet: every read is the app table's.
-    assert.deepEqual(await stores.gamma.latest(19), [{ price: "legacy" }]);
-    assert.equal((await stores.gamma.history(19)).length, 2);
-    assert.deepEqual(await stores.deposits.rows(), [{ hotkey: "legacy" }]);
-    assert.deepEqual(await stores.services.rows(3), [{ hotkey: "legacy" }]);
-    assert.equal(await stores.services.observedAt?.(), "1");
-    assert.deepEqual(await stores.swap.latest(19), [
-      { tao_reservoir: "legacy" },
-    ]);
-    assert.deepEqual(await stores.alphaAssets.latest(19), [
-      { total_issuance: "legacy" },
-    ]);
-    assert.deepEqual(await stores.gamma.chain(), [
-      { netuid: 1, price: "legacy" },
-    ]);
-    assert.deepEqual(await stores.gamma.enabled(), [
-      { enabled: false, captured_at: "1" },
-    ]);
-    assert.equal((await stores.oracle.rows()).length, 2);
+    const stores = createTypedEconomicsStores(source(db, "market"));
+    // Nothing typed yet: every read is the routes' empty decline.
+    assert.deepEqual(await stores.gamma.latest(19), []);
+    assert.deepEqual(await stores.gamma.history(19), []);
+    assert.deepEqual(await stores.deposits.rows(), []);
+    assert.deepEqual(await stores.services.rows(3), []);
+    assert.equal(await stores.services.observedAt?.(), null);
+    assert.deepEqual(await stores.swap.latest(19), []);
+    assert.deepEqual(await stores.alphaAssets.latest(19), []);
+    assert.deepEqual(await stores.gamma.chain(), []);
+    assert.deepEqual(await stores.gamma.enabled(), []);
+    assert.deepEqual(await stores.oracle.rows(), []);
 
     // One capture's worth of typed rows.
     const T = 1_796_000_000_000;
@@ -790,12 +763,12 @@ describe("the store contracts answered from the typed tables", () => {
     assert.deepEqual(await stores.gamma.enabled(), [
       { enabled: true, captured_at: String(T + 1) },
     ]);
-    // One typed point is shorter than the app table's two: still the app's.
-    assert.equal((await stores.gamma.history(19))[0].price, "a");
+    // The series is every typed point, newest first.
+    assert.equal((await stores.gamma.history(19)).length, 1);
     await market.writePoolSamples(FIRST + 7, T + 2, [sample(19)]);
-    assert.equal(
-      (await stores.gamma.history(19))[0].price,
-      "140776440917511988",
+    assert.deepEqual(
+      (await stores.gamma.history(19)).map((row) => row.captured_at),
+      [String(T + 2), String(T)],
     );
     assert.deepEqual(await stores.deposits.rows(), [
       {
@@ -835,13 +808,13 @@ describe("the store contracts answered from the typed tables", () => {
       },
     ]);
 
-    // The oracle: typed once its feeds are as many as the app table's.
+    // The oracle: every accepted feed, newest first.
     await market.anchorTaoUsdFeed({
       fedAt: FIRST + 2,
       feed: "187000000000",
       accepted: "186500000000",
     });
-    assert.equal((await stores.oracle.rows()).length, 2);
+    assert.equal((await stores.oracle.rows()).length, 1);
     await market.anchorTaoUsdFeed({
       fedAt: FIRST + 4,
       feed: "187500000000",
@@ -1181,15 +1154,7 @@ describe("the typed stores' own edges", () => {
     await chainCore(10);
     const { createTypedEconomicsStores } =
       await import("../src/typed-economics-stores.ts");
-    const none = async () => [];
-    const stores = createTypedEconomicsStores(source(db, "market"), {
-      gamma: { latest: none, history: none, chain: none, enabled: none },
-      deposits: { rows: none },
-      services: { rows: none },
-      swap: { latest: none },
-      alphaAssets: { latest: none },
-      oracle: { rows: none },
-    });
+    const stores = createTypedEconomicsStores(source(db, "market"));
     await assert.rejects(stores.gamma.latest(65_536), /subnet identity/);
     assert.equal(await stores.services.observedAt?.(), null);
     const gamma = createPgGammaStateStore(source(db, "state"));
@@ -1225,6 +1190,7 @@ describe("migration 0078 after 0077", () => {
       "0074_market.sql",
       "0077_state_storage_values.sql",
       "0078_market_economics.sql",
+      "0133_basket_targets_count.sql",
     ])
       await fresh.exec(migration(file));
     for (const family of [
@@ -1307,6 +1273,9 @@ describe("migration 0078: chain samples, baskets and the new ranges", () => {
     first_block: "8767561",
     provisional: false,
     trading_frozen: byte === 0x22,
+    // A spec-448 summary's weight vector length; the other fund's runtime
+    // has none.
+    targets_count: byte === 0x22 ? 3 : null,
   });
 
   test("a chain sample once a block, a basket sample once an hour, the newest holdings whole", async () => {
@@ -1395,6 +1364,7 @@ describe("migration 0078: chain samples, baskets and the new ranges", () => {
     assert.equal(first.display_price_q64_bits, "17678129737304987292");
     assert.equal(first.provisional, 0);
     assert.equal(first.targets_count, null);
+    assert.equal(listed!.funds[1].targets_count, 3);
     const one = await market.basket("0x" + "22".repeat(32));
     assert.deepEqual(
       one?.holdings.map((h) => [
@@ -1902,6 +1872,7 @@ describe("migration 0080: the pool half of the daily snapshots", () => {
       "0061_subnet_commitments.sql",
       "0074_market.sql",
       "0078_market_economics.sql",
+      "0133_basket_targets_count.sql",
       "0080_market_pool_days.sql",
     ])
       await fresh.exec(migration(file));
@@ -2017,6 +1988,7 @@ describe("migration 0085: the rest of the daily snapshots, typed", () => {
       "0061_subnet_commitments.sql",
       "0074_market.sql",
       "0078_market_economics.sql",
+      "0133_basket_targets_count.sql",
       "0080_market_pool_days.sql",
       "0085_subnet_days.sql",
     ])
@@ -2216,6 +2188,7 @@ describe("migration 0087: app.subnet_snapshots, a view of its typed tables", () 
       "0061_subnet_commitments.sql",
       "0074_market.sql",
       "0078_market_economics.sql",
+      "0133_basket_targets_count.sql",
       "0080_market_pool_days.sql",
       "0085_subnet_days.sql",
     ])

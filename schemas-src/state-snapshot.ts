@@ -16,10 +16,9 @@
 //   (app.coldkey_swap_announcements, app.coldkey_swap_policy,
 //   app.key_successors, migration 0053).
 // - `swap`: Swap.BalancerTaoReservoir, BalancerAlphaReservoir and FeeRate,
-//   per subnet (app.swap_balancer, migration 0049), a capture series.
-// - `alpha-assets`: AlphaAssets.TotalAlphaIssuance, AlphaBurned and
-//   AlphaRecycled, per subnet (app.alpha_assets, migration 0049), a capture
-//   series.
+//   per subnet, and `alpha-assets`: AlphaAssets.TotalAlphaIssuance,
+//   AlphaBurned and AlphaRecycled, per subnet. Both are acknowledged and kept
+//   nowhere: their routes read the market schema's pool samples.
 //
 // - `identities`: SubtensorModule.IdentitiesV2, coldkey -> the seven identity
 //   fields, the whole map (state.identities, migration 0095), validity ranges.

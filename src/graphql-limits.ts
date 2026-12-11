@@ -170,9 +170,9 @@ export const FIELD_COMPLEXITY = {
   subnet_mechanisms: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13163: one bounded read of app.subnet_alpha_dividends (store-capped).
   subnet_alpha_dividends: RELATIONSHIP_FIELD_COMPLEXITY,
-  // #13164: one bounded newest-capture read of app.subnet_gamma.
+  // #13164: one bounded newest-capture read of market.pool_samples.
   subnet_gamma: RELATIONSHIP_FIELD_COMPLEXITY,
-  // #13164: one bounded read of app.gamma_deposits (store-capped).
+  // #13164: one bounded read of state.gamma_deposits (store-capped).
   gamma_deposits: RELATIONSHIP_FIELD_COMPLEXITY,
   // One bounded (168-point) read of market.pool_samples.
   subnet_pool: RELATIONSHIP_FIELD_COMPLEXITY,
@@ -184,11 +184,11 @@ export const FIELD_COMPLEXITY = {
   gamma_spends: RELATIONSHIP_FIELD_COMPLEXITY,
   // Bounded reads of one account's state.gamma_deposits and gamma_spent rows.
   account_gamma: RELATIONSHIP_FIELD_COMPLEXITY,
-  // #13164: one bounded read of a handful of app.subnet_services rows.
+  // #13164: one bounded read of a handful of state.subnet_services rows.
   subnet_services: RELATIONSHIP_FIELD_COMPLEXITY,
-  // #13165: one bounded newest-capture read of app.swap_balancer.
+  // #13165: one bounded newest-capture read of market.pool_samples.
   subnet_swap: RELATIONSHIP_FIELD_COMPLEXITY,
-  // #13165: one bounded newest-capture read of app.alpha_assets.
+  // #13165: one bounded newest-capture read of market.pool_samples.
   subnet_alpha_assets: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13165: one bounded read of the LimitOrders relation events (store-capped).
   subnet_limit_orders: RELATIONSHIP_FIELD_COMPLEXITY,

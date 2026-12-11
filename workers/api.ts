@@ -721,7 +721,6 @@ import { refreshLiveEconomics } from "../src/live-economics-refresh.ts";
 import { runNeuronsStalenessWatchdog } from "../src/neurons-staleness-watchdog.ts";
 import { runLaneAlarm } from "../src/lane-alarm.ts";
 import { runProjectionStalenessWatchdog } from "../src/projection-staleness-watchdog.ts";
-import { runAccountBalancesStalenessWatchdog } from "../src/account-balances-staleness-watchdog.ts";
 import { isFinneySs58Address } from "../src/finney-ss58.ts";
 import { safeBlockNumber } from "../src/history-readers.ts";
 import { isU16Netuid } from "../src/subnet-recycled.ts";
@@ -1001,7 +1000,10 @@ import {
   CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS,
   CHAIN_HISTORY_SERVED_OFF_MAINNET,
 } from "../src/chain-history-routes.ts";
-import { PROJECTION_ROUTE_PATHS } from "../src/projection-routes.ts";
+import {
+  CHAIN_CORE_TABLE_ROUTE_PATHS,
+  PROJECTION_ROUTE_PATHS,
+} from "../src/projection-routes.ts";
 import {
   subnetNewsItems,
   type ChainEventRow,
@@ -1017,7 +1019,7 @@ import {
   type TieredRateLimitConfig,
   type TieredRateLimitResult,
 } from "./tiered-rate-limit.ts";
-import { buildTierPolicies } from "../src/api-tiers.ts";
+import { buildTierPolicies, DATA_TIERED_RATE_LIMIT } from "../src/api-tiers.ts";
 import {
   API_KEY_LOOKUP_TOKEN_HEADER,
   API_KEY_REFUSAL_MESSAGES,
@@ -1102,21 +1104,7 @@ import { ENTITY_LABELS_ARTIFACT } from "../src/entity-labels.ts";
 import { LIVE_CRON_PROBER } from "../src/field-provenance.ts";
 import { readStore, recordOrNull } from "../src/read-store.ts";
 
-// #8386: anonymous stays the existing, regression-tested DATA_RATE_LIMITER
-// policy (60/60s, unchanged); a caller with a valid mg_... key gets 5x via a
-// SEPARATE Cloudflare Rate Limiting binding (DATA_RATE_LIMITER_KEYED,
-// wrangler.jsonc), never the same binding with a different number -- one
-// named binding is always one fixed limit/period pair.
-// Exported for tests/api-tiers.test.ts, which pins every tier's advertised
-// limit against the wrangler.jsonc binding that actually enforces it.
-export const DATA_TIERED_RATE_LIMIT: TieredRateLimitConfig = {
-  anonymous: { envVar: "DATA_RATE_LIMITER", limit: 60, windowSeconds: 60 },
-  keyed: { envVar: "DATA_RATE_LIMITER_KEYED", limit: 300, windowSeconds: 60 },
-  // #8608: per-tier ceilings. `free` keeps DATA_RATE_LIMITER_KEYED's existing
-  // 300/min; community and paid get their own bindings (src/api-tiers.ts).
-  tiers: buildTierPolicies("DATA_RATE_LIMITER", 300),
-  keyPrefix: "data",
-};
+export { DATA_TIERED_RATE_LIMIT } from "../src/api-tiers.ts";
 
 // Route-template matchers for #8597's usage rollup, built once at module load
 // from the SAME API_ROUTES table the dispatcher uses. Reusing that table is the
@@ -3050,14 +3038,6 @@ export const STALENESS_WATCHDOGS: ReadonlyArray<
     run: ({ env }) => runProjectionStalenessWatchdog(env),
   },
   {
-    // #9478. The SOURCE side of the top-holders watchdog rather than a
-    // replacement: that one watches the served artifact, this one the store
-    // table it is composed from, and the two fail independently.
-    name: "account-balances-staleness",
-    everyMinutes: 30,
-    run: ({ env }) => runAccountBalancesStalenessWatchdog(env),
-  },
-  {
     // #9464. Named for the FLOW row because this module writes two verdicts
     // (`top-holders-flow-staleness` and `top-holders-holdings-staleness`) on
     // every run, so either is a true last-run stamp and the gate needs one.
@@ -3928,33 +3908,23 @@ const CHAIN_EVENTS_PROXY_CACHE_TTL_SECONDS = 60;
  * How long one chain-events answer may sit at the edge (#11003).
  *
  * The flat 60 s this replaces was throwing away answers incapable of changing.
- * `chainEventsCacheKey` is namespaced by contract version, network and the block
- * ref, so a LAKEHOUSE answer for ONE BLOCK cannot go stale within its own key —
- * it is decoded, settled history. Production showed the cost of pretending
- * otherwise: a `cache_status: STALE` on finalized block 8803453, i.e. an answer
- * we computed, stored, discarded 60 seconds later, and re-derived with another
- * scan.
+ * `chainEventsCacheKey` is namespaced by contract version, network and the
+ * full request, so an answer whose whole window is FINAL cannot go stale within
+ * its own key. Production showed the cost of pretending otherwise: a
+ * `cache_status: STALE` on finalized block 8803453, i.e. an answer we
+ * computed, stored, discarded 60 seconds later, and re-derived.
  *
- * BOTH conditions are required, and the second is the one that is easy to miss.
- *
- *  - COLD TIER, because a hot-window answer is still inside the live-follow
- *    range and may yet move. This is the same signal #11001's chain-detail cache
- *    reads, deliberately: the tier IS the immutability, and neither cache
- *    derives a block-depth rule of its own that would then have to agree.
- *
- *  - BLOCK-SCOPED, because this handler also serves the /api/v1/chain-events
- *    FEED and its /stats aggregate, and those are not immutable at all. A feed
- *    page is a window over a growing stream: new events land, and the same
- *    key's correct answer changes. Only a single block's events are fixed, so
- *    only they earn the long TTL — the feed keeps 60 s.
+ * FINALITY, not a tier label, decides it. The chain core writes finalized
+ * blocks only, so the reader marks an answer `final` when its window lies at
+ * or below the coverage's head: one block's events, and a feed page a cursor
+ * or `before` pins there. Page 1 reads down from the moving head, and the
+ * stats aggregate covers the newest blocks, so neither is final and both keep
+ * 60 s; so does anything the reader did not mark.
  */
 export function chainEventsCacheTtlSeconds(
-  url: URL,
-  answer: { source?: string } | null,
+  answer: { final?: boolean } | null,
 ): number {
-  const blockScoped = BLOCK_CHAIN_EVENTS_PATH_PATTERN.test(url.pathname);
-  const settled = answer?.source === "lakehouse-cold-tier";
-  return blockScoped && settled
+  return answer?.final === true
     ? CHAIN_DETAIL_EDGE_CACHE_TTL_SECONDS
     : CHAIN_EVENTS_PROXY_CACHE_TTL_SECONDS;
 }
@@ -4324,36 +4294,31 @@ export async function handleChainEventsFamily(
     : null;
 
   if (!answer) {
-    // #9208/#9260: the TIERED block-detail read first. /blocks/{n}/chain-events
-    // is the one route here a user reaches by clicking a block, so it routes
-    // hot above the decode seam, lakehouse at or below it, and DECLINES for the
-    // gap between them rather than degrading to an `events: []` no caller can
-    // tell from a quiet block. A gap is transient by definition and is returned
-    // WITHOUT being cached.
+    // #9208/#9260: the block-detail read first. /blocks/{n}/chain-events is
+    // the one route here a user reaches by clicking a block, so it answers
+    // from the chain core inside the events coverage and DECLINES outside it
+    // rather than degrading to an `events: []` no caller can tell from a quiet
+    // block. A gap is transient by definition and is returned WITHOUT being
+    // cached.
     const hot = await hotTierBlockChainEvents(env, url, chain);
     if (hot?.kind === "gap") return chainDetailGapResponse(hot);
     answer =
       hot?.kind === "answer"
-        ? {
-            data: hot.data,
-            // Name the tier that ACTUALLY served. Labelling a lakehouse row as
-            // the hot tier's would make the one thing this meta exists to
-            // report -- which store answered -- a guess.
-            source:
-              hot.tier === "cold"
-                ? "lakehouse-cold-tier"
-                : "chain-detail-hot-tier",
-          }
+        ? // The chain core holds finalized blocks only, so one block's
+          // events are final the moment they answer.
+          { data: hot.data, source: "chain-detail-hot-tier", final: true }
         : await coldTierChainEventsPayload(env, url, chain);
     if (answer && cacheable) {
+      const { data, source } = answer;
+      const ttl = chainEventsCacheTtlSeconds(answer);
       cacheWrite(ctx, () =>
         cacheable.store.put(
           cacheable.key,
-          new Response(JSON.stringify(answer), {
+          new Response(JSON.stringify({ data, source }), {
             status: 200,
             headers: {
               "content-type": "application/json",
-              "cache-control": `public, s-maxage=${chainEventsCacheTtlSeconds(url, answer)}`,
+              "cache-control": `public, s-maxage=${ttl}`,
             },
           }),
         ),
@@ -5140,32 +5105,6 @@ async function handleSubnetOwnershipSyncProxy(request: Request, env: Env) {
       "The subnet-ownership sync tier is not bound to this deployment.",
     unreadableMessage:
       "The subnet-ownership sync tier returned an unreadable response.",
-  });
-}
-
-// Proxies POST /api/v1/internal/account-balances-sync -- the write path into
-// account_balances (#6742). Same DATA_API service binding as the other
-// internal sync routes above. This proxy was missing entirely (data-api.ts's
-// own handleAccountBalancesSync existed, but nothing in this public-facing
-// Worker ever forwarded to it) -- confirmed live 2026-07-19: every real
-// data-refresh-cron run since #6742 shipped 405'd on this exact route,
-// meaning account_balances has never received a row from any caller.
-async function handleAccountBalancesSyncProxy(request: Request, env: Env) {
-  return proxyToDataApi(request, env, {
-    code: "account_balances_sync_unavailable",
-    notBoundMessage:
-      "The account-balances sync tier is not bound to this deployment.",
-    unreadableMessage:
-      "The account-balances sync tier returned an unreadable response.",
-  });
-}
-
-async function handleRootBasketCaptureSyncProxy(request: Request, env: Env) {
-  return proxyToDataApi(request, env, {
-    code: "root_basket_capture_sync_unavailable",
-    notBoundMessage: "The root basket capture sync tier is not bound.",
-    unreadableMessage:
-      "The root basket capture sync tier returned an unreadable response.",
   });
 }
 
@@ -6090,6 +6029,7 @@ async function dispatchRequest(
             ...LIVE_CHAIN_ROUTE_PATHS,
             ...CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS,
             ...PROJECTION_ROUTE_PATHS,
+            ...CHAIN_CORE_TABLE_ROUTE_PATHS,
           ],
         }),
         meta: { contract_version: contractVersion(env) },
@@ -6342,14 +6282,6 @@ async function dispatchRequest(
   }
   if (url.pathname === "/api/v1/internal/subnet-ownership-sync") {
     return handleSubnetOwnershipSyncProxy(request, env);
-  }
-  // The write path into account_balances (#6742) -- data-refresh-cron's
-  // account-balances job POSTs here. Same DATA_API service binding.
-  if (url.pathname === "/api/v1/internal/account-balances-sync") {
-    return handleAccountBalancesSyncProxy(request, env);
-  }
-  if (url.pathname === "/api/v1/internal/root-basket-capture-sync") {
-    return handleRootBasketCaptureSyncProxy(request, env);
   }
   // The write path for the producer's state-family snapshots
   // (src/state-snapshot-sync.ts): one path per family, every one a POST the
@@ -7213,14 +7145,15 @@ async function dispatchRequest(
     if (stakeFlowMatch) {
       // Net stake flow summed live from account_events over the window —
       // deterministic per request, edge-cache like the sibling analytics routes.
+      // The builder takes the cache's request, so a HEAD reuses the GET entry.
       return withEdgeCache(
         request,
         ctx,
         env,
         "subnet-stake-flow",
-        () =>
+        (cacheRequest) =>
           handleSubnetStakeFlow(
-            request,
+            cacheRequest,
             env,
             Number(stakeFlowMatch[1]),
             resolved.url,
@@ -9018,8 +8951,8 @@ export function isMainnetOnlyApiPath(pathname: string) {
     pathname === CHAIN_BASKET_COVERAGE_PATH ||
     VALIDATOR_BASKET_PATH_PATTERN.test(pathname) ||
     VALIDATOR_BASKET_HISTORY_PATH_PATTERN.test(pathname) ||
-    // #13164: app.subnet_gamma / app.chain_gamma / app.gamma_deposits /
-    // app.subnet_services carry no network dimension.
+    // #13164: market.pool_samples / state.gamma_network /
+    // state.gamma_deposits / state.subnet_services carry no network dimension.
     SUBNET_GAMMA_HISTORY_PATH_PATTERN.test(pathname) ||
     SUBNET_GAMMA_PATH_PATTERN.test(pathname) ||
     pathname === CHAIN_GAMMA_PATH ||
@@ -9062,8 +8995,7 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // state.metagraph_epochs and state.weights carry no network dimension,
     // and the funder read is finney's.
     SUBNET_INSIDER_SIGNALS_PATH_PATTERN.test(pathname) ||
-    // #13165: app.swap_balancer / app.alpha_assets carry no network
-    // dimension.
+    // #13165: market.pool_samples carries no network dimension.
     SUBNET_SWAP_PATH_PATTERN.test(pathname) ||
     SUBNET_ALPHA_ASSETS_PATH_PATTERN.test(pathname) ||
     SUBNET_LIMIT_ORDERS_PATH_PATTERN.test(pathname) ||

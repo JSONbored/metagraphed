@@ -16,6 +16,7 @@ import {
 } from "../src/native-source-manifest.ts";
 import type { NativeSource } from "../src/native-api-process.ts";
 import type { NativeCronOwner } from "../src/pg-cron.ts";
+import type { NativeSettingsByOwner } from "../src/native-runtime-settings.ts";
 import { NATIVE_RATE_POLICIES } from "../src/native-rate-policies.ts";
 import { NATIVE_CONFORMANCE_CONTRACT } from "../src/native-conformance-contract.ts";
 
@@ -25,7 +26,6 @@ const owners = {
   chain: "owner",
   jobs: "owner",
   realtime: "owner",
-  retained: "owner",
   search: "owner",
   state: "owner",
   market: "owner",
@@ -80,7 +80,7 @@ test("native settings retain reviewed feature defaults without legacy selectors"
   }
   assert(Object.isFrozen(NATIVE_SETTING_KEYS));
   const supplemental = readFileSync(
-    new URL("../workers/env-extra.d.ts", import.meta.url),
+    new URL("../workers/native-env.d.ts", import.meta.url),
     "utf8",
   );
   const constructedOrRetired = new Set([
@@ -91,7 +91,7 @@ test("native settings retain reviewed feature defaults without legacy selectors"
     "RuntimeSecretEnv",
     "ChainHeadPollEnv",
     "RawCaptureLaneEnv",
-    "RpcUsageAnalyticsEnv",
+    "RpcUsageStoreEnv",
   ]) {
     const body = supplemental
       .split(`interface ${name} {`, 2)[1]!
@@ -103,6 +103,26 @@ test("native settings retain reviewed feature defaults without legacy selectors"
         `Native scalar setting is unreviewed: ${key}`,
       );
   }
+});
+
+test("the Env declares exactly the rate limits the native policies bind", () => {
+  // workers/native-env.d.ts names each limiter by hand, so the set it declares
+  // is held to the policies every owner receives, in both directions: a policy
+  // with no member is an untyped binding, and a member with no policy is a
+  // binding no environment carries.
+  const declared = readFileSync(
+    new URL("../workers/native-env.d.ts", import.meta.url),
+    "utf8",
+  );
+  const member = /^ {2}([A-Z0-9_]+_RATE_LIMITER[A-Z0-9_]*)\??: RateLimit;/gm;
+  const limiters = new Set(
+    [...declared.matchAll(member)].map(([, name]) => name!),
+  );
+  assert(limiters.size > 0, "no rate limiter member was read");
+  assert.deepEqual(
+    [...limiters].sort(),
+    NATIVE_RATE_POLICIES.map((policy) => policy.binding).sort(),
+  );
 });
 
 test("settings reject missing credentials, unknown objects and disabled active features", () => {
@@ -256,34 +276,36 @@ test("owner settings refuse mismatched internal credentials", () => {
   );
 });
 
-test("source ownership covers runtime DDL with separate read-only retained view", () => {
+test("source ownership covers runtime DDL with separate read-only views", () => {
   const declarations = new Map<string, Set<string>>();
   const directory = new URL("../migrations/postgres/", import.meta.url);
   for (const file of readdirSync(directory)
     .filter((name) => name.endsWith(".sql"))
     .sort()) {
     const text = readFileSync(new URL(file, directory), "utf8");
+    // A later migration can retire a table or view (0056 retires the
+    // identity staging twins per infra#820); the census is what the
+    // fully-applied tree leaves, so a DROP subtracts its CREATE. Files
+    // iterate in name order, which is apply order, and statements in text
+    // order, so a view a file drops and recreates (0063) stays declared.
     for (const match of text.matchAll(
-      /CREATE\s+(TABLE|VIEW)\s+(?:IF NOT EXISTS\s+)?([a-z_]+)\.([a-z_0-9]+)/g,
+      /(CREATE|DROP)\s+(TABLE|VIEW)\s+(?:IF (?:NOT )?EXISTS\s+)?([a-z_]+)\.([a-z_0-9]+)/g,
     )) {
-      const [, kind, schema, table] = match;
+      const [, verb, kind, schema, table] = match;
       if (
         schema === "source_meta" ||
         (schema === "app" && table!.startsWith("_"))
       )
         continue;
       const name = schema + (kind === "VIEW" ? "_views" : "");
+      if (verb === "DROP") {
+        declarations.get(name)?.delete(table!);
+        // A schema whose every relation is dropped declares no source.
+        if (declarations.get(name)?.size === 0) declarations.delete(name);
+        continue;
+      }
       if (!declarations.has(name)) declarations.set(name, new Set());
       declarations.get(name)!.add(table!);
-    }
-    // A later migration can retire a table (0056 retires the identity staging
-    // twins per infra#820); the census is what the fully-applied tree leaves,
-    // so a DROP subtracts its CREATE. Files iterate in name order, which is
-    // apply order.
-    for (const match of text.matchAll(
-      /DROP\s+TABLE\s+(?:IF EXISTS\s+)?([a-z_]+)\.([a-z_0-9]+)/g,
-    )) {
-      declarations.get(match[1]!)?.delete(match[2]!);
     }
   }
   const definitions = nativeSourceDefinitions(owners);
@@ -406,4 +428,12 @@ test("a client-credentials declaration is read and validated at start", () => {
       nativeRuntimeSettings("api", { ...api, MCP_OAUTH_CLIENTS: declaration }),
     /MCP_OAUTH_TOKEN_SECRET/,
   );
+});
+
+test("every api setting the settings module declares is a key of Env", () => {
+  // Type-level: a setting the module declares that Env does not carry makes
+  // `carried` false, which fails typecheck before the assertion runs.
+  type Uncarried = Exclude<keyof NativeSettingsByOwner["api"], keyof Env>;
+  const carried: [Uncarried] extends [never] ? true : false = true;
+  assert.equal(carried, true);
 });

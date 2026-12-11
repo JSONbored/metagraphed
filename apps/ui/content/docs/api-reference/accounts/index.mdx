@@ -10,7 +10,7 @@ description: Every Accounts endpoint in the metagraphed API, with its method and
 - [Account Axon Removals](/docs/api-reference/accounts/account-axon-removals) — `GET /api/v1/accounts/{ss58}/axon-removals`\
   Fetch one account's axon-removal footprint per subnet over a recent window (7d/30d/90d): each subnet's AxonInfoRemoved count with the first and last removal timestamps, plus account totals, an HHI concentration of where its teardown activity is focused, and the dominant subnet — read from the account_events AxonInfoRemoved stream, which the runtime has never populated; an empty footprint is marked `degraded` rather than published as a measured zero.
 - [Account Balance](/docs/api-reference/accounts/account-balance) — `GET /api/v1/accounts/{ss58}/balance`\
-  Fetch the live TAO balance (free + reserved, in TAO) for one account, queried from the finney RPC at request time with 60s KV cache.
+  Fetch the TAO balance (free + reserved, in TAO) for one account: on mainnet from the producer's newest System.Account pass in typed state, queried_at that pass's observation time; on testnet from the chain at request time with a 60s KV cache.
 - [Account Balance By Network](/docs/api-reference/accounts/account-balance-by-network) — `GET /api/v1/{network}/accounts/{ss58}/balance`\
   Network-scoped form of /api/v1/accounts/\{ss58}/balance — prefix the route with a network to choose which chain answers it.
 - [Account Balance History](/docs/api-reference/accounts/account-balance-history) — `GET /api/v1/accounts/{ss58}/balance/history`\

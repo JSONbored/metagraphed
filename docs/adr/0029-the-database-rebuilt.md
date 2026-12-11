@@ -1,6 +1,7 @@
 # ADR 0029 — The database, rebuilt: one typed PostgreSQL model filled from the chain
 
-- **Status:** Accepted · phases landing
+- **Status:** Accepted · phases landing; the Parquet cold tier is superseded by
+  [0033](0033-one-database.md), which serves all of history from the database
 - **Date:** 2026-11-27
 - **Supersedes:** the storage decisions of
   [0014](0014-chain-data-infrastructure-and-postgres-cutover.md) (D1 as the live
