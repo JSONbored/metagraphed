@@ -1,4 +1,4 @@
-name: PostgreSQL schema snapshot comparison
+name: PostgreSQL schema snapshot
 
 on:
   pull_request:
@@ -6,6 +6,8 @@ on:
       - .github/workflows/db-schema-snapshot.yml
       - .github/actions/install-deps/**
       - generated/db/schema.json
+      - generated/db/types.ts
+      - db/legacy-row-schema.json
       - migrations/postgres/**
       - package.json
       - package-lock.json
@@ -19,6 +21,8 @@ on:
       - .github/workflows/db-schema-snapshot.yml
       - .github/actions/install-deps/**
       - generated/db/schema.json
+      - generated/db/types.ts
+      - db/legacy-row-schema.json
       - migrations/postgres/**
       - package.json
       - package-lock.json
@@ -85,9 +89,21 @@ jobs:
             sleep 1
           done
           exit 1
-      - name: Replay migrations and compare the schema
+      - name: Regenerate the PostgreSQL snapshot
         timeout-minutes: 5
         run: node --experimental-strip-types tests/db-schema-snapshot.ci.ts
+      - name: Compare the committed database artifacts
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          npm run build:db-types
+          git add --intent-to-add -- generated/db/schema.json
+          if ! git diff --quiet -- generated/db/schema.json generated/db/types.ts; then
+            echo '::group::Database artifact patch'
+            git diff --no-color --no-ext-diff --no-renames -- generated/db/schema.json generated/db/types.ts
+            echo '::endgroup::'
+            exit 1
+          fi
       - name: Show failed fixture logs
         if: failure()
         run: timeout 10 docker logs --tail 80 "$TSDB_CONTAINER" || true

@@ -40,7 +40,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./lib.ts";
 
-const NEON_SNAPSHOT = "generated/db/schema.json";
+const NEON_SNAPSHOT = "db/legacy-row-schema.json";
 const LAKE_SNAPSHOT = "generated/lakehouse/schema.json";
 
 /**

@@ -2,7 +2,7 @@
 // (#10315).
 //
 // The four Iceberg tables were the only store here whose schema generated
-// nothing: `schemas-src/` produces `ApiSchema<>`, `generated/db/schema.json`
+// nothing: `schemas-src/` produces `ApiSchema<>`, `db/legacy-row-schema.json`
 // produces a row interface per Neon table, and the lakehouse produced a
 // convention. Every producer built rows against it from memory -- the Rust
 // decoder by hand, and every ad-hoc projector likewise.

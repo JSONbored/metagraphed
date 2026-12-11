@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Client } from "pg";
 import type { ColumnSnapshot } from "../scripts/generate-db-types.ts";
 import {
@@ -107,72 +107,17 @@ assert.deepEqual(
   [...new Set(columns.map(({ schema }) => schema))],
   servingSchemas,
 );
-const legacy = JSON.parse(
-  readFileSync(new URL("../generated/db/schema.json", import.meta.url), "utf8"),
-) as ColumnSnapshot[];
-const key = ({ table, column }: ColumnSnapshot) =>
-  JSON.stringify([table, column]);
-const legacyByColumn = new Map(legacy.map((row) => [key(row), row]));
-assert.equal(legacyByColumn.size, legacy.length, "Duplicate legacy columns");
-const nativeKeys = new Set(columns.map(key));
-const legacyTables = new Set(legacy.map(({ table }) => table));
-const schemasByTable = new Map<string, Set<string>>();
-
-console.log("::group::Schema-qualified PostgreSQL columns (JSON Lines)");
-for (const row of columns) {
-  let schemas = schemasByTable.get(row.table);
-  if (!schemas) {
-    schemas = new Set();
-    schemasByTable.set(row.table, schemas);
-  }
-  schemas.add(row.schema);
-  console.log(JSON.stringify(row));
-}
-console.log("::endgroup::");
-console.log("::group::Differences from the legacy snapshot (JSON Lines)");
-for (const [table, schemas] of schemasByTable) {
-  if (legacyTables.has(table) && schemas.size > 1)
-    console.log(
-      JSON.stringify({
-        difference: "ambiguous_table",
-        table,
-        schemas: [...schemas],
-      }),
-    );
-}
-let nativeOnly = 0;
-let changed = 0;
-for (const row of columns) {
-  const previous = legacyByColumn.get(key(row));
-  if (!previous) {
-    nativeOnly++;
-    console.log(JSON.stringify({ difference: "native_only", native: row }));
-  } else if (previous.udt !== row.udt || previous.nullable !== row.nullable) {
-    changed++;
-    console.log(
-      JSON.stringify({
-        difference: "column_changed",
-        native: row,
-        legacy: previous,
-      }),
-    );
-  }
-}
-const legacyOnly = legacy.filter((row) => !nativeKeys.has(key(row)));
-for (const row of legacyOnly)
-  console.log(JSON.stringify({ difference: "legacy_only", legacy: row }));
-console.log("::endgroup::");
+const columnKeys = columns.map(({ schema, table, column }) =>
+  JSON.stringify([schema, table, column]),
+);
+assert.equal(new Set(columnKeys).size, columns.length, "Duplicate columns");
+const snapshot = `[\n${columns.map((row) => `  ${JSON.stringify(row)}`).join(",\n")}\n]\n`;
+writeFileSync(new URL("../generated/db/schema.json", import.meta.url), snapshot);
 console.log(
   JSON.stringify({
     migrations: files.length,
     lastMigration: files.at(-1),
     nativeColumns: columns.length,
-    legacyColumns: legacy.length,
-    nativeOnly,
-    changed,
-    legacyOnly: legacyOnly.length,
-    snapshotSha256: createHash("sha256")
-      .update(JSON.stringify(columns))
-      .digest("hex"),
+    snapshotSha256: createHash("sha256").update(snapshot).digest("hex"),
   }),
 );

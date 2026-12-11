@@ -26,7 +26,7 @@ import { repoRoot } from "../scripts/lib.ts";
 
 /** The real snapshot, so the declaration is checked against real columns. */
 const COLUMNS = columnsByTable(
-  readFileSync(path.join(repoRoot, "generated/db/schema.json"), "utf8"),
+  readFileSync(path.join(repoRoot, "db/legacy-row-schema.json"), "utf8"),
 );
 
 /** A valid single-producer declaration, cloned per case so edits stay local. */

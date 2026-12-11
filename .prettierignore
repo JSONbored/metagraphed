@@ -30,6 +30,7 @@ public/llms-full.txt
 public/.well-known
 generated
 schemas/api-components.schema.json
+generated/db/schema.json
 registry/native
 registry/candidates/generated
 registry/subnets/generated
