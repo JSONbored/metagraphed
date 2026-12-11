@@ -558,8 +558,8 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // The transfer lanes' transfer spans (migration 0105) and their window's
   // edge, each filtered by network_id.
   "src/chain-core-transfers.ts",
-  // The stake-flow lane's per-block fold of the account index and its
-  // window's edge, each filtered by network_id.
+  // The stake-flow routes' groups of the account index and their window's
+  // edge, each filtered by network_id.
   "src/chain-core-stake-flow.ts",
   // The day-bucketed extrinsic lanes' day rollups (migration 0119) and their
   // window's partial first day, each filtered by network_id.

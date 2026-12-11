@@ -1,5 +1,5 @@
--- Completeness marker for the hotkey-alpha lane (#9502), the twin of
--- 0020_account_balances_passes.sql.
+-- Completeness marker for the hotkey-alpha lane (#9502), the twin of the
+-- account balance pass ledger (0020, since removed with its table).
 --
 -- WHY THIS LANE NEEDS ONE MORE THAN THE BALANCE LEDGER DID, not less.
 --

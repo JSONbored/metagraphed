@@ -1,4 +1,4 @@
-// Same family contract as chain-stake-flow-artifact.test.ts: the stored
+// Same family contract as chain-transfers-artifact.test.ts: the stored
 // per-subnet rows and the network DISTINCT row flow VERBATIM into the shared
 // buildChainStakeTransfers builder (which owns ranking, the rollup, the
 // distribution, and the limit), and anything that is not the artifact the

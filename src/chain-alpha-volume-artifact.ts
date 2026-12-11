@@ -1,6 +1,6 @@
 // Chain-alpha-volume served from a SCHEDULED PROJECTION artifact when the
 // Postgres tier misses (#9146). Same shape as
-// src/chain-stake-flow-artifact.ts (see src/chain-transfers-artifact.ts's
+// src/chain-transfers-artifact.ts (see that module's
 // header for the projection-vs-reader argument): the chain-alpha-volume lane
 // stores data-api's per-(netuid, event_kind) aggregate rows verbatim for the
 // route's one fixed rolling 24h window, and this reader hands them to the

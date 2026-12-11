@@ -1,4 +1,4 @@
-Synthetic native SQL qualification for all 18 scheduled projection lanes and their 20 output artifacts on each network. No production data or credentials.
+Synthetic native SQL qualification for all 17 scheduled projection lanes and their 19 output artifacts on each network. No production data or credentials.
 
 `native.json.gz` contains table schemas, source records, the 190 distinct canonical SQL statements and their results, and the resulting artifacts. DuckDB 1.5.5 executed the statements with integer division enabled and one thread. The fixture covers exact 7/30/90-day cutoffs, the immediately adjacent milliseconds, null signers and outcomes, nullable amounts and identities, repeated registration slots, Unicode module names, and ownership changes older than the rolling windows. The gzip wrapper uses a zero timestamp. The 16 WeightsSet statements that count only pairs with a subnet (the network setter count and the setter leaderboard, both windows, both networks) carry answers folded from the same records with that predicate, as do the two weights artifacts built from them.
 

@@ -8,7 +8,6 @@ export const D1_EXPORT_TABLES: Record<
   string,
   { keys: string[]; watermark?: string[]; daily?: boolean }
 > = {
-  account_balances: { keys: ["ss58"] },
   account_identity: { keys: ["account"] },
   neurons: { keys: ["netuid", "uid"] },
   neuron_daily: {

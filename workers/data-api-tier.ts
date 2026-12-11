@@ -14,8 +14,8 @@ import { unavailableAccountPortfolioCapital } from "../src/account-portfolio.ts"
 import { STAKE_POOLS_CAPITAL_SOURCE } from "../src/stake-capital-store.ts";
 
 // Store-backed requests forward through the existing DATA_API service binding.
-// D1_STATE_TABLES selects the native D1 owner inside that Worker. The legacy
-// "d1" and "postgres" tier-flag values select forwarding, not a database vendor.
+// The legacy "d1" and "postgres" tier-flag values select forwarding, not a
+// database vendor.
 // Each flag remains scoped to the route family DATA_API actually implements.
 //
 // Normalize HEAD to GET so the public handler can compute response metadata.
@@ -147,11 +147,13 @@ export type ForwardableTierFlag = (typeof FORWARDABLE_TIER_FLAGS)[number];
  * contract without adding a KV read before every cache lookup. The handler's
  * first miss can therefore spend its one storage read on the route-specific
  * materialization rather than reading a pointer first.
+ *
+ * METAGRAPH_NEURONS_SOURCE is fixed at "data-api" in every native
+ * environment, so there is no lane to decline without.
  */
 export async function readExplorerDirectoryCacheStamp(
-  env: Env,
+  _env: Env,
 ): Promise<string | null> {
-  if (env.METAGRAPH_NEURONS_SOURCE !== "data-api") return null;
   return `minute:${Math.floor(Date.now() / 60_000)}`;
 }
 

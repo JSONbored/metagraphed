@@ -1,5 +1,5 @@
 // GET /api/v1/accounts/top-holders (types-epic B batch 4, #8058). Modeled on
-// account_balances + nominator_positions/neurons tier data -- no static file.
+// the state-table holdings and the flow tier's data -- no static file.
 // TWO LEGS SINCE #9469, ON TWO CADENCES SINCE #9632: `net_flow_7d/30d/90d` are
 // recomputed daily from chain.account_event_rollups for the holdings leg's
 // accounts; `free_tao`/`delegated_tao`/
