@@ -1,15 +1,11 @@
 // The chain core detail tier and, more importantly, the routing around it
 // (#9208).
 //
-// THE PROPERTY THIS FILE EXISTS FOR: a gap between the live-follow window and
-// the decoded lakehouse must DECLINE. An empty extrinsics array is
-// indistinguishable from a block that genuinely had none, and serving one for a
-// block that has 47 is the bug the whole issue is about. Every "gap" assertion
-// below is that property.
-//
-// The seam comes from src/blocks-cold-tier.ts's resolveBlocksSeam -- the SAME
-// resolved watermark the cold tier routes on -- so these tests move the seam by
-// publishing a watermark, never by introducing a second knob.
+// THE PROPERTY THIS FILE EXISTS FOR: a block outside the chain core's complete
+// detail range must DECLINE. An empty extrinsics array is indistinguishable
+// from a block that genuinely had none, and serving one for a block that has
+// 47 is the bug the whole issue is about. Every "gap" assertion below is that
+// property. The chain core is the only source: nothing else is read.
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "vitest";
 import { CHAIN_CORE_DETAIL } from "../src/chain-core-read.ts";
@@ -22,8 +18,6 @@ import {
   chainDetailHead,
   formatChainEvent,
   hotBlockNumber,
-  isEmptyEventPayload,
-  isEmptyExtrinsicPayload,
   loadBlockChainEventsHotTier,
   loadBlockEventsHotTier,
   loadBlockExtrinsicsHotTier,
@@ -32,15 +26,10 @@ import {
 } from "../src/chain-core-detail.ts";
 import { DEFAULT_BLOCKS_SEAM } from "../src/blocks-cold-tier.ts";
 import { safeBlockNumber } from "../src/history-readers.ts";
-import {
-  DECODE_WATERMARK_KEY,
-  resetDecodeWatermarkCache,
-} from "../src/decode-watermark.ts";
-import { buildExtrinsic } from "../src/extrinsics.ts";
+import { resetDecodeWatermarkCache } from "../src/decode-watermark.ts";
 
 const SEAM = DEFAULT_BLOCKS_SEAM; // 8_759_336
-const ABOVE = SEAM + 1_000; // a recent block, above the decoded seam
-const BELOW = SEAM - 1_000; // history the lakehouse owns
+const ABOVE = SEAM + 1_000; // a recent block
 const HASH = `0x${"ab".repeat(32)}`;
 const XT_HASH = `0x${"cd".repeat(32)}`;
 
@@ -134,30 +123,6 @@ function accountEventRow(block: number, index = 0) {
   };
 }
 
-/** An env whose R2 bucket publishes a decode watermark at `height`. */
-function withWatermark(
-  env: Record<string, unknown>,
-  height: number,
-  perTable?: Record<string, number>,
-) {
-  return {
-    ...env,
-    METAGRAPH_ARCHIVE: {
-      async get(key: string) {
-        if (key !== DECODE_WATERMARK_KEY) return null;
-        return {
-          async text() {
-            return JSON.stringify({
-              decoded_through: height,
-              ...(perTable ? { per_table: perTable } : {}),
-            });
-          },
-        };
-      },
-    },
-  };
-}
-
 describe("hotBlockNumber", () => {
   test("is the R2-SQL parser itself, so a short hash is never a height", () => {
     assert.equal(hotBlockNumber, safeBlockNumber);
@@ -170,18 +135,6 @@ describe("hotBlockNumber", () => {
     // A loose Number() would read this as block 2,748 and route a hash to a
     // height nobody asked for.
     assert.equal(hotBlockNumber("0xabc"), null);
-  });
-});
-
-describe("the empty-payload predicates", () => {
-  test("each reads ITS OWN count field", () => {
-    // Reading `count` on a payload whose field is `extrinsic_count` yields
-    // undefined === 0 -> false -> "not empty", and a genuinely empty cold
-    // answer would then be served as if it had been measured.
-    assert.equal(isEmptyExtrinsicPayload({ extrinsic_count: 0 }), true);
-    assert.equal(isEmptyExtrinsicPayload({ extrinsic_count: 3 }), false);
-    assert.equal(isEmptyEventPayload({ event_count: 0 }), true);
-    assert.equal(isEmptyEventPayload({ event_count: 12 }), false);
   });
 });
 
@@ -511,114 +464,26 @@ describe("loadExtrinsicHotTier", () => {
   });
 });
 
-describe("answerBlockDetail — the seam decides, and a gap DECLINES", () => {
-  const ops = (hot: unknown, cold: unknown) => ({
-    hot: async () => hot as never,
-    cold: async () => cold as never,
-    isEmpty: (data: unknown) => (data as { count: number }).count === 0,
-  });
+describe("answerBlockDetail: the chain core answers, and a gap DECLINES", () => {
+  const hot = (value: unknown) => ({ hot: async () => value as never });
 
-  test("at or below the seam the lakehouse answers and the hot tier is never asked", async () => {
-    const { env, seen } = runner(registry([BELOW]));
-    const answer = await answerBlockDetail(env, String(BELOW), {
-      hot: async () => {
-        throw new Error("the hot tier must not be consulted below the seam");
-      },
-      cold: async () => ({ count: 3 }) as never,
-      isEmpty: (d: { count: number }) => d.count === 0,
-    });
-    assert.equal(answer.kind, "answer");
-    assert.equal(answer.kind === "answer" && answer.tier, "cold");
-    // Not one detail query was issued for a block the lakehouse owns: the
-    // only read is the window the seam resolves by.
-    assert.deepEqual(
-      seen.map((statement) => statement.sql),
-      [CHAIN_CORE_DETAIL.coverage],
-    );
-  });
-
-  test("below the seam, a cold tier that cannot answer is a MISS, not a gap", async () => {
-    const { env } = runner(registry([]));
-    const answer = await answerBlockDetail(env, String(BELOW), ops(null, null));
-    assert.equal(answer.kind, "miss");
-  });
-
-  test("above the seam, a covered block is served hot -- including an EMPTY answer", async () => {
+  test("a covered block is served from the core, including an EMPTY answer", async () => {
     const { env } = runner(registry([ABOVE - 1, ABOVE, ABOVE + 1]));
-    const served = await answerBlockDetail(
-      env,
-      String(ABOVE),
-      ops({ count: 7 }, null),
-    );
-    assert.equal(served.kind === "answer" && served.tier, "hot");
-
-    // The measured zero: the register carries the block, so "no events" is a
+    const served = await answerBlockDetail(env, String(ABOVE), hot({ n: 7 }));
+    assert.deepEqual(served, { kind: "answer", data: { n: 7 } });
+    // The measured zero: the core covers the block, so "no events" is a
     // measurement and must NOT decline.
-    const empty = await answerBlockDetail(
-      env,
-      String(ABOVE),
-      ops({ count: 0 }, null),
-    );
-    assert.equal(empty.kind, "answer");
-    assert.equal(empty.kind === "answer" && empty.tier, "hot");
+    const empty = await answerBlockDetail(env, String(ABOVE), hot({ n: 0 }));
+    assert.deepEqual(empty, { kind: "answer", data: { n: 0 } });
   });
 
-  test("above the seam and UNCOVERED, real lakehouse rows still win over a decline", async () => {
-    // The published watermark is a MIN across four tables, so rows can exist
-    // above it -- refusing them would be the same failure in a new place.
-    const { env } = runner(registry([ABOVE + 500]));
-    const answer = await answerBlockDetail(
-      env,
-      String(ABOVE),
-      ops(null, { count: 12 }),
-    );
-    assert.equal(answer.kind === "answer" && answer.tier, "cold");
-  });
-
-  test("an uncovered block skips a cold query only beyond that table's published ceiling", async () => {
-    const { env } = runner(registry([ABOVE + 500]));
-    let coldReads = 0;
-    const skipped = await answerBlockDetail(
-      withWatermark(env, ABOVE - 1, { extrinsics: ABOVE - 1 }),
-      String(ABOVE),
-      {
-        hot: async () => null,
-        cold: async () => {
-          coldReads += 1;
-          return { count: 12 };
-        },
-        isEmpty: (data: { count: number }) => data.count === 0,
-        coldCoverageTable: "extrinsics",
-      },
-    );
-    assert.equal(skipped.kind, "gap");
-    assert.equal(coldReads, 0, "a known cold-table miss must not run R2 SQL");
-
-    // A table can lead the global MIN. Its own ceiling reaches this block, so
-    // it remains a possible cold answer even though another table holds back
-    // the shared seam.
-    resetDecodeWatermarkCache();
-    const { env: partialEnv } = runner(registry([ABOVE + 500]));
-    const partial = await answerBlockDetail(
-      withWatermark(partialEnv, SEAM, { extrinsics: ABOVE }),
-      String(ABOVE),
-      {
-        hot: async () => null,
-        cold: async () => ({ count: 12 }),
-        isEmpty: (data: { count: number }) => data.count === 0,
-        coldCoverageTable: "extrinsics",
-      },
-    );
-    assert.equal(partial.kind === "answer" && partial.tier, "cold");
-  });
-
-  test("above the seam, uncovered, and nothing holds it: GAP", async () => {
+  test("an uncovered block is a GAP, and the hot loader is never asked", async () => {
     const { env } = runner(registry([ABOVE + 500, ABOVE + 900]));
-    const answer = await answerBlockDetail(
-      env,
-      String(ABOVE),
-      ops(null, { count: 0 }),
-    );
+    const answer = await answerBlockDetail(env, String(ABOVE), {
+      hot: async () => {
+        throw new Error("an uncovered block must not be read");
+      },
+    });
     assert.equal(answer.kind, "gap");
     if (answer.kind !== "gap") return;
     assert.equal(answer.block, ABOVE);
@@ -628,132 +493,87 @@ describe("answerBlockDetail — the seam decides, and a gap DECLINES", () => {
       head: ABOVE + 900,
       headObservedAt: 1_785_800_000_000,
     });
-    // The message names both boundaries and says what the gap is NOT.
+    // The message names the window and says what the gap is NOT.
     assert.match(chainDetailGapMessage(answer), /not a block without/);
-    assert.match(chainDetailGapMessage(answer), new RegExp(String(SEAM)));
+    assert.match(chainDetailGapMessage(answer), /chain core/);
   });
 
-  test("a covered block whose hot loader declines falls through, then gaps", async () => {
+  test("a covered block whose loader declines is a gap, never an empty page", async () => {
     const { env } = runner(registry([ABOVE]));
-    const answer = await answerBlockDetail(env, String(ABOVE), ops(null, null));
+    const answer = await answerBlockDetail(env, String(ABOVE), hot(null));
     assert.equal(answer.kind, "gap");
     assert.equal(answer.kind === "gap" && answer.coverage?.head, ABOVE);
   });
 
-  test("an empty hot tier still reports the gap, with a null window", async () => {
-    const { env } = runner(registry([]));
-    const answer = await answerBlockDetail(env, String(ABOVE), ops(null, null));
-    assert.equal(answer.kind, "gap");
-    assert.equal(answer.kind === "gap" && answer.coverage, null);
-    assert.match(
-      chainDetailGapMessage(answer as never),
-      /live-follow window \(empty\)/,
-    );
+  test("an empty core, or none behind a history owner, reports the gap", async () => {
+    const owner = { NATIVE_PROJECTIONS: "enabled" };
+    for (const env of [runner(registry([])).env, owner]) {
+      const answer = await answerBlockDetail(env, String(ABOVE), hot(null));
+      assert.equal(answer.kind, "gap");
+      assert.equal(answer.kind === "gap" && answer.coverage, null);
+    }
+    // With neither a core nor an owner the route keeps its empty answer.
+    const bare = await answerBlockDetail({}, String(ABOVE), hot(null));
+    assert.equal(bare.kind, "miss");
   });
 
-  test("the seam RESOLVES: a published watermark moves the boundary", async () => {
-    const base = runner(registry([]));
-    // With the watermark past this block, it is the lakehouse's -- so the cold
-    // answer is served instead of the decline the floor alone would give.
-    const answer = await answerBlockDetail(
-      withWatermark(base.env, ABOVE + 1),
-      String(ABOVE),
-      ops(null, { count: 0 }),
-    );
-    assert.equal(answer.kind, "answer");
-    assert.equal(answer.kind === "answer" && answer.tier, "cold");
-  });
-
-  test("a HASH the register carries routes by its resolved height", async () => {
+  test("a HASH routes by the height the core resolves it to", async () => {
     const { env } = runner(registry([ABOVE], { [HASH]: ABOVE }));
-    const answer = await answerBlockDetail(env, HASH, ops({ count: 4 }, null));
-    assert.equal(answer.kind === "answer" && answer.tier, "hot");
+    const served = await answerBlockDetail(env, HASH, hot({ n: 4 }));
+    assert.equal(served.kind, "answer");
+    const outside = runner(registry([ABOVE + 1], { [HASH]: ABOVE }));
+    const gap = await answerBlockDetail(outside.env, HASH, hot({ n: 4 }));
+    assert.equal(gap.kind === "gap" && gap.block, ABOVE);
   });
 
-  test("a hash the register carries BELOW the seam goes cold, or misses", async () => {
-    const { env } = runner(registry([BELOW], { [HASH]: BELOW }));
-    const answer = await answerBlockDetail(env, HASH, ops(null, { count: 1 }));
-    assert.equal(answer.kind === "answer" && answer.tier, "cold");
-    // And when the lakehouse cannot answer at all, it is a MISS -- the caller's
-    // existing schema-stable empty -- never a gap: the lakehouse OWNS this
-    // range, so its silence is about the tier, not about coverage.
-    const missing = await answerBlockDetail(env, HASH, ops(null, null));
-    assert.equal(missing.kind, "miss");
-  });
-
-  test("an unknown hash or an unusable ref keeps the cold tier's own answer", async () => {
+  test("an unknown hash, an unusable ref and another network are a MISS", async () => {
     const { env } = runner(registry([ABOVE]));
-    // A hash the hot tier does not carry proves nothing: 8.7M blocks are not
-    // in this window, so this must NOT decline.
-    const unknownHash = await answerBlockDetail(
+    for (const ref of [HASH, "banana", "0xdead"])
+      assert.equal(
+        (await answerBlockDetail(env, ref, hot({ n: 1 }))).kind,
+        "miss",
+      );
+    const testnet = await answerBlockDetail(
       env,
-      HASH,
-      ops(null, { count: 0 }),
+      String(ABOVE),
+      hot({ n: 1 }),
+      "testnet",
     );
-    assert.equal(unknownHash.kind === "answer" && unknownHash.tier, "cold");
-    const junk = await answerBlockDetail(
-      env,
-      "banana",
-      ops(null, { count: 0 }),
-    );
-    assert.equal(junk.kind === "answer" && junk.tier, "cold");
-    const junkMiss = await answerBlockDetail(env, "banana", ops(null, null));
-    assert.equal(junkMiss.kind, "miss");
+    assert.equal(testnet.kind, "miss");
   });
 });
 
-describe("answerExtrinsicDetail — a position declines, a hash does not", () => {
-  test("the composite form follows the seam and gaps like a block read", async () => {
+describe("answerExtrinsicDetail: a position declines, a hash does not", () => {
+  test("the composite form gaps like a block read", async () => {
     const { env } = runner(registry([ABOVE + 900]));
-    const answer = await answerExtrinsicDetail(env, `${ABOVE}-2`, async () =>
-      buildExtrinsic(undefined, `${ABOVE}-2`),
-    );
+    const answer = await answerExtrinsicDetail(env, `${ABOVE}-2`);
     assert.equal(answer.kind, "gap");
   });
 
-  test("the composite form serves the hot row when the register covers it", async () => {
+  test("the composite form serves the core's row when it covers the block", async () => {
     const { env } = runner((sql, params) => {
       const base = registry([ABOVE])(sql, params);
       if (base.length) return base;
       if (sql.includes("chain.extrinsic_rows")) return [extrinsicRow(ABOVE, 2)];
       return [];
     });
-    const answer = await answerExtrinsicDetail(
-      env,
-      `${ABOVE}-2`,
-      async () => null,
-    );
-    assert.equal(answer.kind === "answer" && answer.tier, "hot");
+    const answer = await answerExtrinsicDetail(env, `${ABOVE}-2`);
+    assert.equal(answer.kind, "answer");
   });
 
-  test("the HASH form asks hot first, then cold, and never declines", async () => {
-    const hot = runner((sql) => {
+  test("the HASH form answers from the core or misses, and never declines", async () => {
+    const held = runner((sql) => {
       if (sql.includes("chain.extrinsic_hashes"))
         return [{ block_number: ABOVE, extrinsic_index: 0 }];
       return sql.includes("x.extrinsic_hash = decode")
         ? [extrinsicRow(ABOVE, 0)]
         : [];
     });
-    const hotAnswer = await answerExtrinsicDetail(
-      hot.env,
-      XT_HASH,
-      async () => null,
-    );
-    assert.equal(hotAnswer.kind === "answer" && hotAnswer.tier, "hot");
-
-    const cold = runner(() => []);
-    const coldAnswer = await answerExtrinsicDetail(
-      cold.env,
-      XT_HASH,
-      async () => buildExtrinsic(undefined, XT_HASH),
-    );
-    assert.equal(coldAnswer.kind === "answer" && coldAnswer.tier, "cold");
-
-    const nothing = await answerExtrinsicDetail(
-      cold.env,
-      XT_HASH,
-      async () => null,
-    );
-    assert.equal(nothing.kind, "miss");
+    const answer = await answerExtrinsicDetail(held.env, XT_HASH);
+    assert.equal(answer.kind, "answer");
+    const none = runner(() => []);
+    assert.equal((await answerExtrinsicDetail(none.env, XT_HASH)).kind, "miss");
+    const testnet = await answerExtrinsicDetail(held.env, XT_HASH, "testnet");
+    assert.equal(testnet.kind, "miss");
   });
 });

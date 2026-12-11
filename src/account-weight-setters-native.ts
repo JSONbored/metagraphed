@@ -1,8 +1,7 @@
 import { historySha256 } from "./history-sha256.ts";
-import { historyAssetSource } from "./history-asset-source.ts";
 import { z } from "zod";
+import { timed, TIMING_R2 } from "./request-timing.ts";
 import { artifactBucket, type ArtifactStoreEnv } from "./projection-store.ts";
-import { r2ParquetSource } from "./indexed-parquet.ts";
 
 const ROOT = "metagraph/account-weight-setters-native/v1/mainnet";
 const DAY = 86_400_000;
@@ -85,6 +84,35 @@ async function decode(compressed: ArrayBuffer, size: number) {
   );
 }
 
+type ByteRange = { offset?: number; length?: number };
+
+/** One pack's range, read only while the object is still the one the manifest
+ * names: a changed ETag, another range or a short body refuses it. */
+async function readRange(
+  bucket: Pick<R2Bucket, "get">,
+  entry: z.infer<typeof Entry>,
+): Promise<ArrayBuffer> {
+  const { object, offset, length } = entry;
+  const found = await timed(TIMING_R2, () =>
+    bucket.get(object.key, {
+      onlyIf: { etagMatches: object.etag },
+      range: { offset, length },
+    }),
+  );
+  const range = found?.range as ByteRange | undefined;
+  if (
+    !found ||
+    !("body" in found) ||
+    found.etag !== object.etag ||
+    range?.offset !== offset ||
+    range?.length !== length
+  )
+    throw Error("Weight index pack changed or is missing");
+  const bytes = await new Response(found.body).arrayBuffer();
+  if (bytes.byteLength !== length) throw Error("Truncated weight index pack");
+  return bytes;
+}
+
 /** Exact hotkey/UID union over one complete source snapshot. A selected bad
  * publication declines; it cannot trigger a warehouse scan or a partial card. */
 export async function loadNativeAccountWeightSetters(
@@ -156,24 +184,14 @@ export async function loadNativeAccountWeightSetters(
         128 * 1024 * 1024
     )
       return null;
-    const source = historyAssetSource(
-        env,
-        r2ParquetSource(bucket),
-        "NATIVE_HISTORY",
-      ),
-      groups = new Map<number | null, Group>();
+    const groups = new Map<number | null, Group>();
     // Four compressed ranges overlap latency while decode remains sequential.
     // At most 8 MiB of prefetched compressed data accompanies one decoded body.
     for (let start = 0; start < selected.length; start += 4) {
       const batch = await Promise.all(
         selected.slice(start, start + 4).map(async (item) => ({
           ...item,
-          bytes: await source.read(
-            item.entry.object.key,
-            item.entry.object.etag,
-            item.entry.offset,
-            item.entry.length,
-          ),
+          bytes: await readRange(bucket, item.entry),
         })),
       );
       for (const { selector, entry, bytes } of batch) {

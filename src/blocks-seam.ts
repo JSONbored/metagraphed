@@ -10,31 +10,10 @@ import {
   chainViewsStore,
 } from "./chain-core-read.ts";
 
-/** Floor for the seam, overridable per environment. NOT the seam itself any
- * more: see `resolveBlocksSeam`. */
-export const BLOCKS_SEAM_ENV = "ICEBERG_BLOCKS_MAX";
-
 /** Original contiguous export ceiling (#9161), kept as a fallback floor. */
 export const DEFAULT_BLOCKS_SEAM = 8_759_336;
 
-/** The one binding this module still reads directly, independent of the full
- * Env shape so the module stays testable with a plain object. The store behind
- * the SQL comes from readStore now (#10148), not from a binding read here. */
-interface ColdTierBindings {
-  ICEBERG_BLOCKS_MAX?: unknown;
-}
-
-function bindings(env: unknown): ColdTierBindings {
-  return (env ?? {}) as ColdTierBindings;
-}
-
-/** The configured floor: the env override when it parses, else the constant. */
-export function blocksSeamFloor(env: unknown): number {
-  const parsed = safeBlockNumber(bindings(env)[BLOCKS_SEAM_ENV]);
-  return parsed ?? DEFAULT_BLOCKS_SEAM;
-}
-
-/** The archive's strict seam: the decoded height, never below the configured
+/** The archive's strict seam: the decoded height, never below the default
  * floor. Off mainnet there is no other source, so the seam is 0. */
 export async function resolveBlocksSeam(
   env: unknown,
@@ -47,9 +26,8 @@ export async function resolveBlocksSeam(
   // no hot rows to reach and every block must come from the lakehouse. Zero
   // says exactly that: nothing is above the seam.
   if (network !== DEFAULT_CHAIN_NETWORK) return 0;
-  const floor = blocksSeamFloor(env);
   const watermark = await resolveDecodeWatermark(env, deps, network);
-  return Math.max(floor, watermark?.decodedThrough ?? floor);
+  return Math.max(DEFAULT_BLOCKS_SEAM, watermark?.decodedThrough ?? 0);
 }
 
 /** The block range every chain-core detail family holds whole
@@ -90,7 +68,7 @@ async function chainCoreWindow(
  * into a gap.
  *
  * `through` is the highest height the read can reach, when it is bounded. At
- * or below the configured floor the strict seam is known to be at least that
+ * or below the default floor the strict seam is known to be at least that
  * floor (`resolveBlocksSeam`), so only the core's window can move the
  * routing, and the watermark is not read.
  *
@@ -114,7 +92,7 @@ export async function resolveReadBlocksSeam(
       ? Math.min(seam, window.floor - 1)
       : seam;
   };
-  const configured = blocksSeamFloor(env);
-  if (through !== null && through <= configured) return below(configured);
+  if (through !== null && through <= DEFAULT_BLOCKS_SEAM)
+    return below(DEFAULT_BLOCKS_SEAM);
   return below(await resolveBlocksSeam(env, deps, network));
 }

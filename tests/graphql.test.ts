@@ -5671,11 +5671,11 @@ describe("graphql — blocks / block (#5575, lakehouse feed)", () => {
       assert.equal(body.data.block.ref, "123");
       assert.equal(body.data.block.block.block_number, 123);
       assert.equal(body.data.block.block.spec_version, 200);
-      // #11462 widened this to the block plus its two neighbours, so the
-      // chain-walk fields are populated from the same read.
+      // One read: the chain core returns the block with its neighbours
+      // (#11462), so the chain-walk fields need no read of their own.
       assert.deepEqual(
         lake.block.mock.calls.filter((c) => c[1] === "blocks").map((c) => c[2]),
-        [123, 122, 124],
+        [123],
       );
     } finally {
       lake.restore();

@@ -1,9 +1,8 @@
 import * as identities from "../../src/indexed-subnet-identities.ts";
 import { afterEach, beforeEach, vi } from "vitest";
 import * as accounts from "../../src/indexed-account-feeds.ts";
-import * as history from "../../src/indexed-history-store.ts";
 import * as core from "../../src/chain-core-detail.ts";
-import { blocksSeamFloor } from "../../src/blocks-seam.ts";
+import { DEFAULT_BLOCKS_SEAM } from "../../src/blocks-seam.ts";
 import type { ChainNetworkId } from "../../src/chain-network.ts";
 import { resolveDecodeWatermark } from "../../src/decode-watermark.ts";
 import * as daily from "../../src/account-history-indexed.ts";
@@ -11,6 +10,10 @@ import * as subnet from "../../src/subnet-indexed-aggregates.ts";
 import * as weights from "../../src/account-weight-setters-native.ts";
 import * as nominators from "../../src/validator-nominators-indexed.ts";
 import { nativeAccountRow } from "./native-account-row.ts";
+import {
+  chainCoreDetailDouble,
+  type ChainCoreDetailSource,
+} from "./native-detail-readers.ts";
 import { timed, TIMING_R2 } from "../../src/request-timing.ts";
 import * as lease from "../../src/lease-presence-native.ts";
 import { recordIndexedHistoryFailure } from "../../src/indexed-history-status.ts";
@@ -29,8 +32,6 @@ export function installNativeSurfaceFixtures() {
   const originals = {
     page: accounts.loadIndexedAccountFeedPage,
     groups: accounts.loadIndexedAccountFeedGroups,
-    block: history.readSelectedHistoryBlock,
-    hash: history.readSelectedHistoryHash,
     coverage: core.chainEventsCoverage,
     feed: core.loadChainEventsHeadHotTier,
     blockEvents: core.loadBlockChainEventsHotTier,
@@ -117,7 +118,33 @@ export function installNativeSurfaceFixtures() {
       ...row,
     });
   }
+  // One block's detail at the chain core's boundary, held whole from genesis:
+  // each read is a fixture query for the block's rows, or a hash's row.
+  const detail: ChainCoreDetailSource = {
+    block: async (_env, name, height) => {
+      const result = await rows(
+        `SELECT * FROM ${table(name)} WHERE block_number = ${height}`,
+      );
+      return (
+        result?.map((r) =>
+          name === "account_events"
+            ? accountRow(r)
+            : name === "chain_events"
+              ? chainRow(r)
+              : r,
+        ) ?? null
+      );
+    },
+    hash: async (_env, name, hash) => {
+      const key = name === "blocks" ? "block_hash" : "extrinsic_hash";
+      const result = await rows(
+        `SELECT * FROM ${table(name)} WHERE ${key} = '${hash}' LIMIT 1`,
+      );
+      return result?.[0] ?? null;
+    },
+  };
   beforeEach(() => {
+    restores.push(chainCoreDetailDouble(detail, active));
     const originalIdentity = identities.loadIndexedSubnetIdentities;
     restores.push(
       vi
@@ -212,46 +239,14 @@ export function installNativeSurfaceFixtures() {
           );
         }).mockRestore,
     );
-    restores.push(
-      vi
-        .spyOn(history, "readSelectedHistoryBlock")
-        .mockImplementation(async (...args) => {
-          const [env, name, block, network] = args;
-          if (!active(env)) return originals.block(...args);
-          const result = await rows(
-            `SELECT * FROM ${table(name, network)} WHERE block_number = ${block}`,
-          );
-          return (
-            result?.map((r) =>
-              name === "account_events"
-                ? accountRow(r)
-                : name === "chain_events"
-                  ? chainRow(r)
-                  : r,
-            ) ?? null
-          );
-        }).mockRestore,
-    );
-    restores.push(
-      vi
-        .spyOn(history, "readSelectedHistoryHash")
-        .mockImplementation(async (...args) => {
-          const [env, name, hash, network] = args;
-          if (!active(env)) return originals.hash(...args);
-          const result = await rows(
-            `SELECT * FROM ${table(name, network)} WHERE ${name === "blocks" ? "block_hash" : "extrinsic_hash"} = '${hash}' LIMIT 1`,
-          );
-          return result === null ? null : (result[0] ?? []);
-        }).mockRestore,
-    );
     // The chain-events reads, at the chain core's boundary (ADR 0033): the
     // fixture holds the events family whole from genesis to the published
-    // decode watermark, never below the configured seam -- where the
+    // decode watermark, never below the default seam -- where the
     // archive's own reads ended -- and each read is the fixture query the
     // archive's used to be.
     const fixtureHead = async (env: unknown, network?: ChainNetworkId) =>
       Math.max(
-        blocksSeamFloor(env),
+        DEFAULT_BLOCKS_SEAM,
         (await resolveDecodeWatermark(env, {}, network))?.decodedThrough ?? 0,
       );
     restores.push(

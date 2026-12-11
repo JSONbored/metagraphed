@@ -18179,18 +18179,14 @@ describe("MCP block-explorer tools (list_blocks, get_block, list_block_extrinsic
     assert.match(res.body.result.content[0].text, /ref/);
   });
 
-  // extrinsics'/account_events' D1 write paths are retired (#4772) and both
-  // tables are dropped in production, so list_block_extrinsics and
-  // get_block_events fall through to the tiered readers. BELOW the decode seam
-  // that still means the schema-stable block_number:null detail
+  // list_block_extrinsics and get_block_events read the chain core alone. With
+  // no core and no history owner (a self-hosted deployment) there is nothing
+  // to decline for, so a ref keeps the schema-stable block_number:null detail
   // (buildBlockExtrinsics([], ref, null, {...}) / buildBlockEvents([], ref,
-  // null, {...})); ABOVE it, #9208 declines rather than answering empty --
-  // both cases are covered below, and the routing itself in
-  // tests/chain-core-detail.ts + tests/chain-detail-serving.test.ts.
-  //
-  // The two refs differ ONLY in which side of the seam they land on, which is
-  // the whole point: 9,999,999 is past chain head, so an empty answer for it
-  // would be a claim nobody can support.
+  // null, {...})); with a history owner whose core cannot answer, #9208
+  // declines rather than answering empty -- both cases are covered below, and
+  // the routing itself in tests/chain-core-detail.test.ts +
+  // tests/chain-detail-serving.test.ts.
   const BELOW_SEAM_REF = "8000000";
 
   test("list_block_extrinsics returns empty payload for an unknown ref below the seam", async () => {
@@ -18215,12 +18211,17 @@ describe("MCP block-explorer tools (list_blocks, get_block, list_block_extrinsic
     assert.equal(out.offset, 5);
   });
 
-  test("both tools DECLINE a ref above the decode seam that no tier holds (#9208)", async () => {
+  test("both tools DECLINE a ref the history owner's core cannot answer (#9208)", async () => {
     // An empty extrinsics array is indistinguishable from a block that
-    // genuinely had none. Above the seam nothing can support that claim, so the
-    // tools refuse instead of letting an agent reason from a fabricated zero.
+    // genuinely had none. With no core to read nothing can support that
+    // claim, so the tools refuse instead of letting an agent reason from a
+    // fabricated zero.
     for (const name of ["list_block_extrinsics", "get_block_events"]) {
-      const res = await callTool(name, { ref: "9999999", offset: 5 });
+      const res = await callTool(
+        name,
+        { ref: "9999999", offset: 5 },
+        { env: { NATIVE_PROJECTIONS: "enabled" } },
+      );
       assert.equal(res.body.result.isError, true);
       assert.match(
         res.body.result.content[0].text,

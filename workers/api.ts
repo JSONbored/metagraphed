@@ -4083,14 +4083,14 @@ export function chainDetailCacheKey(
  * is in LIVE_OVERLAY_ROUTE_IDS, the set that names deliberate exclusions, so
  * nothing had decided this; dispatch order had.
  *
- * WHAT MAY BE STORED is decided by the handler, not here. Each one already knows
- * which tier answered — `answerBlockDetail`/`answerExtrinsicDetail` return
- * `tier: "hot" | "cold"` — and encodes it in the response's cache profile: a
- * COLD (lakehouse) answer is settled and gets `static`, a hot-window or
- * unresolved one gets `short`. So this reads one header rather than re-deriving
- * a "how deep is this block" rule that would then have to agree with three
- * handlers' independent judgement. A gap (503) and a 304 are excluded by the
- * same test, without naming either.
+ * WHAT MAY BE STORED is decided by the handler, not here. Each one already
+ * knows whether its answer is settled -- a resolved, non-empty answer from the
+ * chain core, which writes finalized blocks only -- and encodes it in the
+ * response's cache profile: settled gets `static`, an empty or unresolved one
+ * `short`. So this reads one header rather than re-deriving a "how final is
+ * this block" rule that would then have to agree with three handlers'
+ * independent judgement. A gap (503) and a 304 are excluded by the same test,
+ * without naming either.
  *
  * The rate limiter stays UPSTREAM of this, on purpose. A cache hit is cheap for
  * us but a caller walking 8.8M blocks is still a caller walking 8.8M blocks, and

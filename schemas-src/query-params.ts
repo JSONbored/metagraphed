@@ -397,7 +397,6 @@ export function orderingNote(edge: "first" | "last"): string {
  * applies them compares `observed_at`:
  *
  *   src/blocks-cold-tier.ts      `[query.from, "b.observed_at >= ?"]`
- *   src/r2-sql-blocks.ts         `[query.from, "observed_at >="]`
  *
  * and the route's own summary in `src/contracts.ts` says so too
  * ("?from / ?to (observed_at epoch-ms)"). The contract contradicted itself,

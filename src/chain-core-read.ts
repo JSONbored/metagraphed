@@ -2,6 +2,7 @@ import type { ChainNetworkId } from "./chain-network.ts";
 import { registerModuleStateReset } from "./module-state-registry.ts";
 import { recordOrNull } from "./read-store.ts";
 import { timed, TIMING_CORE } from "./request-timing.ts";
+import { recordIndexedHistoryFailure } from "./indexed-history-status.ts";
 
 /** A read-only query handle over the chain core's views (migration 0058). */
 export interface ChainViewsStore {
@@ -37,11 +38,19 @@ export function chainViewsStore(env: unknown): ChainViewsStore | null {
   if (!isChainViewsStore(store)) return null;
   // Every read is timed under `core` in the response's Server-Timing, so a
   // slow chain-core route says where its time went, as an archive read does.
+  // A failed read is counted, so whatever the route answers instead is
+  // labelled degraded and kept out of the edge cache.
   let timedStore = timedStores.get(store);
   if (!timedStore) {
     timedStore = {
-      query: (text, values) =>
-        timed(TIMING_CORE, () => store.query(text, values)),
+      query: async (text, values) => {
+        try {
+          return await timed(TIMING_CORE, () => store.query(text, values));
+        } catch (error) {
+          recordIndexedHistoryFailure();
+          throw error;
+        }
+      },
     };
     timedStores.set(store, timedStore);
   }

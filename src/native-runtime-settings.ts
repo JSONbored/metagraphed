@@ -27,7 +27,6 @@ export const NATIVE_ROLE_DEFAULTS = Object.freeze({
     // the native defaults mirror the deployed vars (the native-environment
     // contract test enforces the equality).
     RAW_CAPTURE_ENABLED: "false",
-    ICEBERG_BLOCKS_MAX: "8759336",
     METAGRAPH_NEURONS_SOURCE: "data-api",
     POSTHOG_TRACES_SAMPLE_RATE_MCP: "0.25",
     POSTHOG_USAGE_SAMPLE_RATE: "0.015",
@@ -101,7 +100,6 @@ export const NATIVE_SETTING_KEYS = Object.freeze([
   "GITHUB_SIGNALS_TOKEN",
   "GITHUB_SIGNALS_TOKEN_FILE",
   "GITHUB_TOKEN",
-  "ICEBERG_BLOCKS_MAX",
   "LANE_ALARM_GITHUB_TOKEN",
   "LANE_ALARM_GITHUB_TOKEN_FILE",
   "LIVE_ECONOMICS_RPC_URL",

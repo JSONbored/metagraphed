@@ -3,50 +3,23 @@ import {
   hasRetainedHistoryStore,
   RetainedHistoryUnavailableError,
 } from "./retained-history-store.ts";
-// Hot D1 pages and complete retained R2 indexes share the canonical formatters.
-// Missing ownership or incomplete coverage declines; only verified absence is empty.
+// The extrinsic feeds from the chain core, through the canonical formatters.
+// A request it cannot answer whole declines; only measured absence is empty.
 
-import {
-  buildAccountExtrinsics,
-  buildBlockExtrinsics,
-  buildExtrinsic,
-  buildExtrinsicFeed,
-  MAX_EMBEDDED_CHAIN_EVENTS,
-} from "./extrinsics.ts";
-import { formatAccountEvent } from "./account-events.ts";
+import { buildAccountExtrinsics, buildExtrinsicFeed } from "./extrinsics.ts";
 import { decodeCursor, encodeCursor } from "./cursor.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import {
   chainDetailCoverage,
-  formatChainEvent,
   loadExtrinsicsHeadHotTier,
 } from "./chain-core-detail.ts";
 import {
   safeBlockNumber,
-  safeHexLiteral,
   safeNameLiteral,
   safeSs58Literal,
 } from "./history-readers.ts";
-import {
-  readSelectedHistoryBlock,
-  readSelectedHistoryHash,
-} from "./indexed-history-store.ts";
-import {
-  parquetReadBudget,
-  type ParquetReadBudget,
-} from "./indexed-parquet.ts";
 import { offsetBeyondEmulationCap } from "./cold-tier-offset.ts";
-// The RUNTIME half of the same generated pair. types.ts is the compile-time
-// claim; these check it at the boundary.
-import {
-  AccountEventsRowSchema,
-  ChainEventsRowSchema,
-  ExtrinsicsRowSchema,
-} from "../schemas-src/lakehouse.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
-
-/** Same embedded-event cap as the public detail contract. */
-const MAX_EMBEDDED_EVENTS = 50;
 
 export interface ExtrinsicFeedQuery {
   limit: number;
@@ -199,52 +172,6 @@ export async function loadExtrinsicFeedColdTier(
   });
 }
 
-/** Every extrinsic in one block. `ref` is a height or a block hash. */
-export async function loadBlockExtrinsicsColdTier(
-  env: HistoryReadEnv | null | undefined,
-  ref: string,
-  page: { limit: number; offset?: number | null },
-  /** Network identity of the retained history. */
-  network?: ChainNetworkId,
-): Promise<ReturnType<typeof buildBlockExtrinsics> | null> {
-  const limit = safeBlockNumber(page.limit),
-    offset = safeBlockNumber(page.offset ?? 0);
-  if (
-    limit === null ||
-    offset === null ||
-    limit <= 0 ||
-    offsetBeyondEmulationCap(offset)
-  )
-    return null;
-  const budget = parquetReadBudget();
-  const height = await resolveBlockHeight(env, ref, network, budget);
-  if (height === null) return null;
-  const selected = await readSelectedHistoryBlock(
-    env,
-    "extrinsics",
-    height,
-    network,
-    budget,
-  );
-  if (selected !== undefined) {
-    if (selected === null) return null;
-    const parsed = ExtrinsicsRowSchema.array().safeParse(selected);
-    if (!parsed.success) return null;
-    const rows = parsed.data.sort(
-      (a, b) =>
-        Number(b.observed_at) - Number(a.observed_at) ||
-        Number(b.extrinsic_index) - Number(a.extrinsic_index),
-    );
-    return buildBlockExtrinsics(
-      rows.slice(offset, offset + limit),
-      ref,
-      height,
-      { limit, offset },
-    );
-  }
-  return null;
-}
-
 /** Signer history uses its own index, never an account-event-derived floor. */
 export async function loadAccountExtrinsicsColdTier(
   env: HistoryReadEnv | null | undefined,
@@ -279,162 +206,4 @@ export async function loadAccountExtrinsicsColdTier(
     offset: rows.offset,
     nextCursor: rows.nextCursor,
   });
-}
-
-/** A block hash resolved to its height, or the height itself. */
-async function resolveBlockHeight(
-  env: HistoryReadEnv | null | undefined,
-  ref: string,
-  /** Network identity of the retained history. */
-  network?: ChainNetworkId,
-  budget: ParquetReadBudget = parquetReadBudget(),
-): Promise<number | null> {
-  const asNumber = safeBlockNumber(ref);
-  if (asNumber !== null) return asNumber;
-  const asHash = safeHexLiteral(ref);
-  if (asHash === null) return null;
-  const selected = await readSelectedHistoryHash(
-    env,
-    "blocks",
-    asHash,
-    network,
-    budget,
-  );
-  if (selected !== undefined)
-    return selected === null || Array.isArray(selected)
-      ? null
-      : safeBlockNumber(selected.block_number);
-  return null;
-}
-
-/**
- * One extrinsic by hash or by the composite `<block>-<index>` id, with the
- * account_events it emitted embedded exactly as the Postgres tier embeds them.
- */
-export async function loadExtrinsicColdTier(
-  env: HistoryReadEnv | null | undefined,
-  ref: string,
-  /** Network identity of the retained history. */
-  network?: ChainNetworkId,
-): Promise<ReturnType<typeof buildExtrinsic> | null> {
-  let hashRef: string | null = null;
-  const budget = parquetReadBudget();
-  // Hoisted out of the branch because the events read below uses them when the
-  // ref is composite -- they are the key it would otherwise wait to learn.
-  let compositeBlock: number | null = null;
-  let compositeIndex: number | null = null;
-
-  const composite = /^(\d+)-(\d+)$/.exec(String(ref).trim());
-  if (composite) {
-    compositeBlock = safeBlockNumber(composite[1]);
-    compositeIndex = safeBlockNumber(composite[2]);
-    if (compositeBlock === null || compositeIndex === null) return null;
-  } else {
-    const hash = safeHexLiteral(ref);
-    if (hash === null) return null;
-    hashRef = hash;
-  }
-
-  const selected =
-    compositeBlock !== null
-      ? await readSelectedHistoryBlock(
-          env,
-          "extrinsics",
-          compositeBlock,
-          network,
-          budget,
-        )
-      : await readSelectedHistoryHash(
-          env,
-          "extrinsics",
-          hashRef!,
-          network,
-          budget,
-        );
-  if (selected == null) return null;
-  const parsed = ExtrinsicsRowSchema.array().safeParse(
-    Array.isArray(selected) ? selected : [selected],
-  );
-  if (!parsed.success) return null;
-  const row = parsed.data.find(
-    (row) =>
-      compositeIndex === null ||
-      safeBlockNumber(row.extrinsic_index) === compositeIndex,
-  );
-  // A confirmed absence is an ANSWER, and the same schema-stable payload the
-  // Postgres tier produces -- not null, which would mean "tier unavailable".
-  if (!row) return buildExtrinsic(undefined, ref);
-
-  const block = safeBlockNumber(row.block_number);
-  const index = safeBlockNumber(row.extrinsic_index);
-  const [events, chainEvents] =
-    block !== null && index !== null
-      ? await Promise.all([
-          embeddedEvents(env, block, index, network, budget),
-          embeddedChainEvents(env, block, index, network, budget),
-        ])
-      : [[], []];
-  return buildExtrinsic(row, ref, events, chainEvents);
-}
-
-/**
- * The account_events this extrinsic emitted, embedded exactly as the Postgres
- * tier embeds them.
- *
- * Events failing is NOT a reason to withhold the extrinsic: the Postgres tier
- * serves an empty event list for pre-migration rows too, so an empty list here
- * is a shape the caller already handles.
- */
-async function embeddedEvents(
-  env: HistoryReadEnv | null | undefined,
-  block: number,
-  index: number,
-  network: ChainNetworkId | undefined,
-  budget: ParquetReadBudget,
-): Promise<unknown[]> {
-  const selected = await readSelectedHistoryBlock(
-    env,
-    "account_events",
-    block,
-    network,
-    budget,
-  );
-  if (selected !== undefined) {
-    const parsed = AccountEventsRowSchema.array().safeParse(selected);
-    if (!parsed.success) return [];
-    return parsed.data
-      .filter((row) => safeBlockNumber(row.extrinsic_index) === index)
-      .sort((a, b) => Number(a.event_index) - Number(b.event_index))
-      .slice(0, MAX_EMBEDDED_EVENTS)
-      .map(formatAccountEvent)
-      .filter(Boolean);
-  }
-  return [];
-}
-
-/** Every chain event one extrinsic emitted, from the block's retained
- * chain_events, one past the embed cap so buildExtrinsic can say it cut. */
-async function embeddedChainEvents(
-  env: HistoryReadEnv | null | undefined,
-  block: number,
-  index: number,
-  network: ChainNetworkId | undefined,
-  budget: ParquetReadBudget,
-): Promise<unknown[]> {
-  const selected = await readSelectedHistoryBlock(
-    env,
-    "chain_events",
-    block,
-    network,
-    budget,
-  );
-  if (selected == null) return [];
-  const parsed = ChainEventsRowSchema.array().safeParse(selected);
-  if (!parsed.success) return [];
-  return parsed.data
-    .filter((row) => safeBlockNumber(row.extrinsic_index) === index)
-    .sort((a, b) => Number(a.event_index) - Number(b.event_index))
-    .slice(0, MAX_EMBEDDED_CHAIN_EVENTS + 1)
-    .map(formatChainEvent)
-    .filter(Boolean);
 }
