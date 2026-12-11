@@ -389,7 +389,7 @@ export function SubnetDetailPage() {
           economicsError={economics.isError ? economics.error : null}
           onRetryEconomics={() => void economics.refetch()}
         />
-        <SubnetTimelineSection netuid={netuid} />
+        <SubnetTimelineSection key={netuid} netuid={netuid} />
         <Raw rows={rawRows} title={`SN${netuid} identifiers, sources and API`}>
           <RawCode label="curl">
             {apiSnippet("curl", `${API_BASE}/api/v1/subnets/${netuid}/profile`)}
