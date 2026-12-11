@@ -43,10 +43,10 @@ function holdingAmounts(row: Row) {
     <FactStrip
       cells={[
         row.netuid === 0
-          ? { label: "TAO cash", value: `${raoToTao(asRao(amount))} τ` }
+          ? { label: "TAO cash", value: `${raoToTao(asRao(amount))}τ` }
           : { label: "Alpha held", value: `${rawAlphaToAlpha(asRawAlpha(amount))} α` },
-        { label: "Spot value", value: `${raoToTao(asRao(BigInt(row.spot_tao)))} τ` },
-        { label: "Realizable value", value: `${raoToTao(asRao(BigInt(row.realizable_tao)))} τ` },
+        { label: "Spot value", value: `${raoToTao(asRao(BigInt(row.spot_tao)))}τ` },
+        { label: "Realizable value", value: `${raoToTao(asRao(BigInt(row.realizable_tao)))}τ` },
       ]}
     />
   );

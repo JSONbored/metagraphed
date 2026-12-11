@@ -127,8 +127,8 @@ test.describe("Validator basket holdings", () => {
     const table = page.locator("#basket").getByRole("table", { name: /Basket holdings/ });
     const disclosure = table.getByRole("button", { name: "Expand row", exact: true });
     const alpha = table.getByText("1234567890.123456789 α", { exact: true });
-    const spot = table.getByText("140774116.426904167 τ", { exact: true });
-    const realizable = table.getByText("130000000.000000001 τ", { exact: true });
+    const spot = table.getByText("140774116.426904167τ", { exact: true });
+    const realizable = table.getByText("130000000.000000001τ", { exact: true });
     for (const width of [375, 768, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(disclosure).toBeVisible();
