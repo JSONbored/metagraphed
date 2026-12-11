@@ -376,7 +376,7 @@ describe("eligibleRevenueSurfaces", () => {
   });
 
   test("a provenance the store would refuse is not enqueued", () => {
-    // tests/fixtures/neon-schema/0016 rejects any provenance outside the readable two:
+    // The economic history migration rejects provenance outside the readable two:
     // "a row claiming one of them means something wrote a figure it could not
     // have read". Enqueueing one asks the lane to produce a row its own table
     // will not accept.
@@ -853,14 +853,11 @@ describe("the wiring — a correct lane nobody calls is the defect", () => {
 
   test("the migration that creates both tables exists", async () => {
     const sql = await fs.readFile(
-      path.join(
-        repoRoot,
-        "tests/fixtures/neon-schema/0016_revenue_observations.sql",
-      ),
+      path.join(repoRoot, "migrations/postgres/0012_economic_history.sql"),
       "utf8",
     );
     for (const table of REVENUE_OBSERVATION_TABLES) {
-      assert.match(sql, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`));
+      assert.match(sql, new RegExp(`CREATE TABLE app\\.${table}\\s*\\(`));
     }
   });
 });
