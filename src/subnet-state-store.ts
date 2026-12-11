@@ -83,6 +83,49 @@ export interface SubnetStateStore {
    * `sinceDay` (YYYY-MM-DD), oldest day first, as subnet_deregistration_daily
    * rows. */
   deregistrationDays(sinceDay: string): Promise<Row[] | null>;
+  /** Every state.subnets and state.subnet_identities row of one netuid,
+   * oldest first, with the history walk's completeness and each boundary
+   * block's time (src/subnet-timeline.ts builds the entries). Optional, so
+   * a store built before the timeline declines it. */
+  timeline?(netuid: number): Promise<SubnetTimelineRead | null>;
+}
+
+/** One state.subnets row of a netuid: its owner keys (SS58; the hotkey is
+ * null before SubnetOwnerHotkey existed) and token symbol, valid from
+ * `valid_from` until `valid_to` (exclusive; null while it holds). */
+export interface SubnetTimelineSubnetRow {
+  valid_from: number;
+  valid_to: number | null;
+  registered_at_block: number;
+  owner_coldkey: string;
+  owner_hotkey: string | null;
+  token_symbol: string | null;
+}
+
+/** One state.subnet_identities row of a netuid: the identity's fields as
+ * the chain declared them, valid over the same kind of range. */
+export interface SubnetTimelineIdentityRow {
+  valid_from: number;
+  valid_to: number | null;
+  fields: Record<string, string | null>;
+}
+
+/** What one subnet's timeline rests on. `walk` is the subnet-history walk's
+ * record for the netuid (migration 0128), null before one lands: the rows
+ * before a floor are the walk's, the rest the forward lanes'. `times` maps
+ * each boundary block the read knows the time of to epoch ms. */
+export interface SubnetTimelineRead {
+  observed_block: number;
+  observed_ms: number;
+  walk: {
+    complete_from: number;
+    exact_from: number | null;
+    subnets_floor: number;
+    identities_floor: number;
+  } | null;
+  subnets: SubnetTimelineSubnetRow[];
+  identities: SubnetTimelineIdentityRow[];
+  times: Record<number, number>;
 }
 
 const METHODS = [

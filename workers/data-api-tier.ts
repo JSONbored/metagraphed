@@ -13,10 +13,8 @@ import { hasLegacyAccountHolderCapital } from "../src/account-holder-directory.t
 import { unavailableAccountPortfolioCapital } from "../src/account-portfolio.ts";
 import { STAKE_POOLS_CAPITAL_SOURCE } from "../src/stake-capital-store.ts";
 
-// Store-backed requests forward through the existing DATA_API service binding.
-// The legacy "d1" and "postgres" tier-flag values select forwarding, not a
-// database vendor.
-// Each flag remains scoped to the route family DATA_API actually implements.
+// Store-backed requests forward through the DATA_API service binding.
+// The route-family labels keep exception grouping and response policies scoped.
 //
 // Normalize HEAD to GET so the public handler can compute response metadata.
 // Binding, HTTP and payload failures are captured before returning null to the
@@ -51,9 +49,7 @@ export function currentDataApiTierFallbackGeneration(): number {
 // no-throw, awaited-not-waitUntil'd contract as workers/data-api.ts's
 // captureDataApiError (this module has no ExecutionContext threaded down
 // from either of its callers, REST or MCP, to hand a background task to).
-// tryDataApiTier is a shared chokepoint across every data source (blocks,
-// health, neurons, ...), so `flagName` (e.g. "METAGRAPH_HEALTH_SOURCE") is
-// the tag -- the one thing that distinguishes which tier actually degraded.
+// The route-family label identifies the tier that degraded.
 //
 // THE ROUTE STAYS FLAG-SCOPED AND THE PATH GOES IN THE MESSAGE (#10665).
 // PostHog fingerprints on `route`, so folding the path into it would split one
@@ -66,7 +62,7 @@ export function currentDataApiTierFallbackGeneration(): number {
 // per-event, which is exactly where that distinction is legible.
 async function captureDataApiTierFallback(
   err: unknown,
-  flagName: keyof Env,
+  flagName: ForwardableTierFlag,
   env: Env,
 ): Promise<void> {
   await recordExceptionEvent(env, {
@@ -111,25 +107,9 @@ export const DATA_API_TIER_RETRY_ATTEMPTS = 2;
 /** The floor for "the upstream failed", as opposed to "we asked wrongly". */
 const SERVER_ERROR_FLOOR = 500;
 
-// Flags whose "d1" value FORWARDS to DATA_API. "d1" is a legacy token here,
-// not a store: DATA_API's dispatcher for these three routes sits ahead of its
-// Hyperdrive gate, so the rows come from Neon. Every other flag/value
-// combination keeps the strict gate.
-//
-// A BLANKET "FORWARD ON d1" WOULD BE WRONG. METAGRAPH_HEALTH_SOURCE and
-// METAGRAPH_SUBNET_SNAPSHOTS_SOURCE also hold "d1", and DATA_API does not
-// serve the routes they gate -- widening this set would make those call sites
-// forward, take a non-2xx, and fire captureDataApiTierFallback on every
-// request. src/health-status-live.ts works through that for the health flag in
-// full, including why it calls the service binding directly instead: DATA_API
-// implements exactly one of that flag's routes, and a per-flag switch cannot
-// do a per-route job.
 /**
- * The flags whose "d1" value forwards to DATA_API -- as a TYPE as well as a
- * set (#10190). `flagName: keyof Env` let 222 call sites name flags that can
- * never forward, invisibly: the comparison happened inside this helper, so
- * `tsc` had no opinion. Narrowing the parameter to this union is what turns
- * the dead-site sweep from a grep into a compiler-enumerated list.
+ * The three route families forwarded to DATA_API. Their existing labels keep
+ * exception grouping stable across the change to binding-based routing.
  */
 export const FORWARDABLE_TIER_FLAGS = [
   "METAGRAPH_NEURONS_SOURCE",
@@ -147,9 +127,6 @@ export type ForwardableTierFlag = (typeof FORWARDABLE_TIER_FLAGS)[number];
  * contract without adding a KV read before every cache lookup. The handler's
  * first miss can therefore spend its one storage read on the route-specific
  * materialization rather than reading a pointer first.
- *
- * METAGRAPH_NEURONS_SOURCE is fixed at "data-api" in every native
- * environment, so there is no lane to decline without.
  */
 export async function readExplorerDirectoryCacheStamp(
   _env: Env,
@@ -356,16 +333,8 @@ export async function tryDataApiTier(
   request: Request,
   flagName: ForwardableTierFlag,
 ): Promise<Record<string, unknown> | null> {
-  const value = env[flagName];
-  // The membership half of this predicate is the TYPE now (#10190/#10223):
-  // an unforwardable flag cannot be passed, so `FORWARDABLE_TIER_FLAGS.has`
-  // was constant-true here. And `"postgres"` was never set by any config --
-  // the compiler proved the comparison unreachable the moment the parameter
-  // narrowed (Env types these flags' value "d1"). What remains runtime-
-  // decidable is the VALUE: "data-api" forwards, anything else stays -- the
-  // value stopped saying "d1" about a deleted database in the same change.
-  if (value !== "data-api") return null;
-  if (!env.DATA_API) return markDataApiTierFallback();
+  // An unbound deployment takes its ordinary fallback and cache policy.
+  if (!env.DATA_API) return null;
   const upstreamRequest =
     request.method === "HEAD"
       ? new Request(request, { method: "GET" })

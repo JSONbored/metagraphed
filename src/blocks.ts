@@ -13,7 +13,6 @@ import {
   decodeBlockFeedCursor,
   encodeBlockFeedCursor,
 } from "./block-feed-cursor.ts";
-import type { BlockEconomicsSummary } from "./block-economics.ts";
 
 type SqlRunner = (
   sql: string,
@@ -151,31 +150,6 @@ export function formatBlock(
     row.tao_usd_age_seconds >= 0
       ? { tao_usd_age_seconds: row.tao_usd_age_seconds }
       : {}),
-  };
-}
-
-/**
- * Attach a measured economics summary to one already-formatted block.
- *
- * The lakehouse stores block headers separately from the extrinsic/account-event
- * rows that make the summary derivable. Re-running `formatBlock` on a formatted
- * block would destroy its ISO `observed_at` value, so the cold reader applies
- * only the economics fields through the same coercers the formatter owns.
- */
-export function withBlockEconomics(
-  block: BlockApi,
-  summary: BlockEconomicsSummary,
-): BlockApi {
-  return {
-    ...block,
-    decode_status: "complete",
-    native_transfer_tao: decimalOrNull(summary.native_transfer_tao),
-    stake_flow_tao: decimalOrNull(summary.stake_flow_tao),
-    economic_activity_tao: decimalOrNull(summary.economic_activity_tao),
-    fee_tao: decimalOrNull(summary.fee_tao),
-    tip_tao: decimalOrNull(summary.tip_tao),
-    issuance_tao: decimalOrNull(summary.issuance_tao),
-    subnet_ids: subnetIds(summary.subnet_ids),
   };
 }
 
@@ -434,7 +408,7 @@ export async function loadBlock(
  * The decline payload: a configured lakehouse that could not answer (#11424).
  *
  * `/blocks/{ref}` was measured at 15,085ms -- AT the 15s `QUERY_TIMEOUT_MS` --
- * on 2026-08-16, and `loadBlockFromR2Sql` already draws half this distinction:
+ * on 2026-08-16, and the block reader already draws half this distinction:
  * it returns `buildBlock(undefined, ref)` for a confirmed absence, with the
  * comment "A confirmed absence is an ANSWER", and a bare `null` for a failed
  * read. The caller turned that null back into the same "no such block" payload,

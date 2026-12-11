@@ -19,12 +19,24 @@ import {
   foldAccountFeedGroups,
   type AccountFeedGroup,
 } from "./history-account-feed-groups.ts";
-import {
-  RUNTIME_CURATED_EVENT_KINDS,
-  RUNTIME_CURATION_FIRST_BLOCK,
-} from "../schemas-src/artifacts/runtime-account-curation.ts";
-
-const RUNTIME_KINDS: ReadonlySet<string> = new Set(RUNTIME_CURATED_EVENT_KINDS);
+/** The account event kinds the newer runtime emits, which an account's compact
+ * lifetime fold predates, and the first mainnet block that emits them. */
+const RUNTIME_KINDS: ReadonlySet<string> = new Set([
+  "BasketDeposited",
+  "BasketStakedIn",
+  "BasketClaimed",
+  "BasketHoldingConverted",
+  "BetaBaselineStamped",
+  "BasketAlphaWrittenOff",
+  "SubnetLeaseDividendSkipped",
+  "SharePoolDenominatorReconciled",
+  "BasketSwapped",
+  "BasketClaimDustSkipped",
+  "CollateralLocked",
+  "MinCollateralSet",
+  "LiquidAlphaConsensusModeSet",
+]);
+export const RUNTIME_KINDS_FIRST_BLOCK = 8_765_684;
 
 /** One newest-first page of the selectors' merged rows. */
 export function loadIndexedAccountFeedPage(
@@ -66,7 +78,7 @@ export async function loadIndexedAccountFeedGroups(
  * predates (src/account-summary-projection.ts), read from the first block
  * that emits them up to the fold's edge. The chain core decodes them from
  * genesis, so these are its rows; RootClaimed is folded already and is left
- * out, as the archive's correction left it out. Null when the core could
+ * out of the kinds. Null when the core could
  * not answer (a configured history owner never serves a short fold), and
  * undefined only where neither is bound, which keeps the fold as it is. */
 export async function loadRuntimeAccountSummaryGroups(
@@ -79,17 +91,13 @@ export async function loadRuntimeAccountSummaryGroups(
     (["hotkey", "coldkey"] as const).map((side) => ({
       side,
       account,
-      blockStart: RUNTIME_CURATION_FIRST_BLOCK.mainnet,
+      blockStart: RUNTIME_KINDS_FIRST_BLOCK,
       observedEnd,
     })),
   ).catch(() => null);
   return (
     groups &&
-    groups.filter(
-      (group) =>
-        group.event_kind !== "RootClaimed" &&
-        RUNTIME_KINDS.has(String(group.event_kind)),
-    )
+    groups.filter((group) => RUNTIME_KINDS.has(String(group.event_kind)))
   );
 }
 

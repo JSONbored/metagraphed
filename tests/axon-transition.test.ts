@@ -9,11 +9,9 @@
 // Measured on Neon 2026-08-16 before the fix: 224 confirmed removals over 30
 // days, 145 reaching the derivation, 79 lost -- every one a move, 78 of them
 // SN126, which served 50 removals against 128.
-import fs from "node:fs";
-import path from "node:path";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
-import { beforeAll, beforeEach, describe, test } from "vitest";
+import { afterAll, beforeAll, describe, test } from "vitest";
 
 import { axonAddressSql, ROUTABLE_AXON_SQL } from "../src/axon-routable.ts";
 import {
@@ -94,10 +92,6 @@ describe("the shared fragments", () => {
 // Executed against Postgres.
 // ---------------------------------------------------------------------------
 
-const MIGRATIONS = [
-  "tests/fixtures/neon-schema/0007_hand_created_tables.sql",
-].map((f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"));
-
 /** Fixed clock, so `isoDaysAgo(now, 30)` is a known date the fixtures sit in. */
 const NOW = Date.UTC(2026, 7, 16);
 
@@ -174,19 +168,24 @@ const FULL_ROWS: NeuronAxonDayRow[] = DAYS.map(
 
 beforeAll(async () => {
   db = new PGlite();
-  for (const sql of MIGRATIONS) await db.exec(sql);
-});
-
-beforeEach(async () => {
-  await db.exec("TRUNCATE neuron_daily");
+  // Match the reading projection that the native store passes to the sequence.
+  await db.exec(`CREATE TEMP TABLE neuron_daily (
+    netuid bigint NOT NULL,
+    uid bigint NOT NULL,
+    snapshot_date text NOT NULL,
+    hotkey text,
+    axon text,
+    PRIMARY KEY (netuid, uid, snapshot_date)
+  )`);
   for (const [netuid, uid, snapshot_date, hotkey, axon] of DAYS) {
     await db.query(
-      "INSERT INTO neuron_daily (netuid, uid, hotkey, axon, snapshot_date, captured_at, updated_at)" +
-        " VALUES ($1,$2,$3,$4,$5,$6,$6)",
-      [netuid, uid, hotkey, axon, snapshot_date, NOW] as never[],
+      "INSERT INTO neuron_daily (netuid, uid, snapshot_date, hotkey, axon) VALUES ($1, $2, $3, $4, $5)",
+      [netuid, uid, snapshot_date, hotkey, axon],
     );
   }
 });
+
+afterAll(async () => db.close());
 
 describe("the narrowing, executed", () => {
   test("a slot that only ever MOVED reaches the derivation", async () => {

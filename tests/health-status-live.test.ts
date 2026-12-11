@@ -7,10 +7,8 @@
 // have made all three forward, take a non-2xx, and emit a
 // captureDataApiTierFallback exception per request.
 //
-// So the contract has two halves and both are pinned below: the flag still
-// decides WHETHER to ask, and every failure mode answers with an empty array
-// rather than throwing — a prober run that cannot read prior state must still
-// probe.
+// The binding serves the dedicated continuity route. The prober keeps
+// running with an empty prior map when that read fails.
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { readLiveSurfaceStatus } from "../src/health-status-live.ts";
@@ -22,7 +20,6 @@ const ROWS = [{ surface_id: "a", last_ok: 1000, consecutive_failures: 2 }];
 function env(overrides: Record<string, unknown> = {}) {
   const calls: string[] = [];
   const base = {
-    METAGRAPH_HEALTH_SOURCE: "data-api",
     DATA_API: {
       async fetch(request: Request) {
         calls.push(request.url);
@@ -60,31 +57,6 @@ test("normalizes an unusable since to 0 rather than passing it through", async (
     calls.map((url) => new URL(url).searchParams.get("since")),
     ["0", "0", "9"],
   );
-});
-
-// --- the flag still gates the read -----------------------------------------
-
-test("does not reach the tier when the flag names none", async () => {
-  // "postgres" and "d1" are the RETIRED spellings, not typos: after #10223's
-  // collapse they must decline exactly like any other non-answering value.
-  for (const value of [
-    undefined,
-    "",
-    "retired",
-    "postgres",
-    "d1",
-    "data-apx",
-  ]) {
-    const { env: e, calls } = env({ METAGRAPH_HEALTH_SOURCE: value });
-    assert.deepEqual(await readLiveSurfaceStatus(e, 0), [], String(value));
-    assert.equal(calls.length, 0, `must not call DATA_API for ${value}`);
-  }
-});
-
-test("reaches the tier for the one flag value that names one", async () => {
-  const { env: e, calls } = env({ METAGRAPH_HEALTH_SOURCE: "data-api" });
-  assert.deepEqual(await readLiveSurfaceStatus(e, 0), ROWS);
-  assert.equal(calls.length, 1);
 });
 
 // --- every failure mode degrades to an empty array -------------------------

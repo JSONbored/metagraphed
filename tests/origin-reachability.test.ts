@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { PGlite } from "@electric-sql/pglite";
 import { describe, test } from "vitest";
 import { SEND_BATCH_MAX } from "../src/lane-queue.ts";
 import { POSTHOG_PROJECT_TOKEN_ENV } from "../src/usage-telemetry.ts";
@@ -451,19 +452,30 @@ describe("the wiring — a correct lane nobody calls is the defect", () => {
 
   test("the migration stores every verdict the code can emit", async () => {
     const sql = await fs.readFile(
-      path.join(
-        repoRoot,
-        "tests/fixtures/neon-schema/0019_origin_reachability.sql",
-      ),
+      path.join(repoRoot, "migrations/postgres/0007_registry_health.sql"),
       "utf8",
     );
-    for (const verdict of [
-      "serving",
-      "unreachable",
-      "not-routing",
-      "indeterminate",
-    ]) {
-      assert.ok(sql.includes(`'${verdict}'`), `${verdict} is not storable`);
+    const db = new PGlite();
+    const record = (verdict: string) =>
+      db.query(
+        `INSERT INTO app.origin_reachability
+           (origin, checked_at, surface_count, samples, verdict)
+         VALUES ($1, 1800000000000, 0, 0, $1)`,
+        [verdict],
+      );
+    try {
+      await db.exec(sql);
+      for (const verdict of [
+        "serving",
+        "unreachable",
+        "not-routing",
+        "indeterminate",
+      ]) {
+        await record(verdict);
+      }
+      await assert.rejects(record("made-up"), /check constraint/);
+    } finally {
+      await db.close();
     }
   });
 });

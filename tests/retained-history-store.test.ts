@@ -7,7 +7,7 @@ import {
   loadChainEventRollup,
   CHAIN_SERVING_ROLLUP,
 } from "../src/chain-event-rollup-cold-tier.ts";
-import { loadBlockFromR2Sql } from "../src/r2-sql-blocks.ts";
+import { loadBlockColdTier } from "../src/blocks-cold-tier.ts";
 import { mockEnv } from "./row-type.ts";
 const address = "5EYCAe5jLQhn6ofDSvqF6iY53erXNkwhyE1aCEgvi1NNs91F";
 it("distinguishes a configured history store from a deployment with none", () => {
@@ -48,6 +48,6 @@ it("keeps history failures visible after removing the SQL token", async () => {
     await loadChainEventRollup(env, CHAIN_SERVING_ROLLUP, { windowDays: 1 }),
   ).toEqual({ kind: "gap" });
   for (const ref of ["42", "0x" + "a".repeat(64)])
-    expect(await loadBlockFromR2Sql(env, ref)).toHaveProperty("degraded");
+    expect(await loadBlockColdTier(env, ref)).toHaveProperty("degraded");
   expect(fetch).not.toHaveBeenCalled();
 });

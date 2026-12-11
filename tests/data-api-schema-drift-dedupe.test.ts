@@ -83,9 +83,8 @@ test("the SAME relation on a different route captures again", () => {
   assert.equal(shouldSkipDriftCapture(err, "wallet-auth-keys"), true);
 });
 
-// 42703 is the column half of the same incident: schema.sql's CREATE TABLE IF
-// NOT EXISTS silently skips a column added to an existing table, so a missing
-// COLUMN is exactly as likely as a missing table and must dedupe too.
+// An existing table can lack a column added to its CREATE TABLE IF NOT EXISTS
+// statement. SQLSTATE 42703 uses the same dedupe policy as missing tables.
 test("missing-column drift (42703) dedupes on its own key", () => {
   const column = pgError(
     MISSING_COLUMN,

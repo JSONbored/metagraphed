@@ -1,9 +1,8 @@
 // How far the lakehouse has actually been DECODED, published by the decoder
 // itself rather than pinned in this repo's config.
 //
-// WHY THIS EXISTS. `ICEBERG_BLOCKS_MAX` is a static wrangler var, and
-// src/blocks-cold-tier.ts routed every cold block read against it. The decode
-// lane (metagraphed-infra's `decode-r2` container, hourly) appends newly
+// WHY THIS EXISTS. The block reader originally used a fixed archive ceiling
+// for every cold block read. The hourly decode lane appends newly
 // decoded blocks to the Iceberg lakehouse continuously, but the serving Worker
 // could not see past that constant until a human re-measured it and redeployed.
 // So the seam never advanced on its own: measured in production 2026-08-03,

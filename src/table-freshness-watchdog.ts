@@ -45,7 +45,6 @@ import { missedTicksMs, type ProducerLane } from "./producer-cadence.ts";
 // the cron itself means the sentence cannot outlive the schedule it describes.
 import { RAW_CAPTURE_CRON } from "../workers/config.ts";
 import { cronStepMinutes } from "./raw-capture-contract.ts";
-import { CHAIN_DETAIL_STALENESS_LANE } from "./chain-detail-staleness-watchdog.ts";
 
 /** This watchdog's own lane. */
 export const TABLE_FRESHNESS_LANE = "table-freshness";
@@ -135,64 +134,12 @@ export interface FreshnessExpectation {
  * not from what the producer claims. A threshold under one producer interval
  * alarms forever; one at ten times it never alarms at all.
  *
- * THE CENSUS IS db/schema.sql UNION the app tables migrations/postgres
- * declares -- the snapshot of the retired Neon schema, plus every native-store
- * table a committed migration declares (the migration half read migrations/neon
- * until it retired, and every app table it gained is classified below). It has
- * been wrong in both directions:
- *
- *   Until #10817 it was tests/fixtures/sqlite-schema, the FROZEN D1-era
- *   migration set. That names 49 tables, which were exactly the 49 this map
- *   classified, so every Neon-era table added after the D1 cutover was
- *   structurally invisible: not classified, not exempted, indistinguishable
- *   from healthy. Fourteen had accumulated, including both halves of the
- *   ownership family and our own `self_health_*`.
- *
- *   Until #11042 it was the live snapshot alone. That only learns of a table
- *   AFTER its migration applies, so the PR adding one could neither classify it
- *   (the snapshot has never heard of it) nor leave it unclassified (the drift
- *   PR that follows carries the snapshot and fails on it) -- and in between,
- *   the table was live, written, and watched by nothing. It happened to both
- *   tables it could happen to.
- *
- * The migrations name a table from the commit that DECLARES it, which is where
- * its classification belongs. An exemption list is only worth anything if it
- * can see what it exempts.
+ * CI checks the classifications and their read columns against the catalog
+ * replayed from the PostgreSQL migrations. The census covers all app relations,
+ * and the sweep also checks its reads through the market and ops stores.
  */
 export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
   // --- live capture: minutes old in steady state -------------------------
-  // The chain-detail lane writes the chain core; these four were its D1-era
-  // copies, dropped by migration 0071. Nothing is read for them (no column);
-  // the lane's liveness is its own watchdog's, from the chain core's newest
-  // block.
-  chain_detail_blocks: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "dropped (0071); the chain-detail lane writes the chain core",
-    coveredBy: CHAIN_DETAIL_STALENESS_LANE,
-  },
-  chain_detail_extrinsics: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "dropped (0071); the chain-detail lane writes the chain core",
-    coveredBy: CHAIN_DETAIL_STALENESS_LANE,
-  },
-  chain_detail_chain_events: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "dropped (0071); the chain-detail lane writes the chain core",
-    coveredBy: CHAIN_DETAIL_STALENESS_LANE,
-  },
-  chain_detail_account_events: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "dropped (0071); the chain-detail lane writes the chain core",
-    coveredBy: CHAIN_DETAIL_STALENESS_LANE,
-  },
   blocks_head: {
     column: "observed_at",
     kind: "ms",
@@ -205,11 +152,6 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     maxAgeMs: 2 * HOUR,
     reason: `RAW_CAPTURE_CRON every ${cronStepMinutes(RAW_CAPTURE_CRON)} min`,
   },
-  // `raw_capture_state_v2` was declared here purely to satisfy the old
-  // invariant -- "account for every table tests/fixtures/sqlite-schema names"
-  // -- against a table that has never existed in production (#9867). With the
-  // census taken from db/schema.sql it is not a table at all, so the entry has
-  // nothing left to account for and is gone (#10817).
   tao_usd_index: {
     column: "observed_at",
     kind: "ms",
@@ -305,71 +247,6 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     maxAgeMs: missedTicksMs("account_identity", 2.5),
     reason: "2.5 ticks of ACCOUNT_IDENTITY_POLL_SECS (24h)",
     producer: "account_identity",
-  },
-
-  // --- slow ledgers -------------------------------------------------------
-  //
-  // The account-balances ledger retired with its sync lane: state.balances
-  // holds every balance the producer reads, and every reader answers from it.
-  // Dropped by 0132; classified because the census reads every table a
-  // migration declared.
-  account_balances: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "retired with its sync lane (state.balances); dropped by 0132",
-  },
-  account_balances_passes: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "retired with its sync lane (state.balances); dropped by 0132",
-  },
-  // The stake ledgers retired with their sync lanes (MET-7467): nothing
-  // writes or reads them, their readers answer from the chain-derived state
-  // tables, and a migration drops them once the code that wrote them is gone
-  // from every serving image. Unwritten, so no age is meaningful.
-  hotkey_alpha: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "retired with the stake sync lanes (MET-7467)",
-  },
-  hotkey_alpha_passes: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "retired with the stake sync lanes (MET-7467)",
-  },
-  nominator_positions: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "retired with the stake sync lanes (MET-7467)",
-  },
-  nominator_positions_passes: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "retired with the stake sync lanes (MET-7467)",
-  },
-  nominator_scan_receipts: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "retired with the stake sync lanes (MET-7467)",
-  },
-  validator_nominator_counts: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "retired with the stake sync lanes (MET-7467)",
-  },
-  validator_nominator_counts_passes: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "retired with the stake sync lanes (MET-7467)",
   },
 
   // --- probe/rollup lanes -------------------------------------------------
@@ -559,14 +436,6 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     reason: "a watch list, edited by hand",
   },
 
-  // --- the fourteen the fixture census could not see (#10817) -------------
-  //
-  // Every table below is in db/schema.sql and was absent from this map, because
-  // the census this file was written against was tests/fixtures/sqlite-schema
-  // -- the FROZEN D1-era set. Its 49 tables were exactly the 49 classified
-  // here, so the coverage test passed while the map ignored every Neon-era
-  // table added since. An exemption list that cannot see what it exempts.
-
   // The hourly LANE_HEARTBEAT_CRON enqueues all three queue producers. Four
   // ticks, so a single failed enqueue does not alarm but a dead heartbeat does.
   attribution_sweeps: {
@@ -736,67 +605,7 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     coveredBy: "subnet-lifecycle",
   },
 
-  // The retired Root basket capture receiver's tables: no writer and no
-  // reader, the basket routes answering from the market store (migration
-  // 0078). Dropped by 0135 once the samples span their captures.
-  root_basket_captures: {
-    column: "finished_at_ms",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "receiver retired; dropped by 0135",
-  },
-  root_basket_capture_pages: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "receiver retired; dropped by 0135",
-  },
-  root_basket_fund_snapshots: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "receiver retired; dropped by 0135",
-  },
-  root_basket_holdings: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "receiver retired; dropped by 0135",
-  },
-  root_basket_targets: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "receiver retired; dropped by 0135",
-  },
-  root_basket_capture_completions: {
-    column: "accepted_at_ms",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "receiver retired; dropped by 0135",
-  },
-  root_basket_current: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "receiver retired; dropped by 0135",
-  },
-
-  // Retained migration history describes the former database, not active
-  // serving state. Keep its classification without querying a retired store.
-  schema_migrations: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "retained migration ledger; no active serving store or cadence",
-  },
-
-  // --- the native store's own tables (phase 8 of the D1/Neon retirement) --
-  //
-  // The census read the Neon migrations until they retired; these are the app
-  // tables migrations/postgres declares that no entry had classified. A bound
-  // is a producer's cadence with headroom; `null` says why staleness means
-  // nothing here, and `column: ""` reads nothing at all.
+  // --- the native store's own tables -------------------------------------
   //
   // The metagraph capture's native documents (0024). The `neurons`,
   // `neuron_daily` and `account_position_daily` entries above read them on a
@@ -865,53 +674,6 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     maxAgeMs: 4 * HOUR,
     reason: "the chain-gamma lane on SUBNET_BURN_CAPTURE_CRON, 4x hourly",
   },
-  // Gamma, its deposits, the services, the oracle, the balancer and the alpha
-  // assets answer from the typed market and state tables (migration 0074),
-  // and 0131 drops these app tables but chain_gamma, which 0135 drops.
-  // Classified as dropped because the census reads every table a migration
-  // declared.
-  chain_gamma: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "read from state.gamma_network (0074); dropped by 0135",
-  },
-  subnet_gamma: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "read from the typed tables (0074); dropped by 0131",
-  },
-  subnet_services: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "read from the typed tables (0074); dropped by 0131",
-  },
-  tao_usd_oracle: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "read from the typed tables (0074); dropped by 0131",
-  },
-  gamma_deposits: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "read from the typed tables (0074); dropped by 0131",
-  },
-  swap_balancer: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "read from the typed tables (0074); dropped by 0131",
-  },
-  alpha_assets: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "read from the typed tables (0074); dropped by 0131",
-  },
 
   // The poller's state-snapshots lane posts each family whole every
   // STATE_SNAPSHOT_POLL_SECS (1800s) and the route replaces or appends its
@@ -947,34 +709,6 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     kind: "ms",
     maxAgeMs: 4 * HOUR,
     reason: "8 passes of the poller's state-snapshots lane (1800s)",
-  },
-
-  // Superseded by the chain-derived state relations (0095): their readers
-  // answer from `state`, nothing wrote them, and 0107 drops them. Classified
-  // as dropped because the census reads every table a migration declared.
-  evm_associations: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "superseded by the state relations (0095); dropped by 0107",
-  },
-  limit_orders: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "superseded by the state relations (0095); dropped by 0107",
-  },
-  limit_order_events: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "superseded by the state relations (0095); dropped by 0107",
-  },
-  multisigs: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "superseded by the state relations (0095); dropped by 0107",
   },
 
   // Raw capture (0018). The batch and selection ledgers move with every
@@ -1230,100 +964,6 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     maxAgeMs: 48 * HOUR,
     reason:
       "one row per subnet per day, written with the daily subnet snapshot",
-  },
-
-  // Dropped by a later migration; classified so the census, which reads every
-  // table a migration ever created, still accounts for them.
-  _migration_capture_governance: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "dropped (0102); 0014's one-time D1 copy staging",
-  },
-  _migration_capture_governance_phase: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "dropped (0102); 0014's one-time D1 copy staging",
-  },
-  _migration_user_state: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "dropped (0102); 0014's one-time D1 copy staging",
-  },
-  _migration_user_state_phase: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "dropped (0102); 0014's one-time D1 copy staging",
-  },
-  chain_detail_payload_chunks: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "dropped (0071); the chain-detail lane writes the chain core",
-    coveredBy: CHAIN_DETAIL_STALENESS_LANE,
-  },
-  child_keys_history: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "dropped (0091); read from the chain state",
-  },
-  childkey_takes: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "dropped (0091); read from the chain state",
-  },
-  childkey_thresholds: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "dropped (0091); read from the chain state",
-  },
-  pending_child_keys: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "dropped (0091); read from the chain state",
-  },
-  stake_locks: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "dropped (0091); read from the chain state",
-  },
-  gamma_events: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "dropped (0094); read from the chain core's events",
-  },
-  iceberg_catalog_namespaces: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "dropped (0075); the Iceberg catalog retired",
-  },
-  iceberg_catalog_tables: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "dropped (0075); the Iceberg catalog retired",
-  },
-  raw_capture_publications: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "dropped (0072); never written on the native store",
-  },
-  sync_dead_letters: {
-    column: "",
-    kind: "ms",
-    maxAgeMs: null,
-    reason: "dropped (0072); never written on the native store",
   },
 };
 

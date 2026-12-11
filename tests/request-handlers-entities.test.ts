@@ -845,7 +845,6 @@ describe("handleSubnetMetagraph", () => {
   // tier because that is the only path that produces real rows to narrow.
   test("fields= narrows each row and echoes the projection in meta", async () => {
     const { env } = dbWith({ neurons: [] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json(buildSubnetMetagraph([neuronRow()], NETUID)),
@@ -867,7 +866,6 @@ describe("handleSubnetMetagraph", () => {
 
   test("omitting fields= leaves the response and its meta exactly as before", async () => {
     const { env } = dbWith({ neurons: [] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json(buildSubnetMetagraph([neuronRow()], NETUID)),
@@ -888,7 +886,6 @@ describe("handleSubnetMetagraph", () => {
   test("an unsupported field is a 400 that names it, before any tier read", async () => {
     let fetched = false;
     const { env } = dbWith({ neurons: [] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       async fetch() {
         fetched = true;
@@ -915,7 +912,6 @@ describe("handleSubnetMetagraph", () => {
   // field to ask for when none of them is.
   test("a declared field absent from every row is accepted, not rejected", async () => {
     const { env } = dbWith({ neurons: [] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json(
@@ -1022,7 +1018,6 @@ describe("handleSubnetValidators", () => {
 
   test("fields= narrows each validator row and echoes the projection (#9082)", async () => {
     const { env } = dbWith({ neurons: [] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json(buildSubnetValidators([neuronRow()], NETUID)),
@@ -4379,9 +4374,10 @@ describe("handleBlock", () => {
     };
 
     const cold = nativeDetailReaders({
-      blocks: [blockRow()],
-      extrinsics: [extrinsicRow({ success: true, tip_tao: 0 })],
-      account_events: [transferEventRow({ amount_tao: 1.25 })],
+      // The chain core's block row carries its economics, decoded whole.
+      blocks: [
+        blockRow({ decode_status: "complete", economic_activity_tao: "1.25" }),
+      ],
     });
     try {
       const response = await handleBlock(
@@ -4417,8 +4413,12 @@ describe("handleBlock", () => {
     };
 
     const cold = nativeDetailReaders({
-      blocks: [blockRow()],
-      account_events: null,
+      blocks: [
+        blockRow({
+          decode_status: "unavailable",
+          economic_activity_tao: null,
+        }),
+      ],
     });
     try {
       const response = await handleBlock(
@@ -4933,7 +4933,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
   // wiring as blocks/extrinsics/account_events above (METAGRAPH_NEURONS_SOURCE).
   test("handleSubnetMetagraph: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({ neurons: [neuronRow()] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = dataApi(
       Response.json({
         schema_version: 1,
@@ -4959,7 +4958,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleNeuron: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({ neurons: [neuronRow()] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = dataApi(
       Response.json({
         schema_version: 1,
@@ -4992,7 +4990,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
   // schema-stable null/empty shape a cold store returns, not to D1 data.
   test("handleSubnetHyperparams: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({ subnetHyperparams: [hyperparamsRow()] });
-    env.METAGRAPH_SUBNET_HYPERPARAMS_SOURCE = "data-api";
     env.DATA_API = dataApi(
       Response.json({
         schema_version: 1,
@@ -5019,7 +5016,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleSubnetHyperparams: flag=postgres falls back to schema-stable null on failure (D1 retired)", async () => {
     const env: Row = {};
-    env.METAGRAPH_SUBNET_HYPERPARAMS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () => {
         throw new Error("boom");
@@ -5037,7 +5033,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     const { env, captures } = dbWith({
       subnetHyperparamsHistory: [hyperparamsHistoryRow()],
     });
-    env.METAGRAPH_SUBNET_HYPERPARAMS_SOURCE = "data-api";
     env.DATA_API = dataApi(
       Response.json({
         schema_version: 1,
@@ -5064,7 +5059,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleSubnetHyperparamsHistory: flag=postgres falls back to schema-stable empty on failure (D1 retired)", async () => {
     const env: Row = {};
-    env.METAGRAPH_SUBNET_HYPERPARAMS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () => {
         throw new Error("boom");
@@ -5089,7 +5083,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     const { env, captures } = dbWith({
       accountIdentity: [accountIdentityRow()],
     });
-    env.METAGRAPH_ACCOUNT_IDENTITY_SOURCE = "data-api";
     env.DATA_API = dataApi(
       Response.json({
         schema_version: 1,
@@ -5108,7 +5101,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleAccountIdentity: flag=postgres falls back to schema-stable null on failure (D1 retired)", async () => {
     const env: Row = {};
-    env.METAGRAPH_ACCOUNT_IDENTITY_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () => {
         throw new Error("boom");
@@ -5139,7 +5131,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
         },
       ],
     });
-    env.METAGRAPH_ACCOUNT_IDENTITY_SOURCE = "data-api";
     env.DATA_API = dataApi(
       Response.json({
         schema_version: 1,
@@ -5166,7 +5157,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleAccountIdentityHistory: flag=postgres falls back to schema-stable empty on failure (D1 retired)", async () => {
     const env: Row = {};
-    env.METAGRAPH_ACCOUNT_IDENTITY_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () => {
         throw new Error("boom");
@@ -5195,7 +5185,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleSubnetIdentityHistory: flag=postgres falls back to schema-stable empty on failure (D1 retired)", async () => {
     const env: Row = {};
-    env.METAGRAPH_SUBNET_IDENTITY_SOURCE = "postgres";
     env.DATA_API = {
       fetch: async () => {
         throw new Error("boom");
@@ -5216,7 +5205,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleSubnetValidators: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({ neurons: [neuronRow()] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = dataApi(
       Response.json({
         schema_version: 1,
@@ -5244,7 +5232,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     const { env, captures } = dbWith({
       neurons: [neuronRow({ netuid: NETUID })],
     });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = dataApi(
       Response.json({
         schema_version: 1,
@@ -5269,7 +5256,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleValidatorDetail: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({ neurons: [neuronRow()] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = dataApi(
       Response.json({
         schema_version: 1,
@@ -6234,7 +6220,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleAccountSubnets: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({ neurons: [neuronRow()] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json({ schema_version: 1, marker: "pg", subnets: [] }),
@@ -6255,7 +6240,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleSubnetConcentration: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({ neurons: [neuronRow()] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json({ schema_version: 1, marker: "pg", netuid: NETUID }),
@@ -6273,7 +6257,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleSubnetPerformance: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({ neurons: [neuronRow()] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json({ schema_version: 1, marker: "pg", netuid: NETUID }),
@@ -6291,7 +6274,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleSubnetYield: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({ neurons: [neuronRow()] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json({ schema_version: 1, marker: "pg", neurons: [] }),
@@ -6310,7 +6292,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleChainConcentration: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({ neurons: [neuronRow()] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () => Response.json({ schema_version: 1, marker: "pg" }),
     };
@@ -6326,7 +6307,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleChainConcentrationSubnets: forwards to the tier and envelopes it", async () => {
     const { env, captures } = dbWith({ neurons: [neuronRow()] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () => Response.json({ schema_version: 1, marker: "pg" }),
     };
@@ -6345,7 +6325,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     // An empty ranking that reports lens=stake to someone who asked for
     // lens=stake is a different statement from one that reports the default.
     const { env } = dbWith({ neurons: [] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = { fetch: async () => new Response(null, { status: 503 }) };
     const query = "?lens=stake&sort=gini&order=desc&limit=5";
     const body = await json(
@@ -6365,7 +6344,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleChainPerformance: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({ neurons: [neuronRow()] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () => Response.json({ schema_version: 1, marker: "pg" }),
     };
@@ -6381,7 +6359,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleChainYield: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({ neurons: [neuronRow()] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () => Response.json({ schema_version: 1, marker: "pg" }),
     };
@@ -6512,7 +6489,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleAccountPortfolio: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({ neurons: [neuronRow()] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json({ schema_version: 1, marker: "pg", positions: [] }),
@@ -6546,7 +6522,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     // fired is the thing this test exists to keep out of production.
     let dataApiCalls = 0;
     const { env } = dbWith({});
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () => {
         dataApiCalls += 1;
@@ -6575,7 +6550,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     // dropping the DATA_API leg removed a hop that could never answer, not the
     // route's ability to admit that it cannot answer.
     const { env } = dbWith({});
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     const body = await json(
       await handleAccountPositions(
         req(`/api/v1/accounts/${SS58}/positions`),
@@ -6593,7 +6567,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleAccountsList: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({ neurons: [neuronRow()] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json({ schema_version: 1, marker: "pg", accounts: [] }),
@@ -6627,7 +6600,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleValidatorHistory: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({});
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json({ schema_version: 1, marker: "pg", points: [] }),
@@ -6646,7 +6618,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleNeuronHistory: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({});
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json({ schema_version: 1, marker: "pg", points: [] }),
@@ -6666,7 +6637,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleSubnetHistory: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({});
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json({ schema_version: 1, marker: "pg", points: [] }),
@@ -6685,7 +6655,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleSubnetHistory dates its answer by the newest snapshot day it covers", async () => {
     const { env } = dbWith({});
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json({
@@ -6709,7 +6678,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleSubnetConcentrationHistory: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({});
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json({ schema_version: 1, marker: "pg", points: [] }),
@@ -6728,7 +6696,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleSubnetPerformanceHistory: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({});
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json({ schema_version: 1, marker: "pg", points: [] }),
@@ -6747,7 +6714,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleSubnetYieldHistory: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({});
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json({ schema_version: 1, marker: "pg", points: [] }),
@@ -6766,7 +6732,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleChainTurnover: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({});
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json({ schema_version: 1, marker: "pg", subnets: [] }),
@@ -6784,7 +6749,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleSubnetTurnover: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({});
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json({ schema_version: 1, marker: "pg", subnets: [] }),
@@ -6803,7 +6767,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleSubnetMovers: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({});
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json({ schema_version: 1, marker: "pg", movers: [] }),
@@ -6824,7 +6787,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
 
   test("handleAccountPositionHistory: flag=postgres uses Postgres data, the store never queried", async () => {
     const { env, captures } = dbWith({});
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json({ schema_version: 1, marker: "pg", points: [] }),
@@ -6845,7 +6807,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
   test("handleAccountPositionHistory: HEAD uses the Postgres GET representation", async () => {
     const { env, captures } = dbWith({});
     let forwardedMethod;
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async (request: Request) => {
         forwardedMethod = request.method;
@@ -6879,7 +6840,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
   // same schema-stable empty series a cold store returns, never a store read.
   test("handleAccountPositionHistory: flag=postgres degrades to an empty schema-stable series on failure, the store never queried", async () => {
     const { env, captures } = dbWith({});
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () => {
         throw new Error("boom");
@@ -7321,7 +7281,6 @@ describe("mechanism scope (#13162)", () => {
   test("metagraph and neuron: a registered mechanism above 0 reaches the tier and is stamped", async () => {
     const { env } = dbWith({ neurons: [] });
     const forwarded: string[] = [];
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.SUBNET_MECHANISMS_STORE = {
       rows: async () => [{ mechid: 0 }, { mechid: 1 }],
     };
@@ -7377,7 +7336,6 @@ describe("mechanism scope (#13162)", () => {
 
   test("metagraph: mechid=0 stamps the artifact and every row; omission stamps nothing", async () => {
     const { env } = dbWith({ neurons: [] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json(buildSubnetMetagraph([neuronRow()], NETUID)),
@@ -7409,7 +7367,6 @@ describe("mechanism scope (#13162)", () => {
 
   test("metagraph: the scoped row satisfies the published Neuron component", async () => {
     const { env } = dbWith({ neurons: [] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json(buildSubnetMetagraph([neuronRow()], NETUID)),
@@ -7428,7 +7385,6 @@ describe("mechanism scope (#13162)", () => {
 
   test("metagraph: mechid is a projectable field once the response is scoped", async () => {
     const { env } = dbWith({ neurons: [] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () =>
         Response.json(buildSubnetMetagraph([neuronRow()], NETUID)),
@@ -7447,7 +7403,6 @@ describe("mechanism scope (#13162)", () => {
 
   test("neuron detail: mechid=0 stamps the card and the row, and a null neuron stays null", async () => {
     const { env } = dbWith({ neurons: [] });
-    env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () => Response.json(buildNeuronDetail(neuronRow(), NETUID)),
     };

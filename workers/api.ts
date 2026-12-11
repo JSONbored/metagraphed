@@ -465,6 +465,7 @@ import {
   handleAlphaPoolHolders,
   handleAlphaPoolHistory,
   handleSubnetOwnerLinks,
+  handleSubnetTimeline,
   handleSubnetInsiderScore,
   handleSubnetInsiderScoreHistory,
   handleChainInsiderScores,
@@ -958,6 +959,7 @@ import {
   ALPHA_POOL_HOLDERS_PATH_PATTERN,
   ALPHA_POOL_HISTORY_PATH_PATTERN,
   SUBNET_OWNER_LINKS_PATH_PATTERN,
+  SUBNET_TIMELINE_PATH_PATTERN,
   SUBNET_INSIDER_SCORE_PATH_PATTERN,
   SUBNET_INSIDER_SCORE_HISTORY_PATH_PATTERN,
   SUBNET_INSIDER_SIGNALS_PATH_PATTERN,
@@ -4081,14 +4083,14 @@ export function chainDetailCacheKey(
  * is in LIVE_OVERLAY_ROUTE_IDS, the set that names deliberate exclusions, so
  * nothing had decided this; dispatch order had.
  *
- * WHAT MAY BE STORED is decided by the handler, not here. Each one already knows
- * which tier answered — `answerBlockDetail`/`answerExtrinsicDetail` return
- * `tier: "hot" | "cold"` — and encodes it in the response's cache profile: a
- * COLD (lakehouse) answer is settled and gets `static`, a hot-window or
- * unresolved one gets `short`. So this reads one header rather than re-deriving
- * a "how deep is this block" rule that would then have to agree with three
- * handlers' independent judgement. A gap (503) and a 304 are excluded by the
- * same test, without naming either.
+ * WHAT MAY BE STORED is decided by the handler, not here. Each one already
+ * knows whether its answer is settled -- a resolved, non-empty answer from the
+ * chain core, which writes finalized blocks only -- and encodes it in the
+ * response's cache profile: settled gets `static`, an empty or unresolved one
+ * `short`. So this reads one header rather than re-deriving a "how final is
+ * this block" rule that would then have to agree with three handlers'
+ * independent judgement. A gap (503) and a 304 are excluded by the same test,
+ * without naming either.
  *
  * The rate limiter stays UPSTREAM of this, on purpose. A cache hit is cheap for
  * us but a caller walking 8.8M blocks is still a caller walking 8.8M blocks, and
@@ -5129,24 +5131,15 @@ async function handlePollerLaneHealthSyncProxy(request: Request, env: Env) {
 }
 
 // --- POST /api/v1/internal/emission-gate-sync (#8748/#8750 restored) --------
-// The persistence half of the emission-gate sampling lane, moved off the
-// decommissioned box's Postgres onto the store. scripts/sample-emission-gate.ts (now
-// on a 10-minute GitHub Actions schedule, .github/workflows/
-// sample-emission-gate.yml) keeps ALL the chain reading and POSTs one
-// observation here; this handler loads the last known state per key from D1,
-// runs the same PURE differs the box run called (src/emission-gate-history.ts,
-// src/emission-flow-monitor.ts), batch-inserts only the rows they return, and
-// replies with the summary the script used to log. Idempotent by construction:
-// the differs return [] when nothing moved, so re-POSTing an unchanged
-// observation writes nothing.
+// scripts/sample-emission-gate.ts posts one chain observation here. The handler
+// loads the latest state per key from the native PostgreSQL store and writes
+// the changes returned by src/emission-gate-history.ts and
+// src/emission-flow-monitor.ts. Reposting an unchanged observation writes nothing.
 //
 // Auth mirrors handleNeuronsSync (workers/data-api.ts): a single shared-secret
 // header compared timing-safely, 503 when unprovisioned, 401 on mismatch --
 // with api.ts's own errorResponse envelope, like the other secret-gated route
-// that lives in this Worker (handleChainFirehoseIngest). Direct D1
-// (METAGRAPH_HEALTH_DB), not the DATA_API service binding: these tables live
-// in the same D1 database as the observation tables (tests/fixtures/sqlite-schema/
-// 0005_emission_gate.sql), not in the chain-indexer Postgres.
+// that lives in this Worker (handleChainFirehoseIngest).
 const EMISSION_GATE_SYNC_TOKEN_HEADER = "x-emission-gate-sync-token";
 // One observation is ~130 [netuid, boolean] pairs + ~130 EMA entries + four
 // scalar params -- a few KB. 1 MB is generous headroom without inviting a
@@ -7743,6 +7736,21 @@ async function dispatchRequest(
       if (limited) return limited;
       return handleSubnetOwnerLinks(request, env, Number(ownerLinksMatch[1]));
     }
+    const timelineMatch = SUBNET_TIMELINE_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (timelineMatch) {
+      // A subnet's whole record: bounded reads of the state schema, so the
+      // request spends the caller's data budget before the store is touched.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-timeline",
+      );
+      if (limited) return limited;
+      return handleSubnetTimeline(request, env, Number(timelineMatch[1]));
+    }
     const insiderScoreMatch = SUBNET_INSIDER_SCORE_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
@@ -8986,6 +8994,8 @@ export function isMainnetOnlyApiPath(pathname: string) {
     ALPHA_POOL_HISTORY_PATH_PATTERN.test(pathname) ||
     // state.subnets / state.relation_events carry no network dimension.
     SUBNET_OWNER_LINKS_PATH_PATTERN.test(pathname) ||
+    // state.subnets / state.subnet_identities carry no network dimension.
+    SUBNET_TIMELINE_PATH_PATTERN.test(pathname) ||
     // The insider score rests on the insider signals, mainnet only.
     SUBNET_INSIDER_SCORE_PATH_PATTERN.test(pathname) ||
     // The insider daily lane reads mainnet's signals, and its table carries

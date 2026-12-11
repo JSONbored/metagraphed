@@ -491,5 +491,5 @@ export async function hotTierBlockChainEvents(
     };
   }
   const data = await loadBlockChainEventsHotTier(env, height, network);
-  return data ? { kind: "answer", data, tier: "hot" } : { kind: "miss" };
+  return data ? { kind: "answer", data } : { kind: "miss" };
 }

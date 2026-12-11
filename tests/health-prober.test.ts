@@ -223,27 +223,13 @@ function makeDb({ priorStatus = [] as unknown[] } = {}) {
   };
 }
 
-// D1 fully eliminated from runHealthProber (2026-07-16): priorStatus now
-// reads Postgres via tryDataApiTier(METAGRAPH_HEALTH_SOURCE) against
-// /api/v1/internal/health-status-live, and surface_status/surface_checks are
-// written only via syncHealthChecksToPostgres's POST to
-// /api/v1/internal/health-checks-sync (whose `probed` body is the new
-// observation point for consecutive_failures/etc, replacing the old D1
-// INSERT-statement inspection).
-// healthSource is a parameter, not a constant, because the flag VALUE is what
-// #9522 turned on: production has read "d1" since the box was retired, and
-// tryDataApiTier only forwards "d1" for flags listed in FORWARDABLE_TIER_FLAGS.
-// Every continuity test below ran under "postgres", which forwards, so they
-// all passed while production silently resolved the prior read to null.
-function makeProberEnv({
-  priorStatus = [] as unknown[],
-  healthSource = "postgres",
-} = {}) {
+// The data service provides the continuity read. The sync request's
+// `probed` body records the resulting observations and failure streaks.
+function makeProberEnv({ priorStatus = [] as unknown[] } = {}) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const posted: any[][] = [];
   return {
     env: mockEnv({
-      METAGRAPH_HEALTH_SOURCE: healthSource,
       DATA_API: {
         async fetch(request: Row) {
           const url = new URL(request.url);
@@ -1505,11 +1491,17 @@ describe("runHealthProber probe-sweep persistence", () => {
     assert.equal(called, false);
   });
 
-  test("no-ops (no DATA_API call) when no health source forwards", async () => {
-    let called = false;
+  test("reads prior status from bound DATA_API without a source setting", async () => {
+    const requests: string[] = [];
     const result = await runHealthProber(
       mockEnv({
-        DATA_API: { fetch: async () => ((called = true), new Response("{}")) },
+        DATA_API: {
+          async fetch(request: Request) {
+            const url = new URL(request.url);
+            requests.push(url.pathname + url.search);
+            return Response.json({ rows: [] });
+          },
+        },
       }),
       FAKE_CTX,
       proberOverrides({
@@ -1522,7 +1514,7 @@ describe("runHealthProber probe-sweep persistence", () => {
       }),
     );
     assert.equal(result.ok, true);
-    assert.equal(called, false);
+    assert.deepEqual(requests, ["/api/v1/internal/health-status-live?since=0"]);
   });
 
   test("a DATA_API failure never affects runHealthProber's own result", async () => {

@@ -2,9 +2,8 @@
 // to the emission gate's governance parameters, per-subnet emission switches,
 // and the dormant TAO-flow path.
 //
-// Three append-on-change tables (0005_emission_gate.sql) written only when a
-// value actually MOVED, so the tables ARE the change log -- and read by nothing
-// but their own differ. 90 + 77 + 4 rows measured 2026-08-06.
+// Migration 0012_economic_history.sql creates the three history tables. The
+// sampler records the first observation of each value and subsequent changes.
 //
 // The chain publishes these as CURRENT state: /network/parameters serves the
 // emission-gate exponent and quantile as they are now. Nothing answered when

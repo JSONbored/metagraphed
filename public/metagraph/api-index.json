@@ -1040,6 +1040,15 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "subnet-timeline",
+      "path": "/metagraph/subnets/{netuid}/timeline.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetTimelineArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "subnet-insider-score",
       "path": "/metagraph/subnets/{netuid}/insider-score.json",
       "retirement": null,
@@ -3083,7 +3092,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 237,
+    "mainnet_only_route_count": 238,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },
@@ -9632,6 +9641,22 @@
         "mainnet"
       ],
       "path": "/api/v1/subnets/{netuid}/owner-links",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": []
+    },
+    {
+      "artifact_path": "/metagraph/subnets/{netuid}/timeline.json",
+      "cache": "short",
+      "description": "Fetch one netuid's whole record since genesis, oldest first: each registration (NetworkRegisteredAt, with its owner keys and token symbol) and its end, each owner change (`cause` `transfer` within a registration, `registration` for the owner a re-registration installed, which no SubnetOwnerChanged event describes), each token symbol change, and each identity change as a diff of its fields, every entry with its block and time. `block_exact` says whether an entry's block is the change's own (a registration, a change the subnet-history walk bisected or read from the chain's events) or the state lane pass that first saw it. `complete_from` is the first block the record is whole from: the walk's first block once a walk has landed, else the first block the state lanes hold for the netuid, and an entry before it is `predates_capture`. At most 2,000 entries, with entry_count counting every one. Served live from the state schema (no static file). Until the producer has observed the subnets family entry_count is null, never 0.",
+      "id": "subnet-timeline",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/subnets/{netuid}/timeline",
       "public": true,
       "query_collection": null,
       "query_filter_names": [],

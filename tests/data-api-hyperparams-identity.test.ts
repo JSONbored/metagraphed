@@ -1,7 +1,5 @@
-// The subnet-hyperparams + account-identity family, exercised END TO END
-// against a REAL SQLite database standing in for Postgres, through the real
-// Worker fetch handler -- same rationale and harness as
-// tests/data-api-neurons.test.ts.
+// Exercise the subnet hyperparameter and account identity families through
+// the request handler with the production migrations applied to PGlite.
 //
 // Both families are Neon's outright (#10179): the sync reads its own history
 // table to diff, writes both tables, and REPORTS a failure of either rather
@@ -13,9 +11,8 @@
 // populated table with an absent row -> the schema-stable shape).
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
-import fs from "node:fs";
-import path from "node:path";
-import { beforeAll, beforeEach, test, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, beforeEach, test, vi } from "vitest";
 import {
   NO_NATIVE_WRITERS,
   mockNativeWriters,
@@ -40,29 +37,10 @@ vi.mock("pg", () => pg.module);
 
 const { default: worker } = await import("../workers/data-api.ts");
 
-/**
- * The REAL Neon DDL, applied verbatim (#10328).
- *
- * THIS REPLACES A HAND-KEPT DIVERGENCE. The suite used to load a SQLite
- * fixture and then apply two `CREATE UNIQUE INDEX` statements by hand, under a
- * comment naming them "the one place the two stores' DDL genuinely differs,
- * and it is load bearing" -- because FAMILY_MIRROR_PLANS conflicts on
- * (netuid, observed_at) / (account, observed_at), and an ON CONFLICT naming
- * columns with no unique index behind them is a runtime error rather than a
- * slower query.
- *
- * A divergence patched back up by hand is a second schema. On the real DDL
- * there is nothing to patch: 0003 declares those constraints, so what the code
- * conflicts on is what production has.
- *
- * The boolean columns are the other half. The sync coerces nine flag columns
- * to real booleans for Postgres' BOOLEAN type -- a bind node:sqlite refuses
- * outright, which is why the old path needed a translation layer at all.
- */
 const MIGRATIONS = [
-  "tests/fixtures/neon-schema/0001_side_tables.sql",
-  "tests/fixtures/neon-schema/0003_append_only_histories.sql",
-].map((f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"));
+  "migrations/postgres/0012_economic_history.sql",
+  "migrations/postgres/0014_account_observations.sql",
+].map((path) => readFileSync(path, "utf8"));
 
 /** Tables a test may write, emptied between tests. */
 const SEEDED_TABLES = [
@@ -122,25 +100,34 @@ const count = async (table: string) =>
       .n,
   );
 
-// ONE instance for the file, TRUNCATE between tests.
+async function applySchema() {
+  for (const sql of MIGRATIONS) await db.exec(sql);
+  await db.exec("SET search_path TO app");
+}
+
 beforeAll(async () => {
   db = new PGlite();
-  for (const sql of MIGRATIONS) await db.exec(sql);
+  await applySchema();
 });
+
+afterAll(async () => db.close());
 
 beforeEach(async () => {
   resetModuleState();
-  // RE-APPLY, not just TRUNCATE. One instance serves the whole file, and two
-  // tests below DROP a table on purpose to reach the two 502 paths -- so
-  // emptying is not enough to undo them. Every statement is `IF NOT EXISTS`,
-  // so this is a no-op on every tick except those two.
-  for (const sql of MIGRATIONS) await db.exec(sql);
+  // Failure tests drop a relation to exercise the real database error.
+  const { rows } = await db.query<{ intact: boolean }>(
+    "SELECT bool_and(to_regclass('app.' || name) IS NOT NULL) AS intact FROM unnest($1::text[]) AS names(name)",
+    [SEEDED_TABLES],
+  );
+  if (!rows[0]!.intact) {
+    await db.exec("DROP SCHEMA app CASCADE");
+    await applySchema();
+  }
   await db.exec(`TRUNCATE ${SEEDED_TABLES.join(", ")}`);
   pg.control.queries.length = 0;
   pg.control.failNext = null;
-  // Handed over VERBATIM. Real booleans reach real BOOLEAN columns and the
-  // ON CONFLICT finds the unique constraints 0003 declares -- neither of
-  // which the SQLite path could represent without patching.
+  // The actual statements bind booleans and exercise the migration's
+  // unique constraints.
   pg.control.postgres = async (text, values) =>
     (await db.query(text, values as never[])).rows;
 });
@@ -236,7 +223,7 @@ async function postIdentity(
  * Wait until the wall clock has moved on.
  *
  * A history row's identity is (netuid, observed_at) / (account, observed_at),
- * and Neon declares that pair UNIQUE (tests/fixtures/neon-schema/0003) -- so two
+ * and PostgreSQL declares that pair unique, so two
  * revisions stamped in the same millisecond are ONE row there, where D1's
  * append-only writer made them two rows ordered by id. Every row of one sync
  * shares a single `now`, and back-to-back posts in a test finish inside a
@@ -271,7 +258,7 @@ test("hyperparams sync writes the family and reports what it did", async () => {
   assert.equal(row.tempo, 360);
   // A REAL BOOLEAN, and this assertion used to read `1, "booleans land as
   // 0/1"`. That was never true of the store -- `registration_allowed` is
-  // BOOLEAN in tests/fixtures/neon-schema/0001, and 0/1 was node:sqlite's coercion showing
+  // BOOLEAN in the native migration, and 0/1 was node:sqlite's coercion showing
   // through the double. The suite was pinning the harness's behaviour and
   // calling it the store's, which is the quietest way a test can be wrong.
   assert.equal(row.registration_allowed, true);
@@ -308,8 +295,7 @@ test("two revisions inside ONE millisecond are one row, not two", async () => {
   // The consequence of (netuid, observed_at) being the history's declared
   // identity in Neon, pinned rather than left to be discovered. D1 appended
   // without an upsert, so this same pair of posts produced TWO rows there,
-  // ordered by an id the two stores numbered differently -- which is what
-  // tests/fixtures/neon-schema/0004 was written about.
+  // ordered by an identity column.
   //
   // The clock is frozen rather than raced, because the whole subject is what
   // happens when two syncs share a stamp; a real-time version of this test
@@ -461,7 +447,7 @@ test("identity sync answers 503 with no store, 502 when the write fails", async 
     ((await noStore.json()) as Row).error,
     "no store bound for this route",
   );
-  db.exec("DROP TABLE account_identity");
+  await db.exec("DROP TABLE account_identity");
   const broken = await postIdentity([identitySyncRow()]);
   assert.equal(broken.status, 502);
   assert.equal(((await broken.json()) as Row).error, "neon write failed");
@@ -614,7 +600,7 @@ test("a matched read with no store answers 503, and a query failure an opaque 50
     ((await noBinding.json()) as Row).error,
     "no store bound for this route",
   );
-  db.exec("DROP TABLE account_identity");
+  await db.exec("DROP TABLE account_identity");
   const broken = await call(req("/api/v1/accounts/5Alice/identity"));
   assert.equal(broken.status, 502);
   assert.equal(

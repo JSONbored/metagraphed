@@ -16,13 +16,13 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, test, vi } from "vitest";
 
 const native = vi.hoisted(() => ({ block: vi.fn() }));
-vi.mock("../src/indexed-history-store.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/indexed-history-store.ts")>()),
-  readSelectedHistoryBlock: native.block,
+vi.mock("../src/chain-core-block.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/chain-core-block.ts")>()),
+  readChainCoreBlock: native.block,
 }));
 beforeEach(() => native.block.mockReset().mockResolvedValue(undefined));
 import { loadAccountStakeMovesColdTier } from "../src/account-feeds-cold-tier.ts";
-import { loadBlockFromR2Sql } from "../src/r2-sql-blocks.ts";
+import { loadBlockColdTier } from "../src/blocks-cold-tier.ts";
 import { answerAccountEntities } from "../src/account-entities-answer.ts";
 import { DEGRADED_UNAVAILABLE } from "../src/uncurated-event-streams.ts";
 import { LAKEHOUSE_ENV } from "./helpers/cold-tier-env.ts";
@@ -120,8 +120,23 @@ describe("/accounts/{ss58}/stake-moves", () => {
 
 describe("/blocks/{ref}", () => {
   test("a failed read is marked, and is NOT the same as no such block", async () => {
+    // The real reader over a chain core whose every query fails.
+    const actual = await vi.importActual<
+      typeof import("../src/chain-core-block.ts")
+    >("../src/chain-core-block.ts");
+    native.block.mockImplementation(actual.readChainCoreBlock);
+    const failing = {
+      ...(CONFIGURED as object),
+      NATIVE_CHAIN_READ_STORE: {
+        store: {
+          query: async () => {
+            throw new Error("chain core unavailable");
+          },
+        },
+      },
+    } as never;
     const out = await withFetch(refusing, () =>
-      loadBlockFromR2Sql(CONFIGURED, "8848204"),
+      loadBlockColdTier(failing, "8848204"),
     );
     assert.ok(out, "a decline still answers");
     assert.deepEqual(out.degraded, DEGRADED);
@@ -134,9 +149,9 @@ describe("/blocks/{ref}", () => {
     // confirmed absence is an ANSWER" -- and which the caller used to discard
     // by rebuilding the same payload from a bare null. Both produce
     // `block: null`; only one of them is a fact.
-    native.block.mockResolvedValue([]);
+    native.block.mockResolvedValue(null);
     const out = await withFetch(refusing, () =>
-      loadBlockFromR2Sql(CONFIGURED, "8848204"),
+      loadBlockColdTier(CONFIGURED, "8848204"),
     );
     assert.ok(out);
     assert.equal(out.block, null);
@@ -149,17 +164,18 @@ describe("/blocks/{ref}", () => {
 
   test("no lakehouse configured falls through unmarked", async () => {
     const out = await withFetch(refusing, () =>
-      loadBlockFromR2Sql(UNCONFIGURED, "8848204"),
+      loadBlockColdTier(UNCONFIGURED, "8848204"),
     );
     assert.equal(out, null);
   });
 
   test("a block that exists comes back untouched", async () => {
-    native.block.mockResolvedValue([
-      { block_number: 8848204, block_hash: "0xabc" },
-    ]);
+    native.block.mockResolvedValue({
+      row: { block_number: 8848204, block_hash: "0xabc" },
+      neighbours: {},
+    });
     const out = await withFetch(refusing, () =>
-      loadBlockFromR2Sql(CONFIGURED, "8848204"),
+      loadBlockColdTier(CONFIGURED, "8848204"),
     );
     assert.ok(out);
     assert.equal("degraded" in out, false);

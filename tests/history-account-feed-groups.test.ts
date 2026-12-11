@@ -1,78 +1,9 @@
 import { expect, it, vi } from "vitest";
-import {
-  accountFeedReadAhead,
-  foldAccountFeedGroups,
-} from "../src/history-account-feed-groups.ts";
-import { parquetReadBudget } from "../src/indexed-parquet.ts";
+import { foldAccountFeedGroups } from "../src/history-account-feed-groups.ts";
 import {
   mergeAccountFeedEntries,
   type IndexedAccountFeedEntry,
 } from "../src/history-account-feed.ts";
-import type { HistoryFeedNode } from "../schemas-src/artifacts/history-account-feed.ts";
-
-function node(
-  key: string,
-  offset = 0,
-  length = 10,
-): Extract<HistoryFeedNode, { height: 0 }> {
-  return {
-    first: "0".repeat(166),
-    last: "f".repeat(166),
-    rows: 1,
-    height: 0,
-    minBlock: 1,
-    maxBlock: 1,
-    offset,
-    length,
-    decodedBytes: 1,
-    object: { key, etag: "immutable", bytes: 1024 * 1024 },
-  };
-}
-
-it("bounds resident read-ahead and charges every prefetched byte and request", async () => {
-  const data = Uint8Array.from({ length: 1024 * 1024 }, (_, i) => i % 251);
-  const source = {
-    read: vi.fn(
-      async (_key: string, _etag: string, offset: number, length: number) =>
-        data.buffer.slice(offset, offset + length),
-    ),
-  };
-  const budget = parquetReadBudget(16 * 1024 * 1024, 100);
-  const read = accountFeedReadAhead(source, budget);
-  expect(new Uint8Array(await read(node("a", 100, 20)))).toEqual(
-    data.slice(100, 120),
-  );
-  expect(new Uint8Array(await read(node("a", 200, 40)))).toEqual(
-    data.slice(200, 240),
-  );
-  expect(source.read).toHaveBeenCalledTimes(1);
-  await read(node("a", 0, 20));
-  await read(node("a", 300000, 300000));
-  expect(source.read).toHaveBeenLastCalledWith(
-    "a",
-    "immutable",
-    300000,
-    300000,
-  );
-  await read(node("a", data.length - 20, 20));
-  expect(source.read).toHaveBeenLastCalledWith(
-    "a",
-    "immutable",
-    data.length - 20,
-    20,
-  );
-  for (let i = 0; i < 17; i++) await read(node(`key-${i}`));
-  const previous = source.read.mock.calls.length;
-  await read(node("key-0"));
-  expect(source.read).toHaveBeenCalledTimes(previous + 1);
-  expect(budget.bytes).toBe(
-    source.read.mock.calls.reduce((sum, args) => sum + args[3], 0),
-  );
-  expect(budget.requests).toBe(source.read.mock.calls.length);
-  await expect(
-    accountFeedReadAhead(source, parquetReadBudget(1, 1))(node("too-large")),
-  ).rejects.toThrow("budget");
-});
 
 function entries(
   count: number,

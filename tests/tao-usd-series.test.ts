@@ -4,7 +4,7 @@
 //
 // The producer writes `price_basis: insufficient_pools` with a NULL
 // `usd_per_tao` when the two-pool quorum was not met, and
-// tests/fixtures/sqlite-schema/0004_user_state.sql enforces that pairing as a CHECK
+// the typed market table enforces that pairing as a CHECK
 // constraint. So this reader must never coalesce the null to 0 — the two say
 // opposite things ("not priceable at that block" vs "TAO is worthless"), and
 // the producer and the schema both went to the trouble of distinguishing them.
@@ -13,23 +13,7 @@
 // change calculation either, or a gap in pricing renders as a crash and a
 // recovery that never happened.
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
-import fs from "node:fs";
-import path from "node:path";
-import { beforeEach, describe, test, vi } from "vitest";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
-
-// The SERVED path (route, GraphQL, MCP) resolves its store through
-// `readStore(env, TAO_USD_TABLES)`, which builds a `new Client(...)` now that
-// Neon is the only store (#10179) -- there is no binding a caller can hand in.
-// Mocking the module is the seam, and the real SQLite fixture below is
-// attached to the mock's controller so the served path executes the same SQL
-// against the same DDL the loader tests use. See tests/helpers/pg-mock.ts for
-// why the controller has to be built inside vi.hoisted.
-const { pg } = await vi.hoisted(async () => ({
-  pg: (await import("./helpers/pg-mock.ts")).createPgMock(),
-}));
-vi.mock("pg", () => pg.module);
+import { afterAll, beforeAll, beforeEach, describe, test } from "vitest";
 
 import {
   DEFAULT_TAO_USD_WINDOW,
@@ -46,26 +30,7 @@ import { MCP_TOOLS } from "../src/mcp-server.ts";
 import type { Row } from "./row-type.ts";
 import { TAO_USD_MAX_AGE_MS, taoUsdUsable } from "../src/alpha-usd.ts";
 import { loadSubnetRevenue } from "../src/revenue-load.ts";
-
-// The real DDL, so the CHECK constraint that pairs a null price with
-// `insufficient_pools` is enforced in the fixtures too — a test that could
-// insert a null price under `wrapped_onchain_median` would be testing a state
-// production cannot reach.
-const SCHEMA = (() => {
-  const sql = fs.readFileSync(
-    path.join(
-      process.cwd(),
-      "tests/fixtures/sqlite-schema/0004_user_state.sql",
-    ),
-    "utf8",
-  );
-  const start = sql.indexOf("CREATE TABLE IF NOT EXISTS tao_usd_index");
-  const end = sql.indexOf(
-    "CREATE INDEX IF NOT EXISTS idx_tao_usd_index_observed",
-  );
-  const endStmt = sql.indexOf(";", end);
-  return sql.slice(start, endStmt + 1);
-})();
+import { taoUsdFixture } from "./helpers/tao-usd-fixture.ts";
 
 // THE FIXTURE CLOCK MUST TRACK THE REAL ONE, and this was a hardcoded
 // 1_785_979_535_000 (2026-08-06T01:25:35Z) until it aged out.
@@ -84,61 +49,39 @@ const SCHEMA = (() => {
 // from whenever the suite actually runs, which is what the served-path tests
 // were always assuming.
 const NOW = Date.now();
-const POOLS = JSON.stringify([
+const POOLS = [
   { address: "0x433a00819c771b33fa7223a5b3499b24fbcd1bbc", included: true },
   { address: "0x0000000000000000000000000000000000000002", included: false },
-]);
+];
 
-let db: InstanceType<typeof DatabaseSync>;
+let fixture: Awaited<ReturnType<typeof taoUsdFixture>>;
 
-/** The store handle the LOADER tests inject directly -- loadTaoUsdSeries takes
- * one, so those tests never need the module mock. */
-function storeHandle() {
-  return {
-    async query<T>(text: string, values: unknown[] = []) {
-      return db.prepare(text).all(...(values as never[])) as T[];
-    },
-  };
-}
+const storeHandle = () => fixture.binding.store;
+const env = () =>
+  ({ NATIVE_MARKET_READ_STORE: fixture.binding }) as unknown as Env;
 
-/** The env the SERVED path resolves its own store from. `pg.control.db` is
- * assigned in beforeEach, so the same in-memory fixture answers both halves of
- * this file. */
-const env = () => ({ ...pgMockEnv() }) as unknown as Env;
-
-function reading(
-  offsetMs: number,
-  usd: number | null,
-  block = 25_692_599,
-  pools = POOLS,
-) {
-  db.prepare(
-    `INSERT INTO tao_usd_index
-       (block_number, observed_at, usd_per_tao, price_basis, eth_usd, pool_count, pools)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
-    block,
-    NOW - offsetMs,
+function reading(offsetMs: number, usd: number | null, blockNumber?: number) {
+  return fixture.seed({
     usd,
-    usd === null ? "insufficient_pools" : "wrapped_onchain_median",
-    1906.04,
-    usd === null ? 0 : 2,
-    pools,
-  );
+    observedAt: NOW - offsetMs,
+    blockNumber,
+    pools: POOLS,
+  });
 }
 
-beforeEach(() => {
-  db = new DatabaseSync(":memory:");
-  db.exec(SCHEMA);
-  pg.control.db = db;
-  pg.control.queries.length = 0;
+beforeAll(async () => {
+  fixture = await taoUsdFixture();
 });
+beforeEach(async () => {
+  await fixture.reset();
+});
+afterAll(async () => fixture?.close());
 
-describe("loadTaoUsdSeries against real SQLite", () => {
+describe("loadTaoUsdSeries against the migrated PostgreSQL view", () => {
   test("returns the window newest-first and excludes older rows", async () => {
-    reading(0, 196.17, 100);
-    reading(60_000, 196.2, 99);
-    reading(3 * 60 * 60 * 1000, 190, 98); // outside a 1h window
+    await reading(0, 196.17, 100);
+    await reading(60_000, 196.2, 99);
+    await reading(3 * 60 * 60 * 1000, 190, 98); // outside a 1h window
     const rows = await loadTaoUsdSeries(storeHandle(), {
       windowHours: 1,
       now: () => NOW,
@@ -154,23 +97,22 @@ describe("loadTaoUsdSeries against real SQLite", () => {
       await loadTaoUsdSeries(null, { windowHours: 1, now: () => NOW }),
       null,
     );
-    db.exec("DROP TABLE tao_usd_index");
     assert.equal(
-      await loadTaoUsdSeries(storeHandle(), { windowHours: 1, now: () => NOW }),
+      await fixture.withoutPriceView(() =>
+        loadTaoUsdSeries(storeHandle(), { windowHours: 1, now: () => NOW }),
+      ),
       null,
     );
   });
 
-  test("the schema itself refuses a priced row with no price", () => {
-    // Proves the fixture is honest: the CHECK is what makes "null means
-    // insufficient_pools" a fact rather than a convention this reader assumes.
-    assert.throws(() =>
-      db
-        .prepare(
-          `INSERT INTO tao_usd_index (block_number, observed_at, usd_per_tao, price_basis, eth_usd, pool_count, pools)
-           VALUES (1, 1, NULL, 'wrapped_onchain_median', 1900, 2, '[]')`,
-        )
-        .run(),
+  test("the schema itself refuses a priced row with no price", async () => {
+    await assert.rejects(
+      fixture.seed({
+        usd: null,
+        observedAt: NOW,
+        priceBasis: "wrapped_onchain_median",
+      }),
+      { code: "23514" },
     );
   });
 });
@@ -181,9 +123,9 @@ describe("loadTaoUsdSeries against real SQLite", () => {
 // /revenue and /chain/revenue-coverage went with it.
 describe("loadLatestTaoUsdReading", () => {
   test("returns the newest row, shaped for taoUsdUsable", async () => {
-    reading(60_000, 196.2, 99);
-    reading(0, 196.17, 100);
-    reading(3 * 60 * 60 * 1000, 190, 98);
+    await reading(60_000, 196.2, 99);
+    await reading(0, 196.17, 100);
+    await reading(3 * 60 * 60 * 1000, 190, 98);
     const r = await loadLatestTaoUsdReading(storeHandle());
     assert.equal(r?.usd_per_tao, 196.17);
     assert.equal(r?.block_number, 100);
@@ -200,9 +142,9 @@ describe("loadLatestTaoUsdReading", () => {
   // regardless of price declined every revenue and owner-cut USD leg on each
   // of those minutes although a price minutes old sat right behind it.
   test("a decline after a priced tick keeps serving the priced reading inside the bound", async () => {
-    reading(60 * 60 * 1000, 196.2, 99);
-    reading(30 * 60 * 1000, null, 100);
-    reading(0, null, 101);
+    await reading(60 * 60 * 1000, 196.2, 99);
+    await reading(30 * 60 * 1000, null, 100);
+    await reading(0, null, 101);
     const r = await loadLatestTaoUsdReading(storeHandle());
     assert.equal(r?.usd_per_tao, 196.2);
     assert.equal(r?.block_number, 99);
@@ -214,8 +156,8 @@ describe("loadLatestTaoUsdReading", () => {
   });
 
   test("the held priced reading declines as stale once it is past the bound", async () => {
-    reading(TAO_USD_MAX_AGE_MS + 60_000, 196.2, 99);
-    reading(0, null, 100);
+    await reading(TAO_USD_MAX_AGE_MS + 60_000, 196.2, 99);
+    await reading(0, null, 100);
     const r = await loadLatestTaoUsdReading(storeHandle());
     assert.equal(r?.usd_per_tao, 196.2);
     const graded = taoUsdUsable(r, NOW);
@@ -238,8 +180,8 @@ describe("loadLatestTaoUsdReading", () => {
         observations: null,
         owner_share: null,
       });
-    reading(30 * 60 * 1000, 196.2, 99);
-    reading(0, null, 100);
+    await reading(30 * 60 * 1000, 196.2, 99);
+    await reading(0, null, 100);
     const held = revenue(await usdPerTaoOrNull(storeHandle(), NOW));
     assert.ok((held.emission.usd ?? 0) > 0);
     assert.ok(
@@ -253,14 +195,14 @@ describe("loadLatestTaoUsdReading", () => {
   });
 
   test("a series of declines alone is no reading, never a price", async () => {
-    reading(60_000, null, 99);
-    reading(0, null, 100);
+    await reading(60_000, null, 99);
+    await reading(0, null, 100);
     assert.equal(await loadLatestTaoUsdReading(storeHandle()), null);
     assert.equal(await usdPerTaoOrNull(storeHandle(), NOW), null);
   });
 
   test("a stale newest row is graded stale, not fresh", async () => {
-    reading(TAO_USD_MAX_AGE_MS + 60_000, 196.2, 99);
+    await reading(TAO_USD_MAX_AGE_MS + 60_000, 196.2, 99);
     const graded = taoUsdUsable(
       await loadLatestTaoUsdReading(storeHandle()),
       NOW,
@@ -293,8 +235,12 @@ describe("loadLatestTaoUsdReading", () => {
   test("no binding, an empty table and a failed read are all null", async () => {
     assert.equal(await loadLatestTaoUsdReading(null), null);
     assert.equal(await loadLatestTaoUsdReading(storeHandle()), null);
-    db.exec("DROP TABLE tao_usd_index");
-    assert.equal(await loadLatestTaoUsdReading(storeHandle()), null);
+    assert.equal(
+      await fixture.withoutPriceView(() =>
+        loadLatestTaoUsdReading(storeHandle()),
+      ),
+      null,
+    );
     // All three converge on `no_index_reading` -- never on a price of zero.
     const graded = taoUsdUsable(null, NOW);
     assert.equal(graded.ok === false && graded.reason, "no_index_reading");
@@ -303,7 +249,7 @@ describe("loadLatestTaoUsdReading", () => {
 
 describe("buildTaoUsdSeries", () => {
   test("carries the latest reading with its whole derivation", async () => {
-    reading(0, 196.17);
+    await reading(0, 196.17);
     const card = buildTaoUsdSeries(
       await loadTaoUsdSeries(storeHandle(), {
         windowHours: 24,
@@ -663,8 +609,8 @@ describe("GET /api/v1/network/tao-usd", () => {
   };
 
   test("serves the series and defaults its window", async () => {
-    reading(0, 196.17);
-    reading(60_000, 196.2, 99);
+    await reading(0, 196.17);
+    await reading(60_000, 196.2, 99);
     const data = await body(await get("/api/v1/network/tao-usd"));
     assert.equal(data.window, DEFAULT_TAO_USD_WINDOW);
     assert.equal(data.point_count, 2);
@@ -688,8 +634,8 @@ describe("GET /api/v1/network/tao-usd", () => {
   test("REST keeps sending the points unless asked not to (#9720)", async () => {
     // The REST default is deliberately UNCHANGED: a browser can stream the
     // series and every existing caller expects it.
-    reading(0, 196.17);
-    reading(60_000, 196.2, 99);
+    await reading(0, 196.17);
+    await reading(60_000, 196.2, 99);
     const kept = await body(await get("/api/v1/network/tao-usd"));
     assert.equal((kept.points as Row[]).length, 2);
 
@@ -751,7 +697,7 @@ describe("tao_usd over GraphQL and MCP", () => {
   };
 
   test("GraphQL serves the same card", async () => {
-    reading(0, 196.17);
+    await reading(0, 196.17);
     const out = await gql(
       `{ tao_usd(window: "24h") { window point_count priced_point_count
          latest { usd_per_tao price_basis eth_usd pool_count } } }`,
@@ -768,7 +714,7 @@ describe("tao_usd over GraphQL and MCP", () => {
   });
 
   test("the MCP tool serves it and warns about the null price", async () => {
-    reading(0, 196.17);
+    await reading(0, 196.17);
     const tool = MCP_TOOLS.find((t) => t.name === "get_tao_usd");
     assert.ok(tool, "get_tao_usd is not registered");
     const card = (await tool.handler(

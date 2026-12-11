@@ -10,7 +10,7 @@
 //     migrations are applied by hand, so the window between deploying the code
 //     and applying 0029 must degrade, not 500
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, test } from "vitest";
 import {
   latestCompletePass,
@@ -135,23 +135,24 @@ describe("PASS_TABLES", () => {
     assert.deepEqual(Object.keys(PASS_TABLES).sort(), ["neurons"]);
   });
 
-  test("every declared table is actually created by a migration", () => {
-    // The list above makes adding a lane a conscious act; this makes it a
-    // COMPLETE one. Migrations here are applied BY HAND, so a lane added to
-    // PASS_TABLES without its table does not fail at deploy -- it fails on
-    // every chunk, at runtime, and wedges the lane it was meant to protect.
-    //
-    // `latestCompletePass` declines on a missing table rather than throwing,
-    // which is right for a reader and is exactly why nothing else would notice.
-    const migrations = readdirSync("tests/fixtures/sqlite-schema")
-      .filter((f) => f.endsWith(".sql"))
-      .map((f) => readFileSync(`tests/fixtures/sqlite-schema/${f}`, "utf8"))
-      .join("\n");
+  test("every declared table exists in the PostgreSQL app schema", () => {
+    // The reader declines when its table is missing. Require the table in
+    // the snapshot CI compares against the applied PostgreSQL migrations.
+    const snapshot = JSON.parse(
+      readFileSync(
+        new URL("../generated/db/schema.json", import.meta.url),
+        "utf8",
+      ),
+    ) as { schema: string; table: string }[];
+    const tables = new Set(
+      snapshot
+        .filter(({ schema }) => schema === "app")
+        .map(({ table }) => table),
+    );
     for (const [lane, table] of Object.entries(PASS_TABLES)) {
-      assert.match(
-        migrations,
-        new RegExp(`CREATE TABLE IF NOT EXISTS ${table}\\b`),
-        `${lane} declares ${table}, which no migration creates`,
+      assert.ok(
+        tables.has(table),
+        `${lane} declares app.${table}, which is missing from the PostgreSQL schema`,
       );
     }
   });

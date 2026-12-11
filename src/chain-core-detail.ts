@@ -1,45 +1,14 @@
-// Block drill-down from the chain core (ADR 0029 phase 1b), above the seam
-// below which the lakehouse answers (#9208).
-//
-// THE SHAPE OF THE PROBLEM. A block explorer whose list is live and whose
-// DETAIL is empty is the worst possible shape -- it looks healthy until
-// someone clicks. So there are two tiers per block, and this module is the hot
-// one plus the routing between them:
-//
-//   block_number <= seam  ->  the lakehouse (decoded history)
-//   block_number >  seam  ->  the chain core's detail families
-//
-// ONE SEAM, AND IT IS THE SAME SEAM. `resolveBlocksSeam` (src/blocks-seam.ts,
-// #9217) resolves the decoder's own published watermark, floored by the
-// configured constant, and every read -- this module's and the block feed's --
-// routes on it through `resolveReadBlocksSeam`, which lowers it to just below
-// the chain core's own whole-coverage floor whenever the core reports one, so
-// every block the core holds whole is answered from it. No second knob --
-// "how far is decoded" has exactly one derived answer.
+// Block drill-down from the chain core (ADR 0029 phase 1b, ADR 0033), which
+// holds every block's detail families from genesis.
 //
 // A GAP DECLINES. It never answers empty. An empty extrinsics array is
-// indistinguishable from a block that genuinely had none, and that ambiguity
-// IS the bug this whole issue exists to kill. So the hot tier's answer is
-// authoritative ONLY for a block inside every detail family's complete range
-// (`chain.coverage`). A block above the seam outside it is not yet followed,
-// and after giving the lakehouse its own chance to answer, the read DECLINES.
-// `answerBlockDetail` returns `{kind:"gap"}` and the caller turns it into a
-// 503 with a typed code, which a client can retry and a human can diagnose; an
-// empty 200 is neither.
-//
-// THE LAKEHOUSE STILL GETS ASKED above the seam, before any decline. The
-// published watermark is the MIN across four tables, so a run that committed
-// chain.extrinsics and died before chain.chain_events leaves real rows above
-// it -- src/extrinsics-cold-tier.ts's header makes exactly this argument for
-// why it refuses to gate on the seam at all. Refusing rows we hold would be the
-// same failure in a new place, so the order is: hot, then cold, then decline.
-//
-// There is one safe early decline: the watermark also carries each table's
-// individual decode ceiling. If the relevant table's published ceiling is
-// below a numeric block, it is impossible for its lakehouse query to answer --
-// not merely unlikely -- so the slow query is skipped. A per-table ceiling is
-// never positive evidence, and absent or stale diagnostics keep the full
-// hot-then-cold path.
+// indistinguishable from a block that genuinely had none, so the chain core's
+// answer is authoritative ONLY for a block inside every detail family's
+// complete range (`chain.coverage`). Any other block the core cannot answer
+// whole -- past its head, or a failed read -- DECLINES: `answerBlockDetail`
+// returns `{kind:"gap"}` and the caller turns it into a 503 with a typed
+// code, which a client can retry and a human can diagnose; an empty 200 is
+// neither.
 
 import {
   buildBlockExtrinsics,
@@ -61,10 +30,9 @@ import {
   type ChainViewsStore,
 } from "./chain-core-read.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
-import { type ChainFirehoseTopic } from "./chain-firehose-topics.ts";
-import { resolveDecodeWatermark } from "./decode-watermark.ts";
 import { loadAccountKindEventsKeyed } from "./chain-core-basket-claims.ts";
 import { safeBlockNumber } from "./history-readers.ts";
+import { hasRetainedHistoryStore } from "./retained-history-store.ts";
 import { registerModuleStateReset } from "./module-state-registry.ts";
 import { summarizeEvent } from "@jsonbored/chain-summaries";
 
@@ -1010,30 +978,8 @@ export async function loadExtrinsicHotTier(
   return buildExtrinsic(row, ref, events, chainEvents);
 }
 
-/**
- * "Did the lakehouse actually find anything?" -- one named predicate per
- * payload shape, rather than the same one-liner rewritten at each call site.
- *
- * These decide whether an above-seam cold answer beats a DECLINE, so getting
- * one wrong is not a cosmetic bug: reading `count` on a payload whose field is
- * `extrinsic_count` yields `undefined === 0` -> false -> "not empty", and a
- * genuinely empty answer would be served as if it were measured. The three
- * shapes really are three different field names (`extrinsic_count`,
- * `event_count`, `count`), which is exactly why they belong in one place with
- * their own tests instead of being retyped in five.
- */
-export function isEmptyExtrinsicPayload(payload: {
-  extrinsic_count: number;
-}): boolean {
-  return payload.extrinsic_count === 0;
-}
-
-export function isEmptyEventPayload(payload: { event_count: number }): boolean {
-  return payload.event_count === 0;
-}
-
 export type ChainDetailAnswer<T> =
-  | { kind: "answer"; data: T; tier: "hot" | "cold" }
+  | { kind: "answer"; data: T }
   | {
       kind: "gap";
       block: number;
@@ -1043,147 +989,65 @@ export type ChainDetailAnswer<T> =
   | { kind: "miss" };
 
 /**
- * Route one block-scoped read across the seam, and decline rather than invent
- * an empty answer in the gap between the two tiers.
+ * Route one block-scoped read to the chain core, and decline rather than
+ * invent an empty answer for a block it cannot answer whole.
  *
- * `hot` is called only for a block the coverage register carries, so its
- * answer -- including an EMPTY one -- is a measurement. `cold` is the caller's
- * existing lakehouse loader, unchanged, and it keeps ownership of everything at
- * or below the seam plus its own hash resolution. `isEmpty` is how this
- * function tells "the lakehouse looked and found nothing" from "the lakehouse
- * answered", because the cold loaders return a schema-stable payload for both.
+ * `hot` is called only for a block every detail family covers, so its answer
+ * -- including an EMPTY one -- is a measurement. A height the core does not
+ * cover, or whose read failed, is a gap. A ref that names nothing the core
+ * holds (an unknown hash, or neither a height nor a hash) is a miss, and so is
+ * every ref off mainnet, where no chain core holds detail.
  */
 export async function answerBlockDetail<T>(
   env: unknown,
   ref: string,
-  ops: {
-    hot: (height: number) => Promise<T | null>;
-    cold: () => Promise<T | null>;
-    isEmpty: (data: T) => boolean;
-    /** The lakehouse table the cold loader reads, when it has a decoder ledger. */
-    coldCoverageTable?: ChainFirehoseTopic;
-  },
+  ops: { hot: (height: number) => Promise<T | null> },
   /** Which chain this ref belongs to (#8700). */
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
 ): Promise<ChainDetailAnswer<T>> {
-  // Off mainnet the seam is 0 -- the hot tier holds the chain the
-  // chain-detail lane ingests, mainnet's -- so every block comes from that
-  // chain's lakehouse. Taking the network HERE rather than leaving each caller
-  // to guard its own hot leg is what stops a testnet ref from being resolved
-  // against mainnet's chain core by `resolveHotRef` below, which no per-caller
-  // guard would have caught.
-  // Both promises share decode-watermark.ts's per-network memo. Keeping the
-  // full object here avoids a second R2 read while retaining the seam's one
-  // authoritative route decision.
-  const [seam, watermark] = await Promise.all([
-    resolveReadBlocksSeam(env, {}, network),
-    network === DEFAULT_CHAIN_NETWORK
-      ? resolveDecodeWatermark(env, {}, network)
-      : Promise.resolve(null),
-  ]);
-  const numeric = safeBlockNumber(ref);
-  if (network !== DEFAULT_CHAIN_NETWORK) {
-    const cold = await ops.cold();
-    return cold
-      ? { kind: "answer", data: cold, tier: "cold" }
-      : { kind: "miss" };
-  }
-
-  // At or below the seam the lakehouse is authoritative and complete, so the
-  // hot tier is not consulted at all -- one source per block, the property
-  // src/blocks-cold-tier.ts's seam was introduced to preserve.
-  if (numeric !== null && numeric <= seam) {
-    const cold = await ops.cold();
-    return cold
-      ? { kind: "answer", data: cold, tier: "cold" }
-      : { kind: "miss" };
-  }
-
+  if (network !== DEFAULT_CHAIN_NETWORK) return { kind: "miss" };
+  // No chain core and no history owner (a self-hosted deployment, CI): there
+  // is nothing to decline for, so the route keeps its schema-stable empty.
+  if (!chainViewsStore(env) && !hasRetainedHistoryStore(env))
+    return { kind: "miss" };
   const resolved = await resolveHotRef(env, ref);
-  // A hash the hot tier does not carry, or a ref that is neither a height nor a
-  // hash: nothing here can route it, so the cold tier answers exactly as it
-  // does today, including its schema-stable "unknown ref" payload.
-  if (!resolved) {
-    const cold = await ops.cold();
-    return cold
-      ? { kind: "answer", data: cold, tier: "cold" }
-      : { kind: "miss" };
-  }
-  if (resolved.height <= seam) {
-    const cold = await ops.cold();
-    return cold
-      ? { kind: "answer", data: cold, tier: "cold" }
-      : { kind: "miss" };
-  }
-
+  if (!resolved) return { kind: "miss" };
   if (resolved.covered) {
     const hot = await ops.hot(resolved.height);
-    if (hot) return { kind: "answer", data: hot, tier: "hot" };
+    if (hot) return { kind: "answer", data: hot };
   }
-
-  const coldCeiling = ops.coldCoverageTable
-    ? (watermark?.perTable?.[ops.coldCoverageTable] ?? null)
-    : null;
-  if (coldCeiling !== null && resolved.height > coldCeiling) {
-    return {
-      kind: "gap",
-      block: resolved.height,
-      seam,
-      coverage: await chainDetailCoverage(env),
-    };
-  }
-
-  // Above the seam and not covered. The lakehouse can still hold it (the
-  // watermark is a MIN across four tables), so ask before declining. The
-  // branch above is the narrow exception: that table's own published ceiling
-  // proves the query cannot find rows for this block.
-  const cold = await ops.cold();
-  if (cold && !ops.isEmpty(cold))
-    return { kind: "answer", data: cold, tier: "cold" };
-  return {
-    kind: "gap",
-    block: resolved.height,
-    seam,
-    coverage: await chainDetailCoverage(env),
-  };
+  const [seam, coverage] = await Promise.all([
+    resolveReadBlocksSeam(env, {}, network),
+    chainDetailCoverage(env),
+  ]);
+  return { kind: "gap", block: resolved.height, seam, coverage };
 }
 
 /**
  * The extrinsic-detail route's version of the same routing.
  *
- * TWO REF FORMS, TWO DIFFERENT ANSWERS TO "NOT FOUND", and the difference is
- * the whole reason this is not just `answerBlockDetail`:
- *
- * `<block>-<index>` names a position, so the seam applies exactly as it does to
- * a block read and an unanswerable position DECLINES.
- *
- * A hash names a thing, and a hash absent from the hot tier proves nothing --
- * the hot tier holds a few thousand blocks out of 8.7 million, so "not here" is
- * the expected answer for almost every valid hash. Declining on that would turn
- * every historical extrinsic lookup into a 503. So the hash form asks hot
- * first, cold second, and keeps the existing schema-stable `extrinsic: null` on
- * a miss, which for a hash is the honest shape it always was.
+ * `<block>-<index>` names a position, so it routes as a block read does and
+ * an unanswerable position DECLINES. A hash names a thing: the chain core's
+ * hash keys answer it, and one it does not hold keeps the schema-stable
+ * `extrinsic: null`.
  */
 export async function answerExtrinsicDetail(
   env: unknown,
   ref: string,
-  cold: () => Promise<ReturnType<typeof buildExtrinsic> | null>,
+  /** Which chain this ref belongs to (#8700). */
+  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
 ): Promise<ChainDetailAnswer<ReturnType<typeof buildExtrinsic>>> {
   const composite = /^(\d+)-(\d+)$/.exec(String(ref).trim());
-  if (!composite) {
-    const hot = await loadExtrinsicHotTier(env, ref);
-    if (hot) return { kind: "answer", data: hot, tier: "hot" };
-    const found = await cold();
-    return found
-      ? { kind: "answer", data: found, tier: "cold" }
-      : { kind: "miss" };
-  }
-  return answerBlockDetail(env, composite[1]!, {
-    hot: () => loadExtrinsicHotTier(env, ref),
-    cold,
-    isEmpty: (data) => !data.extrinsic,
-    coldCoverageTable: "extrinsics",
-  });
+  if (composite)
+    return answerBlockDetail(
+      env,
+      composite[1]!,
+      { hot: () => loadExtrinsicHotTier(env, ref) },
+      network,
+    );
+  if (network !== DEFAULT_CHAIN_NETWORK) return { kind: "miss" };
+  const hot = await loadExtrinsicHotTier(env, ref);
+  return hot ? { kind: "answer", data: hot } : { kind: "miss" };
 }
 
 /** The one message every declining route emits, so a client sees a single
@@ -1197,8 +1061,8 @@ export function chainDetailGapMessage(gap: {
     ? `${gap.coverage.floor}-${gap.coverage.head}`
     : "empty";
   return (
-    `Block ${gap.block} falls between the decoded lakehouse (through ${gap.seam}) ` +
-    `and the live-follow window (${window}), so its detail cannot be read right ` +
-    `now. This is a gap in coverage, not a block without extrinsics or events.`
+    `Block ${gap.block} lies outside the chain core's complete detail range ` +
+    `(${window}), so its detail cannot be read right now. This is a gap in ` +
+    `coverage, not a block without extrinsics or events.`
   );
 }

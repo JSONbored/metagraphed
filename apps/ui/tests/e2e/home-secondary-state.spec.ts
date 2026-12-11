@@ -39,6 +39,63 @@ test.describe("homepage secondary analytics", () => {
     await expect(page.getByText("Install copied to clipboard")).toBeAttached();
   });
 
+  test("keeps numeric destinations during a search outage and retries the failed reads", async ({
+    page,
+  }) => {
+    const unavailable = {
+      status: 503,
+      json: { ok: false, error: { code: "unavailable", message: "Search is unavailable" } },
+    };
+    let resolveReads = 0;
+    let indexReads = 0;
+    await page.route("**/api/v1/search/semantic?*", (route) => route.fulfill(unavailable));
+    await page.route("**/api/v1/search/resolve?*", (route) => {
+      resolveReads += 1;
+      return route.fulfill(
+        resolveReads === 1
+          ? unavailable
+          : {
+              json: {
+                ok: true,
+                data: {
+                  matches: [
+                    { kind: "subnet", value: "19", ui_path: "/subnets/19" },
+                    { kind: "block", value: "19", ui_path: "/blocks/19" },
+                  ],
+                },
+              },
+            },
+      );
+    });
+    await page.route("**/api/v1/search-index?*", (route) => {
+      indexReads += 1;
+      return route.fulfill(
+        indexReads === 1
+          ? unavailable
+          : {
+              json: {
+                ok: true,
+                data: [{ id: "subnet:19", kind: "subnet", netuid: 19, title: "Indexed subnet" }],
+              },
+            },
+      );
+    });
+
+    await gotoThroughRestart(page, "/");
+    const searchBox = page.locator(".mg-search-box--landing");
+    const submit = searchBox.getByRole("button", { name: "Search", exact: true });
+    await searchBox.getByRole("textbox", { name: "Search the subnet registry" }).fill("19");
+    await submit.click();
+    await expect(searchBox.getByRole("alert")).toContainText("Search is unavailable");
+    await expect(searchBox.locator('a[href="/subnets/19"]')).toBeVisible();
+    await expect(searchBox.locator('a[href="/blocks/19"]')).toBeVisible();
+
+    await submit.click();
+    await expect(searchBox.getByRole("link", { name: /Indexed subnet/ })).toBeVisible();
+    await expect.poll(() => resolveReads).toBe(2);
+    expect(indexReads).toBe(2);
+  });
+
   test("keeps the three lower instruments structured during delayed mobile reads", async ({
     page,
   }) => {

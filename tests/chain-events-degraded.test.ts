@@ -621,7 +621,6 @@ describe("block chain-events reads the network's own records off mainnet", () =>
       "testnet",
     );
     assert.equal(answer?.kind, "answer");
-    assert.equal(answer?.tier, "hot");
     assert.ok(queries.length > 0, "the chain core was never queried");
     for (const q of queries) assert.match(q, /\bchain_testnet\.\w+/);
     assert.equal(d1Reads, 0, "the mainnet D1 tier must not be consulted");

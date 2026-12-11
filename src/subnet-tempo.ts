@@ -1,8 +1,7 @@
 // Subnet tempo lookup (#2551) -- netuid -> tempo(blocks), sourced from
-// subnet_hyperparams, which lives on the store (tests/fixtures/sqlite-schema/0009) and carries a tempo
-// for every subnet. Mirrors src/validator-nominator-summary.ts's role for
-// nominator_count; the read path is `loadSubnetTemposFromStore` in workers/data-api.ts,
-// joined into buildGlobalValidators/buildValidatorDetail's apy_estimate by netuid.
+// app.subnet_hyperparams, which carries a tempo for every subnet.
+// The read path is `loadSubnetTemposFromStore` in workers/data-api.ts. Both
+// validator builders join tempo by netuid to compute apy_estimate.
 //
 // #9342: that read did not exist for two releases. Both validator handlers passed
 // an empty Map, so every lookup missed and apy_estimate was unconditionally null
