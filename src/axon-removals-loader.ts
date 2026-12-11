@@ -142,8 +142,7 @@ export async function loadAxonRemovals(
     let memo = subnetRollupMemos.get(key);
     if (!memo) {
       if (subnetRollupMemos.size >= MAX_SUBNET_ROLLUP_MEMOS) {
-        const oldest = subnetRollupMemos.keys().next();
-        if (!oldest.done) subnetRollupMemos.delete(oldest.value);
+        subnetRollupMemos.delete(subnetRollupMemos.keys().next().value!);
       }
       memo = subnetRollupMemo(netuid, windowDays);
       subnetRollupMemos.set(key, memo);
