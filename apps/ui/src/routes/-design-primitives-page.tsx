@@ -17,6 +17,7 @@ import {
   FactsSection,
   HeroSection,
   LiveMetaSection,
+  PageCompositions,
   RangeSection,
   RawSection,
 } from "@/components/metagraphed/design/document-specimens";
@@ -55,6 +56,7 @@ import { DEFINITIONS } from "@/lib/metagraphed/definitions";
  */
 const SECTIONS: SectionNavItem[] = [
   { id: "document", name: "Document" },
+  { id: "page-compositions", name: "Compositions" },
   { id: "entity-hero", name: "Hero" },
   { id: "facts", name: "Facts" },
   { id: "live-meta", name: "Liveness" },
@@ -120,6 +122,7 @@ export function PrimitivesPreview() {
           <SectionNav items={SECTIONS} />
 
           <DocumentSection />
+          <PageCompositions />
           <HeroSection />
           <FactsSection />
           <LiveMetaSection />
