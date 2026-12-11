@@ -18,7 +18,13 @@ import {
   type BasketStandingRow,
 } from "@/lib/metagraphed/basket-period-queries";
 import { formatAtomicAmount, formatNumber, formatPct } from "@/lib/metagraphed/format";
-import { atomicToWhole } from "@/lib/metagraphed/units";
+import {
+  asRao,
+  asRawAlpha,
+  atomicToWhole,
+  raoToTao,
+  rawAlphaToAlpha,
+} from "@/lib/metagraphed/units";
 import {
   shortKey,
   validatorBasketFacts,
@@ -30,6 +36,21 @@ import {
 
 type Row = ReturnType<typeof validatorBasketRows>[number];
 type ReturnRow = ReturnType<typeof validatorBasketReturnRows>[number];
+
+function holdingAmounts(row: Row) {
+  const amount = BigInt(row.alpha);
+  return (
+    <FactStrip
+      cells={[
+        row.netuid === 0
+          ? { label: "TAO cash", value: `${raoToTao(asRao(amount))}τ` }
+          : { label: "Alpha held", value: `${rawAlphaToAlpha(asRawAlpha(amount))} α` },
+        { label: "Spot value", value: `${raoToTao(asRao(BigInt(row.spot_tao)))}τ` },
+        { label: "Realizable value", value: `${raoToTao(asRao(BigInt(row.realizable_tao)))}τ` },
+      ]}
+    />
+  );
+}
 
 const RETURN_COLUMNS: DataTableColumn<ReturnRow>[] = [
   { key: "window", label: "Window", value: (row) => row.window },
@@ -186,6 +207,7 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
                 rowKey={(row) => String(row.netuid)}
                 caption={basketHoldingsCaption(targets.data?.data)}
                 link={RouterLink}
+                expand={holdingAmounts}
                 source="validator-basket"
                 pageSize={10}
                 mobile="scroll"
