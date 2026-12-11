@@ -5,8 +5,8 @@
 // handlers a test does, and were building the same fake env with the same
 // `as unknown as Env` -- 24 of them, each free to name a different type.
 //
-// Each Worker's env is now its OWN generated bindings plus the concerns
-// workers/env-extra.d.ts assigns it, rather than the single merged `Env` every
+// Each owner's env is now its OWN bindings and settings plus the concerns
+// workers/native-env.d.ts assigns it, rather than the single merged `Env` every
 // generated file used to declare. That is the point: referencing a binding this
 // Worker does not have is a type error now, not a runtime `undefined` (#10186).
 //

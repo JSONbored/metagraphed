@@ -222,11 +222,10 @@ describe("isBinaryOrGenerated", () => {
     }
   });
 
-  test("skips wrangler-generated worker-configuration.d.ts files (all 3 workers)", () => {
+  test("skips the wrangler-emitted runtime and Env type files", () => {
     for (const f of [
-      "workers/worker-configuration.d.ts",
-      "workers/data-api.worker-configuration.d.ts",
-      "workers/registry-sync-api.worker-configuration.d.ts",
+      "workers/workerd-runtime.d.ts",
+      "workers/wss-lb.worker-configuration.d.ts",
     ]) {
       assert.equal(isBinaryOrGenerated(f), true, f);
     }

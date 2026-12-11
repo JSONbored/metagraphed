@@ -1411,7 +1411,7 @@ export async function laneAlarmToken(
   if (file) return { token: await readGithubTokenFile(file, read), file };
   // ITS OWN SECRET, falling back to the shared one.
   //
-  // `GITHUB_TOKEN` is declared, in workers/env-extra.d.ts, as the upgrade
+  // `GITHUB_TOKEN` is declared, in workers/native-env.d.ts, as the upgrade
   // radar's rate-limit token: "public-repo read-only metadata", and a lane that
   // "still runs without it". This file's header read that as "already
   // provisioned on this Worker" and inferred it could open issues. Opening an

@@ -18,8 +18,8 @@ export type Row = Record<string, any>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyFn = (...args: any[]) => any;
 
-// A partial Cloudflare Worker `Env` (the wrangler-generated global ambient
-// interface in workers/worker-configuration.d.ts, ~45 required bindings) for
+// A partial application `Env` (the hand-owned global ambient interface in
+// workers/native-env.d.ts, with many required bindings) for
 // tests that only stub the handful of bindings the code path under test
 // actually reads. Route handlers already converted to .ts declare `env: Env`
 // strictly; production callers always get the real, complete Env from the

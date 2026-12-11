@@ -244,7 +244,6 @@ function makeProberEnv({
   return {
     env: mockEnv({
       METAGRAPH_HEALTH_SOURCE: healthSource,
-      HEALTH_CHECKS_SYNC_SECRET: "test-secret",
       DATA_API: {
         async fetch(request: Row) {
           const url = new URL(request.url);
@@ -759,7 +758,6 @@ describe("handleScheduled dispatch", () => {
         // incidental setup.
         ...pgMockEnv(),
         DATA_API: { fetch: async () => new Response("{}", { status: 200 }) },
-        HEALTH_CHECKS_SYNC_SECRET: "test-secret",
       } as unknown as Env,
       // A real waitUntil, as the runtime always passes one.
       { waitUntil: () => {} } as unknown as ExecutionContext,
@@ -1507,7 +1505,7 @@ describe("runHealthProber probe-sweep persistence", () => {
     assert.equal(called, false);
   });
 
-  test("no-ops (no DATA_API call) when HEALTH_CHECKS_SYNC_SECRET is not configured", async () => {
+  test("no-ops (no DATA_API call) when no health source forwards", async () => {
     let called = false;
     const result = await runHealthProber(
       mockEnv({
@@ -1534,7 +1532,6 @@ describe("runHealthProber probe-sweep persistence", () => {
           throw new Error("boom");
         },
       },
-      HEALTH_CHECKS_SYNC_SECRET: "test-secret",
     });
     const result = await runHealthProber(
       env,
@@ -1555,7 +1552,6 @@ describe("runHealthProber probe-sweep persistence", () => {
       DATA_API: {
         fetch: async () => new Response("nope", { status: 502 }),
       },
-      HEALTH_CHECKS_SYNC_SECRET: "test-secret",
     });
     const result = await runHealthProber(
       env,
@@ -2184,7 +2180,6 @@ describe("pruneHealthHistory edge paths", () => {
           throw new Error("network down");
         },
       },
-      RPC_USAGE_SYNC_SECRET: "test-secret",
     });
     const result = await pruneHealthHistory(env, { now: () => 0 });
     assert.equal(result.pruned, true);
@@ -2254,7 +2249,6 @@ describe("pruneHealthHistory", () => {
           throw new Error("boom");
         },
       },
-      RPC_USAGE_SYNC_SECRET: "test-secret",
     });
     const result = await pruneHealthHistory(env, { now: () => 5_000 });
     assert.equal(result.pruned, true);
