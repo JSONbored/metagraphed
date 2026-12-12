@@ -183,133 +183,135 @@ export function LineWithWindow({
           </p>
         </div>
       )}
-      <div
-        className="mg-line-plot"
-        role="group"
-        aria-label={summary}
-        data-marks
-      >
-        <ChartTooltip top={compact ? 16 : 110} />
-        <svg
-          viewBox={`0 0 ${LINE_VIEWBOX.width} ${LINE_VIEWBOX.height}`}
-          preserveAspectRatio="none"
-          aria-hidden="true"
-          focusable="false"
+      <div className="mg-line-panel">
+        <div
+          className="mg-line-plot"
+          role="group"
+          aria-label={summary}
+          data-marks
         >
-          <path
-            className="mg-line-muted"
-            d={smoothPath(placed)}
-            pathLength="1"
-          />
-          <path
-            className="mg-line-active"
-            d={smoothPath(inside)}
-            pathLength="1"
-          />
-          {markerPoint ? (
-            <line
-              className="mg-line-subject"
-              x1={markerPoint.x}
-              x2={markerPoint.x}
-              y1={0}
-              y2={LINE_VIEWBOX.height}
+          <svg
+            viewBox={`0 0 ${LINE_VIEWBOX.width} ${LINE_VIEWBOX.height}`}
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path
+              className="mg-line-muted"
+              d={smoothPath(placed)}
+              pathLength="1"
             />
-          ) : null}
+            <path
+              className="mg-line-active"
+              d={smoothPath(inside)}
+              pathLength="1"
+            />
+            {markerPoint ? (
+              <line
+                className="mg-line-subject"
+                x1={markerPoint.x}
+                x2={markerPoint.x}
+                y1={0}
+                y2={LINE_VIEWBOX.height}
+              />
+            ) : null}
+            {activePoint ? (
+              <line
+                className="mg-line-cursor"
+                x1={activePoint.x}
+                x2={activePoint.x}
+                y1={0}
+                y2={LINE_VIEWBOX.height}
+              />
+            ) : null}
+          </svg>
+          {[first, wStart, wEnd]
+            .filter((p): p is NonNullable<typeof p> => Boolean(p))
+            .map((p, i) => (
+              <i
+                key={`${i}-${p.t}`}
+                className="mg-line-marker"
+                data-window={i > 0 ? "true" : undefined}
+                style={
+                  {
+                    "--mg-line-x": pct(p.x, LINE_VIEWBOX.width),
+                    "--mg-line-y": pct(p.y, LINE_VIEWBOX.height),
+                  } as CSSProperties
+                }
+              />
+            ))}
           {activePoint ? (
-            <line
-              className="mg-line-cursor"
-              x1={activePoint.x}
-              x2={activePoint.x}
-              y1={0}
-              y2={LINE_VIEWBOX.height}
-            />
-          ) : null}
-        </svg>
-        {[first, wStart, wEnd]
-          .filter((p): p is NonNullable<typeof p> => Boolean(p))
-          .map((p, i) => (
             <i
-              key={`${i}-${p.t}`}
-              className="mg-line-marker"
-              data-window={i > 0 ? "true" : undefined}
+              className="mg-line-marker mg-line-marker-cursor"
               style={
                 {
-                  "--mg-line-x": pct(p.x, LINE_VIEWBOX.width),
-                  "--mg-line-y": pct(p.y, LINE_VIEWBOX.height),
+                  "--mg-line-x": pct(activePoint.x, LINE_VIEWBOX.width),
+                  "--mg-line-y": pct(activePoint.y, LINE_VIEWBOX.height),
                 } as CSSProperties
               }
             />
-          ))}
-        {activePoint ? (
-          <i
-            className="mg-line-marker mg-line-marker-cursor"
-            style={
-              {
-                "--mg-line-x": pct(activePoint.x, LINE_VIEWBOX.width),
-                "--mg-line-y": pct(activePoint.y, LINE_VIEWBOX.height),
-              } as CSSProperties
-            }
-          />
-        ) : null}
-        {markerPoint && markerLabel ? (
-          <i
-            className="mg-line-marker mg-line-marker-subject"
-            aria-label={markerLabel}
-            role="img"
-            style={
-              {
-                "--mg-line-x": pct(markerPoint.x, LINE_VIEWBOX.width),
-                "--mg-line-y": pct(markerPoint.y, LINE_VIEWBOX.height),
-              } as CSSProperties
-            }
-          />
-        ) : null}
-        {wEnd && delta.state !== "empty" ? (
-          <span
-            className="mg-line-end"
-            data-state={delta.state}
-            aria-hidden="true"
-            style={
-              {
-                "--mg-line-x": pct(wEnd.x, LINE_VIEWBOX.width),
-                "--mg-line-y": pct(wEnd.y, LINE_VIEWBOX.height),
-              } as CSSProperties
-            }
-          >
-            {delta.label}
-            <i />
-          </span>
-        ) : null}
-        <div className="mg-line-hits">
-          {placed.map((p, i) => {
-            const left = i === 0 ? 0 : (placed[i - 1]!.x + p.x) / 2;
-            const right =
-              i === placed.length - 1
-                ? LINE_VIEWBOX.width
-                : (p.x + placed[i + 1]!.x) / 2;
-            return (
-              <Hit
-                key={p.t}
-                entityKey={keyFor(p)}
-                label={formatDate(p.t)}
-                value={formatValue(p.v)}
-                source={source}
-                left={pct(left, LINE_VIEWBOX.width)}
-                width={pct(right - left, LINE_VIEWBOX.width)}
-              />
-            );
-          })}
-        </div>
-      </div>
-      {compact ? null : (
-        <div className="mg-line-months" aria-hidden="true">
-          {months.map((m) => (
-            <span key={m.pct} style={{ left: `${m.pct}%` }}>
-              {m.label}
+          ) : null}
+          {markerPoint && markerLabel ? (
+            <i
+              className="mg-line-marker mg-line-marker-subject"
+              aria-label={markerLabel}
+              role="img"
+              style={
+                {
+                  "--mg-line-x": pct(markerPoint.x, LINE_VIEWBOX.width),
+                  "--mg-line-y": pct(markerPoint.y, LINE_VIEWBOX.height),
+                } as CSSProperties
+              }
+            />
+          ) : null}
+          {wEnd && delta.state !== "empty" ? (
+            <span
+              className="mg-line-end"
+              data-state={delta.state}
+              aria-hidden="true"
+              style={
+                {
+                  "--mg-line-x": pct(wEnd.x, LINE_VIEWBOX.width),
+                  "--mg-line-y": pct(wEnd.y, LINE_VIEWBOX.height),
+                } as CSSProperties
+              }
+            >
+              {delta.label}
+              <i />
             </span>
-          ))}
+          ) : null}
+          <div className="mg-line-hits">
+            {placed.map((p, i) => {
+              const left = i === 0 ? 0 : (placed[i - 1]!.x + p.x) / 2;
+              const right =
+                i === placed.length - 1
+                  ? LINE_VIEWBOX.width
+                  : (p.x + placed[i + 1]!.x) / 2;
+              return (
+                <Hit
+                  key={p.t}
+                  entityKey={keyFor(p)}
+                  label={formatDate(p.t)}
+                  value={formatValue(p.v)}
+                  source={source}
+                  left={pct(left, LINE_VIEWBOX.width)}
+                  width={pct(right - left, LINE_VIEWBOX.width)}
+                />
+              );
+            })}
+          </div>
         </div>
-      )}
+        {compact ? null : (
+          <div className="mg-line-months" aria-hidden="true">
+            {months.map((m) => (
+              <span key={m.pct} style={{ left: `${m.pct}%` }}>
+                {m.label}
+              </span>
+            ))}
+          </div>
+        )}
+        <ChartTooltip top={compact ? 16 : 110} />
+      </div>
       <div className="mg-sr-table">
         <table>
           <caption>{ariaLabel}</caption>

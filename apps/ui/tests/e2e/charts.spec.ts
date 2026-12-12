@@ -75,6 +75,7 @@ test.describe("StackedColumns at 375", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
   test("at 375 the plot scrolls and no bar is thinner than 15px", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page);
     const chart = page.locator("[data-mg-stack]").first();
     const scroll = chart.locator(".mg-stack-scroll");
@@ -110,11 +111,15 @@ test.describe("StackedColumns at 375", () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBe(0);
-    // A tap pins the column and the tooltip renders as the static panel.
+    const plotTop = () => scroll.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    const topBeforePin = await plotTop();
+    // The pinned panel stays below the plot so the marks do not jump on tap.
     await chart.locator(".mg-stack-col").last().tap();
     const tip = chart.locator(".mg-chart-tooltip");
     await expect(tip).toBeVisible();
     await expect(tip).toHaveAttribute("data-placement", "static");
+    expect(Math.abs((await plotTop()) - topBeforePin)).toBeLessThanOrEqual(1);
+    await expect(chart.locator(".mg-stack-stack i").first()).toHaveCSS("transition-duration", "0s");
   });
 });
 
@@ -142,6 +147,28 @@ test.describe("LineWithWindow", () => {
     await expect.poll(focused).not.toBe(before);
     await page.keyboard.press("Escape");
     await expect(line.locator(".mg-line-cursor")).toHaveCount(0);
+  });
+});
+
+test.describe("LineWithWindow at 375", () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
+
+  test("pins the detail panel below the plot while leaving the line in place", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page);
+    const line = page.locator("[data-mg-line]").first();
+    const plot = line.locator(".mg-line-plot > svg");
+    const plotTop = () => plot.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    const topBeforePin = await plotTop();
+    await line.locator(".mg-line-hit").nth(40).tap();
+    const tip = line.locator(".mg-chart-tooltip");
+    await expect(tip).toBeVisible();
+    await expect(tip).toHaveAttribute("data-placement", "static");
+    await expect(line.locator(".mg-line-cursor")).toHaveCount(1);
+    expect(Math.abs((await plotTop()) - topBeforePin)).toBeLessThanOrEqual(1);
+    const plotBottom = await plot.evaluate((el) => el.getBoundingClientRect().bottom);
+    const tipTop = await tip.evaluate((el) => el.getBoundingClientRect().top);
+    expect(tipTop).toBeGreaterThanOrEqual(plotBottom);
   });
 });
 

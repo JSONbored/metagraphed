@@ -3053,7 +3053,6 @@ function StackedColumns({
         "--mg-stack-gap": `${gap}px`
       },
       children: [
-        /* @__PURE__ */ jsx(ChartTooltip, { top: 110 }),
         /* @__PURE__ */ jsx(
           "div",
           {
@@ -3100,6 +3099,7 @@ function StackedColumns({
             ] })
           }
         ),
+        /* @__PURE__ */ jsx(ChartTooltip, { top: 110 }),
         !loading && menu ? /* @__PURE__ */ jsx("div", { className: "mg-chart-foot", children: /* @__PURE__ */ jsx(
           ChartMenu,
           {
@@ -3444,132 +3444,134 @@ function LineWithWindow({
             unit
           ] })
         ] }),
-        /* @__PURE__ */ jsxs(
-          "div",
-          {
-            className: "mg-line-plot",
-            role: "group",
-            "aria-label": summary,
-            "data-marks": true,
-            children: [
-              /* @__PURE__ */ jsx(ChartTooltip, { top: compact ? 16 : 110 }),
-              /* @__PURE__ */ jsxs(
-                "svg",
-                {
-                  viewBox: `0 0 ${LINE_VIEWBOX.width} ${LINE_VIEWBOX.height}`,
-                  preserveAspectRatio: "none",
-                  "aria-hidden": "true",
-                  focusable: "false",
-                  children: [
-                    /* @__PURE__ */ jsx(
-                      "path",
-                      {
-                        className: "mg-line-muted",
-                        d: smoothPath(placed),
-                        pathLength: "1"
-                      }
-                    ),
-                    /* @__PURE__ */ jsx(
-                      "path",
-                      {
-                        className: "mg-line-active",
-                        d: smoothPath(inside),
-                        pathLength: "1"
-                      }
-                    ),
-                    markerPoint ? /* @__PURE__ */ jsx(
-                      "line",
-                      {
-                        className: "mg-line-subject",
-                        x1: markerPoint.x,
-                        x2: markerPoint.x,
-                        y1: 0,
-                        y2: LINE_VIEWBOX.height
-                      }
-                    ) : null,
-                    activePoint ? /* @__PURE__ */ jsx(
-                      "line",
-                      {
-                        className: "mg-line-cursor",
-                        x1: activePoint.x,
-                        x2: activePoint.x,
-                        y1: 0,
-                        y2: LINE_VIEWBOX.height
-                      }
-                    ) : null
-                  ]
-                }
-              ),
-              [first, wStart, wEnd].filter((p) => Boolean(p)).map((p, i) => /* @__PURE__ */ jsx(
-                "i",
-                {
-                  className: "mg-line-marker",
-                  "data-window": i > 0 ? "true" : void 0,
-                  style: {
-                    "--mg-line-x": pct(p.x, LINE_VIEWBOX.width),
-                    "--mg-line-y": pct(p.y, LINE_VIEWBOX.height)
-                  }
-                },
-                `${i}-${p.t}`
-              )),
-              activePoint ? /* @__PURE__ */ jsx(
-                "i",
-                {
-                  className: "mg-line-marker mg-line-marker-cursor",
-                  style: {
-                    "--mg-line-x": pct(activePoint.x, LINE_VIEWBOX.width),
-                    "--mg-line-y": pct(activePoint.y, LINE_VIEWBOX.height)
-                  }
-                }
-              ) : null,
-              markerPoint && markerLabel ? /* @__PURE__ */ jsx(
-                "i",
-                {
-                  className: "mg-line-marker mg-line-marker-subject",
-                  "aria-label": markerLabel,
-                  role: "img",
-                  style: {
-                    "--mg-line-x": pct(markerPoint.x, LINE_VIEWBOX.width),
-                    "--mg-line-y": pct(markerPoint.y, LINE_VIEWBOX.height)
-                  }
-                }
-              ) : null,
-              wEnd && delta.state !== "empty" ? /* @__PURE__ */ jsxs(
-                "span",
-                {
-                  className: "mg-line-end",
-                  "data-state": delta.state,
-                  "aria-hidden": "true",
-                  style: {
-                    "--mg-line-x": pct(wEnd.x, LINE_VIEWBOX.width),
-                    "--mg-line-y": pct(wEnd.y, LINE_VIEWBOX.height)
-                  },
-                  children: [
-                    delta.label,
-                    /* @__PURE__ */ jsx("i", {})
-                  ]
-                }
-              ) : null,
-              /* @__PURE__ */ jsx("div", { className: "mg-line-hits", children: placed.map((p, i) => {
-                const left = i === 0 ? 0 : (placed[i - 1].x + p.x) / 2;
-                const right = i === placed.length - 1 ? LINE_VIEWBOX.width : (p.x + placed[i + 1].x) / 2;
-                return /* @__PURE__ */ jsx(
-                  Hit,
+        /* @__PURE__ */ jsxs("div", { className: "mg-line-panel", children: [
+          /* @__PURE__ */ jsxs(
+            "div",
+            {
+              className: "mg-line-plot",
+              role: "group",
+              "aria-label": summary,
+              "data-marks": true,
+              children: [
+                /* @__PURE__ */ jsxs(
+                  "svg",
                   {
-                    entityKey: keyFor(p),
-                    label: formatDate(p.t),
-                    value: formatValue(p.v),
-                    source,
-                    left: pct(left, LINE_VIEWBOX.width),
-                    width: pct(right - left, LINE_VIEWBOX.width)
+                    viewBox: `0 0 ${LINE_VIEWBOX.width} ${LINE_VIEWBOX.height}`,
+                    preserveAspectRatio: "none",
+                    "aria-hidden": "true",
+                    focusable: "false",
+                    children: [
+                      /* @__PURE__ */ jsx(
+                        "path",
+                        {
+                          className: "mg-line-muted",
+                          d: smoothPath(placed),
+                          pathLength: "1"
+                        }
+                      ),
+                      /* @__PURE__ */ jsx(
+                        "path",
+                        {
+                          className: "mg-line-active",
+                          d: smoothPath(inside),
+                          pathLength: "1"
+                        }
+                      ),
+                      markerPoint ? /* @__PURE__ */ jsx(
+                        "line",
+                        {
+                          className: "mg-line-subject",
+                          x1: markerPoint.x,
+                          x2: markerPoint.x,
+                          y1: 0,
+                          y2: LINE_VIEWBOX.height
+                        }
+                      ) : null,
+                      activePoint ? /* @__PURE__ */ jsx(
+                        "line",
+                        {
+                          className: "mg-line-cursor",
+                          x1: activePoint.x,
+                          x2: activePoint.x,
+                          y1: 0,
+                          y2: LINE_VIEWBOX.height
+                        }
+                      ) : null
+                    ]
+                  }
+                ),
+                [first, wStart, wEnd].filter((p) => Boolean(p)).map((p, i) => /* @__PURE__ */ jsx(
+                  "i",
+                  {
+                    className: "mg-line-marker",
+                    "data-window": i > 0 ? "true" : void 0,
+                    style: {
+                      "--mg-line-x": pct(p.x, LINE_VIEWBOX.width),
+                      "--mg-line-y": pct(p.y, LINE_VIEWBOX.height)
+                    }
                   },
-                  p.t
-                );
-              }) })
-            ]
-          }
-        ),
-        compact ? null : /* @__PURE__ */ jsx("div", { className: "mg-line-months", "aria-hidden": "true", children: months.map((m) => /* @__PURE__ */ jsx("span", { style: { left: `${m.pct}%` }, children: m.label }, m.pct)) }),
+                  `${i}-${p.t}`
+                )),
+                activePoint ? /* @__PURE__ */ jsx(
+                  "i",
+                  {
+                    className: "mg-line-marker mg-line-marker-cursor",
+                    style: {
+                      "--mg-line-x": pct(activePoint.x, LINE_VIEWBOX.width),
+                      "--mg-line-y": pct(activePoint.y, LINE_VIEWBOX.height)
+                    }
+                  }
+                ) : null,
+                markerPoint && markerLabel ? /* @__PURE__ */ jsx(
+                  "i",
+                  {
+                    className: "mg-line-marker mg-line-marker-subject",
+                    "aria-label": markerLabel,
+                    role: "img",
+                    style: {
+                      "--mg-line-x": pct(markerPoint.x, LINE_VIEWBOX.width),
+                      "--mg-line-y": pct(markerPoint.y, LINE_VIEWBOX.height)
+                    }
+                  }
+                ) : null,
+                wEnd && delta.state !== "empty" ? /* @__PURE__ */ jsxs(
+                  "span",
+                  {
+                    className: "mg-line-end",
+                    "data-state": delta.state,
+                    "aria-hidden": "true",
+                    style: {
+                      "--mg-line-x": pct(wEnd.x, LINE_VIEWBOX.width),
+                      "--mg-line-y": pct(wEnd.y, LINE_VIEWBOX.height)
+                    },
+                    children: [
+                      delta.label,
+                      /* @__PURE__ */ jsx("i", {})
+                    ]
+                  }
+                ) : null,
+                /* @__PURE__ */ jsx("div", { className: "mg-line-hits", children: placed.map((p, i) => {
+                  const left = i === 0 ? 0 : (placed[i - 1].x + p.x) / 2;
+                  const right = i === placed.length - 1 ? LINE_VIEWBOX.width : (p.x + placed[i + 1].x) / 2;
+                  return /* @__PURE__ */ jsx(
+                    Hit,
+                    {
+                      entityKey: keyFor(p),
+                      label: formatDate(p.t),
+                      value: formatValue(p.v),
+                      source,
+                      left: pct(left, LINE_VIEWBOX.width),
+                      width: pct(right - left, LINE_VIEWBOX.width)
+                    },
+                    p.t
+                  );
+                }) })
+              ]
+            }
+          ),
+          compact ? null : /* @__PURE__ */ jsx("div", { className: "mg-line-months", "aria-hidden": "true", children: months.map((m) => /* @__PURE__ */ jsx("span", { style: { left: `${m.pct}%` }, children: m.label }, m.pct)) }),
+          /* @__PURE__ */ jsx(ChartTooltip, { top: compact ? 16 : 110 })
+        ] }),
         /* @__PURE__ */ jsx("div", { className: "mg-sr-table", children: /* @__PURE__ */ jsxs("table", { children: [
           /* @__PURE__ */ jsx("caption", { children: ariaLabel }),
           /* @__PURE__ */ jsx("thead", { children: /* @__PURE__ */ jsxs("tr", { children: [
