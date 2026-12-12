@@ -12499,9 +12499,10 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "change_usd/change_pct describe movement across the RETURNED window over " +
       "priced points only. point_count and priced_point_count are separate " +
       "because a gap between them means part of the window could not be " +
-      "priced. The series begins 2026-08-02 at about one point per minute, so " +
-      "a 30d window today returns everything that exists rather than a month " +
-      "-- oldest_observed_at says how far back it reaches. Mainnet only. " +
+      "priced. The query keeps the newest 2,000 readings. point_limit_reached " +
+      "and oldest_observed_at describe the returned slice. " +
+      "change_from_observed_at and change_through_observed_at identify the " +
+      "priced comparison. Mainnet only. " +
       "Mirrors GET /api/v1/network/tao-usd.",
     inputSchema: inputJsonSchema(GetTaoUsdInputSchema),
     async handler(args: z.infer<typeof GetTaoUsdInputSchema>, ctx: McpCtx) {

@@ -169,20 +169,33 @@ export const TaoUsdArtifactSchema = z
     oracle: TaoUsdOracleSchema.nullable().describe(
       "The chain's own TAO/USD oracle (SubtensorModule.TaoUsdPrice with its TaoUsdPriceFed history), labelled source `chain_oracle`. NULL until an oracle capture is observed (store unbound, or no feed captured): an absent capture is never served as a price.",
     ),
-    /** How far back the answer actually reaches -- the series began 2026-08-02,
-     * so a wide window returns everything rather than the window's span. */
+    point_limit_reached: z
+      .boolean()
+      .describe("Whether the query reached the 2,000-reading limit."),
     oldest_observed_at: z.iso
       .datetime()
       .nullable()
       .describe(
-        "How far back the answer actually reaches -- the series began 2026-08-02.",
+        "Oldest observation in the returned slice, or null when empty.",
       ),
     change_usd: z.number().nullable(),
     change_pct: z
       .number()
       .nullable()
       .describe(
-        "change_usd as a percentage of the window's oldest priced point (5 is 5%); null from a zero base.",
+        "change_usd as a percentage of the oldest priced point in the returned slice (5 is 5%). Null with fewer than two priced points.",
+      ),
+    change_from_observed_at: z.iso
+      .datetime()
+      .nullable()
+      .describe(
+        "Timestamp of the older priced reading used to calculate change. Null with fewer than two priced points.",
+      ),
+    change_through_observed_at: z.iso
+      .datetime()
+      .nullable()
+      .describe(
+        "Timestamp of the newer priced reading used to calculate change. Null with fewer than two priced points.",
       ),
     points: z.array(TaoUsdPointSchema),
   })

@@ -24,6 +24,7 @@ const VALID_BODY = {
     schema_version: 1,
     window: "24h",
     point_count: 0,
+    point_limit_reached: false,
     // #13164: the provenance labels -- the composed index names itself, and
     // the on-chain oracle block is null until the engine's capture lands.
     source: "pool_composite",
@@ -36,6 +37,8 @@ const VALID_BODY = {
     oldest_observed_at: null,
     change_usd: null,
     change_pct: null,
+    change_from_observed_at: null,
+    change_through_observed_at: null,
     points: [],
   },
   meta: {
