@@ -261,8 +261,7 @@ export function createStateStakeCapital(
             ]),
           );
         });
-  const totalsOf = (keys: readonly string[]) => {
-    const set = [...keys].sort().join(",");
+  const totalsOf = (keys: readonly string[], set: string) => {
     const now = minute();
     const held = ranked;
     if (held?.set !== set) {
@@ -291,13 +290,35 @@ export function createStateStakeCapital(
   };
   const newestMs = (rows: PoolRow[]) =>
     rows.reduce((max, row) => Math.max(max, Number(row.pool_ms)), 0);
-  const hexKeys = (addresses: readonly string[], cap: number, what: string) => {
+  const hexKeys = (addresses: Iterable<string>, cap: number, what: string) => {
     const keys = [...new Set(addresses)]
       .map(keyHex)
       .filter((hex): hex is string => hex !== null);
     if (keys.length > cap)
       throw new TypeError(`Too many native stake capital ${what}`);
     return keys;
+  };
+  // Each stake sort names the whole registered population. Keep its validated
+  // keys so a repeated request or refresh skips another round of SS58 checks.
+  let accountPopulation: {
+    addresses: ReadonlySet<string>;
+    keys: readonly string[];
+    set: string;
+  } | null = null;
+  const keysForAccountPopulation = (coldkeys: readonly string[]) => {
+    const addresses = new Set(coldkeys);
+    const held = accountPopulation;
+    if (
+      held &&
+      addresses.size === held.addresses.size &&
+      [...addresses].every((address) => held.addresses.has(address))
+    ) {
+      return held;
+    }
+    const keys = hexKeys(addresses, STAKE_CAPITAL_ACCOUNT_CAP, "coldkeys");
+    const set = [...keys].sort().join(",");
+    accountPopulation = { addresses, keys, set };
+    return accountPopulation;
   };
   const pools = async (keys: readonly string[], priced: Priced) => {
     const rows =
@@ -365,11 +386,11 @@ export function createStateStakeCapital(
     },
 
     async accountsTotals(coldkeys: readonly string[]) {
-      const keys = hexKeys(coldkeys, STAKE_CAPITAL_ACCOUNT_CAP, "coldkeys");
+      const { keys, set } = keysForAccountPopulation(coldkeys);
       const observed = await seen();
       if (observed === null) return null;
       const [totals, network] = await Promise.all([
-        totalsOf(keys),
+        totalsOf(keys, set),
         networkTao(observed),
       ]);
       return { totals, networkTao: network };
