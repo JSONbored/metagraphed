@@ -108,7 +108,7 @@ function ranking(
 }
 
 export function buildAccountHolderDirectory(
-  rows: Array<Record<string, unknown>> | null | undefined,
+  rows: ReadonlyArray<Record<string, unknown>> | null | undefined,
   {
     priceByNetuid,
     capital = null,
