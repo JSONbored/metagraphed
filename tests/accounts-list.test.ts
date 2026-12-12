@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
-  accountsListCapital,
+  readAccountsListPage,
   buildAccountsList as buildAccountsListRaw,
   hasLegacyAccountsListCapital,
   loadAccountsList,
@@ -899,15 +899,13 @@ describe("buildAccountsList with the stake capital read", () => {
   };
   const page = async (sort: string, limit: number) => {
     const { asked, store } = recordingStore();
-    const read = await accountsListCapital(store, rows, {
+    const data = await readAccountsListPage(store, rows, {
       sort,
       limit,
       priceByNetuid: ACCUMULATION_PRICES,
     });
-    return {
-      asked,
-      data: buildAccountsList(rows, { sort, limit, capital: read }),
-    };
+    assert.ok(data);
+    return { asked, data };
   };
 
   test("reads positions for the limited page's accounts alone", async () => {
@@ -916,6 +914,9 @@ describe("buildAccountsList with the stake capital read", () => {
       const { asked, data } = await page(sort, 1);
       assert.deepEqual(asked.totals, [["hk-a", "hk-b", "hk-c"]], sort);
       assert.deepEqual(asked.holdings, [["hk-a"]], sort);
+      assert.equal(data.account_count, 3);
+      assert.equal(data.captured_at, buildAccountsList(rows).captured_at);
+      assert.equal(data.block_number, buildAccountsList(rows).block_number);
       assert.deepEqual(
         data.accounts.map((a) => [a.hotkey, a.total_stake_tao]),
         [["hk-a", 75]],
@@ -934,7 +935,14 @@ describe("buildAccountsList with the stake capital read", () => {
       ],
     );
     // The same page a read of every position gives.
-    assert.deepEqual(data, buildAccountsList(rows, { capital, limit: 3 }));
+    assert.deepEqual(
+      data,
+      buildAccountsList(rows, {
+        capital,
+        limit: 3,
+        priceByNetuid: ACCUMULATION_PRICES,
+      }),
+    );
     // Any other sort ranks without capital and reads no totals.
     const emission = await page("uid_count", 1);
     assert.deepEqual(emission.asked.totals, []);
@@ -947,7 +955,7 @@ describe("buildAccountsList with the stake capital read", () => {
     const { store } = recordingStore();
     const options = { priceByNetuid: ACCUMULATION_PRICES, limit: 1 };
     assert.equal(
-      await accountsListCapital(
+      await readAccountsListPage(
         { ...store, accountsTotals: async () => null },
         rows,
         options,
@@ -955,7 +963,7 @@ describe("buildAccountsList with the stake capital read", () => {
       null,
     );
     assert.equal(
-      await accountsListCapital(
+      await readAccountsListPage(
         { ...store, accountsHoldings: async () => null },
         rows,
         { ...options, sort: "uid_count" },
@@ -963,7 +971,7 @@ describe("buildAccountsList with the stake capital read", () => {
       null,
     );
     // No ranking and a zero network total: dominance ranks nobody first.
-    const read = await accountsListCapital(
+    const read = await readAccountsListPage(
       {
         accountsHoldings: async () => ({
           byColdkey: new Map(),
@@ -975,18 +983,15 @@ describe("buildAccountsList with the stake capital read", () => {
       rows,
       { ...options, sort: "stake_dominance" },
     );
-    assert.deepEqual(read?.totals, new Map());
+    assert.ok(read);
+    assert.equal(read.sort, "stake_dominance");
     assert.deepEqual(
-      buildAccountsList(rows, {
-        sort: "stake_dominance",
-        limit: 1,
-        capital: read,
-      }).accounts.map((a) => [a.hotkey, a.stake_dominance]),
+      read.accounts.map((a) => [a.hotkey, a.stake_dominance]),
       [["hk-a", null]],
     );
     // No rows: nothing to rank, and no position read names anyone.
     const empty = recordingStore();
-    await accountsListCapital(empty.store, null, options);
+    await readAccountsListPage(empty.store, null, options);
     assert.deepEqual(empty.asked, { holdings: [[]], totals: [[]] });
   });
 
