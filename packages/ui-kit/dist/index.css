@@ -3951,7 +3951,7 @@
     background: var(--chart-idle);
   }
   .mg-dt {
-    --mg-dt-row-h: 56px;
+    --mg-dt-row-h: 50px;
     min-width: 0;
     border: 1px solid var(--rule);
     border-radius: var(--radius);
