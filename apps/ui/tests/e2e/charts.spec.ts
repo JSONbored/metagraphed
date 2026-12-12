@@ -150,6 +150,28 @@ test.describe("LineWithWindow", () => {
   });
 });
 
+test.describe("LineWithWindow at 375", () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
+
+  test("pins the detail panel below the plot while leaving the line in place", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page);
+    const line = page.locator("[data-mg-line]").first();
+    const plot = line.locator(".mg-line-plot > svg");
+    const plotTop = () => plot.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    const topBeforePin = await plotTop();
+    await line.locator(".mg-line-hit").nth(40).tap();
+    const tip = line.locator(".mg-chart-tooltip");
+    await expect(tip).toBeVisible();
+    await expect(tip).toHaveAttribute("data-placement", "static");
+    await expect(line.locator(".mg-line-cursor")).toHaveCount(1);
+    expect(Math.abs((await plotTop()) - topBeforePin)).toBeLessThanOrEqual(1);
+    const plotBottom = await plot.evaluate((el) => el.getBoundingClientRect().bottom);
+    const tipTop = await tip.evaluate((el) => el.getBoundingClientRect().top);
+    expect(tipTop).toBeGreaterThanOrEqual(plotBottom);
+  });
+});
+
 test.describe("Chart menu", () => {
   test("downloads the plotted numbers as CSV and the chart as an image", async ({ page }) => {
     await open(page);
