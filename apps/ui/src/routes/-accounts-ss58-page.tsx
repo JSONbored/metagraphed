@@ -1,8 +1,10 @@
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { metagraphedQueryInvalidationTarget } from "@/hooks/use-api-base";
+import { Star } from "lucide-react";
+import { metagraphedQueryInvalidationTarget, useNetwork } from "@/hooks/use-api-base";
 import {
   AnalyticsPage,
+  CopyButton,
   EntityHero,
   Fact,
   FactSentence,
@@ -41,25 +43,14 @@ import { formatNumber } from "@/lib/metagraphed/format";
 import { useRelativeTime } from "@/hooks/use-time-format";
 import { API_BASE } from "@/lib/metagraphed/config";
 import { isPoolCapital } from "@/lib/metagraphed/validator-principal";
+import { useWatchlist } from "@/lib/metagraphed/watchlist";
 import { Route } from "./accounts.$ss58";
 
-/**
- * Seven sections, and Counterparties stands where the issue drafted History.
- *
- * `/accounts/{ss58}/history` answers `day_count: 0` for every account probed
- * (the fixture account, a whale and an active validator coldkey), and
- * `/accounts/{ss58}/subnets` answers `subnet_count: 0` while `/positions`
- * returns 61 live positions for the same address. A section that can only
- * say "no data" is worse than one that answers a question the data supports.
- */
 const SECTIONS = [
+  { id: "overview", name: "Overview" },
   { id: "positions", name: "Positions" },
-  { id: "flow", name: "Flow" },
-  { id: "counterparties", name: "Counterparties" },
   { id: "activity", name: "Activity" },
-  { id: "keys", name: "Keys" },
-  { id: "gamma", name: "Gamma" },
-  { id: "baskets", name: "Root claim" },
+  { id: "keys", name: "Participation" },
 ] as const;
 
 // Account detail only needs the display name for position and flow labels.
@@ -76,6 +67,7 @@ const apiPaths = (ss58: string) => [
   `/api/v1/accounts/${ss58}/balance/history`,
   `/api/v1/accounts/${ss58}/counterparties`,
   `/api/v1/accounts/${ss58}/events`,
+  `/api/v1/accounts/${ss58}/extrinsics`,
   `/api/v1/accounts/${ss58}/children`,
   `/api/v1/accounts/${ss58}/parents`,
   `/api/v1/accounts/${ss58}/identity`,
@@ -94,10 +86,13 @@ const short = (ss58: string) => `${ss58.slice(0, 6)}…${ss58.slice(-6)}`;
 
 export function AccountDetailPage() {
   const formatRelative = useRelativeTime();
+  const { network } = useNetwork();
   const { ss58 } = Route.useParams();
   const { window } = Route.useSearch();
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
+  const { isWatched, toggle: toggleWatch } = useWatchlist("account");
+  const watched = isWatched(ss58);
   const paths = useMemo(() => apiPaths(ss58), [ss58]);
 
   // This aggregate is deliberately non-suspending. The endpoint composes a
@@ -229,34 +224,60 @@ export function AccountDetailPage() {
       <AnalyticsPage
         sections={SECTIONS}
         hero={
-          <EntityHero
-            className="mg-hero--entity"
-            crumbs={[{ label: "Accounts", href: "/accounts" }, { label: short(ss58) }]}
-            name={name}
-            secondary={
-              <CopyLinkButton
-                label="Copy link to this account"
-                size="sm"
-                className="mg-hero-icon-action"
-              />
-            }
-            sentence={
-              <FactSentence>
-                Recorded account relationships, balance and activity. {sentence}
-                {summaryQuery.isPending ? " Activity history is loading." : null}
-                {summaryQuery.isError
-                  ? " Activity history is temporarily unavailable; the independent evidence below remains usable."
-                  : null}
-              </FactSentence>
-            }
-            cells={cells}
-            live={{
-              updatedAt: summaryResult?.meta?.generated_at ?? null,
-              source: "RPC + snapshot/index reads",
-              onRefresh: () =>
-                void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
-            }}
-          />
+          <section id="overview" aria-label="Overview" className="scroll-mt-(--mg-sticky-offset)">
+            <EntityHero
+              className="mg-hero--entity"
+              crumbs={[{ label: "Accounts", href: "/accounts" }, { label: short(ss58) }]}
+              name={name}
+              secondary={
+                <>
+                  <button
+                    type="button"
+                    className="mg-hero-icon-action justify-center"
+                    aria-label="Watch account"
+                    aria-pressed={watched}
+                    title={watched ? "Remove from watchlist" : "Save to watchlist"}
+                    onClick={() => toggleWatch(ss58)}
+                  >
+                    <Star
+                      aria-hidden="true"
+                      className={watched ? "size-4 fill-current text-accent" : "size-4"}
+                    />
+                  </button>
+                  <CopyLinkButton
+                    label="Copy link to this account"
+                    size="sm"
+                    className="mg-hero-icon-action"
+                  />
+                </>
+              }
+              sentence={
+                <>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-13">
+                    <Fact>{network.label}</Fact>
+                    <span className="inline-flex min-w-0 items-center">
+                      <code className="min-w-0 break-all text-ink-strong">{ss58}</code>
+                      <CopyButton value={ss58} label="account address" compact />
+                    </span>
+                  </div>
+                  <FactSentence>
+                    {sentence}
+                    {summaryQuery.isPending ? " Activity history is loading." : null}
+                    {summaryQuery.isError
+                      ? " Activity history is temporarily unavailable; the independent evidence below remains usable."
+                      : null}
+                  </FactSentence>
+                </>
+              }
+              cells={cells}
+              live={{
+                updatedAt: summaryResult?.meta?.generated_at ?? null,
+                source: "RPC + snapshot/index reads",
+                onRefresh: () =>
+                  void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
+              }}
+            />
+          </section>
         }
       >
         <PositionsSection
@@ -264,6 +285,15 @@ export function AccountDetailPage() {
           nameOf={nameOf}
           stakePortfolio={stakePortfolio}
           stakePending={portfolio.isPending}
+        />
+        <BasketsSection ss58={ss58} />
+        <ActivitySection
+          ss58={ss58}
+          nameOf={nameOf}
+          kinds={summary?.event_kinds ?? []}
+          eventCount={summary?.event_count ?? null}
+          summaryPending={summaryQuery.isPending}
+          scanCapped={scanCapped}
         />
         <FlowSection
           ss58={ss58}
@@ -274,17 +304,8 @@ export function AccountDetailPage() {
           nameOf={nameOf}
         />
         <CounterpartiesSection ss58={ss58} />
-        <ActivitySection
-          ss58={ss58}
-          nameOf={nameOf}
-          kinds={summary?.event_kinds ?? []}
-          eventCount={summary?.event_count ?? null}
-          summaryPending={summaryQuery.isPending}
-          scanCapped={scanCapped}
-        />
         <KeysSection ss58={ss58} />
         <GammaSection ss58={ss58} nameOf={nameOf} />
-        <BasketsSection ss58={ss58} />
         <Raw rows={rawRows} title="Account identifiers, identity and API" />
       </AnalyticsPage>
     </AppShell>
