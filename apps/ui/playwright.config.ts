@@ -86,9 +86,6 @@ export default defineConfig({
       testMatch: /responsive-overflow\.spec\.ts$/,
     },
     {
-      // NOTE: a spec matching NEITHER project silently never runs. New specs
-      // must be added to one of these patterns.
-      //
       // sticky-table-header is a measurement sweep like the overflow one, not
       // an interaction test, and on pure test character it belongs in the
       // parallel phase above. It runs here instead, deliberately: the
@@ -100,8 +97,10 @@ export default defineConfig({
       // ~20s of wall time. Here they cost that 20s and add nothing to the
       // peak.
       name: "interaction",
-      testMatch:
-        /(about-state|account-detail-state|active-entity|agents-state|api-account-semantics|api-directory-state|block-detail|block-stream-prefetch|chain-overview-state|chain-stream-state|chart-keyboard|charts|command-palette-preload|compare-loading|content-runtime-isolation|contribute-state|deferred-stake-flow|directory-secondary-state|docs-mcp-layout|endpoint-search-state|error-state|event-detail|extrinsic-detail-state|footer-freshness-state|health-secondary-state|home-secondary-state|live-block-rail-prefetch|preferences-loading|provider-detail-state|providers-index-state|rank|revenue-state|schemas-state|settings-navigation|settings-state|subnet-directory-state|subnet-secondary-state|validator-detail-state|validator-directory|crawlable-subnet-index|evidence-deep-link|indexable-routes|keyboard|multisig-related-error|oauth-consent|offline|rendered-reader-copy|sticky-table-header|validator-unit-boundaries)\.spec\.ts$/,
+      // Include new specs automatically. The two dedicated sweeps run once
+      // each in their own projects.
+      testMatch: /\.spec\.ts$/,
+      testIgnore: /(?:responsive-overflow|token-inventory)\.spec\.ts$/,
       dependencies: ["overflow"],
       // Serial within the phase costs a few seconds and removes the last
       // source of self-contention for exactly the tests that proved sensitive
