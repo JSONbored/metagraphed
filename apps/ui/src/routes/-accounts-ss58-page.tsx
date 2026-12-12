@@ -111,6 +111,9 @@ export function AccountDetailPage() {
   const identity = useQuery({ ...accountIdentityQuery(ss58), retry: 0 });
   const positions = useQuery({ ...accountPositionsQuery(ss58), retry: 0 });
   const portfolio = useQuery({ ...accountPortfolioQuery(ss58), retry: 0 });
+  const stakePortfolio = isPoolCapital(portfolio.data?.data.capital_source)
+    ? portfolio.data?.data
+    : undefined;
   const flow = useQuery({ ...accountStakeFlowQuery(ss58, { window }), retry: 0 });
   const subnets = useQuery({
     ...subnetsQuery({ limit: SUBNETS_ALL_LIMIT, fields: ACCOUNT_SUBNET_NAME_FIELDS }),
@@ -160,9 +163,7 @@ export function AccountDetailPage() {
     // stake pools; the legacy /positions response identifies no quantity basis.
     {
       label: "Staked value",
-      value: isPoolCapital(portfolio.data?.data.capital_source)
-        ? fmtTao(portfolio.data?.data.total_stake_tao ?? null, 4)
-        : "—",
+      value: fmtTao(stakePortfolio?.total_stake_tao, 4),
       loading: portfolio.isPending,
     },
     {
@@ -258,7 +259,12 @@ export function AccountDetailPage() {
           />
         }
       >
-        <PositionsSection ss58={ss58} nameOf={nameOf} />
+        <PositionsSection
+          ss58={ss58}
+          nameOf={nameOf}
+          stakePortfolio={stakePortfolio}
+          stakePending={portfolio.isPending}
+        />
         <FlowSection
           ss58={ss58}
           window={window}

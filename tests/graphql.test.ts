@@ -8387,6 +8387,7 @@ describe("graphql — account_portfolio (#5702, membership with unavailable capi
     return `{ account_portfolio${argsClause} {
       schema_version ss58 captured_at subnet_count position_count validator_count
       miner_count total_stake_tao total_emission_tao overall_yield
+      stake_breakdown { root_stake_tao alpha_stake_tao subnets { netuid hotkey_count stake_alpha stake_tao priced_at } }
       stake_concentration { holders gini hhi }
       positions { netuid uid role active stake_alpha emission_alpha rank trust incentive dividends yield }
     } }`;
@@ -8405,11 +8406,44 @@ describe("graphql — account_portfolio (#5702, membership with unavailable capi
       validator_count: 0,
       miner_count: 0,
       total_stake_tao: null,
+      stake_breakdown: null,
       total_emission_tao: 0,
       overall_yield: null,
       stake_concentration: null,
       positions: [],
     });
+  });
+
+  test("forwards stake-pool holdings without requiring memberships", async () => {
+    const breakdown = {
+      root_stake_tao: 4,
+      alpha_stake_tao: null,
+      subnets: [
+        {
+          netuid: 19,
+          hotkey_count: 2,
+          stake_alpha: 21,
+          stake_tao: null,
+          priced_at: null,
+        },
+      ],
+    };
+    const { status, body } = await gql(query(`(ss58: "${SS58}")`), {
+      METAGRAPH_NEURONS_SOURCE: "data-api",
+      DATA_API: {
+        fetch: async () =>
+          Response.json({
+            ss58: SS58,
+            capital_source: "stake_pools",
+            stake_breakdown: breakdown,
+            positions: [],
+          }),
+      },
+    });
+    assert.equal(status, 200);
+    assert.equal(body.errors, undefined);
+    assert.deepEqual(body.data.account_portfolio.stake_breakdown, breakdown);
+    assert.deepEqual(body.data.account_portfolio.positions, []);
   });
 
   test("preserves full portfolio observations while clearing legacy principal-derived values", async () => {
@@ -8426,6 +8460,7 @@ describe("graphql — account_portfolio (#5702, membership with unavailable capi
             validator_count: 1,
             miner_count: 1,
             total_stake_tao: 1500,
+            stake_breakdown: { root_stake_tao: 1500 },
             total_emission_tao: 6,
             overall_yield: 0.004,
             stake_concentration: { holders: 2, gini: 0.2, hhi: 0.52 },
@@ -8465,6 +8500,7 @@ describe("graphql — account_portfolio (#5702, membership with unavailable capi
     const p = body.data.account_portfolio;
     assert.equal(p.subnet_count, 2);
     assert.equal(p.total_stake_tao, null);
+    assert.equal(p.stake_breakdown, null);
     assert.equal(p.overall_yield, null);
     assert.equal(p.stake_concentration, null);
     assert.equal(p.total_emission_tao, 6);
@@ -8511,6 +8547,7 @@ describe("graphql — account_portfolio (#5702, membership with unavailable capi
       validator_count: 0,
       miner_count: 0,
       total_stake_tao: null,
+      stake_breakdown: null,
       total_emission_tao: 0,
       overall_yield: null,
       stake_concentration: null,

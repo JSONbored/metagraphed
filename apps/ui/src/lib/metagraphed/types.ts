@@ -1554,11 +1554,24 @@ export interface AccountStakeFlow {
   subnets: AccountStakeFlowSubnet[];
   [key: string]: unknown;
 }
+/** The staking account's own Root and application subnet positions. */
+export interface AccountStakeBreakdown {
+  root_stake_tao: number;
+  alpha_stake_tao: number | null;
+  subnets: Array<{
+    netuid: number;
+    hotkey_count: number;
+    stake_alpha: number;
+    stake_tao: number | null;
+    priced_at: string | null;
+  }>;
+}
+
 /**
- * Registered-hotkey memberships, scores, emission and source counts/clocks.
+ * Registered-hotkey memberships and independent pool-backed holdings.
  * A bounded positions array cannot supply missing whole-result counts.
  */
-export interface AccountPortfolio {
+export interface AccountPortfolio extends CapitalProvenance {
   ss58: string;
   captured_at?: string | null;
   subnet_count: number | null;
@@ -1567,6 +1580,8 @@ export interface AccountPortfolio {
   miner_count: number | null;
   /** The address's own stake as a staking account; null unless capital_source is stake_pools. */
   total_stake_tao: number | null;
+  stake_breakdown?: AccountStakeBreakdown | null;
+  stake_captured_at?: string | null;
   total_emission_tao: number | null;
   overall_yield: number | null;
   stake_concentration: PortfolioConcentration | null;

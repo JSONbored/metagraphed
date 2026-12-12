@@ -211,6 +211,7 @@ describe("the account edge cache", () => {
       validator_count: 1,
       miner_count: 0,
       total_stake_tao: null,
+      stake_breakdown: null,
       total_emission_tao: 2,
       overall_yield: null,
       stake_concentration: null,

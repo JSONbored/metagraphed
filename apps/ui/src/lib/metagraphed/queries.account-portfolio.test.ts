@@ -3,6 +3,7 @@ import type { ApiResult } from "./client";
 import { apiFetch } from "./client";
 import {
   accountPortfolioQuery,
+  normalizeAccountStakeBreakdown,
   normalizePortfolioConcentration,
   normalizePortfolioPosition,
 } from "./queries";
@@ -164,6 +165,48 @@ describe("normalizePortfolioConcentration", () => {
   });
 });
 
+describe("normalizeAccountStakeBreakdown", () => {
+  const priced = {
+    netuid: 7,
+    hotkey_count: 2,
+    stake_alpha: 4,
+    stake_tao: 0,
+    priced_at: "2026-07-04T00:00:00Z",
+  };
+
+  it("keeps observed zero, partial valuation and neutral subnet order", () => {
+    const unpriced = {
+      netuid: 19,
+      hotkey_count: 1,
+      stake_alpha: 8,
+      stake_tao: null,
+      priced_at: null,
+    };
+    expect(
+      normalizeAccountStakeBreakdown("stake_pools", {
+        root_stake_tao: 0,
+        alpha_stake_tao: 0,
+        subnets: [unpriced, priced],
+      }),
+    ).toEqual({ root_stake_tao: 0, alpha_stake_tao: null, subnets: [priced, unpriced] });
+  });
+
+  it("declines legacy sources, malformed subnet rows and duplicate subnet IDs", () => {
+    const breakdown = { root_stake_tao: 2, alpha_stake_tao: 0, subnets: [priced] };
+    expect(normalizeAccountStakeBreakdown(null, breakdown)).toBeNull();
+    expect(normalizeAccountStakeBreakdown("stake_pools", undefined)).toBeNull();
+    expect(
+      normalizeAccountStakeBreakdown("stake_pools", { ...breakdown, subnets: [priced, priced] }),
+    ).toBeNull();
+    expect(
+      normalizeAccountStakeBreakdown("stake_pools", {
+        ...breakdown,
+        subnets: [{ ...priced, stake_alpha: "4" }],
+      }),
+    ).toBeNull();
+  });
+});
+
 describe("accountPortfolioQuery", () => {
   beforeEach(() => {
     mockedApiFetch.mockReset();
@@ -207,6 +250,8 @@ describe("accountPortfolioQuery", () => {
     expect(result.data.validator_count).toBe(1);
     expect(result.data.miner_count).toBe(1);
     expect(result.data.total_stake_tao).toBeNull();
+    expect(result.data.stake_breakdown).toBeNull();
+    expect(result.data.stake_captured_at).toBeNull();
     expect(result.data.total_emission_tao).toBe(4);
     expect(result.data.overall_yield).toBeNull();
     expect(result.data.stake_concentration).toBeNull();
@@ -228,7 +273,28 @@ describe("accountPortfolioQuery", () => {
     // The yield window has not filled: blank, never zero.
     expect(result.data.overall_yield).toBeNull();
     expect(result.data.capital_source).toBe("stake_pools");
+    expect(result.data.stake_breakdown).toBeNull();
     expect(result.data.yield_window_days).toBe(7);
+  });
+
+  it("keeps a confirmed empty wallet and independent stake capture time", async () => {
+    const stakeCapture = "2026-07-05T00:00:00Z";
+    const breakdown = { root_stake_tao: 0, alpha_stake_tao: 0, subnets: [] };
+    resolveWith({
+      captured_at: "2026-07-05T01:00:00Z",
+      stake_captured_at: stakeCapture,
+      total_stake_tao: 0,
+      stake_breakdown: breakdown,
+      capital_source: "stake_pools",
+      positions: [{ netuid: 7, uid: 3 }],
+    });
+
+    const result = await runQuery(ALICE);
+
+    expect(result.data.total_stake_tao).toBe(0);
+    expect(result.data.stake_breakdown).toEqual(breakdown);
+    expect(result.data.stake_captured_at).toBe(stakeCapture);
+    expect(result.data.positions).toHaveLength(1);
   });
 
   it("keeps absent counts and capital unknown for a non-object body", async () => {

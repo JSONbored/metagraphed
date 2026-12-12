@@ -73,6 +73,7 @@ import type {
   AccountStakeFlowSubnet,
   AccountHistory,
   AccountPortfolio,
+  AccountStakeBreakdown,
   AccountPosition,
   AccountPositions,
   AccountStakeMoves,
@@ -3728,6 +3729,56 @@ export const accountPositionHistoryQuery = (ss58: string, netuid: number, window
     staleTime: STALE_MED,
   });
 
+/** Use the pool-backed breakdown as a whole; a malformed row cannot be omitted from it. */
+export function normalizeAccountStakeBreakdown(
+  source: unknown,
+  raw: unknown,
+): AccountStakeBreakdown | null {
+  if (!isPoolCapital(source) || !isRecord(raw) || !Array.isArray(raw.subnets)) return null;
+  const root = firstFiniteNumber(raw.root_stake_tao);
+  if (root === undefined || root < 0) return null;
+  const subnets: AccountStakeBreakdown["subnets"] = [];
+  const seen = new Set<number>();
+  for (const value of raw.subnets) {
+    if (!isRecord(value)) return null;
+    const netuid = firstFiniteNumber(value.netuid);
+    const count = firstFiniteNumber(value.hotkey_count);
+    const alpha = firstFiniteNumber(value.stake_alpha);
+    if (
+      netuid == null ||
+      !Number.isSafeInteger(netuid) ||
+      netuid <= 0 ||
+      seen.has(netuid) ||
+      count == null ||
+      !Number.isSafeInteger(count) ||
+      count <= 0 ||
+      alpha === undefined ||
+      alpha < 0
+    ) {
+      return null;
+    }
+    seen.add(netuid);
+    const tao = firstFiniteNumber(value.stake_tao);
+    const priced = tao !== undefined && tao >= 0;
+    subnets.push({
+      netuid,
+      hotkey_count: count,
+      stake_alpha: alpha,
+      stake_tao: priced ? tao : null,
+      priced_at: priced ? (firstString(value.priced_at) ?? null) : null,
+    });
+  }
+  const alphaValue = firstFiniteNumber(raw.alpha_stake_tao);
+  return {
+    root_stake_tao: root,
+    alpha_stake_tao:
+      alphaValue !== undefined && alphaValue >= 0 && subnets.every(({ stake_tao }) => stake_tao !== null)
+        ? alphaValue
+        : null,
+    subnets: subnets.sort((a, b) => a.netuid - b.netuid),
+  };
+}
+
 export const accountPortfolioQuery = (ss58: string) =>
   queryOptions({
     queryKey: k("account-portfolio", ss58),
@@ -3756,6 +3807,10 @@ export const accountPortfolioQuery = (ss58: string) =>
           // The address's own stake as a staking account, from a stake-pools
           // response alone; any other source carries no capital to show.
           total_stake_tao: poolValue(d.capital_source, d.total_stake_tao),
+          stake_breakdown: normalizeAccountStakeBreakdown(d.capital_source, d.stake_breakdown),
+          stake_captured_at: isPoolCapital(d.capital_source)
+            ? (firstString(d.stake_captured_at) ?? null)
+            : null,
           total_emission_tao: firstFiniteNumber(d.total_emission_tao) ?? null,
           overall_yield: poolValue(d.capital_source, d.overall_yield),
           ...capitalProvenance(d),

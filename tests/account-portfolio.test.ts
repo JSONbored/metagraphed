@@ -245,6 +245,7 @@ describe("buildAccountPortfolio", () => {
     assert.equal(out.subnet_count, 0);
     assert.equal(out.captured_at, null);
     assert.equal(out.total_stake_tao, null);
+    assert.equal(out.stake_breakdown, null);
     assert.equal(out.overall_yield, null);
     assert.equal(out.stake_concentration, null);
     assert.deepEqual(out.positions, []);
@@ -285,7 +286,98 @@ describe("buildAccountPortfolio with the stake capital read", () => {
     alpha: number,
     tao: number | null,
     yieldValue: number | null,
-  ) => ({ hotkey, netuid, alpha, tao, priced_at: null, yield: yieldValue });
+    pricedAt: number | null = null,
+  ) => ({ hotkey, netuid, alpha, tao, priced_at: pricedAt, yield: yieldValue });
+
+  test("groups wallet holdings independently of memberships and keeps unknown valuations", () => {
+    const capturedAt = Date.parse("2026-12-10T12:00:00Z");
+    const priceAt = Date.parse("2026-12-10T00:00:00Z");
+    const unpriced = capitalRow("5Other", 28, 1, null, null);
+    const holdings = {
+      capturedAt,
+      rows: [
+        unpriced,
+        capitalRow("5First", 19, 4, 2, null, priceAt),
+        capitalRow("5First", 0, 3, 3, null),
+        capitalRow("5Second", 19, 2, 1, null, priceAt),
+        capitalRow("5Second", 0, 2, 2, null),
+        capitalRow("5Other", 22, 1, 0, null, priceAt),
+      ],
+    };
+    const pools = { rows: [], capturedAt };
+    const card = AccountPortfolioArtifactSchema.parse(
+      buildAccountPortfolio(ROWS, SS58, { capital: { holdings, pools } }),
+    );
+
+    assert.deepEqual(card.positions.map(({ netuid }) => netuid), [7, 12, 12]);
+    assert.equal(card.stake_captured_at, new Date(capturedAt).toISOString());
+    assert.equal(card.total_stake_tao, null);
+    assert.deepEqual(card.stake_breakdown, {
+      root_stake_tao: 5,
+      alpha_stake_tao: null,
+      subnets: [
+        {
+          netuid: 19,
+          hotkey_count: 2,
+          stake_alpha: 6,
+          stake_tao: 3,
+          priced_at: new Date(priceAt).toISOString(),
+        },
+        {
+          netuid: 22,
+          hotkey_count: 1,
+          stake_alpha: 1,
+          stake_tao: 0,
+          priced_at: new Date(priceAt).toISOString(),
+        },
+        {
+          netuid: 28,
+          hotkey_count: 1,
+          stake_alpha: 1,
+          stake_tao: null,
+          priced_at: null,
+        },
+      ],
+    });
+
+    const priced = buildAccountPortfolio([], SS58, {
+      capital: { holdings: { capturedAt, rows: holdings.rows.slice(1) }, pools },
+    });
+    assert.equal(priced.stake_breakdown?.alpha_stake_tao, 3);
+    assert.equal(priced.total_stake_tao, 8);
+    assert.deepEqual(priced.positions, []);
+  });
+
+  test("an observed empty wallet has zero Root and subnet stake", () => {
+    const empty = { rows: [], capturedAt: Date.parse("2026-12-10T12:00:00Z") };
+    const card = buildAccountPortfolio([], SS58, {
+      capital: { holdings: empty, pools: empty },
+    });
+    assert.equal(card.total_stake_tao, 0);
+    assert.deepEqual(card.stake_breakdown, {
+      root_stake_tao: 0,
+      alpha_stake_tao: 0,
+      subnets: [],
+    });
+  });
+
+  test("computes totals from the published valuations at rao precision", () => {
+    const card = buildAccountPortfolio([], SS58, {
+      capital: {
+        holdings: {
+          rows: [
+            capitalRow("5First", 0, 0.000000001, 0.000000001, null),
+            capitalRow("5First", 7, 1, 0.0000000006, null),
+            capitalRow("5Second", 19, 1, 0.0000000006, null),
+          ],
+          capturedAt: 0,
+        },
+        pools: { rows: [], capturedAt: 0 },
+      },
+    });
+    assert.equal(card.stake_breakdown?.alpha_stake_tao, 0.000000002);
+    assert.equal(card.total_stake_tao, 0.000000003);
+  });
 
   test("own alpha and pool yield per membership; an unstamped read stays unstamped", () => {
     const card = buildAccountPortfolio(ROWS, SS58, {
@@ -370,7 +462,45 @@ describe("GET /api/v1/accounts/{ss58}/portfolio", () => {
     );
     assert.equal(body.data.position_count, 0);
     assert.equal(body.data.total_stake_tao, null);
+    assert.equal(body.data.stake_breakdown, null);
     assert.deepEqual(body.data.positions, []);
+  });
+
+  test("forwards stake-pool holdings for an address with no memberships", async () => {
+    const capturedAt = Date.parse("2026-12-10T12:00:00Z");
+    const card = buildAccountPortfolio([], SS58, {
+      capital: {
+        holdings: {
+          rows: [
+            {
+              hotkey: "5Holder",
+              netuid: 0,
+              alpha: 4,
+              tao: 4,
+              priced_at: null,
+              yield: null,
+            },
+          ],
+          capturedAt,
+        },
+        pools: { rows: [], capturedAt },
+      },
+    });
+    const res = await handleRequest(
+      new Request(`https://api.metagraph.sh/api/v1/accounts/${SS58}/portfolio`),
+      {
+        ...createLocalArtifactEnv(),
+        METAGRAPH_NEURONS_SOURCE: "data-api",
+        DATA_API: { fetch: async () => Response.json(card) },
+      } as unknown as Env,
+      {},
+    );
+    assert.equal(res.status, 200);
+    const { data } = await parseJsonBody(
+      res,
+      successEnvelopeSchema(AccountPortfolioArtifactSchema),
+    );
+    assert.deepEqual(data, card);
   });
 });
 

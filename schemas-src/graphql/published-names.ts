@@ -147,6 +147,8 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   AccountParentsArtifactSubnetsEntries: "AccountParentEntry",
   AccountPortfolioArtifact: "AccountPortfolio",
   AccountPortfolioArtifactPositions: "AccountPortfolioPosition",
+  AccountPortfolioArtifactStakeBreakdown: "AccountStakeBreakdown",
+  AccountPortfolioArtifactStakeBreakdownSubnets: "AccountStakeSubnet",
   AccountsListArtifactAccountsSubnets: "AccountSubnet",
   // The one GraphQL-only component whose published name differs from its
   // own (#10409): the component is named for the firehose that produces

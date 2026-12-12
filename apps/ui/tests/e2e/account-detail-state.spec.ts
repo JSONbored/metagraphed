@@ -197,9 +197,9 @@ test.describe("account detail query states", () => {
     await expect(staked).toContainText("0.0000τ");
     await expect(staked).not.toContainText("100");
     await expect(page.getByText("Balance (free + reserved)", { exact: true })).toBeVisible();
-    await expect(positions).toContainText("authoritative quantity basis");
-    await expect(positions).toContainText("Root holdings are not covered");
-    await expect(positions).toContainText("do not establish wallet holdings");
+    await expect(positions).toContainText("Pool-backed stake breakdown unavailable.");
+    await expect(positions).toContainText("Recorded ties describe account-to-hotkey relationships");
+    await expect(positions.getByRole("table", { name: /Stake by subnet/ })).toHaveCount(0);
     await positions.getByRole("button", { name: "Show recorded relationships (4)" }).click();
     const relationships = positions.getByRole("table", { name: "Recorded position relationships" });
     await expect(relationships).toContainText("Hotkey");
@@ -237,6 +237,42 @@ test.describe("account detail query states", () => {
             }),
           }),
         );
+        await page.route(`**/api/v1/accounts/${SS58}/portfolio`, (route) =>
+          route.fulfill({
+            headers: { "access-control-allow-origin": "*" },
+            json: {
+              ok: true,
+              data: {
+                ss58: SS58,
+                capital_source: "stake_pools",
+                total_stake_tao: null,
+                stake_captured_at: "2026-07-06T14:00:00Z",
+                stake_breakdown: {
+                  root_stake_tao: 12.5,
+                  alpha_stake_tao: null,
+                  subnets: [
+                    {
+                      netuid: 1,
+                      hotkey_count: 2,
+                      stake_alpha: 8.5,
+                      stake_tao: 4.25,
+                      priced_at: "2026-07-06T00:00:00Z",
+                    },
+                    {
+                      netuid: 2,
+                      hotkey_count: 1,
+                      stake_alpha: 3,
+                      stake_tao: null,
+                      priced_at: null,
+                    },
+                  ],
+                },
+                positions: [],
+              },
+              meta: {},
+            },
+          }),
+        );
         await page.route(`**/api/v1/accounts/${SS58}/stake-flow?*`, (route) =>
           route.fulfill({
             status: 200,
@@ -261,18 +297,36 @@ test.describe("account detail query states", () => {
         );
 
         await gotoThroughRestart(page, ROUTE);
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         const positions = page.locator("#positions");
         await expect(positions).toContainText(
           "No position relationships recorded in this response.",
         );
-        await expect(positions).toContainText("Root holdings are not covered");
-        await expect(positions).toContainText("do not establish wallet holdings");
+        await expect(positions).toContainText("Recorded ties describe account-to-hotkey relationships");
         await expect(positions).toContainText("Relationship snapshot");
+        await expect(positions).toContainText("Stake snapshot 7/6/2026, 2:00:00 PM UTC");
+        await expect(positions).toContainText("1 of 2 held subnets priced");
         await expect(positions).not.toContainText("Share of holdings");
-        // The portfolio's pool-backed stake, not the Root flow's 25.
+        const stakeTable = positions.getByRole("table", { name: /Stake by subnet/ });
+        const priced = stakeTable
+          .locator("tbody tr")
+          .filter({ has: page.locator('a[href="/subnets/1"]') });
+        await expect(priced.locator("td").nth(1)).toHaveText("8.5 α");
+        await expect(priced.locator("td").nth(2)).toHaveText("4.25τ");
+        await expect(priced.locator("td").nth(3)).toHaveText("2");
+        await expect(priced.locator("td").nth(4)).toHaveText("7/6/2026, 12:00:00 AM UTC");
+        const unpriced = stakeTable
+          .locator("tbody tr")
+          .filter({ has: page.locator('a[href="/subnets/2"]') });
+        await expect(unpriced.locator("td").nth(1)).toHaveText("3 α");
+        await expect(unpriced.locator("td").nth(2)).toHaveText("—");
+        await expect(unpriced.locator("td").nth(4)).toHaveText("—");
+        const root = positions.locator(".mg-fact").filter({ hasText: "Root principal" });
+        await expect(root.locator(".mg-fact-value")).toHaveText("12.5τ");
+        const subnetValue = positions.locator(".mg-fact").filter({ hasText: "Subnet stake value" });
+        await expect(subnetValue.locator(".mg-fact-value")).toHaveText("—");
         const capital = page.locator(".mg-fact").filter({ hasText: "Staked value" });
-        await expect(capital).toContainText("0.0000τ");
-        await expect(capital).not.toContainText("25");
+        await expect(capital.locator(".mg-fact-value")).toHaveText("—");
         await expect(page.locator('#flow a[href="/subnets/0"]')).toBeVisible();
         await expect(page.getByText("No positions recorded for this account.")).toHaveCount(0);
         expect(
@@ -322,5 +376,56 @@ test.describe("account detail query states", () => {
     await expect(page.locator("#keys")).toContainText(
       "Incomplete position coverage · returned relationships only",
     );
+  });
+
+  test("keeps retained Root basket shares separate from zero Root principal", async ({ page }) => {
+    const hotkey = "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u";
+    await page.route(`**/api/v1/accounts/${SS58}/portfolio`, (route) =>
+      route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        json: {
+          ok: true,
+          data: {
+            ss58: SS58,
+            capital_source: "stake_pools",
+            total_stake_tao: 0,
+            stake_captured_at: "2026-12-11T14:00:00Z",
+            stake_breakdown: { root_stake_tao: 0, alpha_stake_tao: 0, subnets: [] },
+            positions: [],
+          },
+        },
+      }),
+    );
+    await page.route(`**/api/v1/accounts/${SS58}/baskets`, (route) =>
+      route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        json: {
+          ok: true,
+          data: {
+            block_number: 9_699_630,
+            beta_positions_complete: true,
+            positions: [
+              {
+                hotkey,
+                beta: "1",
+                beta_total: "10",
+                value_tao: "4000000000",
+                spot_value_tao: "5000000000",
+              },
+            ],
+          },
+        },
+      }),
+    );
+
+    await gotoThroughRestart(page, ROUTE);
+    const rootPrincipal = page.locator("#positions .mg-fact").filter({ hasText: "Root principal" });
+    await expect(rootPrincipal.locator(".mg-fact-value")).toHaveText(/^0(?:\.0+)?τ$/);
+    const baskets = page.locator("#baskets");
+    await baskets.scrollIntoViewIfNeeded();
+    const positions = baskets.getByRole("table", { name: /Root basket positions and claim/ });
+    await expect(positions.locator(`a[href="/validators/${hotkey}"]`)).toBeVisible();
+    await expect(positions.getByText(/^4(?:\.0+)?τ$/)).toBeVisible();
+    await expect(baskets.getByText("This account holds no Root basket position.")).toHaveCount(0);
   });
 });
