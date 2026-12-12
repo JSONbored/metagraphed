@@ -64,4 +64,37 @@ test.describe("Command palette intent preload", () => {
     await palette.getByRole("button", { name: "Retry" }).click();
     await expect(palette.getByText('No matches for "zzzx"')).toBeVisible();
   });
+
+  test("keeps direct links and explains slow search and mistyped wallets", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    let releaseIndex: (() => void) | undefined;
+    const firstQuery = new Promise<void>((resolve) => {
+      releaseIndex = resolve;
+    });
+    await page.route("**/api/v1/search-index?*", async (route) => {
+      if (new URL(route.request().url()).searchParams.get("q") === "9699210") await firstQuery;
+      await route.fulfill({ json: { ok: true, data: [] } });
+    });
+    await page.route("**/api/v1/search/semantic?*", (route) =>
+      route.fulfill({ json: { ok: true, data: { results: [] } } }),
+    );
+
+    await gotoThroughRestart(page, "/subnets");
+    await page.getByRole("button", { name: "Open search" }).click();
+    const palette = page.getByRole("dialog");
+    const input = palette.getByPlaceholder("Search subnets, surfaces, endpoints, providers, docs…");
+    await input.fill("9699210");
+    const slowNotice = palette.getByText(/^Still searching\./);
+    try {
+      await expect(palette.getByRole("option", { name: /^Block #9699210/ })).toBeVisible();
+      await expect(slowNotice).toBeVisible({ timeout: 10_000 });
+    } finally {
+      releaseIndex?.();
+    }
+    await expect(slowNotice).toBeHidden();
+
+    await input.fill("5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5v");
+    await expect(palette.getByText(/its checksum does not match/)).toBeVisible();
+    await expect(palette.getByRole("option", { name: /^Account 5E2LP6En/ })).toHaveCount(0);
+  });
 });
