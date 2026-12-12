@@ -13,7 +13,10 @@ import {
 import worker from "../workers/data-api.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
-import { pg18Reference } from "./helpers/pg18-reference.ts";
+import {
+  assertDailyHistoryCoverage,
+  pg18Reference,
+} from "./helpers/pg18-reference.ts";
 
 const connectionString = pg18FixtureUrl().toString();
 const control = new Client({
@@ -157,7 +160,13 @@ describe(
           const request = new Request(`https://example.com/api/v1/${path}`);
           const actual = await worker.fetch(request.clone(), nativeEnv, ctx);
           assert.equal(actual.status, 200);
-          assert.equal(await actual.text(), reference.next("rest"));
+          const body = await actual.text();
+          const recorded = reference.next("rest");
+          if (path.includes("/performance/history")) {
+            assertDailyHistoryCoverage(body, recorded, path);
+          } else {
+            assert.equal(body, recorded, path);
+          }
         }
       } finally {
         mock.timers.reset();

@@ -370,10 +370,8 @@ export async function overlayAccountPositionHistoryColdTier(
   netuid: number,
   window: { label: string; days: number | null },
 ): Promise<ReturnType<typeof buildAccountPositionHistory>> {
-  // This builder publishes no coverage fields, so the seam is read off the
-  // POINTS. That is the more general form -- `oldest_day` is only ever a
-  // cached answer to this same question -- and it keeps the seam from
-  // depending on a payload contract that differs per family.
+  // Read the seam from the points so older responses with no coverage fields
+  // use the same boundary.
   const range = coldWindow(coverageOf(data.points), window.days, shiftIsoDate);
   if (range == null) return data;
   const cold = await loadAccountPositionHistoryColdTier(
