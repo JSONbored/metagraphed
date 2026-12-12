@@ -1863,7 +1863,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "One hotkey's current registered memberships, with emission, rank, trust, incentive, dividends, role and footprint counts in netuid/uid order. The address's own stake as a staking account (total_stake_tao, per-membership stake_alpha) and each pool's 7-day value-per-share yield come from the stake state; stake concentration is not computed. Computed at /api/v1/accounts/{ss58}/portfolio (no static file).",
+      "description": "An address's pool-backed holdings, with Root principal and subnet alpha grouped across hotkeys, and its registered memberships, with emission, scores, role and counts in netuid/uid order. Holdings carry separate stake capture and price times. Computed at /api/v1/accounts/{ss58}/portfolio (no static file).",
       "id": "account-portfolio",
       "path": "/metagraph/accounts/{ss58}/portfolio.json",
       "retirement": null,

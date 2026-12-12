@@ -73,6 +73,7 @@ import type {
   AccountStakeFlowSubnet,
   AccountHistory,
   AccountPortfolio,
+  AccountStakeBreakdown,
   AccountPosition,
   AccountPositions,
   AccountStakeMoves,
@@ -3274,6 +3275,31 @@ export interface AccountEventsParams extends QueryParams {
   offset?: number;
 }
 
+async function fetchAccountEventsPage(
+  ss58: string,
+  params: AccountEventsParams,
+  signal?: AbortSignal,
+): Promise<ApiResult<AccountEventsPage>> {
+  const res = await apiFetch<unknown>(`/api/v1/accounts/${ss58PathSegment(ss58)}/events`, {
+    params,
+    signal,
+  });
+  const d = isRecord(res.data) ? res.data : {};
+  const events = normalizeAccountEvents(d.events, params.limit ?? MAX_ACCOUNT_EVENTS);
+  return {
+    data: {
+      ss58: firstString(d.ss58) ?? ss58,
+      event_count: firstFiniteNumber(d.event_count) ?? events.length,
+      limit: firstFiniteNumber(d.limit) ?? null,
+      offset: firstFiniteNumber(d.offset) ?? null,
+      next_cursor: firstString(d.next_cursor) ?? null,
+      events,
+    },
+    meta: res.meta,
+    url: res.url,
+  };
+}
+
 /**
  * Paginated first-party chain-event feed for one account (#266). The body
  * carries event_count + next_cursor (keyset token at end-of-page), so we read
@@ -3289,26 +3315,7 @@ export const accountEventsQuery = (ss58: string, params: AccountEventsParams = {
       params.limit ?? null,
       params.offset ?? null,
     ),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>(`/api/v1/accounts/${ss58PathSegment(ss58)}/events`, {
-        params,
-        signal,
-      });
-      const d = isRecord(res.data) ? res.data : {};
-      const events = normalizeAccountEvents(d.events, params.limit ?? MAX_ACCOUNT_EVENTS);
-      return {
-        data: {
-          ss58: firstString(d.ss58) ?? ss58,
-          event_count: firstFiniteNumber(d.event_count) ?? events.length,
-          limit: firstFiniteNumber(d.limit) ?? null,
-          offset: firstFiniteNumber(d.offset) ?? null,
-          next_cursor: firstString(d.next_cursor) ?? null,
-          events,
-        } as AccountEventsPage,
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<AccountEventsPage>;
-    },
+    queryFn: ({ signal }) => fetchAccountEventsPage(ss58, params, signal),
     staleTime: STALE_SHORT,
   });
 
@@ -3728,6 +3735,58 @@ export const accountPositionHistoryQuery = (ss58: string, netuid: number, window
     staleTime: STALE_MED,
   });
 
+/** Use the pool-backed breakdown as a whole; a malformed row cannot be omitted from it. */
+export function normalizeAccountStakeBreakdown(
+  source: unknown,
+  raw: unknown,
+): AccountStakeBreakdown | null {
+  if (!isPoolCapital(source) || !isRecord(raw) || !Array.isArray(raw.subnets)) return null;
+  const root = firstFiniteNumber(raw.root_stake_tao);
+  if (root === undefined || root < 0) return null;
+  const subnets: AccountStakeBreakdown["subnets"] = [];
+  const seen = new Set<number>();
+  for (const value of raw.subnets) {
+    if (!isRecord(value)) return null;
+    const netuid = firstFiniteNumber(value.netuid);
+    const count = firstFiniteNumber(value.hotkey_count);
+    const alpha = firstFiniteNumber(value.stake_alpha);
+    if (
+      netuid == null ||
+      !Number.isSafeInteger(netuid) ||
+      netuid <= 0 ||
+      seen.has(netuid) ||
+      count == null ||
+      !Number.isSafeInteger(count) ||
+      count <= 0 ||
+      alpha === undefined ||
+      alpha < 0
+    ) {
+      return null;
+    }
+    seen.add(netuid);
+    const tao = firstFiniteNumber(value.stake_tao);
+    const priced = tao !== undefined && tao >= 0;
+    subnets.push({
+      netuid,
+      hotkey_count: count,
+      stake_alpha: alpha,
+      stake_tao: priced ? tao : null,
+      priced_at: priced ? (firstString(value.priced_at) ?? null) : null,
+    });
+  }
+  const alphaValue = firstFiniteNumber(raw.alpha_stake_tao);
+  return {
+    root_stake_tao: root,
+    alpha_stake_tao:
+      alphaValue !== undefined &&
+      alphaValue >= 0 &&
+      subnets.every(({ stake_tao }) => stake_tao !== null)
+        ? alphaValue
+        : null,
+    subnets: subnets.sort((a, b) => a.netuid - b.netuid),
+  };
+}
+
 export const accountPortfolioQuery = (ss58: string) =>
   queryOptions({
     queryKey: k("account-portfolio", ss58),
@@ -3756,6 +3815,10 @@ export const accountPortfolioQuery = (ss58: string) =>
           // The address's own stake as a staking account, from a stake-pools
           // response alone; any other source carries no capital to show.
           total_stake_tao: poolValue(d.capital_source, d.total_stake_tao),
+          stake_breakdown: normalizeAccountStakeBreakdown(d.capital_source, d.stake_breakdown),
+          stake_captured_at: isPoolCapital(d.capital_source)
+            ? (firstString(d.stake_captured_at) ?? null)
+            : null,
           total_emission_tao: firstFiniteNumber(d.total_emission_tao) ?? null,
           overall_yield: poolValue(d.capital_source, d.overall_yield),
           ...capitalProvenance(d),
@@ -11853,24 +11916,7 @@ export function validateNextCursor(
 /** Pages on the infinite query carry the validation flag for the UI. */
 export type InfinitePage<T> = ApiResult<T[]> & { cursorInvalid?: boolean };
 
-async function fetchInfinitePage<T>(
-  path: string,
-  key: string,
-  baseParams: QueryParams,
-  pageParam: string,
-  signal?: AbortSignal,
-): Promise<InfinitePage<T>> {
-  const params: QueryParams = { ...baseParams };
-  if (pageParam) params.cursor = pageParam;
-  const res = await fetchList<T>(path, key, params, signal);
-  const v = validateNextCursor(res.meta, pageParam || undefined);
-  // Stash the validated cursor in meta so getNextPageParam can read it
-  // without re-running validation.
-  const meta = { ...(res.meta ?? {}), _next_cursor: v.cursor };
-  return { ...res, meta, cursorInvalid: v.invalid };
-}
-
-/** Read the validated next cursor stashed on infinite-list meta by fetchInfinitePage. */
+/** Read the validated next cursor from an infinite-list page. */
 export function getNextPageParam(last: { meta?: Record<string, unknown> }): string | undefined {
   const nc = last.meta?._next_cursor as string | null | undefined;
   return nc ?? undefined;
@@ -11916,6 +11962,35 @@ export const chainEventsInfiniteQuery = (baseParams: QueryParams = {}, initialCu
     staleTime: STALE_SHORT,
   });
 
+/** Signed calls have their own cursor and include calls without an attributed account event. */
+export const accountExtrinsicsInfiniteQuery = (ss58: string, limit: number) =>
+  infiniteQueryOptions({
+    queryKey: k("account-extrinsics-infinite", ss58, limit),
+    initialPageParam: "",
+    queryFn: async ({ pageParam, signal }): Promise<InfinitePage<Extrinsic>> => {
+      const params = pageParam ? { limit, cursor: pageParam } : { limit };
+      const res = await chainHistoryFetch<unknown>(
+        `/api/v1/accounts/${ss58PathSegment(ss58)}/extrinsics`,
+        { params, signal },
+      );
+      const body = isRecord(res.data) ? res.data : {};
+      const rows = Array.isArray(body.extrinsics) ? body.extrinsics : [];
+      const data = rows.flatMap((row) => {
+        const extrinsic = normalizeExtrinsic(row);
+        return extrinsic ? [extrinsic] : [];
+      });
+      const next = validateFeedNextCursor(firstString(body.next_cursor), pageParam);
+      return {
+        data,
+        meta: { ...res.meta, _next_cursor: next.cursor },
+        url: res.url,
+        cursorInvalid: next.invalid,
+      };
+    },
+    getNextPageParam,
+    staleTime: STALE_SHORT,
+  });
+
 /**
  * Cursor-paginated first-party events for ONE account, newest first.
  *
@@ -11924,18 +11999,17 @@ export const chainEventsInfiniteQuery = (baseParams: QueryParams = {}, initialCu
  * Activity, Extrinsics) were filtered views of this one feed, and a reader
  * who scrolls past the first page should not hit a wall (#11614).
  */
-export const accountEventsInfiniteQuery = (ss58: string, baseParams: QueryParams = {}) =>
+export const accountEventsInfiniteQuery = (ss58: string, baseParams: AccountEventsParams = {}) =>
   infiniteQueryOptions({
     queryKey: k("account-events-infinite", ss58, baseParams),
     initialPageParam: "",
-    queryFn: async ({ pageParam, signal }) =>
-      fetchInfinitePage<AccountEvent>(
-        `/api/v1/accounts/${ss58PathSegment(ss58)}/events`,
-        "events",
-        baseParams,
-        pageParam,
-        signal,
-      ),
+    queryFn: async ({ pageParam, signal }): Promise<InfinitePage<AccountEvent>> => {
+      const params = pageParam ? { ...baseParams, cursor: pageParam } : baseParams;
+      const res = await fetchAccountEventsPage(ss58, params, signal);
+      const v = validateFeedNextCursor(res.data.next_cursor, pageParam || undefined);
+      const meta = { ...(res.meta ?? {}), _next_cursor: v.cursor };
+      return { data: res.data.events, meta, url: res.url, cursorInvalid: v.invalid };
+    },
     getNextPageParam,
     staleTime: STALE_SHORT,
   });

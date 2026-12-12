@@ -343,21 +343,23 @@ export function accountBasketsNote(data: AccountBaskets | null | undefined): str
 
 /**
  * What claiming every basket now would come to (#12024), summed exactly in
- * rao: what it would redeem and what it would forfeit. Null where no basket
- * previews a claim, never 0, because "nothing to claim" and "the runtime did
- * not say" are different answers.
+ * rao: what it would redeem and what it would forfeit. Each total requires a
+ * value from every basket. The runtime can report a position while omitting
+ * its preview if the fund cannot be valued.
  */
 export function rootClaimTotals(positions: readonly AccountBasketPosition[]): {
   redeemable: string | null;
   forfeited: string | null;
 } {
   const sum = (values: (string | null)[]): string | null => {
-    let total: bigint | null = null;
+    if (values.length === 0) return null;
+    let total = 0n;
     for (const value of values) {
-      const units = parseUnsignedDecimal(value, 128);
-      if (units !== null) total = (total ?? 0n) + units;
+      const units = parseUnsignedDecimal(value);
+      if (units === null) return null;
+      total += units;
     }
-    return total === null ? null : total.toString();
+    return total.toString();
   };
   return {
     redeemable: sum(positions.map((row) => row.redeemable_tao)),

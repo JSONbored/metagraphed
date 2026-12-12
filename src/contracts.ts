@@ -2062,7 +2062,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "account-portfolio",
     "/metagraph/accounts/{ss58}/portfolio.json",
-    "One hotkey's current registered memberships, with emission, rank, trust, incentive, dividends, role and footprint counts in netuid/uid order. The address's own stake as a staking account (total_stake_tao, per-membership stake_alpha) and each pool's 7-day value-per-share yield come from the stake state; stake concentration is not computed. Computed at /api/v1/accounts/{ss58}/portfolio (no static file).",
+    "An address's pool-backed holdings, with Root principal and subnet alpha grouped across hotkeys, and its registered memberships, with emission, scores, role and counts in netuid/uid order. Holdings carry separate stake capture and price times. Computed at /api/v1/accounts/{ss58}/portfolio (no static file).",
     "AccountPortfolioArtifact",
     COMPUTED_LIVE,
   ),
@@ -4715,7 +4715,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/accounts/{ss58}/portfolio",
     "/metagraph/accounts/{ss58}/portfolio.json",
-    "Fetch one hotkey's current registered memberships in netuid/uid order, preserving emission, rank, trust, incentive, dividends, role and footprint counts. total_stake_tao and per-membership stake_alpha are the address's own stake as a staking account from the stake state, yield each membership pool's 7-day value-per-share growth annualized, overall_yield their stake-weighted mean; stake_concentration is null. Unavailable fields stay null, never zero.",
+    "Fetch an address's pool-backed holdings and its current registered memberships. stake_breakdown groups holdings across hotkeys into Root principal and per-subnet alpha, and uses the same stake capture and prices as total_stake_tao. Memberships retain emission, scores, roles, counts and pool yield in netuid/uid order. If any held subnet lacks a price, the subnet stake subtotal and total_stake_tao are null.",
     "short",
     ["accounts", "analytics"],
     [],
@@ -7694,7 +7694,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "account-weight-setters": "Fetch one account's weight setting per subnet",
   "account-registrations": "Fetch one account's registrations per subnet",
   "account-subnets": "List the subnets one account's hotkey is registered on",
-  "account-portfolio": "Fetch one hotkey's registered memberships",
+  "account-portfolio": "Fetch an account's stake and registered memberships",
   "account-positions": "Fetch one account's periodic nominator records",
   "account-subnet-position-history":
     "Fetch one wallet's position on one subnet over time",
@@ -8430,7 +8430,6 @@ const STAKE_POOLS_EXAMPLE_ROUTES = new Set([
   "validator-operator-directory",
   "accounts-list",
   "account-holder-directory",
-  "account-portfolio",
 ]);
 const ALWAYS_NULL_EXAMPLE_FIELDS = new Set([
   "stake_concentration",
@@ -8475,6 +8474,31 @@ function openApiExampleForRoute(
     // measurements. Use the canonical decline so the worked example cannot
     // claim both an unavailable store and a populated timeline.
     return { ...example, data: buildSubnetPriceShareComposition(null) };
+  }
+  if (entry.id === "account-portfolio") {
+    const pricedAt = "2026-06-01T00:00:00.000Z";
+    return {
+      ...example,
+      data: {
+        ...rowOf(example.data),
+        total_stake_tao: 0.5,
+        stake_concentration: null,
+        stake_priced_at: pricedAt,
+        stake_breakdown: {
+          root_stake_tao: 0.125,
+          alpha_stake_tao: 0.375,
+          subnets: [
+            {
+              netuid: 7,
+              hotkey_count: 2,
+              stake_alpha: 1.5,
+              stake_tao: 0.375,
+              priced_at: pricedAt,
+            },
+          ],
+        },
+      },
+    };
   }
   if (UNAVAILABLE_VALIDATOR_EXAMPLE_ROUTES.has(entry.id)) {
     return unavailableCapitalExample(

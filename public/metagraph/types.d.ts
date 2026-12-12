@@ -1212,8 +1212,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Fetch one hotkey's registered memberships
-         * @description Fetch one hotkey's current registered memberships in netuid/uid order, preserving emission, rank, trust, incentive, dividends, role and footprint counts. total_stake_tao and per-membership stake_alpha are the address's own stake as a staking account from the stake state, yield each membership pool's 7-day value-per-share growth annualized, overall_yield their stake-weighted mean; stake_concentration is null. Unavailable fields stay null, never zero.
+         * Fetch an account's stake and registered memberships
+         * @description Fetch an address's pool-backed holdings and its current registered memberships. stake_breakdown groups holdings across hotkeys into Root principal and per-subnet alpha, and uses the same stake capture and prices as total_stake_tao. Memberships retain emission, scores, roles, counts and pool yield in netuid/uid order. If any held subnet lacks a price, the subnet stake subtotal and total_stake_tao are null.
          */
         get: operations["accountPortfolio"];
         put?: never;
@@ -7590,6 +7590,20 @@ export interface components {
             }[];
             schema_version: number;
             ss58: string;
+            /** @description Root principal and application subnet positions from the same pool-backed read as total_stake_tao. Published values reconcile at rao precision. Null when the read is unavailable. Older cached responses can omit it. */
+            stake_breakdown?: {
+                /** @description Sum of the published subnet values, in TAO. Null when any held subnet has no price. */
+                alpha_stake_tao: number | null;
+                /** @description Root principal in TAO. */
+                root_stake_tao: number;
+                subnets: {
+                    hotkey_count: number;
+                    netuid: number;
+                    priced_at: string | null;
+                    stake_alpha: number;
+                    stake_tao: number | null;
+                }[];
+            } | null;
             /** @description The newest hotkey-alpha epoch the pools rest on. */
             stake_captured_at: string | null;
             /** @description Always null: holdings-value concentration is not computed. */
@@ -7599,7 +7613,7 @@ export interface components {
             subnet_count: number;
             /** @description Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at the snapshot's alpha_price_tao, which is the chain's MOVING price (#9408) -- not the live economics alpha_price_tao, the runtime's price: and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
             total_emission_tao: number;
-            /** @description This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Not the metagraph's voting weight and not the memberships' pools. Null when any held subnet has no price, or when capital_source is null; 0 is a confirmed empty stake. */
+            /** @description This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), plus Root principal in TAO. Null when any held subnet has no price, or when capital_source is null. A confirmed empty position has a value of zero. */
             total_stake_tao: number | null;
             validator_count: number;
             /** @description The window a yield's value-per-share growth is measured over, in days. */
@@ -28136,6 +28150,19 @@ export interface operations {
                      *         ],
                      *         "schema_version": 1,
                      *         "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+                     *         "stake_breakdown": {
+                     *           "alpha_stake_tao": 0.375,
+                     *           "root_stake_tao": 0.125,
+                     *           "subnets": [
+                     *             {
+                     *               "hotkey_count": 2,
+                     *               "netuid": 7,
+                     *               "priced_at": "2026-06-01T00:00:00.000Z",
+                     *               "stake_alpha": 1.5,
+                     *               "stake_tao": 0.375
+                     *             }
+                     *           ]
+                     *         },
                      *         "stake_captured_at": "2026-06-01T00:00:00.000Z",
                      *         "stake_concentration": null,
                      *         "stake_priced_at": "2026-06-01T00:00:00.000Z",

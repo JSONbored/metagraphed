@@ -16406,7 +16406,46 @@ describe("MCP account tools (get_account + events + subnets)", () => {
     const res = await callTool("get_account_portfolio", { ss58: SS58 });
     const out = res.body.result.structuredContent;
     assert.equal(out.position_count, 0);
+    assert.equal(out.stake_breakdown, null);
     assert.equal(out.stake_concentration, null);
+  });
+
+  test("get_account_portfolio preserves stake-pool holdings", async () => {
+    const breakdown = {
+      root_stake_tao: 4,
+      alpha_stake_tao: null,
+      subnets: [
+        {
+          netuid: 19,
+          hotkey_count: 2,
+          stake_alpha: 21,
+          stake_tao: null,
+          priced_at: null,
+        },
+      ],
+    };
+    const res = await callTool(
+      "get_account_portfolio",
+      { ss58: SS58 },
+      {
+        env: {
+          METAGRAPH_NEURONS_SOURCE: "data-api",
+          DATA_API: {
+            fetch: async () =>
+              Response.json({
+                ss58: SS58,
+                capital_source: "stake_pools",
+                stake_breakdown: breakdown,
+                positions: [],
+              }),
+          },
+        },
+      },
+    );
+    assert.equal(res.body.result.isError, false);
+    const out = res.body.result.structuredContent;
+    assert.deepEqual(out.stake_breakdown, breakdown);
+    assert.deepEqual(out.positions, []);
   });
 
   test("get_account_portfolio retains membership evidence while clearing legacy financial values", async () => {
@@ -16422,6 +16461,7 @@ describe("MCP account tools (get_account + events + subnets)", () => {
                 ss58: SS58,
                 position_count: 1,
                 total_stake_tao: 0,
+                stake_breakdown: { root_stake_tao: 0 },
                 total_emission_tao: 4,
                 overall_yield: 0,
                 stake_concentration: { hhi: 0 },
@@ -16443,6 +16483,7 @@ describe("MCP account tools (get_account + events + subnets)", () => {
     assert.equal(res.body.result.isError, false);
     const out = res.body.result.structuredContent;
     assert.equal(out.total_stake_tao, null);
+    assert.equal(out.stake_breakdown, null);
     assert.equal(out.overall_yield, null);
     assert.equal(out.stake_concentration, null);
     assert.equal(out.total_emission_tao, 4);

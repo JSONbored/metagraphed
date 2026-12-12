@@ -17,6 +17,7 @@ import {
   totalTao,
   weightedYield,
   YIELD_WINDOW_DAYS,
+  type CapitalRow,
   type StakeCapitalRead,
 } from "./stake-capital-store.ts";
 
@@ -71,6 +72,7 @@ type Row = Record<string, unknown>;
 
 const UNAVAILABLE_PORTFOLIO_CAPITAL = {
   total_stake_tao: null,
+  stake_breakdown: null,
   overall_yield: null,
   stake_concentration: null,
   capital_source: null,
@@ -136,6 +138,18 @@ export interface AccountPortfolioPosition {
   yield: number | null;
 }
 
+interface AccountStakeBreakdown {
+  root_stake_tao: number;
+  alpha_stake_tao: number | null;
+  subnets: Array<{
+    netuid: number;
+    hotkey_count: number;
+    stake_alpha: number;
+    stake_tao: number | null;
+    priced_at: string | null;
+  }>;
+}
+
 export interface AccountPortfolioResult {
   schema_version: 1;
   ss58: string;
@@ -146,6 +160,8 @@ export interface AccountPortfolioResult {
   miner_count: number;
   /** The address's own stake as a coldkey, in TAO, root included. */
   total_stake_tao: number | null;
+  /** Components of the same pool-backed read used for the total. */
+  stake_breakdown: AccountStakeBreakdown | null;
   total_emission_tao: number;
   overall_yield: number | null;
   stake_concentration: unknown;
@@ -245,11 +261,51 @@ export function buildAccountPortfolio(
   };
 }
 
+/** Group only the address's own holdings, independently of registration rows. */
+function accountStakeBreakdown(
+  rows: readonly CapitalRow[],
+): AccountStakeBreakdown {
+  let root = 0;
+  const bySubnet = new Map<number, CapitalRow[]>();
+  for (const row of rows) {
+    if (row.netuid === 0) {
+      root += row.alpha;
+      continue;
+    }
+    const sameSubnet = bySubnet.get(row.netuid);
+    if (sameSubnet) sameSubnet.push(row);
+    else bySubnet.set(row.netuid, [row]);
+  }
+  const subnets = Array.from(bySubnet, ([netuid, positions]) => {
+    const tao = totalTao(positions);
+    return {
+      netuid,
+      hotkey_count: new Set(positions.map((row) => row.hotkey)).size,
+      stake_alpha: round9(positions.reduce((sum, row) => sum + row.alpha, 0)),
+      stake_tao: tao === null ? null : round9(tao),
+      priced_at: tao === null ? null : oldestPriceStamp(positions),
+    };
+  }).sort((a, b) => a.netuid - b.netuid);
+  const root_stake_tao = round9(root);
+  // Sum the published values so the rows and both totals reconcile at rao precision.
+  let alpha = 0;
+  for (const { stake_tao } of subnets) {
+    if (stake_tao === null) {
+      return { root_stake_tao, alpha_stake_tao: null, subnets };
+    }
+    alpha += stake_tao;
+  }
+  return { root_stake_tao, alpha_stake_tao: round9(alpha), subnets };
+}
+
 /** The card's capital fields from the seam's reads. */
 function portfolioCapital({ holdings }: AccountPortfolioCapital) {
-  const total = totalTao(holdings.rows);
+  const breakdown = accountStakeBreakdown(holdings.rows);
+  const alpha = breakdown.alpha_stake_tao;
   return {
-    total_stake_tao: total === null ? null : round9(total),
+    total_stake_tao:
+      alpha === null ? null : round9(breakdown.root_stake_tao + alpha),
+    stake_breakdown: breakdown,
     overall_yield: weightedYield(holdings.rows),
     capital_source: STAKE_POOLS_CAPITAL_SOURCE,
     stake_captured_at: isoOrNull(holdings.capturedAt),

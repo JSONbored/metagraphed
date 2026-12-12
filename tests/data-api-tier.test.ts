@@ -842,6 +842,11 @@ test.each([false, true])(
       ss58: VALIDATOR_HOTKEY,
       captured_at: "2026-10-17T00:00:00.000Z",
       total_stake_tao: 1000,
+      stake_breakdown: {
+        root_stake_tao: 1000,
+        alpha_stake_tao: 0,
+        subnets: [],
+      },
       total_emission_tao: 9,
       overall_yield: 0.9,
       stake_concentration: { hhi: 0.8 },
@@ -871,6 +876,7 @@ test.each([false, true])(
     const expected = {
       ...portfolio,
       total_stake_tao: null,
+      stake_breakdown: null,
       overall_yield: null,
       stake_concentration: null,
       capital_source: null,

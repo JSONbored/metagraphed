@@ -1344,6 +1344,19 @@
             ],
             "schema_version": 1,
             "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+            "stake_breakdown": {
+              "alpha_stake_tao": 0.375,
+              "root_stake_tao": 0.125,
+              "subnets": [
+                {
+                  "hotkey_count": 2,
+                  "netuid": 7,
+                  "priced_at": "2026-06-01T00:00:00.000Z",
+                  "stake_alpha": 1.5,
+                  "stake_tao": 0.375
+                }
+              ]
+            },
             "stake_captured_at": "2026-06-01T00:00:00.000Z",
             "stake_concentration": null,
             "stake_priced_at": "2026-06-01T00:00:00.000Z",
@@ -22418,6 +22431,90 @@
           "ss58": {
             "type": "string"
           },
+          "stake_breakdown": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "alpha_stake_tao": {
+                    "anyOf": [
+                      {
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Sum of the published subnet values, in TAO. Null when any held subnet has no price."
+                  },
+                  "root_stake_tao": {
+                    "description": "Root principal in TAO.",
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "subnets": {
+                    "items": {
+                      "additionalProperties": false,
+                      "description": "This account's alpha in one application subnet, summed across hotkeys. The TAO value and its price time can be unavailable.",
+                      "properties": {
+                        "hotkey_count": {
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "type": "integer"
+                        },
+                        "netuid": {
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "type": "integer"
+                        },
+                        "priced_at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "stake_alpha": {
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "stake_tao": {
+                          "anyOf": [
+                            {
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "netuid",
+                        "hotkey_count",
+                        "stake_alpha",
+                        "stake_tao",
+                        "priced_at"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "root_stake_tao",
+                  "alpha_stake_tao",
+                  "subnets"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Root principal and application subnet positions from the same pool-backed read as total_stake_tao. Published values reconcile at rao precision. Null when the read is unavailable. Older cached responses can omit it."
+          },
           "stake_captured_at": {
             "description": "The newest hotkey-alpha epoch the pools rest on.",
             "type": [
@@ -22453,7 +22550,7 @@
             "type": "number"
           },
           "total_stake_tao": {
-            "description": "This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Not the metagraph's voting weight and not the memberships' pools. Null when any held subnet has no price, or when capital_source is null; 0 is a confirmed empty stake.",
+            "description": "This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), plus Root principal in TAO. Null when any held subnet has no price, or when capital_source is null. A confirmed empty position has a value of zero.",
             "type": [
               "number",
               "null"
@@ -88017,7 +88114,7 @@
     },
     "/api/v1/accounts/{ss58}/portfolio": {
       "get": {
-        "description": "Fetch one hotkey's current registered memberships in netuid/uid order, preserving emission, rank, trust, incentive, dividends, role and footprint counts. total_stake_tao and per-membership stake_alpha are the address's own stake as a staking account from the stake state, yield each membership pool's 7-day value-per-share growth annualized, overall_yield their stake-weighted mean; stake_concentration is null. Unavailable fields stay null, never zero.",
+        "description": "Fetch an address's pool-backed holdings and its current registered memberships. stake_breakdown groups holdings across hotkeys into Root principal and per-subnet alpha, and uses the same stake capture and prices as total_stake_tao. Memberships retain emission, scores, roles, counts and pool yield in netuid/uid order. If any held subnet lacks a price, the subnet stake subtotal and total_stake_tao are null.",
         "operationId": "accountPortfolio",
         "parameters": [
           {
@@ -88114,7 +88211,7 @@
             "description": "Unexpected backend error."
           }
         },
-        "summary": "Fetch one hotkey's registered memberships",
+        "summary": "Fetch an account's stake and registered memberships",
         "tags": [
           "accounts",
           "analytics"

@@ -55,6 +55,33 @@ const PortfolioPositionSchema = z
     "One hotkey membership with observed scores, native emission, this address's own stake in its pool and the pool's yield, in netuid/uid order.",
   );
 
+const AccountStakeBreakdownSchema = z
+  .object({
+    root_stake_tao: z.number().nonnegative().describe("Root principal in TAO."),
+    alpha_stake_tao: z
+      .number()
+      .nonnegative()
+      .nullable()
+      .describe(
+        "Sum of the published subnet values, in TAO. Null when any held subnet has no price.",
+      ),
+    subnets: z.array(
+      z
+        .object({
+          netuid: z.int().positive(),
+          hotkey_count: z.int().positive(),
+          stake_alpha: z.number().nonnegative(),
+          stake_tao: z.number().nonnegative().nullable(),
+          priced_at: z.string().nullable(),
+        })
+        .strict()
+        .describe(
+          "This account's alpha in one application subnet, summed across hotkeys. The TAO value and its price time can be unavailable.",
+        ),
+    ),
+  })
+  .strict();
+
 export const AccountPortfolioArtifactSchema = z
   .object({
     schema_version: z.int(),
@@ -68,7 +95,12 @@ export const AccountPortfolioArtifactSchema = z
       .number()
       .nullable()
       .describe(
-        "This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Not the metagraph's voting weight and not the memberships' pools. Null when any held subnet has no price, or when capital_source is null; 0 is a confirmed empty stake.",
+        "This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), plus Root principal in TAO. Null when any held subnet has no price, or when capital_source is null. A confirmed empty position has a value of zero.",
+      ),
+    stake_breakdown: AccountStakeBreakdownSchema.nullable()
+      .optional()
+      .describe(
+        "Root principal and application subnet positions from the same pool-backed read as total_stake_tao. Published values reconcile at rao precision. Null when the read is unavailable. Older cached responses can omit it.",
       ),
     total_emission_tao: z
       .number()

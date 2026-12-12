@@ -1,26 +1,32 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AnalyticsSection, DataTable, type DataTableColumn } from "@jsonbored/ui-kit";
+import { AnalyticsSection, DataTable, FactStrip, type DataTableColumn } from "@jsonbored/ui-kit";
 import { accountPositionsQuery } from "@/lib/metagraphed/queries";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
-import { formatNumber } from "@/lib/metagraphed/format";
-import type { AccountPosition } from "@/lib/metagraphed/types";
+import { formatAbsoluteTime, formatNumber, joinAmountUnit } from "@/lib/metagraphed/format";
+import type {
+  AccountPortfolio,
+  AccountPosition,
+  AccountStakeBreakdown,
+} from "@/lib/metagraphed/types";
 import { useRelativeTime } from "@/hooks/use-time-format";
 import { positionsBySubnet, type PositionRow } from "./account-detail-logic";
 
 /**
- * Section 1 — recorded position relationships.
- *
- * The response does not establish token quantities or ownership shares.
- * Read only identities, including when old dehydrated numeric fields exist.
+ * The portfolio provides pool-backed stake quantities. The independent
+ * position snapshots provide account-to-hotkey relationships.
  */
 export function PositionsSection({
   ss58,
   nameOf,
+  stakePortfolio,
+  stakePending,
 }: {
   ss58: string;
   nameOf: (netuid: number) => string;
+  stakePortfolio?: AccountPortfolio;
+  stakePending?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const formatRelative = useRelativeTime();
@@ -30,6 +36,41 @@ export function PositionsSection({
   const rows = positionsBySubnet(positions, nameOf);
   const unavailable = isError && !data;
   const incomplete = Boolean(data?.data.degraded);
+  const stake = stakePortfolio?.stake_breakdown;
+  const stakeCapturedAt = formatAbsoluteTime(stakePortfolio?.stake_captured_at);
+  const pricedSubnets = stake?.subnets.filter((row) => row.stake_tao !== null).length ?? 0;
+  const heldSubnets = stake?.subnets.length ?? 0;
+
+  const stakeColumns: DataTableColumn<AccountStakeBreakdown["subnets"][number]>[] = [
+    {
+      key: "netuid",
+      label: "Subnet",
+      kind: "link",
+      value: (row) => nameOf(row.netuid),
+      href: (row) => `/subnets/${row.netuid}`,
+    },
+    {
+      key: "stake_alpha",
+      label: "Alpha held",
+      kind: "number",
+      value: (row) => row.stake_alpha,
+      format: (_, row) => joinAmountUnit(formatNumber(row.stake_alpha), "α"),
+    },
+    {
+      key: "stake_tao",
+      label: "Value in TAO",
+      kind: "number",
+      value: (row) => row.stake_tao,
+      format: (_, row) =>
+        row.stake_tao === null ? "—" : joinAmountUnit(formatNumber(row.stake_tao), "τ"),
+    },
+    { key: "hotkey_count", label: "Hotkeys", kind: "number", value: (row) => row.hotkey_count },
+    {
+      key: "priced_at",
+      label: "Price time",
+      value: (row) => formatAbsoluteTime(row.priced_at) ?? "—",
+    },
+  ];
 
   const subnetColumns: DataTableColumn<PositionRow>[] = [
     {
@@ -63,30 +104,74 @@ export function PositionsSection({
     <AnalyticsSection
       id="positions"
       name="Positions"
-      question="Recorded position relationships by subnet."
+      question="Pool-backed stake and recorded subnet ties."
       visual={
-        unavailable ? (
-          <ErrorState
-            error={query.error}
-            onRetry={() => void query.refetch()}
-            context="position snapshots"
-          />
-        ) : incomplete && rows.length === 0 ? (
-          <p role="status">Position relationship coverage is unavailable.</p>
-        ) : (
-          <DataTable
-            rows={rows}
-            columns={subnetColumns}
-            rowKey={(row) => row.key}
-            caption="Recorded ties by subnet"
-            link={RouterLink}
-            source="account-subnet"
-            loading={isPending}
-            empty="No position relationships recorded in this response."
-            mobile="cards"
-            pageSize={10}
-          />
-        )
+        <>
+          {stake ? (
+            <>
+              <FactStrip
+                cells={[
+                  {
+                    label: "Root principal",
+                    value: joinAmountUnit(formatNumber(stake.root_stake_tao), "τ"),
+                  },
+                  {
+                    label: "Subnet stake value",
+                    value:
+                      stake.alpha_stake_tao === null
+                        ? "—"
+                        : joinAmountUnit(formatNumber(stake.alpha_stake_tao), "τ"),
+                  },
+                ]}
+              />
+              <p className="mg-section-note">
+                {stakeCapturedAt
+                  ? `Stake snapshot ${stakeCapturedAt}`
+                  : "Stake capture time unavailable"}
+                {" · "}
+                {heldSubnets === 0
+                  ? "No subnet stake"
+                  : `${formatNumber(pricedSubnets)} of ${formatNumber(heldSubnets)} held subnets priced`}
+              </p>
+              {stake.subnets.length > 0 ? (
+                <DataTable
+                  rows={stake.subnets}
+                  columns={stakeColumns}
+                  rowKey={(row) => String(row.netuid)}
+                  caption="Stake by subnet"
+                  link={RouterLink}
+                  source="account-stake-pools"
+                  mobile="cards"
+                  pageSize={10}
+                />
+              ) : null}
+            </>
+          ) : stakePending === false ? (
+            <p className="mg-section-note">Pool-backed stake breakdown unavailable.</p>
+          ) : null}
+          {unavailable ? (
+            <ErrorState
+              error={query.error}
+              onRetry={() => void query.refetch()}
+              context="position snapshots"
+            />
+          ) : incomplete && rows.length === 0 ? (
+            <p role="status">Position relationship coverage is unavailable.</p>
+          ) : (
+            <DataTable
+              rows={rows}
+              columns={subnetColumns}
+              rowKey={(row) => row.key}
+              caption="Recorded ties by subnet"
+              link={RouterLink}
+              source="account-subnet"
+              loading={isPending}
+              empty="No position relationships recorded in this response."
+              mobile="cards"
+              pageSize={10}
+            />
+          )}
+        </>
       }
       footnote={
         isPending ? (
@@ -109,9 +194,8 @@ export function PositionsSection({
               </span>
             ) : null}
             {incomplete ? "Incomplete position coverage · returned relationships only. " : null}
-            Amounts and ownership shares are unavailable: this response does not identify an
-            authoritative quantity basis. Root holdings are not covered. Recorded relationships do
-            not establish wallet holdings.
+            Recorded ties describe account-to-hotkey relationships. Root holdings are not covered by
+            this relationship snapshot. Recorded ties do not establish wallet holdings.
             {data?.data.captured_at
               ? ` Relationship snapshot ${formatRelative(data.data.captured_at)}.`
               : " Relationship capture time unavailable."}

@@ -35,7 +35,7 @@ describe("#8818 the /accounts figures never fabricate a zero", () => {
     // dash whenever the capital is not pool-derived; never a sum of positions.
     expect(source).toContain('label: "Staked value"');
     expect(source).toContain("isPoolCapital(portfolio.data?.data.capital_source)");
-    expect(source).toContain(': "—",');
+    expect(source).toContain("value: fmtTao(stakePortfolio?.total_stake_tao, 4),");
     expect(source).toContain('label: "Balance (free + reserved)"');
     expect(source).not.toContain('label: "Free balance"');
   });

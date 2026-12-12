@@ -427,6 +427,13 @@ describe("membership examples describe available measurements", () => {
     assertSampled(position, ["stake_alpha", "yield"]);
     assert.equal(position.emission_alpha, 0.5);
     assert.equal(position.trust, 0.5);
+    const breakdown = data.stake_breakdown as ExampleRow;
+    const { root_stake_tao, alpha_stake_tao, subnets } = breakdown;
+    assert.equal(
+      Number(root_stake_tao) + Number(alpha_stake_tao),
+      data.total_stake_tao,
+    );
+    assert.equal((subnets as ExampleRow[])[0]!.stake_tao, alpha_stake_tao);
 
     const directory = exampleData("/api/v1/accounts/directory");
     assertSampled(directory, ["priced_registered_stake_tao"]);

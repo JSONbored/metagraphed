@@ -6976,6 +6976,7 @@ const rootValue = {
       validator_count: data.validator_count ?? 0,
       miner_count: data.miner_count ?? 0,
       total_stake_tao: data.total_stake_tao ?? null,
+      stake_breakdown: data.stake_breakdown ?? null,
       total_emission_tao: data.total_emission_tao ?? 0,
       overall_yield: data.overall_yield ?? null,
       stake_concentration: data.stake_concentration ?? null,

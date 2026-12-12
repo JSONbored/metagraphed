@@ -7024,9 +7024,9 @@ export async function handleAccountSubnets(
   );
 }
 
-// GET /api/v1/accounts/{ss58}/portfolio: a hotkey's registered memberships,
-// scores and emission observations. Neuron voting weight does not establish
-// account principal, yield or value concentration; those legacy keys are null.
+// GET /api/v1/accounts/{ss58}/portfolio: registered memberships, scores and
+// emission alongside the address's independent pool-backed stake. Stake fields
+// are unavailable without a stake state read.
 export async function handleAccountPortfolio(
   request: Request,
   env: Env,
