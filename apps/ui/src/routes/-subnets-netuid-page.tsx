@@ -309,7 +309,7 @@ export function SubnetDetailPage() {
       <AnalyticsPage
         sections={SECTIONS}
         hero={
-          <div id="overview" className="scroll-mt-(--mg-sticky-offset)">
+          <section id="overview" aria-label="Overview" className="scroll-mt-(--mg-sticky-offset)">
             <EntityHero
               className="mg-hero--entity mg-hero--subnet"
               crumbs={[{ label: "Subnets", href: "/subnets" }, { label: `SN${netuid}` }]}
@@ -357,7 +357,7 @@ export function SubnetDetailPage() {
                   void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
               }}
             />
-          </div>
+          </section>
         }
       >
         <MomentumSection

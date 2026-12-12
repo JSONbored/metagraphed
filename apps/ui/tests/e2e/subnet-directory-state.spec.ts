@@ -317,6 +317,7 @@ test("shows observed Root stake, missing prices and measured zero surfaces", asy
               netuid: 0,
               alpha_price_tao: 1,
               alpha_market_cap_tao: 6_420_000,
+              total_stake_alpha: 42,
               validator_count: 48,
               miner_count: 16,
             },
@@ -391,10 +392,13 @@ test("shows observed Root stake, missing prices and measured zero surfaces", asy
   await rootLink.click();
   const hero = page.locator(".mg-hero--subnet");
   await expect(hero.getByRole("heading", { name: "Root", exact: true })).toBeVisible();
-  await expect(hero.getByText("Total stake", { exact: true })).toBeVisible();
-  await expect(hero.getByText("Alpha price", { exact: true })).toHaveCount(0);
-  await expect(hero.getByText("Validators", { exact: true })).toBeVisible();
-  await expect(hero.getByText("Miners / Validators", { exact: true })).toHaveCount(0);
+  const heroFacts = hero.locator(".mg-fact");
+  const stake = heroFacts.filter({ has: page.locator("dt").filter({ hasText: /^Total stake/ }) });
+  await expect(stake.locator("dd")).toHaveText(/^42(?:\.0+)?τ$/);
+  const heroLabels = heroFacts.locator("dt");
+  await expect(heroLabels.filter({ hasText: /^Alpha price/ })).toHaveCount(0);
+  await expect(heroLabels.filter({ hasText: /^Validators/ })).toBeVisible();
+  await expect(heroLabels.filter({ hasText: /^Miners \/ Validators/ })).toHaveCount(0);
 
   const momentum = page.locator("#momentum");
   const latestStake = momentum.locator(".mg-fact").filter({ hasText: "Latest daily stake" });
