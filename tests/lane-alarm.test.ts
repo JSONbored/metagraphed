@@ -59,6 +59,7 @@ import {
   laneAlarmRetiredComment,
   laneAlarmTitle,
   laneAlarmToken,
+  laneExpectsAnotherVerdict,
   laneSilenceThresholdMs,
   loadLaneMaxGap,
   loadLaneStaleRuns,
@@ -1415,6 +1416,20 @@ describe("the published lane-alarm feed", () => {
     assert.equal(
       feed.cleared.some((item) => item.key === lane),
       false,
+    );
+  });
+
+  test("a missing or failed repost receipt still owes another verdict", () => {
+    const lane = "chain-repost";
+    assert.equal(
+      laneExpectsAnotherVerdict(record({ lane, verdict: "ok", detail: null })),
+      true,
+    );
+    assert.equal(
+      laneExpectsAnotherVerdict(
+        record({ lane, detail: "complete -- #9484619..=#9686000 re-posted" }),
+      ),
+      true,
     );
   });
 
