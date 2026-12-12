@@ -4676,6 +4676,9 @@ type SubnetEmissionSplitHistory {
   window: String
   point_count: Int!
   points: [SubnetEmissionSplitHistoryPoint!]!
+  oldest_day: String
+  newest_day: String
+  days_covered: Int
 
   """
   THE MINER INCOME DISTRIBUTION (#11096): what a miner here actually makes, per day, at p50/p75/p90 and the top earner, in alpha and USD -- shares measured from the window's per-UID emission (burn sink excluded), priced through the newest point's own legs. Null when the window holds no miner UIDs.
@@ -5547,7 +5550,7 @@ type ScoreDistribution {
 }
 
 """
-Per-subnet per-day reward-distribution trend (#6981) from the neuron_daily rollup, newest first. An empty series (point_count 0) on a cold store, never a GraphQL error. The history twin of subnet_performance, mirroring GET /api/v1/subnets/{netuid}/performance/history.
+Per-subnet per-day reward-distribution trend (#6981) from the neuron_daily rollup, newest first. Coverage gives the first and last observed dates and the distinct days returned. The history twin of subnet_performance, mirroring GET /api/v1/subnets/{netuid}/performance/history.
 """
 type SubnetPerformanceHistory {
   schema_version: Int!
@@ -5557,6 +5560,9 @@ type SubnetPerformanceHistory {
   window: String
   point_count: Int!
   points: [SubnetPerformanceHistoryPoint!]!
+  oldest_day: String
+  newest_day: String
+  days_covered: Int
 }
 
 """
@@ -6205,7 +6211,7 @@ type SurfaceHistoryChange {
 }
 
 """
-Per-subnet per-day concentration trend (#5901) from the neuron_daily rollup, newest first. An empty series (point_count 0) on a cold store, never a GraphQL error. Mirrors GET /api/v1/subnets/{netuid}/concentration/history.
+Per-subnet per-day concentration trend (#5901) from the neuron_daily rollup, newest first. Coverage gives the first and last observed dates and the distinct days returned. Mirrors GET /api/v1/subnets/{netuid}/concentration/history.
 """
 type SubnetConcentrationHistory {
   schema_version: Int!
@@ -6215,6 +6221,9 @@ type SubnetConcentrationHistory {
   window: String
   point_count: Int!
   points: [SubnetConcentrationHistoryPoint!]!
+  oldest_day: String
+  newest_day: String
+  days_covered: Int
 }
 
 type SubnetConcentrationHistoryPoint {
@@ -8161,7 +8170,13 @@ type RuntimeVersionHistory {
   current_spec_version: Int
   coverage_from_block: Int
   coverage_from_at: String
+
+  """True when the certified block range starts at genesis."""
   coverage_complete: Boolean!
+
+  """
+  Compatibility field for suspected interior holes. The certified block reader reports none; skipped version numbers can occur in a complete timeline.
+  """
   coverage_gaps: [RuntimeCoverageGap!]!
   current: UpgradeRadar
 }
@@ -8453,7 +8468,7 @@ type Nominator {
 }
 
 """
-One validator's daily operational history. Capital and principal-based reward rates remain unavailable. Mirrors GET /api/v1/validators/{hotkey}/history.
+One validator's daily operational history. Coverage gives the first and last observed dates and the distinct days returned. Capital and principal-based reward rates remain unavailable. Mirrors GET /api/v1/validators/{hotkey}/history.
 """
 type ValidatorHistory {
   schema_version: Int!
@@ -8473,6 +8488,9 @@ type ValidatorHistory {
   next_take_change_eligible_date: String
   take_change_observable: Boolean!
   point_count: Int!
+  oldest_day: String
+  newest_day: String
+  days_covered: Int
   points: [ValidatorHistoryPoint!]!
 }
 
@@ -9030,7 +9048,7 @@ type AccountStakeFlowSubnet {
 }
 
 """
-One account's per-subnet position history over a lookback window, one point per neuron_daily snapshot. Mirrors GET /api/v1/accounts/{ss58}/subnets/{netuid}/history.
+One account's per-subnet position history over a lookback window, one point per neuron_daily snapshot. Coverage gives the first and last observed dates and the distinct days returned. Mirrors GET /api/v1/accounts/{ss58}/subnets/{netuid}/history.
 """
 type AccountPositionHistory {
   schema_version: Int!
@@ -9041,6 +9059,9 @@ type AccountPositionHistory {
   point_count: Int!
   points: [AccountPositionHistoryPoint!]!
   ss58: String!
+  oldest_day: String
+  newest_day: String
+  days_covered: Int
 }
 
 """
@@ -11385,6 +11406,14 @@ type SubnetBurnHistory {
   netuid: Int!
   window: String
   point_count: Int!
+
+  """
+  Timestamp of the oldest price returned, which can be newer than the start of the requested window.
+  """
+  captured_from: String
+
+  """Timestamp of the newest price returned."""
+  captured_to: String
   current_burn_tao: Float
   change_tao: Float
 

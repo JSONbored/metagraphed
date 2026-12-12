@@ -4637,7 +4637,7 @@ export interface paths {
         };
         /**
          * Fetch the runtime spec-version timeline
-         * @description Fetch the spec-version transition timeline — the earliest known block at each distinct runtime spec_version, ascending by block_number. A single aggregate over the whole retained blocks window, nothing to filter or paginate. Every block from genesis to head carries a spec_version reading, so coverage_from_block/coverage_from_at and coverage_gaps describe a complete timeline rather than bounding a partial one. Computed live from the first-party blocks tier (#4316/3.1, #9265). The `current` block (#8702) adds the forward-looking half: live mainnet/testnet spec versions, the latest subtensor release, and a derived pending_upgrade state of none / testnet_soaking / released_undeployed / unknown. Every field is independently null on its own upstream failure, and a missing reading yields "unknown" rather than "none" — the two are opposite answers. No deploy date is predicted anywhere in the payload: the foundation publishes no schedule. Pass ?format=csv to download the transition timeline as CSV (the current_spec_version + coverage_from_* rollup and the `current` block stay JSON-only).
+         * @description Fetch each runtime spec-version transition in the certified block range, ascending by block_number. coverage_from_block and coverage_from_at give the first covered block. coverage_complete is true when the range starts at genesis. Skipped spec numbers and long stretches on one runtime are possible within a complete timeline. The `current` block reports live mainnet and testnet spec versions, the latest Subtensor release, and the derived pending_upgrade state. A missing chain reading yields "unknown". Pass ?format=csv for the transition rows.
          */
         get: operations["runtimeVersions"];
         put?: never;
@@ -7605,9 +7605,12 @@ export interface components {
             /** @description The window a yield's value-per-share growth is measured over, in days. */
             yield_window_days: number;
         };
-        /** @description One account's per-subnet position history over a lookback window, one point per neuron_daily snapshot. Mirrors GET /api/v1/accounts/{ss58}/subnets/{netuid}/history. */
+        /** @description One account's per-subnet position history over a lookback window, one point per neuron_daily snapshot. Coverage gives the first and last observed dates and the distinct days returned. Mirrors GET /api/v1/accounts/{ss58}/subnets/{netuid}/history. */
         AccountPositionHistoryArtifact: {
+            days_covered?: number;
             netuid: number;
+            newest_day?: string | null;
+            oldest_day?: string | null;
             point_count: number;
             points: {
                 active: boolean;
@@ -14239,9 +14242,11 @@ export interface components {
         };
         /** @description Site-wide runtime spec-version transition timeline. Mirrors GET /api/v1/runtime. */
         RuntimeVersionsArtifact: {
+            /** @description True when the certified block range starts at genesis. */
             coverage_complete: boolean;
             coverage_from_at: string | null;
             coverage_from_block: number | null;
+            /** @description Compatibility field for suspected interior holes. The certified block reader reports none; skipped version numbers can occur in a complete timeline. */
             coverage_gaps: {
                 after_block: number;
                 after_spec_version: number;
@@ -14830,6 +14835,10 @@ export interface components {
             schema_version: number;
         };
         SubnetBurnHistoryArtifact: {
+            /** @description Timestamp of the oldest price returned, which can be newer than the start of the requested window. */
+            captured_from?: string | null;
+            /** @description Timestamp of the newest price returned. */
+            captured_to?: string | null;
             /** @description change_tao as a percentage of the window's oldest price (5 is 5%); null from a zero base. */
             change_pct: number | null;
             change_tao: number | null;
@@ -14904,9 +14913,12 @@ export interface components {
             /** @description Stake concentration across permitted validators only. */
             validator_stake?: components["schemas"]["ConcentrationMetrics"] | null;
         };
-        /** @description Per-subnet per-day concentration trend (#5901) from the neuron_daily rollup, newest first. An empty series (point_count 0) on a cold store, never a GraphQL error. Mirrors GET /api/v1/subnets/{netuid}/concentration/history. */
+        /** @description Per-subnet per-day concentration trend (#5901) from the neuron_daily rollup, newest first. Coverage gives the first and last observed dates and the distinct days returned. Mirrors GET /api/v1/subnets/{netuid}/concentration/history. */
         SubnetConcentrationHistoryArtifact: {
+            days_covered?: number;
             netuid: number;
+            newest_day?: string | null;
+            oldest_day?: string | null;
             point_count: number;
             points: {
                 emission_gini?: number | null;
@@ -15484,6 +15496,7 @@ export interface components {
         };
         /** @description Per-day split of one subnet's emission by recipient class — owner, validators, miners — over a 7d/30d/90d window, newest first. The validator/miner split is MEASURED from the per-UID neuron_daily rollup; the owner leg and every absolute figure are RECONSTRUCTED, because the owner's cut is paid outside the UID set and `SubnetOwnerCut` is unset on chain. A subnet with no daily rollup resolves to a schema-stable empty series (point_count 0), never null. Mirrors GET /api/v1/subnets/{netuid}/emission-split/history. */
         SubnetEmissionSplitHistoryArtifact: {
+            days_covered?: number;
             /** @description Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
             field_sources?: {
                 [key: string]: {
@@ -15520,6 +15533,8 @@ export interface components {
                 zero_miner_count: number;
             } | null;
             netuid: number;
+            newest_day?: string | null;
+            oldest_day?: string | null;
             point_count: number;
             points: {
                 /** @description The day's alpha price in TAO: the pool's spot (`tao_in_pool / alpha_in_pool`) from the same daily snapshot, 1 on root. Not `SubnetMovingPrice`, the chain's lagging emission-weighting average, which a young subnet trails by an order of magnitude. Null when the pool cannot support a price. */
@@ -16833,9 +16848,12 @@ export interface components {
             /** @description Validator-trust score spread across permitted validators only; null when none carries a finite value. */
             validator_trust?: components["schemas"]["ScoreDistribution"] | null;
         };
-        /** @description Per-subnet per-day reward-distribution trend (#6981) from the neuron_daily rollup, newest first. An empty series (point_count 0) on a cold store, never a GraphQL error. The history twin of subnet_performance, mirroring GET /api/v1/subnets/{netuid}/performance/history. */
+        /** @description Per-subnet per-day reward-distribution trend (#6981) from the neuron_daily rollup, newest first. Coverage gives the first and last observed dates and the distinct days returned. The history twin of subnet_performance, mirroring GET /api/v1/subnets/{netuid}/performance/history. */
         SubnetPerformanceHistoryArtifact: {
+            days_covered?: number;
             netuid: number;
+            newest_day?: string | null;
+            oldest_day?: string | null;
             point_count: number;
             points: {
                 active_count?: number;
@@ -18621,13 +18639,16 @@ export interface components {
             /** @description Rows matching the filters, BEFORE limit/offset -- so a caller can page without re-counting. */
             total: number;
         };
-        /** @description One validator's daily operational history. Capital and principal-based reward rates remain unavailable. Mirrors GET /api/v1/validators/{hotkey}/history. */
+        /** @description One validator's daily operational history. Coverage gives the first and last observed dates and the distinct days returned. Capital and principal-based reward rates remain unavailable. Mirrors GET /api/v1/validators/{hotkey}/history. */
         ValidatorHistoryArtifact: {
+            days_covered?: number;
             hotkey: string;
             /** @description The subnet this series was scoped to, or null for the cross-subnet rollup. */
             netuid: number | null;
+            newest_day?: string | null;
             /** @description take_last_changed_date + TxDelegateTakeRateLimit (216,000 blocks / 30.00 days, read from the chain's runtime metadata default). NULL when no change is resolvable in the retained window, which is SHORTER than the rate limit — so 'no change seen' cannot be resolved to 'eligible now'. */
             next_take_change_eligible_date: string | null;
+            oldest_day?: string | null;
             point_count: number;
             points: {
                 consensus?: number | null;
@@ -29627,7 +29648,10 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "days_covered": 1,
                      *         "netuid": 7,
+                     *         "newest_day": "example",
+                     *         "oldest_day": "example",
                      *         "point_count": 1,
                      *         "points": [
                      *           {
@@ -52894,6 +52918,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "captured_from": "2026-06-01T00:00:00.000Z",
+                     *         "captured_to": "2026-06-01T00:00:00.000Z",
                      *         "change_pct": 0.5,
                      *         "change_tao": 0.5,
                      *         "current_burn_tao": 0.5,
@@ -53678,7 +53704,10 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "days_covered": 1,
                      *         "netuid": 7,
+                     *         "newest_day": "example",
+                     *         "oldest_day": "example",
                      *         "point_count": 1,
                      *         "points": [
                      *           {
@@ -54783,6 +54812,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "days_covered": 1,
                      *         "field_sources": {
                      *           "example": {
                      *             "kind": "measured",
@@ -54803,6 +54833,8 @@ export interface operations {
                      *           "zero_miner_count": 1
                      *         },
                      *         "netuid": 7,
+                     *         "newest_day": "example",
+                     *         "oldest_day": "example",
                      *         "point_count": 1,
                      *         "points": [
                      *           {
@@ -60499,7 +60531,10 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "days_covered": 1,
                      *         "netuid": 7,
+                     *         "newest_day": "example",
+                     *         "oldest_day": "example",
                      *         "point_count": 1,
                      *         "points": [
                      *           {
@@ -67142,9 +67177,12 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "days_covered": 1,
                      *         "hotkey": "example",
                      *         "netuid": 7,
+                     *         "newest_day": "example",
                      *         "next_take_change_eligible_date": "example",
+                     *         "oldest_day": "example",
                      *         "point_count": 1,
                      *         "points": [
                      *           {

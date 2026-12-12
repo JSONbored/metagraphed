@@ -80,6 +80,67 @@ async function openDirectory(
   return table;
 }
 
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`keeps validator comparisons in the first viewport in ${colorScheme} mode`, async ({
+    page,
+  }, testInfo) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const table = await openDirectory(page);
+    const search = page.getByRole("searchbox", { name: "Search operators" });
+    const rows = table.locator(".mg-dt-row");
+    for (const [width, height] of [
+      [1280, 900],
+      [768, 900],
+      [375, 812],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect(search).toBeInViewport({ ratio: 1 });
+      await expect(rows.first()).toBeInViewport({ ratio: 1 });
+      await expect(rows.first().getByText("1 of 9 hotkeys", { exact: true })).toBeInViewport({
+        ratio: 1,
+      });
+      if (width === 1280) {
+        await expect(table.getByRole("columnheader", { name: /^Operator/ })).toBeInViewport();
+        await expect(rows.nth(4)).toBeInViewport({ ratio: 1 });
+        const geometry = await rows.evaluateAll((elements) =>
+          elements.slice(0, 5).map((row) => ({
+            height: row.getBoundingClientRect().height,
+            cells: Array.from(row.querySelectorAll("td"), (cell) => ({
+              text: cell.textContent,
+              contentHeight: cell.firstElementChild?.getBoundingClientRect().height,
+            })),
+          })),
+        );
+        for (const row of geometry) {
+          expect(row.height, JSON.stringify(row.cells)).toBeGreaterThanOrEqual(44);
+          expect(row.height, JSON.stringify(row.cells)).toBeLessThanOrEqual(52);
+        }
+        const partialTakeRight = await rows
+          .first()
+          .getByText("0.0%", { exact: true })
+          .evaluate((value) => value.getBoundingClientRect().right);
+        const completeTakeRight = await rows
+          .nth(1)
+          .getByText("18.0%", { exact: true })
+          .evaluate((value) => value.getBoundingClientRect().right);
+        expect(Math.abs(partialTakeRight - completeTakeRight)).toBeLessThan(1);
+        await testInfo.attach(`validators-desktop-row-heights-${colorScheme}`, {
+          body: JSON.stringify(geometry),
+          contentType: "application/json",
+        });
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      await testInfo.attach(`validators-${width}-${colorScheme}`, {
+        body: await page.screenshot(),
+        contentType: "image/png",
+      });
+    }
+  });
+}
+
 test("source freshness stays older than publication metadata and missing stays unknown", async ({
   page,
 }) => {
@@ -87,6 +148,48 @@ test("source freshness stays older than publication metadata and missing stays u
   await expect(page.locator(".mg-live-meta")).toContainText("2h ago");
   await openDirectory(page);
   await expect(page.locator(".mg-live-meta")).toContainText("Updated —");
+});
+
+test("the validator snapshot keeps the focused row until the reader refreshes", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const table = await openDirectory(page);
+  const firstRow = table.locator(".mg-dt-row").first();
+  const disclosure = firstRow.getByRole("button", { name: "Expand row", exact: true });
+  await disclosure.focus();
+  await expect(disclosure).toBeFocused();
+
+  let refreshRequests = 0;
+  await page.route("**/api/v1/validators/operators*", async (route) => {
+    refreshRequests += 1;
+    await route.fulfill({
+      json: {
+        ok: true,
+        data: {
+          validator_count: 64,
+          operators: [{ ...operators[0], identity_name: "Operator 99" }, ...operators.slice(1)],
+        },
+        meta: { generated_at: new Date().toISOString() },
+      },
+    });
+  });
+
+  await page.clock.fastForward(120_000);
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("offline"));
+    window.dispatchEvent(new Event("online"));
+  });
+  await page.clock.runFor(250);
+  expect(refreshRequests).toBe(0);
+  await expect(firstRow).toContainText("Operator 00");
+  await expect(disclosure).toBeFocused();
+  await expect(page.getByText(/Refresh to update/)).toBeVisible();
+
+  await page.getByRole("button", { name: "refresh", exact: true }).click();
+  await expect(firstRow).toContainText("Operator 01");
+  expect(refreshRequests).toBe(1);
 });
 
 test("search resets pagination and CSV exports every match without unsupported metrics", async ({

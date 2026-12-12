@@ -49,7 +49,7 @@ test.describe("operator identity compatibility", () => {
 
       const table = page.locator("section#operators table");
       await expect(
-        page.getByText("4 validator hotkeys · chain-direct", { exact: true }),
+        page.getByText("4 validator hotkeys · Refresh to update", { exact: true }),
       ).toBeVisible();
       const rows = table.locator("tbody > tr.mg-dt-row");
       await expect(rows).toHaveCount(2);

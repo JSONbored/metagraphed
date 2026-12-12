@@ -341,6 +341,11 @@ describe("buildSubnetBurnHistory", () => {
   test("reports the newest price and the movement across the window", () => {
     const c = buildSubnetBurnHistory(POINTS, 7, { window: "7d" });
     assert.equal(c.point_count, 3);
+    assert.equal(
+      c.captured_from,
+      new Date(POINTS[2].observed_at).toISOString(),
+    );
+    assert.equal(c.captured_to, new Date(NOW).toISOString());
     assert.equal(c.current_burn_tao, 0.5);
     // 0.5 - 0.1, across the RETURNED window.
     assert.equal(c.change_tao, 0.4);
@@ -398,6 +403,8 @@ describe("buildSubnetBurnHistory", () => {
       const c = buildSubnetBurnHistory(empty as never, 7, { window: "7d" });
       assert.deepEqual(c.points, []);
       assert.equal(c.point_count, 0);
+      assert.equal(c.captured_from, null);
+      assert.equal(c.captured_to, null);
       assert.equal(c.current_burn_tao, null);
       assert.equal(c.change_tao, null);
       assert.equal(c.change_pct, null);
@@ -410,11 +417,13 @@ describe("buildSubnetBurnHistory", () => {
         { observed_at: NOW, burn_tao: 0.5 },
         { observed_at: null, burn_tao: 1 },
         { observed_at: 0, burn_tao: 1 },
+        { observed_at: NOW - 1000, burn_tao: null },
         { observed_at: NOW, burn_tao: "nope" },
       ],
       7,
     );
     assert.equal(c.point_count, 1);
+    assert.equal(c.captured_from, new Date(NOW).toISOString());
   });
 
   test("timestamps are serialized, not passed through as epoch integers", () => {

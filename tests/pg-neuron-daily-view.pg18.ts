@@ -11,7 +11,10 @@ import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
 import worker from "../workers/data-api.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
-import { pg18Reference } from "./helpers/pg18-reference.ts";
+import {
+  assertDailyHistoryCoverage,
+  pg18Reference,
+} from "./helpers/pg18-reference.ts";
 
 const connectionString = pg18FixtureUrl().toString();
 const control = new Client({
@@ -84,25 +87,11 @@ async function compareRoutes() {
     assert.equal(actual.status, reference.next(path), path);
     const body = await actual.text();
     const recorded = reference.next(path);
-    if (path === "subnets/7/yield/history") {
-      // The retired D1 response remains the baseline for the original fields.
-      assert(typeof recorded === "string");
-      const { oldest_day, newest_day, days_covered, ...original } =
-        JSON.parse(body);
-      const { points } = JSON.parse(recorded) as {
-        points: { snapshot_date: string }[];
-      };
-      const dates = points.map((point) => point.snapshot_date);
-      const days = [...new Set(dates)].sort();
-      assert.deepEqual(
-        { oldest_day, newest_day, days_covered },
-        {
-          oldest_day: days[0] ?? null,
-          newest_day: days.at(-1) ?? null,
-          days_covered: days.length,
-        },
-      );
-      assert.equal(JSON.stringify(original), recorded, path);
+    if (
+      path === "subnets/7/yield/history" ||
+      path === "subnets/7/concentration/history"
+    ) {
+      assertDailyHistoryCoverage(body, recorded, path);
     } else {
       assert.equal(body, recorded, path);
     }
