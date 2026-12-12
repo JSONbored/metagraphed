@@ -27,6 +27,7 @@ import {
 } from "@/lib/metagraphed/units";
 import {
   shortKey,
+  validatorBasketAdditionalTargets,
   validatorBasketFacts,
   validatorBasketReturnRows,
   basketHasTargets,
@@ -36,6 +37,26 @@ import {
 
 type Row = ReturnType<typeof validatorBasketRows>[number];
 type ReturnRow = ReturnType<typeof validatorBasketReturnRows>[number];
+type TargetRow = ReturnType<typeof validatorBasketAdditionalTargets>[number];
+
+const SUBNET_COLUMN: DataTableColumn<{ netuid: number }> = {
+  key: "netuid",
+  label: "Subnet",
+  kind: "link",
+  value: (row) => row.netuid,
+  format: (_, row) => (row.netuid === 0 ? "TAO" : `SN${row.netuid}`),
+  href: (row) => `/subnets/${row.netuid}`,
+};
+
+const TARGET_WEIGHT_COLUMN: DataTableColumn<{ target: number | null }> = {
+  key: "target",
+  label: "Target weight",
+  kind: "number",
+  value: (row) => row.target,
+  format: (_, row) => formatPct(row.target, 1),
+};
+
+const TARGET_COLUMNS: DataTableColumn<TargetRow>[] = [SUBNET_COLUMN, TARGET_WEIGHT_COLUMN];
 
 function holdingAmounts(row: Row) {
   const amount = BigInt(row.alpha);
@@ -144,18 +165,17 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
   const reachFacts = basketReachFacts(basketReach(coverage.data?.data), hotkey);
   const loading = nearViewport && live.isPending;
   const facts = loading ? null : validatorBasketFacts(live.data?.data);
-  const rows = loading ? [] : validatorBasketRows(live.data?.data, targets.data?.data);
+  const targetCapture = targets.data?.data;
+  const rows = live.isError || !facts ? [] : validatorBasketRows(live.data?.data, targetCapture);
+  const hasHoldingTargets = basketHasTargets(rows);
+  const additionalTargets = validatorBasketAdditionalTargets(rows, targetCapture);
   const block = live.data?.data.block_number ?? null;
+  const targetCaptureNote = targetCapture?.accepted_at
+    ? `target capture accepted ${targetCapture.accepted_at}${targetCapture.stale ? " (stale)" : ""}`
+    : null;
 
   const columns: DataTableColumn<Row>[] = [
-    {
-      key: "netuid",
-      label: "Subnet",
-      kind: "link",
-      value: (row) => row.netuid,
-      format: (_, row) => (row.netuid === 0 ? "TAO" : `SN${row.netuid}`),
-      href: (row) => `/subnets/${row.netuid}`,
-    },
+    SUBNET_COLUMN,
     {
       key: "spot",
       label: "Value at spot",
@@ -171,17 +191,7 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
       value: (row) => atomicToWhole(row.realizable_tao),
       format: (_, row) => formatAtomicAmount(row.realizable_tao, "τ"),
     },
-    ...(basketHasTargets(rows)
-      ? [
-          {
-            key: "target",
-            label: "Target (reward direction)",
-            kind: "number",
-            value: (row) => row.target,
-            format: (_, row) => formatPct(row.target, 1),
-          } satisfies DataTableColumn<Row>,
-        ]
-      : []),
+    ...(hasHoldingTargets ? [{ ...TARGET_WEIGHT_COLUMN, label: "Target (reward direction)" }] : []),
   ];
 
   return (
@@ -205,7 +215,7 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
                 rows={rows}
                 columns={columns}
                 rowKey={(row) => String(row.netuid)}
-                caption={basketHoldingsCaption(targets.data?.data)}
+                caption={basketHoldingsCaption(targetCapture)}
                 link={RouterLink}
                 expand={holdingAmounts}
                 source="validator-basket"
@@ -269,15 +279,32 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
           ? "basket · chain-direct"
           : loading
             ? "Loading basket"
-            : block === null
-              ? "Basket unavailable"
-              : `Read from the runtime at block ${formatNumber(block)}${
-                  targets.data?.data.accepted_at
-                    ? ` · target capture accepted ${targets.data.data.accepted_at}${
-                        targets.data.data.stale ? " (stale)" : ""
-                      }`
-                    : ""
-                } · chain-direct`
+            : [
+                block === null
+                  ? "Basket unavailable"
+                  : `Read from the runtime at block ${formatNumber(block)}`,
+                targetCaptureNote,
+                block === null ? null : "chain-direct",
+              ]
+                .filter(Boolean)
+                .join(" · ")
+      }
+      after={
+        nearViewport && !loading && additionalTargets.length > 0 ? (
+          <DataTable
+            rows={additionalTargets}
+            columns={TARGET_COLUMNS}
+            rowKey={(row) => String(row.netuid)}
+            caption={
+              hasHoldingTargets ? "Additional future reward targets" : "Future reward targets"
+            }
+            link={RouterLink}
+            source="validator-basket-targets"
+            pageSize={10}
+            mobile="scroll"
+            dense
+          />
+        ) : null
       }
     />
   );

@@ -3,7 +3,14 @@ import { gotoThroughRestart } from "./server-restart";
 
 test.use({ serviceWorkers: "block" });
 
-async function fixture(page: Page) {
+type ApplicationSubnet = {
+  netuid: number;
+  name: string;
+  slug: string;
+  surface_count?: number;
+};
+
+async function fixture(page: Page, additionalSubnets: ApplicationSubnet[] = []) {
   const state = {
     healthFails: false,
     catalogFails: false,
@@ -36,6 +43,11 @@ async function fixture(page: Page) {
             status: "active",
             subnet_type: "application",
           },
+          ...additionalSubnets.map((subnet) => ({
+            ...subnet,
+            status: "active",
+            subnet_type: "application",
+          })),
         ],
       }),
     }),
@@ -81,7 +93,12 @@ async function fixture(page: Page) {
                 : {
                     subnets: state.emptyCatalog
                       ? []
-                      : [{ netuid: 19, service_count: 1, service_kinds: ["openapi"] }],
+                      : [
+                          { netuid: 19, service_count: 1, service_kinds: ["openapi"] },
+                          ...additionalSubnets
+                            .filter((subnet) => subnet.surface_count === 0)
+                            .map(({ netuid }) => ({ netuid, service_count: 0, service_kinds: [] })),
+                        ],
                     blocked_subnets: state.emptyCatalog
                       ? []
                       : [
@@ -228,6 +245,171 @@ test("legacy degraded and failed URLs select the intended normalized health stat
     await page.reload();
     await expect(select).toHaveValue(current);
   }
+});
+
+test("keeps directory controls and comparison through reload and back", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await fixture(page);
+  await page.route("**/api/v1/subnets/19/profile?*", (route) =>
+    route.fulfill({ json: { ok: true, data: { subnet: { netuid: 19, name: "Example" } } } }),
+  );
+  await enterDirectory(page, 1280);
+
+  const directory = page.locator("section#directory");
+  const query = directory.getByRole("searchbox", { name: "Search subnets" });
+  const uidSort = directory.getByRole("button", { name: "UID", exact: true });
+  const sortedUid = directory.getByRole("columnheader").filter({
+    has: page.getByRole("button", { name: "UID", exact: true }),
+  });
+  const apiColumn = directory.getByRole("columnheader", { name: "API spec", exact: true });
+  const comparison = directory.getByRole("checkbox", { name: "Remove SN19 from compare" });
+  const rankings = page.locator("section#rankings");
+  const validators = rankings.getByRole("radio", { name: "Validators", exact: true });
+  const week = rankings.getByRole("radio", { name: "7d", exact: true });
+
+  const rowLinks = directory.locator('tbody > tr.mg-dt-row a[href^="/subnets/"]');
+  await expect(rowLinks).toHaveCount(2);
+  await uidSort.click();
+  await expect(sortedUid).toHaveAttribute("aria-sort", "ascending");
+  await expect(rowLinks.first()).toHaveAttribute("href", "/subnets/0");
+  await uidSort.click();
+  await expect(sortedUid).toHaveAttribute("aria-sort", "descending");
+  await expect(rowLinks.first()).toHaveAttribute("href", "/subnets/19");
+  await query.fill("19");
+  await directory.getByRole("button", { name: / options$/ }).click();
+  await page.getByRole("checkbox", { name: "API spec", exact: true }).check();
+  await page.keyboard.press("Escape");
+  await directory.getByRole("checkbox", { name: "Add SN19 to compare" }).click();
+  await validators.click();
+  await week.click();
+
+  const assertDirectory = async () => {
+    await expect(query).toHaveValue("19");
+    await expect(sortedUid).toHaveAttribute("aria-sort", "descending");
+    await expect(apiColumn).toHaveCount(1);
+    await expect(comparison).toBeChecked();
+    await expect(validators).toBeChecked();
+    await expect(week).toBeChecked();
+  };
+
+  await page.reload();
+  await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
+  await assertDirectory();
+  await directory.locator('a[href="/subnets/19"]').first().click();
+  await expect(page.getByRole("button", { name: "Follow", exact: true })).toBeVisible();
+  await page.goBack();
+  await assertDirectory();
+});
+
+test("shows observed Root stake, missing prices and measured zero surfaces", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await fixture(page, [
+    { netuid: 41, name: "Price missing", slug: "price-missing" },
+    { netuid: 43, name: "No public surfaces", slug: "surface-poor", surface_count: 0 },
+  ]);
+  await page.route("**/api/v1/economics?*", (route) =>
+    route.fulfill({
+      json: {
+        ok: true,
+        data: {
+          subnets: [
+            {
+              netuid: 0,
+              alpha_price_tao: 1,
+              alpha_market_cap_tao: 6_420_000,
+              total_stake_alpha: 42,
+              validator_count: 48,
+              miner_count: 16,
+            },
+            { netuid: 19, alpha_price_tao: 0.0075 },
+          ],
+        },
+      },
+    }),
+  );
+  await page.route("**/api/v1/subnets/0/profile?*", (route) =>
+    route.fulfill({ json: { ok: true, data: { subnet: { netuid: 0, name: "Root" } } } }),
+  );
+  const rootHistoryWindows: (string | null)[] = [];
+  await page.route("**/api/v1/subnets/0/history?*", (route) => {
+    rootHistoryWindows.push(new URL(route.request().url()).searchParams.get("window"));
+    return route.fulfill({
+      json: {
+        ok: true,
+        data: {
+          points: [
+            { snapshot_date: "2026-12-05", total_stake_alpha: 40, total_emission_alpha: 2 },
+            { snapshot_date: "2026-12-11", total_stake_alpha: 42, total_emission_alpha: 2 },
+          ],
+        },
+      },
+    });
+  });
+  const rootMarketReads: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/v1/subnets/0/ohlc") {
+      rootMarketReads.push(request.url());
+    }
+  });
+  await enterDirectory(page, 1280);
+
+  const directory = page.locator("section#directory");
+  const rootLink = directory.locator('a[href="/subnets/0"]').first();
+  const rows = directory.locator("tbody > tr.mg-dt-row");
+  const root = rows.filter({ has: page.locator('a[href="/subnets/0"]') });
+  const application = rows.filter({ has: page.locator('a[href="/subnets/19"]') });
+  const priceMissing = rows.filter({ has: page.locator('a[href="/subnets/41"]') });
+  const surfacePoor = rows.filter({ has: page.locator('a[href="/subnets/43"]') });
+  await directory.getByRole("button", { name: / options$/ }).click();
+  await page.getByRole("checkbox", { name: "Surfaces", exact: true }).check();
+  await page.getByRole("checkbox", { name: "API spec", exact: true }).check();
+  await page.keyboard.press("Escape");
+  const columnIndex = (label: string | RegExp) =>
+    directory
+      .getByRole("columnheader", { name: label, exact: true })
+      .evaluate((cell) => (cell as HTMLTableCellElement).cellIndex);
+  const priceColumn = await columnIndex(/^Price\b/);
+  const surfacesColumn = await columnIndex("Surfaces");
+  const apiColumn = await columnIndex("API spec");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    for (const width of [375, 768, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(rootLink).toBeVisible();
+      await expect(application.getByText("0.0075τ", { exact: true })).toBeVisible();
+      await expect(root.getByText("1.0000τ", { exact: true })).toHaveCount(0);
+      await expect(priceMissing.getByRole("link", { name: "Price missing" })).toBeVisible();
+      await expect(priceMissing.locator("td").nth(priceColumn)).toHaveText("—");
+      await expect(surfacePoor.getByRole("link", { name: "No public surfaces" })).toBeVisible();
+      await expect(surfacePoor.locator("td").nth(surfacesColumn)).toHaveText("0");
+      await expect(surfacePoor.locator("td").nth(apiColumn)).toHaveText("no");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+    }
+  }
+
+  await rootLink.click();
+  const hero = page.locator(".mg-hero--subnet");
+  await expect(hero.getByRole("heading", { name: "Root", exact: true })).toBeVisible();
+  const heroFacts = hero.locator(".mg-fact");
+  const stake = heroFacts.filter({ has: page.locator("dt").filter({ hasText: /^Total stake/ }) });
+  await expect(stake.locator("dd")).toHaveText(/^42(?:\.0+)?τ$/);
+  const heroLabels = heroFacts.locator("dt");
+  await expect(heroLabels.filter({ hasText: /^Alpha price/ })).toHaveCount(0);
+  await expect(heroLabels.filter({ hasText: /^Validators/ })).toBeVisible();
+  await expect(heroLabels.filter({ hasText: /^Miners \/ Validators/ })).toHaveCount(0);
+
+  const momentum = page.locator("#momentum");
+  const latestStake = momentum.locator(".mg-fact").filter({ hasText: "Latest daily stake" });
+  await expect(latestStake.locator("dd")).toHaveText(/^42(?:\.0+)?τ$/);
+  await expect(
+    momentum.getByText(/2 daily stake snapshots from 2026-12-05 to 2026-12-11/),
+  ).toBeVisible();
+  expect(rootHistoryWindows).toContain("30d");
+  await expect(momentum.getByText(/Alpha price|Emission per tempo/)).toHaveCount(0);
+  await expect(momentum.getByRole("link", { name: "Candles", exact: true })).toHaveCount(0);
+  expect(rootMarketReads).toEqual([]);
 });
 
 test("unknown health stays distinct from an unavailable health read", async ({ page }) => {

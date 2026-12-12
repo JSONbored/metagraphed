@@ -4,6 +4,7 @@ import {
   BrandIcon,
   DataTable,
   DefinitionsProvider,
+  sortRows,
   type DataTableColumn,
   type SortState,
 } from "@jsonbored/ui-kit";
@@ -264,6 +265,10 @@ export function DirectorySection({
     ],
     [largestEmission],
   );
+  const activeSort = sortableSort(columns, sort);
+  const sortValue = columns.find((column) => column.key === activeSort?.key)?.value;
+  // The URL controls the sort, so DataTable expects the rows already ordered.
+  const orderedRows = sortValue ? sortRows(rows, activeSort, sortValue) : rows;
 
   return (
     <AnalyticsSection
@@ -290,7 +295,7 @@ export function DirectorySection({
           ) : (
             <DefinitionsProvider definitions={DIRECTORY_DEFINITIONS}>
               <DataTable
-                rows={rows}
+                rows={orderedRows}
                 columns={columns}
                 rowKey={(row) => String(row.netuid)}
                 // The table appends the row count itself; the caption says what was
@@ -304,7 +309,7 @@ export function DirectorySection({
                 link={RouterLink}
                 // Every row in the server-rendered bytes -- see the note above.
                 paginate={false}
-                sort={sortableSort(columns, sort)}
+                sort={activeSort}
                 onSort={onSort}
                 source="subnet-row"
                 storageKey="subnets-directory-columns"

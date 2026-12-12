@@ -93,7 +93,7 @@ test.describe("Validator detail secondary query states", () => {
 test.describe("Validator basket holdings", () => {
   test.use({ hasTouch: true });
 
-  test("opens exact holding amounts by touch and keyboard in both themes at each width", async ({
+  test("opens exact holdings and lists additional reward targets in both themes at each width", async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
@@ -120,11 +120,30 @@ test.describe("Validator basket holdings", () => {
         },
       }),
     );
+    await page.route(`**/api/v1/validators/${HOTKEY}/basket`, (route) =>
+      route.fulfill({
+        json: {
+          ok: true,
+          data: {
+            capture: { accepted_at: "2026-12-11T13:01:38Z", stale: true },
+            basket: { targets_count: 2 },
+            targets: [
+              { netuid: 7, weight: 32_767 },
+              { netuid: 19, weight: 32_768 },
+            ],
+          },
+          meta: {},
+        },
+      }),
+    );
     await page.setViewportSize({ width: 375, height: 812 });
     await gotoThroughRestart(page, `/validators/${HOTKEY}`);
     await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
     await scrollSectionIntoView(page, "basket");
-    const table = page.locator("#basket").getByRole("table", { name: /Basket holdings/ });
+    const basket = page.locator("#basket");
+    const table = basket.getByRole("table", { name: /Basket holdings/ });
+    const targets = basket.getByRole("table", { name: /Additional future reward targets/ });
+    await expect(basket.getByText(/target capture accepted .* \(stale\)/)).toBeVisible();
     const disclosure = table.getByRole("button", { name: "Expand row", exact: true });
     const alpha = table.getByText("1234567890.123456789 α", { exact: true });
     const spot = table.getByText("140774116.426904167τ", { exact: true });
@@ -146,6 +165,17 @@ test.describe("Validator basket holdings", () => {
           "href",
           "/subnets/7",
         );
+        await expect(table.getByRole("link", { name: "SN19", exact: true })).toHaveCount(0);
+        await expect(table.getByText("50.0%", { exact: true })).toBeVisible();
+        await expect(targets.getByRole("link", { name: "SN7", exact: true })).toHaveCount(0);
+        await expect(targets.getByRole("link", { name: "SN19", exact: true })).toHaveAttribute(
+          "href",
+          "/subnets/19",
+        );
+        await expect(targets.getByText("50.0%", { exact: true })).toBeVisible();
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        ).toBe(true);
         await table.getByRole("button", { name: "Collapse row", exact: true }).press("Space");
         await expect(alpha).toHaveCount(0);
       }
