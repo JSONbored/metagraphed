@@ -4555,15 +4555,13 @@
 
   /* ------------------------------------------------------------------
      DataTable (#11610): the one table. Caption row, a head that pins inside
-     a bounded viewport, 44px rows (36px dense), and a card layout through
+     a bounded viewport, 50px rows (36px dense), and a card layout through
      tablet built from the SAME markup (`td::before` reads `data-label`), so
      the server-rendered HTML always carries every row and every row link. */
   .mg-dt {
-    /* 56px, not 44px, and the padding is on the cell rather than implied by
-       the line box. A table row that is only as tall as its text reads as a
-       list of strings; the reference tables give every row 12px above and
-       below its content and 20px either side (#11695). */
-    --mg-dt-row-h: 56px;
+    /* A 50px minimum keeps the first comparisons in view and still lets a
+       row grow for controls or content that needs more room. */
+    --mg-dt-row-h: 50px;
     min-width: 0;
     border: 1px solid var(--rule);
     border-radius: var(--radius);
