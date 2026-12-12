@@ -1,10 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { gotoThroughRestart } from "./server-restart";
 
-for (const colorScheme of ["light", "dark"] as const) {
-  test(`design compositions keep examples reachable in ${colorScheme} mode`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+for (const theme of ["light", "dark"] as const) {
+  test(`design compositions keep examples reachable in ${theme} mode`, async ({ page }) => {
+    await page.addInitScript((value) => localStorage.setItem("mg-theme", value), theme);
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await gotoThroughRestart(page, "/design/primitives");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     const section = page.locator("#page-compositions");
     const links = section.getByRole("link");
     await expect(links).toHaveCount(4);
