@@ -321,6 +321,18 @@ describe("buildSubnetPerformanceHistory", () => {
     }) as Row;
     assert.equal(data.point_count, 1);
     assert.equal(data.points[0].snapshot_date, "2026-06-27");
+    assert.equal(data.oldest_day, "2026-06-27");
+    assert.equal(data.newest_day, "2026-06-27");
+    assert.equal(data.days_covered, 1);
+
+    const partial = buildSubnetPerformanceHistory(rows.slice(0, 1), 1, {
+      window: "7d",
+      capped: true,
+    });
+    assert.equal(partial.point_count, 0);
+    assert.equal(partial.days_covered, 0);
+    assert.equal(partial.oldest_day, null);
+    assert.equal(partial.newest_day, null);
   });
 
   test("skips rows with no snapshot_date and is cold-store safe", () => {

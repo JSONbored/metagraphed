@@ -81,6 +81,9 @@ describe("buildValidatorHistory", () => {
     assert.equal(out.hotkey, HOTKEY);
     assert.equal(out.window, "90d");
     assert.equal(out.point_count, 1);
+    assert.equal(out.oldest_day, "2026-06-20");
+    assert.equal(out.newest_day, "2026-06-20");
+    assert.equal(out.days_covered, 1);
     assert.equal(out.points[0].snapshot_date, "2026-06-20");
     assert.equal(out.points[0].subnet_count, 3);
     assert.equal(out.points[0].total_stake_tao, null);

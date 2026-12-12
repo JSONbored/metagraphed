@@ -6249,6 +6249,9 @@ describe("graphql — account_position_history (#5889, Postgres-tier + empty-poi
           netuid: 5,
           window: "90d",
           point_count: 1,
+          oldest_day: "2026-07-01",
+          newest_day: "2026-07-01",
+          days_covered: 1,
           points: [
             {
               snapshot_date: "2026-07-01",
@@ -6272,6 +6275,7 @@ describe("graphql — account_position_history (#5889, Postgres-tier + empty-poi
     const { status, body } = await gql(
       `{ account_position_history(ss58: "${SS58}", netuid: 5, window: "90d") {
           ss58 netuid window point_count
+          oldest_day newest_day days_covered
           points { snapshot_date captured_at uid coldkey role active stake_tao emission_tao rank trust incentive dividends yield }
         } }`,
       env as unknown as Env,
@@ -6282,6 +6286,9 @@ describe("graphql — account_position_history (#5889, Postgres-tier + empty-poi
     assert.equal(r.netuid, 5);
     assert.equal(r.window, "90d");
     assert.equal(r.point_count, 1);
+    assert.equal(r.oldest_day, "2026-07-01");
+    assert.equal(r.newest_day, "2026-07-01");
+    assert.equal(r.days_covered, 1);
     assert.equal(r.points[0].role, "validator");
     assert.equal(r.points[0].stake_tao, 1000);
     assert.equal(r.points[0].yield, 0.004);
@@ -7267,6 +7274,9 @@ describe("graphql — validator_history (#5710, Postgres-tier + empty-points fal
           hotkey: "5Validator",
           window: "90d",
           point_count: 1,
+          oldest_day: "2026-07-01",
+          newest_day: "2026-07-01",
+          days_covered: 1,
           points: [
             {
               snapshot_date: "2026-07-01",
@@ -7282,6 +7292,7 @@ describe("graphql — validator_history (#5710, Postgres-tier + empty-points fal
     const { status, body } = await gql(
       `{ validator_history(hotkey: "5Validator", window: "90d") {
           hotkey window point_count
+          oldest_day newest_day days_covered
           points { snapshot_date subnet_count total_stake_tao total_emission_tao rewards_per_1000_tao }
         } }`,
       env as unknown as Env,
@@ -7291,6 +7302,9 @@ describe("graphql — validator_history (#5710, Postgres-tier + empty-points fal
     assert.equal(r.hotkey, "5Validator");
     assert.equal(r.window, "90d");
     assert.equal(r.point_count, 1);
+    assert.equal(r.oldest_day, "2026-07-01");
+    assert.equal(r.newest_day, "2026-07-01");
+    assert.equal(r.days_covered, 1);
     assert.deepEqual(r.points, [
       {
         snapshot_date: "2026-07-01",
@@ -10129,7 +10143,8 @@ describe("graphql — subnet_concentration_history (#5901, neuron_daily trend + 
   test("cold store: no Postgres flag returns a schema-stable empty series, never null", async () => {
     const { status, body } = await gql(
       `{ subnet_concentration_history(netuid: 5) {
-          schema_version netuid window point_count points { snapshot_date stake_gini }
+          schema_version netuid window point_count oldest_day newest_day days_covered
+          points { snapshot_date stake_gini }
         } }`,
     );
     assert.equal(status, 200);
@@ -10139,6 +10154,9 @@ describe("graphql — subnet_concentration_history (#5901, neuron_daily trend + 
       netuid: 5,
       window: "30d",
       point_count: 0,
+      oldest_day: null,
+      newest_day: null,
+      days_covered: 0,
       points: [],
     });
   });
@@ -13155,7 +13173,8 @@ describe("graphql — subnet_performance_history (#6981, neuron_daily reward-dis
   test("cold store: no Postgres flag returns a schema-stable empty series, never null", async () => {
     const { status, body } = await gql(
       `{ subnet_performance_history(netuid: 5) {
-          schema_version netuid window point_count points { snapshot_date incentive_gini }
+          schema_version netuid window point_count oldest_day newest_day days_covered
+          points { snapshot_date incentive_gini }
         } }`,
     );
     assert.equal(status, 200);
@@ -13165,6 +13184,9 @@ describe("graphql — subnet_performance_history (#6981, neuron_daily reward-dis
       netuid: 5,
       window: "30d",
       point_count: 0,
+      oldest_day: null,
+      newest_day: null,
+      days_covered: 0,
       points: [],
     });
   });
@@ -24753,7 +24775,7 @@ describe("graphql — component fields the resolvers used to drop (#10214)", () 
     ]);
   });
 
-  test("runtime publishes the coverage completeness marker and its gaps", async () => {
+  test("runtime reports a missing prefix without inventing gaps inside the covered range", async () => {
     const rows = [
       { spec_version: 200, block_number: 100, observed_at: 1 },
       { spec_version: 205, block_number: 1_000_100, observed_at: 2 },
@@ -24769,13 +24791,7 @@ describe("graphql — component fields the resolvers used to drop (#10214)", () 
       );
       assert.equal(body.errors, undefined);
       assert.equal(body.data.runtime.coverage_complete, false);
-      assert.deepEqual(body.data.runtime.coverage_gaps[0], {
-        after_spec_version: 200,
-        before_spec_version: 205,
-        after_block: 100,
-        before_block: 1_000_100,
-        block_span: 1_000_000,
-      });
+      assert.deepEqual(body.data.runtime.coverage_gaps, []);
     } finally {
       // Immutable native fixture needs no transport restoration.
     }

@@ -117,6 +117,18 @@ export const SubnetBurnHistoryArtifactSchema = z
     netuid: z.int().min(0).max(65535),
     window: z.string().nullable(),
     point_count: z.int().min(0),
+    captured_from: z.iso
+      .datetime()
+      .nullable()
+      .optional()
+      .describe(
+        "Timestamp of the oldest price returned, which can be newer than the start of the requested window.",
+      ),
+    captured_to: z.iso
+      .datetime()
+      .nullable()
+      .optional()
+      .describe("Timestamp of the newest price returned."),
     current_burn_tao: z.number().min(0).nullable(),
     // Across the RETURNED window, so they always describe the series in hand.
     // Null when there is nothing to compare against: a single point has no change,

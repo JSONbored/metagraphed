@@ -1,5 +1,6 @@
 import { roundDpOrNull } from "./lib/stats.ts";
 import { nonNegativeCellOrNull } from "./lib/rao.ts";
+import { dailyHistoryCoverage } from "./neuron-history.ts";
 // Daily validator membership evidence. neuron_daily.stake_tao is the same
 // voting weight as the live metagraph, not independent investment principal.
 // Retain legacy capital/rate keys as null even if an upstream SQL rollup priced
@@ -223,6 +224,7 @@ export function buildValidatorHistory(
           take_change_observable: false,
         }),
     point_count: points.length,
+    ...dailyHistoryCoverage(points),
     points,
   };
 }

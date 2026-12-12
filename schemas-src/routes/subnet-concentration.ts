@@ -15,6 +15,7 @@
 import { z } from "zod";
 import {
   ConcentrationMetricsSchema,
+  DailyHistoryCoverageSchema,
   subnetHistoryArtifactSchema,
 } from "../shared.ts";
 
@@ -82,9 +83,11 @@ const SubnetConcentrationHistoryPointSchema = z
   .strict();
 
 export const SubnetConcentrationHistoryArtifactSchema =
-  subnetHistoryArtifactSchema(SubnetConcentrationHistoryPointSchema).describe(
-    "Per-subnet per-day concentration trend (#5901) from the neuron_daily rollup, newest first. An empty series (point_count 0) on a cold store, never a GraphQL error. Mirrors GET /api/v1/subnets/{netuid}/concentration/history.",
-  );
+  subnetHistoryArtifactSchema(SubnetConcentrationHistoryPointSchema)
+    .extend(DailyHistoryCoverageSchema.partial().shape)
+    .describe(
+      "Per-subnet per-day concentration trend (#5901) from the neuron_daily rollup, newest first. Coverage gives the first and last observed dates and the distinct days returned. Mirrors GET /api/v1/subnets/{netuid}/concentration/history.",
+    );
 export type SubnetConcentrationHistoryArtifact = z.infer<
   typeof SubnetConcentrationHistoryArtifactSchema
 >;

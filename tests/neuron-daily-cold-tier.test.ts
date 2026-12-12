@@ -556,10 +556,7 @@ describe("the last three branches, on the neuron overlay", () => {
 });
 
 describe("the other two families that reach 1y and all", () => {
-  test("coverageOf reads the seam off the POINTS, for builders with no coverage fields", () => {
-    // buildValidatorHistory and buildAccountPositionHistory publish no
-    // oldest_day, so the seam is computed rather than read. This is the more
-    // general form -- oldest_day is only ever a cached answer to it.
+  test("coverageOf reads the seam from points in older responses", () => {
     assert.deepEqual(
       coverageOf([
         { snapshot_date: "2026-08-04" },
