@@ -459,9 +459,7 @@ function rankAccountsPage(
   // account would tie, and the page would claim a ranking it does not hold.
   // It ranks by the sort it can honour instead, and says so.
   const unranked =
-    STAKE_SORTS.has(sort) &&
-    capital === null &&
-    snapshot.accounts.length > 0;
+    STAKE_SORTS.has(sort) && capital === null && snapshot.accounts.length > 0;
   const appliedSort = unranked ? STAKE_UNAVAILABLE_SORT : sort;
   // A null sort value ranks last; ties order by hotkey.
   const accounts = [...snapshot.accounts].sort(
