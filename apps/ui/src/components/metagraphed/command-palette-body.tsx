@@ -50,11 +50,13 @@ import {
   normalizeH160,
 } from "@/lib/metagraphed/accounts";
 import { useSlowFlag } from "@/hooks/use-slow-flag";
-import { shortHash } from "@/lib/metagraphed/blocks";
 import { numericQueryDestinations } from "@/lib/metagraphed/numeric-query";
 import { groupSearchHits, looselyMatches, SEARCH_GROUP_CAP } from "@/lib/metagraphed/search-groups";
 import { hitKind } from "@/lib/metagraphed/search-hit-score";
-import { explicitSearchDestination } from "@/lib/metagraphed/explicit-search-destination";
+import {
+  explicitSearchDestination,
+  hashSearchDestinations,
+} from "@/lib/metagraphed/explicit-search-destination";
 import { isCopySelectedKey } from "@/lib/metagraphed/command-palette-keys";
 import { shouldShowAskRow } from "@/lib/metagraphed/ask-mode";
 import { getDocsNav } from "@/lib/docs-nav.functions";
@@ -573,32 +575,14 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
             },
       );
     }
-    if (/^0x[0-9a-fA-F]{64}$/.test(q)) {
-      targets.push(
-        {
-          label: `Block ${shortHash(q, 8) ?? q}`,
-          hint: "by block hash",
-          target: { to: "/blocks/$ref", params: { ref: q } },
-          searchValue: q,
-          kind: "block",
-          icon: Hash,
-        },
-        {
-          label: `Extrinsic ${shortHash(q, 8) ?? q}`,
-          hint: "by extrinsic hash",
-          target: { to: "/extrinsics/$hash", params: { hash: q } },
-          searchValue: q,
-          kind: "extrinsic",
-          icon: ArrowRightLeft,
-        },
-      );
-    } else if (/^0x[0-9a-fA-F]{1,63}$/.test(q)) {
+    for (const { kind, value, label, hint, to, params } of hashSearchDestinations(q)) {
       targets.push({
-        label: `Block ${shortHash(q, 8) ?? q}`,
-        hint: "by block hash (partial)",
-        target: { to: "/blocks/$ref", params: { ref: q } },
-        kind: "block",
-        icon: Hash,
+        label,
+        hint,
+        target: { to, params },
+        searchValue: value,
+        kind,
+        icon: kind === "block" ? Hash : ArrowRightLeft,
       });
     }
     const explicit = explicitSearchDestination(q);

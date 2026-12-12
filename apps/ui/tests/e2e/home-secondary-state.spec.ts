@@ -138,6 +138,24 @@ test.describe("homepage secondary analytics", () => {
       await expect(searchBox.locator(`a[href="${href}"]`)).toBeVisible();
     }
 
+    const hash = "c976dd456efe68dcd69fdeed5a77a247d2517cf81db19ec168b360a8f61202b4";
+    const bareHash = hash.toUpperCase();
+    for (const query of [bareHash, `0x${bareHash}`]) {
+      await header.fill(query);
+      await expect(page.getByRole("option", { name: /^Block 0xc976dd/ })).toBeVisible();
+      await expect(page.getByRole("option", { name: /^Extrinsic 0xc976dd/ })).toBeVisible();
+      await header.press("Escape");
+      await home.fill(query);
+      await searchBox.getByRole("button", { name: "Search", exact: true }).click();
+      await expect(searchBox.locator(`a[href="/blocks/0x${hash}"]`)).toBeVisible();
+      await expect(searchBox.locator(`a[href="/extrinsics/0x${hash}"]`)).toBeVisible();
+    }
+
+    await home.fill("0xC976DD");
+    await searchBox.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(searchBox.locator('a[href="/blocks/0xc976dd"]')).toBeVisible();
+    await expect(searchBox.locator('a[href^="/extrinsics/"]')).toHaveCount(0);
+
     await header.fill(`validator ${hotkey}`);
     await page.getByRole("option", { name: /^Validator 5E2LP6En/ }).click();
     await expect(page).toHaveURL(new RegExp(`/validators/${hotkey}$`));
