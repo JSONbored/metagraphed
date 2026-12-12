@@ -8,7 +8,7 @@
 // #9285/#9114/#9121 for the same class. `degraded_reason` names the missing input
 // whenever a field was withheld, so a caller can tell "unknown" from "zero".
 import { z } from "zod";
-import { FieldSourcesSchema } from "../shared.ts";
+import { DailyHistoryCoverageSchema, FieldSourcesSchema } from "../shared.ts";
 
 // Permitted / active / earning are three DIFFERENT sets and are published separately
 // rather than collapsed. Network-wide 2026-08-03: 1,523 / 1,137 / 1,117; SN83 is
@@ -279,6 +279,17 @@ export const SubnetValidatorEconomicsHistoryArtifactSchema = z
     points: z
       .array(ValidatorEconomicsHistoryPointSchema)
       .describe("Newest first."),
+    coverage: z
+      .object({
+        neuron_snapshots: DailyHistoryCoverageSchema,
+        emission_snapshots: DailyHistoryCoverageSchema,
+        recorded_validator_cap: DailyHistoryCoverageSchema,
+      })
+      .strict()
+      .optional()
+      .describe(
+        "Distinct days with neuron rows, reported emission, or a cap supported by a dated hyperparameter change. Zero emission is a reported observation. A recorded cap can support multiple days. Days using the current cap as a fallback are excluded from recorded cap coverage.",
+      ),
     field_sources: FieldSourcesSchema,
   })
   .strict();
