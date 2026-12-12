@@ -298,6 +298,27 @@ describe("native HTTP boundary", () => {
 });
 
 describe("native trusted ingress identity", () => {
+  const headerPolicies = [
+    {
+      mode: "default",
+      config: {},
+      claimHeader: "x-real-ip",
+      otherHeader: "cf-connecting-ip",
+    },
+    {
+      mode: "explicit X-Real-IP",
+      config: { clientAddressHeader: "x-real-ip" },
+      claimHeader: "x-real-ip",
+      otherHeader: "cf-connecting-ip",
+    },
+    {
+      mode: "Cloudflare",
+      config: { clientAddressHeader: "cf-connecting-ip" },
+      claimHeader: "cf-connecting-ip",
+      otherHeader: "x-real-ip",
+    },
+  ] as const;
+
   test("requires a bounded list of distinct exact IP addresses", async () => {
     const inherited = Object.assign(
       Object.create({ trustedProxyAddresses: ["127.0.0.1"] }),
@@ -330,6 +351,18 @@ describe("native trusted ingress identity", () => {
       { trustedProxyAddresses: ["127.0.0.1", "127.0.0.1"] },
       { trustedProxyAddresses: ["127.0.0.1", "::ffff:7f00:1"] },
       { trustedProxyAddresses: ["2001:db8::1", "2001:0DB8:0:0:0:0:0:1"] },
+      ...[undefined, null, "", "CF-Connecting-IP", "x-forwarded-for"].map(
+        (clientAddressHeader) => ({
+          trustedProxyAddresses: ["127.0.0.1"],
+          clientAddressHeader,
+        }),
+      ),
+      ...["192.0.2.1", "127.0.0.2", "::ffff:127.0.0.2", "::2"].map(
+        (address) => ({
+          trustedProxyAddresses: ["::1", address],
+          clientAddressHeader: "cf-connecting-ip",
+        }),
+      ),
     ]) {
       await assert.rejects(
         listen(async () => new Response(), {
@@ -340,103 +373,120 @@ describe("native trusted ingress identity", () => {
     }
   });
 
-  test("copies the policy and normalizes mapped peers and client addresses", async () => {
-    const clientIdentity = { trustedProxyAddresses: ["::ffff:127.0.0.1"] };
-    const pending = listen(
-      async (request) => {
-        assert.equal(request.headers.get("host"), "api.fixture.invalid");
-        assert.equal(request.headers.get("authorization"), "Bearer retained");
-        assert.equal(request.headers.has("x-real-ip"), false);
-        assert.equal(request.headers.has("x-forwarded-for"), false);
-        assert.equal(request.headers.has("cf-ray"), false);
-        return new Response(resolveClientIp(request));
-      },
-      { clientIdentity },
-    );
-    clientIdentity.trustedProxyAddresses[0] = "198.51.100.7";
-    clientIdentity.trustedProxyAddresses.push("198.51.100.8");
-    const { url } = await pending;
-    for (const [claimed, expected] of [
-      ["::ffff:192.0.2.1", "192.0.2.1"],
-      ["2001:0DB8:0:0:0:0:0:1", "2001:db8::1"],
-      ["::fffe:c000:201", "::fffe:c000:201"],
-      ["::ff00:c000:201", "::ff00:c000:201"],
-    ]) {
+  test.each(headerPolicies)(
+    "$mode copies the policy and normalizes mapped peers and client addresses",
+    async ({ config, claimHeader, otherHeader }) => {
+      const clientIdentity = {
+        ...config,
+        trustedProxyAddresses: ["::ffff:127.0.0.1", "0:0:0:0:0:0:0:1"],
+      };
+      const pending = listen(
+        async (request) => {
+          assert.equal(request.headers.get("host"), "api.fixture.invalid");
+          assert.equal(request.headers.get("authorization"), "Bearer retained");
+          assert.equal(request.headers.has("x-real-ip"), false);
+          assert.equal(request.headers.has("x-forwarded-for"), false);
+          assert.equal(request.headers.has("cf-ray"), false);
+          return new Response(resolveClientIp(request));
+        },
+        { clientIdentity },
+      );
+      clientIdentity.trustedProxyAddresses[0] = "198.51.100.7";
+      clientIdentity.trustedProxyAddresses.push("198.51.100.8");
+      Object.assign(clientIdentity, { clientAddressHeader: otherHeader });
+      const { url } = await pending;
+      for (const [claimed, expected] of [
+        ["::ffff:192.0.2.1", "192.0.2.1"],
+        ["2001:0DB8:0:0:0:0:0:1", "2001:db8::1"],
+        ["::fffe:c000:201", "::fffe:c000:201"],
+        ["::ff00:c000:201", "::ff00:c000:201"],
+      ]) {
+        const response = await fetch(url, {
+          headers: {
+            [claimHeader]: claimed,
+            [otherHeader]: "198.51.100.9",
+            "x-forwarded-for": "spoofed",
+            "cf-ray": "spoofed",
+            authorization: "Bearer retained",
+          },
+        });
+        assert.equal(response.status, 200);
+        assert.equal(await response.text(), expected);
+      }
+    },
+  );
+
+  test.each(headerPolicies)(
+    "$mode rejects missing, malformed and duplicate trusted claims before HTTP dispatch",
+    async ({ config, claimHeader, otherHeader }) => {
+      let calls = 0;
+      const errors: unknown[] = [];
+      const { url } = await listen(
+        async () => {
+          calls++;
+          return new Response("unexpected");
+        },
+        {
+          clientIdentity: { ...config, trustedProxyAddresses: ["127.0.0.1"] },
+          onError: (error) => errors.push(error),
+        },
+      );
+      for (const value of [
+        undefined,
+        "",
+        "invalid",
+        "192.0.2.1, 198.51.100.2",
+        "fe80::1%lo0",
+        "::",
+        "0.0.0.0",
+      ]) {
+        const headers = new Headers({ [otherHeader]: "198.51.100.9" });
+        if (value !== undefined) headers.set(claimHeader, value);
+        const response = await fetch(url, { headers });
+        assert.equal(response.status, 400);
+        const body = (await response.json()) as { error: { code: string } };
+        assert.equal(body.error.code, "invalid_client_identity");
+      }
+      const duplicate = await new Promise<number>((resolve, reject) => {
+        const request = httpRequest(
+          url,
+          { headers: { [claimHeader]: ["192.0.2.1", "192.0.2.1"] } },
+          (response) => {
+            response.resume();
+            response.on("end", () => resolve(response.statusCode!));
+          },
+        );
+        request.on("error", reject);
+        request.end();
+      });
+      assert.equal(duplicate, 400);
+      assert.equal(calls, 0);
+      assert.deepEqual(errors, []);
+    },
+  );
+
+  test.each(headerPolicies)(
+    "$mode ignores forwarded claims from untrusted peers",
+    async ({ config }) => {
+      const { url } = await listen(
+        async (request) => {
+          assert.equal(request.headers.has("x-real-ip"), false);
+          assert.equal(request.headers.has("forwarded"), false);
+          return new Response(resolveClientIp(request));
+        },
+        { clientIdentity: { ...config, trustedProxyAddresses: ["::1"] } },
+      );
       const response = await fetch(url, {
         headers: {
-          "x-real-ip": claimed,
-          "x-forwarded-for": "spoofed",
-          "cf-connecting-ip": "spoofed",
-          "cf-ray": "spoofed",
-          authorization: "Bearer retained",
+          "cf-connecting-ip": "192.0.2.1",
+          "x-real-ip": "198.51.100.9",
+          forwarded: "for=spoofed",
         },
       });
       assert.equal(response.status, 200);
-      assert.equal(await response.text(), expected);
-    }
-  });
-
-  test("rejects missing, malformed and duplicate trusted claims before HTTP dispatch", async () => {
-    let calls = 0;
-    const errors: unknown[] = [];
-    const { url } = await listen(
-      async () => {
-        calls++;
-        return new Response("unexpected");
-      },
-      {
-        clientIdentity: { trustedProxyAddresses: ["127.0.0.1"] },
-        onError: (error) => errors.push(error),
-      },
-    );
-    for (const value of [
-      undefined,
-      "",
-      "invalid",
-      "192.0.2.1, 198.51.100.2",
-      "fe80::1%lo0",
-      "::",
-      "0.0.0.0",
-    ]) {
-      const response = await fetch(url, {
-        headers: value === undefined ? {} : { "x-real-ip": value },
-      });
-      assert.equal(response.status, 400);
-      const body = (await response.json()) as { error: { code: string } };
-      assert.equal(body.error.code, "invalid_client_identity");
-    }
-    const duplicate = await new Promise<number>((resolve, reject) => {
-      const request = httpRequest(
-        url,
-        { headers: { "x-real-ip": ["192.0.2.1", "192.0.2.1"] } },
-        (response) => {
-          response.resume();
-          response.on("end", () => resolve(response.statusCode!));
-        },
-      );
-      request.on("error", reject);
-      request.end();
-    });
-    assert.equal(duplicate, 400);
-    assert.equal(calls, 0);
-    assert.deepEqual(errors, []);
-  });
-
-  test("ignores forwarded claims from untrusted peers", async () => {
-    const { url } = await listen(
-      async (request) => {
-        assert.equal(request.headers.has("x-real-ip"), false);
-        assert.equal(request.headers.has("forwarded"), false);
-        return new Response(resolveClientIp(request));
-      },
-      { clientIdentity: { trustedProxyAddresses: ["192.0.2.1"] } },
-    );
-    const response = await fetch(url, {
-      headers: { "x-real-ip": "malformed, claim", forwarded: "for=spoofed" },
-    });
-    assert.equal(response.status, 200);
-    assert.match(await response.text(), /127\.0\.0\.1/);
-  });
+      assert.match(await response.text(), /127\.0\.0\.1/);
+    },
+  );
 
   test("separates client quotas through proxies which overwrite client claims", async () => {
     const calls = new Map<string, number>();
@@ -473,42 +523,50 @@ describe("native trusted ingress identity", () => {
     );
   });
 
-  test("applies the same trusted identity policy before WebSocket admission", async () => {
-    const seen: Request[] = [];
-    const errors: unknown[] = [];
-    const { url } = await listen(async () => new Response(), {
-      clientIdentity: { trustedProxyAddresses: ["127.0.0.1"] },
-      onError: (error) => errors.push(error),
-      upgrade: {
-        async handle(request, _incoming, socket) {
-          seen.push(request);
-          socket.end(
-            "HTTP/1.1 503 Upgrade declined\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-          );
+  test.each(headerPolicies)(
+    "$mode applies the same trusted identity policy before WebSocket admission",
+    async ({ config, claimHeader, otherHeader }) => {
+      const seen: Request[] = [];
+      const errors: unknown[] = [];
+      const { url } = await listen(async () => new Response(), {
+        clientIdentity: { ...config, trustedProxyAddresses: ["127.0.0.1"] },
+        onError: (error) => errors.push(error),
+        upgrade: {
+          async handle(request, _incoming, socket) {
+            seen.push(request);
+            socket.end(
+              "HTTP/1.1 503 Upgrade declined\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            );
+          },
+          async close() {},
         },
-        async close() {},
-      },
-    });
-    assert.equal(
-      await upgradeStatus(url, {
-        "x-real-ip": "::ffff:192.0.2.1",
-        "cf-connecting-ip": "forged",
-      }),
-      503,
-    );
-    assert.equal(resolveClientIp(seen[0]), "192.0.2.1");
-    assert.equal(seen[0].headers.has("x-real-ip"), false);
-    const invalidHeaders: Array<Record<string, string | string[]>> = [
-      {},
-      { "x-real-ip": "forged" },
-      { "x-real-ip": ["192.0.2.1", "192.0.2.1"] },
-    ];
-    for (const headers of invalidHeaders) {
-      await assert.rejects(upgradeStatus(url, headers), /socket hang up/);
-    }
-    assert.equal(seen.length, 1);
-    assert.equal(errors.length, 3);
-  });
+      });
+      assert.equal(
+        await upgradeStatus(url, {
+          [claimHeader]: "::ffff:192.0.2.1",
+          [otherHeader]: "198.51.100.9",
+        }),
+        503,
+      );
+      assert.equal(resolveClientIp(seen[0]), "192.0.2.1");
+      assert.equal(seen[0].headers.has("x-real-ip"), false);
+      assert.equal(
+        await upgradeStatus(url, { [claimHeader]: "2001:0DB8:0:0:0:0:0:1" }),
+        503,
+      );
+      assert.equal(resolveClientIp(seen[1]), "2001:db8::1");
+      const invalidHeaders: Array<Record<string, string | string[]>> = [
+        { [otherHeader]: "198.51.100.9" },
+        { [claimHeader]: "forged" },
+        { [claimHeader]: ["192.0.2.1", "192.0.2.1"] },
+      ];
+      for (const headers of invalidHeaders) {
+        await assert.rejects(upgradeStatus(url, headers), /socket hang up/);
+      }
+      assert.equal(seen.length, 2);
+      assert.equal(errors.length, 3);
+    },
+  );
 });
 
 test("native upgrades use trusted origin and peer identity, and drain before the process", async () => {

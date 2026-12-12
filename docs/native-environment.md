@@ -63,18 +63,22 @@ The policy accepts 1–32 distinct IP literals, normalizes IPv4-mapped IPv6, and
 rejects hostnames, CIDRs, zone IDs and unspecified addresses. It is copied before
 the listener starts. Peers outside the list retain socket-derived identity.
 
-The proxy must **overwrite** `X-Real-IP` with the original client's connection
-address, rather than forwarding a client-supplied claim. For example, an Nginx
+The default `clientAddressHeader` is `"x-real-ip"`. The proxy must **overwrite**
+`X-Real-IP` with the original client's connection address. For example, an Nginx
 location can use `proxy_set_header X-Real-IP $remote_addr;`. Restrict access to a
 private origin listener separately when deploying behind private ingress.
 
-A listed peer must supply exactly one valid IP in `X-Real-IP`. Absent, duplicate,
-comma-separated or invalid claims receive HTTP 400 on ordinary requests;
-WebSocket upgrades are closed before admission. All forwarding and Cloudflare
-headers are still removed. Only the
-validated client address becomes the existing internal `cf-connecting-ip` value,
-so HTTP and WebSocket rate limits use the same identity without trusting those
-headers directly. The configured public origin remains authoritative.
+A local Cloudflare connector can use `clientAddressHeader: "cf-connecting-ip"`.
+This mode permits only the exact loopback addresses `127.0.0.1` and `::1` as
+trusted peers, after address normalization. Isolate the connector's loopback
+connection from untrusted local processes and relays.
+
+A listed peer must supply exactly one valid IP in the selected header. Absent,
+duplicate, comma-separated or invalid claims receive HTTP 400 on ordinary
+requests. WebSocket upgrades are closed before admission. The listener removes
+all incoming forwarding and Cloudflare headers and writes the resolved address
+to the internal `cf-connecting-ip` header for HTTP and WebSocket rate limits.
+The configured public origin remains authoritative.
 
 Each adapter registers cleanup immediately. Shutdown first stops recurring
 admission, drains admitted requests/jobs, then closes adapters in reverse
