@@ -78,7 +78,10 @@ test.describe("Subnet detail secondary query states", () => {
     );
     await gotoThroughRestart(page, "/subnets/19");
     const chart = page.locator("#momentum [data-mg-line]");
-    await expect(chart.locator(".mg-line-active")).toHaveAttribute("d", /^M[^M]* C[^M]* M[^M]* h0$/);
+    await expect(chart.locator(".mg-line-active")).toHaveAttribute(
+      "d",
+      /^M[^M]* C[^M]* M[^M]* h0$/,
+    );
     await expect(chart.locator(".mg-line-hit")).toHaveCount(3);
   });
 
