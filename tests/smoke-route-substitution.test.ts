@@ -33,6 +33,17 @@ describe("smoke route substitution", () => {
     });
   }
 
+  test("adapter detail uses the published gm fixture and providers keep their slug", () => {
+    assert.equal(
+      new URL(apiRouteUrl("/api/v1/adapters/{slug}", sampleDate)).pathname,
+      "/api/v1/adapters/gm",
+    );
+    assert.equal(
+      new URL(apiRouteUrl("/api/v1/providers/{slug}", sampleDate)).pathname,
+      "/api/v1/providers/allways",
+    );
+  });
+
   // REGRESSION: /api/v1/compare/validators requires `hotkeys` -- a bare GET is
   // a 400 invalid_query, not a route failure (same #1682 class as
   // /api/v1/compare's `netuids` and stake-quote's `amount`, confirmed live

@@ -142,7 +142,7 @@ const ARGUMENT_FIXTURES: Record<string, unknown> = {
 const FIELD_ARGUMENT_FIXTURES: Record<string, Record<string, unknown>> = {
   saved_query: { id: "subnet-leaderboard" },
   fixture: { surface_id: "allways-api-health" },
-  adapter: { slug: "allways" },
+  adapter: { slug: "gm" },
   provider: { id: "academia" },
   provider_endpoints: { slug: "opentensor" },
   provider_detail: { slug: "opentensor" },
@@ -306,12 +306,21 @@ async function execute(query: string): Promise<Row> {
   }
 }
 
-async function restBody(path: string): Promise<Row | null> {
+export function restFixturePath(path: string): string | null {
   let resolved = path;
-  for (const [name, value] of Object.entries(ARGUMENT_FIXTURES)) {
+  const fixtures =
+    path === "/api/v1/adapters/{slug}"
+      ? FIELD_ARGUMENT_FIXTURES.adapter
+      : ARGUMENT_FIXTURES;
+  for (const [name, value] of Object.entries(fixtures)) {
     resolved = resolved.split(`{${name}}`).join(String(value));
   }
-  if (/\{[a-z_0-9]+\}/.test(resolved)) return null;
+  return /\{[a-z_0-9]+\}/.test(resolved) ? null : resolved;
+}
+
+async function restBody(path: string): Promise<Row | null> {
+  const resolved = restFixturePath(path);
+  if (!resolved) return null;
   const res = await fetch(`${REST_ORIGIN}${resolved}`, {
     headers: { accept: "application/json" },
   });
