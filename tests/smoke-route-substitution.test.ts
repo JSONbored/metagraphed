@@ -11,6 +11,7 @@ import {
   isTimeout,
   liveSmokeApiRoutes,
   liveSmokePaymentRoutes,
+  subnetSlugFromIndex,
   timeoutMs,
 } from "../scripts/smoke-live-api.ts";
 import { HISTORY_READ_TIMEOUT_MS } from "../src/history-readers.ts";
@@ -131,6 +132,20 @@ describe("smoke route substitution", () => {
       "7:subnet-api:new_v2",
     );
     assert.equal(fixtureSurfaceIdFromIndex({ data: { fixtures: [] } }), null);
+  });
+
+  test("slug smoke uses the selected subnet's current canonical alias", () => {
+    const subnets = [
+      { netuid: 28, slug: "gm" },
+      { netuid: 7, slug: "sn-7", native_slug: "tensorader" },
+    ];
+    assert.equal(subnetSlugFromIndex({ subnets }, 7), "sn-7");
+    assert.equal(subnetSlugFromIndex({ subnets }, 1), null);
+    assert.equal(
+      subnetSlugFromIndex({ subnets: [{ netuid: 7, slug: "7" }] }, 7),
+      null,
+    );
+    assert.equal(subnetSlugFromIndex(null, 7), null);
   });
 });
 
