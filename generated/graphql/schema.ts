@@ -9624,6 +9624,14 @@ type EconomicsTrends {
   schema_version: Int!
   window: String
   day_count: Int!
+
+  """Earliest UTC snapshot day returned, or null when no day is available."""
+  captured_from: String
+
+  """
+  True when fewer distinct UTC days were observed than requested, or the row limit shortened the series. For \`all\`, only the row limit can truncate the series.
+  """
+  window_truncated: Boolean
   days: [EconomicsTrendsDay!]!
 
   """

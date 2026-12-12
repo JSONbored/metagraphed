@@ -69,6 +69,7 @@ export async function loadEconomicsTrends({
   // function reads as a reference and fails nothing when the function goes.)
   const data = buildEconomicsTrends(rows, {
     window: windowLabel,
+    windowDays,
     capped: rows.length >= ECONOMICS_TRENDS_ROW_CAP,
   });
   return { data, rows };

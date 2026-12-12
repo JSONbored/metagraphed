@@ -11276,6 +11276,8 @@ export interface components {
             tao_usd_unavailable?: "no_index_reading" | "index_unpriced" | "index_stale" | "no_alpha_price";
         };
         EconomicsTrendsArtifact: {
+            /** @description Earliest UTC snapshot day returned, or null when no day is available. */
+            captured_from?: string | null;
             day_count: number;
             days: {
                 alpha_price_tao_median?: number | null;
@@ -11305,6 +11307,8 @@ export interface components {
             /** @description Why NO day could be priced, or null. `read_failed` means the index could not be queried, which is not a claim about the index itself. */
             usd_unavailable?: ("no_index_reading" | "index_unpriced" | "index_stale" | "no_alpha_price" | "read_failed") | null;
             window: string | null;
+            /** @description True when fewer distinct UTC days were observed than requested, or the row limit shortened the series. For `all`, only the row limit can truncate the series. */
+            window_truncated?: boolean;
         };
         EmissionFlowChange: {
             block_number: number | null;
@@ -41530,6 +41534,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "captured_from": "2026-06-01T00:00:00.000Z",
                      *         "day_count": 1,
                      *         "days": [
                      *           {
@@ -41545,7 +41550,8 @@ export interface operations {
                      *         "schema_version": 1,
                      *         "usd_available_from": "example",
                      *         "usd_unavailable": "no_index_reading",
-                     *         "window": "30d"
+                     *         "window": "30d",
+                     *         "window_truncated": false
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",

@@ -17665,13 +17665,15 @@ describe("graphql — economics_trends (#5663, Postgres-tier + D1-fallback time 
   // `dataApi` went with the two Postgres-tier tests in this describe (#10190).
   test("cold store: no Postgres flag / no store rows returns a schema-stable empty series", async () => {
     const { status, body } = await gql(
-      "{ economics_trends { schema_version window day_count days { snapshot_date } } }",
+      "{ economics_trends { schema_version window day_count captured_from window_truncated days { snapshot_date } } }",
     );
     assert.equal(status, 200);
     assert.deepEqual(body.data.economics_trends, {
       schema_version: 1,
       window: "30d",
       day_count: 0,
+      captured_from: null,
+      window_truncated: true,
       days: [],
     });
   });

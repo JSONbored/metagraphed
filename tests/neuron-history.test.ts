@@ -320,11 +320,13 @@ describe("history builders", () => {
           emission_share: 0.03,
         },
       ],
-      { window: "7d" },
+      { window: "7d", windowDays: 7 },
     ) as Row;
     assert.equal(out.schema_version, 1);
     assert.equal(out.window, "7d");
     assert.equal(out.day_count, 2);
+    assert.equal(out.captured_from, "2026-06-01");
+    assert.equal(out.window_truncated, true);
     const [recent] = out.days;
     assert.equal(recent.snapshot_date, "2026-06-02");
     assert.equal(recent.subnet_count, 2);
@@ -349,6 +351,8 @@ describe("history builders", () => {
       capped: true,
     }) as Row;
     assert.equal(capped.day_count, 1);
+    assert.equal(capped.captured_from, "2026-06-02");
+    assert.equal(capped.window_truncated, true);
     assert.deepEqual(
       capped.days.map((d: Row) => d.snapshot_date),
       ["2026-06-02"], // the partial oldest 2026-06-01 is dropped
@@ -356,11 +360,11 @@ describe("history builders", () => {
     // Without the cap flag the same rows keep every day (the default path).
     const full = buildEconomicsTrends(rows, { window: "all" });
     assert.equal(full.day_count, 2);
+    assert.equal(full.captured_from, "2026-06-01");
+    assert.equal(full.window_truncated, false);
   });
 
-  test("buildEconomicsTrends keeps a lone day even when capped (never empties the series)", () => {
-    // Only one day present: there is no complete day behind it to fall back to, so
-    // the guard keeps it rather than returning an empty series.
+  test("buildEconomicsTrends omits the oldest day even when it is the only capped day", () => {
     const out = buildEconomicsTrends(
       [
         {
@@ -371,8 +375,21 @@ describe("history builders", () => {
       ],
       { capped: true },
     ) as Row;
-    assert.equal(out.day_count, 1);
-    assert.equal(out.days[0].snapshot_date, "2026-06-02");
+    assert.equal(out.day_count, 0);
+    assert.deepEqual(out.days, []);
+    assert.equal(out.captured_from, null);
+    assert.equal(out.window_truncated, true);
+  });
+
+  test("buildEconomicsTrends reports a full bounded window after observing every requested day", () => {
+    const rows = Array.from({ length: 7 }, (_, index) => ({
+      snapshot_date: `2026-06-0${7 - index}`,
+      total_stake_tao: 100,
+    }));
+    const out = buildEconomicsTrends(rows, { window: "7d", windowDays: 7 });
+    assert.equal(out.day_count, 7);
+    assert.equal(out.captured_from, "2026-06-01");
+    assert.equal(out.window_truncated, false);
   });
 
   test("buildEconomicsTrends skips zero-stake rows from the weighted price, keeps them in the median", () => {
