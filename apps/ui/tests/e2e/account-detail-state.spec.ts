@@ -570,7 +570,10 @@ test.describe("account detail query states", () => {
   }
 
   test("shows empty holdings and activity for a new watch-only address", async ({ page }) => {
-    const ss58 = encodeSs58(Uint8Array.from({ length: 32 }, (_, index) => index), 42);
+    const ss58 = encodeSs58(
+      Uint8Array.from({ length: 32 }, (_, index) => index),
+      42,
+    );
     if (!ss58) throw new Error("The new account fixture must have a valid address.");
     const source = `/api/v1/accounts/${ss58}`;
     const responses: Record<string, object | undefined> = {
@@ -605,7 +608,9 @@ test.describe("account detail query states", () => {
     await activity.scrollIntoViewIfNeeded();
     await expect(activity.getByText("No account events were returned.")).toBeVisible();
     await activity.getByLabel("View").selectOption("calls");
-    await expect(activity.getByText("No signed calls were returned for this address.")).toBeVisible();
+    await expect(
+      activity.getByText("No signed calls were returned for this address."),
+    ).toBeVisible();
   });
 
   test("does not report empty holdings when a successful response declines coverage", async ({
