@@ -107,7 +107,8 @@ test.describe("Subnet detail secondary query states", () => {
     await expect(columns).toHaveCount(2);
     await expect(chart.locator('[data-entity="2026-12-08"]')).toHaveCount(0);
     await expect(tooltip).toHaveCount(0);
-    await firstColumn.hover({ position: { x: 1, y: 1 } });
+    await chart.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await firstColumn.hover({ timeout: 6_000 });
     await expect(tooltip.locator("strong")).toHaveText("2026-12-07");
     await firstSegment.hover();
     await expect(tooltip.locator("strong")).toHaveText("2026-12-07");
