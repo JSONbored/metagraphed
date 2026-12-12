@@ -44083,9 +44083,7 @@
           "observed_at": {
             "anyOf": [
               {
-                "maximum": 9007199254740991,
-                "minimum": 0,
-                "type": "integer"
+                "$ref": "#/components/schemas/EpochMillis"
               },
               {
                 "type": "null"
@@ -44268,9 +44266,7 @@
           "observed_at": {
             "anyOf": [
               {
-                "maximum": 9007199254740991,
-                "minimum": 0,
-                "type": "integer"
+                "$ref": "#/components/schemas/EpochMillis"
               },
               {
                 "type": "null"

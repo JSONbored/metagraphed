@@ -522,17 +522,29 @@ describe("the REST, GraphQL and MCP surfaces", () => {
     assert.deepEqual(core.seen, []);
   });
 
-  test("evm_transaction and evm_transactions resolve the same answers", async () => {
+  test("evm_transaction and evm_transactions preserve epoch milliseconds", async () => {
+    const events = eventRows();
     const env = {
       ...createLocalArtifactEnv(),
-      ...chainCore({ key: FOUND, events: eventRows(), feed: [] }).env,
+      ...chainCore({
+        key: FOUND,
+        events,
+        feed: events.filter((row) => row.method === "Executed"),
+      }).env,
     };
     const res = await handleGraphQLRequest(
       new Request("https://api.metagraph.sh/api/v1/graphql", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          query: `{ evm_transaction(hash: "${HASH}") { hash status log_count logs { index address } gas_used } evm_transactions(limit: 5) { count next_cursor } }`,
+          query: `{
+            evm_transaction(hash: "${HASH}") {
+              hash status log_count logs { index address } gas_used observed_at
+            }
+            evm_transactions(limit: 5) {
+              count next_cursor transactions { hash observed_at }
+            }
+          }`,
         }),
       }),
       env as unknown as Env,
@@ -548,10 +560,12 @@ describe("the REST, GraphQL and MCP surfaces", () => {
         { index: 1, address: TO },
       ],
       gas_used: 21000,
+      observed_at: 1_796_359_092_000,
     });
     assert.deepEqual((body.data as Row).evm_transactions, {
-      count: 0,
+      count: 1,
       next_cursor: null,
+      transactions: [{ hash: HASH, observed_at: 1_796_359_092_000 }],
     });
   });
 
