@@ -42,7 +42,14 @@ import {
 import { askQuestion, semanticSearchQuery } from "@/lib/metagraphed/queries";
 import { searchQuery } from "@/lib/metagraphed/search-query";
 import { classNames, formatDecimal } from "@/lib/metagraphed/format";
-import { isValidH160, normalizeH160 } from "@/lib/metagraphed/accounts";
+import {
+  MISTYPED_ADDRESS_NOTE,
+  SLOW_SEARCH_NOTE,
+  isMistypedSs58,
+  isValidH160,
+  normalizeH160,
+} from "@/lib/metagraphed/accounts";
+import { useSlowFlag } from "@/hooks/use-slow-flag";
 import { shortHash } from "@/lib/metagraphed/blocks";
 import { numericQueryDestinations } from "@/lib/metagraphed/numeric-query";
 import { groupSearchHits, looselyMatches, SEARCH_GROUP_CAP } from "@/lib/metagraphed/search-groups";
@@ -416,6 +423,13 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
     isFetching: isSemanticFetching,
     isError: isSemanticError,
   } = useQuery({ ...semanticSearchQuery(debounced, SEMANTIC_LIMIT), retry: 0 });
+  const searchPending = isFetching || isSemanticFetching;
+  const slowSearch = useSlowFlag(searchPending);
+  const searchGuidance = isMistypedSs58(debounced)
+    ? MISTYPED_ADDRESS_NOTE
+    : slowSearch
+      ? SLOW_SEARCH_NOTE
+      : null;
   // cmdk no longer filters rows (it re-sorted the groups, #12025), so the
   // nearest-neighbour semantic rows keep the bar cmdk applied to them.
   const semanticHits = (isSemanticError ? [] : (semanticData?.data.results ?? [])).filter((r) =>
@@ -728,9 +742,11 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
 
   const showNoMatches =
     debounced &&
-    !isFetching &&
+    !searchPending &&
+    !searchGuidance &&
     !isIndexSearchError &&
     hits.length === 0 &&
+    semanticHits.length === 0 &&
     filteredRoutes.length === 0 &&
     navigateTargets.length === 0;
 
@@ -822,7 +838,7 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
                 </button>
               );
             })}
-            {(isFetching || isSemanticFetching) && debounced ? (
+            {searchPending && debounced && !searchGuidance ? (
               <span className="ml-auto text-10 text-ink-muted">searching…</span>
             ) : null}
           </div>
@@ -864,17 +880,26 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
                     </button>
                   </div>
                 ) : null}
-                <CommandEmpty>
-                  {isFetching
-                    ? "Searching…"
-                    : isIndexSearchError
-                      ? "Registry suggestions are unavailable."
-                      : showNoMatches
-                        ? null
-                        : debounced
-                          ? "No matches."
-                          : "Start typing to search."}
-                </CommandEmpty>
+                {searchGuidance ? (
+                  <p
+                    role="status"
+                    className="border-b border-border px-3 py-2 text-11 text-ink-muted"
+                  >
+                    {searchGuidance}
+                  </p>
+                ) : (
+                  <CommandEmpty>
+                    {searchPending
+                      ? "Searching…"
+                      : isIndexSearchError
+                        ? "Registry suggestions are unavailable."
+                        : showNoMatches
+                          ? null
+                          : debounced
+                            ? "No matches."
+                            : "Start typing to search."}
+                  </CommandEmpty>
+                )}
 
                 {/* Stated here, not left to CommandEmpty: that renders on cmdk's own
                     count of registered rows, which this root no longer filters
