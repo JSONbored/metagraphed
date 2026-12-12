@@ -30,6 +30,8 @@ import {
   validatorBasketAdditionalTargets,
   validatorBasketFacts,
   validatorBasketReturnRows,
+  basketAbsenceNote,
+  basketHasLiveEvidence,
   basketHasTargets,
   basketHoldingsCaption,
   validatorBasketRows,
@@ -163,16 +165,31 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
   const shared = basketPeriod(period.data?.data);
   const standingRows = basketStandingTable(shared, hotkey);
   const reachFacts = basketReachFacts(basketReach(coverage.data?.data), hotkey);
-  const loading = nearViewport && live.isPending;
-  const facts = loading ? null : validatorBasketFacts(live.data?.data);
+  const liveBasket = live.data?.data;
   const targetCapture = targets.data?.data;
-  const rows = live.isError || !facts ? [] : validatorBasketRows(live.data?.data, targetCapture);
+  const block = liveBasket?.block_number ?? null;
+  const hasLiveBasket = basketHasLiveEvidence(liveBasket);
+  const liveFundBlock = hasLiveBasket ? block : null;
+  const absence = basketAbsenceNote(targetCapture, history.data?.data, liveFundBlock);
+  const loading = nearViewport && (live.isPending || (!hasLiveBasket && targets.isPending));
+  const knownFund =
+    hasLiveBasket || (targetCapture?.stale === false && targetCapture.fund_present === true);
+  const facts = knownFund && !absence ? validatorBasketFacts(liveBasket) : null;
+  const rows = live.isError || !facts ? [] : validatorBasketRows(liveBasket, targetCapture);
   const hasHoldingTargets = basketHasTargets(rows);
   const additionalTargets = validatorBasketAdditionalTargets(rows, targetCapture);
-  const block = live.data?.data.block_number ?? null;
+  const holdingsCaption = targets.isPending
+    ? "Basket holdings, live from the runtime. Loading target allocation."
+    : basketHoldingsCaption(targetCapture);
   const targetCaptureNote = targetCapture?.accepted_at
     ? `target capture accepted ${targetCapture.accepted_at}${targetCapture.stale ? " (stale)" : ""}`
     : null;
+  const emptyBasket =
+    !nearViewport || loading || live.isError || facts
+      ? false
+      : block === null
+        ? "Live basket data is unavailable. Try again shortly."
+        : "The latest reads did not establish a current basket.";
 
   const columns: DataTableColumn<Row>[] = [
     SUBNET_COLUMN,
@@ -201,7 +218,7 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
       question="The Root basket this validator runs: what it is worth, whether it may trade, and what it holds."
       visualRef={ref}
       visual={
-        nearViewport && live.isError ? (
+        !absence && nearViewport && live.isError ? (
           <ErrorState
             error={live.error}
             onRetry={() => void live.refetch()}
@@ -215,7 +232,7 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
                 rows={rows}
                 columns={columns}
                 rowKey={(row) => String(row.netuid)}
-                caption={basketHoldingsCaption(targetCapture)}
+                caption={holdingsCaption}
                 link={RouterLink}
                 expand={holdingAmounts}
                 source="validator-basket"
@@ -223,7 +240,9 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
                 mobile="scroll"
                 dense
               />
-            ) : null}
+            ) : (
+              <p className="text-13 text-ink-muted">No holdings reported at the finalized block.</p>
+            )}
             {history.isError ? (
               <ErrorState
                 error={history.error}
@@ -269,28 +288,26 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
           </>
         ) : null
       }
-      empty={
-        !nearViewport || loading || live.isError || facts
-          ? false
-          : "The runtime did not answer; retry shortly."
-      }
+      empty={absence ?? emptyBasket}
       footnote={
-        !nearViewport
-          ? "basket · chain-direct"
-          : loading
-            ? "Loading basket"
-            : [
-                block === null
-                  ? "Basket unavailable"
-                  : `Read from the runtime at block ${formatNumber(block)}`,
-                targetCaptureNote,
-                block === null ? null : "chain-direct",
-              ]
-                .filter(Boolean)
-                .join(" · ")
+        absence
+          ? "complete basket capture · chain-direct"
+          : !nearViewport
+            ? "basket · chain-direct"
+            : loading
+              ? "Loading basket"
+              : [
+                  block === null
+                    ? "Basket unavailable"
+                    : `Read from the runtime at block ${formatNumber(block)}`,
+                  targetCaptureNote,
+                  block === null ? null : "chain-direct",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
       }
       after={
-        nearViewport && !loading && additionalTargets.length > 0 ? (
+        nearViewport && !loading && !absence && additionalTargets.length > 0 ? (
           <DataTable
             rows={additionalTargets}
             columns={TARGET_COLUMNS}
