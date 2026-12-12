@@ -121,7 +121,7 @@ export function ValidatorsPage() {
             }
             live={{
               updatedAt: listed.data.captured_at,
-              source: "chain snapshot",
+              source: "chain-direct snapshot",
               onRefresh: () =>
                 void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
             }}

@@ -50,8 +50,8 @@ const sortOptions = (pools: boolean) =>
 const HotkeyCountLink: SectionNavLink = ({ href, children }) => {
   const hotkey = href.slice("/validators/".length);
   return (
-    <span className="grid min-w-0 gap-1">
-      <span>{children}</span>
+    <span className="grid min-w-0 gap-1 lg:flex lg:flex-row-reverse lg:items-baseline lg:gap-2">
+      <span className="shrink-0">{children}</span>
       <Link
         to="/validators/$hotkey"
         params={{ hotkey }}
@@ -194,10 +194,10 @@ export function OperatorDirectory({
       render: (row) => {
         const known = row.keys.filter((key) => key.take !== null).length;
         return (
-          <span className="grid gap-1 tabular-nums lg:flex lg:flex-wrap lg:items-baseline lg:justify-end lg:gap-x-2">
-            <span>{takeLabel(row.takeMin, row.takeMax)}</span>
+          <span className="grid gap-1 tabular-nums lg:flex lg:flex-wrap lg:items-baseline lg:justify-end lg:gap-x-2 xl:flex-nowrap">
+            <span className="shrink-0">{takeLabel(row.takeMin, row.takeMax)}</span>
             {known < row.keyCount ? (
-              <small className="text-11 text-ink-muted lg:order-first">
+              <small className="text-11 text-ink-muted lg:order-first xl:truncate">
                 {known} of {row.keyCount} hotkeys
               </small>
             ) : null}

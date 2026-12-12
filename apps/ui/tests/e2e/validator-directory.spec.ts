@@ -103,12 +103,18 @@ for (const colorScheme of ["light", "dark"] as const) {
       if (width === 1280) {
         await expect(table.getByRole("columnheader", { name: /^Operator/ })).toBeInViewport();
         await expect(rows.nth(4)).toBeInViewport({ ratio: 1 });
-        const heights = await rows.evaluateAll((elements) =>
-          elements.slice(0, 5).map((row) => row.getBoundingClientRect().height),
+        const geometry = await rows.evaluateAll((elements) =>
+          elements.slice(0, 5).map((row) => ({
+            height: row.getBoundingClientRect().height,
+            cells: Array.from(row.querySelectorAll("td"), (cell) => ({
+              text: cell.textContent,
+              contentHeight: cell.firstElementChild?.getBoundingClientRect().height,
+            })),
+          })),
         );
-        for (const rowHeight of heights) {
-          expect(rowHeight).toBeGreaterThanOrEqual(44);
-          expect(rowHeight).toBeLessThanOrEqual(52);
+        for (const row of geometry) {
+          expect(row.height, JSON.stringify(row.cells)).toBeGreaterThanOrEqual(44);
+          expect(row.height, JSON.stringify(row.cells)).toBeLessThanOrEqual(52);
         }
         const partialTakeRight = await rows
           .first()
@@ -120,7 +126,7 @@ for (const colorScheme of ["light", "dark"] as const) {
           .evaluate((value) => value.getBoundingClientRect().right);
         expect(Math.abs(partialTakeRight - completeTakeRight)).toBeLessThan(1);
         await testInfo.attach(`validators-desktop-row-heights-${colorScheme}`, {
-          body: JSON.stringify({ withTakeEvidence: heights[0], ordinary: heights.slice(1) }),
+          body: JSON.stringify(geometry),
           contentType: "application/json",
         });
       }
