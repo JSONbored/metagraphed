@@ -48,9 +48,14 @@ test.describe("homepage secondary analytics", () => {
     };
     let resolveReads = 0;
     let indexReads = 0;
+    let finishFirstResolve: (() => void) | undefined;
+    const firstResolve = new Promise<void>((resolve) => {
+      finishFirstResolve = resolve;
+    });
     await page.route("**/api/v1/search/semantic?*", (route) => route.fulfill(unavailable));
-    await page.route("**/api/v1/search/resolve?*", (route) => {
+    await page.route("**/api/v1/search/resolve?*", async (route) => {
       resolveReads += 1;
+      if (resolveReads === 1) await firstResolve;
       return route.fulfill(
         resolveReads === 1
           ? unavailable
@@ -84,11 +89,18 @@ test.describe("homepage secondary analytics", () => {
     await gotoThroughRestart(page, "/");
     const searchBox = page.locator(".mg-search-box--landing");
     const submit = searchBox.getByRole("button", { name: "Search", exact: true });
+    const slowNotice = searchBox.getByText(/^Still searching\./);
     await searchBox.getByRole("textbox", { name: "Search the subnet registry" }).fill("19");
     await submit.click();
+    try {
+      await expect(searchBox.locator('a[href="/subnets/19"]')).toBeVisible();
+      await expect(searchBox.locator('a[href="/blocks/19"]')).toBeVisible();
+      await expect(slowNotice).toBeVisible({ timeout: 10_000 });
+    } finally {
+      finishFirstResolve?.();
+    }
+    await expect(slowNotice).toBeHidden();
     await expect(searchBox.getByRole("alert")).toContainText("Search is unavailable");
-    await expect(searchBox.locator('a[href="/subnets/19"]')).toBeVisible();
-    await expect(searchBox.locator('a[href="/blocks/19"]')).toBeVisible();
 
     await submit.click();
     await expect(searchBox.getByRole("link", { name: /Indexed subnet/ })).toBeVisible();
@@ -112,6 +124,8 @@ test.describe("homepage secondary analytics", () => {
     const searchBox = page.locator(".mg-search-box--landing");
     const home = searchBox.getByRole("textbox", { name: "Search the subnet registry" });
     for (const [query, label, href] of [
+      ["9699210", /^Block #9699210/, "/blocks/9699210"],
+      [hotkey, /^Account 5E2LP6En/, `/accounts/${hotkey}`],
       ["SN19", /^Subnet 19/, "/subnets/19"],
       ["9699210-2", /^Extrinsic 9699210-2/, "/extrinsics/9699210-2"],
       [`validator ${hotkey}`, /^Validator 5E2LP6En/, `/validators/${hotkey}`],

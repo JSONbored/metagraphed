@@ -332,17 +332,15 @@ export function SearchBox({ variant = "default" }: { variant?: "default" | "land
   const explicit = explicitSearchDestination(submitted);
   const resolvedMatches =
     resolved.data?.data.matches ??
-    (resolved.isError
-      ? numericQueryDestinations(submitted).map<IdentifierMatch>((destination) =>
-          destination.kind === "subnet"
-            ? {
-                kind: "subnet",
-                value: String(destination.netuid),
-                ui_path: `/subnets/${destination.netuid}`,
-              }
-            : { kind: "block", value: destination.ref, ui_path: `/blocks/${destination.ref}` },
-        )
-      : []);
+    numericQueryDestinations(submitted).map<IdentifierMatch>((destination) =>
+      destination.kind === "subnet"
+        ? {
+            kind: "subnet",
+            value: String(destination.netuid),
+            ui_path: `/subnets/${destination.netuid}`,
+          }
+        : { kind: "block", value: destination.ref, ui_path: `/blocks/${destination.ref}` },
+    );
   const matches: IdentifierMatch[] = explicit
     ? [{ kind: explicit.kind, value: explicit.value, ui_path: explicit.href }]
     : resolvedMatches;

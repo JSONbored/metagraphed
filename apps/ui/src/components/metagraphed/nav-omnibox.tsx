@@ -22,7 +22,6 @@ import { loadRecent, pushRecent } from "@/lib/metagraphed/search-history";
 import {
   MISTYPED_ADDRESS_NOTE,
   SLOW_SEARCH_NOTE,
-  isChecksumValidSs58,
   isMistypedSs58,
   isValidH160,
   normalizeH160,
@@ -30,7 +29,6 @@ import {
 import { useSlowFlag } from "@/hooks/use-slow-flag";
 import { shortHash } from "@/lib/metagraphed/blocks";
 import { numericQueryDestinations } from "@/lib/metagraphed/numeric-query";
-import { resolveAddress } from "@/lib/metagraphed/resolve-address";
 import { explicitSearchDestination } from "@/lib/metagraphed/explicit-search-destination";
 import { pickPromotedSubnetHit, hitKind } from "@/lib/metagraphed/search-hit-score";
 import { groupSearchHits } from "@/lib/metagraphed/search-groups";
@@ -57,7 +55,7 @@ const KIND_ICON: Record<string, typeof Layers> = {
   provider: Network,
 };
 
-const EXPLICIT_ICONS = { subnet: Layers, extrinsic: ArrowRightLeft, validator: User };
+const EXPLICIT_ICONS = { account: User, subnet: Layers, extrinsic: ArrowRightLeft, validator: User };
 
 const NAV_LINKS = [
   {
@@ -194,24 +192,6 @@ export function NavOmnibox({ onOpenPalette }: Props) {
     const q = debounced.trim();
     const targets: NavTarget[] = [];
 
-    // CHECKSUM, not shape (metagraphed-infra#376). A one-character typo in an
-    // ss58 is still 48 base58 characters, so the charset regex this used to
-    // call offered it -- and the user landed on an account page reading "no
-    // activity", which sounds like a fact about the address rather than "you
-    // mistyped it". /api/v1/search/resolve has always verified it; this box is
-    // where most people paste, and it did not.
-    if (isChecksumValidSs58(q)) {
-      targets.push({
-        kind: "nav",
-        label: `Account ${resolveAddress(q, { keep: 8 }).display}`,
-        hint: q,
-        to: "/accounts/$ss58",
-        params: { ss58: q },
-        icon: User,
-        badge: "wallet",
-      });
-    }
-
     // An EVM address is a chain identifier too, and this box did not know it.
     // The page it lands on resolves the mapping (metagraphed-infra#373).
     if (isValidH160(q)) {
@@ -277,7 +257,7 @@ export function NavOmnibox({ onOpenPalette }: Props) {
         to: explicit.to,
         params: explicit.params,
         icon: EXPLICIT_ICONS[explicit.kind],
-        badge: explicit.kind,
+        badge: explicit.kind === "account" ? "wallet" : explicit.kind,
       });
     }
 
