@@ -57,6 +57,11 @@ type Recorded = { status: number; contentType: string; body: Buffer };
 // responsive matrix.
 const VALIDATOR_NOMINATOR_FIXTURE_PATH =
   "/api/v1/validators/5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u/nominators";
+const RATE_LIMITED_TEST_API_PATHS = new Set([
+  "/api/v1/blocks/429429429",
+  "/api/v1/blocks/429429429/chain-events",
+  "/api/v1/extrinsics/429429429-0",
+]);
 const validatorNominatorsFixture: Recorded = {
   status: 200,
   contentType: "application/json",
@@ -531,6 +536,16 @@ const server = createServer((req, res) => {
   };
 
   const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
+  if (!recording && RATE_LIMITED_TEST_API_PATHS.has(url.pathname)) {
+    res.writeHead(429, { ...cors, "content-type": "application/json", "retry-after": "60" });
+    res.end(
+      JSON.stringify({
+        ok: false,
+        error: { code: "data_rate_limited", message: "Rate-limited test response" },
+      }),
+    );
+    return;
+  }
   if (url.pathname === VALIDATOR_NOMINATOR_FIXTURE_PATH) {
     serve(validatorNominatorsFixture);
     return;

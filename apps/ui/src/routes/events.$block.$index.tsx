@@ -9,7 +9,11 @@ import {
   isMissingEntityError,
   isNotFoundMatch,
 } from "@/lib/metagraphed/entity-not-found-meta";
-import { rateLimitedResponse } from "@/lib/metagraphed/rate-limited-response";
+import {
+  isRateLimitedRouteData,
+  rateLimitedRouteData,
+} from "@/lib/metagraphed/rate-limited-response";
+import { RateLimitedRoute } from "@/router-fallbacks";
 import { EventDetailPage } from "./-event-detail-page";
 
 function eventCoordinate(raw: string): string {
@@ -36,8 +40,8 @@ export const Route = createFileRoute("/events/$block/$index")({
       const { blockChainEventsQuery } = await import("@/lib/metagraphed/queries");
       result = await context.queryClient.ensureQueryData(blockChainEventsQuery(params.block));
     } catch (error) {
-      const throttled = rateLimitedResponse(error);
-      if (throttled) throw throttled;
+      const throttled = rateLimitedRouteData(error);
+      if (throttled) return throttled;
       if (isMissingEntityError(error)) throw notFound();
       return null;
     }
@@ -52,8 +56,9 @@ export const Route = createFileRoute("/events/$block/$index")({
         "No indexed Bittensor event matches this block and event index.",
       );
     }
-    const block = loaderData?.blockNumber ?? Number(params.block);
-    const label = loaderData?.label ?? `Event #${params.index}`;
+    const event = isRateLimitedRouteData(loaderData) ? null : loaderData;
+    const block = event?.blockNumber ?? Number(params.block);
+    const label = event?.label ?? `Event #${params.index}`;
     const title = `${label} in block #${block} — Metagraphed`;
     const description = `Decoded Bittensor event ${params.index} in block ${block}: pallet, method, phase, originating extrinsic, and full arguments.`;
     return {
@@ -81,5 +86,8 @@ export const Route = createFileRoute("/events/$block/$index")({
       />
     </AppShell>
   ),
-  component: EventDetailPage,
+  component: function EventRoute() {
+    if (isRateLimitedRouteData(Route.useLoaderData())) return <RateLimitedRoute />;
+    return <EventDetailPage />;
+  },
 });

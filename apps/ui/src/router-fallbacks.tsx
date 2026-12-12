@@ -1,5 +1,5 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { ErrorState } from "./components/metagraphed/states";
+import { ErrorState, RateLimitedNotice } from "./components/metagraphed/states";
 import { AppShell } from "@/components/metagraphed/app-shell";
 import { recoverFromChunkLoadFailure } from "@/lib/chunk-reload-recovery";
 import {
@@ -49,6 +49,17 @@ export function DefaultRouteError({ error, reset }: { error: unknown; reset: () 
             reset();
           }}
         />
+      </div>
+    </AppShell>
+  );
+}
+
+export function RateLimitedRoute() {
+  const router = useRouter();
+  return (
+    <AppShell chromeOnly>
+      <div className="mx-auto w-full max-w-3xl py-10">
+        <RateLimitedNotice onRetry={() => void router.invalidate()} />
       </div>
     </AppShell>
   );

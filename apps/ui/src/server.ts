@@ -14,6 +14,10 @@ import { formatNumber } from "@/lib/metagraphed/format";
 import { SUBNETS_ALL_LIMIT } from "./lib/metagraphed/subnet-list-limit";
 import { isoTimestamp } from "./lib/metagraphed/freshness";
 import { API_DATA_ORIGIN, API_ORIGIN, SITE_ORIGIN, X_HANDLE } from "./lib/metagraphed/identity";
+import {
+  isRateLimitedRouteData,
+  rateLimitedPageResponse,
+} from "./lib/metagraphed/rate-limited-response";
 import { handleAnalyticsProxy, type PostHogAssetContext } from "./lib/analytics-proxy";
 import { applySignedBrowserAnalyticsPolicy } from "./lib/signed-browser-analytics";
 
@@ -1026,8 +1030,16 @@ let serverEntryPromise: Promise<ServerEntry> | undefined;
 
 async function getServerEntry(): Promise<ServerEntry> {
   if (!serverEntryPromise) {
-    serverEntryPromise = import("@tanstack/react-start/server-entry").then(
-      (m) => (m.default ?? m) as ServerEntry,
+    serverEntryPromise = import("@tanstack/react-start/server").then(
+      ({ createStartHandler, defaultStreamHandler }) => ({
+        fetch: createStartHandler((context) => {
+          const match = context.router.state.matches.at(-1);
+          if (isRateLimitedRouteData(match?.loaderData)) {
+            return rateLimitedPageResponse(context.responseHeaders);
+          }
+          return defaultStreamHandler(context);
+        }) as ServerEntry["fetch"],
+      }),
     );
   }
   return serverEntryPromise;

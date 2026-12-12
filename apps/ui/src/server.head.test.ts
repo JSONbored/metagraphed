@@ -4,8 +4,9 @@ import { appendHtmlHead, MAX_HTML_HEAD_BYTES } from "./lib/html-head";
 import server from "./server";
 
 const ssr = vi.hoisted(() => ({ respond: () => new Response() }));
-vi.mock("@tanstack/react-start/server-entry", () => ({
-  default: { fetch: () => ssr.respond() },
+vi.mock("@tanstack/react-start/server", () => ({
+  createStartHandler: () => () => ssr.respond(),
+  defaultStreamHandler: vi.fn(),
 }));
 
 let cloudflare: Miniflare;
