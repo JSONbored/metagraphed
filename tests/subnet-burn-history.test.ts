@@ -341,7 +341,10 @@ describe("buildSubnetBurnHistory", () => {
   test("reports the newest price and the movement across the window", () => {
     const c = buildSubnetBurnHistory(POINTS, 7, { window: "7d" });
     assert.equal(c.point_count, 3);
-    assert.equal(c.captured_from, new Date(POINTS[2].observed_at).toISOString());
+    assert.equal(
+      c.captured_from,
+      new Date(POINTS[2].observed_at).toISOString(),
+    );
     assert.equal(c.captured_to, new Date(NOW).toISOString());
     assert.equal(c.current_burn_tao, 0.5);
     // 0.5 - 0.1, across the RETURNED window.

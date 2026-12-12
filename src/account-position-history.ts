@@ -94,8 +94,9 @@ export interface AccountPositionHistoryPoint extends AccountPositionEntry {
   captured_at: string | null;
 }
 
-export interface AccountPositionHistoryResult
-  extends ReturnType<typeof dailyHistoryCoverage> {
+export interface AccountPositionHistoryResult extends ReturnType<
+  typeof dailyHistoryCoverage
+> {
   schema_version: 1;
   ss58: string;
   netuid: number;

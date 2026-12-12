@@ -811,8 +811,9 @@ function concentrationHistoryPoint(
   };
 }
 
-export interface ConcentrationHistoryResult
-  extends ReturnType<typeof dailyHistoryCoverage> {
+export interface ConcentrationHistoryResult extends ReturnType<
+  typeof dailyHistoryCoverage
+> {
   schema_version: 1;
   netuid: number;
   window: string | null;

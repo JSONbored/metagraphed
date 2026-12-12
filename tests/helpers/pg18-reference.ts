@@ -1,6 +1,33 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
+/** Preserve the recorded response fields and check coverage against its dates. */
+export function assertDailyHistoryCoverage(
+  body: string,
+  recorded: unknown,
+  label: string,
+): void {
+  assert(typeof recorded === "string", label);
+  const { oldest_day, newest_day, days_covered, ...original } = JSON.parse(body);
+  assert.equal(JSON.stringify(original), recorded, label);
+  const { points } = JSON.parse(recorded) as {
+    points: { snapshot_date: string }[];
+  };
+  const dates = points
+    .map((point) => point.snapshot_date)
+    .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date));
+  const days = [...new Set(dates)].sort();
+  assert.deepEqual(
+    { oldest_day, newest_day, days_covered },
+    {
+      oldest_day: days[0] ?? null,
+      newest_day: days.at(-1) ?? null,
+      days_covered: days.length,
+    },
+    label,
+  );
+}
+
 /**
  * The answers one suite's retired D1 reference produced, recorded once on CI
  * (MET-7472) and replayed in the order the suite asks for them. The native

@@ -237,7 +237,12 @@ describe("the series", () => {
     const newest = sn74Day("2026-08-12");
     const rows = [
       ...newest,
-      { snapshot_date: "2026-08-11", validator_permit: false, uid: 255, emission_tao: 10 },
+      {
+        snapshot_date: "2026-08-11",
+        validator_permit: false,
+        uid: 255,
+        emission_tao: 10,
+      },
     ];
     const out = buildSubnetEmissionSplitHistory(rows, 74, { capped: true });
     assert.equal(out.point_count, 1);
