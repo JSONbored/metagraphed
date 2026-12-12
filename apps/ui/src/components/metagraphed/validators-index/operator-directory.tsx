@@ -194,10 +194,10 @@ export function OperatorDirectory({
       render: (row) => {
         const known = row.keys.filter((key) => key.take !== null).length;
         return (
-          <span className="grid gap-1 tabular-nums">
+          <span className="grid gap-1 tabular-nums lg:flex lg:flex-wrap lg:items-baseline lg:justify-end lg:gap-x-2">
             <span>{takeLabel(row.takeMin, row.takeMax)}</span>
             {known < row.keyCount ? (
-              <small className="text-11 text-ink-muted">
+              <small className="text-11 text-ink-muted lg:order-first">
                 {known} of {row.keyCount} hotkeys
               </small>
             ) : null}
