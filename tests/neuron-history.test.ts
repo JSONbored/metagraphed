@@ -584,12 +584,18 @@ describe("coverage: what the response actually held (#10788)", () => {
 
   test("reports the real span and DISTINCT day count", () => {
     const out = buildNeuronHistory(
-      [row("2026-08-11"), row("2026-07-10"), row("2026-08-01")],
+      [
+        row("2026-08-11"),
+        row("2026-07-10"),
+        row("2026-08-01"),
+        row("invalid-day"),
+      ],
       1,
       0,
       { window: "1y" },
     );
     assert.equal(out.window, "1y", "the request is still echoed");
+    assert.equal(out.point_count, 4);
     assert.equal(out.oldest_day, "2026-07-10");
     assert.equal(out.newest_day, "2026-08-11");
     assert.equal(out.days_covered, 3);
