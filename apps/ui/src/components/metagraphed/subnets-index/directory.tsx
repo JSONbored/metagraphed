@@ -3,6 +3,7 @@ import {
   AnalyticsSection,
   BrandIcon,
   DataTable,
+  DefinitionsProvider,
   type DataTableColumn,
   type SortState,
 } from "@jsonbored/ui-kit";
@@ -11,10 +12,27 @@ import { RouterLink } from "@/components/metagraphed/router-link";
 import { SubnetCompareBar } from "@/components/metagraphed/compare-bar";
 import { CompareToggle } from "@/components/metagraphed/compare-toggle";
 import { ShareBar } from "@/components/metagraphed/share-bar";
+import { DEFINITIONS } from "@/lib/metagraphed/definitions";
 import { formatDecimal, formatNumber, formatSignedPct, formatTao } from "@/lib/metagraphed/format";
 import { fmtAlpha, type DirectoryRow } from "./subnets-index-logic";
 
 const signedPct = (value: unknown) => formatSignedPct(typeof value === "number" ? value : null, 1);
+
+const DIRECTORY_DEFINITIONS = {
+  ...DEFINITIONS,
+  "Estimated emission share":
+    "The subnet's moving price as a share of the sum of reported moving prices.",
+  "Runtime alpha price": "The chain runtime's pool quote in TAO per alpha.",
+  "Hourly alpha price change":
+    "The latest pool quote compared with the last eligible sample at least an hour earlier.",
+  "24-hour alpha price change":
+    "The latest daily pool quote compared with the last available quote at least 24 hours earlier.",
+  "7-day alpha price change":
+    "The latest daily pool quote compared with the last available quote at least seven days earlier.",
+  "Estimated alpha market cap":
+    "The alpha price in TAO multiplied by reported total stake as a circulating supply proxy.",
+  "Subnet volume": "The chain's SubnetVolume counter for this subnet, in TAO.",
+};
 
 export interface DirectoryFilters {
   domain: string;
@@ -31,6 +49,13 @@ export function sortableSort(
   sort: SortState | null,
 ): SortState | null {
   return sort && columns.some((column) => column.sortable && column.key === sort.key) ? sort : null;
+}
+
+export function directoryParticipantCount({
+  validator_count,
+  miner_count,
+}: Pick<DirectoryRow, "validator_count" | "miner_count">): number | null {
+  return validator_count != null && miner_count != null ? validator_count + miner_count : null;
 }
 
 /**
@@ -108,7 +133,7 @@ export function DirectorySection({
       { key: "domain", label: "Domain", kind: "text", value: (row) => row.domain ?? "—" },
       {
         key: "emission",
-        label: "Emission",
+        label: "Est. emission",
         kind: "number",
         sortable: true,
         value: (row) => (row.emission_share == null ? null : row.emission_share * 100),
@@ -123,13 +148,14 @@ export function DirectorySection({
             }
           />
         ),
-        definition: "Emission share",
+        definition: "Estimated emission share",
       },
       {
         key: "price",
         label: "Price",
         kind: "number",
         sortable: true,
+        definition: "Runtime alpha price",
         value: (row) => row.alpha_price_tao ?? null,
         format: (value) => (typeof value === "number" ? `${formatDecimal(value, 4)}τ` : "—"),
       },
@@ -139,7 +165,7 @@ export function DirectorySection({
         kind: "delta",
         demote: true,
         sortable: true,
-        definition: "The alpha price against its last pool sample at least an hour before.",
+        definition: "Hourly alpha price change",
         value: (row) => row.alpha_price_change_1h ?? null,
         format: signedPct,
       },
@@ -148,6 +174,7 @@ export function DirectorySection({
         label: "Δ 24h",
         kind: "delta",
         sortable: true,
+        definition: "24-hour alpha price change",
         value: (row) => row.alpha_price_change_1d ?? null,
         format: signedPct,
       },
@@ -156,6 +183,7 @@ export function DirectorySection({
         label: "Δ 7d",
         kind: "delta",
         sortable: true,
+        definition: "7-day alpha price change",
         value: (row) => row.alpha_price_change_7d ?? null,
         format: signedPct,
       },
@@ -164,7 +192,7 @@ export function DirectorySection({
         label: "Market cap",
         kind: "number",
         sortable: true,
-        definition: "Alpha price times the alpha staked on the subnet, in TAO.",
+        definition: "Estimated alpha market cap",
         value: (row) => row.alpha_market_cap_tao ?? null,
         format: (value) => (typeof value === "number" ? formatTao(value) : "—"),
       },
@@ -174,10 +202,8 @@ export function DirectorySection({
         kind: "number",
         demote: true,
         sortable: true,
-        value: (row) =>
-          row.validator_count == null && row.miner_count == null
-            ? null
-            : (row.validator_count ?? 0) + (row.miner_count ?? 0),
+        definition: "Miners / Validators",
+        value: directoryParticipantCount,
         format: (_, row) =>
           row.validator_count == null && row.miner_count == null
             ? "—"
@@ -190,6 +216,7 @@ export function DirectorySection({
         kind: "number",
         demote: true,
         sortable: true,
+        definition: "Subnet volume",
         value: (row) => row.subnet_volume_tao ?? null,
         format: (value) => (typeof value === "number" ? `${fmtAlpha(value)}τ` : "—"),
       },
@@ -261,30 +288,32 @@ export function DirectorySection({
                 : "These filters need data that is currently unavailable. Retry the source or reset the filters."}
             </p>
           ) : (
-            <DataTable
-              rows={rows}
-              columns={columns}
-              rowKey={(row) => String(row.netuid)}
-              // The table appends the row count itself; the caption says what was
-              // filtered OUT, which the count alone cannot.
-              caption={
-                rows.length === total
-                  ? "Every application subnet, plus root"
-                  : `${formatNumber(rows.length)} of ${formatNumber(total)} chain netuids`
-              }
-              rowHref={(row) => `/subnets/${row.netuid}`}
-              link={RouterLink}
-              // Every row in the server-rendered bytes -- see the note above.
-              paginate={false}
-              sort={sortableSort(columns, sort)}
-              onSort={onSort}
-              source="subnet-row"
-              storageKey="subnets-directory-columns"
-              mobile="cards"
-              compactMobileLabels
-              className="max-lg:[&_td[data-mobile-lead=true]]:before:hidden [&_.mg-dt-status]:self-start [&_.mg-dt-menu-trigger]:min-h-11 [&_.mg-dt-menu-trigger]:min-w-11"
-              empty="No subnets match these filters."
-            />
+            <DefinitionsProvider definitions={DIRECTORY_DEFINITIONS}>
+              <DataTable
+                rows={rows}
+                columns={columns}
+                rowKey={(row) => String(row.netuid)}
+                // The table appends the row count itself; the caption says what was
+                // filtered OUT, which the count alone cannot.
+                caption={
+                  rows.length === total
+                    ? "Every application subnet, plus root"
+                    : `${formatNumber(rows.length)} of ${formatNumber(total)} chain netuids`
+                }
+                rowHref={(row) => `/subnets/${row.netuid}`}
+                link={RouterLink}
+                // Every row in the server-rendered bytes -- see the note above.
+                paginate={false}
+                sort={sortableSort(columns, sort)}
+                onSort={onSort}
+                source="subnet-row"
+                storageKey="subnets-directory-columns"
+                mobile="cards"
+                compactMobileLabels
+                className="max-lg:[&_td[data-mobile-lead=true]]:before:hidden [&_.mg-dt-status]:self-start [&_.mg-dt-menu-trigger]:min-h-11 [&_.mg-dt-menu-trigger]:min-w-11"
+                empty="No subnets match these filters."
+              />
+            </DefinitionsProvider>
           )}
           <SubnetCompareBar />
         </>

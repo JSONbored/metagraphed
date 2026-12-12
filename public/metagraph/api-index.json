@@ -8702,7 +8702,7 @@
     {
       "artifact_path": "/metagraph/subnets/{netuid}/deregistrations.json",
       "cache": "short",
-      "description": "Fetch neuron-deregistration activity for one subnet over a 7d or 30d window: the distinct deregistered hotkeys, the NeuronDeregistered event count, and the average deregistrations per hotkey, DERIVED from UID reuse in the NeuronRegistered stream (NeuronDeregistered has never been emitted by the runtime). Raw deregistration/eviction activity — the exit-side companion to the NeuronRegistered demand in GET /api/v1/subnets/{netuid}/registrations and the account_events companion to the neuron_daily churn in GET /api/v1/subnets/{netuid}/turnover (net snapshot change, not raw event volume). The card carries a `derivation` block stating how many window registrations had no observable previous holder, and a `degraded` block when nothing derived it.",
+      "description": "Observed neuron evictions for one subnet over 7d or 30d (default 7d). The projection counts a NeuronRegistered event when it reuses a UID held by a different hotkey. The counts and events describe the requested subnet. Each event gives the UID, displaced and incoming hotkeys, block, observation time, and known tenure in blocks. The derivation counters describe the whole network. A registration with no observed previous holder may be a first use of the slot, so unattributed registrations cannot be added to the observed eviction count. Counts can still be returned when the event index is unavailable. A degraded marker means the rollup could not answer the window.",
       "id": "subnet-deregistrations",
       "mainnet_only": true,
       "method": "GET",
@@ -12921,7 +12921,7 @@
     {
       "artifact_path": "/metagraph/export/chain-events.json",
       "cache": "short",
-      "description": "Fetch up to 25,000 chain events in one call -- the same rows, filters and ordering as /api/v1/chain-events, without the 100-row page ceiling or the cursor bookkeeping that comes with it. ?pallet / ?method narrow by event id; ?before reads down from a block number, which is how a caller walks a large range in deliberate chunks; ?limit caps the call (<=25000, default 5000). REQUIRES PAYMENT: this route answers 402 with an x402 quote when no payment is presented, on Base or Solana -- see /.well-known/x402. It is the one family that does; every other route on this API serves an unpaid caller normally. Served live, no static file.",
+      "description": "Fetch up to 25,000 chain events in one call, with the same rows, filters and ordering as /api/v1/chain-events. Use ?pallet and ?method to narrow by event id, ?before to read down from a block, and ?limit to cap results (<=25000, default 5000). An anonymous export uses 60 units of the shared 60-unit data budget over 60 seconds. See /.well-known/x402 for optional payment and additional headroom. Served live, no static file.",
       "id": "export-chain-events",
       "mainnet_only": true,
       "method": "GET",

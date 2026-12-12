@@ -3193,7 +3193,7 @@ export interface paths {
         };
         /**
          * Fetch up to 25,000 chain events in one paid call
-         * @description Fetch up to 25,000 chain events in one call -- the same rows, filters and ordering as /api/v1/chain-events, without the 100-row page ceiling or the cursor bookkeeping that comes with it. ?pallet / ?method narrow by event id; ?before reads down from a block number, which is how a caller walks a large range in deliberate chunks; ?limit caps the call (<=25000, default 5000). REQUIRES PAYMENT: this route answers 402 with an x402 quote when no payment is presented, on Base or Solana -- see /.well-known/x402. It is the one family that does; every other route on this API serves an unpaid caller normally. Served live, no static file.
+         * @description Fetch up to 25,000 chain events in one call, with the same rows, filters and ordering as /api/v1/chain-events. Use ?pallet and ?method to narrow by event id, ?before to read down from a block, and ?limit to cap results (<=25000, default 5000). An anonymous export uses 60 units of the shared 60-unit data budget over 60 seconds. See /.well-known/x402 for optional payment and additional headroom. Served live, no static file.
          */
         get: operations["exportChainEvents"];
         put?: never;
@@ -5197,7 +5197,7 @@ export interface paths {
         };
         /**
          * Fetch one subnet's neuron-deregistration activity
-         * @description Fetch neuron-deregistration activity for one subnet over a 7d or 30d window: the distinct deregistered hotkeys, the NeuronDeregistered event count, and the average deregistrations per hotkey, DERIVED from UID reuse in the NeuronRegistered stream (NeuronDeregistered has never been emitted by the runtime). Raw deregistration/eviction activity — the exit-side companion to the NeuronRegistered demand in GET /api/v1/subnets/{netuid}/registrations and the account_events companion to the neuron_daily churn in GET /api/v1/subnets/{netuid}/turnover (net snapshot change, not raw event volume). The card carries a `derivation` block stating how many window registrations had no observable previous holder, and a `degraded` block when nothing derived it.
+         * @description Observed neuron evictions for one subnet over 7d or 30d (default 7d). The projection counts a NeuronRegistered event when it reuses a UID held by a different hotkey. The counts and events describe the requested subnet. Each event gives the UID, displaced and incoming hotkeys, block, observation time, and known tenure in blocks. The derivation counters describe the whole network. A registration with no observed previous holder may be a first use of the slot, so unattributed registrations cannot be added to the observed eviction count. Counts can still be returned when the event index is unavailable. A degraded marker means the rollup could not answer the window.
          */
         get: operations["subnetDeregistrations"];
         put?: never;
@@ -11095,10 +11095,10 @@ export interface components {
             detail?: string;
             reason: string;
         };
-        /** @description How a deregistration feed was derived (#9307). NeuronDeregistered has never been emitted, so deregistrations are derived from UID reuse: a NeuronRegistered on a (netuid, uid) slot already held by a different hotkey IS the deregistration of the previous occupant. unattributed_registrations is the honest part -- the published totals are a LOWER BOUND by that many events, because those registrations displaced a holder the derivation's lookback cannot name. */
+        /** @description Network-wide evidence behind a deregistration projection. A NeuronRegistered event that assigns an occupied UID to a different hotkey witnesses the previous holder's eviction. Registrations without an observed previous holder may be first uses of a slot or unobserved evictions. */
         DeregistrationDerivation: {
             /**
-             * @description True when the count is a floor rather than a measurement: some registrations in the window displaced a holder the derivation's lookback cannot name, so the real figure is higher by at least `unattributed_registrations`. Treat the value as 'at least this many', never as a total.
+             * @description True when the derivation could not observe a previous holder for some registrations. Treat the observed eviction count as a lower bound. Unattributed registrations may include first uses of a slot.
              * @example true
              */
             is_lower_bound: boolean;
@@ -15246,7 +15246,7 @@ export interface components {
             ranked_count: number;
             schema_version: number;
         };
-        /** @description Per-subnet neuron-deregistration activity over a window (#5719). Zeroed card (0 counts) on a cold/absent store. Mirrors GET /api/v1/subnets/{netuid}/deregistrations. */
+        /** @description Observed neuron evictions for one subnet over 7d or 30d (default 7d). The projection counts a NeuronRegistered event when it reuses a UID held by a different hotkey. The counts and events describe the requested subnet. Each event gives the UID, displaced and incoming hotkeys, block, observation time, and known tenure in blocks. The derivation counters describe the whole network. A registration with no observed previous holder may be a first use of the slot, so unattributed registrations cannot be added to the observed eviction count. Counts can still be returned when the event index is unavailable. A degraded marker means the rollup could not answer the window. */
         SubnetDeregistrationsArtifact: {
             degraded?: components["schemas"]["DegradedInfo"] | null;
             deregistrations: number;
@@ -42731,7 +42731,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Payment is required for this operation. Requests without payment and rejected payments receive a fresh x402 quote. The direct JSON quote is also base64-encoded in PAYMENT-REQUIRED. Malformed payment encoding returns 400; replay conflicts and uncertain settlement outcomes use 409 or 503 instead. */
+            /** @description Payment is optional for this operation. Requests without payment use anonymous limits; rejected payments receive a fresh x402 quote. The direct JSON quote is also base64-encoded in PAYMENT-REQUIRED. Malformed payment encoding returns 400; replay conflicts and uncertain settlement outcomes use 409 or 503 instead. */
             402: {
                 headers: {
                     "payment-required": components["headers"]["X402PaymentRequired"];

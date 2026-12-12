@@ -54,7 +54,7 @@ description: Every Subnets endpoint in the metagraphed API, with its method and 
 - [Subnet Deregistration Ranking History](/docs/api-reference/subnets/subnet-deregistration-ranking-history) — `GET /api/v1/subnets/{netuid}/deregistration-ranking/history`\
   Fetch one subnet's deregistration-rank trajectory.
 - [Subnet Deregistrations](/docs/api-reference/subnets/subnet-deregistrations) — `GET /api/v1/subnets/{netuid}/deregistrations`\
-  Fetch neuron-deregistration activity for one subnet over a 7d or 30d window: the distinct deregistered hotkeys, the NeuronDeregistered event count, and the average deregistrations per hotkey, DERIVED from UID reuse in the NeuronRegistered stream (NeuronDeregistered has never been emitted by the runtime).
+  Observed neuron evictions for one subnet over 7d or 30d (default 7d).
 - [Subnet Detail](/docs/api-reference/subnets/subnet-detail) — `GET /api/v1/subnets/{netuid}`\
   Fetch per-subnet detail.
 - [Subnet Detail By Network](/docs/api-reference/subnets/subnet-detail-by-network) — `GET /api/v1/{network}/subnets/{netuid}`\

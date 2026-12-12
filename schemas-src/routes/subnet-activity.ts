@@ -38,6 +38,16 @@ export type SubnetAxonRemovalsArtifact = z.infer<
   typeof SubnetAxonRemovalsArtifactSchema
 >;
 
+export const SUBNET_DEREGISTRATIONS_DESCRIPTION =
+  "Observed neuron evictions for one subnet over 7d or 30d (default 7d). The projection " +
+  "counts a NeuronRegistered event when it reuses a UID held by a different hotkey. " +
+  "The counts and events describe the requested subnet. Each event gives the UID, displaced " +
+  "and incoming hotkeys, block, observation time, and known tenure in blocks. The derivation " +
+  "counters describe the whole network. A registration with no observed previous holder may be " +
+  "a first use of the slot, so unattributed registrations cannot be added to the observed " +
+  "eviction count. Counts can still be returned when the event index is unavailable. A degraded " +
+  "marker means the rollup could not answer the window.";
+
 export const SubnetDeregistrationsArtifactSchema = z
   .object({
     schema_version: z.int(),
@@ -60,10 +70,8 @@ export const SubnetDeregistrationsArtifactSchema = z
      * DELIBERATELY NOT A RISK SCORE. Publishing one would be a model presented
      * as a measurement, the failure `is_lower_bound` exists to prevent.
      *
-     * Same lower-bound caveat as the counts: an eviction whose displaced
-     * holder registered before the lookback cannot be attributed, and those
-     * are counted in `derivation.unattributed_registrations` rather than
-     * appearing here with a guessed hotkey.
+     * A registration with no observed previous holder is omitted from these
+     * rows and counted in the network-wide derivation diagnostics.
      */
     events: z
       .array(
@@ -91,9 +99,7 @@ export const SubnetDeregistrationsArtifactSchema = z
     degraded: EventStreamDegradedSchema.nullable().optional(),
   })
   .strict()
-  .describe(
-    "Per-subnet neuron-deregistration activity over a window (#5719). Zeroed card (0 counts) on a cold/absent store. Mirrors GET /api/v1/subnets/{netuid}/deregistrations.",
-  );
+  .describe(SUBNET_DEREGISTRATIONS_DESCRIPTION);
 export type SubnetDeregistrationsArtifact = z.infer<
   typeof SubnetDeregistrationsArtifactSchema
 >;

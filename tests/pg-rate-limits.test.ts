@@ -102,7 +102,7 @@ function fixture() {
               }
               return { changes: removed };
             }
-            const [binding, key, second, expiry] = values;
+            const [binding, key, second, cost, expiry] = values;
             if (text.startsWith("DELETE")) {
               for (const [name, b] of buckets)
                 if (
@@ -114,13 +114,13 @@ function fixture() {
             } else {
               const name = id(binding, key, second);
               const bucket = buckets.get(name);
-              if (bucket) bucket.count += 1;
+              if (bucket) bucket.count += Number(cost);
               else
                 buckets.set(name, {
                   binding: String(binding),
                   key: key as Buffer,
                   second: Number(second),
-                  count: 1,
+                  count: Number(cost),
                   expires: Number(expiry),
                 });
             }
@@ -225,6 +225,11 @@ test("policy, key and stored-counter bounds fail explicitly", async () => {
   ]);
   for (const key of [null, "", "x".repeat(1025), "\ud800"])
     await assert.rejects(api.bindings.A.limit({ key: key as string }));
+  for (const cost of [0, -1, 0.5, Number.MAX_SAFE_INTEGER + 1])
+    await assert.rejects(api.bindings.A.limit({ key: "valid", cost }));
+  assert.deepEqual(await api.bindings.A.limit({ key: "valid", cost: 2 }), {
+    success: false,
+  });
   for (const value of [
     null,
     {},
