@@ -1,5 +1,7 @@
 import { LEGACY_EMISSION_SHARE_DESCRIPTION } from "../schemas-src/legacy-emission-share.ts";
+import { buildEconomicsTrends } from "./neuron-history.ts";
 import { buildSubnetPriceShareComposition } from "./subnet-price-share-composition.ts";
+import { buildTaoUsdSeries } from "./tao-usd-series.ts";
 import {
   CONTRACT_VERSION,
   ARTIFACT_BASE_PATH,
@@ -8469,6 +8471,53 @@ function openApiExampleForRoute(
   const example =
     rowOf(sampleFromSchema(responseSchema, componentSchemas)) ??
     EMPTY_CONTRACT_ROW;
+  if (entry.id === "economics-trends") {
+    return {
+      ...example,
+      data: buildEconomicsTrends(
+        [
+          {
+            snapshot_date: "2026-06-02",
+            total_stake_tao: 12500.5,
+            alpha_price_tao: 0.03125,
+            validator_count: 64,
+            miner_count: 192,
+            emission_share: 0.007752,
+          },
+        ],
+        { window: "30d", windowDays: 30 },
+      ),
+    };
+  }
+  if (entry.id === "tao-usd") {
+    const observedAt = Date.parse("2026-08-03T00:02:00.000Z");
+    return {
+      ...example,
+      data: buildTaoUsdSeries(
+        [
+          {
+            observed_at: observedAt,
+            block_number: 8242062,
+            usd_per_tao: 198,
+            price_basis: "wrapped_onchain_median",
+            eth_usd: 1900,
+            pool_count: 2,
+          },
+          {
+            observed_at: observedAt - 60_000,
+            block_number: 8242057,
+            usd_per_tao: 196,
+          },
+          {
+            observed_at: observedAt - 120_000,
+            block_number: 8242052,
+            usd_per_tao: null,
+          },
+        ],
+        { window: "1h", now: () => observedAt + 1000 },
+      ),
+    };
+  }
   if (entry.id === "subnet-price-share-composition") {
     // The generic sampler includes optional degradation independently of the
     // measurements. Use the canonical decline so the worked example cannot
