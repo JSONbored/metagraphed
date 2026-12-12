@@ -105,7 +105,8 @@ test.describe("Validator basket holdings", () => {
           data: {
             block_number: 9_699_210,
             summary: {
-              nav_tao: "140774116426904167",
+              nav_tao: "130000000000000001",
+              spot_nav_tao: "140774116426904167",
               holdings: [
                 {
                   netuid: 7,
@@ -150,8 +151,15 @@ test.describe("Validator basket holdings", () => {
     const realizable = table.getByText("130000000.000000001τ", { exact: true });
     for (const colorScheme of ["dark", "light"] as const) {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await expect(page.locator("html")).toHaveAttribute("data-theme", colorScheme);
       for (const width of [375, 768, 1280]) {
         await page.setViewportSize({ width, height: 900 });
+        await expect(
+          basket.locator(".mg-fact").filter({ hasText: "Spot NAV" }).locator(".mg-fact-value"),
+        ).toHaveText("140.77Mτ");
+        await expect(
+          basket.locator(".mg-fact").filter({ hasText: "Realizable NAV" }).locator(".mg-fact-value"),
+        ).toHaveText("130.00Mτ");
         await expect(disclosure).toBeVisible();
         if (width === 375) {
           await disclosure.tap();

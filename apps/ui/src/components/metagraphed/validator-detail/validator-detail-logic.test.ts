@@ -109,6 +109,7 @@ describe("validator basket, live", () => {
   const live: ValidatorBasketLive = {
     block_number: 7_000_000,
     nav_tao: "369000000000",
+    spot_nav_tao: "400000000000",
     shares: "386",
     holdings: [
       { netuid: 3, alpha: "5", spot_tao: "1000000000", realizable_tao: "900000000" },
@@ -131,15 +132,29 @@ describe("validator basket, live", () => {
   it("reads frozen over enabled and dashes a missing stake price", () => {
     const facts = validatorBasketFacts(live)!;
     expect(facts.map((fact) => fact.label)).toEqual([
-      "Basket NAV",
+      "Spot NAV",
+      "Realizable NAV",
       "Trading",
       "Tradable now",
       "Stake price",
     ]);
-    expect(facts[1].value).toBe("Frozen");
-    expect(facts[3].value).toBe("—");
-    expect(validatorBasketFacts({ ...live, trading_frozen: false })![1].value).toBe("Enabled");
-    expect(validatorBasketFacts({ ...live, trading_enabled: null })![1].value).toBe("—");
+    expect(facts[2].value).toBe("Frozen");
+    expect(facts[4].value).toBe("—");
+    expect(validatorBasketFacts({ ...live, trading_frozen: false })![2].value).toBe("Enabled");
+    expect(validatorBasketFacts({ ...live, trading_enabled: null })![2].value).toBe("—");
+  });
+
+  it("reports spot and realizable NAV independently, including zero and missing marks", () => {
+    expect(validatorBasketFacts(live)!.slice(0, 2)).toEqual([
+      { label: "Spot NAV", value: "400.00τ" },
+      { label: "Realizable NAV", value: "369.00τ" },
+    ]);
+    expect(validatorBasketFacts({ ...live, nav_tao: "0", spot_nav_tao: null })!.slice(0, 2)).toEqual(
+      [
+        { label: "Spot NAV", value: "—" },
+        { label: "Realizable NAV", value: "0τ" },
+      ],
+    );
   });
 
   it("orders holdings by spot value and sets each beside its target share", () => {

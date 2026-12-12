@@ -13549,6 +13549,7 @@ export const validatorBasketLiveQuery = (hotkey: string) =>
         data: {
           block_number: nonNegativeInteger(d.block_number),
           nav_tao: summary ? unsignedText(summary.nav_tao) : null,
+          spot_nav_tao: summary ? unsignedText(summary.spot_nav_tao) : null,
           shares: summary ? unsignedText(summary.shares) : null,
           holdings,
           trading_enabled: trading ? (booleanValue(trading.enabled) ?? null) : null,
