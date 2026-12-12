@@ -5783,6 +5783,8 @@ export interface ValidatorBasketLive {
  * bracket it; otherwise its status says why. */
 export interface ValidatorBasketReturns {
   methodology_version: number | null;
+  capture_block: string | null;
+  first_sample_block: string | null;
   windows: {
     window: string;
     status: string;
@@ -5801,6 +5803,9 @@ export interface ValidatorBasketReturns {
 export interface ValidatorBasketTargets {
   accepted_at: string | null;
   stale: boolean | null;
+  capture_block: string | null;
+  /** False only when a completed capture measured the basket's absence. */
+  fund_present: boolean | null;
   targets_count: number | null;
   targets: { netuid: number; weight: number }[];
 }

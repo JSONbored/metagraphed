@@ -15,6 +15,8 @@ import {
   validatorBasketFacts,
   validatorBasketReturnRows,
   validatorBasketRows,
+  basketAbsenceNote,
+  basketHasLiveEvidence,
   basketHasTargets,
   basketHoldingsCaption,
 } from "./validator-detail-logic";
@@ -129,6 +131,16 @@ describe("validator basket, live", () => {
     expect(validatorBasketFacts({ ...live, block_number: null })).toBeNull();
   });
 
+  it("requires a fund observation before treating a finalized summary as current", () => {
+    const empty = { ...live, nav_tao: "0", spot_nav_tao: "0", shares: "0", holdings: [] };
+    expect(basketHasLiveEvidence(empty)).toBe(false);
+    expect(basketHasLiveEvidence({ ...empty, stake_price: "1.000" })).toBe(true);
+    expect(basketHasLiveEvidence({ ...empty, shares: "1" })).toBe(true);
+    expect(basketHasLiveEvidence({ ...empty, holdings: live.holdings })).toBe(true);
+    expect(basketHasLiveEvidence(undefined)).toBe(false);
+    expect(basketHasLiveEvidence({ ...live, block_number: null })).toBe(false);
+  });
+
   it("reads frozen over enabled and dashes a missing stake price", () => {
     const facts = validatorBasketFacts(live)!;
     expect(facts.map((fact) => fact.label)).toEqual([
@@ -161,6 +173,8 @@ describe("validator basket, live", () => {
     const rows = validatorBasketRows(live, {
       accepted_at: null,
       stale: null,
+      capture_block: null,
+      fund_present: null,
       targets_count: null,
       targets: [{ netuid: 104, weight: 65_535 }],
     });
@@ -174,6 +188,8 @@ describe("validator basket, live", () => {
     const capture = {
       accepted_at: "2026-12-11T13:01:38Z",
       stale: true,
+      capture_block: "9692040",
+      fund_present: true,
       targets_count: 3,
       targets: [
         { netuid: 3, weight: 0 },
@@ -190,7 +206,60 @@ describe("validator basket, live", () => {
   });
 });
 
+describe("basket absence", () => {
+  const capture = {
+    accepted_at: "2026-12-11T13:01:38Z",
+    stale: false,
+    capture_block: "9692100",
+    fund_present: false,
+    targets_count: null,
+    targets: [],
+  };
+  const history = {
+    methodology_version: 2,
+    capture_block: "9692100",
+    first_sample_block: "8766000",
+    windows: [],
+  };
+
+  it("only identifies retirement when a current absence and earlier sample agree", () => {
+    expect(basketAbsenceNote(capture, history)).toBe(
+      "Retired basket. Previously observed and absent at finalized block 9,692,100.",
+    );
+    for (const prior of [
+      undefined,
+      { ...history, first_sample_block: null },
+      { ...history, capture_block: "9691800" },
+      { ...history, first_sample_block: "9692100" },
+    ]) {
+      expect(basketAbsenceNote(capture, prior)).toBe(
+        "No current basket was recorded at finalized block 9,692,100.",
+      );
+    }
+  });
+
+  it("does not infer an absence from a stale or declined capture", () => {
+    for (const current of [
+      undefined,
+      { ...capture, stale: true },
+      { ...capture, stale: null },
+      { ...capture, fund_present: true },
+      { ...capture, fund_present: null },
+      { ...capture, capture_block: null },
+    ]) {
+      expect(basketAbsenceNote(current, history)).toBeNull();
+    }
+  });
+
+  it("keeps equally recent and newer live fund observations ahead of captured absence", () => {
+    expect(basketAbsenceNote(capture, history, 9_692_100)).toBeNull();
+    expect(basketAbsenceNote(capture, history, 9_692_110)).toBeNull();
+    expect(basketAbsenceNote(capture, history, 9_692_099)).toMatch(/^Retired basket/);
+  });
+});
+
 describe("validatorBasketReturnRows", () => {
+  const history = { methodology_version: 1, capture_block: null, first_sample_block: null };
   const window = (overrides: Record<string, unknown>) => ({
     window: "1d",
     status: "served",
@@ -208,12 +277,12 @@ describe("validatorBasketReturnRows", () => {
 
   it("is nothing before the route answers or on its decline", () => {
     expect(validatorBasketReturnRows(undefined)).toEqual([]);
-    expect(validatorBasketReturnRows({ methodology_version: 1, windows: [] })).toEqual([]);
+    expect(validatorBasketReturnRows({ ...history, windows: [] })).toEqual([]);
   });
 
   it("serves a window's returns as percentages, flagging a provisional baseline", () => {
     const [row] = validatorBasketReturnRows({
-      methodology_version: 1,
+      ...history,
       windows: [window({ provisional: true })],
     });
     expect(row).toEqual({
@@ -230,7 +299,7 @@ describe("validatorBasketReturnRows", () => {
 
   it("names why a window is not served instead of showing a zero", () => {
     const rows = validatorBasketReturnRows({
-      methodology_version: 1,
+      ...history,
       windows: [
         window({
           window: "7d",
@@ -273,6 +342,8 @@ describe("basketHoldingsCaption (#12022)", () => {
   const capture = {
     accepted_at: "2026-12-11T13:01:38Z",
     stale: false,
+    capture_block: "9692040",
+    fund_present: true,
     targets_count: 0,
     targets: [],
   };

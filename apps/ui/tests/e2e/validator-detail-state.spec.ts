@@ -93,6 +93,64 @@ test.describe("Validator detail secondary query states", () => {
 test.describe("Validator basket holdings", () => {
   test.use({ hasTouch: true });
 
+  test("reports a retired basket after the completed capture and prior history agree", async ({
+    page,
+  }) => {
+    const capture = {
+      finalized_block: "9699100",
+      accepted_at: "2026-12-11T13:01:38Z",
+      stale: false,
+    };
+    await page.route(`**/api/v1/validators/${HOTKEY}/basket/live`, (route) =>
+      route.fulfill({
+        json: {
+          ok: true,
+          data: {
+            block_number: 9_699_210,
+            summary: { nav_tao: "0", spot_nav_tao: "0", shares: "0", holdings: [] },
+            pricing: null,
+          },
+          meta: {},
+        },
+      }),
+    );
+    await page.route(`**/api/v1/validators/${HOTKEY}/basket`, (route) =>
+      route.fulfill({ json: { ok: true, data: { capture, basket: null, targets: [] }, meta: {} } }),
+    );
+    let releaseHistory: (() => void) | undefined;
+    const historyArrival = new Promise<void>((resolve) => {
+      releaseHistory = resolve;
+    });
+    await page.route(`**/api/v1/validators/${HOTKEY}/basket/history`, async (route) => {
+      await historyArrival;
+      await route.fulfill({
+        json: {
+          ok: true,
+          data: { capture, coverage: { first_sample_block: "8766000" }, returns: [] },
+          meta: {},
+        },
+      });
+    });
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await gotoThroughRestart(page, `/validators/${HOTKEY}`);
+    await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
+    await scrollSectionIntoView(page, "basket");
+    const basket = page.locator("#basket");
+    try {
+      await expect(
+        basket.getByText("No current basket was recorded at finalized block 9,699,100."),
+      ).toBeVisible();
+      await expect(basket.getByText("Spot NAV")).toHaveCount(0);
+    } finally {
+      releaseHistory?.();
+    }
+    await expect(
+      basket.getByText(/Retired basket.*absent at finalized block 9,699,100/),
+    ).toBeVisible();
+    await expect(basket.getByRole("table")).toHaveCount(0);
+  });
+
   test("opens exact holdings and lists additional reward targets in both themes at each width", async ({
     page,
   }) => {
@@ -163,6 +221,9 @@ test.describe("Validator basket holdings", () => {
       const targetHeading = table.getByRole("columnheader", { name: "Target (reward direction)" });
       try {
         await expect(disclosure).toBeVisible();
+        await expect(
+          basket.getByRole("table", { name: /Loading target allocation/ }),
+        ).toBeVisible();
         await expect(targetHeading).toHaveCount(0);
         await disclosure.tap();
         await expect(alpha).toBeVisible();
