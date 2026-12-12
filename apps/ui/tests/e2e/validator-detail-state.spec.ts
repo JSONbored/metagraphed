@@ -121,8 +121,10 @@ test.describe("Validator basket holdings", () => {
         },
       }),
     );
-    await page.route(`**/api/v1/validators/${HOTKEY}/basket`, (route) =>
-      route.fulfill({
+    let targetArrival = Promise.resolve();
+    await page.route(`**/api/v1/validators/${HOTKEY}/basket`, async (route) => {
+      await targetArrival;
+      await route.fulfill({
         json: {
           ok: true,
           data: {
@@ -135,8 +137,8 @@ test.describe("Validator basket holdings", () => {
           },
           meta: {},
         },
-      }),
-    );
+      });
+    });
     await page.setViewportSize({ width: 375, height: 812 });
     const path = `/validators/${HOTKEY}`;
     await gotoThroughRestart(page, path);
@@ -148,12 +150,29 @@ test.describe("Validator basket holdings", () => {
     const spot = table.getByText("140774116.426904167τ", { exact: true });
     const realizable = table.getByText("130000000.000000001τ", { exact: true });
     for (const theme of ["dark", "light"] as const) {
+      let releaseTargets: (() => void) | undefined;
+      targetArrival = new Promise<void>((resolve) => {
+        releaseTargets = resolve;
+      });
       await page.evaluate((value) => localStorage.setItem("mg-theme", value), theme);
       await gotoThroughRestart(page, path);
       await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await page.setViewportSize({ width: 375, height: 900 });
       await scrollSectionIntoView(page, "basket");
+      const targetHeading = table.getByRole("columnheader", { name: "Target (reward direction)" });
+      try {
+        await expect(disclosure).toBeVisible();
+        await expect(targetHeading).toHaveCount(0);
+        await disclosure.tap();
+        await expect(alpha).toBeVisible();
+      } finally {
+        releaseTargets?.();
+      }
       await expect(basket.getByText(/target capture accepted .* \(stale\)/)).toBeVisible();
+      await expect(targetHeading).toBeVisible();
+      await expect(alpha).toBeVisible();
+      await table.getByRole("button", { name: "Collapse row", exact: true }).press("Space");
       for (const width of [375, 768, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         await expect(
