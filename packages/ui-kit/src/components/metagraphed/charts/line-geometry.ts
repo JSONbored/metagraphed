@@ -64,20 +64,41 @@ export function placePoints(
 
 /**
  * A smooth path through the points (Catmull-Rom → cubic Bézier, tension
- * 0.2), the way the reference's `C` commands read. One point → a dot-length
- * move; two → a straight segment.
+ * 0.2). When the source has a fixed sampling interval, start a new subpath
+ * after a missing period. A lone observation in a broken span stays visible.
  */
-export function smoothPath(points: readonly PlacedPoint[]): string {
+export function smoothPath(points: readonly PlacedPoint[], maxGapMs?: number): string {
   if (points.length === 0) return "";
+  if (maxGapMs === undefined) return spanPath(points, 0, points.length, false);
+
+  const spans: string[] = [];
+  let start = 0;
+  for (let i = 1; i < points.length; i++) {
+    if (points[i]!.t - points[i - 1]!.t <= maxGapMs) continue;
+    spans.push(spanPath(points, start, i, true));
+    start = i;
+  }
+  spans.push(spanPath(points, start, points.length, true));
+  return spans.join(" ");
+}
+
+function spanPath(
+  points: readonly PlacedPoint[],
+  start: number,
+  end: number,
+  showIsolatedPoint: boolean,
+): string {
   const f = (n: number) => (Math.round(n * 100) / 100).toString();
-  if (points.length === 1) return `M${f(points[0]!.x)} ${f(points[0]!.y)}`;
-  let d = `M${f(points[0]!.x)} ${f(points[0]!.y)}`;
+  const first = points[start]!;
+  let d = `M${f(first.x)} ${f(first.y)}`;
+  // A zero-length horizontal stroke has a dot with the chart's round cap.
+  if (end === start + 1 && showIsolatedPoint) return `${d} h0`;
   const k = 0.2;
-  for (let i = 0; i < points.length - 1; i++) {
-    const p0 = points[Math.max(0, i - 1)]!;
+  for (let i = start; i < end - 1; i++) {
+    const p0 = points[Math.max(start, i - 1)]!;
     const p1 = points[i]!;
     const p2 = points[i + 1]!;
-    const p3 = points[Math.min(points.length - 1, i + 2)]!;
+    const p3 = points[Math.min(end - 1, i + 2)]!;
     const c1x = p1.x + (p2.x - p0.x) * k;
     const c1y = p1.y + (p2.y - p0.y) * k;
     const c2x = p2.x - (p3.x - p1.x) * k;

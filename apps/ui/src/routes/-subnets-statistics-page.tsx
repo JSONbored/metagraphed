@@ -305,6 +305,7 @@ export function SubnetStatisticsPage() {
               <LineWithWindow
                 id={`sn-${netuid}-stat`}
                 points={points}
+                daily
                 window={{ from: points[0]!.t, to: points[points.length - 1]!.t }}
                 unit=""
                 formatValue={(value) => format(value)}

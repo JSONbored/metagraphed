@@ -567,6 +567,7 @@ export function ExplorerPage() {
                 <LineWithWindow
                   id="chain-fees"
                   points={points}
+                  daily
                   window={{ from: points[0]!.t, to: points[points.length - 1]!.t }}
                   unit="τ"
                   formatValue={(value) => fmtTao(value, 4)}
@@ -595,6 +596,7 @@ export function ExplorerPage() {
               <LineWithWindow
                 id="chain-transfers"
                 points={transferLine}
+                daily
                 window={{ from: transferLine[0]!.t, to: transferLine[transferLine.length - 1]!.t }}
                 unit={transferIsVolume ? "τ" : "transfers"}
                 formatValue={formatTransferValue}

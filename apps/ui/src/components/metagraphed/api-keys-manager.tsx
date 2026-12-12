@@ -610,6 +610,7 @@ function UsageDashboard({
         <LineWithWindow
           compact
           points={requestPoints}
+          daily
           window={{ from: requestPoints[0]!.t, to: requestPoints[requestPoints.length - 1]!.t }}
           unit="requests per day"
           formatValue={(v) => formatNumber(v)}

@@ -63,6 +63,13 @@ describe("smoothPath", () => {
     expect(smoothPath(placePoints([{ t: 1, v: 1 }]))).toMatch(/^M564 /);
     expect(smoothPath([])).toBe("");
   });
+  it("breaks fixed-interval paths at missing readings and keeps isolated points", () => {
+    const points = placePoints([1, 2, 4, 7, 8].map((t) => ({ t, v: t + 2 })));
+    const spans = smoothPath(points, 1).match(/M[^M]*/g) ?? [];
+    expect(spans.map((span) => (span.match(/ C/g) ?? []).length)).toEqual([1, 0, 1]);
+    expect(spans[1]?.trimEnd()).toMatch(/ h0$/);
+    expect(smoothPath(points).match(/M/g)).toHaveLength(1);
+  });
 });
 
 describe("windowDelta", () => {
