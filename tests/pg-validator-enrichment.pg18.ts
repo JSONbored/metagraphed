@@ -210,7 +210,15 @@ async function compare() {
     const actual = await worker.fetch(request.clone(), nativeEnv(), ctx);
     assert.equal(actual.status, reference.next(path), path);
     const expected = await expectedBody(path, reference.next(path) as string);
-    assert.equal(alignedText(await actual.text(), expected), expected, path);
+    let body = await actual.text();
+    if (path.endsWith("/portfolio")) {
+      // This fixture has no stake-capital store. Check the new field before
+      // comparing the rest of the response with the recorded contract.
+      const { stake_breakdown, ...recordedFields } = JSON.parse(body);
+      assert.equal(stake_breakdown, null, path);
+      body = JSON.stringify(recordedFields);
+    }
+    assert.equal(alignedText(body, expected), expected, path);
     await Promise.all(pending);
   }
 }

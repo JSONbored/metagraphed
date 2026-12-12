@@ -3778,7 +3778,9 @@ export function normalizeAccountStakeBreakdown(
   return {
     root_stake_tao: root,
     alpha_stake_tao:
-      alphaValue !== undefined && alphaValue >= 0 && subnets.every(({ stake_tao }) => stake_tao !== null)
+      alphaValue !== undefined &&
+      alphaValue >= 0 &&
+      subnets.every(({ stake_tao }) => stake_tao !== null)
         ? alphaValue
         : null,
     subnets: subnets.sort((a, b) => a.netuid - b.netuid),
@@ -11914,24 +11916,7 @@ export function validateNextCursor(
 /** Pages on the infinite query carry the validation flag for the UI. */
 export type InfinitePage<T> = ApiResult<T[]> & { cursorInvalid?: boolean };
 
-async function fetchInfinitePage<T>(
-  path: string,
-  key: string,
-  baseParams: QueryParams,
-  pageParam: string,
-  signal?: AbortSignal,
-): Promise<InfinitePage<T>> {
-  const params: QueryParams = { ...baseParams };
-  if (pageParam) params.cursor = pageParam;
-  const res = await fetchList<T>(path, key, params, signal);
-  const v = validateNextCursor(res.meta, pageParam || undefined);
-  // Stash the validated cursor in meta so getNextPageParam can read it
-  // without re-running validation.
-  const meta = { ...(res.meta ?? {}), _next_cursor: v.cursor };
-  return { ...res, meta, cursorInvalid: v.invalid };
-}
-
-/** Read the validated next cursor stashed on infinite-list meta by fetchInfinitePage. */
+/** Read the validated next cursor from an infinite-list page. */
 export function getNextPageParam(last: { meta?: Record<string, unknown> }): string | undefined {
   const nc = last.meta?._next_cursor as string | null | undefined;
   return nc ?? undefined;

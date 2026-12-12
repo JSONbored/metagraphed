@@ -309,7 +309,10 @@ describe("buildAccountPortfolio with the stake capital read", () => {
       buildAccountPortfolio(ROWS, SS58, { capital: { holdings, pools } }),
     );
 
-    assert.deepEqual(card.positions.map(({ netuid }) => netuid), [7, 12, 12]);
+    assert.deepEqual(
+      card.positions.map(({ netuid }) => netuid),
+      [7, 12, 12],
+    );
     assert.equal(card.stake_captured_at, new Date(capturedAt).toISOString());
     assert.equal(card.total_stake_tao, null);
     assert.deepEqual(card.stake_breakdown, {
@@ -341,7 +344,10 @@ describe("buildAccountPortfolio with the stake capital read", () => {
     });
 
     const priced = buildAccountPortfolio([], SS58, {
-      capital: { holdings: { capturedAt, rows: holdings.rows.slice(1) }, pools },
+      capital: {
+        holdings: { capturedAt, rows: holdings.rows.slice(1) },
+        pools,
+      },
     });
     assert.equal(priced.stake_breakdown?.alpha_stake_tao, 3);
     assert.equal(priced.total_stake_tao, 8);

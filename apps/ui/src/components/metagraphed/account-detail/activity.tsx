@@ -44,8 +44,7 @@ const signedCallColumns: DataTableColumn<Extrinsic>[] = [
     key: "extrinsic_index",
     label: "Extrinsic",
     kind: "link",
-    value: (row) =>
-      eventExtrinsicHref(row) ? `${row.block_number}-${row.extrinsic_index}` : "—",
+    value: (row) => (eventExtrinsicHref(row) ? `${row.block_number}-${row.extrinsic_index}` : "—"),
     href: (row) => eventExtrinsicHref(row) ?? undefined,
   },
 ];

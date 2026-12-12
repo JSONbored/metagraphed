@@ -161,7 +161,9 @@ test.describe("account detail query states", () => {
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         const rootClaim = page.locator("#baskets");
         await rootClaim.scrollIntoViewIfNeeded();
-        await expect(rootClaim.getByText("Claim preview incomplete for this account")).toBeVisible();
+        await expect(
+          rootClaim.getByText("Claim preview incomplete for this account"),
+        ).toBeVisible();
         const legend = rootClaim.locator(".mg-section-legend");
         for (const label of ["Claimable now", "Forfeited if claimed now"]) {
           await expect(
@@ -531,7 +533,9 @@ test.describe("account detail query states", () => {
         await expect(positions).toContainText(
           "No position relationships recorded in this response.",
         );
-        await expect(positions).toContainText("Recorded ties describe account-to-hotkey relationships");
+        await expect(positions).toContainText(
+          "Recorded ties describe account-to-hotkey relationships",
+        );
         await expect(positions).toContainText("Relationship snapshot");
         await expect(positions).toContainText("Stake snapshot 7/6/2026, 2:00:00 PM UTC");
         await expect(positions).toContainText("1 of 2 held subnets priced");

@@ -97,8 +97,7 @@ export const AccountPortfolioArtifactSchema = z
       .describe(
         "This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), plus Root principal in TAO. Null when any held subnet has no price, or when capital_source is null. A confirmed empty position has a value of zero.",
       ),
-    stake_breakdown: AccountStakeBreakdownSchema
-      .nullable()
+    stake_breakdown: AccountStakeBreakdownSchema.nullable()
       .optional()
       .describe(
         "Root principal and application subnet positions from the same pool-backed read as total_stake_tao. Published values reconcile at rao precision. Null when the read is unavailable. Older cached responses can omit it.",
