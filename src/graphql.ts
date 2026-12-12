@@ -682,11 +682,8 @@ import {
   loadSubnetDeregistrationsFromArtifact,
   markDeregistrationsNotDerived,
 } from "./chain-deregistrations-artifact.ts";
-import {
-  loadChainStakeFlow,
-  loadSubnetStakeFlowFromChainCore,
-  UNCACHED_STAKE_FLOW_COLD_DAYS,
-} from "./chain-core-stake-flow.ts";
+import { loadChainStakeFlow } from "./chain-core-stake-flow.ts";
+import { loadSubnetStakeFlow } from "./subnet-stake-flow-market.ts";
 import { buildAccountPortfolio } from "./account-portfolio.ts";
 import { YIELD_WINDOW_DAYS } from "./stake-capital-store.ts";
 import { unavailableAccountPositions } from "./account-nominator-positions.ts";
@@ -4316,24 +4313,11 @@ const rootValue = {
     // than the one a caller actually gets. tests/graphql.test.ts pins the
     // dispatch-level rejection.
     const directionParam = direction ?? DEFAULT_STAKE_FLOW_DIRECTION;
-    const params = new URLSearchParams();
-    params.set("window", windowParam);
-    params.set("direction", directionParam);
-    // Same tryDataApiTier(METAGRAPH_ACCOUNT_EVENTS_SOURCE) -> { data } ->
-    // buildStakeFlow([]) zeroed-card fallback handleSubnetStakeFlow uses;
-    // direction only narrows the live query, so a cold tier degrades to the same
-    // zeroed card the direction-less builder produces.
     const data =
-      // NO TIER READ (#10190): METAGRAPH_ACCOUNT_EVENTS_SOURCE reads "retired" in
-      // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
-      // resolved to null before it could touch DATA_API.
-      // This subnet's groups of the chain core's account index, the reader
-      // REST and MCP share (src/chain-core-stake-flow.ts).
       ((
-        await loadSubnetStakeFlowFromChainCore(context.env, netuid, {
+        await loadSubnetStakeFlow(context.env, netuid, {
           window: windowParam,
           direction: directionParam,
-          coldDaysMax: UNCACHED_STAKE_FLOW_COLD_DAYS,
         })
       )?.data as Row | undefined) ??
       buildStakeFlow([], netuid, { window: windowParam });

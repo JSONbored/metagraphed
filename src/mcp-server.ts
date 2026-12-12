@@ -351,11 +351,8 @@ import {
   loadSubnetDeregistrationsFromArtifact,
   markDeregistrationsNotDerived,
 } from "./chain-deregistrations-artifact.ts";
-import {
-  loadChainStakeFlow,
-  loadSubnetStakeFlowFromChainCore,
-  UNCACHED_STAKE_FLOW_COLD_DAYS,
-} from "./chain-core-stake-flow.ts";
+import { loadChainStakeFlow } from "./chain-core-stake-flow.ts";
+import { loadSubnetStakeFlow } from "./subnet-stake-flow-market.ts";
 import { loadChainActivityFromArtifact } from "./chain-activity-artifact.ts";
 import { loadChainCallsFromArtifact } from "./chain-calls-artifact.ts";
 import { loadChainFeesFromArtifact } from "./chain-fees-artifact.ts";
@@ -9176,16 +9173,10 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         );
       }
       return (
-        // NO TIER READ (#10190): METAGRAPH_ACCOUNT_EVENTS_SOURCE reads "retired" in
-        // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
-        // resolved to null before it could touch DATA_API.
-        // This subnet's groups of the chain core's account index
-        // (src/chain-core-stake-flow.ts).
         (
-          await loadSubnetStakeFlowFromChainCore(ctx.env, netuid, {
+          await loadSubnetStakeFlow(ctx.env, netuid, {
             window,
             direction,
-            coldDaysMax: UNCACHED_STAKE_FLOW_COLD_DAYS,
           })
         )?.data ?? buildStakeFlow([], netuid, { window })
       );

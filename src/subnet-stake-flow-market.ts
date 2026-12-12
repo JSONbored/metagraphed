@@ -12,12 +12,36 @@ import {
 } from "./stake-flow.ts";
 import {
   kindForDirection,
+  loadSubnetStakeFlowFromChainCore,
   type SubnetStakeFlowRead,
+  UNCACHED_STAKE_FLOW_COLD_DAYS,
 } from "./chain-core-stake-flow.ts";
+import { selectedMarketStore } from "./market-store.ts";
 import type { MarketStore } from "./pg-market.ts";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
+
+/** Use the same covered market window and bounded fallback on every surface. */
+export async function loadSubnetStakeFlow(
+  env: unknown,
+  netuid: number,
+  query: { window?: string | null; direction?: string | null },
+): Promise<SubnetStakeFlowRead | null> {
+  let market: MarketStore | null;
+  try {
+    market = selectedMarketStore(env);
+  } catch {
+    market = null;
+  }
+  return (
+    (await loadSubnetStakeFlowFromMarket(market, netuid, query)) ??
+    (await loadSubnetStakeFlowFromChainCore(env, netuid, {
+      ...query,
+      coldDaysMax: UNCACHED_STAKE_FLOW_COLD_DAYS,
+    }))
+  );
+}
 
 /**
  * One subnet's stake flow from market.candles (migration 0074): the buy and
