@@ -14,15 +14,18 @@ export type Scalars = {
   JSON: { input: unknown; output: unknown; }
 };
 
-/** Signing-activity aggregate from the extrinsics tier, matched by signer only. tx_count / total_fee_tao / last_tx_* are all-time over every extrinsic this address has signed; modules_called is the pallet mix over the newest 1000 only, with modules_called_capped true when that window is incomplete. An account queried by a key that did not sign returns tx_count 0, modules_called_capped false, other fields null/empty. */
+/** Signing activity matched by signer only. The block bounds `indexed_from_block` and `indexed_through_block` qualify `tx_count` and the latest signed transaction. `tx_count_capped` marks a lower bound inside that range. The signer index provides no fee or pallet data, so `total_fee_tao` is null and `modules_called_capped` marks an unavailable breakdown when the count is positive. When the block bounds are absent, this response carries no indexed signing measurement. */
 export type AccountActivity = {
   __typename?: 'AccountActivity';
+  indexed_from_block?: Maybe<Scalars['Int']['output']>;
+  indexed_through_block?: Maybe<Scalars['Int']['output']>;
   last_tx_at?: Maybe<Scalars['String']['output']>;
   last_tx_block?: Maybe<Scalars['Int']['output']>;
   modules_called: Array<AccountModuleCall>;
   modules_called_capped: Scalars['Boolean']['output'];
   total_fee_tao?: Maybe<Scalars['Float']['output']>;
   tx_count: Scalars['Int']['output'];
+  tx_count_capped?: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** One account's autostake: the destination hotkey per subnet it set as a coldkey, the coldkeys that autostake into it as a hotkey, and its newest AutoStakeAdded events. Mirrors GET /api/v1/accounts/{ss58}/autostake. */
@@ -952,7 +955,7 @@ export type AccountSubnets = {
 
 export type AccountSummary = {
   __typename?: 'AccountSummary';
-  /** Signing-activity aggregate from the extrinsics tier, matched by signer only. tx_count / total_fee_tao / last_tx_* are all-time over every extrinsic this address has signed; modules_called is the pallet mix over the newest 1000 only, with modules_called_capped true when that window is incomplete. An account queried by a key that did not sign returns tx_count 0, modules_called_capped false, other fields null/empty. */
+  /** Signing activity matched by signer only. The block bounds `indexed_from_block` and `indexed_through_block` qualify `tx_count` and the latest signed transaction. `tx_count_capped` marks a lower bound inside that range. The signer index provides no fee or pallet data, so `total_fee_tao` is null and `modules_called_capped` marks an unavailable breakdown when the count is positive. When the block bounds are absent, this response carries no indexed signing measurement. */
   activity?: Maybe<AccountActivity>;
   event_count: Scalars['Int']['output'];
   event_kinds?: Maybe<Array<AccountEventKind>>;
@@ -12147,12 +12150,15 @@ export type ResolversParentTypes = ResolversObject<{
 }>;
 
 export type AccountActivityResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountActivity'] = ResolversParentTypes['AccountActivity']> = ResolversObject<{
+  indexed_from_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  indexed_through_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   last_tx_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   last_tx_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   modules_called?: Resolver<Array<ResolversTypes['AccountModuleCall']>, ParentType, ContextType>;
   modules_called_capped?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   total_fee_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   tx_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  tx_count_capped?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
 }>;
 
 export type AccountAutostakeResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountAutostake'] = ResolversParentTypes['AccountAutostake']> = ResolversObject<{

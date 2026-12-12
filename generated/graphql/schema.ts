@@ -8860,7 +8860,7 @@ type AccountSummary {
   recent_events: [AccountEvent!]
 
   """
-  Signing-activity aggregate from the extrinsics tier, matched by signer only. tx_count / total_fee_tao / last_tx_* are all-time over every extrinsic this address has signed; modules_called is the pallet mix over the newest 1000 only, with modules_called_capped true when that window is incomplete. An account queried by a key that did not sign returns tx_count 0, modules_called_capped false, other fields null/empty.
+  Signing activity matched by signer only. The block bounds \`indexed_from_block\` and \`indexed_through_block\` qualify \`tx_count\` and the latest signed transaction. \`tx_count_capped\` marks a lower bound inside that range. The signer index provides no fee or pallet data, so \`total_fee_tao\` is null and \`modules_called_capped\` marks an unavailable breakdown when the count is positive. When the block bounds are absent, this response carries no indexed signing measurement.
   """
   activity: AccountActivity
   labels: [AccountLabel!]
@@ -8880,7 +8880,7 @@ type AccountRegistration {
 }
 
 """
-Signing-activity aggregate from the extrinsics tier, matched by signer only. tx_count / total_fee_tao / last_tx_* are all-time over every extrinsic this address has signed; modules_called is the pallet mix over the newest 1000 only, with modules_called_capped true when that window is incomplete. An account queried by a key that did not sign returns tx_count 0, modules_called_capped false, other fields null/empty.
+Signing activity matched by signer only. The block bounds \`indexed_from_block\` and \`indexed_through_block\` qualify \`tx_count\` and the latest signed transaction. \`tx_count_capped\` marks a lower bound inside that range. The signer index provides no fee or pallet data, so \`total_fee_tao\` is null and \`modules_called_capped\` marks an unavailable breakdown when the count is positive. When the block bounds are absent, this response carries no indexed signing measurement.
 """
 type AccountActivity {
   tx_count: Int!
@@ -8889,6 +8889,9 @@ type AccountActivity {
   total_fee_tao: Float
   modules_called: [AccountModuleCall!]!
   modules_called_capped: Boolean!
+  indexed_from_block: Int
+  indexed_through_block: Int
+  tx_count_capped: Boolean
 }
 
 type AccountModuleCall {
