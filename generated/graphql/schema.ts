@@ -12857,7 +12857,7 @@ type EvmTransactionSummary {
   extrinsic_index: Int
 
   """The block's time, epoch milliseconds."""
-  observed_at: Int
+  observed_at: Float
 
   """The sender's EVM address."""
   from: String
@@ -12897,7 +12897,7 @@ type EvmTransaction {
   extrinsic_index: Int
 
   """The block's time, epoch milliseconds."""
-  observed_at: Int
+  observed_at: Float
 
   """The sender's EVM address."""
   from: String

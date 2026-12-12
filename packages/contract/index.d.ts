@@ -11872,7 +11872,7 @@ export interface components {
             /** @description The sender's nonce, exact decimal. */
             nonce: string | null;
             /** @description The block's time, epoch milliseconds. */
-            observed_at: number | null;
+            observed_at: components["schemas"]["EpochMillis"] | null;
             /** @constant */
             schema_version: 1;
             /** @description How the transaction ended: Ethereum.Executed's exit reason (Succeed, Revert, Error or Fatal). Null when the event's reason cannot be read. */
@@ -11910,7 +11910,7 @@ export interface components {
             /** @description The Ethereum transaction hash. */
             hash: string;
             /** @description The block's time, epoch milliseconds. */
-            observed_at: number | null;
+            observed_at: components["schemas"]["EpochMillis"] | null;
             /** @description How the transaction ended: Ethereum.Executed's exit reason (Succeed, Revert, Error or Fatal). Null when the event's reason cannot be read. */
             status: ("success" | "reverted" | "error" | "fatal") | null;
             /** @description The recipient's EVM address: the called contract or account, or the new contract's address on a create. */

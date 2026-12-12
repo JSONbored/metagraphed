@@ -3723,7 +3723,7 @@ export type EvmTransaction = {
   /** The sender's nonce, exact decimal. */
   nonce?: Maybe<Scalars['String']['output']>;
   /** The block's time, epoch milliseconds. */
-  observed_at?: Maybe<Scalars['Int']['output']>;
+  observed_at?: Maybe<Scalars['Float']['output']>;
   schema_version: Scalars['Int']['output'];
   /** How the transaction ended: Ethereum.Executed's exit reason (Succeed, Revert, Error or Fatal). Null when the event's reason cannot be read. */
   status?: Maybe<Scalars['String']['output']>;
@@ -3763,7 +3763,7 @@ export type EvmTransactionSummary = {
   /** The Ethereum transaction hash. */
   hash: Scalars['String']['output'];
   /** The block's time, epoch milliseconds. */
-  observed_at?: Maybe<Scalars['Int']['output']>;
+  observed_at?: Maybe<Scalars['Float']['output']>;
   /** How the transaction ended: Ethereum.Executed's exit reason (Succeed, Revert, Error or Fatal). Null when the event's reason cannot be read. */
   status?: Maybe<Scalars['String']['output']>;
   /** The recipient's EVM address: the called contract or account, or the new contract's address on a create. */
@@ -14976,7 +14976,7 @@ export type EvmTransactionResolvers<ContextType = GqlContext, ParentType extends
   max_fee_per_gas?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   max_priority_fee_per_gas?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   nonce?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-  observed_at?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  observed_at?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   status?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   to?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -14998,7 +14998,7 @@ export type EvmTransactionSummaryResolvers<ContextType = GqlContext, ParentType 
   extrinsic_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   hash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  observed_at?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  observed_at?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   status?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   to?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
