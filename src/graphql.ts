@@ -6076,13 +6076,7 @@ const rootValue = {
     // ref routes through answerBlockDetail, so it inherits the gap case --
     // raised, not flattened to an empty extrinsic.
     const answer = await answerExtrinsicDetail(context.env, ref);
-    const data = toRow(
-      gapAwareBlockDetail(answer, () => buildExtrinsic(undefined, ref)),
-    );
-    return {
-      ref: data.ref ?? ref,
-      extrinsic: extrinsicNode(rowOf(data.extrinsic)),
-    };
+    return gapAwareBlockDetail(answer, () => buildExtrinsic(undefined, ref));
   },
 
   async governance_config_changes(
