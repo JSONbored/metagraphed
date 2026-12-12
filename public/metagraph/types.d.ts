@@ -41534,24 +41534,23 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
-                     *         "captured_from": "2026-06-01T00:00:00.000Z",
+                     *         "captured_from": "2026-06-02",
                      *         "day_count": 1,
                      *         "days": [
                      *           {
-                     *             "snapshot_date": "example",
-                     *             "subnet_count": 1
+                     *             "alpha_price_tao_median": 0.03125,
+                     *             "alpha_price_tao_weighted": 0.03125,
+                     *             "mean_emission_share": 0.007752,
+                     *             "miner_count": 192,
+                     *             "snapshot_date": "2026-06-02",
+                     *             "subnet_count": 1,
+                     *             "total_stake_alpha": "12500.500000000",
+                     *             "validator_count": 64
                      *           }
                      *         ],
-                     *         "field_sources_usd": {
-                     *           "kind": "reconstructed",
-                     *           "storage": null
-                     *         },
-                     *         "priced_day_count": 1,
                      *         "schema_version": 1,
-                     *         "usd_available_from": "example",
-                     *         "usd_unavailable": "no_index_reading",
                      *         "window": "30d",
-                     *         "window_truncated": false
+                     *         "window_truncated": true
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -46852,55 +46851,47 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
-                     *         "age_ms": 1,
-                     *         "change_from_observed_at": "2026-06-01T00:00:00.000Z",
-                     *         "change_pct": 0.5,
-                     *         "change_through_observed_at": "2026-06-01T00:00:00.000Z",
-                     *         "change_usd": 0.5,
+                     *         "age_ms": 1000,
+                     *         "change_from_observed_at": "2026-08-03T00:00:00.000Z",
+                     *         "change_pct": 1.020408163,
+                     *         "change_through_observed_at": "2026-08-03T00:01:00.000Z",
+                     *         "change_usd": 2,
                      *         "latest": {
-                     *           "block_number": 5000000,
-                     *           "eth_usd": 0.5,
-                     *           "observed_at": "2026-06-01T00:00:00.000Z",
-                     *           "pool_count": 1,
-                     *           "pools": [
-                     *             null
-                     *           ],
-                     *           "price_basis": "example",
-                     *           "usd_per_tao": 0.5
+                     *           "block_number": 25692601,
+                     *           "eth_usd": 1900,
+                     *           "observed_at": "2026-08-03T00:02:00.000Z",
+                     *           "pool_count": 0,
+                     *           "pools": [],
+                     *           "price_basis": "insufficient_pools",
+                     *           "usd_per_tao": null
                      *         },
-                     *         "oldest_observed_at": "2026-06-01T00:00:00.000Z",
-                     *         "oracle": {
-                     *           "block_number": 5000000,
-                     *           "captured_at": "2026-06-01T00:00:00.000Z",
-                     *           "fed_count": 1,
-                     *           "feeds": [
-                     *             {
-                     *               "block_number": 5000000,
-                     *               "observed_at": "2026-06-01T00:00:00.000Z",
-                     *               "usd_per_tao": 0.5
-                     *             }
-                     *           ],
-                     *           "observed_at": "2026-06-01T00:00:00.000Z",
-                     *           "oracle": "example",
-                     *           "price_raw": "example",
-                     *           "source": "chain_oracle",
-                     *           "usd_per_tao": 0.5
-                     *         },
-                     *         "point_count": 1,
+                     *         "oldest_observed_at": "2026-08-03T00:00:00.000Z",
+                     *         "oracle": null,
+                     *         "point_count": 3,
                      *         "point_limit_reached": false,
                      *         "points": [
                      *           {
-                     *             "block_number": 5000000,
-                     *             "observed_at": "2026-06-01T00:00:00.000Z",
-                     *             "usd_per_tao": 0.5
+                     *             "block_number": 25692601,
+                     *             "observed_at": "2026-08-03T00:02:00.000Z",
+                     *             "usd_per_tao": null
+                     *           },
+                     *           {
+                     *             "block_number": 25692596,
+                     *             "observed_at": "2026-08-03T00:01:00.000Z",
+                     *             "usd_per_tao": 198
+                     *           },
+                     *           {
+                     *             "block_number": 25692591,
+                     *             "observed_at": "2026-08-03T00:00:00.000Z",
+                     *             "usd_per_tao": 196
                      *           }
                      *         ],
-                     *         "priced_point_count": 1,
+                     *         "priced_point_count": 2,
                      *         "schema_version": 1,
                      *         "source": "pool_composite",
                      *         "stale": false,
-                     *         "stale_after_ms": 1,
-                     *         "window": "30d"
+                     *         "stale_after_ms": 7200000,
+                     *         "window": "1h"
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
