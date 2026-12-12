@@ -3,6 +3,7 @@
 // EVM.Log events, its Ethereum.transact extrinsics and the hash index of
 // migration 0118 (src/evm-transactions.ts). No static file.
 import { z } from "zod";
+import { EpochMillisSchema } from "../shared.ts";
 
 const H160 = z.string().regex(/^0x[0-9a-f]{40}$/);
 const H256 = z.string().regex(/^0x[0-9a-f]{64}$/);
@@ -24,11 +25,9 @@ export const EvmTransactionSummarySchema = z
       .describe(
         "The index of the Ethereum.transact extrinsic that carried it. Null when the event names none.",
       ),
-    observed_at: z
-      .int()
-      .min(0)
-      .nullable()
-      .describe("The block's time, epoch milliseconds."),
+    observed_at: EpochMillisSchema.nullable().describe(
+      "The block's time, epoch milliseconds.",
+    ),
     from: H160.nullable().describe("The sender's EVM address."),
     to: H160.nullable().describe(
       "The recipient's EVM address: the called contract or account, or the new contract's address on a create.",
