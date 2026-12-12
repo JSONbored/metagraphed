@@ -51,7 +51,10 @@ describe("a lane past its own silence bound reads unknown", () => {
     const [result] = view({ [lane]: completed }, { [lane]: 10 * 60 * MIN });
     assert.equal(result!.verdict, "ok");
     assert.equal(result!.detail, detail);
-    assert.equal(result!.checked_at, new Date(completed.checked_at).toISOString());
+    assert.equal(
+      result!.checked_at,
+      new Date(completed.checked_at).toISOString(),
+    );
   });
 
   test("an OK lane that died stops reporting ok", () => {

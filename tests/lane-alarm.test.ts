@@ -1380,7 +1380,12 @@ describe("the published lane-alarm feed", () => {
       const feed = buildLaneAlarmFeed({
         ...base,
         latest: {
-          [lane]: record({ lane, verdict: "ok", checked_at: checkedAt, detail }),
+          [lane]: record({
+            lane,
+            verdict: "ok",
+            checked_at: checkedAt,
+            detail,
+          }),
         },
         observedMaxGap: { [lane]: 10 * HOUR },
         faultRates,
@@ -1409,7 +1414,10 @@ describe("the published lane-alarm feed", () => {
     });
     assert.equal(feed.alarms[0]?.key, lane);
     assert.equal(feed.alarms[0]?.kind, "silent");
-    assert.equal(feed.cleared.some((item) => item.key === lane), false);
+    assert.equal(
+      feed.cleared.some((item) => item.key === lane),
+      false,
+    );
   });
 
   test("carries each alarming lane with its issue text, and each recovered lane", () => {
