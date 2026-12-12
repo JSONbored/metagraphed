@@ -355,10 +355,13 @@ describe("buildSubnetBurnHistory", () => {
   });
 
   test("an extra read row proves truncation without changing the points", () => {
-    const rows = Array.from({ length: BURN_HISTORY_MAX_POINTS + 1 }, (_, i) => ({
-      observed_at: NOW - i * 15 * 60_000,
-      burn_tao: 0.3,
-    }));
+    const rows = Array.from(
+      { length: BURN_HISTORY_MAX_POINTS + 1 },
+      (_, i) => ({
+        observed_at: NOW - i * 15 * 60_000,
+        burn_tao: 0.3,
+      }),
+    );
     const exact = buildSubnetBurnHistory(
       rows.slice(0, BURN_HISTORY_MAX_POINTS),
       7,

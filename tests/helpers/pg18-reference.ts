@@ -8,25 +8,38 @@ export function assertDailyHistoryCoverage(
   label: string,
 ): void {
   assert(typeof recorded === "string", label);
-  const { oldest_day, newest_day, days_covered, ...original } =
-    JSON.parse(body);
-  assert.equal(JSON.stringify(original), recorded, label);
-  const { points } = JSON.parse(recorded) as {
-    points: { snapshot_date: string }[];
+  const actual = JSON.parse(body) as Record<string, unknown>;
+  const original = JSON.parse(recorded) as {
+    points: { snapshot_date: unknown }[];
+    window: string | null;
   };
-  const dates = points
+  const dates = original.points
     .map((point) => point.snapshot_date)
-    .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date));
+    .filter(
+      (date): date is string =>
+        typeof date === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+        new Date(`${date}T00:00:00Z`).toJSON()?.slice(0, 10) === date,
+    );
   const days = [...new Set(dates)].sort();
-  assert.deepEqual(
-    { oldest_day, newest_day, days_covered },
-    {
-      oldest_day: days[0] ?? null,
-      newest_day: days.at(-1) ?? null,
-      days_covered: days.length,
-    },
-    label,
-  );
+  const dayWindow = original.window?.match(/^([1-9]\d*)d$/);
+  const requestedDays =
+    original.window === "1y" ? 365 : dayWindow ? Number(dayWindow[1]) : null;
+  const evidence = {
+    oldest_day: days[0] ?? null,
+    newest_day: days.at(-1) ?? null,
+    days_covered: days.length,
+    captured_from: days[0] ?? null,
+    window_truncated:
+      requestedDays !== null && days.length > 0
+        ? days.length < requestedDays
+        : null,
+  };
+  for (const [field, expected] of Object.entries(evidence)) {
+    assert.equal(actual[field], expected, `${label}: ${field}`);
+    if (!Object.hasOwn(original, field)) delete actual[field];
+  }
+  assert.equal(JSON.stringify(actual), recorded, label);
 }
 
 /**
