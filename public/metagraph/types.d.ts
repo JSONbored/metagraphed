@@ -793,7 +793,7 @@ export interface paths {
         };
         /**
          * Fetch a cross-subnet activity summary for one account
-         * @description Fetch a cross-subnet activity summary for one account (hotkey or coldkey): chain-event aggregates joined to its current subnet registrations + stake. Computed live from the account_events lakehouse and the neurons tier -- the same rows /accounts/{ss58}/events and /accounts/{ss58}/subnets serve, so the three cannot disagree. A tier that exists and cannot answer declines with a typed 503 (account_summary_unavailable) rather than an all-zero card, which is indistinguishable from an account with no history.
+         * @description Fetch an account's chain-event aggregates, current subnet registrations and stake, and a bounded signer count with the newest signed transaction. The activity fields qualify the count by the extrinsic index's covered blocks and indicate when the count reached its cap. If a configured source cannot answer, the route returns 503 (account_summary_unavailable).
          */
         get: operations["accountSummary"];
         put?: never;
@@ -7965,8 +7965,10 @@ export interface components {
             }[];
         };
         AccountSummaryArtifact: {
-            /** @description Signing-activity aggregate from the extrinsics tier, matched by signer only. tx_count / total_fee_tao / last_tx_* are all-time over every extrinsic this address has signed; modules_called is the pallet mix over the newest 1000 only, with modules_called_capped true when that window is incomplete. An account queried by a key that did not sign returns tx_count 0, modules_called_capped false, other fields null/empty. */
+            /** @description Signing activity matched by signer only. The block bounds `indexed_from_block` and `indexed_through_block` qualify `tx_count` and the latest signed transaction. `tx_count_capped` marks a lower bound inside that range. The signer index provides no fee or pallet data, so `total_fee_tao` is null and `modules_called_capped` marks an unavailable breakdown when the count is positive. When the block bounds are absent, this response carries no indexed signing measurement. */
             activity?: {
+                indexed_from_block?: number;
+                indexed_through_block?: number;
                 last_tx_at: string | null;
                 last_tx_block: number | null;
                 modules_called: {
@@ -7976,6 +7978,7 @@ export interface components {
                 modules_called_capped: boolean;
                 total_fee_tao: number | null;
                 tx_count: number;
+                tx_count_capped?: boolean;
             };
             event_count: number;
             event_kinds?: {
@@ -25102,6 +25105,8 @@ export interface operations {
                      * @example {
                      *       "data": {
                      *         "activity": {
+                     *           "indexed_from_block": 5000000,
+                     *           "indexed_through_block": 5000000,
                      *           "last_tx_at": "2026-06-01T00:00:00.000Z",
                      *           "last_tx_block": 5000000,
                      *           "modules_called": [
@@ -25112,7 +25117,8 @@ export interface operations {
                      *           ],
                      *           "modules_called_capped": false,
                      *           "total_fee_tao": 0.5,
-                     *           "tx_count": 1
+                     *           "tx_count": 1,
+                     *           "tx_count_capped": false
                      *         },
                      *         "event_count": 1,
                      *         "event_kinds": [

@@ -13189,11 +13189,10 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "Fetch a cross-subnet activity summary for one account by its SS58 address " +
       "(a hotkey OR coldkey): total chain-event count, the subnets it has touched, " +
       "first/last block and timestamp seen, a per-kind event breakdown, where its " +
-      "hotkey is currently registered (with stake and validator permit), its bounded recent signing " +
-      "activity, and its 10 most recent events. The natural starting point for 'what " +
-      "is this wallet doing across the network'. Computed live from the " +
-      "account_events + neurons + extrinsics tiers; a never-seen address returns a " +
-      "schema-stable zero summary, not an error.",
+      "hotkey is currently registered (with stake and validator permit), and its " +
+      "10 most recent events. The signer index provides the newest signed transaction " +
+      "and a count qualified by indexed block bounds and a cap marker. " +
+      "A configured source failure returns an unavailable summary error.",
     inputSchema: inputJsonSchema(GetAccountInputSchema),
     async handler(args: z.infer<typeof GetAccountInputSchema>, ctx: McpCtx) {
       const ss58 = requireSs58(args);

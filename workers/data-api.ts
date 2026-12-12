@@ -311,6 +311,7 @@ registerModuleStateReset("workers/data-api.ts", () => {
   capturedSchemaDrift.clear();
   explorerDirectoryRefreshes.clear();
   SERVED_VALIDATOR_DIRECTORY.reset();
+  SERVED_ACCOUNT_MEMBERSHIPS.reset();
 });
 
 /** The stable SQLSTATE of a postgres.js error, when it has one. */
@@ -6517,6 +6518,18 @@ const SERVED_VALIDATOR_DIRECTORY = coalescedReadMemo(
   { staleMs: STALE_WHILE_REVALIDATE_SECONDS * 1000 },
 );
 
+// Every account sort and limit, including the directory's cold fallback, ranks
+// the same current memberships. Coalesce only their document decode. Capital
+// and prices remain per-request reads, and materialization still reads fresh
+// inputs at its own capture boundary.
+const SERVED_ACCOUNT_MEMBERSHIPS = coalescedReadMemo(
+  async (live: NeuronLiveStore) => {
+    const rows = await live.directoryRows();
+    return rows?.length ? Object.freeze(rows) : null;
+  },
+  CACHE_SECONDS.short * 1000,
+);
+
 async function readServedValidatorDirectory(
   live: NeuronLiveStore,
   env: DataApiEnv,
@@ -7236,7 +7249,7 @@ function loadPortfolioCapital(
  * network's total: the directory ranks the whole population. */
 function loadAccountsCapital(
   env: DataApiEnv,
-  rows: Array<Record<string, unknown>>,
+  rows: ReadonlyArray<Record<string, unknown>>,
   context: string,
 ): Promise<AccountsCapital | null> {
   const addresses = [
@@ -7405,7 +7418,7 @@ async function readNativeEnrichedRoutes(
       return json(operators ? buildValidatorOperatorDirectory(result) : result);
     }
     const [rows, priceByNetuid] = await Promise.all([
-      live.directoryRows(),
+      SERVED_ACCOUNT_MEMBERSHIPS.read(live),
       loadStoreAlphaPricesByNetuid(undefined, env),
     ]);
     if (directory) {

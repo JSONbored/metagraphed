@@ -1676,7 +1676,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "Cross-subnet activity summary for one account (hotkey or coldkey): chain-event aggregates joined to current registrations, served live at /api/v1/accounts/{ss58} (no static file).",
+      "description": "Cross-subnet activity summary for one account (hotkey or coldkey) with chain-event aggregates, current registrations, and signing activity within the covered extrinsic range. Served live at /api/v1/accounts/{ss58} (no static file).",
       "id": "account-summary",
       "path": "/metagraph/accounts/{ss58}.json",
       "retirement": null,

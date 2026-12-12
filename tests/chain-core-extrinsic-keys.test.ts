@@ -13,6 +13,8 @@ import {
   loadExtrinsicsHeadHotTier,
 } from "../src/chain-core-detail.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
+import { loadAccountSigningActivity } from "../src/chain-core-signing-activity.ts";
+import { loadAccountExtrinsicsColdTier } from "../src/extrinsics-cold-tier.ts";
 
 // Migration 0064's tables, written by its trigger from plain inserts: a rare
 // call in one block of each of 70 spans, a busy call in every block, a signer
@@ -41,7 +43,10 @@ const store = {
       .rows as Row[];
   },
 };
-const env = { NATIVE_CHAIN_READ_STORE: { tables: [], store } };
+const env = {
+  NATIVE_PROJECTIONS: "enabled",
+  NATIVE_CHAIN_READ_STORE: { tables: [], store },
+};
 
 beforeAll(async () => {
   db = new PGlite();
@@ -103,6 +108,48 @@ const rareBlocks = (count: number) =>
     { length: count },
     (_, i) => BASE + (SPANS - 1 - i) * CHAIN_CORE_CALL_SPAN + MID,
   );
+
+test("the account card counts only the requested signer in certified coverage", async () => {
+  const floor = BASE + 1_000;
+  const head = BASE + 5_000;
+  await db.query(
+    `INSERT INTO chain.coverage (network_id, family, complete_from, complete_through)
+     SELECT 'finney', family, $1, $2
+     FROM unnest(ARRAY['extrinsics', 'events', 'account_events']) AS families(family)`,
+    [floor, head],
+  );
+  try {
+    seen.length = 0;
+    const activity = await loadAccountSigningActivity(env, RARE_SIGNER);
+    assert.equal(seen.length, 1);
+    assert.match(seen[0]!, /FROM chain\.extrinsic_signers s/);
+    assert.doesNotMatch(seen[0]!, /FROM chain\.extrinsics\b/);
+
+    const page = await loadAccountExtrinsicsColdTier(env, RARE_SIGNER, {
+      limit: 25,
+      blockStart: floor,
+      blockEnd: head,
+    });
+    assert.equal(page?.extrinsics.length, 4);
+    assert.equal(activity?.tx_count, page?.extrinsics.length);
+    assert.equal(activity?.last_tx_block, page?.extrinsics[0]?.block_number);
+    assert.equal(activity?.last_tx_at, page?.extrinsics[0]?.observed_at);
+    assert.equal(activity?.indexed_from_block, floor);
+    assert.equal(activity?.indexed_through_block, head);
+    assert.equal(activity?.tx_count_capped, false);
+
+    const quiet = await loadAccountSigningActivity(
+      env,
+      "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+    );
+    assert.equal(quiet?.tx_count, 0);
+    assert.equal(quiet?.last_tx_block, null);
+    assert.equal(quiet?.last_tx_at, null);
+    assert.equal(quiet?.modules_called_capped, false);
+  } finally {
+    await db.query("DELETE FROM chain.coverage WHERE network_id = 'finney'");
+  }
+});
 
 test("the trigger writes every inserted extrinsic's keys, and 0065 rebuilds the same tables", async () => {
   const counts = async () =>

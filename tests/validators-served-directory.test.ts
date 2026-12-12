@@ -52,9 +52,10 @@ function deferred() {
 }
 
 // One set of native stores, counting every read the route makes.
-function stores(initial: Record<string, unknown>[]) {
+function stores(initial: Record<string, unknown>[], includeAccounts = false) {
   const reads = {
     directory: 0,
+    accountMemberships: 0,
     prices: 0,
     tempos: 0,
     identities: 0,
@@ -67,8 +68,8 @@ function stores(initial: Record<string, unknown>[]) {
   };
   const live = {
     async directoryRows(validatorsOnly = false) {
-      if (!validatorsOnly) return [];
-      reads.directory++;
+      if (!validatorsOnly && !includeAccounts) return [];
+      reads[validatorsOnly ? "directory" : "accountMemberships"]++;
       if (state.gate) await state.gate;
       if (state.failure) throw state.failure;
       return state.rows.map((row) => ({ ...row }));
@@ -192,6 +193,7 @@ test("every sort, limit and the operator fallback share ONE membership read acro
   // while each enrichment keeps its own per-request read and freshness.
   expect(served.reads).toEqual({
     directory: 1,
+    accountMemberships: 0,
     prices: paths.length,
     tempos: paths.length,
     identities: paths.length,
@@ -208,6 +210,29 @@ test("every sort, limit and the operator fallback share ONE membership read acro
   const leaderboard = JSON.parse(answers[0].body);
   expect(leaderboard.block_number).toBe(100);
   expect(leaderboard.validator_count).toBe(17);
+});
+
+test("account variants share the membership read until max-age expires", async () => {
+  const served = stores(memberships(100), true);
+  const one = "accounts?sort=uid_count&limit=1";
+  const two = "accounts?sort=total_emission&limit=2";
+  const answers = await Promise.all([
+    get(served.env(), one),
+    get(served.env(), two),
+    get(served.env(), "accounts/directory"),
+  ]);
+  expect(answers.map(({ status }) => status)).toEqual([200, 200, 200]);
+  expect(served.reads.accountMemberships).toBe(1);
+  expect(served.reads.prices).toBe(3);
+  expect(JSON.parse(answers[0].body).accounts).toHaveLength(1);
+  expect(JSON.parse(answers[1].body).accounts).toHaveLength(2);
+  expect(JSON.parse(answers[0].body).block_number).toBe(100);
+
+  served.state.rows = memberships(200);
+  vi.setSystemTime(STAMP + FRESH_MS);
+  const refreshed = await get(served.env(), one);
+  expect(JSON.parse(refreshed.body).block_number).toBe(200);
+  expect(served.reads.accountMemberships).toBe(2);
 });
 
 test("past max-age a stale answer serves at once while ONE background read replaces it", async () => {

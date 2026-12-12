@@ -9,34 +9,15 @@
 // `meta.source: "chain-events"` while doing it. Not a degraded answer, a wrong
 // one: the data was right there, and this route's own siblings were serving it.
 //
-// TWO LEGS, TWO STORES, ONE CARD. buildAccountSummary composes three sources
-// and is null-safe per field, which is exactly what let the card zero itself
-// one leg at a time without anything noticing:
-//
-//   event history (event_count/kinds/recent/first-last)  chain.account_events
-//   current registrations                                `neurons`
-//   signing activity                                     the extrinsics tier
-//
-// #9257 gave the first leg its lakehouse reader. This module adds the second
-// (the `neurons` read the account's own /subnets route already serves from,
-// same SELECT list, same formatRegistration) and, more importantly, makes the
-// composition a SINGLE function that REST, MCP and GraphQL all call -- because
-// the defect was not any one missing read, it was that three call sites each
-// assembled the card themselves and could each be fixed separately, which is
-// how one of them ends up a version behind again.
-//
-// The signing-activity leg stays empty on purpose rather than by omission:
-// there is no aggregate reader for it yet (src/extrinsics-cold-tier.ts serves
-// the per-account FEED, not the all-time tx_count/fee totals the card wants),
-// and inventing one from the feed's first page would publish a `tx_count` that
-// is really a page size.
+// REST, MCP and GraphQL share the same composition. Event history comes from
+// the indexed account feed, registrations from the native neuron view, and
+// signing activity from the same signer index that serves /extrinsics.
 //
 // A FAILED READ DECLINES. If a tier that EXISTS cannot answer, this returns
 // `gap` and the caller emits a typed 503 -- never a zeroed card. A zeroed card
 // is the failure shape this whole issue is about: it says "this account has no
 // history" in the same words it would use if that were true.
 
-import { hasRetainedHistoryStore } from "./retained-history-store.ts";
 import {
   buildAccountSummary,
   type AccountSummaryResult,
@@ -48,6 +29,7 @@ import {
 } from "./neuron-view-store.ts";
 import type { Neurons } from "../generated/db/types.ts";
 import { ArtifactReadTimeoutError } from "./artifact-read-budget.ts";
+import { loadAccountSigningActivity } from "./chain-core-signing-activity.ts";
 
 /**
  * The registration read, character-for-character the one DATA_API's D1 leg
@@ -93,7 +75,7 @@ export async function loadAccountRegistrationsFromStore(
 }
 
 export type AccountSummaryAnswer =
-  /** Both legs answered; `data` is the assembled card. */
+  /** The configured reads answered and `data` is the assembled card. */
   | { kind: "answer"; data: AccountSummaryResult }
   /**
    * A tier that exists could not answer -- decline, do not zero the card.
@@ -113,11 +95,9 @@ export function accountSummaryGapMessage(
   reasons: readonly string[] = [],
 ): string {
   const base =
-    `The event history for ${ss58} could not be read right now, so this ` +
-    `summary would report zero events, zero event kinds and no registrations ` +
-    `for an account that may have many. This is a tier failure, not an ` +
-    `account without activity -- retry shortly, or read ` +
-    `/api/v1/accounts/${ss58}/events for the same stream.`;
+    `The account summary for ${ss58} is temporarily unavailable. Retry shortly ` +
+    `or read /api/v1/accounts/${ss58}/events and /api/v1/accounts/${ss58}/extrinsics ` +
+    `for the individual records.`;
   // #9386: the cause rides in the message so MCP -- which has no status codes and no
   // structured error meta -- diagnoses as precisely as REST and GraphQL do. That is
   // the same reason this message is shared at all rather than written three times.
@@ -137,32 +117,34 @@ export const ACCOUNT_SUMMARY_GAP_CODE = "account_summary_unavailable";
  * threw -- is a `gap`, because in those deployments the rows exist and a zero
  * card is a lie about them.
  *
- * The two legs are read CONCURRENTLY and the card is only built when both
- * answered. Building from one would publish a card that is half measured and
- * half zero, with nothing in the payload to say which half is which.
+ * Read the three sources concurrently and require an answer from each
+ * configured source.
  */
 export async function answerAccountSummary(
   env: Env | null | undefined,
   ss58: string,
 ): Promise<AccountSummaryAnswer> {
   try {
-    const [cold, registrations] = await Promise.all([
+    const [cold, registrations, signing] = await Promise.all([
       loadAccountSummaryColdTier(env, ss58),
       loadAccountRegistrationsFromStore(env, ss58),
+      loadAccountSigningActivity(env, ss58),
     ]);
-    if (!cold.declined && registrations) {
+    if (!cold.declined && registrations && signing) {
+      const data = buildAccountSummary(ss58, { ...cold, registrations });
       return {
         kind: "answer",
-        data: buildAccountSummary(ss58, { ...cold, registrations }),
+        data: { ...data, activity: signing },
       };
     }
-    if (registrations === null || hasRetainedHistoryStore(env)) {
+    if (registrations === null || signing !== undefined) {
       // #9386: carry WHY. This decline used to be a bare `{ kind: "gap" }`, so a route
       // failing half its requests produced a typed 503 that named no cause and left the
       // mechanism -- timeout, scan budget, HTTP error -- to be guessed at from outside.
       const reasons = [
         ...(cold.declined ?? []),
         ...(registrations === null ? ["registrations: store read failed"] : []),
+        ...(signing === null ? ["signing activity: indexed read failed"] : []),
       ];
       return { kind: "gap", reasons };
     }

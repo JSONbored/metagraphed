@@ -20,6 +20,10 @@ import { nativeDetailReaders } from "./helpers/native-detail-readers.ts";
 // answered and hand back nothing while its twin hands back rows.
 import assert from "node:assert/strict";
 import { visibleInWindow } from "./helpers/scan-window.ts";
+import {
+  accountSigningFixture,
+  SIGNING_WITNESS_BLOCK,
+} from "./helpers/account-signing-fixture.ts";
 import { beforeEach, describe, test, vi, afterEach } from "vitest";
 import { resetModuleState } from "../src/module-state-registry.ts";
 
@@ -176,7 +180,7 @@ const NEURON_ROW = {
  * Matched by regex, not substring, because the statement text arrives verbatim
  * from src/ -- multi-line, with its own indentation.
  */
-function env() {
+function env(withSigning = false) {
   pg.control.answers = [
     // The blocks hot tier's watermark probe: bound, present, and holding
     // nothing -- which is what routes a historic block to the cold tier.
@@ -192,6 +196,7 @@ function env() {
     [NATIVE_FIXTURE_ENV]: "cfut_test",
     ...pgMockEnv(),
     NEURON_VIEW_STORE: { rows: async () => [NEURON_ROW] },
+    ...(withSigning ? accountSigningFixture() : {}),
   } as never;
 }
 
@@ -337,11 +342,14 @@ describe("an account's summary card and its event feed agree", () => {
 
     const res = await handleRequest(
       req(`/api/v1/accounts/${SS58}`),
-      env(),
+      env(true),
       {} as never,
     );
     assert.equal(res.status, 200);
     const card = (await jsonBody(res)).data;
+    const activity = card.activity as Record<string, unknown>;
+    assert.equal(activity.tx_count, 2);
+    assert.equal(activity.last_tx_block, SIGNING_WITNESS_BLOCK);
     assert.notEqual(
       (card.recent_events as unknown[]).length,
       0,
@@ -367,7 +375,7 @@ describe("an account's summary card and its event feed agree", () => {
       await jsonBody(
         await handleRequest(
           req(`/api/v1/accounts/${SS58}`),
-          env(),
+          env(true),
           {} as never,
         ),
       )
@@ -391,7 +399,7 @@ describe("an account's summary card and its event feed agree", () => {
       }) as unknown as Response) as unknown as typeof fetch;
     const res = await handleRequest(
       req(`/api/v1/accounts/${SS58}`),
-      env(),
+      env(true),
       {} as never,
     );
     assert.equal(res.status, 503);
@@ -401,7 +409,7 @@ describe("an account's summary card and its event feed agree", () => {
     );
     const body = await jsonBody(res);
     assert.equal(body.ok, false);
-    assert.match(body.error.message, /not an account without activity/);
+    assert.match(body.error.message, /temporarily unavailable/);
     assert.equal(body.meta.ss58, SS58);
   });
 
@@ -417,7 +425,7 @@ describe("an account's summary card and its event feed agree", () => {
       tool.handler(
         { ss58: SS58 } as never,
         {
-          env: env(),
+          env: env(true),
           readArtifact: async () => ({ ok: false }),
         } as never,
       ),
@@ -434,9 +442,12 @@ describe("an account's summary card and its event feed agree", () => {
     assert.ok(tool);
     const card = (await tool.handler(
       { ss58: SS58 } as never,
-      { env: env(), readArtifact: async () => ({ ok: false }) } as never,
+      { env: env(true), readArtifact: async () => ({ ok: false }) } as never,
     )) as Record<string, unknown>;
     assert.equal(card.event_count, 100);
+    const activity = card.activity as Record<string, unknown>;
+    assert.equal(activity.tx_count, 2);
+    assert.equal(activity.last_tx_block, SIGNING_WITNESS_BLOCK);
     assert.equal((card.recent_events as unknown[]).length, 1);
     assert.equal((card.registrations as unknown[]).length, 1);
     // The entity-label join is unchanged and tier-independent; with no
@@ -449,11 +460,16 @@ describe("an account's summary card and its event feed agree", () => {
     const query =
       `{ account(ss58: "${SS58}") { ss58 event_count ` +
       `event_kinds { kind count } recent_events { block_number } ` +
+      `activity { tx_count last_tx_block } ` +
       `registrations { netuid uid validator_permit } } }`;
-    const ok = await gql(query, env());
+    const ok = await gql(query, env(true));
     assert.equal(ok.status, 200);
     const card = ok.body.data.account as Record<string, unknown>;
     assert.equal(card.event_count, 100);
+    assert.deepEqual(card.activity, {
+      tx_count: 2,
+      last_tx_block: SIGNING_WITNESS_BLOCK,
+    });
     assert.equal((card.recent_events as unknown[]).length, 1);
     assert.deepEqual(card.registrations, [
       { netuid: 46, uid: 232, validator_permit: true },
@@ -464,7 +480,7 @@ describe("an account's summary card and its event feed agree", () => {
         ok: false,
         status: 500,
       }) as unknown as Response) as unknown as typeof fetch;
-    const failed = await gql(query, env());
+    const failed = await gql(query, env(true));
     // A nullable field, so the error nulls just this field -- but it IS an
     // error, not a zeroed card presented as an answer.
     assert.equal(failed.body.data.account, null);
