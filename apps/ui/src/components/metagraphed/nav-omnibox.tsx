@@ -55,7 +55,12 @@ const KIND_ICON: Record<string, typeof Layers> = {
   provider: Network,
 };
 
-const EXPLICIT_ICONS = { account: User, subnet: Layers, extrinsic: ArrowRightLeft, validator: User };
+const EXPLICIT_ICONS = {
+  account: User,
+  subnet: Layers,
+  extrinsic: ArrowRightLeft,
+  validator: User,
+};
 
 const NAV_LINKS = [
   {

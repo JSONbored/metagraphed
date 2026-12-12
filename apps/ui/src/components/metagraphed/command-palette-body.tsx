@@ -258,7 +258,12 @@ const SEMANTIC_LIMIT = 8;
 /** The expansion key for the "Jump to" pages group. */
 const ROUTE_GROUP = "route";
 
-const EXPLICIT_ICONS = { account: User, subnet: Layers, extrinsic: ArrowRightLeft, validator: User };
+const EXPLICIT_ICONS = {
+  account: User,
+  subnet: Layers,
+  extrinsic: ArrowRightLeft,
+  validator: User,
+};
 
 type Target =
   | {
