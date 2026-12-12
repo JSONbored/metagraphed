@@ -20,4 +20,4 @@ description: Every Blocks endpoint in the metagraphed API, with its method and p
 - [Blocks Summary By Network](/docs/api-reference/blocks/blocks-summary-by-network) — `GET /api/v1/{network}/blocks/summary`\
   Network-scoped form of /api/v1/blocks/summary — prefix the route with a network to choose which chain answers it.
 - [Runtime Versions](/docs/api-reference/blocks/runtime-versions) — `GET /api/v1/runtime`\
-  Fetch the spec-version transition timeline — the earliest known block at each distinct runtime spec_version, ascending by block_number.
+  Fetch each runtime spec-version transition in the certified block range, ascending by block_number.

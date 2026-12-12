@@ -635,10 +635,13 @@ export type AccountPortfolioPosition = {
   yield?: Maybe<Scalars['Float']['output']>;
 };
 
-/** One account's per-subnet position history over a lookback window, one point per neuron_daily snapshot. Mirrors GET /api/v1/accounts/{ss58}/subnets/{netuid}/history. */
+/** One account's per-subnet position history over a lookback window, one point per neuron_daily snapshot. Coverage gives the first and last observed dates and the distinct days returned. Mirrors GET /api/v1/accounts/{ss58}/subnets/{netuid}/history. */
 export type AccountPositionHistory = {
   __typename?: 'AccountPositionHistory';
+  days_covered?: Maybe<Scalars['Int']['output']>;
   netuid: Scalars['Int']['output'];
+  newest_day?: Maybe<Scalars['String']['output']>;
+  oldest_day?: Maybe<Scalars['String']['output']>;
   point_count: Scalars['Int']['output'];
   points: Array<AccountPositionHistoryPoint>;
   schema_version: Scalars['Int']['output'];
@@ -7593,9 +7596,11 @@ export type RuntimeTransition = {
 /** Site-wide runtime spec-version transition timeline. Mirrors GET /api/v1/runtime. */
 export type RuntimeVersionHistory = {
   __typename?: 'RuntimeVersionHistory';
+  /** True when the certified block range starts at genesis. */
   coverage_complete: Scalars['Boolean']['output'];
   coverage_from_at?: Maybe<Scalars['String']['output']>;
   coverage_from_block?: Maybe<Scalars['Int']['output']>;
+  /** Compatibility field for suspected interior holes. The certified block reader reports none; skipped version numbers can occur in a complete timeline. */
   coverage_gaps: Array<RuntimeCoverageGap>;
   current?: Maybe<UpgradeRadar>;
   current_spec_version?: Maybe<Scalars['Int']['output']>;
@@ -7982,6 +7987,10 @@ export type SubnetBurn = {
 
 export type SubnetBurnHistory = {
   __typename?: 'SubnetBurnHistory';
+  /** Timestamp of the oldest price returned, which can be newer than the start of the requested window. */
+  captured_from?: Maybe<Scalars['String']['output']>;
+  /** Timestamp of the newest price returned. */
+  captured_to?: Maybe<Scalars['String']['output']>;
   /** change_tao as a percentage of the window's oldest price (5 is 5%); null from a zero base. */
   change_pct?: Maybe<Scalars['Float']['output']>;
   change_tao?: Maybe<Scalars['Float']['output']>;
@@ -8078,10 +8087,13 @@ export type SubnetConcentration = {
   validator_stake?: Maybe<ConcentrationMetrics>;
 };
 
-/** Per-subnet per-day concentration trend (#5901) from the neuron_daily rollup, newest first. An empty series (point_count 0) on a cold store, never a GraphQL error. Mirrors GET /api/v1/subnets/{netuid}/concentration/history. */
+/** Per-subnet per-day concentration trend (#5901) from the neuron_daily rollup, newest first. Coverage gives the first and last observed dates and the distinct days returned. Mirrors GET /api/v1/subnets/{netuid}/concentration/history. */
 export type SubnetConcentrationHistory = {
   __typename?: 'SubnetConcentrationHistory';
+  days_covered?: Maybe<Scalars['Int']['output']>;
   netuid: Scalars['Int']['output'];
+  newest_day?: Maybe<Scalars['String']['output']>;
+  oldest_day?: Maybe<Scalars['String']['output']>;
   point_count: Scalars['Int']['output'];
   points: Array<SubnetConcentrationHistoryPoint>;
   schema_version: Scalars['Int']['output'];
@@ -8355,11 +8367,14 @@ export type SubnetEmissionSplit = {
 /** Per-day split of one subnet's emission by recipient class — owner, validators, miners — over a 7d/30d/90d window, newest first. The validator/miner split is MEASURED from the per-UID neuron_daily rollup; the owner leg and every absolute figure are RECONSTRUCTED, because the owner's cut is paid outside the UID set and `SubnetOwnerCut` is unset on chain. A subnet with no daily rollup resolves to a schema-stable empty series (point_count 0), never null. Mirrors GET /api/v1/subnets/{netuid}/emission-split/history. */
 export type SubnetEmissionSplitHistory = {
   __typename?: 'SubnetEmissionSplitHistory';
+  days_covered?: Maybe<Scalars['Int']['output']>;
   /** Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
   field_sources?: Maybe<Scalars['JSON']['output']>;
   /** THE MINER INCOME DISTRIBUTION (#11096): what a miner here actually makes, per day, at p50/p75/p90 and the top earner, in alpha and USD -- shares measured from the window's per-UID emission (burn sink excluded), priced through the newest point's own legs. Null when the window holds no miner UIDs. */
   miner_earnings?: Maybe<SubnetEmissionSplitMinerEarnings>;
   netuid: Scalars['Int']['output'];
+  newest_day?: Maybe<Scalars['String']['output']>;
+  oldest_day?: Maybe<Scalars['String']['output']>;
   point_count: Scalars['Int']['output'];
   points: Array<SubnetEmissionSplitHistoryPoint>;
   schema_version: Scalars['Int']['output'];
@@ -9268,10 +9283,13 @@ export type SubnetPerformance = {
   validator_trust?: Maybe<ScoreDistribution>;
 };
 
-/** Per-subnet per-day reward-distribution trend (#6981) from the neuron_daily rollup, newest first. An empty series (point_count 0) on a cold store, never a GraphQL error. The history twin of subnet_performance, mirroring GET /api/v1/subnets/{netuid}/performance/history. */
+/** Per-subnet per-day reward-distribution trend (#6981) from the neuron_daily rollup, newest first. Coverage gives the first and last observed dates and the distinct days returned. The history twin of subnet_performance, mirroring GET /api/v1/subnets/{netuid}/performance/history. */
 export type SubnetPerformanceHistory = {
   __typename?: 'SubnetPerformanceHistory';
+  days_covered?: Maybe<Scalars['Int']['output']>;
   netuid: Scalars['Int']['output'];
+  newest_day?: Maybe<Scalars['String']['output']>;
+  oldest_day?: Maybe<Scalars['String']['output']>;
   point_count: Scalars['Int']['output'];
   points: Array<SubnetPerformanceHistoryPoint>;
   schema_version: Scalars['Int']['output'];
@@ -10620,14 +10638,17 @@ export type ValidatorEconomicsRanking = {
   total: Scalars['Int']['output'];
 };
 
-/** One validator's daily operational history. Capital and principal-based reward rates remain unavailable. Mirrors GET /api/v1/validators/{hotkey}/history. */
+/** One validator's daily operational history. Coverage gives the first and last observed dates and the distinct days returned. Capital and principal-based reward rates remain unavailable. Mirrors GET /api/v1/validators/{hotkey}/history. */
 export type ValidatorHistory = {
   __typename?: 'ValidatorHistory';
+  days_covered?: Maybe<Scalars['Int']['output']>;
   hotkey: Scalars['String']['output'];
   /** The subnet this series was scoped to, or null for the cross-subnet rollup. */
   netuid?: Maybe<Scalars['Int']['output']>;
+  newest_day?: Maybe<Scalars['String']['output']>;
   /** take_last_changed_date + TxDelegateTakeRateLimit (216,000 blocks / 30.00 days, read from the chain's runtime metadata default). NULL when no change is resolvable in the retained window, which is SHORTER than the rate limit — so 'no change seen' cannot be resolved to 'eligible now'. */
   next_take_change_eligible_date?: Maybe<Scalars['String']['output']>;
+  oldest_day?: Maybe<Scalars['String']['output']>;
   point_count: Scalars['Int']['output'];
   points: Array<ValidatorHistoryPoint>;
   schema_version: Scalars['Int']['output'];
@@ -12602,7 +12623,10 @@ export type AccountPortfolioPositionResolvers<ContextType = GqlContext, ParentTy
 }>;
 
 export type AccountPositionHistoryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPositionHistory'] = ResolversParentTypes['AccountPositionHistory']> = ResolversObject<{
+  days_covered?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  newest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  oldest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   point_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   points?: Resolver<Array<ResolversTypes['AccountPositionHistoryPoint']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -16672,6 +16696,8 @@ export type SubnetBurnResolvers<ContextType = GqlContext, ParentType extends Res
 }>;
 
 export type SubnetBurnHistoryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetBurnHistory'] = ResolversParentTypes['SubnetBurnHistory']> = ResolversObject<{
+  captured_from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  captured_to?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   change_pct?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   change_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   current_burn_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -16736,7 +16762,10 @@ export type SubnetConcentrationResolvers<ContextType = GqlContext, ParentType ex
 }>;
 
 export type SubnetConcentrationHistoryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetConcentrationHistory'] = ResolversParentTypes['SubnetConcentrationHistory']> = ResolversObject<{
+  days_covered?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  newest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  oldest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   point_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   points?: Resolver<Array<ResolversTypes['SubnetConcentrationHistoryPoint']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -16936,9 +16965,12 @@ export type SubnetEmissionSplitResolvers<ContextType = GqlContext, ParentType ex
 }>;
 
 export type SubnetEmissionSplitHistoryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetEmissionSplitHistory'] = ResolversParentTypes['SubnetEmissionSplitHistory']> = ResolversObject<{
+  days_covered?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   field_sources?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType>;
   miner_earnings?: Resolver<Maybe<ResolversTypes['SubnetEmissionSplitMinerEarnings']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  newest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  oldest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   point_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   points?: Resolver<Array<ResolversTypes['SubnetEmissionSplitHistoryPoint']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -17588,7 +17620,10 @@ export type SubnetPerformanceResolvers<ContextType = GqlContext, ParentType exte
 }>;
 
 export type SubnetPerformanceHistoryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetPerformanceHistory'] = ResolversParentTypes['SubnetPerformanceHistory']> = ResolversObject<{
+  days_covered?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  newest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  oldest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   point_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   points?: Resolver<Array<ResolversTypes['SubnetPerformanceHistoryPoint']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -18592,9 +18627,12 @@ export type ValidatorEconomicsRankingResolvers<ContextType = GqlContext, ParentT
 }>;
 
 export type ValidatorHistoryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ValidatorHistory'] = ResolversParentTypes['ValidatorHistory']> = ResolversObject<{
+  days_covered?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   netuid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  newest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   next_take_change_eligible_date?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  oldest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   point_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   points?: Resolver<Array<ResolversTypes['ValidatorHistoryPoint']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;

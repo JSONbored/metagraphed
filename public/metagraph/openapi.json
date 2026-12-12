@@ -1387,7 +1387,10 @@
       "AccountPositionHistoryArtifactResponse": {
         "value": {
           "data": {
+            "days_covered": 1,
             "netuid": 7,
+            "newest_day": "example",
+            "oldest_day": "example",
             "point_count": 1,
             "points": [
               {
@@ -11957,6 +11960,8 @@
       "SubnetBurnHistoryArtifactResponse": {
         "value": {
           "data": {
+            "captured_from": "2026-06-01T00:00:00.000Z",
+            "captured_to": "2026-06-01T00:00:00.000Z",
             "change_pct": 0.5,
             "change_tao": 0.5,
             "current_burn_tao": 0.5,
@@ -12240,7 +12245,10 @@
       "SubnetConcentrationHistoryArtifactResponse": {
         "value": {
           "data": {
+            "days_covered": 1,
             "netuid": 7,
+            "newest_day": "example",
+            "oldest_day": "example",
             "point_count": 1,
             "points": [
               {
@@ -13010,6 +13018,7 @@
       "SubnetEmissionSplitHistoryArtifactResponse": {
         "value": {
           "data": {
+            "days_covered": 1,
             "field_sources": {
               "example": {
                 "kind": "measured",
@@ -13030,6 +13039,8 @@
               "zero_miner_count": 1
             },
             "netuid": 7,
+            "newest_day": "example",
+            "oldest_day": "example",
             "point_count": 1,
             "points": [
               {
@@ -15363,7 +15374,10 @@
       "SubnetPerformanceHistoryArtifactResponse": {
         "value": {
           "data": {
+            "days_covered": 1,
             "netuid": 7,
+            "newest_day": "example",
+            "oldest_day": "example",
             "point_count": 1,
             "points": [
               {
@@ -18824,9 +18838,12 @@
       "ValidatorHistoryArtifactResponse": {
         "value": {
           "data": {
+            "days_covered": 1,
             "hotkey": "example",
             "netuid": 7,
+            "newest_day": "example",
             "next_take_change_eligible_date": "example",
+            "oldest_day": "example",
             "point_count": 1,
             "points": [
               {
@@ -22476,12 +22493,29 @@
       },
       "AccountPositionHistoryArtifact": {
         "additionalProperties": false,
-        "description": "One account's per-subnet position history over a lookback window, one point per neuron_daily snapshot. Mirrors GET /api/v1/accounts/{ss58}/subnets/{netuid}/history.",
+        "description": "One account's per-subnet position history over a lookback window, one point per neuron_daily snapshot. Coverage gives the first and last observed dates and the distinct days returned. Mirrors GET /api/v1/accounts/{ss58}/subnets/{netuid}/history.",
         "properties": {
+          "days_covered": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
           "netuid": {
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
+          },
+          "newest_day": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "oldest_day": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "point_count": {
             "maximum": 9007199254740991,
@@ -55532,6 +55566,7 @@
         "description": "Site-wide runtime spec-version transition timeline. Mirrors GET /api/v1/runtime.",
         "properties": {
           "coverage_complete": {
+            "description": "True when the certified block range starts at genesis.",
             "type": "boolean"
           },
           "coverage_from_at": {
@@ -55553,6 +55588,7 @@
             ]
           },
           "coverage_gaps": {
+            "description": "Compatibility field for suspected interior holes. The certified block reader reports none; skipped version numbers can occur in a complete timeline.",
             "items": {
               "additionalProperties": false,
               "properties": {
@@ -58257,6 +58293,32 @@
       "SubnetBurnHistoryArtifact": {
         "additionalProperties": false,
         "properties": {
+          "captured_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Timestamp of the oldest price returned, which can be newer than the start of the requested window."
+          },
+          "captured_to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Timestamp of the newest price returned."
+          },
           "change_pct": {
             "description": "change_tao as a percentage of the window's oldest price (5 is 5%); null from a zero base.",
             "type": [
@@ -58617,12 +58679,29 @@
       },
       "SubnetConcentrationHistoryArtifact": {
         "additionalProperties": false,
-        "description": "Per-subnet per-day concentration trend (#5901) from the neuron_daily rollup, newest first. An empty series (point_count 0) on a cold store, never a GraphQL error. Mirrors GET /api/v1/subnets/{netuid}/concentration/history.",
+        "description": "Per-subnet per-day concentration trend (#5901) from the neuron_daily rollup, newest first. Coverage gives the first and last observed dates and the distinct days returned. Mirrors GET /api/v1/subnets/{netuid}/concentration/history.",
         "properties": {
+          "days_covered": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
           "netuid": {
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
+          },
+          "newest_day": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "oldest_day": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "point_count": {
             "maximum": 9007199254740991,
@@ -61519,6 +61598,11 @@
         "additionalProperties": false,
         "description": "Per-day split of one subnet's emission by recipient class — owner, validators, miners — over a 7d/30d/90d window, newest first. The validator/miner split is MEASURED from the per-UID neuron_daily rollup; the owner leg and every absolute figure are RECONSTRUCTED, because the owner's cut is paid outside the UID set and `SubnetOwnerCut` is unset on chain. A subnet with no daily rollup resolves to a schema-stable empty series (point_count 0), never null. Mirrors GET /api/v1/subnets/{netuid}/emission-split/history.",
         "properties": {
+          "days_covered": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
           "field_sources": {
             "additionalProperties": {
               "additionalProperties": false,
@@ -61662,6 +61746,18 @@
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
+          },
+          "newest_day": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "oldest_day": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "point_count": {
             "maximum": 9007199254740991,
@@ -68404,12 +68500,29 @@
       },
       "SubnetPerformanceHistoryArtifact": {
         "additionalProperties": false,
-        "description": "Per-subnet per-day reward-distribution trend (#6981) from the neuron_daily rollup, newest first. An empty series (point_count 0) on a cold store, never a GraphQL error. The history twin of subnet_performance, mirroring GET /api/v1/subnets/{netuid}/performance/history.",
+        "description": "Per-subnet per-day reward-distribution trend (#6981) from the neuron_daily rollup, newest first. Coverage gives the first and last observed dates and the distinct days returned. The history twin of subnet_performance, mirroring GET /api/v1/subnets/{netuid}/performance/history.",
         "properties": {
+          "days_covered": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
           "netuid": {
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
+          },
+          "newest_day": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "oldest_day": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "point_count": {
             "maximum": 9007199254740991,
@@ -77156,8 +77269,13 @@
       },
       "ValidatorHistoryArtifact": {
         "additionalProperties": false,
-        "description": "One validator's daily operational history. Capital and principal-based reward rates remain unavailable. Mirrors GET /api/v1/validators/{hotkey}/history.",
+        "description": "One validator's daily operational history. Coverage gives the first and last observed dates and the distinct days returned. Capital and principal-based reward rates remain unavailable. Mirrors GET /api/v1/validators/{hotkey}/history.",
         "properties": {
+          "days_covered": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
           "hotkey": {
             "type": "string"
           },
@@ -77174,8 +77292,20 @@
             ],
             "description": "The subnet this series was scoped to, or null for the cross-subnet rollup."
           },
+          "newest_day": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "next_take_change_eligible_date": {
             "description": "take_last_changed_date + TxDelegateTakeRateLimit (216,000 blocks / 30.00 days, read from the chain's runtime metadata default). NULL when no change is resolvable in the retained window, which is SHORTER than the rate limit — so 'no change seen' cannot be resolved to 'eligible now'.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "oldest_day": {
             "type": [
               "string",
               "null"
@@ -112559,7 +112689,7 @@
     },
     "/api/v1/runtime": {
       "get": {
-        "description": "Fetch the spec-version transition timeline — the earliest known block at each distinct runtime spec_version, ascending by block_number. A single aggregate over the whole retained blocks window, nothing to filter or paginate. Every block from genesis to head carries a spec_version reading, so coverage_from_block/coverage_from_at and coverage_gaps describe a complete timeline rather than bounding a partial one. Computed live from the first-party blocks tier (#4316/3.1, #9265). The `current` block (#8702) adds the forward-looking half: live mainnet/testnet spec versions, the latest subtensor release, and a derived pending_upgrade state of none / testnet_soaking / released_undeployed / unknown. Every field is independently null on its own upstream failure, and a missing reading yields \"unknown\" rather than \"none\" — the two are opposite answers. No deploy date is predicted anywhere in the payload: the foundation publishes no schedule. Pass ?format=csv to download the transition timeline as CSV (the current_spec_version + coverage_from_* rollup and the `current` block stay JSON-only).",
+        "description": "Fetch each runtime spec-version transition in the certified block range, ascending by block_number. coverage_from_block and coverage_from_at give the first covered block. coverage_complete is true when the range starts at genesis. Skipped spec numbers and long stretches on one runtime are possible within a complete timeline. The `current` block reports live mainnet and testnet spec versions, the latest Subtensor release, and the derived pending_upgrade state. A missing chain reading yields \"unknown\". Pass ?format=csv for the transition rows.",
         "operationId": "runtimeVersions",
         "parameters": [
           {
