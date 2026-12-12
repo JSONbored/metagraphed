@@ -333,7 +333,9 @@ export function SearchBox({ variant = "default" }: { variant?: "default" | "land
   const searchIsFetching = semantic.isFetching || (semantic.isError && indexSearch.isFetching);
   const slowSearch = useSlowFlag(resolved.isFetching || searchIsFetching);
   const explicit = explicitSearchDestination(submitted);
-  const direct = explicit ? [explicit] : hashSearchDestinations(submitted);
+  const hashMatches = hashSearchDestinations(submitted).map<IdentifierMatch>(
+    ({ kind, value, href }) => ({ kind, value, ui_path: href }),
+  );
   const resolvedMatches =
     resolved.data?.data.matches ??
     numericQueryDestinations(submitted).map<IdentifierMatch>((destination) =>
@@ -345,9 +347,14 @@ export function SearchBox({ variant = "default" }: { variant?: "default" | "land
           }
         : { kind: "block", value: destination.ref, ui_path: `/blocks/${destination.ref}` },
     );
-  const matches: IdentifierMatch[] = direct.length
-    ? direct.map(({ kind, value, href }) => ({ kind, value, ui_path: href }))
-    : resolvedMatches;
+  const matches: IdentifierMatch[] = explicit
+    ? [{ kind: explicit.kind, value: explicit.value, ui_path: explicit.href }]
+    : [
+        ...resolvedMatches.filter(
+          (match) => !hashMatches.some((hash) => hash.ui_path === match.ui_path),
+        ),
+        ...hashMatches,
+      ];
   const indexedResults = indexSearch.data?.data ?? [];
 
   useEffect(() => {

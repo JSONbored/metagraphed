@@ -112,11 +112,32 @@ test.describe("homepage secondary analytics", () => {
     page,
   }) => {
     const hotkey = "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u";
+    const evmAddress = "0x1234567890abcdef1234567890abcdef12345678";
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.route("**/api/v1/search-index?*", (route) =>
       route.fulfill({ json: { ok: true, data: [] } }),
     );
-    await page.route("**/api/v1/search/resolve?*", (route) => route.fulfill({ status: 503 }));
+    await page.route("**/api/v1/search/resolve?*", (route) => {
+      const query = new URL(route.request().url()).searchParams.get("q");
+      return route.fulfill(
+        query === evmAddress
+          ? {
+              json: {
+                ok: true,
+                data: {
+                  matches: [
+                    {
+                      kind: "evm-account",
+                      value: evmAddress,
+                      ui_path: `/accounts?h160=${evmAddress}`,
+                    },
+                  ],
+                },
+              },
+            }
+          : { status: 503 },
+      );
+    });
     await page.route("**/api/v1/search/semantic?*", (route) => route.fulfill({ status: 503 }));
     await gotoThroughRestart(page, "/");
 
@@ -155,6 +176,10 @@ test.describe("homepage secondary analytics", () => {
     await searchBox.getByRole("button", { name: "Search", exact: true }).click();
     await expect(searchBox.locator('a[href="/blocks/0xc976dd"]')).toBeVisible();
     await expect(searchBox.locator('a[href^="/extrinsics/"]')).toHaveCount(0);
+
+    await home.fill(evmAddress);
+    await searchBox.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(searchBox.locator(`a[href="/accounts?h160=${evmAddress}"]`)).toBeVisible();
 
     await header.fill(`validator ${hotkey}`);
     await page.getByRole("option", { name: /^Validator 5E2LP6En/ }).click();
