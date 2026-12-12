@@ -9,6 +9,13 @@ test("validator detail exposes voting-weight provenance without claiming capital
   await gotoThroughRestart(page, ROUTE);
 
   await expect(page.getByText("Capital value", { exact: true })).toBeVisible();
+  const scope = page.locator("#scope");
+  await expect(
+    scope.locator(".mg-fact").filter({ hasText: "Root stake" }).locator(".mg-fact-value"),
+  ).toHaveText("—");
+  await expect(
+    scope.locator(".mg-fact").filter({ hasText: "Validator take" }).locator(".mg-fact-value"),
+  ).toHaveText("0.00%");
   await expect(
     page.getByRole("columnheader", { name: "Voting weight", exact: true }),
   ).toBeVisible();

@@ -5765,7 +5765,9 @@ export interface AccountBaskets {
 /** One validator's basket, live (`/validators/{hotkey}/basket/live`). */
 export interface ValidatorBasketLive {
   block_number: number | null;
+  /** Realizable net asset value in rao. */
   nav_tao: string | null;
+  spot_nav_tao: string | null;
   shares: string | null;
   holdings: { netuid: number; alpha: string; spot_tao: string; realizable_tao: string }[];
   trading_enabled: boolean | null;

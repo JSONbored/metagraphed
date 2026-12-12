@@ -73,11 +73,10 @@ interface BasketFact {
   value: string;
 }
 
-/** One validator's basket, live, as four facts: NAV, trading, the budget it
- * may trade now and the stake price. Null until the runtime answers. */
+/** Live basket metrics from the finalized runtime read. */
 export function validatorBasketFacts(
   live: ValidatorBasketLive | null | undefined,
-): readonly [BasketFact, BasketFact, BasketFact, BasketFact] | null {
+): readonly [BasketFact, BasketFact, BasketFact, BasketFact, BasketFact] | null {
   if (!live || live.block_number === null) return null;
   const trading =
     live.trading_enabled === null
@@ -88,7 +87,8 @@ export function validatorBasketFacts(
           ? "Enabled"
           : "Disabled";
   return [
-    { label: "Basket NAV", value: formatAtomicAmount(live.nav_tao, "τ") },
+    { label: "Spot NAV", value: formatAtomicAmount(live.spot_nav_tao, "τ") },
+    { label: "Realizable NAV", value: formatAtomicAmount(live.nav_tao, "τ") },
     { label: "Trading", value: trading },
     {
       label: "Tradable now",
