@@ -7988,6 +7988,7 @@ describe("MCP get_subnet_performance_history", () => {
     const out = res.body.result.structuredContent;
     assert.equal(out.window, "30d");
     assert.equal(out.point_count, 0);
+    assert.equal(out.days_covered, 0);
     assert.deepEqual(out.points, []);
   });
 
@@ -14312,6 +14313,7 @@ describe("MCP economics + metagraph data tools", () => {
     assert.equal(out.netuid, 7);
     assert.equal(out.window, "30d");
     assert.equal(out.point_count, 0);
+    assert.equal(out.days_covered, 0);
     assert.deepEqual(out.points, []);
   });
 
@@ -22471,6 +22473,7 @@ describe("MCP validator detail/nominators/history tools (#5225 parity)", () => {
     assert.equal(out.hotkey, HOTKEY);
     assert.equal(out.window, "30d");
     assert.equal(out.point_count, 0);
+    assert.equal(out.days_covered, 0);
     assert.deepEqual(out.points, []);
   });
 
@@ -23199,6 +23202,7 @@ describe("MCP account identity/position-history tools (#5225 parity)", () => {
     assert.equal(out.netuid, 7);
     assert.equal(out.window, "30d");
     assert.equal(out.point_count, 0);
+    assert.equal(out.days_covered, 0);
     assert.deepEqual(out.points, []);
   });
 

@@ -10,6 +10,7 @@
 import { z } from "zod";
 import {
   ConcentrationMetricsSchema,
+  DailyHistoryCoverageSchema,
   ScoreDistributionSchema,
   subnetHistoryArtifactSchema,
 } from "../shared.ts";
@@ -95,9 +96,11 @@ const SubnetPerformanceHistoryPointSchema = z
   );
 
 export const SubnetPerformanceHistoryArtifactSchema =
-  subnetHistoryArtifactSchema(SubnetPerformanceHistoryPointSchema).describe(
-    "Per-subnet per-day reward-distribution trend (#6981) from the neuron_daily rollup, newest first. An empty series (point_count 0) on a cold store, never a GraphQL error. The history twin of subnet_performance, mirroring GET /api/v1/subnets/{netuid}/performance/history.",
-  );
+  subnetHistoryArtifactSchema(SubnetPerformanceHistoryPointSchema)
+    .extend(DailyHistoryCoverageSchema.partial().shape)
+    .describe(
+      "Per-subnet per-day reward-distribution trend (#6981) from the neuron_daily rollup, newest first. Coverage gives the first and last observed dates and the distinct days returned. The history twin of subnet_performance, mirroring GET /api/v1/subnets/{netuid}/performance/history.",
+    );
 export type SubnetPerformanceHistoryArtifact = z.infer<
   typeof SubnetPerformanceHistoryArtifactSchema
 >;

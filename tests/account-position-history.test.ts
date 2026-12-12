@@ -159,15 +159,19 @@ describe("buildAccountPositionHistory", () => {
     assert.equal("netuid" in data.points[0], false);
   });
 
-  test("point_count always matches points.length", () => {
+  test("counts dates actually observed across a gap", () => {
     const data = buildAccountPositionHistory(
-      [positionRow(), positionRow({ snapshot_date: "2026-06-21" })],
+      [positionRow(), positionRow({ snapshot_date: "2026-06-18" })],
       SS58,
       7,
-      {},
+      { window: "30d" },
     );
+    assert.equal(data.window, "30d");
     assert.equal(data.point_count, 2);
     assert.equal(data.points.length, 2);
+    assert.equal(data.oldest_day, "2026-06-18");
+    assert.equal(data.newest_day, "2026-06-20");
+    assert.equal(data.days_covered, 2);
   });
 
   test("drops malformed rows instead of throwing", () => {

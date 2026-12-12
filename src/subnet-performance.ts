@@ -10,6 +10,7 @@
 
 import { computeConcentration } from "./concentration.ts";
 import { roundDp, percentile } from "./lib/stats.ts";
+import { dailyHistoryCoverage } from "./neuron-history.ts";
 
 type Row = Record<string, unknown>;
 type SqlRunner = (sql: string, params: unknown[]) => Promise<Row[]>;
@@ -299,8 +300,8 @@ export function buildSubnetPerformanceHistory(
     if (!byDate.has(date)) byDate.set(date, []);
     byDate.get(date)!.push(row);
   }
-  let dates = [...byDate.keys()];
-  if (capped && dates.length > 1) dates = dates.slice(0, -1);
+  const dates = [...byDate.keys()];
+  if (capped) dates.pop();
   const points = dates.map((date) =>
     performanceHistoryPoint(date, byDate.get(date) as Row[]),
   );
@@ -309,6 +310,7 @@ export function buildSubnetPerformanceHistory(
     netuid,
     window: window ?? null,
     point_count: points.length,
+    ...dailyHistoryCoverage(points),
     points,
   };
 }

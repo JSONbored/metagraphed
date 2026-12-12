@@ -56,7 +56,12 @@ export function ValidatorsPage() {
   const { ref: costRef, nearViewport: costNearViewport } = useNearViewport("0px 0px");
   const { ref: stakeRef, nearViewport: stakeNearViewport } = useNearViewport("0px 0px");
 
-  const { data: listed } = useSuspenseQuery(validatorOperatorDirectoryQuery());
+  const { data: listed } = useSuspenseQuery({
+    ...validatorOperatorDirectoryQuery(),
+    // Keep an inspected operator in place when the tab regains focus or connectivity.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
   const economics = useQuery({
     ...validatorEconomicsQuery(130),
     // Permit cost is a distinct third reading after the directory. Preserve
@@ -116,7 +121,7 @@ export function ValidatorsPage() {
             }
             live={{
               updatedAt: listed.data.captured_at,
-              source: "chain-direct index",
+              source: "chain-direct snapshot",
               onRefresh: () =>
                 void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
             }}
@@ -136,7 +141,7 @@ export function ValidatorsPage() {
               pools={pools}
             />
           }
-          footnote={`${formatNumber(listed.data.hotkey_count)} validator hotkeys · chain-direct`}
+          footnote={`${formatNumber(listed.data.hotkey_count)} validator hotkeys · Refresh to update`}
         />
         <AnalyticsSection
           id="stake"

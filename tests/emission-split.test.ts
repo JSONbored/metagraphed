@@ -228,20 +228,41 @@ describe("the series", () => {
     );
     // A 30d window over 3 days of rollup reports 3, not 30.
     assert.equal(out.window, "30d");
+    assert.equal(out.days_covered, 3);
+    assert.equal(out.oldest_day, "2026-08-10");
+    assert.equal(out.newest_day, "2026-08-12");
   });
 
-  test("a capped read drops the oldest day, which the cap truncated", () => {
-    const rows = [...sn74Day("2026-08-12"), ...sn74Day("2026-08-11")];
+  test("a capped read excludes the oldest day from both points and miner earnings", () => {
+    const newest = sn74Day("2026-08-12");
+    const rows = [
+      ...newest,
+      {
+        snapshot_date: "2026-08-11",
+        validator_permit: false,
+        uid: 255,
+        emission_tao: 10,
+      },
+    ];
     const out = buildSubnetEmissionSplitHistory(rows, 74, { capped: true });
     assert.equal(out.point_count, 1);
     assert.equal((out.points as Row[])[0].snapshot_date, "2026-08-12");
+    assert.equal(out.days_covered, 1);
+    assert.equal(out.oldest_day, "2026-08-12");
+    assert.deepEqual(
+      out.miner_earnings,
+      buildSubnetEmissionSplitHistory(newest, 74).miner_earnings,
+    );
   });
 
-  test("a capped read of a single day keeps it rather than emptying", () => {
+  test("a capped read of a single day has no complete point or earnings", () => {
     const out = buildSubnetEmissionSplitHistory(sn74Day("2026-08-12"), 74, {
       capped: true,
     });
-    assert.equal(out.point_count, 1);
+    assert.equal(out.point_count, 0);
+    assert.equal(out.days_covered, 0);
+    assert.equal(out.oldest_day, null);
+    assert.equal(out.miner_earnings, null);
   });
 
   test("rows with no usable snapshot_date are skipped, not thrown on", () => {
@@ -674,12 +695,16 @@ describe("the distribution's degrade arms (#11096)", () => {
       { uid: 0, hotkey: "5A", validator_permit: false, emission_tao: 2 },
       { uid: 1, hotkey: "5B", validator_permit: false, emission_tao: 1 },
     ];
-    const e = buildSubnetEmissionSplitHistory(rows, 7, {})
-      .miner_earnings as Row;
+    const uncapped = buildSubnetEmissionSplitHistory(rows, 7);
+    const e = uncapped.miner_earnings as Row;
+    assert.equal(uncapped.days_covered, 0);
     assert.equal(e.earning_miner_count, 2);
     assert.equal(e.basis_date, null);
     assert.equal(e.p50_alpha_day, null, "no point, no day total");
     assert.equal(e.p50_usd_day, null);
+    const capped = buildSubnetEmissionSplitHistory(rows, 7, { capped: true });
+    assert.equal(capped.days_covered, 0);
+    assert.equal(capped.miner_earnings, null);
   });
 });
 
