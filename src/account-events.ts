@@ -508,9 +508,13 @@ export interface AccountActivity {
   last_tx_at: string | null;
   total_fee_tao: number | null;
   modules_called: AccountActivityModuleCount[];
-  // True when modules_called covers only the newest ACCOUNT_ACTIVITY_MODULES_WINDOW
-  // extrinsics — i.e. the account has signed more than that window all-time.
+  // True when the pallet breakdown is incomplete or unavailable for known signings.
   modules_called_capped: boolean;
+  /** Inclusive block bounds of the indexed signing count. */
+  indexed_from_block?: number;
+  indexed_through_block?: number;
+  /** True when the observed count is a lower bound within those blocks. */
+  tx_count_capped?: boolean;
 }
 
 // Newest-N window for activity.modules_called (a recency breakdown, not a

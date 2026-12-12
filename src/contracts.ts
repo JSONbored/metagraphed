@@ -1943,7 +1943,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "account-summary",
     "/metagraph/accounts/{ss58}.json",
-    "Cross-subnet activity summary for one account (hotkey or coldkey): chain-event aggregates joined to current registrations, served live at /api/v1/accounts/{ss58} (no static file).",
+    "Cross-subnet activity summary for one account (hotkey or coldkey) with chain-event aggregates, current registrations, and signing activity within the covered extrinsic range. Served live at /api/v1/accounts/{ss58} (no static file).",
     "AccountSummaryArtifact",
     COMPUTED_LIVE,
   ),
@@ -4502,7 +4502,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/accounts/{ss58}",
     "/metagraph/accounts/{ss58}.json",
-    "Fetch a cross-subnet activity summary for one account (hotkey or coldkey): chain-event aggregates joined to its current subnet registrations + stake. Computed live from the account_events lakehouse and the neurons tier -- the same rows /accounts/{ss58}/events and /accounts/{ss58}/subnets serve, so the three cannot disagree. A tier that exists and cannot answer declines with a typed 503 (account_summary_unavailable) rather than an all-zero card, which is indistinguishable from an account with no history.",
+    "Fetch an account's chain-event aggregates, current subnet registrations and stake, and a bounded signer count with the newest signed transaction. The activity fields qualify the count by the extrinsic index's covered blocks and indicate when the count reached its cap. If a configured source cannot answer, the route returns 503 (account_summary_unavailable).",
     "short",
     ["accounts", "analytics"],
     [],

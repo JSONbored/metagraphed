@@ -11,6 +11,10 @@ import { markedChainEventsPayload } from "../src/chain-events-degraded.ts";
 import { MIN_INCIDENT_SAMPLES } from "../src/health-serving.ts";
 import { visibleInWindow } from "./helpers/scan-window.ts";
 import {
+  accountSigningFixture,
+  SIGNING_WITNESS_BLOCK,
+} from "./helpers/account-signing-fixture.ts";
+import {
   archiveEnv,
   chainCoreStakeFlowEnv,
   forbiddenDataApi,
@@ -7901,10 +7905,7 @@ describe("graphql — accounts / account (#5574, Postgres-tier accounts leaderbo
   });
 
   test("account: resolves Postgres-tier detail data", async () => {
-    // #10190: the tier is retired; answerAccountSummary composes the card from TWO
-    // legs -- the lakehouse event scan (three reads: the grouped fold, the recent
-    // page, and the balance) and the native neuron view for the registrations. Every total below is folded out of those rows, so the numbers
-    // are the composition's rather than a payload's.
+    // The shared card composes events, current registrations, and signer activity.
     const lake = lakehouse((sql) =>
       sql.includes("GROUP BY event_kind, netuid")
         ? [
@@ -7948,6 +7949,7 @@ describe("graphql — accounts / account (#5574, Postgres-tier accounts leaderbo
     const env = {
       ...LAKEHOUSE_ENV,
       ...pgMockEnv(),
+      ...accountSigningFixture(),
       NEURON_VIEW_STORE: {
         rows: async () => [
           {
@@ -7983,15 +7985,9 @@ describe("graphql — accounts / account (#5574, Postgres-tier accounts leaderbo
     assert.deepEqual(body.data.account.recent_events, [
       { block_number: 500, event_kind: "Transfer" },
     ]);
-    // The signing-activity leg is EMPTY BY DESIGN, not by omission:
-    // src/account-summary-card.ts states there is no aggregate reader for it yet
-    // (the extrinsics cold tier serves the per-account FEED, not all-time totals),
-    // and inventing one from the feed's first page would publish a tx_count that
-    // is really a page size. The retired tier was the only thing that ever filled
-    // this block, so its numbers were never reproducible here (#10190).
     assert.deepEqual(body.data.account.activity, {
-      tx_count: 0,
-      last_tx_block: null,
+      tx_count: 2,
+      last_tx_block: SIGNING_WITNESS_BLOCK,
       total_fee_tao: null,
       modules_called: [],
     });

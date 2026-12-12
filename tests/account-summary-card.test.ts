@@ -33,7 +33,13 @@ import { ACCOUNT_REGISTRATION_COLUMNS } from "../src/neuron-view-store.ts";
 import { NATIVE_FIXTURE_ENV } from "./helpers/native-fixture-token.ts";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 import { resetAccountSummaryPointerCache } from "../src/account-summary-projection.ts";
+import { loadAccountSigningActivity } from "../src/account-signing-activity.ts";
 import * as indexedAccounts from "../src/indexed-account-feeds.ts";
+import {
+  accountSigningFixture,
+  SIGNING_WITNESS_BLOCK,
+  SIGNING_WITNESS_TIME,
+} from "./helpers/account-signing-fixture.ts";
 
 const SS58 = "5Fv5t8frGG3MKtahp4WafKPmT5xZDbqWf8aFZpXyvjHTgzzx";
 
@@ -197,12 +203,13 @@ describe("loadAccountRegistrationsFromStore", () => {
 });
 
 describe("answerAccountSummary", () => {
-  test("the card carries BOTH legs — events and current registrations", async () => {
+  test("the card carries events, current registrations, and witnessed signing activity", async () => {
     lakehouse();
     const answer = await answerAccountSummary(
       {
         NATIVE_PROJECTIONS: "enabled",
         ...runner(),
+        ...accountSigningFixture(),
         [NATIVE_FIXTURE_ENV]: "cfut_test",
       } as never,
       SS58,
@@ -212,6 +219,17 @@ describe("answerAccountSummary", () => {
     assert.equal(answer.data.event_count, 100);
     assert.equal(answer.data.event_kinds.length, 1);
     assert.equal(answer.data.recent_events.length, 1);
+    assert.deepEqual(answer.data.activity, {
+      tx_count: 2,
+      last_tx_block: SIGNING_WITNESS_BLOCK,
+      last_tx_at: new Date(SIGNING_WITNESS_TIME).toISOString(),
+      total_fee_tao: null,
+      modules_called: [],
+      modules_called_capped: true,
+      indexed_from_block: 9_000_000,
+      indexed_through_block: 9_700_000,
+      tx_count_capped: false,
+    });
     // The leg #9263 found still missing after #9257 wired the event half.
     assert.deepEqual(answer.data.registrations, [
       {
@@ -245,11 +263,29 @@ describe("answerAccountSummary", () => {
       {
         NATIVE_PROJECTIONS: "enabled",
         ...runner({ fail: true }),
+        ...accountSigningFixture(),
         [NATIVE_FIXTURE_ENV]: "cfut_test",
       } as never,
       SS58,
     );
     assert.equal(answer.kind, "gap");
+  });
+
+  test("a configured signing read failure declines even when the other sources answer", async () => {
+    lakehouse();
+    const answer = await answerAccountSummary(
+      {
+        NATIVE_PROJECTIONS: "enabled",
+        ...runner(),
+        ...accountSigningFixture({ fail: true }),
+        [NATIVE_FIXTURE_ENV]: "cfut_test",
+      } as never,
+      SS58,
+    );
+    assert.deepEqual(answer, {
+      kind: "gap",
+      reasons: ["signing activity: indexed read failed"],
+    });
   });
 
   test("a deployment with NO lakehouse misses — its zero card was always correct", async () => {
@@ -258,6 +294,28 @@ describe("answerAccountSummary", () => {
     lakehouse();
     const answer = await answerAccountSummary(runner() as never, SS58);
     assert.equal(answer.kind, "miss");
+  });
+
+  test("a signed witness with unavailable events cannot fall through to a zero card", async () => {
+    const groups = vi
+      .spyOn(indexedAccounts, "loadIndexedAccountFeedGroups")
+      .mockResolvedValue(null);
+    const page = vi
+      .spyOn(indexedAccounts, "loadIndexedAccountFeedPage")
+      .mockResolvedValue([]);
+    try {
+      const answer = await answerAccountSummary(
+        { ...runner(), ...accountSigningFixture() } as never,
+        SS58,
+      );
+      assert.deepEqual(answer, {
+        kind: "gap",
+        reasons: ["indexed history: account summary read failed"],
+      });
+    } finally {
+      groups.mockRestore();
+      page.mockRestore();
+    }
   });
 
   for (const native of [undefined, "enabled"]) {
@@ -356,16 +414,66 @@ describe("answerAccountSummary", () => {
   });
 });
 
+describe("loadAccountSigningActivity", () => {
+  test("labels a capped count and preserves the witness", async () => {
+    const activity = await loadAccountSigningActivity(
+      accountSigningFixture({ count: 10_001 }),
+      SS58,
+    );
+    assert.equal(activity?.tx_count, 10_000);
+    assert.equal(activity?.tx_count_capped, true);
+    assert.equal(activity?.last_tx_block, SIGNING_WITNESS_BLOCK);
+  });
+
+  test("a configured owner without its signer binding declines", async () => {
+    assert.equal(
+      await loadAccountSigningActivity({ NATIVE_PROJECTIONS: "enabled" }, SS58),
+      null,
+    );
+  });
+
+  test("an invalid signer or missing coverage declines", async () => {
+    const query = vi.fn(async () => []);
+    const env = { NATIVE_CHAIN_READ_STORE: { store: { query } } };
+    assert.equal(await loadAccountSigningActivity(env, "invalid"), null);
+    assert.equal(query.mock.calls.length, 0);
+    assert.equal(await loadAccountSigningActivity(env, SS58), null);
+    assert.equal(query.mock.calls.length, 1);
+  });
+
+  test.each(["floor", "head", "tx_count", "last_tx_block", "last_tx_at"])(
+    "declines a positive count with a missing %s",
+    async (key) => {
+      const store = {
+        query: async () => [
+          {
+            floor: 9_000_000,
+            head: 9_700_000,
+            tx_count: 1,
+            last_tx_block: SIGNING_WITNESS_BLOCK,
+            last_tx_at: SIGNING_WITNESS_TIME,
+            [key]: null,
+          },
+        ],
+      };
+      assert.equal(
+        await loadAccountSigningActivity(
+          { NATIVE_CHAIN_READ_STORE: { store } },
+          SS58,
+        ),
+        null,
+      );
+    },
+  );
+});
+
 describe("accountSummaryGapMessage", () => {
   test("names the account, the cause, and the sibling route that still works", async () => {
     const message = accountSummaryGapMessage(SS58);
     assert.match(message, new RegExp(SS58));
-    assert.match(
-      message,
-      /not an account without activity/,
-      "the one sentence that separates this from a quiet account",
-    );
+    assert.match(message, /temporarily unavailable/);
     assert.match(message, new RegExp(`/api/v1/accounts/${SS58}/events`));
+    assert.match(message, new RegExp(`/api/v1/accounts/${SS58}/extrinsics`));
     assert.equal(ACCOUNT_SUMMARY_GAP_CODE, "account_summary_unavailable");
   });
 
