@@ -3442,6 +3442,8 @@ const rootValue = {
       point_count: data.point_count ?? 0,
       oldest_day: data.oldest_day ?? null,
       newest_day: data.newest_day ?? null,
+      captured_from: data.captured_from,
+      window_truncated: data.window_truncated,
       days_covered: data.days_covered ?? null,
       points: data.points ?? [],
     };
@@ -3487,6 +3489,8 @@ const rootValue = {
       point_count: data.point_count ?? 0,
       oldest_day: data.oldest_day ?? null,
       newest_day: data.newest_day ?? null,
+      captured_from: data.captured_from,
+      window_truncated: data.window_truncated,
       days_covered: data.days_covered ?? null,
       points: data.points ?? [],
     };
@@ -3666,6 +3670,8 @@ const rootValue = {
       netuid: data.netuid ?? netuid,
       window: data.window ?? windowParam,
       point_count: data.point_count ?? 0,
+      captured_from: data.captured_from,
+      window_truncated: data.window_truncated,
       points: data.points ?? [],
       field_sources: data.field_sources ?? null,
     };
@@ -3705,6 +3711,8 @@ const rootValue = {
       point_count: data.point_count ?? 0,
       oldest_day: data.oldest_day ?? null,
       newest_day: data.newest_day ?? null,
+      captured_from: data.captured_from,
+      window_truncated: data.window_truncated,
       days_covered: data.days_covered ?? null,
       points: data.points ?? [],
     };
@@ -3808,6 +3816,8 @@ const rootValue = {
       days_covered: data.days_covered ?? 0,
       oldest_day: data.oldest_day ?? null,
       newest_day: data.newest_day ?? null,
+      captured_from: data.captured_from,
+      window_truncated: data.window_truncated,
       points: data.points || [],
     };
   },
@@ -4445,6 +4455,8 @@ const rootValue = {
       days_covered: data.days_covered ?? 0,
       oldest_day: data.oldest_day ?? null,
       newest_day: data.newest_day ?? null,
+      captured_from: data.captured_from,
+      window_truncated: data.window_truncated,
       points: data.points ?? [],
     };
   },
@@ -6668,6 +6680,8 @@ const rootValue = {
       point_count: data.point_count ?? 0,
       oldest_day: data.oldest_day ?? null,
       newest_day: data.newest_day ?? null,
+      captured_from: data.captured_from,
+      window_truncated: data.window_truncated,
       days_covered: data.days_covered ?? null,
       points: rowsOf(normalized?.points),
     };
@@ -6730,6 +6744,8 @@ const rootValue = {
       point_count: data.point_count ?? 0,
       oldest_day: data.oldest_day ?? null,
       newest_day: data.newest_day ?? null,
+      captured_from: data.captured_from,
+      window_truncated: data.window_truncated,
       days_covered: data.days_covered ?? null,
       points: data.points || [],
     };

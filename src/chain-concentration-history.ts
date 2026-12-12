@@ -32,6 +32,7 @@
 // ABSENT -- never a zero-concentration point, which would read as a perfectly
 // distributed network.
 
+import { dailyHistoryWindowCoverage } from "./neuron-history.ts";
 import {
   CHAIN_CONCENTRATION_HISTORY_WINDOWS,
   CHAIN_CONCENTRATION_HISTORY_WINDOW_DAYS,
@@ -128,6 +129,11 @@ export function buildChainConcentrationHistory(
     });
   }
 
+  const { captured_from, window_truncated } = dailyHistoryWindowCoverage(
+    points.map((point) => ({ snapshot_date: point.day })),
+    window,
+    { windows: CHAIN_CONCENTRATION_HISTORY_WINDOW_DAYS },
+  );
   return {
     schema_version: 1,
     window: window ?? null,
@@ -135,6 +141,8 @@ export function buildChainConcentrationHistory(
     // zero-concentration point -- which would read as a perfectly distributed
     // network on a day nothing was measured.
     point_count: points.length,
+    captured_from,
+    window_truncated,
     oldest_day: points.length ? points[0].day : null,
     newest_day: points.length ? points[points.length - 1].day : null,
     // Every distinct builder version in the series, ascending. More than one
@@ -159,6 +167,8 @@ export function declineChainConcentrationHistory(
     point_count: null,
     oldest_day: null,
     newest_day: null,
+    captured_from: null,
+    window_truncated: null,
     builder_versions: [],
     points: [],
   };

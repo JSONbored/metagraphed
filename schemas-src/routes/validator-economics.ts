@@ -8,7 +8,11 @@
 // #9285/#9114/#9121 for the same class. `degraded_reason` names the missing input
 // whenever a field was withheld, so a caller can tell "unknown" from "zero".
 import { z } from "zod";
-import { DailyHistoryCoverageSchema, FieldSourcesSchema } from "../shared.ts";
+import {
+  DailyHistoryCoverageSchema,
+  FieldSourcesSchema,
+  ObservedHistoryWindowFields,
+} from "../shared.ts";
 
 // Permitted / active / earning are three DIFFERENT sets and are published separately
 // rather than collapsed. Network-wide 2026-08-03: 1,523 / 1,137 / 1,117; SN83 is
@@ -276,6 +280,7 @@ export const SubnetValidatorEconomicsHistoryArtifactSchema = z
     schema_version: z.int(),
     netuid: z.int().min(0),
     window: z.string(),
+    ...ObservedHistoryWindowFields,
     points: z
       .array(ValidatorEconomicsHistoryPointSchema)
       .describe("Newest first."),

@@ -36,6 +36,44 @@ describe("sampleFromSchema", () => {
     assert.deepEqual(s({ $ref: "#/components/schemas/Inner" }), { x: 1 });
   });
 
+  test("worked history coverage describes the sampled observation", () => {
+    const example = s({
+      type: "object",
+      properties: {
+        captured_from: { type: ["string", "null"] },
+        window_truncated: { type: ["boolean", "null"] },
+        oldest_day: { type: "string" },
+        newest_day: { type: "string" },
+        points: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { snapshot_date: { type: "string" } },
+          },
+        },
+      },
+    });
+    assert.deepEqual(example.points, [{ snapshot_date: "2026-06-01" }]);
+    assert.equal(example.captured_from, "2026-06-01");
+    assert.equal(example.oldest_day, example.captured_from);
+    assert.equal(example.newest_day, example.captured_from);
+    assert.equal(example.window_truncated, true);
+  });
+
+  test("history example normalization requires an observation object", () => {
+    for (const type of ["null", "string"]) {
+      const example = s({
+        type: "object",
+        properties: {
+          captured_from: { type: ["string", "null"] },
+          window_truncated: { type: ["boolean", "null"] },
+          points: { type: "array", items: { type } },
+        },
+      });
+      assert.equal(example.window_truncated, false);
+    }
+  });
+
   test("allOf merges object members (later wins)", () => {
     const out = s({
       allOf: [

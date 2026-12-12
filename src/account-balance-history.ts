@@ -151,11 +151,14 @@ export function buildAccountBalanceHistory(
     const day = point(row, row.day, false);
     if (day) points.push(day);
   }
+  const capturedFrom = isDay(read.captured_from) ? read.captured_from : null;
   return {
     schema_version: 1,
     ss58,
     window: window ?? null,
-    captured_from: isDay(read.captured_from) ? read.captured_from : null,
+    captured_from: capturedFrom,
+    window_truncated:
+      capturedFrom !== null && capturedFrom > read.since ? true : null,
     point_count: points.length,
     oldest_day: points[0]?.day ?? null,
     newest_day: points.at(-1)?.day ?? null,
@@ -173,6 +176,7 @@ export function declineAccountBalanceHistory(
     ss58,
     window: window ?? null,
     captured_from: null,
+    window_truncated: null,
     point_count: null,
     oldest_day: null,
     newest_day: null,

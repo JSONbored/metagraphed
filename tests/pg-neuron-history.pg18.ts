@@ -136,11 +136,7 @@ describe(
         assert.equal(actual.status, 200);
         const body = await actual.text();
         const recorded = reference.next("rest");
-        if (path.startsWith("accounts/")) {
-          assertDailyHistoryCoverage(body, recorded, path);
-        } else {
-          assert.equal(body, recorded, path);
-        }
+        assertDailyHistoryCoverage(body, recorded, path);
       }
     });
 

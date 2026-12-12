@@ -329,7 +329,25 @@ describe("buildAccountBalanceHistory", () => {
     assert.equal(data.oldest_day, "2026-09-05");
     assert.equal(data.newest_day, "2026-10-01");
     assert.equal(data.captured_from, "2026-08-01");
+    assert.equal(data.window_truncated, null);
     assert.equal(data.degraded, undefined);
+  });
+
+  test("uses the table's first day rather than the account's first point", () => {
+    const latePoint = row("2026-10-01", "6000000000");
+    const atStart = buildAccountBalanceHistory(
+      read([latePoint], { captured_from: "2026-09-05" }),
+      ACCOUNT,
+    );
+    const afterStart = buildAccountBalanceHistory(
+      read([latePoint], { captured_from: "2026-09-06" }),
+      ACCOUNT,
+    );
+    assert.equal(atStart.window_truncated, null);
+    assert.equal(afterStart.window_truncated, true);
+    assert.equal(afterStart.captured_from, "2026-09-06");
+    assert.equal(afterStart.oldest_day, "2026-10-01");
+    assert.deepEqual(afterStart.points, atStart.points);
   });
 
   test("a row on the window's first day supersedes the carried one", () => {
@@ -411,6 +429,7 @@ describe("buildAccountBalanceHistory", () => {
     );
     assert.equal(none.point_count, 0);
     assert.equal(none.captured_from, null);
+    assert.equal(none.window_truncated, null);
     assert.equal(none.window, null);
     // A numeric cell converts as its text does; rows arriving out of order
     // are sorted by day; a carried row that names no balance carries nothing.
@@ -451,6 +470,7 @@ describe("buildAccountBalanceHistory", () => {
     assert.deepEqual(data.degraded, { reason: "unavailable" });
     assert.equal(data.point_count, null);
     assert.equal(data.captured_from, null);
+    assert.equal(data.window_truncated, null);
     assert.deepEqual(data.points, []);
   });
 
@@ -576,6 +596,7 @@ describe("the route and MCP tool", () => {
     const year = (
       (await (await get(path(ACCOUNT, "?window=365d"))).json()) as Row
     ).data as Row;
+    assert.equal(year.window_truncated, true);
     assert.deepEqual(
       (year.points as Row[]).map((p) => [p.day, p.carried]),
       [
@@ -593,6 +614,7 @@ describe("the route and MCP tool", () => {
     assert.equal(data.point_count, 0);
     assert.deepEqual(data.points, []);
     assert.equal(data.captured_from, daysAgo(40));
+    assert.equal(data.window_truncated, true);
     assert.equal(data.degraded, undefined);
   });
 

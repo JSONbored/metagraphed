@@ -50,6 +50,13 @@ export const AccountBalanceHistoryArtifactSchema = z
       .describe(
         "The earliest UTC day the balance table holds for any account: when the series begins. A day before it is unmeasured, not a zero balance; null when the table holds no rows or the read declined.",
       ),
+    window_truncated: z
+      .boolean()
+      .nullable()
+      .optional()
+      .describe(
+        "True when the balance table's earliest day is later than the requested window start. Null when this read cannot determine whether the whole window was observed.",
+      ),
     point_count: z
       .int()
       .min(0)

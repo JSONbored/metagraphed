@@ -21,7 +21,7 @@
 //      summing alpha across subnets is adding different units.
 import { z } from "zod";
 import {
-  DailyHistoryCoverageSchema,
+  DailyHistoryWindowFields,
   FieldSourcesSchema,
   subnetHistoryArtifactSchema,
 } from "../shared.ts";
@@ -159,7 +159,7 @@ const SubnetEmissionSplitPointSchema = z
 
 export const SubnetEmissionSplitHistoryArtifactSchema =
   subnetHistoryArtifactSchema(SubnetEmissionSplitPointSchema)
-    .extend(DailyHistoryCoverageSchema.partial().shape)
+    .extend(DailyHistoryWindowFields)
     .extend({
       miner_earnings: z
         .object({

@@ -905,7 +905,41 @@ function normalizeSubnetStakeTransfersSample(out: Sample): Sample {
   return out;
 }
 
+function normalizeHistoryWindowSample(out: Sample) {
+  if (
+    !("captured_from" in out) ||
+    !("window_truncated" in out) ||
+    !Array.isArray(out.points)
+  ) {
+    return;
+  }
+  // The sampler builds one point. Align the public window evidence with that
+  // observation and keep the sparse and subdaily formats distinct.
+  const [point] = out.points;
+  if (!point || typeof point !== "object") return;
+  if ("captured_to" in out) {
+    out.window_truncated = null;
+    out.change_tao = null;
+    out.change_pct = null;
+    return;
+  }
+  out.captured_from = DATE_ONLY;
+  out.window_truncated = "carried" in point ? null : true;
+  if ("day" in point) point.day = DATE_ONLY;
+  if ("snapshot_date" in point) point.snapshot_date = DATE_ONLY;
+  if ("oldest_day" in out) out.oldest_day = DATE_ONLY;
+  if ("newest_day" in out) out.newest_day = DATE_ONLY;
+  if ("coverage" in out) {
+    for (const range of Object.values(out.coverage as Record<string, Sample>)) {
+      range.oldest_day = DATE_ONLY;
+      range.newest_day = DATE_ONLY;
+    }
+  }
+  delete out.degraded;
+}
+
 function normalizeObjectSample(out: Sample): Sample {
+  normalizeHistoryWindowSample(out);
   normalizeCounterpartyRelationshipSample(out);
   normalizeAccountCounterpartiesSample(out);
   normalizeAccountStakeFlowSample(out);

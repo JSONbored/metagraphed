@@ -10,7 +10,7 @@ import { raoBigToTao, toRaoBig } from "./lib/rao.ts";
 import { QUERY_ENUMS } from "../schemas-src/query-enums.ts";
 import { roundDpOrNull } from "./lib/stats.ts";
 import { captureStamp, type CaptureStamp } from "./lib/capture-stamp.ts";
-import { dailyHistoryCoverage } from "./neuron-history.ts";
+import { dailyHistoryWindowCoverage } from "./neuron-history.ts";
 
 // The neurons-tier columns the concentration handler reads — the store read contract
 // for buildConcentration (mirrors BLOCK_READ_COLUMNS / EXTRINSIC_READ_COLUMNS). Kept
@@ -812,7 +812,7 @@ function concentrationHistoryPoint(
 }
 
 export interface ConcentrationHistoryResult extends ReturnType<
-  typeof dailyHistoryCoverage
+  typeof dailyHistoryWindowCoverage
 > {
   schema_version: 1;
   netuid: number;
@@ -853,7 +853,7 @@ export function buildConcentrationHistory(
     netuid,
     window: window ?? null,
     point_count: points.length,
-    ...dailyHistoryCoverage(points),
+    ...dailyHistoryWindowCoverage(points, window, { capped }),
     points,
   };
 }

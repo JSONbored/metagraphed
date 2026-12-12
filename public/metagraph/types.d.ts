@@ -7039,6 +7039,8 @@ export interface components {
             schema_version: number;
             ss58: string;
             window: string | null;
+            /** @description True when the balance table's earliest day is later than the requested window start. Null when this read cannot determine whether the whole window was observed. */
+            window_truncated?: boolean | null;
         };
         AccountBalanceHistoryPoint: {
             /** @description The block the day's balance was observed at. */
@@ -7621,6 +7623,8 @@ export interface components {
         };
         /** @description One account's per-subnet position history over a lookback window, one point per neuron_daily snapshot. Coverage gives the first and last observed dates and the distinct days returned. Mirrors GET /api/v1/accounts/{ss58}/subnets/{netuid}/history. */
         AccountPositionHistoryArtifact: {
+            /** @description Earliest UTC day represented by the returned observations. */
+            captured_from?: string | null;
             days_covered?: number;
             netuid: number;
             newest_day?: string | null;
@@ -7649,6 +7653,8 @@ export interface components {
             ss58: string;
             /** @description The resolved window label (7d/30d/90d). */
             window?: string | null;
+            /** @description True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded. */
+            window_truncated?: boolean | null;
         };
         /** @description Periodic nominator-side relationship records for one account, with capture time and coverage evidence. Legacy amount/share fields do not identify an authoritative holdings basis; Root holdings are not covered and an empty response does not establish an empty wallet. Mirrors GET /api/v1/accounts/{ss58}/positions. */
         AccountPositionsArtifact: {
@@ -9440,6 +9446,8 @@ export interface components {
         ChainConcentrationHistoryArtifact: {
             /** @description Every distinct builder version in the series. More than one means it changes DEFINITION partway along. */
             builder_versions: number[];
+            /** @description Earliest UTC day represented by the returned observations. */
+            captured_from?: string | null;
             /** @description Present ONLY on a decline. An empty window is a measurement. */
             degraded?: components["schemas"]["UnavailableDegraded"];
             newest_day: string | null;
@@ -9449,6 +9457,8 @@ export interface components {
             points: components["schemas"]["ChainConcentrationHistoryPoint"][];
             schema_version: number;
             window: string | null;
+            /** @description True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded. */
+            window_truncated?: boolean | null;
         };
         ChainConcentrationHistoryPoint: {
             /** @description Which definition of the metrics produced this point. */
@@ -11137,6 +11147,8 @@ export interface components {
             window_registrations: number;
         };
         DeregistrationHistoryArtifact: {
+            /** @description Earliest UTC day represented by the returned observations. */
+            captured_from?: string | null;
             /** @description Present ONLY on a decline. An empty series is a measurement -- a subnet registered after the lane began returns one legitimately. */
             degraded?: components["schemas"]["UnavailableDegraded"];
             /** @description Independent observations -- the honest denominator for any claim that a rank MOVED. Counts distinct pinned_block values, never ranks compared for equality. */
@@ -11151,6 +11163,8 @@ export interface components {
             points: components["schemas"]["DeregistrationHistoryPoint"][];
             schema_version: number;
             window: string | null;
+            /** @description True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded. */
+            window_truncated?: boolean | null;
         };
         DeregistrationHistoryPoint: {
             /** @description 0 once prunable; how far protection still reaches while immune. */
@@ -13014,6 +13028,8 @@ export interface components {
         };
         /** @description One neuron's per-day metagraph history. Mirrors GET /api/v1/subnets/{netuid}/neurons/{uid}/history. */
         NeuronHistoryArtifact: {
+            /** @description Earliest UTC day represented by the returned observations. */
+            captured_from?: string | null;
             days_covered: number;
             netuid: number;
             newest_day: string | null;
@@ -13068,6 +13084,8 @@ export interface components {
             schema_version: number;
             uid: number;
             window?: string | null;
+            /** @description True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded. */
+            window_truncated?: boolean | null;
         };
         OpenApiArtifact: {
             components: {
@@ -13299,6 +13317,8 @@ export interface components {
             swaps: components["schemas"]["ColdkeySwapAnnouncement"][];
         };
         PipelineHistoryArtifact: {
+            /** @description Earliest UTC day represented by the returned observations. */
+            captured_from?: string | null;
             /** @description Present ONLY on a decline. An empty series is a measurement. */
             degraded?: components["schemas"]["UnavailableDegraded"];
             /** @description Independent samples -- the honest denominator for any claim about how a value moved. */
@@ -13313,6 +13333,8 @@ export interface components {
             points: components["schemas"]["PipelineHistoryPoint"][];
             schema_version: number;
             window: string | null;
+            /** @description True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded. */
+            window_truncated?: boolean | null;
         };
         PipelineHistoryPoint: {
             alpha_in_emission: number | null;
@@ -14866,6 +14888,8 @@ export interface components {
             points: components["schemas"]["SubnetBurnHistoryPoint"][];
             schema_version: number;
             window: string | null;
+            /** @description True when the 2,000-row cap omits older records in the requested window. Null when this read cannot determine whether the whole window was observed. */
+            window_truncated?: boolean | null;
         };
         SubnetBurnHistoryPoint: {
             burn_tao: number;
@@ -14933,6 +14957,8 @@ export interface components {
         };
         /** @description Per-subnet per-day concentration trend (#5901) from the neuron_daily rollup, newest first. Coverage gives the first and last observed dates and the distinct days returned. Mirrors GET /api/v1/subnets/{netuid}/concentration/history. */
         SubnetConcentrationHistoryArtifact: {
+            /** @description Earliest UTC day represented by the returned observations. */
+            captured_from?: string | null;
             days_covered?: number;
             netuid: number;
             newest_day?: string | null;
@@ -14951,6 +14977,8 @@ export interface components {
             schema_version: number;
             /** @description The resolved window label (7d/30d/90d). */
             window?: string | null;
+            /** @description True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded. */
+            window_truncated?: boolean | null;
         };
         /** @description Live per-subnet conviction leaderboard -- who currently holds the most rolled conviction, rolled forward from a periodically-captured snapshot using the current live-queried unlock_rate/maturity_rate. Mirrors GET /api/v1/subnets/{netuid}/conviction. */
         SubnetConvictionArtifact: {
@@ -15514,6 +15542,8 @@ export interface components {
         };
         /** @description Per-day split of one subnet's emission by recipient class — owner, validators, miners — over a 7d/30d/90d window, newest first. The validator/miner split is MEASURED from the per-UID neuron_daily rollup; the owner leg and every absolute figure are RECONSTRUCTED, because the owner's cut is paid outside the UID set and `SubnetOwnerCut` is unset on chain. A subnet with no daily rollup resolves to a schema-stable empty series (point_count 0), never null. Mirrors GET /api/v1/subnets/{netuid}/emission-split/history. */
         SubnetEmissionSplitHistoryArtifact: {
+            /** @description Earliest UTC day represented by the returned observations. */
+            captured_from?: string | null;
             days_covered?: number;
             /** @description Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
             field_sources?: {
@@ -15626,6 +15656,8 @@ export interface components {
             schema_version: number;
             /** @description The resolved window label (7d/30d/90d). */
             window?: string | null;
+            /** @description True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded. */
+            window_truncated?: boolean | null;
         };
         SubnetEndpointsArtifact: {
             contract_version?: string;
@@ -15866,6 +15898,8 @@ export interface components {
         };
         /** @description One subnet's daily history series (#7172) from the neuron_daily rollup, newest first. Empty series (point_count 0) on a cold/absent store. Mirrors GET /api/v1/subnets/{netuid}/history' data envelope. */
         SubnetHistoryArtifact: {
+            /** @description Earliest UTC day represented by the returned observations. */
+            captured_from?: string | null;
             days_covered: number;
             netuid: number;
             newest_day: string | null;
@@ -15880,6 +15914,8 @@ export interface components {
             }[];
             schema_version: number;
             window?: string | null;
+            /** @description True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded. */
+            window_truncated?: boolean | null;
         };
         /** @description One `coldkey`'s holding of a subnet's alpha, including alpha staked to hotkeys that hold no UID on that subnet. */
         SubnetHolder: {
@@ -16138,6 +16174,8 @@ export interface components {
         };
         /** @description A subnet's insider score by day, replayed from each day's measured signals under the current method. */
         SubnetInsiderScoreHistoryArtifact: {
+            /** @description Earliest UTC day represented by the returned observations. */
+            captured_from?: string | null;
             degraded?: components["schemas"]["UnavailableDegraded"];
             /** @description Distinct observed blocks among the points: the denominator for any claim that the score moved. */
             distinct_observations: number | null;
@@ -16151,6 +16189,8 @@ export interface components {
             points: components["schemas"]["InsiderScoreHistoryPoint"][];
             schema_version: number;
             window: string | null;
+            /** @description True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded. */
+            window_truncated?: boolean | null;
         };
         /** @description Measured shares of a subnet's validation, pay and registrations held by its owner-linked set. */
         SubnetInsiderSignalsArtifact: {
@@ -16868,6 +16908,8 @@ export interface components {
         };
         /** @description Per-subnet per-day reward-distribution trend (#6981) from the neuron_daily rollup, newest first. Coverage gives the first and last observed dates and the distinct days returned. The history twin of subnet_performance, mirroring GET /api/v1/subnets/{netuid}/performance/history. */
         SubnetPerformanceHistoryArtifact: {
+            /** @description Earliest UTC day represented by the returned observations. */
+            captured_from?: string | null;
             days_covered?: number;
             netuid: number;
             newest_day?: string | null;
@@ -16894,6 +16936,8 @@ export interface components {
             schema_version: number;
             /** @description The resolved window label (7d/30d/90d). */
             window?: string | null;
+            /** @description True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded. */
+            window_truncated?: boolean | null;
         };
         /** @description One subnet's pool, emission, flow and gamma storage as sampled at chain blocks. Mirrors GET /api/v1/subnets/{netuid}/pool. */
         SubnetPoolArtifact: {
@@ -17649,6 +17693,8 @@ export interface components {
             validator_slots_open: number | null;
         };
         SubnetValidatorEconomicsHistoryArtifact: {
+            /** @description Earliest UTC day represented by the returned observations. */
+            captured_from?: string | null;
             /** @description Distinct days with neuron rows, reported emission, or a cap supported by a dated hyperparameter change. Zero emission is a reported observation. A recorded cap can support multiple days. Days using the current cap as a fallback are excluded from recorded cap coverage. */
             coverage?: {
                 emission_snapshots: components["schemas"]["DailyHistoryCoverage"];
@@ -17670,6 +17716,8 @@ export interface components {
             points: components["schemas"]["ValidatorEconomicsHistoryPoint"][];
             schema_version: number;
             window: string;
+            /** @description True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded. */
+            window_truncated?: boolean | null;
         };
         /** @description One subnet's current validator set (#6979). Mirrors GET /api/v1/subnets/{netuid}/validators' data envelope. */
         SubnetValidatorsArtifact: {
@@ -17944,6 +17992,8 @@ export interface components {
         };
         /** @description Per-day emission-yield distribution trend for one subnet (newest first) over a 7d/30d/90d window: the subnet-wide return plus the mean/median/p25/p75/p90 of the per-UID emission-per-stake yields. The return-rate twin of /concentration/history and the time-series companion to the /yield snapshot — the per-UID yield distribution (median/percentiles) is not reconstructable from the stake+emission totals in /history. Computed live from the neuron_daily rollup. Coverage gives the oldest and newest returned snapshot dates and counts the distinct days present. An empty series has zero returned days. */
         SubnetYieldHistoryArtifact: {
+            /** @description Earliest UTC day represented by the returned observations. */
+            captured_from?: string | null;
             days_covered?: number;
             netuid: number;
             newest_day?: string | null;
@@ -17970,6 +18020,8 @@ export interface components {
             schema_version: number;
             /** @description The resolved window label (7d/30d/90d). */
             window?: string | null;
+            /** @description True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded. */
+            window_truncated?: boolean | null;
         };
         SuccessEnvelope: {
             data: {
@@ -18665,6 +18717,8 @@ export interface components {
         };
         /** @description One validator's daily operational history. Coverage gives the first and last observed dates and the distinct days returned. Capital and principal-based reward rates remain unavailable. Mirrors GET /api/v1/validators/{hotkey}/history. */
         ValidatorHistoryArtifact: {
+            /** @description Earliest UTC day represented by the returned observations. */
+            captured_from?: string | null;
             days_covered?: number;
             hotkey: string;
             /** @description The subnet this series was scoped to, or null for the cross-subnet rollup. */
@@ -18716,6 +18770,8 @@ export interface components {
             take_last_changed_date: string | null;
             take_u16: number | null;
             window: string | null;
+            /** @description True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded. */
+            window_truncated?: boolean | null;
         };
         /** @description One validator's nominator leaderboard (#5692). Mirrors GET /api/v1/validators/{hotkey}/nominators' data envelope. */
         ValidatorNominatorsArtifact: {
@@ -25667,12 +25723,9 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
-                     *         "captured_from": "2026-06-01T00:00:00.000Z",
-                     *         "degraded": {
-                     *           "reason": "unavailable"
-                     *         },
-                     *         "newest_day": "example",
-                     *         "oldest_day": "example",
+                     *         "captured_from": "2026-06-01",
+                     *         "newest_day": "2026-06-01",
+                     *         "oldest_day": "2026-06-01",
                      *         "point_count": 1,
                      *         "points": [
                      *           {
@@ -25687,7 +25740,8 @@ export interface operations {
                      *         ],
                      *         "schema_version": 1,
                      *         "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
-                     *         "window": "30d"
+                     *         "window": "30d",
+                     *         "window_truncated": null
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -29685,10 +29739,11 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "captured_from": "2026-06-01",
                      *         "days_covered": 1,
                      *         "netuid": 7,
-                     *         "newest_day": "example",
-                     *         "oldest_day": "example",
+                     *         "newest_day": "2026-06-01",
+                     *         "oldest_day": "2026-06-01",
                      *         "point_count": 1,
                      *         "points": [
                      *           {
@@ -29700,7 +29755,7 @@ export interface operations {
                      *             "incentive": 0.5,
                      *             "rank": 0.5,
                      *             "role": "validator",
-                     *             "snapshot_date": "example",
+                     *             "snapshot_date": "2026-06-01",
                      *             "stake_tao": 0.5,
                      *             "trust": 0.5,
                      *             "uid": 1,
@@ -29709,7 +29764,8 @@ export interface operations {
                      *         ],
                      *         "schema_version": 1,
                      *         "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
-                     *         "window": "30d"
+                     *         "window": "30d",
+                     *         "window_truncated": true
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -34624,11 +34680,9 @@ export interface operations {
                      *         "builder_versions": [
                      *           1
                      *         ],
-                     *         "degraded": {
-                     *           "reason": "unavailable"
-                     *         },
-                     *         "newest_day": "example",
-                     *         "oldest_day": "example",
+                     *         "captured_from": "2026-06-01",
+                     *         "newest_day": "2026-06-01",
+                     *         "oldest_day": "2026-06-01",
                      *         "point_count": 1,
                      *         "points": [
                      *           {
@@ -34712,7 +34766,8 @@ export interface operations {
                      *           }
                      *         ],
                      *         "schema_version": 1,
-                     *         "window": "30d"
+                     *         "window": "30d",
+                     *         "window_truncated": true
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -52953,8 +53008,8 @@ export interface operations {
                      *       "data": {
                      *         "captured_from": "2026-06-01T00:00:00.000Z",
                      *         "captured_to": "2026-06-01T00:00:00.000Z",
-                     *         "change_pct": 0.5,
-                     *         "change_tao": 0.5,
+                     *         "change_pct": null,
+                     *         "change_tao": null,
                      *         "current_burn_tao": 0.5,
                      *         "netuid": 7,
                      *         "point_count": 1,
@@ -52965,7 +53020,8 @@ export interface operations {
                      *           }
                      *         ],
                      *         "schema_version": 1,
-                     *         "window": "30d"
+                     *         "window": "30d",
+                     *         "window_truncated": null
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -53737,18 +53793,20 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "captured_from": "2026-06-01",
                      *         "days_covered": 1,
                      *         "netuid": 7,
-                     *         "newest_day": "example",
-                     *         "oldest_day": "example",
+                     *         "newest_day": "2026-06-01",
+                     *         "oldest_day": "2026-06-01",
                      *         "point_count": 1,
                      *         "points": [
                      *           {
-                     *             "snapshot_date": "example"
+                     *             "snapshot_date": "2026-06-01"
                      *           }
                      *         ],
                      *         "schema_version": 1,
-                     *         "window": "30d"
+                     *         "window": "30d",
+                     *         "window_truncated": true
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -54237,14 +54295,12 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
-                     *         "degraded": {
-                     *           "reason": "unavailable"
-                     *         },
+                     *         "captured_from": "2026-06-01",
                      *         "distinct_observations": 1,
                      *         "first_captured_day": "2026-06-01T00:00:00.000Z",
                      *         "netuid": 7,
-                     *         "newest_day": "example",
-                     *         "oldest_day": "example",
+                     *         "newest_day": "2026-06-01",
+                     *         "oldest_day": "2026-06-01",
                      *         "point_count": 1,
                      *         "points": [
                      *           {
@@ -54268,7 +54324,8 @@ export interface operations {
                      *           }
                      *         ],
                      *         "schema_version": 1,
-                     *         "window": "30d"
+                     *         "window": "30d",
+                     *         "window_truncated": true
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -54521,14 +54578,12 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
-                     *         "degraded": {
-                     *           "reason": "unavailable"
-                     *         },
+                     *         "captured_from": "2026-06-01",
                      *         "distinct_observations": 1,
                      *         "first_captured_day": "2026-06-01T00:00:00.000Z",
                      *         "netuid": 7,
-                     *         "newest_day": "example",
-                     *         "oldest_day": "example",
+                     *         "newest_day": "2026-06-01",
+                     *         "oldest_day": "2026-06-01",
                      *         "point_count": 1,
                      *         "points": [
                      *           {
@@ -54550,7 +54605,8 @@ export interface operations {
                      *           }
                      *         ],
                      *         "schema_version": 1,
-                     *         "window": "30d"
+                     *         "window": "30d",
+                     *         "window_truncated": true
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -54845,6 +54901,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "captured_from": "2026-06-01",
                      *         "days_covered": 1,
                      *         "field_sources": {
                      *           "example": {
@@ -54866,16 +54923,17 @@ export interface operations {
                      *           "zero_miner_count": 1
                      *         },
                      *         "netuid": 7,
-                     *         "newest_day": "example",
-                     *         "oldest_day": "example",
+                     *         "newest_day": "2026-06-01",
+                     *         "oldest_day": "2026-06-01",
                      *         "point_count": 1,
                      *         "points": [
                      *           {
-                     *             "snapshot_date": "example"
+                     *             "snapshot_date": "2026-06-01"
                      *           }
                      *         ],
                      *         "schema_version": 1,
-                     *         "window": "30d"
+                     *         "window": "30d",
+                     *         "window_truncated": true
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -56691,18 +56749,20 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "captured_from": "2026-06-01",
                      *         "days_covered": 1,
                      *         "netuid": 7,
-                     *         "newest_day": "example",
-                     *         "oldest_day": "example",
+                     *         "newest_day": "2026-06-01",
+                     *         "oldest_day": "2026-06-01",
                      *         "point_count": 1,
                      *         "points": [
                      *           {
-                     *             "snapshot_date": "example"
+                     *             "snapshot_date": "2026-06-01"
                      *           }
                      *         ],
                      *         "schema_version": 1,
-                     *         "window": "30d"
+                     *         "window": "30d",
+                     *         "window_truncated": true
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -57620,14 +57680,12 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
-                     *         "degraded": {
-                     *           "reason": "unavailable"
-                     *         },
+                     *         "captured_from": "2026-06-01",
                      *         "distinct_observations": 1,
                      *         "method": "insider-v1",
                      *         "netuid": 7,
-                     *         "newest_day": "example",
-                     *         "oldest_day": "example",
+                     *         "newest_day": "2026-06-01",
+                     *         "oldest_day": "2026-06-01",
                      *         "point_count": 1,
                      *         "points": [
                      *           {
@@ -57644,7 +57702,8 @@ export interface operations {
                      *           }
                      *         ],
                      *         "schema_version": 1,
-                     *         "window": "30d"
+                     *         "window": "30d",
+                     *         "window_truncated": true
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -59111,24 +59170,26 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "captured_from": "2026-06-01",
                      *         "days_covered": 1,
                      *         "netuid": 7,
-                     *         "newest_day": "example",
-                     *         "oldest_day": "example",
+                     *         "newest_day": "2026-06-01",
+                     *         "oldest_day": "2026-06-01",
                      *         "point_count": 1,
                      *         "points": [
                      *           {
                      *             "active": false,
                      *             "coldkey": "example",
                      *             "hotkey": "example",
-                     *             "snapshot_date": "example",
+                     *             "snapshot_date": "2026-06-01",
                      *             "uid": 1,
                      *             "validator_permit": false
                      *           }
                      *         ],
                      *         "schema_version": 1,
                      *         "uid": 1,
-                     *         "window": "30d"
+                     *         "window": "30d",
+                     *         "window_truncated": true
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -60564,18 +60625,20 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "captured_from": "2026-06-01",
                      *         "days_covered": 1,
                      *         "netuid": 7,
-                     *         "newest_day": "example",
-                     *         "oldest_day": "example",
+                     *         "newest_day": "2026-06-01",
+                     *         "oldest_day": "2026-06-01",
                      *         "point_count": 1,
                      *         "points": [
                      *           {
-                     *             "snapshot_date": "example"
+                     *             "snapshot_date": "2026-06-01"
                      *           }
                      *         ],
                      *         "schema_version": 1,
-                     *         "window": "30d"
+                     *         "window": "30d",
+                     *         "window_truncated": true
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -64082,21 +64145,22 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "captured_from": "2026-06-01",
                      *         "coverage": {
                      *           "emission_snapshots": {
                      *             "days_covered": 1,
-                     *             "newest_day": "example",
-                     *             "oldest_day": "example"
+                     *             "newest_day": "2026-06-01",
+                     *             "oldest_day": "2026-06-01"
                      *           },
                      *           "neuron_snapshots": {
                      *             "days_covered": 1,
-                     *             "newest_day": "example",
-                     *             "oldest_day": "example"
+                     *             "newest_day": "2026-06-01",
+                     *             "oldest_day": "2026-06-01"
                      *           },
                      *           "recorded_validator_cap": {
                      *             "days_covered": 1,
-                     *             "newest_day": "example",
-                     *             "oldest_day": "example"
+                     *             "newest_day": "2026-06-01",
+                     *             "oldest_day": "2026-06-01"
                      *           }
                      *         },
                      *         "field_sources": {
@@ -64114,7 +64178,7 @@ export interface operations {
                      *             "max_validators_source": "observed",
                      *             "permit_floor_alpha": 0.5,
                      *             "permit_set_full": false,
-                     *             "snapshot_date": "example",
+                     *             "snapshot_date": "2026-06-01",
                      *             "tao_inflow_per_day": 0.5,
                      *             "validators_active": 1,
                      *             "validators_earning": 1,
@@ -64122,7 +64186,8 @@ export interface operations {
                      *           }
                      *         ],
                      *         "schema_version": 1,
-                     *         "window": "30d"
+                     *         "window": "30d",
+                     *         "window_truncated": true
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -65510,18 +65575,20 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "captured_from": "2026-06-01",
                      *         "days_covered": 1,
                      *         "netuid": 7,
-                     *         "newest_day": "example",
-                     *         "oldest_day": "example",
+                     *         "newest_day": "2026-06-01",
+                     *         "oldest_day": "2026-06-01",
                      *         "point_count": 1,
                      *         "points": [
                      *           {
-                     *             "snapshot_date": "example"
+                     *             "snapshot_date": "2026-06-01"
                      *           }
                      *         ],
                      *         "schema_version": 1,
-                     *         "window": "30d"
+                     *         "window": "30d",
+                     *         "window_truncated": true
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -67210,17 +67277,18 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "captured_from": "2026-06-01",
                      *         "days_covered": 1,
                      *         "hotkey": "example",
                      *         "netuid": 7,
-                     *         "newest_day": "example",
+                     *         "newest_day": "2026-06-01",
                      *         "next_take_change_eligible_date": "example",
-                     *         "oldest_day": "example",
+                     *         "oldest_day": "2026-06-01",
                      *         "point_count": 1,
                      *         "points": [
                      *           {
                      *             "rewards_per_1000_tao": null,
-                     *             "snapshot_date": "example",
+                     *             "snapshot_date": "2026-06-01",
                      *             "subnet_count": 1,
                      *             "total_emission_tao": 0.5,
                      *             "total_stake_tao": null
@@ -67230,7 +67298,8 @@ export interface operations {
                      *         "take_change_observable": false,
                      *         "take_last_changed_date": "example",
                      *         "take_u16": 1,
-                     *         "window": "30d"
+                     *         "window": "30d",
+                     *         "window_truncated": true
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",

@@ -479,6 +479,8 @@ describe("buildChainConcentrationHistory", () => {
       schema_version: 1,
       window: "30d",
       point_count: 1,
+      captured_from: "2026-08-05",
+      window_truncated: true,
       oldest_day: "2026-08-05",
       newest_day: "2026-08-05",
       builder_versions: [1],
@@ -534,7 +536,19 @@ describe("buildChainConcentrationHistory", () => {
     expect(out.point_count).toBe(0);
     expect(out.oldest_day).toBeNull();
     expect(out.newest_day).toBeNull();
+    expect(out.captured_from).toBeNull();
+    expect(out.window_truncated).toBeNull();
     expect(out.builder_versions).toEqual([]);
+  });
+
+  it("reports unknown coverage when the only date is malformed", () => {
+    const out = buildChainConcentrationHistory([row("not-a-day")], {
+      window: "30d",
+    });
+    expect(out).toMatchObject({
+      captured_from: null,
+      window_truncated: null,
+    });
   });
 
   it("accepts a null or non-array row list without inventing an error", () => {
@@ -621,6 +635,8 @@ describe("declineChainConcentrationHistory", () => {
     expect(out.point_count).toBeNull();
     expect(out.oldest_day).toBeNull();
     expect(out.newest_day).toBeNull();
+    expect(out.captured_from).toBeNull();
+    expect(out.window_truncated).toBeNull();
     expect(out.points).toEqual([]);
     expect(out.builder_versions).toEqual([]);
     expect(out.window).toBe("30d");

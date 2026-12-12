@@ -15,7 +15,7 @@
 import { z } from "zod";
 import {
   ConcentrationMetricsSchema,
-  DailyHistoryCoverageSchema,
+  DailyHistoryWindowFields,
   subnetHistoryArtifactSchema,
 } from "../shared.ts";
 
@@ -84,7 +84,7 @@ const SubnetConcentrationHistoryPointSchema = z
 
 export const SubnetConcentrationHistoryArtifactSchema =
   subnetHistoryArtifactSchema(SubnetConcentrationHistoryPointSchema)
-    .extend(DailyHistoryCoverageSchema.partial().shape)
+    .extend(DailyHistoryWindowFields)
     .describe(
       "Per-subnet per-day concentration trend (#5901) from the neuron_daily rollup, newest first. Coverage gives the first and last observed dates and the distinct days returned. Mirrors GET /api/v1/subnets/{netuid}/concentration/history.",
     );

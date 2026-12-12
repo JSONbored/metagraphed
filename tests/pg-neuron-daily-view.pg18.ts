@@ -89,7 +89,9 @@ async function compareRoutes() {
     const recorded = reference.next(path);
     if (
       path === "subnets/7/yield/history" ||
-      path === "subnets/7/concentration/history"
+      path === "subnets/7/concentration/history" ||
+      path === "subnets/7/history" ||
+      path === "subnets/7/history?window=all"
     ) {
       assertDailyHistoryCoverage(body, recorded, path);
     } else {

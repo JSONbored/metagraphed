@@ -8075,7 +8075,10 @@ describe("MCP get_subnet_yield_history", () => {
       },
     );
     const validate = new Ajv2020({ strict: false }).compile(schema);
-    assertValid(validate, res.body.result.structuredContent);
+    const result = res.body.result.structuredContent;
+    assertValid(validate, result);
+    assert.equal(result.captured_from, "2026-06-27");
+    assert.equal(result.window_truncated, true);
   });
 });
 

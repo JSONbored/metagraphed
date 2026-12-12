@@ -616,6 +616,8 @@ describe("coverage: what the response actually held (#10788)", () => {
     assert.equal(out.oldest_day, "2026-07-10");
     assert.equal(out.newest_day, "2026-08-11");
     assert.equal(out.days_covered, 3);
+    assert.equal(out.captured_from, "2026-07-10");
+    assert.equal(out.window_truncated, true);
   });
 
   test("counts DISTINCT days, so a duplicated day is not double-counted", () => {
@@ -635,5 +637,19 @@ describe("coverage: what the response actually held (#10788)", () => {
     assert.equal(out.oldest_day, null);
     assert.equal(out.newest_day, null);
     assert.equal(out.days_covered, 0);
+    assert.equal(out.captured_from, null);
+    assert.equal(out.window_truncated, null);
+  });
+
+  test("distinguishes a satisfied bounded window from unverifiable full history", () => {
+    const rows = Array.from({ length: 7 }, (_, index) =>
+      row(`2026-08-0${7 - index}`),
+    );
+    const bounded = buildNeuronHistory(rows, 1, 0, { window: "7d" });
+    const unbounded = buildNeuronHistory(rows, 1, 0, { window: "all" });
+    assert.equal(bounded.captured_from, "2026-08-01");
+    assert.equal(bounded.window_truncated, false);
+    assert.equal(unbounded.captured_from, "2026-08-01");
+    assert.equal(unbounded.window_truncated, null);
   });
 });

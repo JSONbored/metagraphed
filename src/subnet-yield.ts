@@ -8,7 +8,7 @@
 // Null-safe: a cold/empty subnet yields a zeroed, empty-neuron card (never throws).
 
 import { inYieldSpread } from "./yield-stake-floor.ts";
-import { dailyHistoryCoverage } from "./neuron-history.ts";
+import { dailyHistoryWindowCoverage } from "./neuron-history.ts";
 import { median, percentile } from "./lib/stats.ts";
 import {
   nonNegativeCellOrNull,
@@ -337,7 +337,7 @@ export function buildSubnetYieldHistory(
     netuid,
     window: window ?? null,
     point_count: points.length,
-    ...dailyHistoryCoverage(points),
+    ...dailyHistoryWindowCoverage(points, window, { capped }),
     points,
   };
 }

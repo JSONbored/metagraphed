@@ -22,6 +22,7 @@
 // via repo-wide $ref grep), and all three are converted together in this same
 // batch, so the hand-edited Neuron component key becomes fully orphaned.
 import { z } from "zod";
+import { ObservedHistoryWindowFields } from "../shared.ts";
 
 // Exported so the surfaces that serve these rows can derive `fields=`'s
 // allowed set from the CONTRACT rather than from a second list (#9082) --
@@ -313,6 +314,7 @@ export const NeuronHistoryArtifactSchema = z
     oldest_day: z.string().nullable(),
     newest_day: z.string().nullable(),
     days_covered: z.int().min(0),
+    ...ObservedHistoryWindowFields,
     points: z.array(NeuronHistoryPointSchema),
   })
   .strict()

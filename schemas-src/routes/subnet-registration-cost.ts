@@ -129,6 +129,13 @@ export const SubnetBurnHistoryArtifactSchema = z
       .nullable()
       .optional()
       .describe("Timestamp of the newest price returned."),
+    window_truncated: z
+      .boolean()
+      .nullable()
+      .optional()
+      .describe(
+        "True when the 2,000-row cap omits older records in the requested window. Null when this read cannot determine whether the whole window was observed.",
+      ),
     current_burn_tao: z.number().min(0).nullable(),
     // Across the RETURNED window, so they always describe the series in hand.
     // Null when there is nothing to compare against: a single point has no change,

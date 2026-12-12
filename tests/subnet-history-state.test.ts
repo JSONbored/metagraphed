@@ -13,7 +13,10 @@ import { StateSyncSchema } from "../schemas-src/state-sync.ts";
 import { createPgStateSyncStore } from "../src/db/state-sync.ts";
 import { createPgSubnetStateStore } from "../src/db/subnet-state.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
-import { loadSubnetBurnHistory } from "../src/subnet-burn-history.ts";
+import {
+  BURN_HISTORY_MAX_POINTS,
+  loadSubnetBurnHistory,
+} from "../src/subnet-burn-history.ts";
 import { readLatestSubnetBurns } from "../src/subnet-burn-read.ts";
 import { loadDeregistrationHistory } from "../src/subnet-deregistration-history.ts";
 import {
@@ -407,7 +410,7 @@ describe("the loaders", () => {
         { windowDays: 1, now: () => 86_400_000 },
         env,
       ),
-      [{ observed_at: 0, burn_tao: 2004 }],
+      [{ observed_at: 0, burn_tao: 4 + BURN_HISTORY_MAX_POINTS + 1 }],
     );
     assert.deepEqual(await readLatestSubnetBurns(refusing, env), [
       { netuid: 3, burn_tao: 0.5 },

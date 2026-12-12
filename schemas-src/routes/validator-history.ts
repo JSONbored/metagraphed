@@ -3,7 +3,7 @@
 // src/validator-history.ts's buildValidatorHistory(), cross-checked against
 // the hand-edited ValidatorHistoryArtifact component it replaces.
 import { z } from "zod";
-import { DailyHistoryCoverageSchema } from "../shared.ts";
+import { DailyHistoryWindowFields } from "../shared.ts";
 
 const ValidatorHistoryPointSchema = z
   .object({
@@ -118,7 +118,7 @@ export const ValidatorHistoryArtifactSchema = z
       ),
     take_change_observable: z.boolean(),
     point_count: z.int().min(0),
-    ...DailyHistoryCoverageSchema.partial().shape,
+    ...DailyHistoryWindowFields,
     points: z.array(ValidatorHistoryPointSchema),
   })
   .strict()

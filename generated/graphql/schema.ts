@@ -2392,6 +2392,14 @@ type SubnetValidatorEconomicsHistory {
   netuid: Int!
   window: String!
 
+  """Earliest UTC day represented by the returned observations."""
+  captured_from: String
+
+  """
+  True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded.
+  """
+  window_truncated: Boolean
+
   """Newest first."""
   points: [ValidatorEconomicsHistoryPoint!]!
 
@@ -4483,6 +4491,14 @@ type SubnetHistory {
   oldest_day: String
   newest_day: String
   days_covered: Int!
+
+  """Earliest UTC day represented by the returned observations."""
+  captured_from: String
+
+  """
+  True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded.
+  """
+  window_truncated: Boolean
   points: [SubnetHistoryPoint!]!
 }
 
@@ -4626,6 +4642,14 @@ type SubnetYieldHistory {
   oldest_day: String
   newest_day: String
   days_covered: Int
+
+  """Earliest UTC day represented by the returned observations."""
+  captured_from: String
+
+  """
+  True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded.
+  """
+  window_truncated: Boolean
 }
 
 type SubnetYieldHistoryPoint {
@@ -4679,6 +4703,14 @@ type SubnetEmissionSplitHistory {
   oldest_day: String
   newest_day: String
   days_covered: Int
+
+  """Earliest UTC day represented by the returned observations."""
+  captured_from: String
+
+  """
+  True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded.
+  """
+  window_truncated: Boolean
 
   """
   THE MINER INCOME DISTRIBUTION (#11096): what a miner here actually makes, per day, at p50/p75/p90 and the top earner, in alpha and USD -- shares measured from the window's per-UID emission (burn sink excluded), priced through the newest point's own legs. Null when the window holds no miner UIDs.
@@ -5563,6 +5595,14 @@ type SubnetPerformanceHistory {
   oldest_day: String
   newest_day: String
   days_covered: Int
+
+  """Earliest UTC day represented by the returned observations."""
+  captured_from: String
+
+  """
+  True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded.
+  """
+  window_truncated: Boolean
 }
 
 """
@@ -5759,6 +5799,14 @@ type ChainConcentrationHistory {
   oldest_day: String
   newest_day: String
 
+  """Earliest UTC day represented by the returned observations."""
+  captured_from: String
+
+  """
+  True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded.
+  """
+  window_truncated: Boolean
+
   """
   Every distinct builder version in the series. More than one means it changes DEFINITION partway along.
   """
@@ -5871,6 +5919,14 @@ type SubnetPipelineHistory {
   distinct_observations: Int
   oldest_day: String
   newest_day: String
+
+  """Earliest UTC day represented by the returned observations."""
+  captured_from: String
+
+  """
+  True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded.
+  """
+  window_truncated: Boolean
 
   """
   The first day the pipeline columns were ever written, so a short series reads as a start rather than a gap.
@@ -6235,6 +6291,14 @@ type SubnetConcentrationHistory {
   oldest_day: String
   newest_day: String
   days_covered: Int
+
+  """Earliest UTC day represented by the returned observations."""
+  captured_from: String
+
+  """
+  True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded.
+  """
+  window_truncated: Boolean
 }
 
 type SubnetConcentrationHistoryPoint {
@@ -6280,6 +6344,14 @@ type NeuronHistory {
   oldest_day: String
   newest_day: String
   days_covered: Int!
+
+  """Earliest UTC day represented by the returned observations."""
+  captured_from: String
+
+  """
+  True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded.
+  """
+  window_truncated: Boolean
   points: [NeuronHistoryPoint!]!
 }
 
@@ -8502,6 +8574,14 @@ type ValidatorHistory {
   oldest_day: String
   newest_day: String
   days_covered: Int
+
+  """Earliest UTC day represented by the returned observations."""
+  captured_from: String
+
+  """
+  True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded.
+  """
+  window_truncated: Boolean
   points: [ValidatorHistoryPoint!]!
 }
 
@@ -9073,6 +9153,14 @@ type AccountPositionHistory {
   oldest_day: String
   newest_day: String
   days_covered: Int
+
+  """Earliest UTC day represented by the returned observations."""
+  captured_from: String
+
+  """
+  True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded.
+  """
+  window_truncated: Boolean
 }
 
 """
@@ -11460,6 +11548,11 @@ type SubnetBurnHistory {
 
   """Timestamp of the newest price returned."""
   captured_to: String
+
+  """
+  True when the 2,000-row cap omits older records in the requested window. Null when this read cannot determine whether the whole window was observed.
+  """
+  window_truncated: Boolean
   current_burn_tao: Float
   change_tao: Float
 

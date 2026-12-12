@@ -200,6 +200,8 @@ describe("buildPipelineHistory", () => {
       window: "30d",
       point_count: 1,
       distinct_observations: 1,
+      captured_from: "2026-08-02",
+      window_truncated: true,
       oldest_day: "2026-08-02",
       newest_day: "2026-08-02",
       first_captured_day: PIPELINE_HISTORY_FIRST_DAY,
@@ -386,6 +388,8 @@ describe("declinePipelineHistory", () => {
     expect(card.distinct_observations).toBeNull();
     expect(card.oldest_day).toBeNull();
     expect(card.newest_day).toBeNull();
+    expect(card.captured_from).toBeNull();
+    expect(card.window_truncated).toBeNull();
     expect(card.points).toEqual([]);
     expect(card).toMatchObject({ netuid: 74, window: "30d" });
     expect(card.first_captured_day).toBe(PIPELINE_HISTORY_FIRST_DAY);

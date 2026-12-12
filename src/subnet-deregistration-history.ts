@@ -60,6 +60,7 @@
 // every day since. Netuid 36 inherited rank 1 and has fallen on every one of the
 // six days. Neither fact is visible in a single day's answer.
 
+import { dailyHistoryWindowCoverage } from "./neuron-history.ts";
 import { SUBNET_DEREGISTRATION_DAILY_TABLE } from "./subnet-deregistration-daily.ts";
 import type {
   DeregistrationHistoryArtifact,
@@ -248,6 +249,11 @@ export function buildDeregistrationHistory(
     });
   }
 
+  const { captured_from, window_truncated } = dailyHistoryWindowCoverage(
+    points.map((point) => ({ snapshot_date: point.day })),
+    window,
+    { windows: DEREGISTRATION_HISTORY_WINDOW_DAYS },
+  );
   return {
     schema_version: 1,
     netuid,
@@ -258,6 +264,8 @@ export function buildDeregistrationHistory(
     // MOVED rests on this, not on point_count.
     distinct_observations: distinct,
     // The depth that EXISTS, from the rows -- not the window requested.
+    captured_from,
+    window_truncated,
     oldest_day: points.length ? points[0]!.day : null,
     newest_day: points.length ? points[points.length - 1]!.day : null,
     first_captured_day: DEREGISTRATION_HISTORY_FIRST_DAY,
@@ -282,6 +290,8 @@ export function declineDeregistrationHistory(
     distinct_observations: null,
     oldest_day: null,
     newest_day: null,
+    captured_from: null,
+    window_truncated: null,
     first_captured_day: DEREGISTRATION_HISTORY_FIRST_DAY,
     points: [],
   };

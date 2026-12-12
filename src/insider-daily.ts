@@ -27,6 +27,7 @@
 // verdict says why, and the upsert only replaces a day's row from a block at
 // least as new as the one stored.
 
+import { dailyHistoryWindowCoverage } from "./neuron-history.ts";
 import { selectedNativeWriteRunner } from "./native-producer-store.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import { pause } from "./pause.ts";
@@ -426,6 +427,11 @@ export function buildInsiderScoreHistory(
     previousBlock = point.observed_block;
     return [{ day, repeats_previous_observation: repeats, ...point }];
   });
+  const { captured_from, window_truncated } = dailyHistoryWindowCoverage(
+    points.map((point) => ({ snapshot_date: point.day })),
+    window,
+    { windows: INSIDER_SCORE_HISTORY_WINDOW_DAYS },
+  );
   return {
     schema_version: 1,
     netuid,
@@ -433,6 +439,8 @@ export function buildInsiderScoreHistory(
     window: window ?? null,
     point_count: points.length,
     distinct_observations: distinct,
+    captured_from,
+    window_truncated,
     oldest_day: points[0]?.day ?? null,
     newest_day: points.at(-1)?.day ?? null,
     points,
@@ -454,6 +462,8 @@ export function declineInsiderScoreHistory(
     distinct_observations: null,
     oldest_day: null,
     newest_day: null,
+    captured_from: null,
+    window_truncated: null,
     points: [],
   };
 }
