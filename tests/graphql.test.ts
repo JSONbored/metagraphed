@@ -5312,22 +5312,37 @@ describe("graphql — extrinsics / extrinsic (#5580, Postgres-tier feed)", () =>
     assert.equal(called, false);
   });
 
-  test("extrinsic: unresolved ref returns extrinsic:null, never a GraphQL error", async () => {
+  test("extrinsic: unresolved ref returns an empty detail with event coverage", async () => {
     const ref = `0x${"a".repeat(64)}`;
     const { status, body } = await gql(
-      `{ extrinsic(ref: "${ref}") { ref extrinsic { call_module } } }`,
+      `{ extrinsic(ref: "${ref}") {
+        ref extrinsic { call_module } chain_events { event_index } chain_events_truncated
+      } }`,
     );
     assert.equal(status, 200);
     assert.equal(body.errors, undefined);
-    assert.equal(body.data.extrinsic.ref, ref);
-    assert.equal(body.data.extrinsic.extrinsic, null);
+    assert.deepEqual(body.data.extrinsic, {
+      ref,
+      extrinsic: null,
+      chain_events: [],
+      chain_events_truncated: false,
+    });
   });
 
-  test("extrinsic: resolves a Postgres-tier row by composite ref", async () => {
+  test("extrinsic: returns the ordered, capped chain events for a composite ref", async () => {
     const ref = "5-2";
-    // #10190: the tier this doubled is retired; the lakehouse cold tier
-    // answers, through the SAME builder. Given the lane's own columns, so
-    // the envelope below is derived rather than echoed.
+    // The native detail fixture runs the chain event formatter and the shared
+    // detail builder over these rows, including the lookahead beyond the cap.
+    const chainEvents = Array.from({ length: 257 }, (_, index) => ({
+      block_number: 5,
+      extrinsic_index: 2,
+      event_index: index,
+      pallet: "Balances",
+      method: "Transfer",
+      args: { amount: String(index + 1) },
+      phase: "ApplyExtrinsic",
+      observed_at: 1_752_451_200_000,
+    }));
     const lake = nativeDetailReaders({
       extrinsics: [
         {
@@ -5344,16 +5359,44 @@ describe("graphql — extrinsics / extrinsic (#5580, Postgres-tier feed)", () =>
           observed_at: 1_752_451_200_000,
         },
       ],
+      chain_events: chainEvents,
     });
     const env = { ...LAKEHOUSE_ENV };
     const { status, body } = await gql(
-      `{ extrinsic(ref: "${ref}") { ref extrinsic { call_module call_function } } }`,
+      `{ extrinsic(ref: "${ref}") {
+        ref extrinsic { call_module call_function }
+        chain_events { event_index pallet method args }
+        chain_events_truncated
+      } }`,
       env as unknown as Env,
     );
     assert.equal(status, 200);
+    assert.equal(body.errors, undefined);
     assert.equal(body.data.extrinsic.ref, ref);
     assert.equal(body.data.extrinsic.extrinsic.call_module, "SubtensorModule");
     assert.equal(body.data.extrinsic.extrinsic.call_function, "set_weights");
+    const expectedEvents = chainEvents
+      .slice(0, 256)
+      .map(({ event_index, pallet, method, args }) => ({
+        event_index,
+        pallet,
+        method,
+        args,
+      }));
+    assert.deepEqual(body.data.extrinsic.chain_events, expectedEvents);
+    assert.equal(body.data.extrinsic.chain_events_truncated, true);
+    lake.restore();
+  });
+
+  test("extrinsic: an uncovered composite ref still reports the gap", async () => {
+    const lake = nativeDetailReaders({});
+    const { status, body } = await gql(
+      '{ extrinsic(ref: "5-2") { chain_events_truncated } }',
+      LAKEHOUSE_ENV,
+    );
+    assert.equal(status, 200);
+    assert.equal(body.errors[0].extensions.code, "BLOCK_DETAIL_UNAVAILABLE");
+    assert.equal(body.errors[0].extensions.block_number, 5);
     lake.restore();
   });
 
