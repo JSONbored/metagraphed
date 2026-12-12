@@ -96,5 +96,13 @@ test.describe("Command palette intent preload", () => {
     await input.fill("5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5v");
     await expect(palette.getByText(/its checksum does not match/)).toBeVisible();
     await expect(palette.getByRole("option", { name: /^Account 5E2LP6En/ })).toHaveCount(0);
+
+    await input.fill("C976DD456EFE68DCD69FDEED5A77A247D2517CF81DB19EC168B360A8F61202B4");
+    await expect(palette.getByRole("option", { name: /^Block 0xc976dd/ })).toBeVisible();
+    await expect(palette.getByRole("option", { name: /^Extrinsic 0xc976dd/ })).toBeVisible();
+
+    await input.fill("0xC976DD");
+    await expect(palette.getByRole("option", { name: /^Block 0xc976dd .*partial/ })).toBeVisible();
+    await expect(palette.getByRole("option", { name: /^Extrinsic 0xc976dd/ })).toHaveCount(0);
   });
 });

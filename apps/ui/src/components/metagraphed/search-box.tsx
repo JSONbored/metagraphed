@@ -14,7 +14,10 @@ import { searchResolveQuery, semanticSearchQuery } from "@/lib/metagraphed/queri
 import { classNames } from "@/lib/metagraphed/format";
 import { captureEvent } from "@/lib/analytics";
 import { numericQueryDestinations } from "@/lib/metagraphed/numeric-query";
-import { explicitSearchDestination } from "@/lib/metagraphed/explicit-search-destination";
+import {
+  explicitSearchDestination,
+  hashSearchDestinations,
+} from "@/lib/metagraphed/explicit-search-destination";
 import { searchQuery, type SearchIndexHit } from "@/lib/metagraphed/search-query";
 import type { ResolvedIdentifier, SemanticSearchResult } from "@/lib/metagraphed/types";
 
@@ -330,6 +333,9 @@ export function SearchBox({ variant = "default" }: { variant?: "default" | "land
   const searchIsFetching = semantic.isFetching || (semantic.isError && indexSearch.isFetching);
   const slowSearch = useSlowFlag(resolved.isFetching || searchIsFetching);
   const explicit = explicitSearchDestination(submitted);
+  const hashMatches = hashSearchDestinations(submitted).map<IdentifierMatch>(
+    ({ kind, value, href }) => ({ kind, value, ui_path: href }),
+  );
   const resolvedMatches =
     resolved.data?.data.matches ??
     numericQueryDestinations(submitted).map<IdentifierMatch>((destination) =>
@@ -343,7 +349,12 @@ export function SearchBox({ variant = "default" }: { variant?: "default" | "land
     );
   const matches: IdentifierMatch[] = explicit
     ? [{ kind: explicit.kind, value: explicit.value, ui_path: explicit.href }]
-    : resolvedMatches;
+    : [
+        ...resolvedMatches.filter(
+          (match) => !hashMatches.some((hash) => hash.ui_path === match.ui_path),
+        ),
+        ...hashMatches,
+      ];
   const indexedResults = indexSearch.data?.data ?? [];
 
   useEffect(() => {

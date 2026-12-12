@@ -27,9 +27,11 @@ import {
   normalizeH160,
 } from "@/lib/metagraphed/accounts";
 import { useSlowFlag } from "@/hooks/use-slow-flag";
-import { shortHash } from "@/lib/metagraphed/blocks";
 import { numericQueryDestinations } from "@/lib/metagraphed/numeric-query";
-import { explicitSearchDestination } from "@/lib/metagraphed/explicit-search-destination";
+import {
+  explicitSearchDestination,
+  hashSearchDestinations,
+} from "@/lib/metagraphed/explicit-search-destination";
 import { pickPromotedSubnetHit, hitKind } from "@/lib/metagraphed/search-hit-score";
 import { groupSearchHits } from "@/lib/metagraphed/search-groups";
 
@@ -266,36 +268,16 @@ export function NavOmnibox({ onOpenPalette }: Props) {
       });
     }
 
-    if (/^0x[0-9a-fA-F]{64}$/.test(q)) {
-      targets.push(
-        {
-          kind: "nav",
-          label: `Block ${shortHash(q, 8) ?? q}`,
-          hint: q,
-          to: "/blocks/$ref",
-          params: { ref: q },
-          icon: Hash,
-          badge: "block hash",
-        },
-        {
-          kind: "nav",
-          label: `Extrinsic ${shortHash(q, 8) ?? q}`,
-          hint: q,
-          to: "/extrinsics/$hash",
-          params: { hash: q },
-          icon: ArrowRightLeft,
-          badge: "tx hash",
-        },
-      );
-    } else if (/^0x[0-9a-fA-F]{1,63}$/.test(q)) {
+    for (const destination of hashSearchDestinations(q)) {
+      const { kind, partial, value, label, to, params } = destination;
       targets.push({
         kind: "nav",
-        label: `Block ${shortHash(q, 8) ?? q}`,
-        hint: q,
-        to: "/blocks/$ref",
-        params: { ref: q },
-        icon: Hash,
-        badge: "partial hash",
+        label,
+        hint: value,
+        to,
+        params,
+        icon: kind === "block" ? Hash : ArrowRightLeft,
+        badge: partial ? "partial hash" : kind === "block" ? "block hash" : "tx hash",
       });
     }
 
