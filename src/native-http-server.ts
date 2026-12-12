@@ -8,6 +8,7 @@ import { ipv6ToBytes } from "./ip-safety.ts";
 
 export interface NativeClientIdentity {
   readonly trustedProxyAddresses: readonly string[];
+  readonly clientAddressHeader?: "cf-connecting-ip" | "x-real-ip";
 }
 
 export interface NativeHttpOptions {
@@ -62,7 +63,9 @@ function clientIdentityPolicy(
     !requested ||
     typeof requested !== "object" ||
     Array.isArray(requested) ||
-    Object.keys(requested).length !== 1 ||
+    Object.keys(requested).some(
+      (key) => key !== "trustedProxyAddresses" && key !== "clientAddressHeader",
+    ) ||
     !Object.hasOwn(requested, "trustedProxyAddresses") ||
     !Array.isArray(requested.trustedProxyAddresses) ||
     requested.trustedProxyAddresses.length < 1 ||
@@ -71,14 +74,34 @@ function clientIdentityPolicy(
     throw new TypeError(
       "Native client identity requires 1 to 32 exact proxy IPs",
     );
+  let clientAddressHeader: NativeClientIdentity["clientAddressHeader"];
+  if (Object.hasOwn(requested, "clientAddressHeader")) {
+    clientAddressHeader = requested.clientAddressHeader;
+    if (
+      clientAddressHeader !== "cf-connecting-ip" &&
+      clientAddressHeader !== "x-real-ip"
+    )
+      throw new TypeError("Native client identity header is unsupported");
+  }
   const addresses = Array.from(requested.trustedProxyAddresses, (value) => {
     const address = canonicalAddress(value);
     if (!address) throw new TypeError("Native trusted proxy IP is invalid");
+    if (
+      clientAddressHeader === "cf-connecting-ip" &&
+      address !== "127.0.0.1" &&
+      address !== "::1"
+    )
+      throw new TypeError(
+        "Native Cloudflare client identity requires loopback proxy IPs",
+      );
     return address;
   });
   if (new Set(addresses).size !== addresses.length)
     throw new TypeError("Native trusted proxy IPs must be distinct");
-  return Object.freeze({ trustedProxyAddresses: Object.freeze(addresses) });
+  return Object.freeze({
+    trustedProxyAddresses: Object.freeze(addresses),
+    clientAddressHeader,
+  });
 }
 
 class NativeClientIdentityError extends Error {}
@@ -92,7 +115,9 @@ export function trustedHeaders(
   let clientAddress = remoteAddress;
   const peer = clientIdentity && canonicalAddress(remoteAddress);
   if (peer && clientIdentity?.trustedProxyAddresses.includes(peer)) {
-    clientAddress = canonicalAddress(original.get("x-real-ip"));
+    clientAddress = canonicalAddress(
+      original.get(clientIdentity.clientAddressHeader ?? "x-real-ip"),
+    );
     if (!clientAddress)
       throw new NativeClientIdentityError("Invalid trusted ingress client IP");
   }
