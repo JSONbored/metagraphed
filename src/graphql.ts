@@ -3488,6 +3488,9 @@ const rootValue = {
       netuid: data.netuid ?? netuid,
       window: data.window ?? windowParam,
       point_count: data.point_count ?? 0,
+      oldest_day: data.oldest_day ?? null,
+      newest_day: data.newest_day ?? null,
+      days_covered: data.days_covered ?? null,
       points: data.points ?? [],
     };
   },
