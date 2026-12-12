@@ -228,18 +228,26 @@ async function runLiveSmoke(): Promise<void> {
     "invalid query should return invalid_query error",
   );
 
-  // Subnet slug aliases resolve to the netuid (e.g. allways → 7).
-  const slugAlias = await fetchJson(`${baseUrl}/api/v1/subnets/allways`);
-  assert.equal(
-    slugAlias.status,
-    200,
-    "slug alias /api/v1/subnets/allways should resolve",
-  );
+  // Registrations can change who owns a name. Read the current alias for the
+  // same subnet used throughout the smoke from the resolver's published index.
+  const netuid = 7;
+  const subnetIndex = await fetchJson(`${baseUrl}/metagraph/subnets.json`);
+  assert.equal(subnetIndex.status, 200, "subnet index should be available");
+  const slug = subnetSlugFromIndex(subnetIndex.body, netuid);
+  assert.ok(slug, `subnet index should publish a slug for netuid ${netuid}`);
+  const slugPath = `/api/v1/subnets/${encodeURIComponent(slug)}`;
+  const slugAlias = await fetchJson(`${baseUrl}${slugPath}`);
+  assert.equal(slugAlias.status, 200, `slug alias ${slugPath} should resolve`);
   assert.equal(
     slugAlias.body?.data?.subnet?.netuid,
-    7,
-    "allways slug should resolve to netuid 7",
+    netuid,
+    `${slugPath} should resolve to netuid ${netuid}`,
   );
+  results.push({
+    path: slugPath,
+    status: slugAlias.status,
+    source: slugAlias.body.meta?.source ?? null,
+  });
 
   // RPC proxy is enabled in production: a non-allowlisted method must be refused
   // (proves the proxy is live and the read-only allowlist holds, with no
@@ -946,6 +954,18 @@ export function fixtureSurfaceIdFromIndex(
     fixtures.find((fixture) => typeof fixture?.surface_id === "string")
       ?.surface_id || null
   );
+}
+
+export function subnetSlugFromIndex(
+  body: Row | null | undefined,
+  netuid: number,
+): string | null {
+  if (!Array.isArray(body?.subnets)) return null;
+  const slug = body.subnets.find((subnet: Row) => subnet?.netuid === netuid)?.slug;
+  if (typeof slug !== "string" || !slug.trim() || /^\d+$/.test(slug)) {
+    return null;
+  }
+  return slug;
 }
 
 /** The full MCP catalog at `base`, under the smoke's own API key. */
