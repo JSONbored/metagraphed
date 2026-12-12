@@ -3274,6 +3274,31 @@ export interface AccountEventsParams extends QueryParams {
   offset?: number;
 }
 
+async function fetchAccountEventsPage(
+  ss58: string,
+  params: AccountEventsParams,
+  signal?: AbortSignal,
+): Promise<ApiResult<AccountEventsPage>> {
+  const res = await apiFetch<unknown>(`/api/v1/accounts/${ss58PathSegment(ss58)}/events`, {
+    params,
+    signal,
+  });
+  const d = isRecord(res.data) ? res.data : {};
+  const events = normalizeAccountEvents(d.events, params.limit ?? MAX_ACCOUNT_EVENTS);
+  return {
+    data: {
+      ss58: firstString(d.ss58) ?? ss58,
+      event_count: firstFiniteNumber(d.event_count) ?? events.length,
+      limit: firstFiniteNumber(d.limit) ?? null,
+      offset: firstFiniteNumber(d.offset) ?? null,
+      next_cursor: firstString(d.next_cursor) ?? null,
+      events,
+    },
+    meta: res.meta,
+    url: res.url,
+  };
+}
+
 /**
  * Paginated first-party chain-event feed for one account (#266). The body
  * carries event_count + next_cursor (keyset token at end-of-page), so we read
@@ -3289,26 +3314,7 @@ export const accountEventsQuery = (ss58: string, params: AccountEventsParams = {
       params.limit ?? null,
       params.offset ?? null,
     ),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>(`/api/v1/accounts/${ss58PathSegment(ss58)}/events`, {
-        params,
-        signal,
-      });
-      const d = isRecord(res.data) ? res.data : {};
-      const events = normalizeAccountEvents(d.events, params.limit ?? MAX_ACCOUNT_EVENTS);
-      return {
-        data: {
-          ss58: firstString(d.ss58) ?? ss58,
-          event_count: firstFiniteNumber(d.event_count) ?? events.length,
-          limit: firstFiniteNumber(d.limit) ?? null,
-          offset: firstFiniteNumber(d.offset) ?? null,
-          next_cursor: firstString(d.next_cursor) ?? null,
-          events,
-        } as AccountEventsPage,
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<AccountEventsPage>;
-    },
+    queryFn: ({ signal }) => fetchAccountEventsPage(ss58, params, signal),
     staleTime: STALE_SHORT,
   });
 
@@ -11916,6 +11922,35 @@ export const chainEventsInfiniteQuery = (baseParams: QueryParams = {}, initialCu
     staleTime: STALE_SHORT,
   });
 
+/** Signed calls have their own cursor and include calls without an attributed account event. */
+export const accountExtrinsicsInfiniteQuery = (ss58: string, limit: number) =>
+  infiniteQueryOptions({
+    queryKey: k("account-extrinsics-infinite", ss58, limit),
+    initialPageParam: "",
+    queryFn: async ({ pageParam, signal }): Promise<InfinitePage<Extrinsic>> => {
+      const params = pageParam ? { limit, cursor: pageParam } : { limit };
+      const res = await chainHistoryFetch<unknown>(
+        `/api/v1/accounts/${ss58PathSegment(ss58)}/extrinsics`,
+        { params, signal },
+      );
+      const body = isRecord(res.data) ? res.data : {};
+      const rows = Array.isArray(body.extrinsics) ? body.extrinsics : [];
+      const data = rows.flatMap((row) => {
+        const extrinsic = normalizeExtrinsic(row);
+        return extrinsic ? [extrinsic] : [];
+      });
+      const next = validateFeedNextCursor(firstString(body.next_cursor), pageParam);
+      return {
+        data,
+        meta: { ...res.meta, _next_cursor: next.cursor },
+        url: res.url,
+        cursorInvalid: next.invalid,
+      };
+    },
+    getNextPageParam,
+    staleTime: STALE_SHORT,
+  });
+
 /**
  * Cursor-paginated first-party events for ONE account, newest first.
  *
@@ -11924,18 +11959,17 @@ export const chainEventsInfiniteQuery = (baseParams: QueryParams = {}, initialCu
  * Activity, Extrinsics) were filtered views of this one feed, and a reader
  * who scrolls past the first page should not hit a wall (#11614).
  */
-export const accountEventsInfiniteQuery = (ss58: string, baseParams: QueryParams = {}) =>
+export const accountEventsInfiniteQuery = (ss58: string, baseParams: AccountEventsParams = {}) =>
   infiniteQueryOptions({
     queryKey: k("account-events-infinite", ss58, baseParams),
     initialPageParam: "",
-    queryFn: async ({ pageParam, signal }) =>
-      fetchInfinitePage<AccountEvent>(
-        `/api/v1/accounts/${ss58PathSegment(ss58)}/events`,
-        "events",
-        baseParams,
-        pageParam,
-        signal,
-      ),
+    queryFn: async ({ pageParam, signal }): Promise<InfinitePage<AccountEvent>> => {
+      const params = pageParam ? { ...baseParams, cursor: pageParam } : baseParams;
+      const res = await fetchAccountEventsPage(ss58, params, signal);
+      const v = validateFeedNextCursor(res.data.next_cursor, pageParam || undefined);
+      const meta = { ...(res.meta ?? {}), _next_cursor: v.cursor };
+      return { data: res.data.events, meta, url: res.url, cursorInvalid: v.invalid };
+    },
     getNextPageParam,
     staleTime: STALE_SHORT,
   });
