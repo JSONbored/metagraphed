@@ -166,7 +166,13 @@ function OfflineNotice({ context }: { context?: string }) {
  * `role="alert"` for the same reason the copy changed — this is not an error
  * condition to announce as one.
  */
-function RateLimitedNotice({ context }: { context?: string }) {
+export function RateLimitedNotice({
+  context,
+  onRetry,
+}: {
+  context?: string;
+  onRetry?: () => void;
+}) {
   return (
     <div
       role="status"
@@ -177,6 +183,11 @@ function RateLimitedNotice({ context }: { context?: string }) {
         Rate-limited while loading {context ?? "this data"} — you've hit the public API's per-minute
         ceiling. It'll work again in under a minute.
       </p>
+      {onRetry ? (
+        <button type="button" onClick={onRetry} className={`mt-3 ${retryClassName}`}>
+          <RefreshCw aria-hidden className="size-3" /> Retry
+        </button>
+      ) : null}
     </div>
   );
 }

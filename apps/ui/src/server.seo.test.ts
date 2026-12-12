@@ -9,13 +9,12 @@ import server, {
   sitemapLastmod,
 } from "./server";
 
-vi.mock("@tanstack/react-start/server-entry", () => ({
-  default: {
-    fetch: () =>
-      new Response("<html><head></head><body>Human site</body></html>", {
-        headers: { "content-type": "text/html; charset=utf-8" },
-      }),
-  },
+vi.mock("@tanstack/react-start/server", () => ({
+  createStartHandler: () => () =>
+    new Response("<html><head></head><body>Human site</body></html>", {
+      headers: { "content-type": "text/html; charset=utf-8" },
+    }),
+  defaultStreamHandler: vi.fn(),
 }));
 
 afterEach(() => vi.unstubAllGlobals());

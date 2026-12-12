@@ -11,7 +11,11 @@ import {
   isMissingEntityError,
   isNotFoundMatch,
 } from "@/lib/metagraphed/entity-not-found-meta";
-import { rateLimitedResponse } from "@/lib/metagraphed/rate-limited-response";
+import {
+  isRateLimitedRouteData,
+  rateLimitedRouteData,
+} from "@/lib/metagraphed/rate-limited-response";
+import { RateLimitedRoute } from "@/router-fallbacks";
 
 export const Route = createFileRoute("/extrinsics/$hash")({
   // #3422: validate the hash at the router level so an invalid one renders the
@@ -31,13 +35,8 @@ export const Route = createFileRoute("/extrinsics/$hash")({
       const { extrinsicQuery } = await import("@/lib/metagraphed/queries");
       result = await context.queryClient.ensureQueryData(extrinsicQuery(params.hash));
     } catch (error) {
-      // #11000: a throttled PRIMARY query has no page to render, and answering
-      // 200-with-an-error-card tells a crawler the render succeeded. Throw the
-      // 429 + Retry-After instead, which is the signal that makes it back off
-      // and keep the URL. Panel-level 429s inside an otherwise-good page are
-      // untouched and still render states.tsx's in-place notice.
-      const throttled = rateLimitedResponse(error);
-      if (throttled) throw throttled;
+      const throttled = rateLimitedRouteData(error);
+      if (throttled) return throttled;
       // #8624: only a 404 from our own API means "no such entity". Any other
       // failure keeps returning null so the page still renders and the
       // component's own query drives the error path -- marking a page noindex
@@ -60,7 +59,8 @@ export const Route = createFileRoute("/extrinsics/$hash")({
       );
     }
     const label = shortHash(params.hash) ?? params.hash;
-    const call = loaderData?.call && loaderData.call !== "—" ? ` (${loaderData.call})` : "";
+    const loadedCall = isRateLimitedRouteData(loaderData) ? null : loaderData?.call;
+    const call = loadedCall && loadedCall !== "—" ? ` (${loadedCall})` : "";
     const title = `Extrinsic ${label}${call} — Metagraphed`;
     const description = `Bittensor extrinsic ${label}: block, call, signer, and result, indexed from the chain on Metagraphed.`;
     return {
@@ -69,7 +69,7 @@ export const Route = createFileRoute("/extrinsics/$hash")({
         { name: "description", content: description },
         { property: "og:title", content: title },
         { property: "og:description", content: description },
-        ...ogImageMeta(extrinsicOgContent(params.hash, loaderData?.call)),
+        ...ogImageMeta(extrinsicOgContent(params.hash, loadedCall)),
       ],
     };
   },
@@ -89,5 +89,13 @@ export const Route = createFileRoute("/extrinsics/$hash")({
       />
     </AppShell>
   ),
-  component: ExtrinsicDetailPage,
+  component: ExtrinsicRoute,
 });
+
+function ExtrinsicRoute() {
+  return isRateLimitedRouteData(Route.useLoaderData()) ? (
+    <RateLimitedRoute />
+  ) : (
+    <ExtrinsicDetailPage />
+  );
+}

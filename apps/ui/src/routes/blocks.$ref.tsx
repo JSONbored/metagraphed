@@ -12,7 +12,11 @@ import {
   isMissingEntityError,
   isNotFoundMatch,
 } from "@/lib/metagraphed/entity-not-found-meta";
-import { rateLimitedResponse } from "@/lib/metagraphed/rate-limited-response";
+import {
+  isRateLimitedRouteData,
+  rateLimitedRouteData,
+} from "@/lib/metagraphed/rate-limited-response";
+import { RateLimitedRoute } from "@/router-fallbacks";
 
 export const Route = createFileRoute("/blocks/$ref")({
   // #3422: validate the ref at the router level so an invalid one renders the
@@ -32,13 +36,8 @@ export const Route = createFileRoute("/blocks/$ref")({
     try {
       result = await pending.block;
     } catch (error) {
-      // #11000: a throttled PRIMARY query has no page to render, and answering
-      // 200-with-an-error-card tells a crawler the render succeeded. Throw the
-      // 429 + Retry-After instead, which is the signal that makes it back off
-      // and keep the URL. Panel-level 429s inside an otherwise-good page are
-      // untouched and still render states.tsx's in-place notice.
-      const throttled = rateLimitedResponse(error);
-      if (throttled) throw throttled;
+      const throttled = rateLimitedRouteData(error);
+      if (throttled) return throttled;
       // #8624: only a 404 from our own API means "no such entity". Any other
       // failure keeps returning null so the page still renders and the
       // component's own query drives the error path -- marking a page noindex
@@ -64,7 +63,8 @@ export const Route = createFileRoute("/blocks/$ref")({
     if (isNotFoundMatch(match)) {
       return entityNotFoundMeta("Block", "No indexed Bittensor block matches this number or hash.");
     }
-    const label = loaderData?.blockNumber != null ? `#${loaderData.blockNumber}` : params.ref;
+    const blockNumber = isRateLimitedRouteData(loaderData) ? null : loaderData?.blockNumber;
+    const label = blockNumber != null ? `#${blockNumber}` : params.ref;
     const title = `Block ${label} — Metagraphed`;
     const description = `Bittensor block ${label}: hash, parent, author, extrinsic and event counts, indexed from the chain on Metagraphed.`;
     return {
@@ -73,7 +73,7 @@ export const Route = createFileRoute("/blocks/$ref")({
         { name: "description", content: description },
         { property: "og:title", content: title },
         { property: "og:description", content: description },
-        ...ogImageMeta(blockOgContent(params.ref, loaderData?.blockNumber)),
+        ...ogImageMeta(blockOgContent(params.ref, blockNumber)),
       ],
     };
   },
@@ -95,5 +95,9 @@ export const Route = createFileRoute("/blocks/$ref")({
       />
     </AppShell>
   ),
-  component: BlockDetailPage,
+  component: BlockRoute,
 });
+
+function BlockRoute() {
+  return isRateLimitedRouteData(Route.useLoaderData()) ? <RateLimitedRoute /> : <BlockDetailPage />;
+}

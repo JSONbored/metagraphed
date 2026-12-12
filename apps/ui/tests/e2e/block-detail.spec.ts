@@ -3,6 +3,65 @@ import { gotoThroughRestart } from "./server-restart.ts";
 
 const ROUTE = "/blocks/8713384";
 
+test.describe("rate-limited detail routes", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("direct block, extrinsic and event requests serve an HTTP 429 document", async ({
+    page,
+  }) => {
+    for (const path of ["/blocks/429429429", "/extrinsics/429429429-0", "/events/429429429/0"]) {
+      const response = await gotoThroughRestart(page, path);
+      expect(response?.status(), path).toBe(429);
+      expect(response?.headers()["retry-after"], path).toBe("60");
+      expect(response?.headers()["cache-control"], path).toContain("no-store");
+      await expect(page.getByRole("heading", { name: "Rate-limited" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Try again" })).toBeVisible();
+    }
+  });
+
+  test("client navigation can retry a rate-limited block in the same document", async ({
+    page,
+  }) => {
+    await gotoThroughRestart(page, "/events/8713384/320");
+    await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
+    let throttled = true;
+    let blockRequests = 0;
+    let documentLoads = 0;
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() && new URL(request.url()).pathname === ROUTE) {
+        documentLoads += 1;
+      }
+    });
+    await page.route("**/api/v1/blocks/8713384", (route) => {
+      blockRequests += 1;
+      return throttled
+        ? route.fulfill({
+            status: 429,
+            headers: { "access-control-allow-origin": "*" },
+            json: {
+              ok: false,
+              error: { code: "data_rate_limited", message: "Rate-limited test response" },
+            },
+          })
+        : route.continue();
+    });
+
+    await page.getByRole("link", { name: "#8,713,384", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${ROUTE}$`));
+    const notice = page.getByRole("status").filter({ hasText: "Rate-limited while loading" });
+    await expect(notice).toBeVisible();
+    const beforeRetry = blockRequests;
+    expect(beforeRetry).toBeGreaterThan(0);
+
+    throttled = false;
+    await notice.getByRole("button", { name: "Retry" }).press("Enter");
+    await expect(page.getByRole("heading", { name: "#8,713,384", level: 1 })).toBeVisible();
+    await expect(notice).toHaveCount(0);
+    expect(blockRequests).toBeGreaterThan(beforeRetry);
+    expect(documentLoads).toBe(0);
+  });
+});
+
 test.describe("block detail progressive technical record", () => {
   test("renders a truthful economic ledger and subnet links without viewport overflow", async ({
     page,
