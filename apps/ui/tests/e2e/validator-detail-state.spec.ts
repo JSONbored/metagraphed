@@ -158,7 +158,10 @@ test.describe("Validator basket holdings", () => {
           basket.locator(".mg-fact").filter({ hasText: "Spot NAV" }).locator(".mg-fact-value"),
         ).toHaveText("140.77Mτ");
         await expect(
-          basket.locator(".mg-fact").filter({ hasText: "Realizable NAV" }).locator(".mg-fact-value"),
+          basket
+            .locator(".mg-fact")
+            .filter({ hasText: "Realizable NAV" })
+            .locator(".mg-fact-value"),
         ).toHaveText("130.00Mτ");
         await expect(disclosure).toBeVisible();
         if (width === 375) {

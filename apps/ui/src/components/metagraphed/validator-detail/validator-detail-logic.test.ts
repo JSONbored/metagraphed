@@ -149,12 +149,12 @@ describe("validator basket, live", () => {
       { label: "Spot NAV", value: "400.00τ" },
       { label: "Realizable NAV", value: "369.00τ" },
     ]);
-    expect(validatorBasketFacts({ ...live, nav_tao: "0", spot_nav_tao: null })!.slice(0, 2)).toEqual(
-      [
-        { label: "Spot NAV", value: "—" },
-        { label: "Realizable NAV", value: "0τ" },
-      ],
-    );
+    expect(
+      validatorBasketFacts({ ...live, nav_tao: "0", spot_nav_tao: null })!.slice(0, 2),
+    ).toEqual([
+      { label: "Spot NAV", value: "—" },
+      { label: "Realizable NAV", value: "0τ" },
+    ]);
   });
 
   it("orders holdings by spot value and sets each beside its target share", () => {
