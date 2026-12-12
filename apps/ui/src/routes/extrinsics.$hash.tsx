@@ -89,13 +89,8 @@ export const Route = createFileRoute("/extrinsics/$hash")({
       />
     </AppShell>
   ),
-  component: ExtrinsicRoute,
+  component: function ExtrinsicRoute() {
+    if (isRateLimitedRouteData(Route.useLoaderData())) return <RateLimitedRoute />;
+    return <ExtrinsicDetailPage />;
+  },
 });
-
-function ExtrinsicRoute() {
-  return isRateLimitedRouteData(Route.useLoaderData()) ? (
-    <RateLimitedRoute />
-  ) : (
-    <ExtrinsicDetailPage />
-  );
-}

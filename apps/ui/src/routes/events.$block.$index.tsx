@@ -86,9 +86,8 @@ export const Route = createFileRoute("/events/$block/$index")({
       />
     </AppShell>
   ),
-  component: EventRoute,
+  component: function EventRoute() {
+    if (isRateLimitedRouteData(Route.useLoaderData())) return <RateLimitedRoute />;
+    return <EventDetailPage />;
+  },
 });
-
-function EventRoute() {
-  return isRateLimitedRouteData(Route.useLoaderData()) ? <RateLimitedRoute /> : <EventDetailPage />;
-}

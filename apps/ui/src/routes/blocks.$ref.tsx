@@ -95,9 +95,8 @@ export const Route = createFileRoute("/blocks/$ref")({
       />
     </AppShell>
   ),
-  component: BlockRoute,
+  component: function BlockRoute() {
+    if (isRateLimitedRouteData(Route.useLoaderData())) return <RateLimitedRoute />;
+    return <BlockDetailPage />;
+  },
 });
-
-function BlockRoute() {
-  return isRateLimitedRouteData(Route.useLoaderData()) ? <RateLimitedRoute /> : <BlockDetailPage />;
-}
