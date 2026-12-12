@@ -301,9 +301,7 @@ test("keeps directory controls and comparison through reload and back", async ({
   await assertDirectory();
 });
 
-test("shows observed Root stake, missing prices and measured zero surfaces", async ({
-  page,
-}) => {
+test("shows observed Root stake, missing prices and measured zero surfaces", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await fixture(page, [
     { netuid: 41, name: "Price missing", slug: "price-missing" },

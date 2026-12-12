@@ -153,7 +153,9 @@ export function MomentumSection({
       id="momentum"
       name="Momentum"
       question={
-        hasAlphaMarket ? "Price, stake and emission over the window." : "Root stake over the window."
+        hasAlphaMarket
+          ? "Price, stake and emission over the window."
+          : "Root stake over the window."
       }
       controls={
         <RangeControl label="Window" options={WINDOW_OPTIONS} value={window} onChange={onWindow} />
