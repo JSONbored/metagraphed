@@ -30,7 +30,7 @@ import {
 } from "./neuron-view-store.ts";
 import type { Neurons } from "../generated/db/types.ts";
 import { ArtifactReadTimeoutError } from "./artifact-read-budget.ts";
-import { loadAccountSigningActivity } from "./account-signing-activity.ts";
+import { loadAccountSigningActivity } from "./chain-core-signing-activity.ts";
 
 /**
  * The registration read, character-for-character the one DATA_API's D1 leg

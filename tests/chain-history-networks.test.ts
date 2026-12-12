@@ -534,7 +534,7 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // The account feeds' read of one of those views, filtered by network_id.
   "src/chain-core-account-feed.ts",
   // The account summary reads the signer index and block time by network_id.
-  "src/account-signing-activity.ts",
+  "src/chain-core-signing-activity.ts",
   // An account's events through its spans, and a hotkey's day rollup
   // (migration 0068), each filtered by network_id.
   "src/chain-core-account-spans.ts",

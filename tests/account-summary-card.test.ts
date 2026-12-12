@@ -33,7 +33,7 @@ import { ACCOUNT_REGISTRATION_COLUMNS } from "../src/neuron-view-store.ts";
 import { NATIVE_FIXTURE_ENV } from "./helpers/native-fixture-token.ts";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 import { resetAccountSummaryPointerCache } from "../src/account-summary-projection.ts";
-import { loadAccountSigningActivity } from "../src/account-signing-activity.ts";
+import { loadAccountSigningActivity } from "../src/chain-core-signing-activity.ts";
 import * as indexedAccounts from "../src/indexed-account-feeds.ts";
 import {
   accountSigningFixture,

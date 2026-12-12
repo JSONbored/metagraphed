@@ -13,7 +13,7 @@ import {
   loadExtrinsicsHeadHotTier,
 } from "../src/chain-core-detail.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
-import { loadAccountSigningActivity } from "../src/account-signing-activity.ts";
+import { loadAccountSigningActivity } from "../src/chain-core-signing-activity.ts";
 import { loadAccountExtrinsicsColdTier } from "../src/extrinsics-cold-tier.ts";
 
 // Migration 0064's tables, written by its trigger from plain inserts: a rare
