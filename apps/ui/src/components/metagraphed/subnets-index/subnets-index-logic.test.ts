@@ -128,6 +128,7 @@ describe("rankSubnets", () => {
   it("ranks price by its CHANGE, since one subnet's alpha price is not another's", () => {
     // The change fields are PERCENTAGES on the wire (live range -100 … +334).
     const priced: SubnetEconomics[] = [
+      { netuid: 0, alpha_price_tao: 1, alpha_price_change_7d: 0 },
       { netuid: 1, alpha_price_tao: 0.5, alpha_price_change_7d: 2 },
       { netuid: 2, alpha_price_tao: 0.001, alpha_price_change_7d: 40 },
     ];
@@ -253,15 +254,36 @@ describe("directoryRows", () => {
     expect(rows[0]).not.toHaveProperty("total_stake_alpha");
   });
 
-  it("keeps the Root row while withholding its ambiguous legacy stake aggregate", () => {
+  it("keeps the Root validator count without reporting alpha prices or miners", () => {
     const rows = directoryRows(
       [{ netuid: 0, name: "Root" }] as Subnet[],
-      [{ netuid: 0, total_stake_alpha: 6_420_000, alpha_price_tao: 1 }],
+      [
+        {
+          netuid: 0,
+          total_stake_alpha: 6_420_000,
+          alpha_price_tao: 1,
+          alpha_market_cap_tao: 6_420_000,
+          alpha_price_change_1h: 0,
+          alpha_price_change_1d: 0,
+          alpha_price_change_7d: 0,
+          validator_count: 48,
+          miner_count: 16,
+        },
+      ],
       () => undefined,
     );
     expect(rows).toHaveLength(1);
     expect(rows[0]).not.toHaveProperty("total_stake_alpha");
-    expect(rows[0]?.name).toBe("Root");
+    expect(rows[0]).toMatchObject({
+      name: "Root",
+      validator_count: 48,
+      miner_count: undefined,
+      alpha_price_tao: undefined,
+      alpha_market_cap_tao: undefined,
+      alpha_price_change_1h: undefined,
+      alpha_price_change_1d: undefined,
+      alpha_price_change_7d: undefined,
+    });
   });
 
   it("does not publish weighted stake as native holdings for any subnet or partial snapshot", () => {

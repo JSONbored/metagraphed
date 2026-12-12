@@ -683,7 +683,12 @@ export function apiRouteUrl(
   const route = routePath
     .replace("{hash}", evmHash || "{hash}")
     .replace("{netuid}", "7")
-    .replace("{slug}", "allways")
+    // Adapter artifacts follow active subnet identities. Use the same
+    // published adapter as validate-api; provider lookups keep their slug.
+    .replace(
+      "{slug}",
+      routePath === "/api/v1/adapters/{slug}" ? "gm" : "allways",
+    )
     .replace("{date}", date)
     .replace("{uid}", "0")
     // Crowdloan ids are dense from 0 (#8696); id 0 always exists while any

@@ -59,6 +59,7 @@ import {
   laneAlarmRetiredComment,
   laneAlarmTitle,
   laneAlarmToken,
+  laneExpectsAnotherVerdict,
   laneSilenceThresholdMs,
   loadLaneMaxGap,
   loadLaneStaleRuns,
@@ -1368,6 +1369,69 @@ describe("the published lane-alarm feed", () => {
     nowMs: NOW,
     minStaleMs: LANE_ALARM_MIN_STALE_MS,
   };
+
+  test("a completed range repost clears an alarm after the job is switched off", () => {
+    const lane = "chain-repost";
+    const detail = "complete -- #9484619..=#9686000 re-posted";
+    const checkedAt = NOW - 36 * HOUR;
+    const flapping = { sampled: 24, faulty: 8, since: checkedAt - 24 * HOUR };
+    for (const rate of [null, flapping]) {
+      const feed = buildLaneAlarmFeed({
+        ...base,
+        latest: {
+          [lane]: record({
+            lane,
+            verdict: "ok",
+            checked_at: checkedAt,
+            detail,
+          }),
+        },
+        observedMaxGap: { [lane]: 10 * HOUR },
+        faultRates: rate ? { [lane]: rate } : {},
+      });
+      assert.deepEqual(feed.alarms, []);
+      assert.match(
+        feed.cleared.find((item) => item.key === lane)!.comment,
+        /re-posted/,
+      );
+    }
+  });
+
+  test("a later incomplete repost still alarms", () => {
+    const lane = "chain-repost";
+    const feed = buildLaneAlarmFeed({
+      ...base,
+      latest: {
+        [lane]: record({
+          lane,
+          verdict: "ok",
+          detail: "#9686001 not finalized yet -- waiting",
+          checked_at: NOW - 36 * HOUR,
+        }),
+      },
+      observedMaxGap: { [lane]: 10 * HOUR },
+    });
+    assert.equal(feed.alarms[0]?.key, lane);
+    assert.equal(feed.alarms[0]?.kind, "silent");
+    assert.equal(
+      feed.cleared.some((item) => item.key === lane),
+      false,
+    );
+  });
+
+  test("a missing or failed repost receipt still owes another verdict", () => {
+    const lane = "chain-repost";
+    assert.equal(
+      laneExpectsAnotherVerdict(record({ lane, verdict: "ok", detail: null })),
+      true,
+    );
+    assert.equal(
+      laneExpectsAnotherVerdict(
+        record({ lane, detail: "complete -- #9484619..=#9686000 re-posted" }),
+      ),
+      true,
+    );
+  });
 
   test("carries each alarming lane with its issue text, and each recovered lane", () => {
     const feed = buildLaneAlarmFeed({

@@ -8,8 +8,9 @@ import {
   RangeControl,
   type FactCells,
 } from "@jsonbored/ui-kit";
+import { ROOT_NETUID } from "@/lib/metagraphed/bittensor";
 import { subnetHistoryQuery, subnetOhlcQuery } from "@/lib/metagraphed/queries";
-import { deltaCell, formatTao } from "@/lib/metagraphed/format";
+import { deltaCell, formatNumber, formatTao } from "@/lib/metagraphed/format";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { ErrorState } from "@/components/metagraphed/states";
 import { taoCompact } from "@/components/metagraphed/neuron-format";
@@ -46,21 +47,29 @@ export function MomentumSection({
   children?: ReactNode;
 }) {
   const days = windowDays(window);
-  const ohlc = useQuery({ ...subnetOhlcQuery(netuid, { interval: "1d", days: 90 }), retry: 0 });
-  const history = useQuery({ ...subnetHistoryQuery(netuid, "90d"), retry: 0 });
+  const hasAlphaMarket = netuid !== ROOT_NETUID;
+  const ohlc = useQuery({
+    ...subnetOhlcQuery(netuid, { interval: "1d", days }),
+    enabled: hasAlphaMarket,
+    retry: 0,
+  });
+  const history = useQuery({ ...subnetHistoryQuery(netuid, window), retry: 0 });
   const hydrated = useHydrated();
-  const loading = !hydrated || ohlc.isPending || history.isPending;
-  const showPriceLoading = hydrated && ohlc.isPending;
+  const pricePending = hasAlphaMarket && ohlc.isPending;
+  const priceError = hasAlphaMarket && ohlc.isError;
+  const loading = !hydrated || pricePending || history.isPending;
+  const showPriceLoading = hydrated && pricePending;
 
   const candles = ohlc.data?.data.candles ?? [];
   const points = closePoints(candles, days);
-  const historyPoints = trailing(history.data?.data.points ?? [], days);
+  const historyPoints = trailing(history.data?.data.points ?? []);
+  const stakePoints = historyPoints.filter((point) => Number.isFinite(point.total_stake_alpha));
 
   const priceChange = changeOver(points.map((p) => p.v));
-  const stakeChange = changeOver(seriesOf(historyPoints, (p) => p.total_stake_alpha));
+  const stakeChange = changeOver(seriesOf(stakePoints, (p) => p.total_stake_alpha));
   const emissionChange = changeOver(seriesOf(historyPoints, (p) => p.total_emission_alpha));
   const volume = volumeOver(candles, days);
-  const latest = historyPoints[historyPoints.length - 1];
+  const latest = historyPoints.at(-1);
 
   // The WINDOW'S OPENING level, not the current one (#11693). Both of these
   // cells used to print the window's last point under the same label the hero
@@ -69,24 +78,38 @@ export function MomentumSection({
   // about one subnet at one moment. The hero owns where a number IS; this
   // section owns where it CAME FROM and how far it moved.
   const opening = points[0];
-  const openingStake = historyPoints[0];
-  const cells: FactCells = [
+  const openingStake = stakePoints[0];
+  const latestStake = stakePoints.at(-1);
+  const stakeDays = new Set(stakePoints.map((point) => point.snapshot_date)).size;
+  const stakeCoverage =
+    openingStake && latestStake
+      ? `${formatNumber(stakeDays)} daily stake ${stakeDays === 1 ? "snapshot" : "snapshots"}${
+          stakeDays === 1
+            ? ` on ${openingStake.snapshot_date}`
+            : ` from ${openingStake.snapshot_date} to ${latestStake.snapshot_date}`
+        }`
+      : "No daily stake snapshots in this window";
+  const openingStakeCell = {
+    label: openingLabel(
+      "Total stake",
+      window,
+      openingStake ? Date.parse(`${openingStake.snapshot_date}T00:00:00Z`) : null,
+    ),
+    value:
+      typeof openingStake?.total_stake_alpha === "number"
+        ? `${taoCompact(openingStake.total_stake_alpha)}${hasAlphaMarket ? " α" : "τ"}`
+        : "—",
+    loading: history.isPending,
+    delta: deltaCell(stakeChange),
+  };
+  const marketCells: FactCells = [
     {
       label: openingLabel("Alpha price", window, opening?.t),
       value: opening ? formatTao(opening.v) : "—",
       loading: ohlc.isPending,
       delta: deltaCell(priceChange),
     },
-    {
-      label: openingLabel(
-        "Total stake",
-        window,
-        openingStake ? Date.parse(`${openingStake.snapshot_date}T00:00:00Z`) : null,
-      ),
-      value: openingStake ? `${taoCompact(openingStake.total_stake_alpha)} α` : "—",
-      loading: history.isPending,
-      delta: deltaCell(stakeChange),
-    },
+    openingStakeCell,
     {
       // Value and delta read the SAME series. Showing the current emission
       // SHARE beside a delta computed from emitted ALPHA put two different
@@ -98,7 +121,10 @@ export function MomentumSection({
       // low on a 360-block tempo and 72x low on SN1's 99 -- the statistics
       // page and the metagraph already call the same number per tempo.
       label: "Emission per tempo",
-      value: latest ? `${taoCompact(latest.total_emission_alpha)} α` : "—",
+      value:
+        typeof latest?.total_emission_alpha === "number"
+          ? `${taoCompact(latest.total_emission_alpha)} α`
+          : "—",
       loading: history.isPending,
       delta: deltaCell(emissionChange),
     },
@@ -108,12 +134,29 @@ export function MomentumSection({
       loading: ohlc.isPending,
     },
   ];
+  const cells: FactCells = hasAlphaMarket
+    ? marketCells
+    : [
+        openingStakeCell,
+        {
+          label: "Latest daily stake",
+          value:
+            typeof latestStake?.total_stake_alpha === "number"
+              ? `${taoCompact(latestStake.total_stake_alpha)}τ`
+              : "—",
+          loading: history.isPending,
+        },
+      ];
 
   return (
     <AnalyticsSection
       id="momentum"
       name="Momentum"
-      question="Price, stake and emission over the window."
+      question={
+        hasAlphaMarket
+          ? "Price, stake and emission over the window."
+          : "Root stake over the window."
+      }
       controls={
         <RangeControl label="Window" options={WINDOW_OPTIONS} value={window} onChange={onWindow} />
       }
@@ -129,13 +172,13 @@ export function MomentumSection({
             source={`sn-${netuid}-price`}
             loading
           />
-        ) : ohlc.isError ? (
+        ) : priceError ? (
           <ErrorState
             error={ohlc.error}
             onRetry={() => void ohlc.refetch()}
             context={`${window} alpha price history`}
           />
-        ) : points.length > 1 ? (
+        ) : hasAlphaMarket && points.length > 1 ? (
           <LineWithWindow
             id={`sn-${netuid}-price`}
             points={points}
@@ -160,20 +203,25 @@ export function MomentumSection({
       }
       footnote={
         loading ? (
-          `Loading ${window} price and stake readings · chain-direct`
-        ) : ohlc.isError || history.isError ? (
+          `Loading ${window} ${hasAlphaMarket ? "price and stake readings" : "Root stake"} · chain-direct`
+        ) : priceError || history.isError ? (
           "chain-direct · retry the affected record above"
         ) : (
           <>
-            {window} · daily close, chain-direct ·{" "}
-            <Link
-              to="/subnets/$netuid/chart"
-              params={{ netuid }}
-              className="mg-section-more mg-tap-target"
-            >
-              Candles
-            </Link>{" "}
-            ·{" "}
+            {window} · {hasAlphaMarket ? "daily close" : "daily Root stake"}, chain-direct ·{" "}
+            {stakeCoverage} ·{" "}
+            {hasAlphaMarket ? (
+              <>
+                <Link
+                  to="/subnets/$netuid/chart"
+                  params={{ netuid }}
+                  className="mg-section-more mg-tap-target"
+                >
+                  Candles
+                </Link>{" "}
+                ·{" "}
+              </>
+            ) : null}
             <Link
               to="/subnets/$netuid/statistics"
               params={{ netuid }}
