@@ -67,7 +67,10 @@ export function placePoints(
  * 0.2). When the source has a fixed sampling interval, start a new subpath
  * after a missing period. A lone observation in a broken span stays visible.
  */
-export function smoothPath(points: readonly PlacedPoint[], maxGapMs?: number): string {
+export function smoothPath(
+  points: readonly PlacedPoint[],
+  maxGapMs?: number,
+): string {
   if (points.length === 0) return "";
   if (maxGapMs === undefined) return spanPath(points, 0, points.length, false);
 
