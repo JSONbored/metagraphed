@@ -37,6 +37,9 @@ test.describe("testnet account activity", () => {
     );
 
     await gotoThroughRestart(page, `/accounts/${alternate}`);
+    const overview = page.locator("#overview");
+    await expect(overview.getByText("Testnet", { exact: true })).toBeVisible();
+    await expect(overview.getByText(alternate, { exact: true })).toBeVisible();
     const activity = page.locator("#activity");
     await activity.scrollIntoViewIfNeeded();
     await expect(activity.getByText("Not published for Testnet", { exact: true })).toBeVisible();
@@ -50,6 +53,27 @@ test.describe("testnet account activity", () => {
 });
 
 test.describe("account detail query states", () => {
+  test("copies the account address and keeps a local watchlist without a wallet", async ({
+    context,
+    page,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await gotoThroughRestart(page, ROUTE);
+    const overview = page.locator("#overview");
+    await overview.getByRole("button", { name: "Copy account address" }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(SS58);
+
+    const watch = overview.getByRole("button", { name: "Watch account" });
+    await expect(watch).toHaveAttribute("aria-pressed", "false");
+    await watch.click();
+    await expect(watch).toHaveAttribute("aria-pressed", "true");
+    await gotoThroughRestart(page, "/settings#wallet");
+    await page.getByRole("link", { name: new RegExp(SS58) }).click();
+    await expect(watch).toHaveAttribute("aria-pressed", "true");
+    await watch.click();
+    await expect(watch).toHaveAttribute("aria-pressed", "false");
+  });
+
   test("defers below-fold account evidence while preserving its real loading geometry", async ({
     page,
   }) => {
@@ -404,6 +428,18 @@ test.describe("account detail query states", () => {
 
         await gotoThroughRestart(page, ROUTE);
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        const overview = page.locator("#overview");
+        await expect(overview.getByText("Mainnet", { exact: true })).toBeVisible();
+        await expect(overview.getByText(SS58, { exact: true })).toBeVisible();
+        const sections = page.getByRole("navigation", { name: "Sections" });
+        await expect(sections.getByRole("link")).toHaveText([
+          "Overview",
+          "Positions",
+          "Activity",
+          "Participation",
+        ]);
+        await sections.getByRole("link", { name: "Activity" }).click();
+        await expect(page).toHaveURL(/#activity$/);
         const activity = page.locator("#activity");
         await activity.scrollIntoViewIfNeeded();
         await expect(activity.getByRole("link", { name: "#0", exact: true })).toHaveAttribute(
