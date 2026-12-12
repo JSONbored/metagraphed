@@ -53,6 +53,7 @@ const TAO_USD_WITHOUT_POINTS = {
     schema_version: 1,
     window: "24h",
     point_count: 0,
+    point_limit_reached: false,
     // #13164: the provenance labels -- carried so the absent points array
     // stays this body's ONLY defect.
     source: "pool_composite",
@@ -65,6 +66,8 @@ const TAO_USD_WITHOUT_POINTS = {
     oldest_observed_at: null,
     change_usd: null,
     change_pct: null,
+    change_from_observed_at: null,
+    change_through_observed_at: null,
   },
   meta: {
     artifact_path: "/metagraph/network/tao-usd.json",

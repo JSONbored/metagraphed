@@ -293,6 +293,7 @@ describe("buildTaoUsdSeries", () => {
     // Newest priced 200, oldest priced 190 -> +10. The unpriced row in between
     // and at the end must not become a 0 and turn this into a crash.
     const card = buildTaoUsdSeries([
+      { block_number: 5, observed_at: NOW + 1000, usd_per_tao: null },
       {
         block_number: 4,
         observed_at: NOW,
@@ -331,8 +332,13 @@ describe("buildTaoUsdSeries", () => {
       },
     ]);
     assert.equal(card.change_usd, 10);
-    assert.equal(card.point_count, 4);
+    assert.equal(card.point_count, 5);
     assert.equal(card.priced_point_count, 2);
+    assert.equal(
+      card.change_from_observed_at,
+      new Date(NOW - 2000).toISOString(),
+    );
+    assert.equal(card.change_through_observed_at, new Date(NOW).toISOString());
     // In percent: 10 on 190 is 5.2632%.
     assert.equal(Math.round((card.change_pct as number) * 1e4) / 1e4, 5.2632);
   });
@@ -351,6 +357,8 @@ describe("buildTaoUsdSeries", () => {
     ]);
     assert.equal(card.change_usd, null);
     assert.equal(card.change_pct, null);
+    assert.equal(card.change_from_observed_at, null);
+    assert.equal(card.change_through_observed_at, null);
   });
 
   test("an empty or unreadable window is a card, not a throw", () => {
@@ -360,6 +368,7 @@ describe("buildTaoUsdSeries", () => {
       assert.equal(card.priced_point_count, 0);
       assert.equal(card.latest, null);
       assert.equal(card.oldest_observed_at, null);
+      assert.equal(card.point_limit_reached, false);
       assert.equal(card.change_usd, null);
       assert.deepEqual(card.points, []);
     }
@@ -386,12 +395,29 @@ describe("buildTaoUsdSeries", () => {
         pools: "[]",
       },
     ]);
-    // The series is days deep, so a 30d window returns what exists -- this is
-    // the field that says so rather than leaving it to an array length.
     assert.equal(
       card.oldest_observed_at,
       new Date(NOW - 7200_000).toISOString(),
     );
+  });
+
+  test("reports the cap and comparison even when points are omitted", () => {
+    const rows = Array.from({ length: TAO_USD_MAX_POINTS }, (_, index) => ({
+      observed_at: NOW - index * 60_000,
+      usd_per_tao: 195,
+    }));
+    const card = buildTaoUsdSeries(rows, {
+      window: "30d",
+      includePoints: false,
+    });
+    const oldest = new Date(rows[rows.length - 1].observed_at).toISOString();
+    assert.equal(card.point_count, TAO_USD_MAX_POINTS);
+    assert.equal(card.point_limit_reached, true);
+    assert.equal(card.oldest_observed_at, oldest);
+    assert.equal(card.change_from_observed_at, oldest);
+    assert.equal(card.change_through_observed_at, new Date(NOW).toISOString());
+    assert.equal(card.change_pct, 0);
+    assert.equal("points" in card, false);
   });
 
   test("a malformed pools blob degrades to an empty list, not a failed card", () => {
@@ -614,6 +640,12 @@ describe("GET /api/v1/network/tao-usd", () => {
     const data = await body(await get("/api/v1/network/tao-usd"));
     assert.equal(data.window, DEFAULT_TAO_USD_WINDOW);
     assert.equal(data.point_count, 2);
+    assert.equal(data.point_limit_reached, false);
+    assert.equal(data.change_from_observed_at, data.oldest_observed_at);
+    assert.equal(
+      data.change_through_observed_at,
+      (data.latest as Row).observed_at,
+    );
     assert.equal((data.latest as Row).usd_per_tao, 196.17);
   });
 
@@ -698,12 +730,20 @@ describe("tao_usd over GraphQL and MCP", () => {
 
   test("GraphQL serves the same card", async () => {
     await reading(0, 196.17);
+    await reading(60_000, 195, 99);
     const out = await gql(
       `{ tao_usd(window: "24h") { window point_count priced_point_count
-         latest { usd_per_tao price_basis eth_usd pool_count } } }`,
+         point_limit_reached oldest_observed_at change_from_observed_at change_through_observed_at
+         latest { usd_per_tao price_basis eth_usd pool_count observed_at } } }`,
     );
     const card = (out.data as Row).tao_usd as Row;
-    assert.equal(card.point_count, 1);
+    assert.equal(card.point_count, 2);
+    assert.equal(card.point_limit_reached, false);
+    assert.equal(card.change_from_observed_at, card.oldest_observed_at);
+    assert.equal(
+      card.change_through_observed_at,
+      (card.latest as Row).observed_at,
+    );
     assert.equal((card.latest as Row).price_basis, "wrapped_onchain_median");
   });
 
@@ -715,6 +755,7 @@ describe("tao_usd over GraphQL and MCP", () => {
 
   test("the MCP tool serves it and warns about the null price", async () => {
     await reading(0, 196.17);
+    await reading(60_000, 195, 99);
     const tool = MCP_TOOLS.find((t) => t.name === "get_tao_usd");
     assert.ok(tool, "get_tao_usd is not registered");
     const card = (await tool.handler(
@@ -729,7 +770,13 @@ describe("tao_usd over GraphQL and MCP", () => {
     // it to true. A browser can stream 143 KB and a context window cannot, so
     // the surface with the hard constraint carries the default.
     assert.equal("points" in card, false);
-    assert.equal(card.point_count, 1);
+    assert.equal(card.point_count, 2);
+    assert.equal(card.point_limit_reached, false);
+    assert.equal(card.change_from_observed_at, card.oldest_observed_at);
+    assert.equal(
+      card.change_through_observed_at,
+      (card.latest as Row).observed_at,
+    );
     // A model must not substitute 0 for an unpriceable block.
     assert.match(tool.description, /never as a zero price/);
   });

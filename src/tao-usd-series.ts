@@ -24,14 +24,9 @@ import { round9 } from "./lib/rao.ts";
 // market.tao_usd enforces that pairing. The series preserves the null to
 // report that the block could not be priced.
 //
-// ## THE SERIES IS DAYS DEEP, NOT MONTHS
-//
-// It starts 2026-08-02. The window vocabulary offers 30d because the table
-// accrues and will grow into it, but a caller asking for 30d today receives
-// everything that exists -- which is why `point_count` and the oldest returned
-// point are published rather than left to be inferred from an array length. A
-// young series read as a complete one is how a four-day chart becomes a claim
-// about the month.
+// The response carries the most recent slice of the requested window. The
+// oldest observation marks the extent of that slice, and the change timestamps
+// identify the priced readings used for the comparison.
 
 import {
   TAO_USD_MAX_AGE_MS,
@@ -206,7 +201,8 @@ export function buildTaoUsdSeries(
   // once makes that disagreement unrepresentable rather than merely unlikely.
   const nowMs = now();
 
-  const points = (Array.isArray(rows) ? rows : [])
+  const readings = Array.isArray(rows) ? rows : [];
+  const points = readings
     .map((r) => ({
       observed_at: toIsoOrNull(r?.observed_at),
       block_number: intOrNull(r?.block_number),
@@ -222,18 +218,19 @@ export function buildTaoUsdSeries(
   const priced = points.filter(
     (p): p is typeof p & { usd_per_tao: number } => p.usd_per_tao !== null,
   );
-  const newest = priced.length ? priced[0].usd_per_tao : null;
-  const oldest = priced.length ? priced[priced.length - 1].usd_per_tao : null;
+  const changeFrom = priced[priced.length - 1];
+  const changeThrough = priced[0];
   const changeUsd =
-    newest === null || oldest === null || priced.length < 2
-      ? null
-      : round9(newest - oldest);
+    priced.length >= 2
+      ? round9(changeThrough.usd_per_tao - changeFrom.usd_per_tao)
+      : null;
 
-  const newestRow = Array.isArray(rows) && rows.length ? rows[0] : null;
+  const newestRow = readings[0];
   return {
     schema_version: 1,
     window: window ?? null,
     point_count: points.length,
+    point_limit_reached: readings.length === TAO_USD_MAX_POINTS,
     // THE SOURCE IS STATED, NOT INFERRED (#13164). Everything on this card
     // except `oracle` is the composed off-chain index (ADR 0025); the
     // on-chain block beside it carries its own `chain_oracle` label, so a
@@ -271,13 +268,13 @@ export function buildTaoUsdSeries(
     // rather than only that it is.
     age_ms: newestRow ? readingAgeMs(newestRow, nowMs) : null,
     change_usd: changeUsd,
-    // In percent, as every other `_pct` and `_change_` field is. Undefined
-    // from a zero base: a rise from 0 is not "infinitely more expensive", it
-    // is a change with no meaningful ratio.
     change_pct:
-      changeUsd === null || oldest === null || oldest === 0
+      changeUsd === null
         ? null
-        : round9((changeUsd / oldest) * 100),
+        : round9((changeUsd / changeFrom.usd_per_tao) * 100),
+    change_from_observed_at: changeUsd === null ? null : changeFrom.observed_at,
+    change_through_observed_at:
+      changeUsd === null ? null : changeThrough.observed_at,
     // OMITTED, not emptied, when the caller opts out (#9720). An empty array
     // would be indistinguishable from a window that priced nothing, and the
     // counts above already say how many points exist -- so absence is the only

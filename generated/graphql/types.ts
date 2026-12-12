@@ -5316,7 +5316,7 @@ export type Query = {
   surfaces: SurfaceList;
   /** A simulated swap on one subnet's pool at the finalized head, from the runtime itself (SwapRuntimeApi.sim_swap_tao_for_alpha or sim_swap_alpha_for_tao, with current_alpha_price): the TAO and alpha amounts, the fee on each side and the slippage against spot, each the runtime's u64 as a decimal string. Simulated, never submitted. A failed read is the decline: block_number null and every value null. Mirrors GET /api/v1/subnets/{netuid}/swap-quote. */
   swap_quote: SwapQuoteResult;
-  /** The USD price of one TAO with the derivation behind it, plus the recent series. Composed per ADR 0025 -- a liquidity-weighted median of three wTAO pools' 30-minute TWAPs (two wTAO/WETH through an ETH/USDC anchor, one wTAO/USDC directly) with 2% outlier rejection and a quorum of two -- and labelled source pool_composite. The chain's own TaoUsdPrice (runtime v490) rides beside it as the `oracle` block, labelled source chain_oracle with its TaoUsdPriceFed history (#13164), and stays NULL until an oracle capture is observed -- an absent capture is never served as a price. A null usd_per_tao is a STATED OUTCOME (price_basis insufficient_pools), never a zero price. window is 1h, 24h (default), 7d or 30d. The series begins 2026-08-02, so a wide window returns everything that exists and oldest_observed_at says how far back that is. Mainnet only. Mirrors GET /api/v1/network/tao-usd. */
+  /** The USD price of one TAO with the derivation behind it, plus the recent series. Composed per ADR 0025 -- a liquidity-weighted median of three wTAO pools' 30-minute TWAPs (two wTAO/WETH through an ETH/USDC anchor, one wTAO/USDC directly) with 2% outlier rejection and a quorum of two -- and labelled source pool_composite. The chain's own TaoUsdPrice (runtime v490) rides beside it as the `oracle` block, labelled source chain_oracle with its TaoUsdPriceFed history (#13164), and stays NULL until an oracle capture is observed -- an absent capture is never served as a price. A null usd_per_tao is a STATED OUTCOME (price_basis insufficient_pools), never a zero price. window is 1h, 24h (default), 7d or 30d. The newest 2,000 readings are returned at most. point_limit_reached and oldest_observed_at describe the returned slice, and change_from_observed_at and change_through_observed_at identify the priced comparison. Mainnet only. Mirrors GET /api/v1/network/tao-usd. */
   tao_usd: TaoUsd;
   /** The largest TAO holders ranked by the chosen sort (total_tao by default), limit 1-100 (default 20). An unknown sort is a BAD_USER_INPUT error. Resolves to a schema-stable empty list when every holders tier is cold, never null. TWO TIERS (#9469): the net_flow_7d/30d/90d sorts are LIVE, recomputed daily from the account_events stake stream; the free_tao/delegated_tao/total_tao sorts are served from a fixed snapshot taken 2026-08-02 whose source scan has no writer any more, so on those captured_at/last_updated do not advance and balances are as of that date -- read that ranking as historical, and use account(ss58) for a live balance. On a flow-sorted page the three holdings columns are null, never zero. Opaque JSON, matching the get_top_holders MCP/REST shape. Mirrors GET /api/v1/accounts/top-holders. */
   top_holders?: Maybe<Scalars['JSON']['output']>;
@@ -10326,15 +10326,21 @@ export type TaoUsd = {
   __typename?: 'TaoUsd';
   /** How old the newest reading is, so a caller can render 'N minutes ago' without re-deriving it. Null when there is no reading. */
   age_ms?: Maybe<Scalars['Float']['output']>;
-  /** change_usd as a percentage of the window's oldest priced point (5 is 5%); null from a zero base. */
+  /** Timestamp of the older priced reading used to calculate change. Null with fewer than two priced points. */
+  change_from_observed_at?: Maybe<Scalars['String']['output']>;
+  /** change_usd as a percentage of the oldest priced point in the returned slice (5 is 5%). Null with fewer than two priced points. */
   change_pct?: Maybe<Scalars['Float']['output']>;
+  /** Timestamp of the newer priced reading used to calculate change. Null with fewer than two priced points. */
+  change_through_observed_at?: Maybe<Scalars['String']['output']>;
   change_usd?: Maybe<Scalars['Float']['output']>;
   latest?: Maybe<TaoUsdLatest>;
-  /** How far back the answer actually reaches -- the series began 2026-08-02. */
+  /** Oldest observation in the returned slice, or null when empty. */
   oldest_observed_at?: Maybe<Scalars['String']['output']>;
   /** The chain's own TAO/USD oracle (SubtensorModule.TaoUsdPrice with its TaoUsdPriceFed history), labelled source `chain_oracle`. NULL until an oracle capture is observed (store unbound, or no feed captured): an absent capture is never served as a price. */
   oracle?: Maybe<TaoUsdOracle>;
   point_count: Scalars['Int']['output'];
+  /** Whether the query reached the 2,000-reading limit. */
+  point_limit_reached: Scalars['Boolean']['output'];
   points: Array<TaoUsdPoint>;
   /** How many points carried a price. A gap from point_count is how a window with unpriceable blocks announces itself. */
   priced_point_count: Scalars['Int']['output'];
@@ -18443,12 +18449,15 @@ export type SwapQuoteResultResolvers<ContextType = GqlContext, ParentType extend
 
 export type TaoUsdResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['TaoUsd'] = ResolversParentTypes['TaoUsd']> = ResolversObject<{
   age_ms?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  change_from_observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   change_pct?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  change_through_observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   change_usd?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   latest?: Resolver<Maybe<ResolversTypes['TaoUsdLatest']>, ParentType, ContextType>;
   oldest_observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   oracle?: Resolver<Maybe<ResolversTypes['TaoUsdOracle']>, ParentType, ContextType>;
   point_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  point_limit_reached?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   points?: Resolver<Array<ResolversTypes['TaoUsdPoint']>, ParentType, ContextType>;
   priced_point_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
