@@ -395,10 +395,31 @@ describe("rootClaimTotals", () => {
     ).toEqual({ redeemable: "18446744073709551616", forfeited: "2572687" });
   });
 
-  it("is unknown, never zero, where no basket previews a claim", () => {
+  it("keeps an empty position list distinct from a measured zero preview", () => {
     expect(rootClaimTotals([])).toEqual({ redeemable: null, forfeited: null });
-    expect(rootClaimTotals([basket({}), basket({ redeemable_tao: "5" })])).toEqual({
-      redeemable: "5",
+    expect(rootClaimTotals([basket({ redeemable_tao: "0", forfeited_tao_est: "0" })])).toEqual({
+      redeemable: "0",
+      forfeited: "0",
+    });
+  });
+
+  it("leaves both account totals unknown when a held fund has no preview", () => {
+    expect(
+      rootClaimTotals([
+        basket({ redeemable_tao: "5", forfeited_tao_est: "2" }),
+        basket({ hotkey: "5B" }),
+      ]),
+    ).toEqual({ redeemable: null, forfeited: null });
+  });
+
+  it("keeps only the total with complete data for every fund", () => {
+    expect(
+      rootClaimTotals([
+        basket({ redeemable_tao: "5", forfeited_tao_est: "2" }),
+        basket({ hotkey: "5B", redeemable_tao: "1", forfeited_tao_est: "malformed" }),
+      ]),
+    ).toEqual({
+      redeemable: "6",
       forfeited: null,
     });
   });

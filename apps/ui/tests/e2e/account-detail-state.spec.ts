@@ -123,6 +123,60 @@ test.describe("account detail query states", () => {
     );
   });
 
+  for (const width of [375, 768, 1280]) {
+    for (const theme of ["light", "dark"]) {
+      test(`marks partial Root claim previews at ${width}px in ${theme}`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 812 });
+        await page.addInitScript((value) => localStorage.setItem("mg-theme", value), theme);
+        const hotkey = "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u";
+        const otherHotkey = "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y";
+        const position = {
+          beta: "1",
+          beta_total: "10",
+          value_tao: "1000000000",
+          spot_value_tao: "1000000000",
+        };
+        await page.route(`**/api/v1/accounts/${SS58}/baskets`, (route) =>
+          route.fulfill({
+            headers: { "access-control-allow-origin": "*" },
+            json: {
+              ok: true,
+              data: {
+                block_number: 9699630,
+                positions: [
+                  { ...position, hotkey },
+                  { ...position, hotkey: otherHotkey },
+                ],
+                claim_previews: [
+                  { hotkey, redeemable_tao: "3000000000", forfeited_tao_est: "2000000000" },
+                ],
+                beta_positions_complete: true,
+              },
+              meta: {},
+            },
+          }),
+        );
+
+        await gotoThroughRestart(page, ROUTE);
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        const rootClaim = page.locator("#baskets");
+        await rootClaim.scrollIntoViewIfNeeded();
+        await expect(rootClaim.getByText("Claim preview incomplete for this account")).toBeVisible();
+        const legend = rootClaim.locator(".mg-section-legend");
+        for (const label of ["Claimable now", "Forfeited if claimed now"]) {
+          await expect(
+            legend.locator(".mg-fact").filter({ hasText: label }).locator(".mg-fact-value"),
+          ).toHaveText("—");
+        }
+        const table = rootClaim.getByRole("table", { name: /Root basket positions and claim/ });
+        await expect(table.getByText("3.00τ", { exact: true })).toBeVisible();
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        ).toBe(true);
+      });
+    }
+  }
+
   test("keeps unavailable account records actionable rather than calling them empty", async ({
     page,
   }) => {
