@@ -159,7 +159,7 @@ export function closePoints(
 /** The trailing `days` history points, oldest-first. */
 export function trailing<T extends { snapshot_date: string }>(
   points: readonly T[],
-  days: number,
+  days: number = points.length,
 ): T[] {
   return [...points].sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date)).slice(-days);
 }

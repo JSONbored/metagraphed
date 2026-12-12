@@ -22,6 +22,12 @@ describe("entity preview content", () => {
       expect(layout.lines).toEqual([title]);
     }
   });
+  it("keeps the Root card's emission without presenting the TAO identity quote as a price", () => {
+    expect(subnetOgContent(0, { name: "Root", alphaPriceTao: 1, emissionShare: 0 }).stats).toEqual([
+      { label: "Emission", value: "0.00%" },
+    ]);
+  });
+
   it("keeps every standard description fully visible in the bounded two-line layout", () => {
     const cards = [
       subnetOgContent(1),
