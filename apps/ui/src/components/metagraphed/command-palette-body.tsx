@@ -42,12 +42,11 @@ import {
 import { askQuestion, semanticSearchQuery } from "@/lib/metagraphed/queries";
 import { searchQuery } from "@/lib/metagraphed/search-query";
 import { classNames, formatDecimal } from "@/lib/metagraphed/format";
-import { isChecksumValidSs58, isValidH160, normalizeH160 } from "@/lib/metagraphed/accounts";
+import { isValidH160, normalizeH160 } from "@/lib/metagraphed/accounts";
 import { shortHash } from "@/lib/metagraphed/blocks";
 import { numericQueryDestinations } from "@/lib/metagraphed/numeric-query";
 import { groupSearchHits, looselyMatches, SEARCH_GROUP_CAP } from "@/lib/metagraphed/search-groups";
 import { hitKind } from "@/lib/metagraphed/search-hit-score";
-import { resolveAddress } from "@/lib/metagraphed/resolve-address";
 import { explicitSearchDestination } from "@/lib/metagraphed/explicit-search-destination";
 import { isCopySelectedKey } from "@/lib/metagraphed/command-palette-keys";
 import { shouldShowAskRow } from "@/lib/metagraphed/ask-mode";
@@ -259,7 +258,12 @@ const SEMANTIC_LIMIT = 8;
 /** The expansion key for the "Jump to" pages group. */
 const ROUTE_GROUP = "route";
 
-const EXPLICIT_ICONS = { subnet: Layers, extrinsic: ArrowRightLeft, validator: User };
+const EXPLICIT_ICONS = {
+  account: User,
+  subnet: Layers,
+  extrinsic: ArrowRightLeft,
+  validator: User,
+};
 
 type Target =
   | {
@@ -507,18 +511,6 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
       icon: typeof User;
       searchValue?: string;
     }> = [];
-    // CHECKSUM, not shape (metagraphed-infra#376) -- see nav-omnibox for the
-    // full argument. The two boxes had the same gap and now share the recogniser.
-    if (isChecksumValidSs58(q)) {
-      targets.push({
-        label: `Account ${resolveAddress(q, { keep: 8 }).display}`,
-        hint: q,
-        target: { to: "/accounts/$ss58", params: { ss58: q } },
-        searchValue: q,
-        kind: "account",
-        icon: User,
-      });
-    }
     if (isValidH160(q)) {
       targets.push({
         label: `EVM ${q.slice(0, 10)}\u2026${q.slice(-6)}`,

@@ -4,7 +4,7 @@ import { MAX_NETUID_QUERY } from "./numeric-query";
 import { truncateSs58 } from "./resolve-address";
 
 type ExplicitDestination = {
-  kind: "subnet" | "extrinsic" | "validator";
+  kind: "account" | "subnet" | "extrinsic" | "validator";
   value: string;
   to: string;
   params: Record<string, string>;
@@ -52,6 +52,17 @@ export function explicitSearchDestination(input: string): ExplicitDestination | 
       href: `/validators/${hotkey}`,
       label: `Validator ${truncateSs58(hotkey, 8)}`,
       hint: "Go to validator by hotkey",
+    };
+  }
+  if (query.length <= 64 && isChecksumValidSs58(query)) {
+    return {
+      kind: "account",
+      value: query,
+      to: "/accounts/$ss58",
+      params: { ss58: query },
+      href: `/accounts/${query}`,
+      label: `Account ${truncateSs58(query, 8)}`,
+      hint: query,
     };
   }
   return null;
