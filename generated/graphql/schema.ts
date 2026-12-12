@@ -861,12 +861,12 @@ type Query {
   account_position_history(ss58: String!, netuid: Int!, window: String): AccountPositionHistory!
 
   """
-  One hotkey's cross-subnet neuron memberships in netuid/uid order, with observed scores, role, active state, native emission, counts and priced emission totals. Legacy stake quantities, total capital, concentration and investment yield are unavailable and remain null, including for an empty card; metagraph voting weight cannot establish independent principal. An address with no registered neurons resolves to a schema-stable empty card, never null. Mirrors GET /api/v1/accounts/{ss58}/portfolio.
+  An address's pool-backed holdings, with Root principal and subnet alpha grouped across hotkeys, and its registered neuron memberships in netuid/uid order. The holdings carry their own capture time and subnet price coverage. An address can hold stake without any registered memberships. Mirrors GET /api/v1/accounts/{ss58}/portfolio.
   """
   account_portfolio(ss58: String!): AccountPortfolio!
 
   """
-  This account's reconstructed nominator-side positions: what it holds delegated across every hotkey/subnet, distinct from account_portfolio's hotkey-scoped view (a pure delegator shows near-zero there since its stake lives on someone ELSE's hotkey row). Root (netuid 0) stake is not covered -- root has no alpha pool, so an address that only holds root-delegated stake resolves to a schema-stable empty positions[], never null. Mirrors GET /api/v1/accounts/{ss58}/positions.
+  Periodic nominator-side records for this address, with observed hotkey relationships and capture time. Use account_portfolio for pool-backed holdings, including Root stake. Mirrors GET /api/v1/accounts/{ss58}/positions.
   """
   account_positions(ss58: String!): AccountPositions!
 
@@ -9084,9 +9084,14 @@ type AccountPortfolio {
   miner_count: Int!
 
   """
-  This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Not the metagraph's voting weight and not the memberships' pools. Null when any held subnet has no price, or when capital_source is null; 0 is a confirmed empty stake.
+  This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), plus Root principal in TAO. Null when any held subnet has no price, or when capital_source is null. A confirmed empty position has a value of zero.
   """
   total_stake_tao: Float
+
+  """
+  Root principal and application subnet positions from the same pool-backed read as total_stake_tao. Published values reconcile at rao precision. Null when the read is unavailable. Older cached responses can omit it.
+  """
+  stake_breakdown: AccountStakeBreakdown
 
   """
   Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at the snapshot's alpha_price_tao, which is the chain's MOVING price (#9408) -- not the live economics alpha_price_tao, the runtime's price: and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's.
@@ -9117,6 +9122,28 @@ type AccountPortfolio {
   """The window a yield's value-per-share growth is measured over, in days."""
   yield_window_days: Int!
   positions: [AccountPortfolioPosition!]!
+}
+
+type AccountStakeBreakdown {
+  """Root principal in TAO."""
+  root_stake_tao: Float!
+
+  """
+  Sum of the published subnet values, in TAO. Null when any held subnet has no price.
+  """
+  alpha_stake_tao: Float
+  subnets: [AccountStakeSubnet!]!
+}
+
+"""
+This account's alpha in one application subnet, summed across hotkeys. The TAO value and its price time can be unavailable.
+"""
+type AccountStakeSubnet {
+  netuid: Int!
+  hotkey_count: Int!
+  stake_alpha: Float!
+  stake_tao: Float
+  priced_at: String
 }
 
 """

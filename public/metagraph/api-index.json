@@ -11488,7 +11488,7 @@
     {
       "artifact_path": "/metagraph/accounts/{ss58}/portfolio.json",
       "cache": "short",
-      "description": "Fetch one hotkey's current registered memberships in netuid/uid order, preserving emission, rank, trust, incentive, dividends, role and footprint counts. total_stake_tao and per-membership stake_alpha are the address's own stake as a staking account from the stake state, yield each membership pool's 7-day value-per-share growth annualized, overall_yield their stake-weighted mean; stake_concentration is null. Unavailable fields stay null, never zero.",
+      "description": "Fetch an address's pool-backed holdings and its current registered memberships. stake_breakdown groups holdings across hotkeys into Root principal and per-subnet alpha, and uses the same stake capture and prices as total_stake_tao. Memberships retain emission, scores, roles, counts and pool yield in netuid/uid order. If any held subnet lacks a price, the subnet stake subtotal and total_stake_tao are null.",
       "id": "account-portfolio",
       "mainnet_only": true,
       "method": "GET",

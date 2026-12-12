@@ -600,6 +600,8 @@ export type AccountPortfolio = {
   positions: Array<AccountPortfolioPosition>;
   schema_version: Scalars['Int']['output'];
   ss58: Scalars['String']['output'];
+  /** Root principal and application subnet positions from the same pool-backed read as total_stake_tao. Published values reconcile at rao precision. Null when the read is unavailable. Older cached responses can omit it. */
+  stake_breakdown?: Maybe<AccountStakeBreakdown>;
   /** The newest hotkey-alpha epoch the pools rest on. */
   stake_captured_at?: Maybe<Scalars['String']['output']>;
   /** Always null: holdings-value concentration is not computed. */
@@ -609,7 +611,7 @@ export type AccountPortfolio = {
   subnet_count: Scalars['Int']['output'];
   /** Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at the snapshot's alpha_price_tao, which is the chain's MOVING price (#9408) -- not the live economics alpha_price_tao, the runtime's price: and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
   total_emission_tao: Scalars['Float']['output'];
-  /** This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Not the metagraph's voting weight and not the memberships' pools. Null when any held subnet has no price, or when capital_source is null; 0 is a confirmed empty stake. */
+  /** This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), plus Root principal in TAO. Null when any held subnet has no price, or when capital_source is null. A confirmed empty position has a value of zero. */
   total_stake_tao?: Maybe<Scalars['Float']['output']>;
   validator_count: Scalars['Int']['output'];
   /** The window a yield's value-per-share growth is measured over, in days. */
@@ -868,6 +870,15 @@ export type AccountServingSubnet = {
   netuid: Scalars['Int']['output'];
 };
 
+export type AccountStakeBreakdown = {
+  __typename?: 'AccountStakeBreakdown';
+  /** Sum of the published subnet values, in TAO. Null when any held subnet has no price. */
+  alpha_stake_tao?: Maybe<Scalars['Float']['output']>;
+  /** Root principal in TAO. */
+  root_stake_tao: Scalars['Float']['output'];
+  subnets: Array<AccountStakeSubnet>;
+};
+
 /** One account's StakeAdded/StakeRemoved staking-behavior scorecard (#5706) across subnets over a 7d/30d/90d window. Mirrors GET /api/v1/accounts/{ss58}/stake-flow. */
 export type AccountStakeFlow = {
   __typename?: 'AccountStakeFlow';
@@ -927,6 +938,16 @@ export type AccountStakeMoves = {
   subnets: Array<AccountStakeMoveSubnet>;
   total_movements?: Maybe<Scalars['Int']['output']>;
   window?: Maybe<Scalars['String']['output']>;
+};
+
+/** This account's alpha in one application subnet, summed across hotkeys. The TAO value and its price time can be unavailable. */
+export type AccountStakeSubnet = {
+  __typename?: 'AccountStakeSubnet';
+  hotkey_count: Scalars['Int']['output'];
+  netuid: Scalars['Int']['output'];
+  priced_at?: Maybe<Scalars['String']['output']>;
+  stake_alpha: Scalars['Float']['output'];
+  stake_tao?: Maybe<Scalars['Float']['output']>;
 };
 
 /** One hotkey membership with observed scores, native emission, this address's own stake in its pool and the pool's yield, in netuid/uid order. */
@@ -4857,11 +4878,11 @@ export type Query = {
   account_multisigs: AccountMultisigs;
   /** Live parent-hotkey delegation graph (#6723) for one Finney ss58 account -- every hotkey currently delegating stake-weight to it, per subnet -- read directly from chain via RPC (KV-cached, not the Postgres tier). subnets is null on RPC failure, distinct from a confirmed-empty [] (the account genuinely has no parents on any subnet). Companion to account_children. Mirrors GET /api/v1/accounts/{ss58}/parents. */
   account_parents?: Maybe<AccountParents>;
-  /** One hotkey's cross-subnet neuron memberships in netuid/uid order, with observed scores, role, active state, native emission, counts and priced emission totals. Legacy stake quantities, total capital, concentration and investment yield are unavailable and remain null, including for an empty card; metagraph voting weight cannot establish independent principal. An address with no registered neurons resolves to a schema-stable empty card, never null. Mirrors GET /api/v1/accounts/{ss58}/portfolio. */
+  /** An address's pool-backed holdings, with Root principal and subnet alpha grouped across hotkeys, and its registered neuron memberships in netuid/uid order. The holdings carry their own capture time and subnet price coverage. An address can hold stake without any registered memberships. Mirrors GET /api/v1/accounts/{ss58}/portfolio. */
   account_portfolio: AccountPortfolio;
   /** One account's per-subnet position (uid/role/active plus stake/emission/rank/trust/incentive/dividends/yield) day-by-day over a 7d/30d/90d/1y/all window (default 30d), newest first, one point per neuron_daily snapshot. An account with no rows for the subnet in the window resolves to a schema-stable empty-points card, never null. Mirrors GET /api/v1/accounts/{ss58}/subnets/{netuid}/history. */
   account_position_history: AccountPositionHistory;
-  /** This account's reconstructed nominator-side positions: what it holds delegated across every hotkey/subnet, distinct from account_portfolio's hotkey-scoped view (a pure delegator shows near-zero there since its stake lives on someone ELSE's hotkey row). Root (netuid 0) stake is not covered -- root has no alpha pool, so an address that only holds root-delegated stake resolves to a schema-stable empty positions[], never null. Mirrors GET /api/v1/accounts/{ss58}/positions. */
+  /** Periodic nominator-side records for this address, with observed hotkey relationships and capture time. Use account_portfolio for pool-backed holdings, including Root stake. Mirrors GET /api/v1/accounts/{ss58}/positions. */
   account_positions: AccountPositions;
   /** One account's Prometheus telemetry-serving footprint across subnets over a 7d/30d/90d window (default 30d) -- which subnets it announces a Prometheus endpoint on, how often, first/last announcement times, and an HHI concentration of where that activity is focused. An address with no matching announcements resolves to a schema-stable zeroed footprint, never null. Mirrors GET /api/v1/accounts/{ss58}/prometheus. */
   account_prometheus: AccountPrometheus;
@@ -11011,10 +11032,12 @@ export type ResolversTypes = ResolversObject<{
   AccountRootClaim: ResolverTypeWrapper<AccountRootClaim>;
   AccountServing: ResolverTypeWrapper<AccountServing>;
   AccountServingSubnet: ResolverTypeWrapper<AccountServingSubnet>;
+  AccountStakeBreakdown: ResolverTypeWrapper<AccountStakeBreakdown>;
   AccountStakeFlow: ResolverTypeWrapper<AccountStakeFlow>;
   AccountStakeFlowSubnet: ResolverTypeWrapper<AccountStakeFlowSubnet>;
   AccountStakeMoveSubnet: ResolverTypeWrapper<AccountStakeMoveSubnet>;
   AccountStakeMoves: ResolverTypeWrapper<AccountStakeMoves>;
+  AccountStakeSubnet: ResolverTypeWrapper<AccountStakeSubnet>;
   AccountSubnet: ResolverTypeWrapper<AccountSubnet>;
   AccountSubnets: ResolverTypeWrapper<AccountSubnets>;
   AccountSummary: ResolverTypeWrapper<AccountSummary>;
@@ -11612,10 +11635,12 @@ export type ResolversParentTypes = ResolversObject<{
   AccountRootClaim: AccountRootClaim;
   AccountServing: AccountServing;
   AccountServingSubnet: AccountServingSubnet;
+  AccountStakeBreakdown: AccountStakeBreakdown;
   AccountStakeFlow: AccountStakeFlow;
   AccountStakeFlowSubnet: AccountStakeFlowSubnet;
   AccountStakeMoveSubnet: AccountStakeMoveSubnet;
   AccountStakeMoves: AccountStakeMoves;
+  AccountStakeSubnet: AccountStakeSubnet;
   AccountSubnet: AccountSubnet;
   AccountSubnets: AccountSubnets;
   AccountSummary: AccountSummary;
@@ -12577,6 +12602,7 @@ export type AccountPortfolioResolvers<ContextType = GqlContext, ParentType exten
   positions?: Resolver<Array<ResolversTypes['AccountPortfolioPosition']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   ss58?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  stake_breakdown?: Resolver<Maybe<ResolversTypes['AccountStakeBreakdown']>, ParentType, ContextType>;
   stake_captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   stake_concentration?: Resolver<Maybe<ResolversTypes['ConcentrationMetrics']>, ParentType, ContextType>;
   stake_priced_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -12777,6 +12803,12 @@ export type AccountServingSubnetResolvers<ContextType = GqlContext, ParentType e
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
+export type AccountStakeBreakdownResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountStakeBreakdown'] = ResolversParentTypes['AccountStakeBreakdown']> = ResolversObject<{
+  alpha_stake_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  root_stake_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  subnets?: Resolver<Array<ResolversTypes['AccountStakeSubnet']>, ParentType, ContextType>;
+}>;
+
 export type AccountStakeFlowResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountStakeFlow'] = ResolversParentTypes['AccountStakeFlow']> = ResolversObject<{
   address?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   concentration?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -12825,6 +12857,14 @@ export type AccountStakeMovesResolvers<ContextType = GqlContext, ParentType exte
   subnets?: Resolver<Array<ResolversTypes['AccountStakeMoveSubnet']>, ParentType, ContextType>;
   total_movements?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   window?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type AccountStakeSubnetResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountStakeSubnet'] = ResolversParentTypes['AccountStakeSubnet']> = ResolversObject<{
+  hotkey_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  priced_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  stake_alpha?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  stake_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
 
 export type AccountSubnetResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountSubnet'] = ResolversParentTypes['AccountSubnet']> = ResolversObject<{
@@ -18826,10 +18866,12 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AccountRootClaim?: AccountRootClaimResolvers<ContextType>;
   AccountServing?: AccountServingResolvers<ContextType>;
   AccountServingSubnet?: AccountServingSubnetResolvers<ContextType>;
+  AccountStakeBreakdown?: AccountStakeBreakdownResolvers<ContextType>;
   AccountStakeFlow?: AccountStakeFlowResolvers<ContextType>;
   AccountStakeFlowSubnet?: AccountStakeFlowSubnetResolvers<ContextType>;
   AccountStakeMoveSubnet?: AccountStakeMoveSubnetResolvers<ContextType>;
   AccountStakeMoves?: AccountStakeMovesResolvers<ContextType>;
+  AccountStakeSubnet?: AccountStakeSubnetResolvers<ContextType>;
   AccountSubnet?: AccountSubnetResolvers<ContextType>;
   AccountSubnets?: AccountSubnetsResolvers<ContextType>;
   AccountSummary?: AccountSummaryResolvers<ContextType>;
