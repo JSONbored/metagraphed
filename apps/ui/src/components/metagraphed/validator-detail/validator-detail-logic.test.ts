@@ -11,6 +11,7 @@ import {
   membershipsBySubnet,
   nominatorRail,
   shortKey,
+  validatorBasketAdditionalTargets,
   validatorBasketFacts,
   validatorBasketReturnRows,
   validatorBasketRows,
@@ -152,6 +153,25 @@ describe("validator basket, live", () => {
     expect(rows[0].target).toBe(1);
     expect(rows[1].target).toBeNull();
     expect(validatorBasketRows(null, null)).toEqual([]);
+  });
+
+  it("keeps every captured target outside the holdings, including a reported zero", () => {
+    const capture = {
+      accepted_at: "2026-12-11T13:01:38Z",
+      stale: true,
+      targets_count: 3,
+      targets: [
+        { netuid: 3, weight: 0 },
+        { netuid: 19, weight: 65_535 },
+        { netuid: 20, weight: 0 },
+      ],
+    };
+    expect(validatorBasketAdditionalTargets(live.holdings, capture)).toEqual([
+      { netuid: 19, target: 1 },
+      { netuid: 20, target: 0 },
+    ]);
+    expect(validatorBasketAdditionalTargets([], capture)).toHaveLength(3);
+    expect(validatorBasketAdditionalTargets(live.holdings, undefined)).toEqual([]);
   });
 });
 
