@@ -18,7 +18,6 @@
 // is the failure shape this whole issue is about: it says "this account has no
 // history" in the same words it would use if that were true.
 
-import { hasRetainedHistoryStore } from "./retained-history-store.ts";
 import {
   buildAccountSummary,
   type AccountSummaryResult,
@@ -131,18 +130,14 @@ export async function answerAccountSummary(
       loadAccountRegistrationsFromStore(env, ss58),
       loadAccountSigningActivity(env, ss58),
     ]);
-    if (!cold.declined && registrations && signing !== null) {
+    if (!cold.declined && registrations && signing) {
       const data = buildAccountSummary(ss58, { ...cold, registrations });
       return {
         kind: "answer",
-        data: signing === undefined ? data : { ...data, activity: signing },
+        data: { ...data, activity: signing },
       };
     }
-    if (
-      registrations === null ||
-      signing !== undefined ||
-      hasRetainedHistoryStore(env)
-    ) {
+    if (registrations === null || signing !== undefined) {
       // #9386: carry WHY. This decline used to be a bare `{ kind: "gap" }`, so a route
       // failing half its requests produced a typed 503 that named no cause and left the
       // mechanism -- timeout, scan budget, HTTP error -- to be guessed at from outside.
