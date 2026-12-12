@@ -18078,7 +18078,9 @@
         "value": {
           "data": {
             "age_ms": 1,
+            "change_from_observed_at": "2026-06-01T00:00:00.000Z",
             "change_pct": 0.5,
+            "change_through_observed_at": "2026-06-01T00:00:00.000Z",
             "change_usd": 0.5,
             "latest": {
               "block_number": 5000000,
@@ -18110,6 +18112,7 @@
               "usd_per_tao": 0.5
             },
             "point_count": 1,
+            "point_limit_reached": false,
             "points": [
               {
                 "block_number": 5000000,
@@ -75369,12 +75372,38 @@
             ],
             "description": "How old the newest reading is, so a caller can render 'N minutes ago' without re-deriving it. Null when there is no reading."
           },
+          "change_from_observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Timestamp of the older priced reading used to calculate change. Null with fewer than two priced points."
+          },
           "change_pct": {
-            "description": "change_usd as a percentage of the window's oldest priced point (5 is 5%); null from a zero base.",
+            "description": "change_usd as a percentage of the oldest priced point in the returned slice (5 is 5%). Null with fewer than two priced points.",
             "type": [
               "number",
               "null"
             ]
+          },
+          "change_through_observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Timestamp of the newer priced reading used to calculate change. Null with fewer than two priced points."
           },
           "change_usd": {
             "type": [
@@ -75403,7 +75432,7 @@
                 "type": "null"
               }
             ],
-            "description": "How far back the answer actually reaches -- the series began 2026-08-02."
+            "description": "Oldest observation in the returned slice, or null when empty."
           },
           "oracle": {
             "anyOf": [
@@ -75420,6 +75449,10 @@
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
+          },
+          "point_limit_reached": {
+            "description": "Whether the query reached the 2,000-reading limit.",
+            "type": "boolean"
           },
           "points": {
             "items": {
@@ -75471,9 +75504,12 @@
           "priced_point_count",
           "latest",
           "oracle",
+          "point_limit_reached",
           "oldest_observed_at",
           "change_usd",
           "change_pct",
+          "change_from_observed_at",
+          "change_through_observed_at",
           "points"
         ],
         "type": "object"
@@ -108545,7 +108581,7 @@
     },
     "/api/v1/network/tao-usd": {
       "get": {
-        "description": "Fetch the TAO/USD index. The TAO/USD index (#9609) -- the current USD price of one TAO with the derivation that produced it, plus the recent series, labelled source `pool_composite` -- COMPOSED off-chain per ADR 0025 (src/tao-usd-index.ts): a LIQUIDITY-WEIGHTED median across three wTAO pools, each read as its 30-minute TWAP rather than a spot price -- two wTAO/WETH pools priced through an ETH/USDC anchor TWAP, and the wTAO/USDC 1% pool priced directly -- rejecting any pool more than 2% from the unweighted median and refusing to publish below a quorum of two pools. The direct USDC pool joined by an ADR 0025 amendment (MET-7458): measured 2026-12-03 it held $898k TVL and traded $211k/day, where on 2026-07-31 all three wTAO/USDC pools traded $81k/day combined and the thin ones mispriced. `latest` carries the whole reading together (price, price_basis, eth_usd, block_number, pool_count and the per-pool breakdown) so the number and its audit trail always describe the same block. A NULL usd_per_tao is a STATED OUTCOME, not a gap: the producer writes price_basis `insufficient_pools` when the quorum was not met, and the schema enforces that pairing as a CHECK constraint -- read it as 'not priceable at that block', never as a zero price. ?window=1h|24h|7d|30d (default 24h), newest first, capped at 2000 points; change_usd/change_pct describe the movement across the RETURNED window over PRICED points only, and are null when there is nothing to compare against. point_count and priced_point_count are reported separately: a gap between them is how a window with unpriceable blocks announces itself. The chain's own TaoUsdPrice (runtime v490) rides beside the index as the `oracle` block, labelled source `chain_oracle` with its TaoUsdPriceFed history (#13164); it is NULL until an oracle capture is observed -- an absent capture is never served as a price. THE SERIES BEGINS 2026-08-02 and accrues about one point per minute, so a 30d window today returns everything that exists rather than a month -- `oldest_observed_at` says exactly how far back the answer reaches. Mainnet-only: wrapped TAO on Ethereum has no testnet counterpart.",
+        "description": "Fetch the TAO/USD index. The TAO/USD index (#9609) -- the current USD price of one TAO with the derivation that produced it, plus the recent series, labelled source `pool_composite` -- COMPOSED off-chain per ADR 0025 (src/tao-usd-index.ts): a LIQUIDITY-WEIGHTED median across three wTAO pools, each read as its 30-minute TWAP rather than a spot price -- two wTAO/WETH pools priced through an ETH/USDC anchor TWAP, and the wTAO/USDC 1% pool priced directly -- rejecting any pool more than 2% from the unweighted median and refusing to publish below a quorum of two pools. The direct USDC pool joined by an ADR 0025 amendment: measured 2026-12-03 it held $898k TVL and traded $211k/day, where on 2026-07-31 all three wTAO/USDC pools traded $81k/day combined and the thin ones mispriced. `latest` carries the whole reading together (price, price_basis, eth_usd, block_number, pool_count and the per-pool breakdown) so the number and its audit trail always describe the same block. A NULL usd_per_tao is a STATED OUTCOME, not a gap: the producer writes price_basis `insufficient_pools` when the quorum was not met, and the schema enforces that pairing as a CHECK constraint -- read it as 'not priceable at that block', never as a zero price. ?window=1h|24h|7d|30d (default 24h), newest first, capped at 2000 points; change_usd/change_pct describe the movement across the RETURNED window over PRICED points only, and are null when there is nothing to compare against. point_count and priced_point_count are reported separately: a gap between them is how a window with unpriceable blocks announces itself. The chain's own TaoUsdPrice (runtime v490) rides beside the index as the `oracle` block, labelled source `chain_oracle` with its TaoUsdPriceFed history (#13164); it is NULL until an oracle capture is observed -- an absent capture is never served as a price. The point_limit_reached and oldest_observed_at fields describe the returned slice. The change_from_observed_at and change_through_observed_at fields identify the priced readings used for the change. Mainnet-only: wrapped TAO on Ethereum has no testnet counterpart.",
         "operationId": "taoUsd",
         "parameters": [
           {

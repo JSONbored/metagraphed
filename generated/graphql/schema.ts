@@ -506,7 +506,7 @@ type Query {
   indexer_lag: IndexerLag!
 
   """
-  The USD price of one TAO with the derivation behind it, plus the recent series. Composed per ADR 0025 -- a liquidity-weighted median of three wTAO pools' 30-minute TWAPs (two wTAO/WETH through an ETH/USDC anchor, one wTAO/USDC directly) with 2% outlier rejection and a quorum of two -- and labelled source pool_composite. The chain's own TaoUsdPrice (runtime v490) rides beside it as the \`oracle\` block, labelled source chain_oracle with its TaoUsdPriceFed history (#13164), and stays NULL until an oracle capture is observed -- an absent capture is never served as a price. A null usd_per_tao is a STATED OUTCOME (price_basis insufficient_pools), never a zero price. window is 1h, 24h (default), 7d or 30d. The series begins 2026-08-02, so a wide window returns everything that exists and oldest_observed_at says how far back that is. Mainnet only. Mirrors GET /api/v1/network/tao-usd.
+  The USD price of one TAO with the derivation behind it, plus the recent series. Composed per ADR 0025 -- a liquidity-weighted median of three wTAO pools' 30-minute TWAPs (two wTAO/WETH through an ETH/USDC anchor, one wTAO/USDC directly) with 2% outlier rejection and a quorum of two -- and labelled source pool_composite. The chain's own TaoUsdPrice (runtime v490) rides beside it as the \`oracle\` block, labelled source chain_oracle with its TaoUsdPriceFed history (#13164), and stays NULL until an oracle capture is observed -- an absent capture is never served as a price. A null usd_per_tao is a STATED OUTCOME (price_basis insufficient_pools), never a zero price. window is 1h, 24h (default), 7d or 30d. The newest 2,000 readings are returned at most. point_limit_reached and oldest_observed_at describe the returned slice, and change_from_observed_at and change_through_observed_at identify the priced comparison. Mainnet only. Mirrors GET /api/v1/network/tao-usd.
   """
   tao_usd(window: String, include_points: Boolean): TaoUsd!
 
@@ -6084,16 +6084,27 @@ type TaoUsd {
   """
   oracle: TaoUsdOracle
 
-  """
-  How far back the answer actually reaches -- the series began 2026-08-02.
-  """
+  """Whether the query reached the 2,000-reading limit."""
+  point_limit_reached: Boolean!
+
+  """Oldest observation in the returned slice, or null when empty."""
   oldest_observed_at: String
   change_usd: Float
 
   """
-  change_usd as a percentage of the window's oldest priced point (5 is 5%); null from a zero base.
+  change_usd as a percentage of the oldest priced point in the returned slice (5 is 5%). Null with fewer than two priced points.
   """
   change_pct: Float
+
+  """
+  Timestamp of the older priced reading used to calculate change. Null with fewer than two priced points.
+  """
+  change_from_observed_at: String
+
+  """
+  Timestamp of the newer priced reading used to calculate change. Null with fewer than two priced points.
+  """
+  change_through_observed_at: String
   points: [TaoUsdPoint!]!
 }
 
