@@ -3280,6 +3280,12 @@
     font-weight: 500;
     color: var(--ink-muted);
   }
+  .mg-line-panel {
+    position: relative;
+    display: grid;
+    min-width: 0;
+    gap: inherit;
+  }
   .mg-line-plot {
     position: relative;
     height: var(--mg-line-plot);
