@@ -13345,7 +13345,8 @@ describe("graphql — subnet_yield_history (#6981, neuron_daily emission-per-sta
   test("cold store: no Postgres flag returns a schema-stable empty series, never null", async () => {
     const { status, body } = await gql(
       `{ subnet_yield_history(netuid: 5) {
-          schema_version netuid window point_count points { snapshot_date subnet_yield }
+          schema_version netuid window point_count oldest_day newest_day days_covered
+          points { snapshot_date subnet_yield }
         } }`,
     );
     assert.equal(status, 200);
@@ -13355,11 +13356,14 @@ describe("graphql — subnet_yield_history (#6981, neuron_daily emission-per-sta
       netuid: 5,
       window: "30d",
       point_count: 0,
+      oldest_day: null,
+      newest_day: null,
+      days_covered: 0,
       points: [],
     });
   });
 
-  test("resolves the Postgres-tier per-day trend points", async () => {
+  test("resolves the Postgres-tier per-day trend and its observed coverage", async () => {
     const env = {
       METAGRAPH_NEURONS_SOURCE: "data-api",
       DATA_API: dataApi(
@@ -13368,9 +13372,12 @@ describe("graphql — subnet_yield_history (#6981, neuron_daily emission-per-sta
           netuid: 7,
           window: "7d",
           point_count: 2,
+          oldest_day: "2026-07-01",
+          newest_day: "2026-07-03",
+          days_covered: 2,
           points: [
             {
-              snapshot_date: "2026-07-02",
+              snapshot_date: "2026-07-03",
               neuron_count: 4,
               validator_count: 2,
               yield_count: 4,
@@ -13399,7 +13406,7 @@ describe("graphql — subnet_yield_history (#6981, neuron_daily emission-per-sta
     };
     const { status, body } = await gql(
       `{ subnet_yield_history(netuid: 7, window: "7d") {
-          netuid window point_count
+          netuid window point_count oldest_day newest_day days_covered
           points { snapshot_date neuron_count validator_count yield_count subnet_yield median_yield p90_yield }
         } }`,
       env as unknown as Env,
@@ -13410,8 +13417,11 @@ describe("graphql — subnet_yield_history (#6981, neuron_daily emission-per-sta
     assert.equal(h.netuid, 7);
     assert.equal(h.window, "7d");
     assert.equal(h.point_count, 2);
+    assert.equal(h.oldest_day, "2026-07-01");
+    assert.equal(h.newest_day, "2026-07-03");
+    assert.equal(h.days_covered, 2);
     assert.equal(h.points.length, 2);
-    assert.equal(h.points[0].snapshot_date, "2026-07-02");
+    assert.equal(h.points[0].snapshot_date, "2026-07-03");
     assert.equal(h.points[0].subnet_yield, 0.0123);
     assert.equal(h.points[0].yield_count, 4);
     assert.equal(h.points[1].median_yield, 0.0124);
@@ -13429,12 +13439,17 @@ describe("graphql — subnet_yield_history (#6981, neuron_daily emission-per-sta
         },
       },
     };
-    await gql(
-      '{ subnet_yield_history(netuid: 3, window: "90d") { point_count } }',
+    const { body } = await gql(
+      '{ subnet_yield_history(netuid: 3, window: "90d") { oldest_day newest_day days_covered } }',
       env as unknown as Env,
     );
     assert.ok(capturedUrl!.pathname.endsWith("/subnets/3/yield/history"));
     assert.equal(capturedUrl!.searchParams.get("window"), "90d");
+    assert.deepEqual(body.data.subnet_yield_history, {
+      oldest_day: null,
+      newest_day: null,
+      days_covered: null,
+    });
   });
 
   test("an unsupported window is a GraphQL error, not a silent series", async () => {
