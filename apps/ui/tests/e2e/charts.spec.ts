@@ -75,6 +75,7 @@ test.describe("StackedColumns at 375", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
   test("at 375 the plot scrolls and no bar is thinner than 15px", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page);
     const chart = page.locator("[data-mg-stack]").first();
     const scroll = chart.locator(".mg-stack-scroll");
@@ -110,11 +111,15 @@ test.describe("StackedColumns at 375", () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBe(0);
-    // A tap pins the column and the tooltip renders as the static panel.
+    const plotTop = () => scroll.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    const topBeforePin = await plotTop();
+    // The pinned panel stays below the plot so the marks do not jump on tap.
     await chart.locator(".mg-stack-col").last().tap();
     const tip = chart.locator(".mg-chart-tooltip");
     await expect(tip).toBeVisible();
     await expect(tip).toHaveAttribute("data-placement", "static");
+    expect(Math.abs((await plotTop()) - topBeforePin)).toBeLessThanOrEqual(1);
+    await expect(chart.locator(".mg-stack-stack i").first()).toHaveCSS("transition-duration", "0s");
   });
 });
 

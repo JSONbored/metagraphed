@@ -236,9 +236,6 @@ export function StackedColumns({
         } as CSSProperties
       }
     >
-      {/* Outside the scroller, so neither its clip nor its scroll offset
-          touches the tooltip; it still anchors to the active column. */}
-      <ChartTooltip top={110} />
       <div
         ref={scrollRef}
         className="mg-stack-scroll"
@@ -298,6 +295,9 @@ export function StackedColumns({
           </div>
         </div>
       </div>
+      {/* Keep the anchored desktop tooltip outside the scroller. The static
+          touch panel follows the plot so opening it cannot move the bars. */}
+      <ChartTooltip top={110} />
       {!loading && menu ? (
         <div className="mg-chart-foot">
           <ChartMenu

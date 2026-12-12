@@ -67,6 +67,68 @@ test.describe("Subnet detail secondary query states", () => {
     await expect(page.locator("#overview h1")).toBeInViewport();
   });
 
+  test("links the subnet's emission chart and legend without changing series colors", async ({
+    page,
+  }) => {
+    const first = {
+      snapshot_date: "2026-12-07",
+      total_alpha: 100,
+      owner_alpha: 20,
+      validator_share_of_uid: 0.6,
+      miner_share_of_uid: 0.4,
+    };
+    const missing = { ...first, snapshot_date: "2026-12-08", total_alpha: null };
+    const last = { ...first, snapshot_date: "2026-12-09", total_alpha: 180 };
+    await page.route("**/api/v1/subnets/19/emission-split/history*", (route) => {
+      const period = new URL(route.request().url()).searchParams.get("window");
+      return route.fulfill({
+        json: {
+          ok: true,
+          data: { netuid: 19, points: period === "7d" ? [last] : [first, missing, last] },
+        },
+      });
+    });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await gotoThroughRestart(page, "/subnets/19");
+    const section = page.locator("#emission-split");
+    const chart = section.locator("[data-mg-stack]");
+    const columns = chart.locator(".mg-stack-col");
+    const legend = section.locator('.mg-rank-grid-row[data-entity="validators"]');
+    const validatorSegment = 'i[data-entity="validators"]';
+    const firstColumn = columns.first();
+    const firstSegment = firstColumn.locator(validatorSegment);
+    const activeSegments = chart.locator(`${validatorSegment}[data-active="true"]`);
+    const tooltip = chart.locator(".mg-chart-tooltip");
+    const plotSwatch = () => firstSegment.evaluate((el) => el.style.getPropertyValue("--swatch"));
+    const legendSwatch = () =>
+      legend.locator(".mg-swatch").evaluate((el) => el.style.getPropertyValue("--swatch"));
+
+    await expect(columns).toHaveCount(2);
+    await expect(chart.locator('[data-entity="2026-12-08"]')).toHaveCount(0);
+    await expect(tooltip).toHaveCount(0);
+    await firstColumn.hover({ position: { x: 1, y: 1 } });
+    await expect(tooltip.locator("strong")).toHaveText("2026-12-07");
+    await firstSegment.hover();
+    await expect(tooltip.locator("strong")).toHaveText("2026-12-07");
+    await expect(tooltip.locator('[data-current="true"]')).toContainText("Validators");
+    await expect(legend).toHaveAttribute("data-active", "true");
+
+    await legend.hover();
+    await expect(activeSegments).toHaveCount(2);
+    await expect(chart.locator('i[data-entity="miners"][data-dim="true"]')).toHaveCount(2);
+    const swatch = await plotSwatch();
+    expect(swatch).toMatch(/^var\(--chart-\d+\)$/);
+    expect(await legendSwatch()).toBe(swatch);
+    await page.mouse.move(0, 0);
+    await expect(activeSegments).toHaveCount(0);
+
+    await page.locator("#momentum").getByRole("radio", { name: "7d" }).click();
+    await expect(columns).toHaveCount(1);
+    expect(await plotSwatch()).toBe(swatch);
+    expect(await legendSwatch()).toBe(swatch);
+  });
+
   test("keeps below-fold evidence off the cold first read", async ({ page }) => {
     const deferredPaths = new Set([
       "/api/v1/subnets/19/surfaces",
