@@ -73,6 +73,45 @@ interface BasketFact {
   value: string;
 }
 
+/** The runtime can return an all-zero summary even when the hotkey has no fund. */
+export function basketHasLiveEvidence(live: ValidatorBasketLive | undefined): boolean {
+  if (!live || live.block_number === null) return false;
+  return (
+    live.holdings.length > 0 ||
+    live.stake_price !== null ||
+    [live.shares, live.spot_nav_tao, live.nav_tao].some(
+      (mark) => mark !== null && BigInt(mark) > 0n,
+    )
+  );
+}
+
+/** A completed capture establishes absence. Prior samples from the same capture
+ * distinguish a retired fund from an absence with no observed fund history. */
+export function basketAbsenceNote(
+  capture: ValidatorBasketTargets | undefined,
+  history: ValidatorBasketReturns | undefined,
+  liveFundBlock: number | null = null,
+): string | null {
+  if (
+    capture?.stale !== false ||
+    capture.fund_present !== false ||
+    capture.capture_block === null
+  ) {
+    return null;
+  }
+  const block = BigInt(capture.capture_block);
+  if (liveFundBlock !== null && BigInt(liveFundBlock) >= block) return null;
+  const label = block.toLocaleString("en-US");
+  if (
+    history?.capture_block === capture.capture_block &&
+    history.first_sample_block !== null &&
+    BigInt(history.first_sample_block) < block
+  ) {
+    return `Retired basket. Previously observed and absent at finalized block ${label}.`;
+  }
+  return `No current basket was recorded at finalized block ${label}.`;
+}
+
 /** Live basket metrics from the finalized runtime read. */
 export function validatorBasketFacts(
   live: ValidatorBasketLive | null | undefined,

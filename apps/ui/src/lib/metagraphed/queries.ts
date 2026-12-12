@@ -13577,6 +13577,8 @@ export const validatorBasketReturnsQuery = (hotkey: string) =>
       );
       const d = isRecord(res.data) ? res.data : {};
       const methodology = isRecord(d.methodology) ? d.methodology : null;
+      const capture = isRecord(d.capture) ? d.capture : null;
+      const coverage = isRecord(d.coverage) ? d.coverage : null;
       const decimal = (value: unknown) =>
         typeof value === "string" && /^-?(0|[1-9][0-9]*)\.[0-9]+$/.test(value) ? value : null;
       const windows = (Array.isArray(d.returns) ? d.returns : [])
@@ -13601,6 +13603,8 @@ export const validatorBasketReturnsQuery = (hotkey: string) =>
       return {
         data: {
           methodology_version: methodology ? nonNegativeInteger(methodology.version) : null,
+          capture_block: unsignedText(capture?.finalized_block),
+          first_sample_block: unsignedText(coverage?.first_sample_block),
           windows,
         },
         meta: res.meta,
@@ -13622,6 +13626,9 @@ export const validatorBasketTargetsQuery = (hotkey: string) =>
       const d = isRecord(res.data) ? res.data : {};
       const capture = isRecord(d.capture) ? d.capture : null;
       const basket = isRecord(d.basket) ? d.basket : null;
+      const captureBlock = unsignedText(capture?.finalized_block);
+      const fundPresent =
+        captureBlock === null || (basket === null && d.basket !== null) ? null : basket !== null;
       const targets = (Array.isArray(d.targets) ? d.targets : [])
         .map((raw) => {
           if (!isRecord(raw)) return null;
@@ -13635,6 +13642,8 @@ export const validatorBasketTargetsQuery = (hotkey: string) =>
         data: {
           accepted_at: capture ? (coerceString(capture.accepted_at) ?? null) : null,
           stale: capture ? (booleanValue(capture.stale) ?? null) : null,
+          capture_block: captureBlock,
+          fund_present: fundPresent,
           targets_count: basket ? nonNegativeInteger(basket.targets_count) : null,
           targets,
         },
