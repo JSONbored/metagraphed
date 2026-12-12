@@ -167,6 +167,7 @@ export function ActivitySection({
         showCalls ? (
           <>
             <DataTable
+              key="signed-calls"
               rows={signedCalls}
               columns={signedCallColumns}
               rowKey={(row) => eventExtrinsicHref(row) ?? row.extrinsic_hash ?? ""}
@@ -202,6 +203,7 @@ export function ActivitySection({
         ) : (
           <>
             <DataTable
+              key="account-events"
               rows={events}
               columns={columns}
               rowKey={(row) => `${row.block_number}-${row.event_index}`}
