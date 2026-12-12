@@ -199,10 +199,10 @@ import {
   MOVERS_LIMIT_DEFAULT,
 } from "../src/movers.ts";
 import {
-  accountsListCapital,
   buildAccountsList,
   DEFAULT_ACCOUNTS_LIST_SORT,
   ACCOUNTS_LIST_LIMIT_DEFAULT,
+  readAccountsListPage,
   type AccountsCapital,
 } from "../src/accounts-list.ts";
 import { buildAccountHolderDirectory } from "../src/account-holder-directory.ts";
@@ -7440,14 +7440,12 @@ async function readNativeEnrichedRoutes(
           : Number(rawLimit),
       priceByNetuid,
     };
-    // The page's own positions only: a stake sort ranks on each account's
-    // total first (src/accounts-list.ts accountsListCapital).
-    const capital = await readStakeCapital(
+    const ranked = await readStakeCapital(
       env,
       "stake-capital-accounts",
-      (store) => accountsListCapital(store, rows, page),
+      (store) => readAccountsListPage(store, rows, page),
     );
-    return json(buildAccountsList(rows, { ...page, capital }));
+    return json(ranked ?? buildAccountsList(rows, page));
   } catch (error) {
     console.error("data-api neurons query failed:", error);
     await captureDataApiError(error, maskRouteParams(url.pathname), env);

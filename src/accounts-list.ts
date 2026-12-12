@@ -170,27 +170,7 @@ function buildAccountEntry(
   entry: AccountAccumulator,
   capital: AccountsCapital | null,
 ): AccountsListEntry {
-  const held = capital ? (capital.byColdkey.get(entry.hotkey) ?? []) : null;
-  const subnets = entry.subnets
-    .sort((a, b) => a.netuid - b.netuid || a.uid - b.uid)
-    .slice(0, ACCOUNTS_LIST_SUBNET_LIMIT)
-    .map((subnet) =>
-      held
-        ? {
-            ...subnet,
-            stake_alpha: round9NonNegative(
-              held
-                .filter(
-                  (row) =>
-                    row.hotkey === entry.hotkey && row.netuid === subnet.netuid,
-                )
-                .reduce((sum, row) => sum + row.alpha, 0),
-            ),
-          }
-        : subnet,
-    );
-  const total = held ? totalTao(held) : null;
-  return {
+  const account: AccountsListEntry = {
     hotkey: entry.hotkey,
     coldkey: primaryColdkey(entry.coldkeys),
     coldkey_count: entry.coldkeys.size,
@@ -198,15 +178,42 @@ function buildAccountEntry(
     uid_count: entry.uidCount,
     validator_count: entry.validatorCount,
     miner_count: entry.uidCount - entry.validatorCount,
-    total_stake_tao: total === null ? null : round9NonNegative(total),
-    stake_dominance:
-      total === null || !capital || !(capital.networkTao > 0)
-        ? null
-        : Math.round((total / capital.networkTao) * 1e9) / 1e9,
+    total_stake_tao: null,
+    stake_dominance: null,
     total_emission_tao: round9NonNegative(raoBigToTao(entry.emissionTotalRao)),
     latest_captured_at: toIso(entry.latestCapturedAt),
     latest_block_number: entry.latestBlockNumber,
-    subnets,
+    subnets: entry.subnets
+      .sort((a, b) => a.netuid - b.netuid || a.uid - b.uid)
+      .slice(0, ACCOUNTS_LIST_SUBNET_LIMIT),
+  };
+  return capital ? withAccountCapital(account, capital) : account;
+}
+
+function withAccountCapital(
+  account: AccountsListEntry,
+  capital: AccountsCapital,
+): AccountsListEntry {
+  const held = capital.byColdkey.get(account.hotkey) ?? [];
+  const total = totalTao(held);
+  return {
+    ...account,
+    total_stake_tao: total === null ? null : round9NonNegative(total),
+    stake_dominance:
+      total === null || !(capital.networkTao > 0)
+        ? null
+        : Math.round((total / capital.networkTao) * 1e9) / 1e9,
+    subnets: account.subnets.map((subnet) => ({
+      ...subnet,
+      stake_alpha: round9NonNegative(
+        held
+          .filter(
+            (row) =>
+              row.hotkey === account.hotkey && row.netuid === subnet.netuid,
+          )
+          .reduce((sum, row) => sum + row.alpha, 0),
+      ),
+    })),
   };
 }
 
@@ -220,6 +227,10 @@ const ACCOUNTS_LIST_SORT_FIELDS: Record<string, string> = {
 const STAKE_SORTS = new Set(["total_stake", "stake_dominance"]);
 /** What a stake sort ranks by when no capital could be read. */
 const STAKE_UNAVAILABLE_SORT = "total_emission";
+
+function normalizeAccountsSort(sort: string): string {
+  return ACCOUNTS_LIST_SORTS.includes(sort) ? sort : DEFAULT_ACCOUNTS_LIST_SORT;
+}
 
 function accountSortValue(
   row: AccountsListEntry,
@@ -423,9 +434,20 @@ export function buildAccountsList(
     capital?: AccountsCapital | null;
   },
 ): AccountsListResult {
-  const normalizedSort = ACCOUNTS_LIST_SORTS.includes(sort)
-    ? sort
-    : DEFAULT_ACCOUNTS_LIST_SORT;
+  return rankAccountsPage(
+    buildAccountsSnapshot(rows, { priceByNetuid, capital }),
+    normalizeAccountsSort(sort),
+    limit,
+    capital,
+  );
+}
+
+function rankAccountsPage(
+  snapshot: AccountsSnapshot,
+  sort: string,
+  limit: number | string,
+  capital: AccountsCapital | null,
+): AccountsListResult {
   // Floor at 0, not 1: an explicit limit=0 returns an empty leaderboard
   // rather than one row nobody asked for. clampRowLimit is that rule.
   const normalizedLimit = clampRowLimit(
@@ -433,15 +455,12 @@ export function buildAccountsList(
     ACCOUNTS_LIST_LIMIT_DEFAULT,
     ACCOUNTS_LIST_LIMIT_MAX,
   );
-  const snapshot = buildAccountsSnapshot(rows, { priceByNetuid, capital });
   // A stake sort with no capital read has no stake figure to rank by: every
   // account would tie, and the page would claim a ranking it does not hold.
   // It ranks by the sort it can honour instead, and says so.
   const unranked =
-    STAKE_SORTS.has(normalizedSort) &&
-    capital === null &&
-    snapshot.accounts.length > 0;
-  const appliedSort = unranked ? STAKE_UNAVAILABLE_SORT : normalizedSort;
+    STAKE_SORTS.has(sort) && capital === null && snapshot.accounts.length > 0;
+  const appliedSort = unranked ? STAKE_UNAVAILABLE_SORT : sort;
   // A null sort value ranks last; ties order by hotkey.
   const accounts = [...snapshot.accounts].sort(
     (a, b) =>
@@ -455,7 +474,7 @@ export function buildAccountsList(
     sort: appliedSort,
     ...(unranked
       ? {
-          sort_unavailable_reason: `${normalizedSort} needs each account's stake, which could not be read; ranked by ${STAKE_UNAVAILABLE_SORT} instead`,
+          sort_unavailable_reason: `${sort} needs each account's stake, which could not be read; ranked by ${STAKE_UNAVAILABLE_SORT} instead`,
         }
       : {}),
     limit: normalizedLimit,
@@ -470,33 +489,33 @@ export function buildAccountsList(
 }
 
 /**
- * The stake capital one accounts-list page needs, read for that page alone.
+ * Read the stake capital for one page and apply it to the ranked rows.
  * A stake sort first ranks every account by its own total (one aggregate
  * row per holder, no positions); any other sort ranks without capital. Then
  * only the page's accounts have their positions read, so a request's cost
- * follows its `limit`, not the registered population. Null when either read
- * is unavailable: capital keys then stay null.
+ * follows its `limit`, not the registered population. The membership fold
+ * and sort run once. Null when the requested capital read is unavailable.
  */
-export async function accountsListCapital(
+export async function readAccountsListPage(
   store: Pick<StakeCapitalStore, "accountsHoldings" | "accountsTotals">,
   rows: ReadonlyArray<Record<string, unknown>> | null | undefined,
-  options: {
+  {
+    sort = DEFAULT_ACCOUNTS_LIST_SORT,
+    limit = ACCOUNTS_LIST_LIMIT_DEFAULT,
+    priceByNetuid,
+  }: {
     sort?: string;
     limit?: number | string;
     priceByNetuid: Map<number, number | null>;
   },
-): Promise<AccountsCapital | null> {
-  const sort =
-    options.sort && ACCOUNTS_LIST_SORTS.includes(options.sort)
-      ? options.sort
-      : DEFAULT_ACCOUNTS_LIST_SORT;
+): Promise<AccountsListResult | null> {
+  const normalizedSort = normalizeAccountsSort(sort);
+  const snapshot = buildAccountsSnapshot(rows, { priceByNetuid });
   let ranking: AccountsCapital | null = null;
-  if (STAKE_SORTS.has(sort)) {
-    const addresses = new Set<string>();
-    for (const row of Array.isArray(rows) ? rows : [])
-      if (typeof row?.hotkey === "string" && row.hotkey.length > 0)
-        addresses.add(row.hotkey);
-    const ranked = await store.accountsTotals([...addresses]);
+  if (STAKE_SORTS.has(normalizedSort)) {
+    const ranked = await store.accountsTotals(
+      snapshot.accounts.map((account) => account.hotkey),
+    );
     if (!ranked) return null;
     ranking = {
       byColdkey: new Map(),
@@ -505,14 +524,18 @@ export async function accountsListCapital(
       totals: ranked.totals,
     };
   }
-  const page = buildAccountsList(rows, {
-    ...options,
-    sort,
-    capital: ranking,
-  }).accounts.map((account) => account.hotkey);
-  const holdings = await store.accountsHoldings(page);
+  const page = rankAccountsPage(snapshot, normalizedSort, limit, ranking);
+  const holdings = await store.accountsHoldings(
+    page.accounts.map((account) => account.hotkey),
+  );
   if (!holdings) return null;
-  return ranking ? { ...holdings, totals: ranking.totals } : holdings;
+  return {
+    ...page,
+    ...capitalProvenance(holdings, page.accounts),
+    accounts: page.accounts.map((account) =>
+      withAccountCapital(account, holdings),
+    ),
+  };
 }
 
 // store read path shared by the REST handler and (future) MCP tool — same
