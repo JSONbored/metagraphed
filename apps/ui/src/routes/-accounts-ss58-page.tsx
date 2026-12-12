@@ -224,7 +224,7 @@ export function AccountDetailPage() {
       <AnalyticsPage
         sections={SECTIONS}
         hero={
-          <div id="overview" className="scroll-mt-24">
+          <section id="overview" aria-label="Overview" className="scroll-mt-(--mg-sticky-offset)">
             <EntityHero
               className="mg-hero--entity"
               crumbs={[{ label: "Accounts", href: "/accounts" }, { label: short(ss58) }]}
@@ -253,13 +253,13 @@ export function AccountDetailPage() {
               }
               sentence={
                 <>
-                  <FactSentence className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-13">
                     <Fact>{network.label}</Fact>
                     <span className="inline-flex min-w-0 items-center">
                       <code className="min-w-0 break-all text-ink-strong">{ss58}</code>
                       <CopyButton value={ss58} label="account address" compact />
                     </span>
-                  </FactSentence>
+                  </div>
                   <FactSentence>
                     {sentence}
                     {summaryQuery.isPending ? " Activity history is loading." : null}
@@ -277,7 +277,7 @@ export function AccountDetailPage() {
                   void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
               }}
             />
-          </div>
+          </section>
         }
       >
         <PositionsSection
