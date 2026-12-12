@@ -247,7 +247,7 @@ test.describe("account detail query states", () => {
     await expect(page.getByText(/no balance (recorded|history captured)/i)).toHaveCount(0);
     await expect(page.getByText("No positions recorded for this account.")).toHaveCount(0);
     await expect(page.getByText("No transfers recorded for this account.")).toHaveCount(0);
-    await expect(page.getByText("No events match this filter.")).toHaveCount(0);
+    await expect(page.getByText("No account events were returned.")).toHaveCount(0);
 
     shouldFail = false;
     const positionsError = page.getByRole("alert").filter({ hasText: "position snapshots" });
@@ -568,6 +568,45 @@ test.describe("account detail query states", () => {
       });
     }
   }
+
+  test("shows empty holdings and activity for a new watch-only address", async ({ page }) => {
+    const ss58 = encodeSs58(Uint8Array.from({ length: 32 }, (_, index) => index), 42);
+    if (!ss58) throw new Error("The new account fixture must have a valid address.");
+    const source = `/api/v1/accounts/${ss58}`;
+    const responses: Record<string, object | undefined> = {
+      [source]: { event_count: 0, event_kinds: [], registrations: [], recent_events: [] },
+      [`${source}/portfolio`]: {
+        capital_source: "stake_pools",
+        total_stake_tao: 0,
+        stake_captured_at: "2026-12-11T14:00:00Z",
+        stake_breakdown: { root_stake_tao: 0, alpha_stake_tao: 0, subnets: [] },
+        positions: [],
+      },
+      [`${source}/positions`]: { position_count: 0, positions: [] },
+      [`${source}/events`]: { events: [], next_cursor: null },
+      [`${source}/extrinsics`]: { extrinsics: [], next_cursor: null },
+    };
+    await page.route(new RegExp(`${source}(?:[/?]|$)`), (route) => {
+      const data = responses[new URL(route.request().url()).pathname];
+      if (!data) return route.continue();
+      return route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        json: { ok: true, data: { ss58, ...data }, meta: {} },
+      });
+    });
+
+    await gotoThroughRestart(page, `/accounts/${ss58}`);
+    const positions = page.locator("#positions");
+    await expect(positions.getByText(/Stake snapshot .*No subnet stake/)).toBeVisible();
+    await expect(
+      positions.getByText("No position relationships recorded in this response."),
+    ).toBeVisible();
+    const activity = page.locator("#activity");
+    await activity.scrollIntoViewIfNeeded();
+    await expect(activity.getByText("No account events were returned.")).toBeVisible();
+    await activity.getByLabel("View").selectOption("calls");
+    await expect(activity.getByText("No signed calls were returned for this address.")).toBeVisible();
+  });
 
   test("does not report empty holdings when a successful response declines coverage", async ({
     page,

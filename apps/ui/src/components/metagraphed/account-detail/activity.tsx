@@ -221,7 +221,7 @@ export function ActivitySection({
                   />
                 ) : undefined
               }
-              empty="No events match this filter."
+              empty={kind ? "No events match this filter." : "No account events were returned."}
               mobile="cards"
               dense
               storageKey="account-events-columns"
