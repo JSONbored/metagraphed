@@ -40,6 +40,20 @@ const view = (
 ) => withLaneHealth(card(), rows, { cadences, nowMs: NOW }).lanes;
 
 describe("a lane past its own silence bound reads unknown", () => {
+  test("serves a completed repost as a dated observation", () => {
+    const lane = "chain-repost";
+    const detail = "complete -- #9484619..=#9686000 re-posted";
+    const completed = record({
+      lane,
+      detail,
+      checked_at: NOW - 36 * 60 * MIN,
+    });
+    const [result] = view({ [lane]: completed }, { [lane]: 10 * 60 * MIN });
+    assert.equal(result!.verdict, "ok");
+    assert.equal(result!.detail, detail);
+    assert.equal(result!.checked_at, new Date(completed.checked_at).toISOString());
+  });
+
   test("an OK lane that died stops reporting ok", () => {
     // The direction that matters most: the card said healthy while nothing ran.
     //

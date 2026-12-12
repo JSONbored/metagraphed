@@ -30,7 +30,7 @@ import type {
 import type { LaneHealthRecord } from "./lane-health.ts";
 import {
   LANE_ALARM_MAX_VERDICT_AGE_MS,
-  LANE_SILENCE_EXEMPT,
+  laneExpectsAnotherVerdict,
   laneSilenceThresholdMs,
 } from "./lane-alarm.ts";
 import { DEAD_LETTER_LANES } from "./dead-letter.ts";
@@ -349,11 +349,10 @@ export function withLaneHealth(
     )
     .map((row) => {
       // Periodic lanes use their observed maximum gap and declared cadence.
-      // Dead letters report losses, and startup announcements report values;
-      // neither has a heartbeat. Preserve their actual verdicts and use the
-      // alarm planner's exemption map so both health surfaces agree.
+      // Dead letters report losses. The alarm planner also identifies startup
+      // announcements and completed repairs, whose last verdict stays visible.
       const cadence =
-        DEAD_LETTER_LANE_NAMES.has(row.lane) || LANE_SILENCE_EXEMPT[row.lane]
+        DEAD_LETTER_LANE_NAMES.has(row.lane) || !laneExpectsAnotherVerdict(row)
           ? null
           : laneSilenceCadenceMs(row.lane, cadences?.[row.lane]);
       const quietFor = nowMs - row.checked_at;
