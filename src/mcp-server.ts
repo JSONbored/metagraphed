@@ -14833,9 +14833,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "Fetch the spec-version transition timeline: the earliest known block " +
       "at each distinct runtime spec_version observed, ascending by block " +
       "number. A single aggregate over the whole retained window — nothing to " +
-      "filter or paginate. Every block from genesis to head carries a " +
-      "spec_version reading, so coverage_gaps reports real holes rather than " +
-      "bounding a partial timeline. Mirrors GET /api/v1/runtime.",
+      "filter or paginate. coverage_complete means the certified block range " +
+      "starts at genesis. Skipped spec numbers and long stretches on the same " +
+      "version can occur in a complete timeline. Mirrors GET /api/v1/runtime.",
     inputSchema: inputJsonSchema(GetRuntimeInputSchema),
     async handler(_args: unknown, ctx: McpCtx) {
       // #4909 D1 retirement: blocks' D1 write path is retired (#4772) and the

@@ -21,10 +21,7 @@ const RuntimeVersionTransitionSchema = z
     "One runtime spec-version's first-seen block in the transition timeline.",
   );
 
-// An interior hole in the timeline: two consecutive recorded transitions too
-// far apart in block distance for any real upgrade cadence to explain, so
-// upgrades between them are missing rather than absent. Distinct from the
-// `coverage_from_block` floor, which can only describe a missing PREFIX.
+// A suspected interior hole reported by older observational readers.
 const RuntimeCoverageGapSchema = z
   .object({
     after_spec_version: z.int().min(0),
@@ -107,8 +104,14 @@ export const RuntimeVersionsArtifactSchema = z
     current_spec_version: z.int().min(0).nullable(),
     coverage_from_block: z.int().min(0).nullable(),
     coverage_from_at: z.string().nullable(),
-    coverage_complete: z.boolean(),
-    coverage_gaps: z.array(RuntimeCoverageGapSchema),
+    coverage_complete: z
+      .boolean()
+      .describe("True when the certified block range starts at genesis."),
+    coverage_gaps: z
+      .array(RuntimeCoverageGapSchema)
+      .describe(
+        "Compatibility field for suspected interior holes. The certified block reader reports none; skipped version numbers can occur in a complete timeline.",
+      ),
     current: UpgradeRadarSchema.optional(),
   })
   .strict()

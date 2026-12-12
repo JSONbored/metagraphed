@@ -20,7 +20,11 @@
 //      share is dimensionless and safe; across subnets it is not, and a caller
 //      summing alpha across subnets is adding different units.
 import { z } from "zod";
-import { FieldSourcesSchema, subnetHistoryArtifactSchema } from "../shared.ts";
+import {
+  DailyHistoryCoverageSchema,
+  FieldSourcesSchema,
+  subnetHistoryArtifactSchema,
+} from "../shared.ts";
 
 /** Where a day's split comes from (MET-7385): owned here, imported by every
  * per-day surface that names one. */
@@ -155,6 +159,7 @@ const SubnetEmissionSplitPointSchema = z
 
 export const SubnetEmissionSplitHistoryArtifactSchema =
   subnetHistoryArtifactSchema(SubnetEmissionSplitPointSchema)
+    .extend(DailyHistoryCoverageSchema.partial().shape)
     .extend({
       miner_earnings: z
         .object({

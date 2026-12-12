@@ -3,6 +3,7 @@
 // src/validator-history.ts's buildValidatorHistory(), cross-checked against
 // the hand-edited ValidatorHistoryArtifact component it replaces.
 import { z } from "zod";
+import { DailyHistoryCoverageSchema } from "../shared.ts";
 
 const ValidatorHistoryPointSchema = z
   .object({
@@ -117,11 +118,12 @@ export const ValidatorHistoryArtifactSchema = z
       ),
     take_change_observable: z.boolean(),
     point_count: z.int().min(0),
+    ...DailyHistoryCoverageSchema.partial().shape,
     points: z.array(ValidatorHistoryPointSchema),
   })
   .strict()
   .describe(
-    "One validator's daily operational history. Capital and principal-based reward rates remain unavailable. Mirrors GET /api/v1/validators/{hotkey}/history.",
+    "One validator's daily operational history. Coverage gives the first and last observed dates and the distinct days returned. Capital and principal-based reward rates remain unavailable. Mirrors GET /api/v1/validators/{hotkey}/history.",
   );
 export type ValidatorHistoryArtifact = z.infer<
   typeof ValidatorHistoryArtifactSchema

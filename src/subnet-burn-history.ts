@@ -226,6 +226,8 @@ export function buildSubnetBurnHistory(
     netuid,
     window: window ?? null,
     point_count: points.length,
+    captured_from: points.at(-1)?.observed_at ?? null,
+    captured_to: points[0]?.observed_at ?? null,
     current_burn_tao: newest,
     // Across the RETURNED window, so it always describes the series in hand rather
     // than a span the caller did not receive.
@@ -302,7 +304,7 @@ function numberOrNaN(value: unknown): number {
 }
 
 function toFiniteOrNull(value: unknown): number | null {
-  const n = Number(value);
+  const n = numberOrNaN(value);
   return Number.isFinite(n) ? n : null;
 }
 

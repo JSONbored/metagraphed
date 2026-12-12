@@ -3443,6 +3443,9 @@ const rootValue = {
       netuid: data.netuid ?? netuid,
       window: data.window ?? windowParam,
       point_count: data.point_count ?? 0,
+      oldest_day: data.oldest_day ?? null,
+      newest_day: data.newest_day ?? null,
+      days_covered: data.days_covered ?? null,
       points: data.points ?? [],
     };
   },
@@ -3700,6 +3703,9 @@ const rootValue = {
       netuid: data.netuid ?? netuid,
       window: data.window ?? windowParam,
       point_count: data.point_count ?? 0,
+      oldest_day: data.oldest_day ?? null,
+      newest_day: data.newest_day ?? null,
+      days_covered: data.days_covered ?? null,
       points: data.points ?? [],
     };
   },
@@ -6265,12 +6271,8 @@ const rootValue = {
       ((await loadRuntimeVersionHistoryColdTier(context.env)) as Row | null) ??
       buildRuntimeVersionHistory([]);
     return {
-      // THE PRODUCER (#10786). `coverage_complete` is `gaps.length === 0` and
-      // `coverage_gaps` is the array it counted -- buildRuntimeVersionHistory
-      // computes both from the same pass and the cold reader returns its card,
-      // so no arm omits them. These two are the caveat that says whether the
-      // timeline has holes; nulling them left the transitions readable and the
-      // warning about them gone (#9803).
+      // The chain-core reader certifies its covered range; the empty fallback
+      // explicitly reports incomplete coverage.
       coverage_complete: data.coverage_complete,
       coverage_gaps: data.coverage_gaps,
       // PARITY, not a new capability (#10790): /api/v1/runtime has composed
@@ -6677,6 +6679,9 @@ const rootValue = {
       window: data.window ?? label,
       netuid: (data.netuid as number | null) ?? null,
       point_count: data.point_count ?? 0,
+      oldest_day: data.oldest_day ?? null,
+      newest_day: data.newest_day ?? null,
+      days_covered: data.days_covered ?? null,
       points: rowsOf(normalized?.points),
     };
   },
@@ -6736,6 +6741,9 @@ const rootValue = {
       netuid: data.netuid ?? netuid,
       window: data.window ?? label,
       point_count: data.point_count ?? 0,
+      oldest_day: data.oldest_day ?? null,
+      newest_day: data.newest_day ?? null,
+      days_covered: data.days_covered ?? null,
       points: data.points || [],
     };
   },
