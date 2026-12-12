@@ -961,7 +961,8 @@ export function subnetSlugFromIndex(
   netuid: number,
 ): string | null {
   if (!Array.isArray(body?.subnets)) return null;
-  const slug = body.subnets.find((subnet: Row) => subnet?.netuid === netuid)?.slug;
+  const subnet = body.subnets.find((row: Row) => row?.netuid === netuid);
+  const slug = subnet?.slug;
   if (typeof slug !== "string" || !slug.trim() || /^\d+$/.test(slug)) {
     return null;
   }
