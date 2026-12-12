@@ -144,7 +144,9 @@ test("source freshness stays older than publication metadata and missing stays u
   await expect(page.locator(".mg-live-meta")).toContainText("Updated —");
 });
 
-test("the validator snapshot keeps the focused row until the reader refreshes", async ({ page }) => {
+test("the validator snapshot keeps the focused row until the reader refreshes", async ({
+  page,
+}) => {
   await page.clock.install();
   const table = await openDirectory(page);
   const firstRow = table.locator(".mg-dt-row").first();
