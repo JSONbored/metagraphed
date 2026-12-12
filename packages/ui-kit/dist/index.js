@@ -5027,6 +5027,7 @@ function DataTable({
     }),
     [columnSignature]
   );
+  const previousColumnSpec = useRef(columnSpec);
   useEffect(() => {
     if (!storageKey || typeof window === "undefined") return;
     try {
@@ -5042,11 +5043,17 @@ function DataTable({
     }
   }, [storageKey, columnSpec]);
   useEffect(() => {
+    const previous = previousColumnSpec.current;
+    previousColumnSpec.current = columnSpec;
     if (storageKey) return;
     setVisibleKeys((current) => {
       const known2 = new Set(columnSpec.map((c) => c.key));
+      const previousKeys = new Set(previous.map((c) => c.key));
       const kept = current.filter((key) => known2.has(key));
-      return kept.length === current.length ? current : kept;
+      const added = defaultVisibleKeys(columnSpec).filter(
+        (key) => !previousKeys.has(key)
+      );
+      return kept.length === current.length && added.length === 0 ? current : [...kept, ...added];
     });
   }, [storageKey, columnSpec]);
   const sort = onSort ? sortProp ?? null : ownSort;
