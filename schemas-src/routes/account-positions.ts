@@ -26,7 +26,10 @@
 // Bucket (c): captured_at fields drop format:date-time in favor of plain
 // z.string().nullable(), matching this epic's established convention.
 import { z } from "zod";
-import { subnetHistoryArtifactSchema } from "../shared.ts";
+import {
+  DailyHistoryCoverageSchema,
+  subnetHistoryArtifactSchema,
+} from "../shared.ts";
 import { POSITIONS_DEGRADED_REASONS } from "../../src/account-nominator-positions.ts";
 
 const NominatorPositionSchema = z
@@ -160,9 +163,9 @@ const AccountPositionHistoryPointSchema = z
 export const AccountPositionHistoryArtifactSchema = subnetHistoryArtifactSchema(
   AccountPositionHistoryPointSchema,
 )
-  .extend({ ss58: z.string() })
+  .extend({ ss58: z.string(), ...DailyHistoryCoverageSchema.partial().shape })
   .describe(
-    "One account's per-subnet position history over a lookback window, one point per neuron_daily snapshot. Mirrors GET /api/v1/accounts/{ss58}/subnets/{netuid}/history.",
+    "One account's per-subnet position history over a lookback window, one point per neuron_daily snapshot. Coverage gives the first and last observed dates and the distinct days returned. Mirrors GET /api/v1/accounts/{ss58}/subnets/{netuid}/history.",
   );
 export type AccountPositionHistoryArtifact = z.infer<
   typeof AccountPositionHistoryArtifactSchema

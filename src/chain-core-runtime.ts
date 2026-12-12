@@ -96,9 +96,9 @@ export async function loadChainCoreRuntimeHistory(
   const history = buildRuntimeVersionHistory(rows, rows[rows.length - 1]);
   return {
     ...history,
-    // The bisection finds every upgrade inside the covered range, so the only
-    // way the timeline is short is a range that starts after genesis.
-    coverage_complete:
-      history.coverage_complete && history.coverage_from_block === 0,
+    // The certified block run and the bisection establish coverage. Long
+    // periods on an unchanged runtime and skipped version numbers are valid.
+    coverage_complete: history.coverage_from_block === 0,
+    coverage_gaps: [],
   };
 }

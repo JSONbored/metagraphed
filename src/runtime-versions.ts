@@ -178,7 +178,7 @@ export function buildRuntimeVersionHistory(
     current_spec_version: toNonNegativeInt(latestRow?.spec_version),
     coverage_from_block: earliest?.block_number ?? null,
     coverage_from_at: earliest?.observed_at ?? null,
-    coverage_complete: coverageGaps.length === 0,
+    coverage_complete: earliest !== null && coverageGaps.length === 0,
     coverage_gaps: coverageGaps,
   };
 }

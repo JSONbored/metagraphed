@@ -102,6 +102,23 @@ describe("the runtime timeline from the chain core", () => {
     assert.deepEqual(history.coverage_gaps, []);
   });
 
+  test("a certified run can have a long stretch followed by skipped spec versions", async () => {
+    const transitions = [
+      { block_number: 0, spec_version: 101, observed_at: GENESIS_MS },
+      { block_number: 806_974, spec_version: 127, observed_at: GENESIS_MS },
+      { block_number: 1_404_225, spec_version: 133, observed_at: GENESIS_MS },
+    ];
+    const history = await loadChainCoreRuntimeHistory({
+      NATIVE_CHAIN_READ_STORE: {
+        store: { query: async () => transitions },
+      },
+    });
+    assert.ok(history);
+    assert.equal(history.coverage_complete, true);
+    assert.deepEqual(history.coverage_gaps, []);
+    assert.equal(history.transition_count, transitions.length);
+  });
+
   test("a bisection, not a scan: the statement probes by primary key", async () => {
     await cover(0);
     statements.length = 0;

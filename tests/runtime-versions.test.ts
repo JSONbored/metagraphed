@@ -344,9 +344,9 @@ describe("buildRuntimeVersionHistory coverage disclosure", () => {
     assert.deepEqual(out.coverage_gaps, []);
   });
 
-  test("an empty timeline is complete-by-vacuity with no gaps", () => {
+  test("an empty timeline cannot certify coverage", () => {
     const out = buildRuntimeVersionHistory([]);
-    assert.equal(out.coverage_complete, true);
+    assert.equal(out.coverage_complete, false);
     assert.deepEqual(out.coverage_gaps, []);
   });
 });

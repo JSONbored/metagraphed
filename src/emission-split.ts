@@ -49,6 +49,7 @@ import {
   round9,
   toRaoBig,
 } from "./lib/rao.ts";
+import { dailyHistoryCoverage } from "./neuron-history.ts";
 import { BLOCKS_PER_DAY, OWNER_CUT } from "./revenue-coverage.ts";
 import type { SubnetEmissionHistory } from "./subnet-emission-store.ts";
 import {
@@ -610,7 +611,7 @@ export function buildSubnetEmissionSplitHistory(
   // Iterate the ENTRIES, not the keys: `byDate.get(date) ?? []` would leave a
   // `??` arm nothing can reach, and an unreachable branch reads as a tested one.
   let days = [...byDate.entries()];
-  if (capped && days.length > 1) days = days.slice(0, -1);
+  if (capped) days = days.slice(0, -1);
   const effectiveCut =
     Number.isFinite(ownerCut) && ownerCut >= 0 && ownerCut <= 1
       ? ownerCut
@@ -633,15 +634,17 @@ export function buildSubnetEmissionSplitHistory(
   // so the distribution and its pricing basis are one object.
   const uidRao = new Map<number, bigint>();
   const seenUids = new Set<number>();
-  for (const row of list) {
-    if (isValidator(row?.validator_permit)) continue;
-    if (isBurnSink(row, burnOwner)) continue;
-    const uid = nonNegativeCellOrNull(row?.uid);
-    if (uid === null) continue;
-    seenUids.add(uid);
-    const emission = nonNegativeCellOrNull(row?.emission_tao);
-    if (emission !== null && emission > 0) {
-      uidRao.set(uid, (uidRao.get(uid) ?? 0n) + toRaoBig(emission));
+  for (const [, dayRows] of days) {
+    for (const row of dayRows) {
+      if (isValidator(row.validator_permit)) continue;
+      if (isBurnSink(row, burnOwner)) continue;
+      const uid = nonNegativeCellOrNull(row.uid);
+      if (uid === null) continue;
+      seenUids.add(uid);
+      const emission = nonNegativeCellOrNull(row.emission_tao);
+      if (emission !== null && emission > 0) {
+        uidRao.set(uid, (uidRao.get(uid) ?? 0n) + toRaoBig(emission));
+      }
     }
   }
   const masses = [...uidRao.values()].map(raoBigToTao).sort((a, b) => a - b);
@@ -689,6 +692,7 @@ export function buildSubnetEmissionSplitHistory(
     netuid,
     window: window ?? null,
     point_count: points.length,
+    ...dailyHistoryCoverage(points),
     points,
     miner_earnings: minerEarnings,
     // Emitted by the BUILDER, not by each handler, so REST, MCP and GraphQL

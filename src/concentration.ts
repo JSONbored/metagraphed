@@ -10,6 +10,7 @@ import { raoBigToTao, toRaoBig } from "./lib/rao.ts";
 import { QUERY_ENUMS } from "../schemas-src/query-enums.ts";
 import { roundDpOrNull } from "./lib/stats.ts";
 import { captureStamp, type CaptureStamp } from "./lib/capture-stamp.ts";
+import { dailyHistoryCoverage } from "./neuron-history.ts";
 
 // The neurons-tier columns the concentration handler reads — the store read contract
 // for buildConcentration (mirrors BLOCK_READ_COLUMNS / EXTRINSIC_READ_COLUMNS). Kept
@@ -810,7 +811,8 @@ function concentrationHistoryPoint(
   };
 }
 
-export interface ConcentrationHistoryResult {
+export interface ConcentrationHistoryResult
+  extends ReturnType<typeof dailyHistoryCoverage> {
   schema_version: 1;
   netuid: number;
   window: string | null;
@@ -837,8 +839,8 @@ export function buildConcentrationHistory(
     if (!byDate.has(date)) byDate.set(date, []);
     byDate.get(date)?.push(row);
   }
-  let dates = [...byDate.keys()];
-  if (capped && dates.length > 1) dates = dates.slice(0, -1);
+  const dates = [...byDate.keys()];
+  if (capped) dates.pop();
   const points = dates.map((date) =>
     concentrationHistoryPoint(
       date,
@@ -850,6 +852,7 @@ export function buildConcentrationHistory(
     netuid,
     window: window ?? null,
     point_count: points.length,
+    ...dailyHistoryCoverage(points),
     points,
   };
 }
