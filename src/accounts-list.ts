@@ -303,7 +303,7 @@ function capitalProvenance(
  * directory containing several rankings does not repeat it once per ranking.
  */
 export function buildAccountsSnapshot(
-  rows: Array<Record<string, unknown>> | null | undefined,
+  rows: ReadonlyArray<Record<string, unknown>> | null | undefined,
   {
     priceByNetuid,
     capital = null,
@@ -409,7 +409,7 @@ export function buildAccountsSnapshot(
 // buildGlobalValidators' job). Null-safe: no rows (cold store) yields a
 // schema-stable empty leaderboard.
 export function buildAccountsList(
-  rows: Array<Record<string, unknown>> | null | undefined,
+  rows: ReadonlyArray<Record<string, unknown>> | null | undefined,
   {
     sort = DEFAULT_ACCOUNTS_LIST_SORT,
     limit = ACCOUNTS_LIST_LIMIT_DEFAULT,
@@ -479,7 +479,7 @@ export function buildAccountsList(
  */
 export async function accountsListCapital(
   store: Pick<StakeCapitalStore, "accountsHoldings" | "accountsTotals">,
-  rows: Array<Record<string, unknown>> | null | undefined,
+  rows: ReadonlyArray<Record<string, unknown>> | null | undefined,
   options: {
     sort?: string;
     limit?: number | string;
