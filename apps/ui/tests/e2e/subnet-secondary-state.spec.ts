@@ -16,6 +16,57 @@ const DELAYED_READS = [
 ];
 
 test.describe("Subnet detail secondary query states", () => {
+  test("groups subnet work and preserves evidence links across navigation", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 900 });
+    await gotoThroughRestart(page, "/subnets/19#participation");
+    await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
+
+    const navigation = page.getByRole("navigation", { name: "Sections", exact: true });
+    await expect(navigation.getByRole("link")).toHaveText([
+      "Overview",
+      "Market & stake",
+      "Participants",
+      "Activity",
+      "Build & API",
+    ]);
+    const anchors = await page
+      .locator("[data-mg-page] > [id]")
+      .evaluateAll((nodes) => nodes.map((node) => node.id));
+    expect(anchors).toEqual([
+      "overview",
+      "momentum",
+      "emission-split",
+      "peers",
+      "validators",
+      "participation",
+      "activity",
+      "timeline",
+      "surfaces",
+    ]);
+    await expect(page.locator("#pool")).toHaveCount(1);
+    await expect(page.locator("#baskets")).toHaveCount(1);
+
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      for (const width of [375, 768, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect(navigation).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          width,
+        );
+      }
+    }
+
+    await navigation.getByRole("link", { name: "Build & API" }).click();
+    await expect(page).toHaveURL(/#surfaces$/);
+    await expect(page.locator("#surfaces-heading")).toBeInViewport();
+    await page.goBack();
+    await expect(page).toHaveURL(/#participation$/);
+    await navigation.getByRole("link", { name: "Overview" }).click();
+    await expect(page).toHaveURL(/#overview$/);
+    await expect(page.locator("#overview h1")).toBeInViewport();
+  });
+
   test("keeps below-fold evidence off the cold first read", async ({ page }) => {
     const deferredPaths = new Set([
       "/api/v1/subnets/19/surfaces",

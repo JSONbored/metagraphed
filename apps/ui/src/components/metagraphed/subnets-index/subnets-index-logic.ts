@@ -10,6 +10,7 @@ import type {
   SubnetLifecycleEntry,
   SubnetMover,
 } from "@/lib/metagraphed/types";
+import { ROOT_NETUID } from "@/lib/metagraphed/bittensor";
 import { formatCompactAmount, formatDecimal, formatPct } from "@/lib/metagraphed/format";
 
 export type RankMetric = "emission" | "stake" | "price" | "validators";
@@ -130,6 +131,7 @@ export function rankSubnets(
     [];
   for (const row of economics) {
     if (metric === "price") {
+      if (row.netuid === ROOT_NETUID) continue;
       const price = row.alpha_price_tao;
       const moved = pctToFraction(
         window === "7d" ? row.alpha_price_change_7d : row.alpha_price_change_1m,
@@ -260,18 +262,23 @@ export function directoryRows(
   for (const row of economics) byNetuid.set(row.netuid, row);
   return subnets.map((subnet) => {
     const econ = byNetuid.get(subnet.netuid);
+    const isRoot = subnet.netuid === ROOT_NETUID;
+    // The economics feed gives Root a TAO identity quote for compatibility.
+    // Root has no application alpha pool or alpha market capitalization.
+    const alpha = isRoot ? undefined : econ;
     return {
       ...subnet,
       emission_share: econ?.emission_share,
-      alpha_price_tao: econ?.alpha_price_tao,
+      alpha_price_tao: alpha?.alpha_price_tao,
       // Normalised at the join, so the column and the ranking cannot disagree
       // about whether this field is a percentage or a fraction.
-      alpha_price_change_1h: pctToFraction(econ?.alpha_price_change_1h),
-      alpha_price_change_1d: pctToFraction(econ?.alpha_price_change_1d),
-      alpha_price_change_7d: pctToFraction(econ?.alpha_price_change_7d),
-      alpha_market_cap_tao: econ?.alpha_market_cap_tao,
+      alpha_price_change_1h: pctToFraction(alpha?.alpha_price_change_1h),
+      alpha_price_change_1d: pctToFraction(alpha?.alpha_price_change_1d),
+      alpha_price_change_7d: pctToFraction(alpha?.alpha_price_change_7d),
+      alpha_market_cap_tao: alpha?.alpha_market_cap_tao,
       validator_count: econ?.validator_count,
-      miner_count: econ?.miner_count,
+      // The generic miner count is registered neurons without a permit on Root.
+      miner_count: isRoot ? undefined : econ?.miner_count,
       subnet_volume_tao: econ?.subnet_volume_tao,
       domain: domainOf(subnet.netuid),
     };

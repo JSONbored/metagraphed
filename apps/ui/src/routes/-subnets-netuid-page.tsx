@@ -80,15 +80,13 @@ const apiPaths = (netuid: number) => [
   `/api/v1/economics`,
 ];
 
-/** The page's seven questions, in the order it answers them. */
+/** The five reader tasks, linked through the existing section anchors. */
 const SECTIONS = [
-  { id: "momentum", name: "Momentum" },
-  { id: "emission-split", name: "Value flow" },
-  { id: "validators", name: "Validators" },
-  { id: "surfaces", name: "Surfaces" },
+  { id: "overview", name: "Overview" },
+  { id: "momentum", name: "Market & stake" },
+  { id: "validators", name: "Participants" },
   { id: "activity", name: "Activity" },
-  { id: "participation", name: "Participation" },
-  { id: "peers", name: "Peers" },
+  { id: "surfaces", name: "Build & API" },
 ] as const;
 
 const OWNERSHIP_COLUMNS: DataTableColumn<SubnetOwnershipChange>[] = [
@@ -191,6 +189,7 @@ export function SubnetDetailPage() {
     (typeof row?.miner_count === "number" ? row.miner_count : 0) +
     (typeof row?.validator_count === "number" ? row.validator_count : 0);
   const name = profile.name ?? profile.native_name ?? `Subnet ${netuid}`;
+  const isRoot = netuid === ROOT_NETUID;
 
   const sentence: FactNodes = [
     <Fact key="rank">
@@ -219,12 +218,7 @@ export function SubnetDetailPage() {
     <Fact key="curation">{profile.curation_level ?? "uncurated"}</Fact>,
   ];
 
-  const cells: FactCells = [
-    {
-      label: "Alpha price",
-      value: row ? formatTao(row.alpha_price_tao) : "—",
-      loading: economics.isPending,
-    },
+  const overviewCells = [
     {
       label: "Emission share",
       value: typeof row?.emission_share === "number" ? `${formatPct(row.emission_share, 3)}` : "—",
@@ -234,15 +228,17 @@ export function SubnetDetailPage() {
       label: "Total stake",
       // Root's stake is TAO: there is no root alpha, and its price is 1.
       value: row
-        ? netuid === ROOT_NETUID
+        ? isRoot
           ? `${taoCompact(row.total_stake_alpha)}τ`
           : `${taoCompact(row.total_stake_alpha)} α`
         : "—",
       loading: economics.isPending,
     },
     {
-      label: "Miners / Validators",
-      value: `${formatNumber(row?.miner_count ?? null)} / ${formatNumber(row?.validator_count ?? null)}`,
+      label: isRoot ? "Validators" : "Miners / Validators",
+      value: isRoot
+        ? formatNumber(row?.validator_count ?? null)
+        : `${formatNumber(row?.miner_count ?? null)} / ${formatNumber(row?.validator_count ?? null)}`,
       loading: economics.isPending,
     },
     {
@@ -257,7 +253,17 @@ export function SubnetDetailPage() {
           ? `${profile.integration_readiness}/100`
           : "—",
     },
-  ];
+  ] as const satisfies FactCells;
+  const cells: FactCells = isRoot
+    ? overviewCells
+    : [
+        {
+          label: "Alpha price",
+          value: row ? formatTao(row.alpha_price_tao) : "—",
+          loading: economics.isPending,
+        },
+        ...overviewCells,
+      ];
 
   const rawRows: RawRow[] = [
     { label: "netuid", value: String(netuid) },
@@ -303,53 +309,55 @@ export function SubnetDetailPage() {
       <AnalyticsPage
         sections={SECTIONS}
         hero={
-          <EntityHero
-            className="mg-hero--entity mg-hero--subnet"
-            crumbs={[{ label: "Subnets", href: "/subnets" }, { label: `SN${netuid}` }]}
-            avatar={
-              <BrandIcon
-                size={40}
-                name={name}
-                iconUrl={profile.icon_url}
-                netuid={netuid}
-                subnetSlug={profile.slug}
-                decorative
-              />
-            }
-            name={name}
-            action={
-              delegateTarget?.hotkey ? (
-                <StakeUnstakeLauncher
-                  hotkey={delegateTarget.hotkey}
+          <section id="overview" aria-label="Overview" className="scroll-mt-(--mg-sticky-offset)">
+            <EntityHero
+              className="mg-hero--entity mg-hero--subnet"
+              crumbs={[{ label: "Subnets", href: "/subnets" }, { label: `SN${netuid}` }]}
+              avatar={
+                <BrandIcon
+                  size={40}
+                  name={name}
+                  iconUrl={profile.icon_url}
                   netuid={netuid}
-                  subnetName={name}
-                  validatorName={`UID ${delegateTarget.uid}`}
+                  subnetSlug={profile.slug}
+                  decorative
                 />
-              ) : null
-            }
-            secondary={
-              <>
-                <WatchEntitySheet netuid={netuid} name={name} />
-                <CopyLinkButton
-                  label="Copy link to this subnet"
-                  size="sm"
-                  className="mg-hero-icon-action"
-                />
-              </>
-            }
-            sentence={<FactSentence>{sentence}</FactSentence>}
-            cells={cells}
-            live={{
-              // The cells are the chain's live economics; the registry profile
-              // publishes daily, so dating the hero by it read "9h ago" beside
-              // a price read seconds earlier.
-              updatedAt:
-                economics.data?.meta?.generated_at ?? profileResult.meta?.generated_at ?? null,
-              source: "chain + registry",
-              onRefresh: () =>
-                void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
-            }}
-          />
+              }
+              name={name}
+              action={
+                delegateTarget?.hotkey ? (
+                  <StakeUnstakeLauncher
+                    hotkey={delegateTarget.hotkey}
+                    netuid={netuid}
+                    subnetName={name}
+                    validatorName={`UID ${delegateTarget.uid}`}
+                  />
+                ) : null
+              }
+              secondary={
+                <>
+                  <WatchEntitySheet netuid={netuid} name={name} />
+                  <CopyLinkButton
+                    label="Copy link to this subnet"
+                    size="sm"
+                    className="mg-hero-icon-action"
+                  />
+                </>
+              }
+              sentence={<FactSentence>{sentence}</FactSentence>}
+              cells={cells}
+              live={{
+                // The cells are the chain's live economics; the registry profile
+                // publishes daily, so dating the hero by it read "9h ago" beside
+                // a price read seconds earlier.
+                updatedAt:
+                  economics.data?.meta?.generated_at ?? profileResult.meta?.generated_at ?? null,
+                source: "chain + registry",
+                onRefresh: () =>
+                  void queryClient.invalidateQueries(metagraphedQueryInvalidationTarget()),
+              }}
+            />
+          </section>
         }
       >
         <MomentumSection
@@ -368,20 +376,9 @@ export function SubnetDetailPage() {
           <GammaEvidence netuid={netuid} />
           {/* Root is emitted no TAO, so a revenue-against-emission ledger has
               nothing to measure there and could only ever read "Unavailable". */}
-          {netuid === ROOT_NETUID ? null : <RevenueSection netuid={netuid} />}
+          {isRoot ? null : <RevenueSection netuid={netuid} />}
           <OwnerInsidersEvidence netuid={netuid} />
         </EmissionSplitSection>
-        <ValidatorsSection netuid={netuid} />
-        <SurfacesSection netuid={netuid} name={name}>
-          <ServicesEvidence netuid={netuid} />
-          <CommitmentsEvidence netuid={netuid} />
-        </SurfacesSection>
-        <ActivitySection netuid={netuid} />
-        <ParticipationSection
-          netuid={netuid}
-          economics={row}
-          economicsPending={economics.isPending}
-        />
         <PeersSection
           netuid={netuid}
           economics={rows}
@@ -389,7 +386,18 @@ export function SubnetDetailPage() {
           economicsError={economics.isError ? economics.error : null}
           onRetryEconomics={() => void economics.refetch()}
         />
+        <ValidatorsSection netuid={netuid} />
+        <ParticipationSection
+          netuid={netuid}
+          economics={row}
+          economicsPending={economics.isPending}
+        />
+        <ActivitySection netuid={netuid} />
         <SubnetTimelineSection key={netuid} netuid={netuid} />
+        <SurfacesSection netuid={netuid} name={name}>
+          <ServicesEvidence netuid={netuid} />
+          <CommitmentsEvidence netuid={netuid} />
+        </SurfacesSection>
         <Raw rows={rawRows} title={`SN${netuid} identifiers, sources and API`}>
           <RawCode label="curl">
             {apiSnippet("curl", `${API_BASE}/api/v1/subnets/${netuid}/profile`)}

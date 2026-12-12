@@ -104,6 +104,8 @@ export function validatorBasketFacts(
   ];
 }
 
+const BASKET_TARGET_WEIGHT_TOTAL = 65_535;
+
 /** Each holding of the live basket beside the hourly capture's target weight
  * for its subnet (out of 65,535), ordered by value. */
 export function validatorBasketRows(
@@ -120,9 +122,22 @@ export function validatorBasketRows(
   return (live?.holdings ?? [])
     .map((holding) => ({
       ...holding,
-      target: weight.has(holding.netuid) ? weight.get(holding.netuid)! / 65_535 : null,
+      target: weight.has(holding.netuid)
+        ? weight.get(holding.netuid)! / BASKET_TARGET_WEIGHT_TOTAL
+        : null,
     }))
     .sort((a, b) => (atomicToWhole(b.spot_tao) ?? 0) - (atomicToWhole(a.spot_tao) ?? 0));
+}
+
+/** Captured targets that do not already appear beside a live holding. */
+export function validatorBasketAdditionalTargets(
+  holdings: readonly { netuid: number }[],
+  capture: ValidatorBasketTargets | undefined,
+): { netuid: number; target: number }[] {
+  const heldNetuids = new Set(holdings.map((row) => row.netuid));
+  return (capture?.targets ?? [])
+    .filter(({ netuid }) => !heldNetuids.has(netuid))
+    .map(({ netuid, weight }) => ({ netuid, target: weight / BASKET_TARGET_WEIGHT_TOTAL }));
 }
 
 /** Whether any holding has a target weight to show (#12022). The runtime has

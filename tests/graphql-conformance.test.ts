@@ -12,6 +12,7 @@ import {
   numericDivergences,
   planAll,
   planFor,
+  restFixturePath,
 } from "../scripts/check-graphql-conformance.ts";
 import { mirroredRoute } from "../scripts/lib/graphql-mirrors.ts";
 
@@ -54,6 +55,22 @@ describe("the GraphQL conformance sweep plans a real query per field", () => {
     assert.ok(plan);
     assert.match(plan.query, /^\{ subnet_registrations\(netuid: 64\) \{/);
     assert.ok(!plan.query.includes("window:"), plan.query);
+  });
+
+  test("adapter conformance queries the same published snapshot on both surfaces", () => {
+    const plan = planFor(queryFields.adapter);
+    assert.ok(plan);
+    assert.match(plan.query, /^\{ adapter\(slug: "gm"\) \{/);
+    assert.ok(plan.mirrors);
+    assert.equal(restFixturePath(plan.mirrors), "/api/v1/adapters/gm");
+  });
+
+  test("REST fixture paths preserve other subjects and reject unknown placeholders", () => {
+    assert.equal(
+      restFixturePath("/api/v1/providers/{slug}"),
+      "/api/v1/providers/opentensor-foundation",
+    );
+    assert.equal(restFixturePath("/api/v1/example/{unknown}"), null);
   });
 
   test("a field whose required argument has no fixture is reported, not guessed", () => {

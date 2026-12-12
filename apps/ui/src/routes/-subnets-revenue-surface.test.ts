@@ -13,11 +13,9 @@ const coverageSection = fromRoute("../components/metagraphed/subnets-index/reven
 
 describe("subnet revenue surfaces", () => {
   it("gives every dynamic subnet a revenue ledger and API source", () => {
-    expect(subnetPage).toContain("RevenueSection");
     // Root has no emission, so its page carries neither the ledger nor its source.
-    expect(subnetPage).toContain(
-      "{netuid === ROOT_NETUID ? null : <RevenueSection netuid={netuid} />}",
-    );
+    expect(subnetPage).toContain("const isRoot = netuid === ROOT_NETUID;");
+    expect(subnetPage).toContain("{isRoot ? null : <RevenueSection netuid={netuid} />}");
     expect(detailSection).toContain("`/api/v1/subnets/${netuid}/revenue`");
     expect(detailSection).toContain('id="revenue"');
     expect(detailSection).toContain("No readable external revenue has been observed");

@@ -1,4 +1,5 @@
 import { shortHash } from "./blocks";
+import { ROOT_NETUID } from "./bittensor";
 import { formatPct, formatTao } from "./format";
 import { firstPartyLogoPath, logoHostFrom, type OgCardOptions, type OgCardStat } from "./og-card";
 
@@ -41,7 +42,7 @@ export function subnetOgContent(
     subtitle: "Public interfaces, schemas and subnet economics.",
     ...logoFields(data),
     stats: [
-      ...(finiteAmount(data?.alphaPriceTao)
+      ...(netuid !== ROOT_NETUID && finiteAmount(data?.alphaPriceTao)
         ? [{ label: "Price", value: formatTao(data.alphaPriceTao) }]
         : []),
       ...(finiteAmount(data?.emissionShare) && data.emissionShare <= 1

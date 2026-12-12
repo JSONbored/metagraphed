@@ -541,6 +541,22 @@ export const LANE_SILENCE_EXEMPT: Record<string, string> = {
     "liveness is covered by every periodic job lane and by indexer-lag.",
 };
 
+/** A completed repost has no work left until a new repair range is enabled. */
+function isCompleteRepost(record: LaneHealthRecord): boolean {
+  return (
+    record.lane === "chain-repost" &&
+    record.verdict === "ok" &&
+    /^complete -- #\d+\.\.=#\d+ re-posted$/.test(record.detail ?? "")
+  );
+}
+
+export function laneExpectsAnotherVerdict(record: LaneHealthRecord): boolean {
+  return (
+    !Object.hasOwn(LANE_SILENCE_EXEMPT, record.lane) &&
+    !isCompleteRepost(record)
+  );
+}
+
 export interface LaneAlarmPlanInput {
   /** Newest verdict per lane, from loadLatestLaneHealth. */
   latest: Record<string, LaneHealthRecord>;
@@ -723,11 +739,8 @@ export function laneAlarmQualified(
     // `unknown` needs no equivalent guard: the loop above takes only lanes that
     // are still recording, and this one only lanes that have stopped.
     if (record.verdict === "stale") continue;
-    // A lane whose silence carries no information (#10634). Checked here, in
-    // the SILENT loop only, so the stale loop above still alarms on a verdict
-    // these lanes actually report. See LANE_SILENCE_EXEMPT for what covers
-    // each one instead.
-    if (record.lane in LANE_SILENCE_EXEMPT) continue;
+    // A startup announcement or a completed repair does not owe a heartbeat.
+    if (!laneExpectsAnotherVerdict(record)) continue;
     const cadenceMs = cadenceFor(record.lane);
     if (cadenceMs === null) continue;
     const quietFor = nowMs - record.checked_at;
@@ -750,9 +763,9 @@ export function laneAlarmQualified(
   for (const [lane, rate] of Object.entries(faultRates)) {
     if (!isFlapping(rate, qualifiedLanes.has(lane))) continue;
     const record = latest[lane];
-    // The reads disagree when a rate has no matching latest verdict. Do not
-    // invent a current finding from that incomplete view.
-    if (!record) continue;
+    // A rate needs a matching verdict. Faults before a finished replay remain
+    // in the history after the range has landed successfully.
+    if (!record || isCompleteRepost(record)) continue;
     if (nowMs - record.checked_at > LANE_ALARM_MAX_VERDICT_AGE_MS) continue;
     qualified.push({
       lane,
@@ -824,6 +837,11 @@ export function laneAlarmPlan(input: LaneAlarmPlanInput): LaneAlarmPlan {
     // measurement is the confident-wrong-answer this repo avoids everywhere
     // else. A lane with no record at all keeps its issue for the same reason.
     if (record?.verdict !== "ok") continue;
+    // The completed range is the recovery receipt for this one-shot job.
+    if (isCompleteRepost(record)) {
+      close.push({ lane, issue: open.issue, record });
+      continue;
+    }
     // AND AN `ok` THAT HAS STOPPED BEING SAID IS NOT A RECOVERY.
     //
     // This loop read the STORED verdict while the silence loop above reads the
