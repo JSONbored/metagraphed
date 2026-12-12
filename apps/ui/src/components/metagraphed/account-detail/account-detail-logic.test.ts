@@ -38,6 +38,7 @@ describe("formatters", () => {
   it("renders TAO at the requested precision and a dash for nothing", () => {
     expect(fmtTao(1.23456, 4)).toBe("1.2346τ");
     expect(fmtTao(null)).toBe("—");
+    expect(fmtTao(undefined)).toBe("—");
     expect(fmtTao(Number.NaN)).toBe("—");
   });
 
