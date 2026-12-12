@@ -2,7 +2,10 @@
 // concentrated? Modeled from src/chain-concentration-history.ts's
 // buildChainConcentrationHistory().
 import { z } from "zod";
-import { ConcentrationMetricsSchema } from "../shared.ts";
+import {
+  ConcentrationMetricsSchema,
+  ObservedHistoryWindowFields,
+} from "../shared.ts";
 import { UnavailableDegradedSchema } from "./event-stream-honesty.ts";
 
 /**
@@ -95,6 +98,7 @@ export const ChainConcentrationHistoryArtifactSchema = z
       ),
     oldest_day: z.string().nullable(),
     newest_day: z.string().nullable(),
+    ...ObservedHistoryWindowFields,
     /** More than one means the series changes DEFINITION partway along, and a
      * trend drawn across the boundary is not a trend. */
     builder_versions: z

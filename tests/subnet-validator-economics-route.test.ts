@@ -1005,6 +1005,8 @@ describe("buildSubnetValidatorEconomicsHistoryPayload", () => {
       "7d",
     );
     assert.deepEqual(data.points, []);
+    assert.equal(data.captured_from, null);
+    assert.equal(data.window_truncated, null);
     assert.deepEqual(neuronTableReads(sql), []);
   });
 
@@ -1028,6 +1030,8 @@ describe("buildSubnetValidatorEconomicsHistoryPayload", () => {
       },
     );
     const points = data.points as Array<Row>;
+    assert.equal(data.captured_from, "2026-08-01");
+    assert.equal(data.window_truncated, true);
     assert.equal(points[0].max_validators, 2);
     assert.equal(points[0].permit_set_full, true, "2 permitted for 2 slots");
     assert.equal(

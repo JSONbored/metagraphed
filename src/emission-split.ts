@@ -49,7 +49,7 @@ import {
   round9,
   toRaoBig,
 } from "./lib/rao.ts";
-import { dailyHistoryCoverage } from "./neuron-history.ts";
+import { dailyHistoryWindowCoverage } from "./neuron-history.ts";
 import { BLOCKS_PER_DAY, OWNER_CUT } from "./revenue-coverage.ts";
 import type { SubnetEmissionHistory } from "./subnet-emission-store.ts";
 import {
@@ -695,7 +695,7 @@ export function buildSubnetEmissionSplitHistory(
     netuid,
     window: window ?? null,
     point_count: points.length,
-    ...dailyHistoryCoverage(points),
+    ...dailyHistoryWindowCoverage(points, window, { capped }),
     points,
     miner_earnings: minerEarnings,
     // Emitted by the BUILDER, not by each handler, so REST, MCP and GraphQL

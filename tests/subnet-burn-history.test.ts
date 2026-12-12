@@ -346,11 +346,32 @@ describe("buildSubnetBurnHistory", () => {
       new Date(POINTS[2].observed_at).toISOString(),
     );
     assert.equal(c.captured_to, new Date(NOW).toISOString());
+    assert.equal(c.window_truncated, null);
     assert.equal(c.current_burn_tao, 0.5);
     // 0.5 - 0.1, across the RETURNED window.
     assert.equal(c.change_tao, 0.4);
     // In percent: 0.1 -> 0.5 is +400%.
     assert.equal(c.change_pct, 400);
+  });
+
+  test("an extra read row proves truncation without changing the points", () => {
+    const rows = Array.from({ length: BURN_HISTORY_MAX_POINTS + 1 }, (_, i) => ({
+      observed_at: NOW - i * 15 * 60_000,
+      burn_tao: 0.3,
+    }));
+    const exact = buildSubnetBurnHistory(
+      rows.slice(0, BURN_HISTORY_MAX_POINTS),
+      7,
+      { window: "30d" },
+    );
+    const capped = buildSubnetBurnHistory(rows, 7, { window: "30d" });
+    assert.equal(exact.window_truncated, null);
+    assert.equal(capped.window_truncated, true);
+    assert.equal(capped.point_count, BURN_HISTORY_MAX_POINTS);
+    assert.equal(capped.captured_from, exact.captured_from);
+    assert.equal(capped.captured_to, exact.captured_to);
+    assert.deepEqual(capped.points, exact.points);
+    SubnetBurnHistoryArtifactSchema.parse(capped);
   });
 
   test("the series is dated by its newest point, and an empty one by nothing", () => {
@@ -405,6 +426,7 @@ describe("buildSubnetBurnHistory", () => {
       assert.equal(c.point_count, 0);
       assert.equal(c.captured_from, null);
       assert.equal(c.captured_to, null);
+      assert.equal(c.window_truncated, null);
       assert.equal(c.current_burn_tao, null);
       assert.equal(c.change_tao, null);
       assert.equal(c.change_pct, null);
@@ -454,7 +476,7 @@ describe("loadSubnetBurnHistory", () => {
     await loadSubnetBurnHistory(db, 7, { windowDays: 7, now: () => NOW });
     const read = calls[0];
     assert.match(read.sql, /ORDER BY observed_at DESC/);
-    assert.match(read.sql, new RegExp(`LIMIT ${BURN_HISTORY_MAX_POINTS}`));
+    assert.match(read.sql, new RegExp(`LIMIT ${BURN_HISTORY_MAX_POINTS + 1}$`));
     assert.deepEqual(read.values, [7, NOW - 7 * 24 * 60 * 60 * 1000]);
   });
 

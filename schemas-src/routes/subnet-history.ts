@@ -8,6 +8,7 @@
 // an enum here would be a real (if inert) tightening the issue's wire-
 // compatibility constraint doesn't require -- left loose on purpose.
 import { z } from "zod";
+import { ObservedHistoryWindowFields } from "../shared.ts";
 
 /** This route's own vocabulary, owned here so its MCP tool imports rather than restates it (#9799). */
 export const SUBNET_HISTORY_WINDOW_VALUES = [
@@ -52,6 +53,7 @@ export const SubnetHistoryArtifactSchema = z
     oldest_day: z.string().nullable(),
     newest_day: z.string().nullable(),
     days_covered: z.int().min(0),
+    ...ObservedHistoryWindowFields,
     points: z.array(SubnetHistoryPointSchema),
   })
   .strict()

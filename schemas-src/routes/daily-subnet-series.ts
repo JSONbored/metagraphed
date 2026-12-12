@@ -27,6 +27,7 @@
 // counts on a given surface is that surface's own sentence, and collapsing
 // those into one generic line would make both worse.
 import { z } from "zod";
+import { ObservedHistoryWindowFields } from "../shared.ts";
 import { UnavailableDegradedSchema } from "./event-stream-honesty.ts";
 
 export interface DailySubnetSeriesText {
@@ -64,6 +65,7 @@ export function dailySubnetSeriesArtifact<Point extends z.ZodTypeAny>(
         .describe(text.distinctObservations),
       oldest_day: z.string().nullable(),
       newest_day: z.string().nullable(),
+      ...ObservedHistoryWindowFields,
       first_captured_day: z.string().describe(text.firstCapturedDay),
       points: z.array(point),
       degraded: UnavailableDegradedSchema.optional().describe(text.degraded),

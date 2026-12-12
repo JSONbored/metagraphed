@@ -499,6 +499,8 @@ describe("the score replayed from stored values", () => {
     assert.equal(data.point_count, 2);
     assert.equal(data.distinct_observations, 2);
     assert.equal(data.oldest_day, "2025-12-01");
+    assert.equal(data.captured_from, "2025-12-01");
+    assert.equal(data.window_truncated, true);
     SubnetInsiderScoreHistoryArtifactSchema.parse(data);
   });
 
@@ -543,6 +545,8 @@ describe("the score replayed from stored values", () => {
     const data = declineInsiderScoreHistory(7, { window: "90d" });
     assert.deepEqual(data.degraded, { reason: "unavailable" });
     assert.equal(data.point_count, null);
+    assert.equal(data.captured_from, null);
+    assert.equal(data.window_truncated, null);
     SubnetInsiderScoreHistoryArtifactSchema.parse(data);
   });
 

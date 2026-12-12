@@ -66,6 +66,29 @@ export function dailyHistoryCoverage(
   };
 }
 
+/** Evidence for the returned observations. An empty or unbounded read cannot
+ * establish completeness, unless the reader knows it discarded a capped day. */
+export function dailyHistoryWindowCoverage(
+  points: readonly (Row | { snapshot_date: unknown })[],
+  window: unknown,
+  {
+    capped = false,
+    windows = HISTORY_WINDOW_DAYS,
+  }: { capped?: boolean; windows?: Record<string, number | null> } = {},
+) {
+  const coverage = dailyHistoryCoverage(points);
+  const days = typeof window === "string" ? windows[window] : null;
+  const truncated =
+    typeof days === "number" && coverage.days_covered > 0
+      ? coverage.days_covered < days
+      : null;
+  return {
+    ...coverage,
+    captured_from: coverage.oldest_day,
+    window_truncated: capped ? true : truncated,
+  };
+}
+
 export function unsupportedWindowMessage(
   value: unknown,
   windows: Record<string, unknown>,
@@ -141,7 +164,7 @@ export function buildNeuronHistory(
     uid,
     window: window ?? null,
     point_count: points.length,
-    ...dailyHistoryCoverage(points),
+    ...dailyHistoryWindowCoverage(points, window),
     points,
   };
 }
@@ -338,7 +361,7 @@ export function buildSubnetHistory(
     netuid,
     window: window ?? null,
     point_count: points.length,
-    ...dailyHistoryCoverage(points),
+    ...dailyHistoryWindowCoverage(points, window),
     points,
   };
 }

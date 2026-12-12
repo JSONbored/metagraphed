@@ -10,7 +10,7 @@
 
 import { computeConcentration } from "./concentration.ts";
 import { roundDp, percentile } from "./lib/stats.ts";
-import { dailyHistoryCoverage } from "./neuron-history.ts";
+import { dailyHistoryWindowCoverage } from "./neuron-history.ts";
 
 type Row = Record<string, unknown>;
 type SqlRunner = (sql: string, params: unknown[]) => Promise<Row[]>;
@@ -310,7 +310,7 @@ export function buildSubnetPerformanceHistory(
     netuid,
     window: window ?? null,
     point_count: points.length,
-    ...dailyHistoryCoverage(points),
+    ...dailyHistoryWindowCoverage(points, window, { capped }),
     points,
   };
 }

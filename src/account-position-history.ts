@@ -1,5 +1,5 @@
 import { numberOrZero, round9 } from "./lib/rao.ts";
-import { dailyHistoryCoverage } from "./neuron-history.ts";
+import { dailyHistoryWindowCoverage } from "./neuron-history.ts";
 import { nonNegativeIntOrNull } from "./read-store.ts";
 // Periodic hotkey/subnet neuron observations (epic #4329/6.1).
 //
@@ -95,7 +95,7 @@ export interface AccountPositionHistoryPoint extends AccountPositionEntry {
 }
 
 export interface AccountPositionHistoryResult extends ReturnType<
-  typeof dailyHistoryCoverage
+  typeof dailyHistoryWindowCoverage
 > {
   schema_version: 1;
   ss58: string;
@@ -128,7 +128,7 @@ export function buildAccountPositionHistory(
     netuid,
     window: window ?? null,
     point_count: points.length,
-    ...dailyHistoryCoverage(points),
+    ...dailyHistoryWindowCoverage(points, window),
     points,
   };
 }

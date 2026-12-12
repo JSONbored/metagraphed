@@ -6256,6 +6256,8 @@ describe("graphql — account_position_history (#5889, Postgres-tier + empty-poi
           oldest_day: "2026-07-01",
           newest_day: "2026-07-01",
           days_covered: 1,
+          captured_from: "2026-07-01",
+          window_truncated: true,
           points: [
             {
               snapshot_date: "2026-07-01",
@@ -6279,7 +6281,7 @@ describe("graphql — account_position_history (#5889, Postgres-tier + empty-poi
     const { status, body } = await gql(
       `{ account_position_history(ss58: "${SS58}", netuid: 5, window: "90d") {
           ss58 netuid window point_count
-          oldest_day newest_day days_covered
+          oldest_day newest_day days_covered captured_from window_truncated
           points { snapshot_date captured_at uid coldkey role active stake_tao emission_tao rank trust incentive dividends yield }
         } }`,
       env as unknown as Env,
@@ -6293,6 +6295,8 @@ describe("graphql — account_position_history (#5889, Postgres-tier + empty-poi
     assert.equal(r.oldest_day, "2026-07-01");
     assert.equal(r.newest_day, "2026-07-01");
     assert.equal(r.days_covered, 1);
+    assert.equal(r.captured_from, "2026-07-01");
+    assert.equal(r.window_truncated, true);
     assert.equal(r.points[0].role, "validator");
     assert.equal(r.points[0].stake_tao, 1000);
     assert.equal(r.points[0].yield, 0.004);

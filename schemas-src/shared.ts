@@ -892,6 +892,26 @@ export const DailyHistoryCoverageSchema = z
     "Earliest day, latest day, and number of distinct UTC days supported by this response. The count excludes days without supporting observations. Zero reports no supported days in the response.",
   );
 
+export const ObservedHistoryWindowFields = {
+  captured_from: z.iso
+    .date()
+    .nullable()
+    .optional()
+    .describe("Earliest UTC day represented by the returned observations."),
+  window_truncated: z
+    .boolean()
+    .nullable()
+    .optional()
+    .describe(
+      "True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded.",
+    ),
+};
+
+export const DailyHistoryWindowFields = {
+  ...DailyHistoryCoverageSchema.partial().shape,
+  ...ObservedHistoryWindowFields,
+};
+
 /**
  * A per-subnet, offset-paged entry list -- ONE envelope, three entry types
  * (#10790).

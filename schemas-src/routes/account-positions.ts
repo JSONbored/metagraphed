@@ -27,7 +27,7 @@
 // z.string().nullable(), matching this epic's established convention.
 import { z } from "zod";
 import {
-  DailyHistoryCoverageSchema,
+  DailyHistoryWindowFields,
   subnetHistoryArtifactSchema,
 } from "../shared.ts";
 import { POSITIONS_DEGRADED_REASONS } from "../../src/account-nominator-positions.ts";
@@ -163,7 +163,7 @@ const AccountPositionHistoryPointSchema = z
 export const AccountPositionHistoryArtifactSchema = subnetHistoryArtifactSchema(
   AccountPositionHistoryPointSchema,
 )
-  .extend({ ss58: z.string(), ...DailyHistoryCoverageSchema.partial().shape })
+  .extend({ ss58: z.string(), ...DailyHistoryWindowFields })
   .describe(
     "One account's per-subnet position history over a lookback window, one point per neuron_daily snapshot. Coverage gives the first and last observed dates and the distinct days returned. Mirrors GET /api/v1/accounts/{ss58}/subnets/{netuid}/history.",
   );

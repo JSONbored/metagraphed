@@ -237,22 +237,16 @@ describe("buildDeregistrationHistory", () => {
   });
 
   test("points are oldest-first and the summary reports the depth it FOUND", () => {
-    const body = buildDeregistrationHistory(rows(), 74);
+    const body = buildDeregistrationHistory(rows(), 74, { window: "30d" });
     const days = pointsOf(body).map((p) => p.day as string);
     assert.deepEqual(days, [...days].sort());
     assert.equal(body.point_count, 6);
     assert.equal(body.oldest_day, "2026-08-10");
     assert.equal(body.newest_day, "2026-08-15");
+    assert.equal(body.captured_from, "2026-08-10");
+    assert.equal(body.window_truncated, true);
     // The window ASKED for is echoed; the depth reported comes from the rows.
-    assert.equal(
-      (
-        buildDeregistrationHistory(rows(), 74, { window: "180d" }) as Record<
-          string,
-          unknown
-        >
-      ).window,
-      "180d",
-    );
+    assert.equal(body.window, "30d");
   });
 
   // The trap the pipeline series documents, on a sharper subject: a rank that
@@ -408,6 +402,8 @@ describe("declineDeregistrationHistory", () => {
     assert.deepEqual(body.degraded, { reason: "unavailable" });
     assert.equal(body.point_count, null);
     assert.equal(body.distinct_observations, null);
+    assert.equal(body.captured_from, null);
+    assert.equal(body.window_truncated, null);
     assert.deepEqual(body.points, []);
     assert.equal(body.first_captured_day, DEREGISTRATION_HISTORY_FIRST_DAY);
     assert.equal(

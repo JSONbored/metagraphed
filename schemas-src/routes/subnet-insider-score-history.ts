@@ -6,6 +6,7 @@
 // replayed from them under the current method on every read, and the values
 // ride on each point so a caller can weight them differently.
 import { z } from "zod";
+import { ObservedHistoryWindowFields } from "../shared.ts";
 import { UnavailableDegradedSchema } from "./event-stream-honesty.ts";
 import { InsiderScoreBandSchema } from "./subnet-insider-score.ts";
 
@@ -68,6 +69,7 @@ export const SubnetInsiderScoreHistoryArtifactSchema = z
       ),
     oldest_day: z.string().nullable(),
     newest_day: z.string().nullable(),
+    ...ObservedHistoryWindowFields,
     points: z.array(InsiderScoreHistoryPointSchema),
     degraded: UnavailableDegradedSchema.optional(),
   })
