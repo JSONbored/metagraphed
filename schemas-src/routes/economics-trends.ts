@@ -60,6 +60,19 @@ export const EconomicsTrendsArtifactSchema = z
     schema_version: z.int(),
     window: z.string().nullable(),
     day_count: z.int().min(0),
+    captured_from: z
+      .string()
+      .nullable()
+      .optional()
+      .describe(
+        "Earliest UTC snapshot day returned, or null when no day is available.",
+      ),
+    window_truncated: z
+      .boolean()
+      .optional()
+      .describe(
+        "True when fewer distinct UTC days were observed than requested, or the row limit shortened the series. For `all`, only the row limit can truncate the series.",
+      ),
     days: z.array(EconomicsTrendsDaySchema),
     usd_available_from: z
       .string()

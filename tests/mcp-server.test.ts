@@ -12740,6 +12740,8 @@ describe("MCP economics + metagraph data tools", () => {
     const out = res.body.result.structuredContent;
     assert.equal(out.window, "30d");
     assert.equal(out.day_count, 0);
+    assert.equal(out.captured_from, null);
+    assert.equal(out.window_truncated, true);
     assert.deepEqual(out.days, []);
   });
 

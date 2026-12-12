@@ -3281,6 +3281,8 @@ export type EconomicsSummary = {
 
 export type EconomicsTrends = {
   __typename?: 'EconomicsTrends';
+  /** Earliest UTC snapshot day returned, or null when no day is available. */
+  captured_from?: Maybe<Scalars['String']['output']>;
   day_count: Scalars['Int']['output'];
   days: Array<EconomicsTrendsDay>;
   field_sources_usd?: Maybe<AlphaUsdFieldSource>;
@@ -3291,6 +3293,8 @@ export type EconomicsTrends = {
   /** Why NO day could be priced, or null. `read_failed` means the index could not be queried, which is not a claim about the index itself. */
   usd_unavailable?: Maybe<Scalars['String']['output']>;
   window?: Maybe<Scalars['String']['output']>;
+  /** True when fewer distinct UTC days were observed than requested, or the row limit shortened the series. For `all`, only the row limit can truncate the series. */
+  window_truncated?: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** One UTC day of network-wide economics aggregated across every subnet with a snapshot that day. Sums are null only when no subnet reported a value that day. */
@@ -14609,6 +14613,7 @@ export type EconomicsSummaryResolvers<ContextType = GqlContext, ParentType exten
 }>;
 
 export type EconomicsTrendsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['EconomicsTrends'] = ResolversParentTypes['EconomicsTrends']> = ResolversObject<{
+  captured_from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   day_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   days?: Resolver<Array<ResolversTypes['EconomicsTrendsDay']>, ParentType, ContextType>;
   field_sources_usd?: Resolver<Maybe<ResolversTypes['AlphaUsdFieldSource']>, ParentType, ContextType>;
@@ -14617,6 +14622,7 @@ export type EconomicsTrendsResolvers<ContextType = GqlContext, ParentType extend
   usd_available_from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   usd_unavailable?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   window?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  window_truncated?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
 }>;
 
 export type EconomicsTrendsDayResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['EconomicsTrendsDay'] = ResolversParentTypes['EconomicsTrendsDay']> = ResolversObject<{
