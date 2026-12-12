@@ -9,6 +9,10 @@ export interface NativeRateLimitDefinition {
   period: 10 | 60;
 }
 
+export interface NativeRateLimit {
+  limit(options: { key: string; cost?: number }): Promise<RateLimitOutcome>;
+}
+
 function nonnegativeInteger(value: unknown): number {
   if (
     (typeof value !== "number" && typeof value !== "string") ||
@@ -35,9 +39,7 @@ export function createPgRateLimits(
     throw new TypeError("Native rate policies are required");
   if (typeof onError !== "function")
     throw new TypeError("Native rate error reporting is required");
-  const bindings: Record<string, Pick<RateLimit, "limit">> = Object.create(
-    null,
-  );
+  const bindings: Record<string, NativeRateLimit> = Object.create(null);
   const policies: NativeRateLimitDefinition[] = [];
   const initializers = new Map<string, Promise<void>>();
   const requirePolicy = async (
@@ -103,7 +105,7 @@ export function createPgRateLimits(
     const policy = { binding, limit, period };
     policies.push(policy);
     bindings[binding] = {
-      async limit({ key }) {
+      async limit({ key, cost = 1 }) {
         if (typeof key !== "string")
           throw new TypeError("Native rate key must be text");
         const encoded = Buffer.from(key, "utf8");
@@ -114,6 +116,9 @@ export function createPgRateLimits(
         ) {
           throw new RangeError("Native rate key exceeds its UTF-8 budget");
         }
+        if (!Number.isSafeInteger(cost) || cost < 1)
+          throw new RangeError("Invalid native rate cost");
+        if (cost > limit) return { success: false };
         return initializePolicy(policy)
           .then(() =>
             runtime.transaction(
@@ -140,12 +145,12 @@ export function createPgRateLimits(
                   "SELECT COALESCE(sum(requests),0)::bigint AS used FROM auth.rate_limit_buckets WHERE binding=? AND key=? AND bucket_second>=?",
                   [binding, encoded, second - period],
                 );
-                if (nonnegativeInteger(current?.used) >= limit)
+                if (nonnegativeInteger(current?.used) > limit - cost)
                   return { success: false };
                 await tx.run(
-                  "INSERT INTO auth.rate_limit_buckets(binding,key,bucket_second,requests,expires_at) VALUES (?,?,?,1,?) " +
-                    "ON CONFLICT(binding,key,bucket_second) DO UPDATE SET requests=auth.rate_limit_buckets.requests+1",
-                  [binding, encoded, second, second + period + 1],
+                  "INSERT INTO auth.rate_limit_buckets(binding,key,bucket_second,requests,expires_at) VALUES (?,?,?,?,?) " +
+                    "ON CONFLICT(binding,key,bucket_second) DO UPDATE SET requests=auth.rate_limit_buckets.requests+EXCLUDED.requests",
+                  [binding, encoded, second, cost, second + period + 1],
                 );
                 return { success: true };
               },

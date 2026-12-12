@@ -15,7 +15,7 @@ import {
   X402_RESPONSE_HEADER,
   X402_SIGNATURE_HEADER,
 } from "../src/x402-headers.ts";
-import { x402PriceFor, x402RequiresPayment } from "../src/x402-pricing.ts";
+import { x402PriceFor } from "../src/x402-pricing.ts";
 import { requiredHeader, type Row } from "./row-type.ts";
 
 const addFormats = addFormatsPlugin as unknown as (instance: Ajv2020) => void;
@@ -32,19 +32,14 @@ describe("canonical x402 OpenAPI contract", () => {
   });
 
   test("covers every payable operation and its network variants from concrete route policy", () => {
-    let optional = 0;
-    let required = 0;
+    let payable = 0;
     for (const route of API_ROUTES) {
       // Runtime requests carry values, rather than route placeholders. In
       // particular, subnet pricing requires a numeric netuid, so the old
       // x402PriceFor(route.path) silently omitted payable subnet operations.
       const concretePath = route.path.replace(/\{[^}]+\}/g, "1");
       const price = x402PriceFor(concretePath);
-      const paymentRequired = x402RequiresPayment(concretePath);
-      if (price) {
-        if (paymentRequired) required += 1;
-        else optional += 1;
-      }
+      if (price) payable += 1;
       for (const path of [route.path, networkVariantPath(route.path)]) {
         if (!path) continue;
         const operation = openapi.paths[path][route.method.toLowerCase()];
@@ -104,23 +99,18 @@ describe("canonical x402 OpenAPI contract", () => {
           "#/components/headers/X402RetryAfter",
           path,
         );
-        assert.match(
-          response.description,
-          paymentRequired ? /Payment is required/ : /Payment is optional/,
-          path,
-        );
+        assert.match(response.description, /Payment is optional/, path);
       }
     }
-    assert.ok(optional > 0, "optional-payment operations must be exercised");
-    assert.ok(required > 0, "required-payment operations must be exercised");
+    assert.ok(payable > 0, "optional-payment operations must be exercised");
 
-    // Positive controls protect the numeric-template regression and the
-    // distinction between an unpaid export and an anonymous ordinary read.
+    // Positive controls include numeric templates and the bulk export.
     for (const path of [
       "/api/v1/subnets/{netuid}/ownership-history",
       "/api/v1/subnets/{netuid}/conviction",
       "/api/v1/subnets/{netuid}/lease",
       "/api/v1/blocks",
+      "/api/v1/export/chain-events",
       "/api/v1/ask",
     ]) {
       const method = path === "/api/v1/ask" ? "post" : "get";
@@ -130,11 +120,6 @@ describe("canonical x402 OpenAPI contract", () => {
         path,
       );
     }
-    assert.match(
-      openapi.paths["/api/v1/export/chain-events"].get.responses["402"]
-        .description,
-      /Requests without payment and rejected payments/,
-    );
     assert.doesNotMatch(
       openapi.info.description,
       /every operation is an unauthenticated GET/i,

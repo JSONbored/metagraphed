@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "vitest";
-import { x402PriceFor, x402RequiresPayment } from "../src/x402-pricing.ts";
+import { x402PriceFor } from "../src/x402-pricing.ts";
 import type { Row } from "./row-type.ts";
 
 const METHODS = ["get", "post", "put", "patch", "delete"];
@@ -67,10 +67,7 @@ describe("the 402 declaration tracks the gate", () => {
   });
 
   test("optional-payment operations preserve anonymous access in every description", () => {
-    const optional = ops.filter(({ path, op }) => {
-      const concretePath = paymentPolicyPath(path);
-      return (op.responses as Row)["402"] && !x402RequiresPayment(concretePath);
-    });
+    const optional = ops.filter(({ op }) => (op.responses as Row)["402"]);
     assert.ok(optional.length > 0, "no optional-payment operations to check");
     for (const { method, path, op } of optional) {
       const description = String(
@@ -88,32 +85,6 @@ describe("the 402 declaration tracks the gate", () => {
         label,
       );
       assert.doesNotMatch(description, /Payment is required/, label);
-    }
-  });
-
-  test("required-payment operations describe the unpaid quote in every description", () => {
-    const required = ops.filter(
-      ({ path, op }) =>
-        (op.responses as Row)["402"] &&
-        x402RequiresPayment(paymentPolicyPath(path)),
-    );
-    assert.ok(required.length > 0, "no required-payment operations to check");
-    for (const { method, path, op } of required) {
-      const description = String(
-        ((op.responses as Row)["402"] as Row).description,
-      );
-      const label = `${method} ${path}`;
-      assert.match(
-        description,
-        /Payment is required for this operation\./,
-        label,
-      );
-      assert.match(
-        description,
-        /Requests without payment and rejected payments receive a fresh x402 quote/,
-        label,
-      );
-      assert.doesNotMatch(description, /use anonymous limits/, label);
     }
   });
 });

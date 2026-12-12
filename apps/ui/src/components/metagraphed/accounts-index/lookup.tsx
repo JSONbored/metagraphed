@@ -38,7 +38,13 @@ export function AccountLookup() {
   };
 
   return (
-    <form className="mg-lookup" onSubmit={submit} role="search">
+    <form
+      id="account-lookup"
+      className="mg-lookup"
+      onSubmit={submit}
+      role="search"
+      aria-label="Account lookup"
+    >
       <FilterInput
         value={value}
         onChange={(event) => {

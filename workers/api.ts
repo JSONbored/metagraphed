@@ -38,6 +38,7 @@ import {
   x402RequiresPayment,
 } from "../src/x402.ts";
 import { resolveX402SupportedConfig } from "../src/x402-supported.ts";
+import { routeCost } from "../src/route-cost-weights.ts";
 import {
   selectedX402AttemptStore,
   x402AttemptStoreReady,
@@ -4219,6 +4220,9 @@ export async function handleChainEventsFamily(
     request,
     env,
     DATA_TIERED_RATE_LIMIT,
+    url.pathname === "/api/v1/export/chain-events"
+      ? { minuteCostUnits: routeCost(url.pathname).weight }
+      : undefined,
   );
   markRequestAuthTier(request, rateLimit.tier, rateLimit.accountId);
   // #8609: recorded for BOTH outcomes, BEFORE the rejection return, with the
@@ -6067,10 +6071,8 @@ async function dispatchRequest(
   // routes ungated -- see handleChainEventsFamily.
   if (
     url.pathname === "/api/v1/chain-events" ||
-    // The paid export tier (#11600). Routed into the SAME handler as its free
-    // twin so the limiter, usage accounting and network-prefix handling it
-    // already does apply unchanged -- the payment gate runs earlier, at
-    // dispatchCached, and is the only thing that differs.
+    // The export uses the same handler for rate limits, usage accounting and
+    // network-prefix handling.
     url.pathname === "/api/v1/export/chain-events" ||
     url.pathname === "/api/v1/chain-events/stats" ||
     /^\/api\/v1\/blocks\/\d+\/chain-events$/.test(url.pathname) ||
@@ -9588,9 +9590,9 @@ const PROJECTION_ROUTE_HANDLERS: Record<
 /**
  * Validate and settle a payment before `work`, then attach its receipt.
  *
- * Optional unpaid calls retain anonymous access. Required-payment exports and
- * explicit payment attempts fail closed when settlement is unavailable. A
- * pending attempt must resolve before any paid work can run or a new payment
+ * Unpaid calls retain anonymous access. Explicit payment attempts fail
+ * closed when settlement is unavailable. A pending attempt must resolve
+ * before any paid work can run or a new payment
  * can be offered. OPTIONS only negotiates access and reaches the CORS handler.
  * `PAYMENT-RESPONSE` lets the payer reconcile a settled charge with the answer.
  */
@@ -9983,7 +9985,7 @@ async function dispatchChainHistoryRoute(
   // identical on both -- only the chain differs.
   if (
     pathname === "/api/v1/chain-events" ||
-    // The paid export tier (#11600). Listed HERE as well as in the unprefixed
+    // The bulk export (#11600). Listed HERE as well as in the unprefixed
     // dispatch because this function is what the capability matrix measures:
     // a path served on the bare route and absent here is reported as served on
     // testnet and 404s there, which is the failure

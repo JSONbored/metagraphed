@@ -160,20 +160,24 @@ describe("the live smoke set is GET-only (#9650)", () => {
   });
 });
 
-describe("payment-required routes stay in the live smoke (#11736)", () => {
+describe("bulk exports stay in the live smoke", () => {
   const fixture = "7:subnet-api:new_v2";
   const exportPath = "/api/v1/export/chain-events";
 
-  test("required-payment GETs are separated from the free 200 sweep", () => {
+  test("the GET sweep reads a one-event anonymous export", () => {
     const publicRoutes = liveSmokeApiRoutes(fixture);
     const paymentRoutes = liveSmokePaymentRoutes(fixture);
     assert.equal(
       publicRoutes.some((route) => route.path === exportPath),
-      false,
+      true,
     );
     assert.equal(
       paymentRoutes.some((route) => route.path === exportPath),
-      true,
+      false,
+    );
+    assert.equal(
+      new URL(apiRouteUrl(exportPath, "2026-01-01")).searchParams.get("limit"),
+      "1",
     );
 
     const expected = API_ROUTES.filter(

@@ -89,3 +89,66 @@ test.describe("Validator detail secondary query states", () => {
     await expect(error).toHaveCount(0);
   });
 });
+
+test.describe("Validator basket holdings", () => {
+  test.use({ hasTouch: true });
+
+  test("opens exact holding amounts by touch and keyboard in both themes at each width", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await page.route(`**/api/v1/validators/${HOTKEY}/basket/live`, (route) =>
+      route.fulfill({
+        json: {
+          ok: true,
+          schema_version: 1,
+          data: {
+            block_number: 9_699_210,
+            summary: {
+              nav_tao: "140774116426904167",
+              holdings: [
+                {
+                  netuid: 7,
+                  alpha: "1234567890123456789",
+                  spot_tao: "140774116426904167",
+                  realizable_tao: "130000000000000001",
+                },
+              ],
+            },
+          },
+          meta: {},
+        },
+      }),
+    );
+    await page.setViewportSize({ width: 375, height: 812 });
+    await gotoThroughRestart(page, `/validators/${HOTKEY}`);
+    await page.waitForFunction(() => window.__MG_HYDRATED__ === true);
+    await scrollSectionIntoView(page, "basket");
+    const table = page.locator("#basket").getByRole("table", { name: /Basket holdings/ });
+    const disclosure = table.getByRole("button", { name: "Expand row", exact: true });
+    const alpha = table.getByText("1234567890.123456789 α", { exact: true });
+    const spot = table.getByText("140774116.426904167τ", { exact: true });
+    const realizable = table.getByText("130000000.000000001τ", { exact: true });
+    for (const colorScheme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      for (const width of [375, 768, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect(disclosure).toBeVisible();
+        if (width === 375) {
+          await disclosure.tap();
+        } else {
+          await disclosure.press("Enter");
+        }
+        await expect(alpha).toBeVisible();
+        await expect(spot).toBeVisible();
+        await expect(realizable).toBeVisible();
+        await expect(table.getByRole("link", { name: "SN7", exact: true })).toHaveAttribute(
+          "href",
+          "/subnets/7",
+        );
+        await table.getByRole("button", { name: "Collapse row", exact: true }).press("Space");
+        await expect(alpha).toHaveCount(0);
+      }
+    }
+  });
+});
