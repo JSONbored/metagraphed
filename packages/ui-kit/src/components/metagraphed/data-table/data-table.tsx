@@ -303,6 +303,7 @@ export function DataTable<Row>({
         }),
     [columnSignature],
   );
+  const previousColumnSpec = useRef(columnSpec);
 
   // A stored selection is read after mount, so the server and the first
   // client pass always agree on which columns exist.
@@ -321,14 +322,22 @@ export function DataTable<Row>({
     }
   }, [storageKey, columnSpec]);
 
-  // A column the caller adds or removes after mount appears or disappears even
-  // when nothing is stored.
+  // Apply defaults to newly available columns while preserving the reader's
+  // selection for the columns that were already available.
   useEffect(() => {
+    const previous = previousColumnSpec.current;
+    previousColumnSpec.current = columnSpec;
     if (storageKey) return;
     setVisibleKeys((current) => {
       const known = new Set(columnSpec.map((c) => c.key));
+      const previousKeys = new Set(previous.map((c) => c.key));
       const kept = current.filter((key) => known.has(key));
-      return kept.length === current.length ? current : kept;
+      const added = defaultVisibleKeys(columnSpec).filter(
+        (key) => !previousKeys.has(key),
+      );
+      return kept.length === current.length && added.length === 0
+        ? current
+        : [...kept, ...added];
     });
   }, [storageKey, columnSpec]);
 
