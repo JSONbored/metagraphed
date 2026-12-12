@@ -1,8 +1,53 @@
 import { expect, test } from "@playwright/test";
+import { decodeSs58, encodeSs58 } from "@jsonbored/chain-summaries";
 import { gotoThroughRestart } from "./server-restart";
 
 const SS58 = "5GsbTgfvgCH4xdqSkiPb7EaBBFLHjWH5vfEALhJaewSFpZX9";
 const ROUTE = `/accounts/${SS58}`;
+
+test.describe("testnet account activity", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("keeps an alternate SS58 address on Testnet and shows unavailable history", async ({
+    page,
+  }) => {
+    const pubkey = decodeSs58(SS58)?.pubkey;
+    if (!pubkey) throw new Error("The account fixture must decode to a public key.");
+    const alternate = encodeSs58(pubkey, 2);
+    if (!alternate) throw new Error("The account fixture must have an alternate SS58 encoding.");
+    expect(alternate).not.toBe(SS58);
+
+    await page.addInitScript(() => localStorage.setItem("metagraphed:network", "testnet"));
+    const requests = new Set<string>();
+    await page.route(
+      /\/api\/v1\/(?:testnet\/)?accounts\/[^/]+\/(?:events|extrinsics)(?:\?|$)/,
+      (route) => {
+        const path = new URL(route.request().url()).pathname;
+        requests.add(path);
+        return route.fulfill({
+          status: 404,
+          headers: { "access-control-allow-origin": "*" },
+          json: {
+            ok: false,
+            error: { code: "not_found", message: "Account history is only available on Mainnet." },
+            meta: { network: "testnet" },
+          },
+        });
+      },
+    );
+
+    await gotoThroughRestart(page, `/accounts/${alternate}`);
+    const activity = page.locator("#activity");
+    await activity.scrollIntoViewIfNeeded();
+    await expect(activity.getByText("Not published for Testnet", { exact: true })).toBeVisible();
+    await activity.getByLabel("View").selectOption("calls");
+    await expect(activity.getByText("Not published for Testnet", { exact: true })).toBeVisible();
+    expect([...requests].sort()).toEqual([
+      `/api/v1/testnet/accounts/${alternate}/events`,
+      `/api/v1/testnet/accounts/${alternate}/extrinsics`,
+    ]);
+  });
+});
 
 test.describe("account detail query states", () => {
   test("defers below-fold account evidence while preserving its real loading geometry", async ({
@@ -214,6 +259,136 @@ test.describe("account detail query states", () => {
     { width: 1280, height: 800 },
   ]) {
     for (const theme of ["light", "dark"]) {
+      test(`traces watch-only events and signed calls at ${width}px in ${theme}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height });
+        await page.addInitScript((value) => localStorage.setItem("mg-theme", value), theme);
+        const cursor = "1796947728000.9695293.177";
+        const signedCursor = "1796947728000.9695293.8";
+        const extrinsicPath = "/extrinsics/9639502-15";
+        await page.route(`**/api/v1/accounts/${SS58}/events?*`, (route) => {
+          const next = new URL(route.request().url()).searchParams.get("cursor") === cursor;
+          const events = next
+            ? [
+                {
+                  block_number: 9639502,
+                  event_index: 52,
+                  event_kind: "Transfer",
+                  extrinsic_index: 15,
+                },
+              ]
+            : [
+                {
+                  block_number: 9695293,
+                  event_index: 178,
+                  event_kind: "Deposit",
+                  extrinsic_index: 0,
+                },
+                {
+                  block_number: 9695293,
+                  event_index: 177,
+                  event_kind: "Deposit",
+                  extrinsic_index: null,
+                },
+              ];
+          return route.fulfill({
+            headers: { "access-control-allow-origin": "*" },
+            json: {
+              ok: true,
+              data: { ss58: SS58, events, next_cursor: next ? null : cursor },
+              meta: {},
+            },
+          });
+        });
+        await page.route(`**/api/v1${extrinsicPath}*`, (route) =>
+          route.fulfill({
+            headers: { "access-control-allow-origin": "*" },
+            json: {
+              ok: true,
+              data: {
+                extrinsic: {
+                  block_number: 9639502,
+                  extrinsic_index: 15,
+                  extrinsic_hash:
+                    "0xc976dd456efe68dcd69fdeed5a77a247d2517cf81db19ec168b360a8f61202b4",
+                  signer: SS58,
+                  call_module: "Balances",
+                  call_function: "transfer_allow_death",
+                  success: true,
+                },
+                events: [],
+              },
+            },
+          }),
+        );
+        await page.route(`**/api/v1/accounts/${SS58}/extrinsics?*`, (route) => {
+          const next = new URL(route.request().url()).searchParams.get("cursor") === signedCursor;
+          return route.fulfill({
+            headers: { "access-control-allow-origin": "*" },
+            json: {
+              ok: true,
+              data: {
+                ss58: SS58,
+                next_cursor: next ? null : signedCursor,
+                extrinsics: [
+                  {
+                    block_number: next ? 9695292 : 9695293,
+                    extrinsic_index: next ? 5 : 8,
+                    signer: SS58,
+                    call_module: next ? "Identity" : "Commitments",
+                    call_function: next ? "set_identity" : "set_commitment",
+                    success: true,
+                  },
+                ],
+              },
+            },
+          });
+        });
+
+        await gotoThroughRestart(page, ROUTE);
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        const activity = page.locator("#activity");
+        await activity.scrollIntoViewIfNeeded();
+        await expect(activity.getByRole("link", { name: "#0", exact: true })).toHaveAttribute(
+          "href",
+          "/extrinsics/9695293-0",
+        );
+        await expect(activity.locator('a[href^="/extrinsics/"]')).toHaveCount(1);
+        await expect(activity.locator('a[href="/blocks/9695293"]')).toHaveCount(2);
+
+        const more = activity.getByRole("button", { name: "Load more", exact: true });
+        await more.click();
+        const extrinsic = activity.getByRole("link", { name: "#15", exact: true });
+        await expect(extrinsic).toHaveAttribute("href", extrinsicPath);
+        await expect(more).toHaveCount(0);
+
+        const view = activity.getByLabel("View");
+        await view.selectOption("calls");
+        const calls = activity.getByRole("table", { name: /Signed calls/ });
+        const commitment = calls.getByRole("link", { name: "Commitments.set_commitment" });
+        await expect(commitment).toHaveAttribute("href", "/extrinsics/9695293-8");
+        await expect(extrinsic).toHaveCount(0);
+        await more.click();
+        await expect(calls.getByRole("link", { name: "Identity.set_identity" })).toHaveAttribute(
+          "href",
+          "/extrinsics/9695292-5",
+        );
+        await expect(commitment).toBeVisible();
+        await expect(more).toHaveCount(0);
+        await view.selectOption("events");
+        await expect(extrinsic).toHaveAttribute("href", extrinsicPath);
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        ).toBe(true);
+
+        await extrinsic.click();
+        await expect(page).toHaveURL(new RegExp(`${extrinsicPath}$`));
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+          "Balances.transfer_allow_death",
+        );
+      });
+
       test(`keeps Root-only activity distinct from absent position records at ${width}px in ${theme}`, async ({
         page,
       }) => {
