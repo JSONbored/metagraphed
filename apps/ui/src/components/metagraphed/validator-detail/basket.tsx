@@ -178,6 +178,9 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
   const rows = live.isError || !facts ? [] : validatorBasketRows(liveBasket, targetCapture);
   const hasHoldingTargets = basketHasTargets(rows);
   const additionalTargets = validatorBasketAdditionalTargets(rows, targetCapture);
+  const holdingsCaption = targets.isPending
+    ? "Basket holdings, live from the runtime. Loading target allocation."
+    : basketHoldingsCaption(targetCapture);
   const targetCaptureNote = targetCapture?.accepted_at
     ? `target capture accepted ${targetCapture.accepted_at}${targetCapture.stale ? " (stale)" : ""}`
     : null;
@@ -229,7 +232,7 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
                 rows={rows}
                 columns={columns}
                 rowKey={(row) => String(row.netuid)}
-                caption={basketHoldingsCaption(targetCapture)}
+                caption={holdingsCaption}
                 link={RouterLink}
                 expand={holdingAmounts}
                 source="validator-basket"

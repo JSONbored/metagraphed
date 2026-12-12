@@ -12,6 +12,7 @@ import {
   formatAmount,
   formatAtomicAmount,
   formatDecimal,
+  formatNumber,
   formatPct,
 } from "@/lib/metagraphed/format";
 import { atomicToWhole } from "@/lib/metagraphed/units";
@@ -92,18 +93,14 @@ export function basketAbsenceNote(
   history: ValidatorBasketReturns | undefined,
   liveFundBlock: number | null = null,
 ): string | null {
-  if (
-    capture?.stale !== false ||
-    capture.fund_present !== false ||
-    capture.capture_block === null
-  ) {
-    return null;
-  }
-  const block = BigInt(capture.capture_block);
+  if (capture?.stale !== false || capture.fund_present !== false) return null;
+  const captureBlock = capture.capture_block;
+  if (captureBlock === null) return null;
+  const block = BigInt(captureBlock);
   if (liveFundBlock !== null && BigInt(liveFundBlock) >= block) return null;
-  const label = block.toLocaleString("en-US");
+  const label = formatNumber(Number(block));
   if (
-    history?.capture_block === capture.capture_block &&
+    history?.capture_block === captureBlock &&
     history.first_sample_block !== null &&
     BigInt(history.first_sample_block) < block
   ) {

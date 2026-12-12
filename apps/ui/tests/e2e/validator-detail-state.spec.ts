@@ -221,6 +221,9 @@ test.describe("Validator basket holdings", () => {
       const targetHeading = table.getByRole("columnheader", { name: "Target (reward direction)" });
       try {
         await expect(disclosure).toBeVisible();
+        await expect(
+          basket.getByRole("table", { name: /Loading target allocation/ }),
+        ).toBeVisible();
         await expect(targetHeading).toHaveCount(0);
         await disclosure.tap();
         await expect(alpha).toBeVisible();
