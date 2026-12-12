@@ -8547,7 +8547,10 @@ async function dispatchDataApiRequest(
 // requests: one header and one observation batch. An unpriceable batch with
 // an unreadable pool observation may repeat once at the original block.
 const TAO_USD_RPC_TIMEOUT_MS = 10_000;
-const TAO_USD_OBSERVATION_RETRY_DELAY_MS = 500;
+// The header and eth_call batch can reach different RPC replicas. Give the
+// block a full Ethereum slot to reach the replicas before spending the one
+// retry. The three reads and wait still fit the minute's observation cadence.
+const TAO_USD_OBSERVATION_RETRY_DELAY_MS = 12_000;
 
 async function ethRpc(
   url: string,

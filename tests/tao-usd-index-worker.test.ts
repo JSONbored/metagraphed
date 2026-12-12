@@ -95,6 +95,20 @@ function stubRpc(
   return { fetchMock, requests };
 }
 
+async function observeThroughRetry(tickEnv = env, beforeRetry?: () => void) {
+  vi.useFakeTimers();
+  try {
+    const result = ingestTaoUsdIndex(tickEnv, ctx);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(11_999);
+    beforeRetry?.();
+    await vi.advanceTimersByTimeAsync(1);
+    return await result;
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 beforeEach(() => {
   sqlCalls.length = 0;
   pg.control.queries.length = 0;
@@ -275,7 +289,7 @@ describe("the ingestion tick", () => {
     const LATER = { number: "0x19521af", timestamp: "0x6b1193a3" };
     const anchorOnly = LIVE_BATCH.filter((e) => e.id === 0);
     stubRpc([{ result: LATER }, anchorOnly, anchorOnly]);
-    const declined = await ingestTaoUsdIndex(kvEnv, ctx);
+    const declined = await observeThroughRetry(kvEnv);
     expect(declined).toMatchObject({
       ok: true,
       usd_per_tao: null,
@@ -446,7 +460,12 @@ describe("the ingestion tick", () => {
       LIVE_BATCH,
     ]);
 
-    await expect(ingestTaoUsdIndex(env, ctx)).resolves.toMatchObject({
+    await expect(
+      observeThroughRetry(env, () => {
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(sqlCalls).toHaveLength(0);
+      }),
+    ).resolves.toMatchObject({
       ok: true,
       block_number: 26_550_702,
       price_basis: "wrapped_onchain_median",
@@ -497,7 +516,7 @@ describe("the ingestion tick", () => {
     const { fetchMock } = stubRpc([{ result: LIVE_HEADER }, noPools], {
       throwOn: 2,
     });
-    const result = await ingestTaoUsdIndex(env, ctx);
+    const result = await observeThroughRetry();
     expect(result).toMatchObject({
       ok: true,
       price_basis: "insufficient_pools",
