@@ -1,4 +1,7 @@
-import { formatAccountActivity, type AccountActivity } from "./account-events.ts";
+import {
+  formatAccountActivity,
+  type AccountActivity,
+} from "./account-events.ts";
 import {
   CHAIN_CORE_ACCOUNT_ID,
   CHAIN_CORE_DETAIL,
