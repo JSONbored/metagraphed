@@ -18,6 +18,7 @@ export { DEFAULT_HISTORY_WINDOW, HISTORY_WINDOW_DAYS } from "./route-limits.ts";
 import { HISTORY_WINDOW_DAYS, DEFAULT_HISTORY_WINDOW } from "./route-limits.ts";
 import { RAO_PER_TAO, round9 } from "./lib/rao.ts";
 import { roundDpOrNull, roundDp } from "./lib/stats.ts";
+import { isIsoDay } from "./iso-date-window.ts";
 // Bounds any single time-series response (1y = 365 daily points < this cap).
 export const MAX_HISTORY_POINTS = 400;
 
@@ -42,7 +43,7 @@ export const MAX_HISTORY_POINTS = 400;
  * actually present, so the two together say "33 days spanning 2026-07-10 to
  * 2026-08-11" rather than implying a dense month.
  */
-function coverage(points: readonly Row[]): {
+export function dailyHistoryCoverage(points: readonly Row[]): {
   oldest_day: string | null;
   newest_day: string | null;
   days_covered: number;
@@ -50,7 +51,7 @@ function coverage(points: readonly Row[]): {
   const days = new Set<string>();
   for (const p of points) {
     const day = p.snapshot_date;
-    if (typeof day === "string" && day !== "") days.add(day);
+    if (isIsoDay(day)) days.add(day);
   }
   if (days.size === 0) {
     return { oldest_day: null, newest_day: null, days_covered: 0 };
@@ -138,7 +139,7 @@ export function buildNeuronHistory(
     uid,
     window: window ?? null,
     point_count: points.length,
-    ...coverage(points),
+    ...dailyHistoryCoverage(points),
     points,
   };
 }
@@ -327,7 +328,7 @@ export function buildSubnetHistory(
     netuid,
     window: window ?? null,
     point_count: points.length,
-    ...coverage(points),
+    ...dailyHistoryCoverage(points),
     points,
   };
 }

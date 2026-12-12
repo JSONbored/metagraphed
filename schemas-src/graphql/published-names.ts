@@ -106,6 +106,7 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   ChainState: "EmissionPipelineChainState",
   DegradedInfo: "DegradedInfo",
   DeregistrationDerivation: "DeregistrationDerivation",
+  DailyHistoryCoverage: "DailyHistoryCoverage",
   IntensityDistribution: "IntensityDistribution",
   SubnetBurnHistoryArtifact: "SubnetBurnHistory",
   SubnetBurnHistoryPoint: "SubnetBurnHistoryPoint",
@@ -472,6 +473,8 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   SubnetTurnoverArtifactChangesValidatorsExited: "TurnoverValidatorChange",
   SubnetValidatorEconomicsArtifact: "SubnetValidatorEconomics",
   SubnetValidatorEconomicsHistoryArtifact: "SubnetValidatorEconomicsHistory",
+  SubnetValidatorEconomicsHistoryArtifactCoverage:
+    "ValidatorEconomicsHistoryCoverage",
   SubnetValidatorsArtifact: "SubnetValidatorList",
   SubnetValidatorsArtifactValidators: "NeuronState",
   SubnetWeightSettersArtifact: "SubnetWeightSetters",

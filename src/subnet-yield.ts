@@ -8,6 +8,7 @@
 // Null-safe: a cold/empty subnet yields a zeroed, empty-neuron card (never throws).
 
 import { inYieldSpread } from "./yield-stake-floor.ts";
+import { dailyHistoryCoverage } from "./neuron-history.ts";
 import { median, percentile } from "./lib/stats.ts";
 import {
   nonNegativeCellOrNull,
@@ -326,8 +327,8 @@ export function buildSubnetYieldHistory(
     if (!byDate.has(date)) byDate.set(date, []);
     byDate.get(date)?.push(row);
   }
-  let dates = [...byDate.keys()];
-  if (capped && dates.length > 1) dates = dates.slice(0, -1);
+  const dates = [...byDate.keys()];
+  if (capped) dates.pop();
   const points = dates.map((date) =>
     yieldHistoryPoint(date, byDate.get(date) ?? []),
   );
@@ -336,6 +337,7 @@ export function buildSubnetYieldHistory(
     netuid,
     window: window ?? null,
     point_count: points.length,
+    ...dailyHistoryCoverage(points),
     points,
   };
 }

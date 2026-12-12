@@ -56,6 +56,7 @@ import {
   BittensorNetworkSchema,
   ConcentrationMetricsSchema,
   CurationLevelSchema,
+  DailyHistoryCoverageSchema,
   HealthStatusSchema,
   PartnershipMetadataSchema,
   PartnershipTierSchema,
@@ -844,6 +845,7 @@ register(
   ValidatorEconomicsHistoryPointSchema,
   "ValidatorEconomicsHistoryPoint",
 );
+register(DailyHistoryCoverageSchema, "DailyHistoryCoverage");
 register(
   SubnetValidatorEconomicsHistoryArtifactSchema,
   "SubnetValidatorEconomicsHistoryArtifact",
