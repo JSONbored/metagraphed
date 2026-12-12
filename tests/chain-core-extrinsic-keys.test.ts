@@ -43,7 +43,10 @@ const store = {
       .rows as Row[];
   },
 };
-const env = { NATIVE_CHAIN_READ_STORE: { tables: [], store } };
+const env = {
+  NATIVE_PROJECTIONS: "enabled",
+  NATIVE_CHAIN_READ_STORE: { tables: [], store },
+};
 
 beforeAll(async () => {
   db = new PGlite();
