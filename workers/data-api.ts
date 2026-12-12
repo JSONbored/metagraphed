@@ -6525,7 +6525,7 @@ const SERVED_VALIDATOR_DIRECTORY = coalescedReadMemo(
 const SERVED_ACCOUNT_MEMBERSHIPS = coalescedReadMemo(
   async (live: NeuronLiveStore) => {
     const rows = await live.directoryRows();
-    return rows.length ? Object.freeze(rows) : null;
+    return rows?.length ? Object.freeze(rows) : null;
   },
   CACHE_SECONDS.short * 1000,
 );
