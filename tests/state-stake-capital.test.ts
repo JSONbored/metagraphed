@@ -19,6 +19,7 @@ import {
   SUBNET_POOL_TOTALS_SQL,
   SUBNET_PRICES_SQL,
 } from "../src/db/state-stake-capital.ts";
+import * as finneySs58 from "../src/finney-ss58.ts";
 import { validatorCapital } from "../src/metagraph-neurons.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
@@ -386,19 +387,23 @@ describe("stake capital from the state tables", () => {
 
   test("one read of the population's totals serves every request on it, refreshed behind them after a minute", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
+    const validate = vi.spyOn(finneySs58, "isFinneySs58Address");
     try {
       vi.setSystemTime(Date.parse(NEWEST));
       const { state, store: shared } = controlled();
       const population = [ss58(C), ss58(D), ss58(V)];
       const first = (await shared.accountsTotals(population))!;
+      assert.equal(validate.mock.calls.length, population.length);
       // Every later request in the minute, in any order, is the same read:
       // the aggregate's cost is paid once, never once per page.
+      const reordered = [ss58(V), ss58(D), ss58(C), ss58(C)];
       for (let i = 0; i < 4; i += 1)
         assert.equal(
-          (await shared.accountsTotals([...population].reverse()))!.totals,
+          (await shared.accountsTotals([...reordered]))!.totals,
           first.totals,
         );
       assert.equal(state.sent, 1);
+      assert.equal(validate.mock.calls.length, population.length);
       // C's holding doubles; past the minute, requests are answered from the
       // held totals while ONE refresh reads the next, even while that read
       // has not returned: no request waits on the aggregate.
@@ -423,10 +428,19 @@ describe("stake capital from the state tables", () => {
       const fresh = (await shared.accountsTotals(population))!;
       assert.ok(Math.abs(fresh.totals.get(ss58(C))! - 302) < 1e-9);
       assert.equal(state.sent, 2);
-      // Another set is its own read.
-      await shared.accountsTotals([ss58(C)]);
+      assert.equal(validate.mock.calls.length, population.length);
+      // Changing one address revalidates the whole set, even at the same size.
+      const changed = await shared.accountsTotals([
+        ss58(C),
+        ss58(D),
+        "not-an-address",
+      ]);
+      assert.equal(validate.mock.calls.length, 2 * population.length);
+      assert.ok(changed?.totals.has(ss58(C)));
+      assert.equal(changed?.totals.has("not-an-address"), false);
       assert.equal(state.sent, 3);
     } finally {
+      validate.mockRestore();
       vi.useRealTimers();
     }
   });
