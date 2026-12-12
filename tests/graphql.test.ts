@@ -14458,6 +14458,43 @@ describe("graphql — subnet idle-stake/stake-flow/events/history/prometheus (#7
     });
   });
 
+  test("subnet_stake_flow uses the covered market window before the chain core", async () => {
+    const { queries, ...core } = chainCoreStakeFlowEnv([]);
+    const env = {
+      ...core,
+      MARKET_STORE: marketStoreDouble({
+        coverage: async () => ({
+          complete_from: "1",
+          complete_through: "2",
+          from_ms: 0,
+          until_ms: Date.now() - 3_600_000,
+        }),
+        flow: async () => ({
+          staked: "10000000000",
+          unstaked: "4500000000",
+          stake_events: 3,
+          unstake_events: 2,
+        }),
+      }),
+    };
+    const { body } = await gql(
+      `{ subnet_stake_flow(netuid: 7, window: "7d", direction: "out") {
+          window total_staked_tao total_unstaked_tao net_flow_tao stake_events unstake_events
+        } }`,
+      env as unknown as Env,
+    );
+    assert.equal(body.errors, undefined);
+    assert.deepEqual(body.data.subnet_stake_flow, {
+      window: "7d",
+      total_staked_tao: 0,
+      total_unstaked_tao: 4.5,
+      net_flow_tao: -4.5,
+      stake_events: 0,
+      unstake_events: 2,
+    });
+    assert.deepEqual(queries, []);
+  });
+
   test("subnet_stake_flow forwards window/direction and unwraps { data }", async () => {
     // #10190: the tier is retired; the chain core's account index answers.
     // The builder SUMS these rows into the card -- net_flow_tao is derived

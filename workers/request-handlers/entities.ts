@@ -656,12 +656,7 @@ import { withAlphaVolumeUsd } from "../../src/alpha-usd-overlay.ts";
 import { withUsdAtTx } from "../../src/price-at-tx.ts";
 import { readTaoUsdCurrentKv } from "../tao-usd-current.ts";
 import { buildAccountStakeFlow } from "../../src/account-stake-flow.ts";
-import { loadSubnetStakeFlowFromMarket } from "../../src/subnet-stake-flow-market.ts";
-import {
-  loadSubnetStakeFlowFromChainCore,
-  UNCACHED_STAKE_FLOW_COLD_DAYS,
-} from "../../src/chain-core-stake-flow.ts";
-import { selectedMarketStore } from "../../src/market-store.ts";
+import { loadSubnetStakeFlow } from "../../src/subnet-stake-flow-market.ts";
 import {
   buildValidatorNominators,
   NOMINATOR_WINDOWS,
@@ -5025,29 +5020,10 @@ export async function handleSubnetStakeFlow(
     DEFAULT_STAKE_FLOW_WINDOW,
   );
   const direction = routeText(url, "direction");
-  // The typed table first (migration 0074): the buy and sell legs of the
-  // market build's hourly candles, wherever its coverage holds the window
-  // whole; this subnet's groups of the chain core's account index otherwise
-  // (src/chain-core-stake-flow.ts). Each reader declines (null) when it
-  // cannot answer faithfully, which keeps the zeroed card as the floor. An
-  // edge-cache miss reaches here, so a window past the uncached cap answers
-  // only from an aggregate the memo already holds, as GraphQL's and MCP's do.
-  let market: ReturnType<typeof selectedMarketStore>;
-  try {
-    market = selectedMarketStore(env);
-  } catch {
-    market = null;
-  }
-  const projected =
-    (await loadSubnetStakeFlowFromMarket(market, netuid, {
-      window: windowParam,
-      direction,
-    })) ??
-    (await loadSubnetStakeFlowFromChainCore(env, netuid, {
-      window: windowParam,
-      direction,
-      coldDaysMax: UNCACHED_STAKE_FLOW_COLD_DAYS,
-    }));
+  const projected = await loadSubnetStakeFlow(env, netuid, {
+    window: windowParam,
+    direction,
+  });
   const { data, generatedAt } = projected ?? {
     data: buildStakeFlow([], netuid, { window: windowParam }),
     generatedAt: null,

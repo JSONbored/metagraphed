@@ -6,6 +6,7 @@ import { installNativeSurfaceFixtures } from "./helpers/native-surface-fixtures.
 installNativeSurfaceFixtures();
 import { nativeOwnershipEnv } from "./helpers/native-ownership-env.ts";
 import { nativeRuntimeEnv } from "./helpers/native-runtime-env.ts";
+import { marketStoreDouble } from "./helpers/market-store-double.ts";
 import { nativeDetailReaders } from "./helpers/native-detail-readers.ts";
 import { nativeAccountRow } from "./helpers/native-account-row.ts";
 import * as accountFeeds from "../src/indexed-account-feeds.ts";
@@ -25122,6 +25123,44 @@ describe("MCP account_events-tier subnet/validator activity tools — Postgres t
 // and the DATA_API mock here must nest the marker under `data` to exercise
 // that unwrap, not sit at the top level like the flat-shaped CASES tools.
 describe("MCP get_subnet_stake_flow / get_subnet_volume — Postgres tier wiring", () => {
+  test("get_subnet_stake_flow serves a long window covered by the market store", async () => {
+    const { queries, ...core } = chainCoreStakeFlowEnv([]);
+    const env = {
+      ...core,
+      MARKET_STORE: marketStoreDouble({
+        coverage: async () => ({
+          complete_from: "1",
+          complete_through: "2",
+          from_ms: 0,
+          until_ms: Date.now() - 3_600_000,
+        }),
+        flow: async () => ({
+          staked: "10000000000",
+          unstaked: "4500000000",
+          stake_events: 3,
+          unstake_events: 2,
+        }),
+      }),
+    };
+    const res = await callTool(
+      "get_subnet_stake_flow",
+      { netuid: 7, window: "90d" },
+      { env },
+    );
+    assert.equal(res.body.result.isError, false);
+    assert.deepEqual(res.body.result.structuredContent, {
+      schema_version: 1,
+      netuid: 7,
+      window: "90d",
+      total_staked_tao: 10,
+      total_unstaked_tao: 4.5,
+      net_flow_tao: 5.5,
+      stake_events: 3,
+      unstake_events: 2,
+    });
+    assert.deepEqual(queries, []);
+  });
+
   test("get_subnet_stake_flow reads one subnet's rows from the chain core", async () => {
     // WAS an assertion on "/api/v1/subnets/7/stake-flow?window=30d&direction=all"
     // and a `marker` echoed back from the mocked tier. The flag forwards nothing.
