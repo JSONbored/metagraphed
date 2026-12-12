@@ -135,6 +135,8 @@ export function BasketsSection({ ss58 }: { ss58: string }) {
   const loading = nearViewport && baskets.isPending;
   const rows = loading || baskets.isError ? [] : (baskets.data?.data.positions ?? []);
   const totals = rootClaimTotals(rows);
+  const missingClaimTotals =
+    rows.length > 0 && (totals.redeemable === null || totals.forfeited === null);
   const claimRows = claims.data?.data?.claims ?? [];
 
   const cells: FactCells = [
@@ -206,6 +208,7 @@ export function BasketsSection({ ss58 }: { ss58: string }) {
               ? "Basket positions unavailable"
               : [
                   accountBasketsNote(baskets.data?.data),
+                  missingClaimTotals ? "Claim preview incomplete for this account" : null,
                   claims.isPending ? null : basketClaimsNote(claims.data?.data),
                 ]
                   .filter(Boolean)
