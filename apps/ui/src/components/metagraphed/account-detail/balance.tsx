@@ -47,6 +47,7 @@ export function BalanceHistory({ ss58 }: { ss58: string }) {
       {line.length > 1 ? (
         <LineWithWindow
           points={line}
+          daily
           window={{ from: line[0].t, to: line[line.length - 1].t }}
           unit="TAO"
           formatValue={fmtCompactTao}

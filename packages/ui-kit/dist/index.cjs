@@ -3307,17 +3307,30 @@ function placePoints(points, box = LINE_VIEWBOX, { zeroBaseline = false } = {}) 
     y: box.height - PAD_BOTTOM - (p.v - min) / range * (box.height - PAD_TOP - PAD_BOTTOM)
   }));
 }
-function smoothPath(points) {
+function smoothPath(points, maxGapMs) {
   if (points.length === 0) return "";
+  if (maxGapMs === void 0) return spanPath(points, 0, points.length, false);
+  const spans = [];
+  let start = 0;
+  for (let i = 1; i < points.length; i++) {
+    if (points[i].t - points[i - 1].t <= maxGapMs) continue;
+    spans.push(spanPath(points, start, i, true));
+    start = i;
+  }
+  spans.push(spanPath(points, start, points.length, true));
+  return spans.join(" ");
+}
+function spanPath(points, start, end, showIsolatedPoint) {
   const f = (n) => (Math.round(n * 100) / 100).toString();
-  if (points.length === 1) return `M${f(points[0].x)} ${f(points[0].y)}`;
-  let d = `M${f(points[0].x)} ${f(points[0].y)}`;
+  const first = points[start];
+  let d = `M${f(first.x)} ${f(first.y)}`;
+  if (end === start + 1 && showIsolatedPoint) return `${d} h0`;
   const k = 0.2;
-  for (let i = 0; i < points.length - 1; i++) {
-    const p0 = points[Math.max(0, i - 1)];
+  for (let i = start; i < end - 1; i++) {
+    const p0 = points[Math.max(start, i - 1)];
     const p1 = points[i];
     const p2 = points[i + 1];
-    const p3 = points[Math.min(points.length - 1, i + 2)];
+    const p3 = points[Math.min(end - 1, i + 2)];
     const c1x = p1.x + (p2.x - p0.x) * k;
     const c1y = p1.y + (p2.y - p0.y) * k;
     const c2x = p2.x - (p3.x - p1.x) * k;
@@ -3374,6 +3387,7 @@ function monthTicks(points) {
   return out;
 }
 var defaultFormat2 = (v) => String(v);
+var DAY_MS = 864e5;
 var dateFormat = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
@@ -3403,6 +3417,7 @@ function LineWithWindow({
   className,
   loading = false,
   zeroBaseline = false,
+  daily = false,
   animate = false,
   menu = true
 }) {
@@ -3429,6 +3444,7 @@ function LineWithWindow({
     );
   }
   const markerPoint = typeof marker === "number" ? placed.find((p) => p.t === marker) : void 0;
+  const maxGapMs = daily ? DAY_MS : void 0;
   const first = placed[0];
   const wStart = inside[0];
   const wEnd = inside[inside.length - 1];
@@ -3491,7 +3507,7 @@ function LineWithWindow({
                         "path",
                         {
                           className: "mg-line-muted",
-                          d: smoothPath(placed),
+                          d: smoothPath(placed, maxGapMs),
                           pathLength: "1"
                         }
                       ),
@@ -3499,7 +3515,7 @@ function LineWithWindow({
                         "path",
                         {
                           className: "mg-line-active",
-                          d: smoothPath(inside),
+                          d: smoothPath(inside, maxGapMs),
                           pathLength: "1"
                         }
                       ),

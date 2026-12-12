@@ -182,6 +182,7 @@ export function MomentumSection({
           <LineWithWindow
             id={`sn-${netuid}-price`}
             points={points}
+            daily
             window={{ from: points[0]!.t, to: points[points.length - 1]!.t }}
             unit="τ"
             formatValue={(v) => formatTao(v)}

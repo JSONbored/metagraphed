@@ -64,6 +64,8 @@ export interface LineWithWindowProps {
   loading?: boolean;
   /** Anchor non-negative count series to zero instead of exaggerating a narrow extent. */
   zeroBaseline?: boolean;
+  /** The source publishes UTC daily periods, so missing days break the line. */
+  daily?: boolean;
   /** Draw the line on mount; pair with a keyed metric switch to replay the transition. */
   animate?: boolean;
   /**
@@ -74,6 +76,7 @@ export interface LineWithWindowProps {
 }
 
 const defaultFormat = (v: number) => String(v);
+const DAY_MS = 86_400_000;
 const dateFormat = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
@@ -105,6 +108,7 @@ export function LineWithWindow({
   className,
   loading = false,
   zeroBaseline = false,
+  daily = false,
   animate = false,
   menu = true,
 }: LineWithWindowProps) {
@@ -136,6 +140,7 @@ export function LineWithWindow({
 
   const markerPoint =
     typeof marker === "number" ? placed.find((p) => p.t === marker) : undefined;
+  const maxGapMs = daily ? DAY_MS : undefined;
   const first = placed[0];
   const wStart = inside[0];
   const wEnd = inside[inside.length - 1];
@@ -198,12 +203,12 @@ export function LineWithWindow({
           >
             <path
               className="mg-line-muted"
-              d={smoothPath(placed)}
+              d={smoothPath(placed, maxGapMs)}
               pathLength="1"
             />
             <path
               className="mg-line-active"
-              d={smoothPath(inside)}
+              d={smoothPath(inside, maxGapMs)}
               pathLength="1"
             />
             {markerPoint ? (

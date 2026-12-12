@@ -430,6 +430,7 @@ export function HealthPage() {
           ) : points.length > 1 ? (
             <LineWithWindow
               points={points}
+              daily
               window={{ from: points[0]!.t, to: points[points.length - 1]!.t }}
               unit="% of probes answered"
               formatValue={(value) => `${value}%`}

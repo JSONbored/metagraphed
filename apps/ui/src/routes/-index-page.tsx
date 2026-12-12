@@ -411,6 +411,7 @@ export function OverviewPage() {
                 key={chainMetric}
                 id="home-chain"
                 points={points}
+                daily
                 window={{ from: points[0]!.t, to: points[points.length - 1]!.t }}
                 unit={chainMetric}
                 formatValue={(value) => fmtCount(value)}

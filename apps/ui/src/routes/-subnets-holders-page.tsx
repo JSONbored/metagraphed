@@ -356,6 +356,7 @@ export function SubnetHoldersPage() {
               <LineWithWindow
                 id={`sn-${netuid}-gini`}
                 points={points}
+                daily
                 window={{ from: points[0]!.t, to: points[points.length - 1]!.t }}
                 unit=""
                 formatValue={(v) => scoreStr(v)}

@@ -67,6 +67,24 @@ test.describe("Subnet detail secondary query states", () => {
     await expect(page.locator("#overview h1")).toBeInViewport();
   });
 
+  test("keeps missing price days open in the subnet chart", async ({ page }) => {
+    const candles = [
+      { bucket_start: Date.UTC(2026, 11, 7), close: 0.12 },
+      { bucket_start: Date.UTC(2026, 11, 8), close: 0.14 },
+      { bucket_start: Date.UTC(2026, 11, 10), close: 0.15 },
+    ];
+    await page.route("**/api/v1/subnets/19/ohlc*", (route) =>
+      route.fulfill({ json: { ok: true, data: { netuid: 19, candles } } }),
+    );
+    await gotoThroughRestart(page, "/subnets/19");
+    const chart = page.locator("#momentum [data-mg-line]");
+    await expect(chart.locator(".mg-line-active")).toHaveAttribute(
+      "d",
+      /^M[^M]* C[^M]* M[^M]* h0$/,
+    );
+    await expect(chart.locator(".mg-line-hit")).toHaveCount(3);
+  });
+
   test("links the subnet's emission chart and legend without changing series colors", async ({
     page,
   }) => {
