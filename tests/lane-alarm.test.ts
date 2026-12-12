@@ -1373,10 +1373,8 @@ describe("the published lane-alarm feed", () => {
     const lane = "chain-repost";
     const detail = "complete -- #9484619..=#9686000 re-posted";
     const checkedAt = NOW - 36 * HOUR;
-    for (const faultRates of [
-      {},
-      { [lane]: { sampled: 24, faulty: 8, since: checkedAt - 24 * HOUR } },
-    ]) {
+    const flapping = { sampled: 24, faulty: 8, since: checkedAt - 24 * HOUR };
+    for (const rate of [null, flapping]) {
       const feed = buildLaneAlarmFeed({
         ...base,
         latest: {
@@ -1388,7 +1386,7 @@ describe("the published lane-alarm feed", () => {
           }),
         },
         observedMaxGap: { [lane]: 10 * HOUR },
-        faultRates,
+        faultRates: rate ? { [lane]: rate } : {},
       });
       assert.deepEqual(feed.alarms, []);
       assert.match(
