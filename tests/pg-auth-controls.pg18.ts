@@ -55,7 +55,7 @@ const quotaRoute = (env: object, body: object) =>
 const clientIp = "203.0.113.9",
   apiKey = "mg_aValidOpaqueUnkeyGeneratedSuffix";
 
-function frontEnvironment() {
+function frontEnvironment(apiTier: "free" | "paid" = "paid") {
   const policies = [
     DATA_TIERED_RATE_LIMIT,
     MCP_TIERED_RATE_LIMIT,
@@ -123,7 +123,7 @@ function frontEnvironment() {
             managed: true,
             keyId: "key_fixture",
             accountId: "42",
-            tier: "paid",
+            tier: apiTier,
           });
         throw new Error(`Unexpected data request ${path}`);
       },
@@ -675,6 +675,85 @@ describe(
       );
       assert.equal(mcp.status, 429);
       assert.equal(front.calls.length, 0);
+    });
+
+    it("admits one anonymous export against the shared native data budget", async () => {
+      const front = frontEnvironment();
+      const read = (path: string) =>
+        handleRequest(
+          new Request(`https://api.metagraph.sh${path}?limit=1`, {
+            headers: { "cf-connecting-ip": clientIp },
+          }),
+          front.env,
+        );
+      const exportPath = "/api/v1/export/chain-events";
+      const outcomes = await Promise.all([read(exportPath), read(exportPath)]);
+      assert.deepEqual(outcomes.map((res) => res.status).sort(), [200, 429]);
+      assert.equal((await read("/api/v1/chain-events")).status, 429);
+      assert.equal(
+        (
+          await control.query(
+            "SELECT sum(requests)::int AS units FROM auth.rate_limit_buckets WHERE binding='DATA_RATE_LIMITER'",
+          )
+        ).rows[0].units,
+        60,
+      );
+      assert.deepEqual(errors, []);
+    });
+
+    it("debits the same export weight from a free key's native minute budget", async () => {
+      const front = frontEnvironment("free");
+      await prime("DATA_RATE_LIMITER_KEYED", "data:free:42", 240);
+      const read = () =>
+        handleRequest(
+          new Request(
+            "https://api.metagraph.sh/api/v1/export/chain-events?limit=1",
+            { headers: { authorization: `Bearer ${apiKey}` } },
+          ),
+          front.env,
+        );
+      const outcomes = await Promise.all([read(), read()]);
+      assert.deepEqual(outcomes.map((res) => res.status).sort(), [200, 429]);
+      assert.equal(
+        (
+          await control.query(
+            "SELECT sum(requests)::int AS units FROM auth.rate_limit_buckets WHERE binding='DATA_RATE_LIMITER_KEYED'",
+          )
+        ).rows[0].units,
+        300,
+      );
+      assert.equal(
+        front.calls.filter((call) => call.path.endsWith("/quota")).length,
+        0,
+      );
+      assert.deepEqual(errors, []);
+    });
+
+    it("debits the export weight from a paid key's minute and daily budgets on a network route", async () => {
+      const front = frontEnvironment();
+      const response = await handleRequest(
+        new Request(
+          "https://api.metagraph.sh/api/v1/finney/export/chain-events?limit=1",
+          { headers: { authorization: `Bearer ${apiKey}` } },
+        ),
+        front.env,
+      );
+      assert.equal(response.status, 200);
+      assert.equal(
+        (
+          await control.query(
+            "SELECT sum(requests)::int AS units FROM auth.rate_limit_buckets WHERE binding='DATA_RATE_LIMITER_PAID'",
+          )
+        ).rows[0].units,
+        60,
+      );
+      assert.deepEqual(
+        front.calls
+          .filter((call) => call.path.endsWith("/quota"))
+          .map((call) => call.body?.cost),
+        [60],
+      );
+      assert.deepEqual(errors, []);
     });
 
     it("MCP prices deferred cost once and preserves native cache and blocklist precedence", async () => {

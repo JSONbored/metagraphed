@@ -28,6 +28,7 @@ import {
   type ApiKeyValidationResult,
 } from "../src/api-key-validation.ts";
 import { routeCost } from "../src/route-cost-weights.ts";
+import type { NativeRateLimit } from "../src/pg-rate-limits.ts";
 import { evaluateBlock, type BlockVerdict } from "../src/api-key-abuse.ts";
 import { DEFAULT_ACCOUNT_KIND, type AccountKind } from "../src/account-kind.ts";
 import { recordOrNull } from "../src/read-store.ts";
@@ -54,10 +55,10 @@ import { selectedAccountStateStore } from "../src/account-state-store.ts";
 export function rateLimiterBinding(
   env: unknown,
   name: string,
-): RateLimit | undefined {
+): NativeRateLimit | undefined {
   const binding = recordOrNull(env)?.[name];
-  return typeof (binding as RateLimit | undefined)?.limit === "function"
-    ? (binding as RateLimit)
+  return typeof (binding as NativeRateLimit | undefined)?.limit === "function"
+    ? (binding as NativeRateLimit)
     : undefined;
 }
 
@@ -373,18 +374,18 @@ export async function applyTieredRateLimit(
   request: Request,
   env: Env,
   config: TieredRateLimitConfig,
-  /**
-   * What this request costs, when its pathname cannot say. Only the daily quota
-   * uses it; the per-minute limiter counts requests, not units.
-   */
   {
     costUnits,
     deferQuota,
+    minuteCostUnits,
     oauthIdentity,
     clientIdentity,
     paidIdentity,
   }: {
+    /** A daily quota override for work the pathname cannot price. */
     costUnits?: number;
+    /** A weighted minute debit, also used for the daily quota by default. */
+    minuteCostUnits?: number;
     /**
      * An ALREADY-VERIFIED OAuth caller and the tier resolved for them
      * (#11562). Supplied by the surface that holds the OAuth context; this
@@ -430,6 +431,8 @@ export async function applyTieredRateLimit(
     deferQuota?: boolean;
   } = {},
 ): Promise<TieredRateLimitResult> {
+  const minuteDebit =
+    minuteCostUnits === undefined ? {} : { cost: minuteCostUnits };
   // An explicitly-passed identity wins; otherwise honour a payment the router
   // already settled for this exact request.
   const settledPayment = paidIdentity ?? paidCalls.get(request) ?? null;
@@ -579,6 +582,7 @@ export async function applyTieredRateLimit(
                     `x402:${settledPayment.payer}`
                   : `ip:${resolveClientIp(request)}`
         }`,
+        ...minuteDebit,
       });
       if (!success) return { allowed: false, ...result };
     }
@@ -600,7 +604,7 @@ export async function applyTieredRateLimit(
         accountId,
         accountKind,
         policy.dailyUnits,
-        costUnits,
+        costUnits ?? minuteCostUnits,
       );
       if (quota && !quota.allowed) {
         return { allowed: false, ...result, quota };
@@ -624,6 +628,7 @@ export async function applyTieredRateLimit(
   if (!limiter?.limit) return { allowed: true, ...anonymous };
   const { success } = await limiter.limit({
     key: `${config.keyPrefix}:${resolveClientIp(request)}`,
+    ...minuteDebit,
   });
   return { allowed: success, ...anonymous };
 }

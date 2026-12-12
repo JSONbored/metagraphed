@@ -101,6 +101,13 @@ function ask(headers: Record<string, string> = {}) {
   });
 }
 
+function exportEvents(headers: Record<string, string> = {}, method = "GET") {
+  return new Request(
+    "https://api.metagraph.sh/api/v1/export/chain-events?limit=1",
+    { method, headers },
+  );
+}
+
 /**
  * Stub the global fetch for the duration of one call.
  *
@@ -357,9 +364,18 @@ describe("payment method preflight", () => {
   });
 
   test.each(["GET", "HEAD"])(
-    "still settles a supported export %s",
+    "settles an optional export payment on %s using the payer's rate limit",
     async (method) => {
-      const env = paid();
+      const payerDebits: { key: string; cost?: number }[] = [];
+      const env = paid({
+        DATA_RATE_LIMITER: { limit: async () => ({ success: false }) },
+        DATA_RATE_LIMITER_PAID: {
+          async limit(input: { key: string; cost?: number }) {
+            payerDebits.push(input);
+            return { success: true };
+          },
+        },
+      });
       const acceptedExport = paymentRequirements(
         resolveX402Config(env)!,
         x402PriceFor("/api/v1/export/chain-events")!.atomicAmount,
@@ -373,15 +389,19 @@ describe("payment method preflight", () => {
         ),
         () =>
           handleRequest(
-            new Request("https://api.metagraph.sh/api/v1/export/chain-events", {
-              method,
-              headers: {
+            exportEvents(
+              {
                 [X402_SIGNATURE_HEADER]: btoa(JSON.stringify(exportPayment)),
               },
-            }),
+              method,
+            ),
             env,
           ),
       );
+      assert.equal(res.status, 200);
+      assert.deepEqual(payerDebits, [
+        { key: "data:paid:x402:0xpayer", cost: 60 },
+      ]);
       const receipt = res.headers.get(X402_RESPONSE_HEADER);
       assert.ok(receipt);
       assert.equal((JSON.parse(atob(receipt)) as Row).transaction, "0xtx");
@@ -859,21 +879,22 @@ test("durable consumption denies repeat execution and use on a different request
   assert.equal(conflict.headers.get("payment-required"), null);
 });
 
-test("quotes and discovery fail closed when durable payment storage is unowned or unbound", async () => {
+test("payments and discovery fail closed when durable storage is unowned or unbound", async () => {
   for (const values of [
     {},
     { X402_ATTEMPT_STORE: null },
     { X402_ATTEMPT_STORE: { get: async () => null } },
   ]) {
     const env = mockEnv({ X402_PAY_TO: PAY_TO, ...values });
-    for (const path of ["/.well-known/x402", "/api/v1/export/chain-events"]) {
-      const res = await handleRequest(
-        new Request(`https://api.metagraph.sh${path}`),
-        env,
-      );
+    for (const request of [
+      new Request("https://api.metagraph.sh/.well-known/x402"),
+      exportEvents({ [X402_SIGNATURE_HEADER]: payment }),
+    ]) {
+      const res = await handleRequest(request, env);
       assert.equal(res.status, 503);
       assert.equal(res.headers.get("payment-required"), null);
     }
+    assert.equal((await handleRequest(exportEvents(), env)).status, 200);
   }
 });
 
@@ -891,28 +912,34 @@ test("optional free traffic does not discover capabilities or read payment state
 });
 
 test("a failed capability lookup cannot produce a quote or discovery advertisement", async () => {
-  for (const path of ["/.well-known/x402", "/api/v1/export/chain-events"]) {
+  for (const request of [
+    new Request("https://api.metagraph.sh/.well-known/x402"),
+    exportEvents({ [X402_SIGNATURE_HEADER]: payment }),
+  ]) {
     resetModuleState();
     const response = await withFetch(
       (async () => Response.json({ kinds: [] })) as typeof fetch,
-      () =>
-        handleRequest(new Request(`https://api.metagraph.sh${path}`), paid()),
+      () => handleRequest(request, paid()),
     );
     assert.equal(response.status, 503);
     assert.equal(response.headers.get("payment-required"), null);
   }
 });
 
-test("anonymous discovery and unpaid quotes reuse one journal probe, not a transaction per call", async () => {
+test("discovery reuses one journal probe while anonymous exports skip payment state", async () => {
   const fixture = createX402Fixture();
   fixtures.push(fixture);
   const env = paid({ X402_ATTEMPT_STORE: fixture.store });
   for (let i = 0; i < 3; i++)
-    for (const path of ["/.well-known/x402", "/api/v1/export/chain-events"]) {
+    for (const request of [
+      new Request("https://api.metagraph.sh/.well-known/x402"),
+      exportEvents(),
+    ]) {
       const response = await withFetch(facilitator({}, {}), () =>
-        handleRequest(new Request(`https://api.metagraph.sh${path}`), env),
+        handleRequest(request, env),
       );
-      assert.equal(response.status, path.endsWith("x402") ? 200 : 402);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("payment-required"), null);
     }
   assert.equal(
     fixture.statements.filter((s) => s.text.startsWith("SELECT")).length,
@@ -920,8 +947,9 @@ test("anonymous discovery and unpaid quotes reuse one journal probe, not a trans
   );
 });
 
-test("an unmigrated or unreachable journal never advertises mainnet payment", async () => {
+test("an unmigrated journal refuses discovery and explicit payment", async () => {
   const fixture = createX402Fixture();
+  fixtures.push(fixture);
   fixture.fail(
     new Error('relation "app.x402_payment_attempts" does not exist'),
   );
@@ -929,14 +957,15 @@ test("an unmigrated or unreachable journal never advertises mainnet payment", as
     X402_PAY_TO: PAY_TO,
     X402_ATTEMPT_STORE: fixture.store,
   });
-  for (const path of ["/.well-known/x402", "/api/v1/export/chain-events"]) {
-    const response = await handleRequest(
-      new Request(`https://api.metagraph.sh${path}`),
-      env,
-    );
+  for (const request of [
+    new Request("https://api.metagraph.sh/.well-known/x402"),
+    exportEvents({ [X402_SIGNATURE_HEADER]: payment }),
+  ]) {
+    const response = await handleRequest(request, env);
     assert.equal(response.status, 503);
     assert.equal(response.headers.get("payment-required"), null);
   }
+  assert.equal((await handleRequest(exportEvents(), env)).status, 200);
 });
 
 test("a payment header over the per-client ceiling reads no journal and reaches no facilitator", async () => {

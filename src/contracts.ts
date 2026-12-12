@@ -2449,7 +2449,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "export-chain-events",
     "/metagraph/export/chain-events.json",
-    "The all-events feed from the chain core as a single unpaginated export (newest first), served live at /api/v1/export/chain-events (no static file). Same rows and same filters as /api/v1/chain-events; what differs is the ceiling -- up to 25,000 events in one call against that route's 100 -- and that the call REQUIRES an x402 payment. See /.well-known/x402.",
+    "The all-events feed from the chain core as a single unpaginated export (newest first), served live at /api/v1/export/chain-events (no static file). The export uses the same rows and filters as /api/v1/chain-events and allows up to 25,000 events per request under export rate limits.",
     "ChainEventsFeedArtifact",
     COMPUTED_LIVE,
   ),
@@ -5401,7 +5401,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/export/chain-events",
     "/metagraph/export/chain-events.json",
-    "Fetch up to 25,000 chain events in one call -- the same rows, filters and ordering as /api/v1/chain-events, without the 100-row page ceiling or the cursor bookkeeping that comes with it. ?pallet / ?method narrow by event id; ?before reads down from a block number, which is how a caller walks a large range in deliberate chunks; ?limit caps the call (<=25000, default 5000). REQUIRES PAYMENT: this route answers 402 with an x402 quote when no payment is presented, on Base or Solana -- see /.well-known/x402. It is the one family that does; every other route on this API serves an unpaid caller normally. Served live, no static file.",
+    "Fetch up to 25,000 chain events in one call, with the same rows, filters and ordering as /api/v1/chain-events. Use ?pallet and ?method to narrow by event id, ?before to read down from a block, and ?limit to cap results (<=25000, default 5000). An anonymous export uses 60 units of the shared 60-unit data budget over 60 seconds. See /.well-known/x402 for optional payment and additional headroom. Served live, no static file.",
     "short",
     ["chain", "analytics"],
     // `[]`, with the parameters declared path-keyed in
@@ -7561,7 +7561,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "global-validators": "Fetch the network-wide validator leaderboard",
   "account-summary": "Fetch a cross-subnet activity summary for one account",
   health: "Fetch aggregate health across all probed surfaces",
-  // The paid export tier. Needs a label for the same reason the other
+  // The bulk export needs a label for the same reason the other
   // catalogued routes do, and for one more: `pay catalog check` falls back to
   // `description` when `summary` is absent and then applies its 63-character
   // limit to THAT -- so a route with no short label is reported as having a
@@ -8308,9 +8308,9 @@ export function buildOpenApiArtifact(
       version: CONTRACT_VERSION,
       description:
         "Public API over Metagraphed registry artifacts and Bittensor chain data. " +
-        "Each operation declares its HTTP method. Anonymous access is rate-limited; " +
-        "supported operations accept optional x402 payment for additional headroom, " +
-        "and bulk exports require payment. JSON artifact responses use the stable " +
+        "Each operation declares its HTTP method. Anonymous access is rate-limited. " +
+        "Supported operations accept optional x402 payment for additional headroom. " +
+        "JSON artifact responses use the stable " +
         "envelope `{ ok, schema_version, data, meta }` (API errors: `{ ok: false, error }`). " +
         "An x402 402 response is a direct payment quote; CSV, feeds, and streams " +
         "use their declared media types. Cacheable responses carry `ETag` + " +

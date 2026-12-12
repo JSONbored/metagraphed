@@ -1147,10 +1147,10 @@ describe("buildSubnetValidatorEconomicsHistoryPayload", () => {
       7,
       "30d",
       {
-        loadEconomicsRow: async () => ({
+        loadEconomicsRow: (async () => ({
           row: { max_validators: 32 },
           generatedAt: null,
-        }),
+        })) as never,
       },
     );
     assert.deepEqual(data.coverage, {

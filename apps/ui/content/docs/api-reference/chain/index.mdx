@@ -140,7 +140,7 @@ description: Every Chain endpoint in the metagraphed API, with its method and pa
 - [Evm Transactions](/docs/api-reference/chain/evm-transactions) — `GET /api/v1/evm/transactions`\
   Fetch the newest EVM transactions, newest first, from the chain core's Ethereum.Executed events: each one's hash, block, sender, recipient (the new contract's address on a create), status and exit reason.
 - [Export Chain Events](/docs/api-reference/chain/export-chain-events) — `GET /api/v1/export/chain-events`\
-  Fetch up to 25,000 chain events in one call -- the same rows, filters and ordering as /api/v1/chain-events, without the 100-row page ceiling or the cursor bookkeeping that comes with it.
+  Fetch up to 25,000 chain events in one call, with the same rows, filters and ordering as /api/v1/chain-events.
 - [Gamma Deposits](/docs/api-reference/chain/gamma-deposits) — `GET /api/v1/gamma/deposits`\
   Fetch the chain's Gamma deposit state (#13164): each deposit's owning account and hotkey, subnet, balance (SubtensorModule.GammaDeposits; u64 atomic units as a decimal string), authorized spender, daily spend cap and closed-at block with its capture stamp, largest balance first and store-capped.
 - [Gamma Spends](/docs/api-reference/chain/gamma-spends) — `GET /api/v1/gamma/spends`\

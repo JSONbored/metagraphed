@@ -197,15 +197,16 @@ export function SettingsPage() {
                       >
                         Browse validators
                       </Link>
-                      <Link
-                        to="/accounts"
-                        className="mg-section-more min-h-11 inline-flex items-center"
-                      >
-                        Browse accounts
-                      </Link>
                     </div>
                   </div>
                 )}
+                <Link
+                  to="/accounts"
+                  hash="account-lookup"
+                  className="mg-section-more min-h-11 inline-flex items-center"
+                >
+                  Look up an account
+                </Link>
                 <div className="border-t border-rule pt-6 space-y-3">
                   <h3 className="text-13 font-medium text-ink-strong">Wallet connection</h3>
                   <WalletConnectPanel />
