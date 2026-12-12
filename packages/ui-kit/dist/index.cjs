@@ -3079,7 +3079,6 @@ function StackedColumns({
         "--mg-stack-gap": `${gap}px`
       },
       children: [
-        /* @__PURE__ */ jsxRuntime.jsx(ChartTooltip, { top: 110 }),
         /* @__PURE__ */ jsxRuntime.jsx(
           "div",
           {
@@ -3126,6 +3125,7 @@ function StackedColumns({
             ] })
           }
         ),
+        /* @__PURE__ */ jsxRuntime.jsx(ChartTooltip, { top: 110 }),
         !loading && menu ? /* @__PURE__ */ jsxRuntime.jsx("div", { className: "mg-chart-foot", children: /* @__PURE__ */ jsxRuntime.jsx(
           ChartMenu,
           {
