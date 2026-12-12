@@ -695,12 +695,16 @@ describe("the distribution's degrade arms (#11096)", () => {
       { uid: 0, hotkey: "5A", validator_permit: false, emission_tao: 2 },
       { uid: 1, hotkey: "5B", validator_permit: false, emission_tao: 1 },
     ];
-    const e = buildSubnetEmissionSplitHistory(rows, 7, {})
-      .miner_earnings as Row;
+    const uncapped = buildSubnetEmissionSplitHistory(rows, 7);
+    const e = uncapped.miner_earnings as Row;
+    assert.equal(uncapped.days_covered, 0);
     assert.equal(e.earning_miner_count, 2);
     assert.equal(e.basis_date, null);
     assert.equal(e.p50_alpha_day, null, "no point, no day total");
     assert.equal(e.p50_usd_day, null);
+    const capped = buildSubnetEmissionSplitHistory(rows, 7, { capped: true });
+    assert.equal(capped.days_covered, 0);
+    assert.equal(capped.miner_earnings, null);
   });
 });
 

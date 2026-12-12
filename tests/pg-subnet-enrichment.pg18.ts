@@ -109,7 +109,8 @@ async function compare() {
     const body = await actual.text();
     const recorded = reference.next(route);
     if (
-      route === "concentration/history" || route === "emission-split/history"
+      route === "concentration/history" ||
+      route === "emission-split/history"
     ) {
       assertDailyHistoryCoverage(body, recorded, route);
     } else {

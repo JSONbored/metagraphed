@@ -634,14 +634,17 @@ export function buildSubnetEmissionSplitHistory(
   // so the distribution and its pricing basis are one object.
   const uidRao = new Map<number, bigint>();
   const seenUids = new Set<number>();
-  for (const [, dayRows] of days) {
+  // An uncapped read still describes undated UID shares without a monetary
+  // basis. A capped read can use only the retained, complete days.
+  const earningsGroups = capped ? days.map(([, dayRows]) => dayRows) : [list];
+  for (const dayRows of earningsGroups) {
     for (const row of dayRows) {
-      if (isValidator(row.validator_permit)) continue;
+      if (isValidator(row?.validator_permit)) continue;
       if (isBurnSink(row, burnOwner)) continue;
-      const uid = nonNegativeCellOrNull(row.uid);
+      const uid = nonNegativeCellOrNull(row?.uid);
       if (uid === null) continue;
       seenUids.add(uid);
-      const emission = nonNegativeCellOrNull(row.emission_tao);
+      const emission = nonNegativeCellOrNull(row?.emission_tao);
       if (emission !== null && emission > 0) {
         uidRao.set(uid, (uidRao.get(uid) ?? 0n) + toRaoBig(emission));
       }

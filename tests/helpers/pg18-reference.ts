@@ -8,7 +8,8 @@ export function assertDailyHistoryCoverage(
   label: string,
 ): void {
   assert(typeof recorded === "string", label);
-  const { oldest_day, newest_day, days_covered, ...original } = JSON.parse(body);
+  const { oldest_day, newest_day, days_covered, ...original } =
+    JSON.parse(body);
   assert.equal(JSON.stringify(original), recorded, label);
   const { points } = JSON.parse(recorded) as {
     points: { snapshot_date: string }[];
