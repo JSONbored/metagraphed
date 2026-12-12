@@ -170,7 +170,11 @@ interface EconomicsTrendAccumulator {
 // for a day only when NO subnet reported it.
 export function buildEconomicsTrends(
   rows: Row[] | null | undefined,
-  { window, capped }: { window?: unknown; capped?: boolean } = {},
+  {
+    window,
+    windowDays = null,
+    capped = false,
+  }: { window?: unknown; windowDays?: number | null; capped?: boolean } = {},
 ): Row {
   const byDay = new Map<unknown, EconomicsTrendAccumulator>(); // snapshot_date -> accumulator (insertion order = newest first)
   for (const r of rows || []) {
@@ -233,8 +237,8 @@ export function buildEconomicsTrends(
   // mid-day, so that day only holds the subnets that happened to fall inside the
   // cap — a spuriously small "network total". Drop that partial oldest day (the
   // last entry, since byDay is newest-first), matching buildConcentrationHistory.
-  let entries = [...byDay.entries()];
-  if (capped && entries.length > 1) entries = entries.slice(0, -1);
+  const entries = [...byDay.entries()];
+  if (capped) entries.pop();
   const days = entries.map(([snapshot_date, acc]) => ({
     snapshot_date,
     subnet_count: acc.subnet_count,
@@ -253,10 +257,14 @@ export function buildEconomicsTrends(
         ? roundDp(acc.emission_sum / acc.emission_seen, 6)
         : null,
   }));
+  const { oldest_day, days_covered } = dailyHistoryCoverage(days);
   return {
     schema_version: 1,
     window: window ?? null,
     day_count: days.length,
+    captured_from: oldest_day,
+    window_truncated:
+      capped || (windowDays !== null && days_covered < windowDays),
     days,
   };
 }

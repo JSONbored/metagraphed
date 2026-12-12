@@ -7948,6 +7948,8 @@ const rootValue = {
       schema_version: data.schema_version ?? 1,
       window: data.window ?? label,
       day_count: data.day_count ?? 0,
+      captured_from: data.captured_from,
+      window_truncated: data.window_truncated,
       days: data.days || [],
     };
   },

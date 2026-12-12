@@ -415,6 +415,8 @@ describe("handleEconomicsTrends", () => {
     assert.equal(body.data.day_count, 0);
     assert.deepEqual(body.data.days, []);
     assert.equal(body.data.window, "30d");
+    assert.equal(body.data.captured_from, null);
+    assert.equal(body.data.window_truncated, true);
   });
 
   test("rejects an invalid window", async () => {
@@ -550,6 +552,8 @@ describe("handleEconomicsTrends", () => {
       successEnvelopeSchema(EconomicsTrendsArtifactSchema),
     );
     assert.equal(body.data.day_count, 1);
+    assert.equal(body.data.captured_from, "2026-06-02");
+    assert.equal(body.data.window_truncated, true);
   });
 
   // RENAMED (#10190), same reason as the trajectory one above.
