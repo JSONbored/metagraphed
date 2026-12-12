@@ -8476,13 +8476,14 @@ function openApiExampleForRoute(
     return { ...example, data: buildSubnetPriceShareComposition(null) };
   }
   if (entry.id === "account-portfolio") {
-    const data = rowOf(example.data) ?? EMPTY_CONTRACT_ROW;
+    const pricedAt = "2026-06-01T00:00:00.000Z";
     return {
       ...example,
       data: {
-        ...data,
+        ...rowOf(example.data),
         total_stake_tao: 0.5,
         stake_concentration: null,
+        stake_priced_at: pricedAt,
         stake_breakdown: {
           root_stake_tao: 0.125,
           alpha_stake_tao: 0.375,
@@ -8492,7 +8493,7 @@ function openApiExampleForRoute(
               hotkey_count: 2,
               stake_alpha: 1.5,
               stake_tao: 0.375,
-              priced_at: data.stake_priced_at ?? null,
+              priced_at: pricedAt,
             },
           ],
         },

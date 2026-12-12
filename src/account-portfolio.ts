@@ -286,15 +286,16 @@ function accountStakeBreakdown(
       priced_at: tao === null ? null : oldestPriceStamp(positions),
     };
   }).sort((a, b) => a.netuid - b.netuid);
+  const root_stake_tao = round9(root);
   // Sum the published values so the rows and both totals reconcile at rao precision.
-  const alpha = subnets.every(({ stake_tao }) => stake_tao !== null)
-    ? round9(subnets.reduce((sum, row) => sum + (row.stake_tao ?? 0), 0))
-    : null;
-  return {
-    root_stake_tao: round9(root),
-    alpha_stake_tao: alpha,
-    subnets,
-  };
+  let alpha = 0;
+  for (const { stake_tao } of subnets) {
+    if (stake_tao === null) {
+      return { root_stake_tao, alpha_stake_tao: null, subnets };
+    }
+    alpha += stake_tao;
+  }
+  return { root_stake_tao, alpha_stake_tao: round9(alpha), subnets };
 }
 
 /** The card's capital fields from the seam's reads. */
