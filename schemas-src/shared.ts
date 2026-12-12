@@ -881,6 +881,17 @@ export function subnetHistoryArtifactSchema<PointSchema extends z.ZodType>(
     .strict();
 }
 
+export const DailyHistoryCoverageSchema = z
+  .object({
+    oldest_day: z.string().nullable(),
+    newest_day: z.string().nullable(),
+    days_covered: z.int().min(0),
+  })
+  .strict()
+  .describe(
+    "Earliest day, latest day, and number of distinct UTC days supported by this response. The count excludes days without supporting observations. Zero reports no supported days in the response.",
+  );
+
 /**
  * A per-subnet, offset-paged entry list -- ONE envelope, three entry types
  * (#10790).

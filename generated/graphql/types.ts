@@ -3165,6 +3165,14 @@ export type CurationMetadata = {
   verified_at?: Maybe<Scalars['String']['output']>;
 };
 
+/** Earliest day, latest day, and number of distinct UTC days supported by this response. The count excludes days without supporting observations. Zero reports no supported days in the response. */
+export type DailyHistoryCoverage = {
+  __typename?: 'DailyHistoryCoverage';
+  days_covered: Scalars['Int']['output'];
+  newest_day?: Maybe<Scalars['String']['output']>;
+  oldest_day?: Maybe<Scalars['String']['output']>;
+};
+
 /** A field's own statement that its zero is not a measurement (#9307): the stream it reads is uncurated or was never emitted, or the derivation behind it could not answer this request. Absent on every trustworthy answer. */
 export type DegradedInfo = {
   __typename?: 'DegradedInfo';
@@ -9905,6 +9913,8 @@ export type SubnetValidatorEconomics = {
 
 export type SubnetValidatorEconomicsHistory = {
   __typename?: 'SubnetValidatorEconomicsHistory';
+  /** Distinct days with neuron rows, reported emission, or a cap supported by a dated hyperparameter change. Zero emission is a reported observation. A recorded cap can support multiple days. Days using the current cap as a fallback are excluded from recorded cap coverage. */
+  coverage?: Maybe<ValidatorEconomicsHistoryCoverage>;
   /** Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
   field_sources: Scalars['JSON']['output'];
   netuid: Scalars['Int']['output'];
@@ -10101,10 +10111,13 @@ export type SubnetYield = {
   validator_count: Scalars['Int']['output'];
 };
 
-/** Per-day emission-yield distribution trend for one subnet (newest first) over a 7d/30d/90d window: the subnet-wide return plus the mean/median/p25/p75/p90 of the per-UID emission-per-stake yields. The return-rate twin of /concentration/history and the time-series companion to the /yield snapshot — the per-UID yield distribution (median/percentiles) is not reconstructable from the stake+emission totals in /history. Computed live from the neuron_daily rollup. */
+/** Per-day emission-yield distribution trend for one subnet (newest first) over a 7d/30d/90d window: the subnet-wide return plus the mean/median/p25/p75/p90 of the per-UID emission-per-stake yields. The return-rate twin of /concentration/history and the time-series companion to the /yield snapshot — the per-UID yield distribution (median/percentiles) is not reconstructable from the stake+emission totals in /history. Computed live from the neuron_daily rollup. Coverage gives the oldest and newest returned snapshot dates and counts the distinct days present. An empty series has zero returned days. */
 export type SubnetYieldHistory = {
   __typename?: 'SubnetYieldHistory';
+  days_covered?: Maybe<Scalars['Int']['output']>;
   netuid: Scalars['Int']['output'];
+  newest_day?: Maybe<Scalars['String']['output']>;
+  oldest_day?: Maybe<Scalars['String']['output']>;
   point_count: Scalars['Int']['output'];
   points: Array<SubnetYieldHistoryPoint>;
   schema_version: Scalars['Int']['output'];
@@ -10561,6 +10574,14 @@ export type ValidatorEconomicsExclusion = {
   __typename?: 'ValidatorEconomicsExclusion';
   netuid: Scalars['Int']['output'];
   reason: Scalars['String']['output'];
+};
+
+/** Distinct days with neuron rows, reported emission, or a cap supported by a dated hyperparameter change. Zero emission is a reported observation. A recorded cap can support multiple days. Days using the current cap as a fallback are excluded from recorded cap coverage. */
+export type ValidatorEconomicsHistoryCoverage = {
+  __typename?: 'ValidatorEconomicsHistoryCoverage';
+  emission_snapshots: DailyHistoryCoverage;
+  neuron_snapshots: DailyHistoryCoverage;
+  recorded_validator_cap: DailyHistoryCoverage;
 };
 
 /** One day's observed economics. The floors are read off the snapshot, not re-derived: StakeThreshold is sudo-settable, so re-running today's threshold against an old day would show a flat line across a governance change that actually moved the floor. */
@@ -11159,6 +11180,7 @@ export type ResolversTypes = ResolversObject<{
   CurationArtifactCuration: ResolverTypeWrapper<CurationArtifactCuration>;
   CurationList: ResolverTypeWrapper<CurationList>;
   CurationMetadata: ResolverTypeWrapper<CurationMetadata>;
+  DailyHistoryCoverage: ResolverTypeWrapper<DailyHistoryCoverage>;
   DegradedInfo: ResolverTypeWrapper<DegradedInfo>;
   DeregistrationDerivation: ResolverTypeWrapper<DeregistrationDerivation>;
   DeregistrationTenure: ResolverTypeWrapper<DeregistrationTenure>;
@@ -11503,6 +11525,7 @@ export type ResolversTypes = ResolversObject<{
   ValidatorBaskets: ResolverTypeWrapper<ValidatorBaskets>;
   ValidatorComparison: ResolverTypeWrapper<ValidatorComparison>;
   ValidatorEconomicsExclusion: ResolverTypeWrapper<ValidatorEconomicsExclusion>;
+  ValidatorEconomicsHistoryCoverage: ResolverTypeWrapper<ValidatorEconomicsHistoryCoverage>;
   ValidatorEconomicsHistoryPoint: ResolverTypeWrapper<ValidatorEconomicsHistoryPoint>;
   ValidatorEconomicsRanking: ResolverTypeWrapper<ValidatorEconomicsRanking>;
   ValidatorHistory: ResolverTypeWrapper<ValidatorHistory>;
@@ -11757,6 +11780,7 @@ export type ResolversParentTypes = ResolversObject<{
   CurationArtifactCuration: CurationArtifactCuration;
   CurationList: CurationList;
   CurationMetadata: CurationMetadata;
+  DailyHistoryCoverage: DailyHistoryCoverage;
   DegradedInfo: DegradedInfo;
   DeregistrationDerivation: DeregistrationDerivation;
   DeregistrationTenure: DeregistrationTenure;
@@ -12100,6 +12124,7 @@ export type ResolversParentTypes = ResolversObject<{
   ValidatorBaskets: ValidatorBaskets;
   ValidatorComparison: ValidatorComparison;
   ValidatorEconomicsExclusion: ValidatorEconomicsExclusion;
+  ValidatorEconomicsHistoryCoverage: ValidatorEconomicsHistoryCoverage;
   ValidatorEconomicsHistoryPoint: ValidatorEconomicsHistoryPoint;
   ValidatorEconomicsRanking: ValidatorEconomicsRanking;
   ValidatorHistory: ValidatorHistory;
@@ -14447,6 +14472,12 @@ export type CurationMetadataResolvers<ContextType = GqlContext, ParentType exten
   reviewed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   source_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   verified_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type DailyHistoryCoverageResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['DailyHistoryCoverage'] = ResolversParentTypes['DailyHistoryCoverage']> = ResolversObject<{
+  days_covered?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  newest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  oldest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
 
 export type DegradedInfoResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['DegradedInfo'] = ResolversParentTypes['DegradedInfo']> = ResolversObject<{
@@ -18070,6 +18101,7 @@ export type SubnetValidatorEconomicsResolvers<ContextType = GqlContext, ParentTy
 }>;
 
 export type SubnetValidatorEconomicsHistoryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetValidatorEconomicsHistory'] = ResolversParentTypes['SubnetValidatorEconomicsHistory']> = ResolversObject<{
+  coverage?: Resolver<Maybe<ResolversTypes['ValidatorEconomicsHistoryCoverage']>, ParentType, ContextType>;
   field_sources?: Resolver<ResolversTypes['JSON'], ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   points?: Resolver<Array<ResolversTypes['ValidatorEconomicsHistoryPoint']>, ParentType, ContextType>;
@@ -18208,7 +18240,10 @@ export type SubnetYieldResolvers<ContextType = GqlContext, ParentType extends Re
 }>;
 
 export type SubnetYieldHistoryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetYieldHistory'] = ResolversParentTypes['SubnetYieldHistory']> = ResolversObject<{
+  days_covered?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  newest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  oldest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   point_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   points?: Resolver<Array<ResolversTypes['SubnetYieldHistoryPoint']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -18521,6 +18556,12 @@ export type ValidatorComparisonResolvers<ContextType = GqlContext, ParentType ex
 export type ValidatorEconomicsExclusionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ValidatorEconomicsExclusion'] = ResolversParentTypes['ValidatorEconomicsExclusion']> = ResolversObject<{
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   reason?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type ValidatorEconomicsHistoryCoverageResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ValidatorEconomicsHistoryCoverage'] = ResolversParentTypes['ValidatorEconomicsHistoryCoverage']> = ResolversObject<{
+  emission_snapshots?: Resolver<ResolversTypes['DailyHistoryCoverage'], ParentType, ContextType>;
+  neuron_snapshots?: Resolver<ResolversTypes['DailyHistoryCoverage'], ParentType, ContextType>;
+  recorded_validator_cap?: Resolver<ResolversTypes['DailyHistoryCoverage'], ParentType, ContextType>;
 }>;
 
 export type ValidatorEconomicsHistoryPointResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ValidatorEconomicsHistoryPoint'] = ResolversParentTypes['ValidatorEconomicsHistoryPoint']> = ResolversObject<{
@@ -18952,6 +18993,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   CurationArtifactCuration?: CurationArtifactCurationResolvers<ContextType>;
   CurationList?: CurationListResolvers<ContextType>;
   CurationMetadata?: CurationMetadataResolvers<ContextType>;
+  DailyHistoryCoverage?: DailyHistoryCoverageResolvers<ContextType>;
   DegradedInfo?: DegradedInfoResolvers<ContextType>;
   DeregistrationDerivation?: DeregistrationDerivationResolvers<ContextType>;
   DeregistrationTenure?: DeregistrationTenureResolvers<ContextType>;
@@ -19292,6 +19334,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   ValidatorBaskets?: ValidatorBasketsResolvers<ContextType>;
   ValidatorComparison?: ValidatorComparisonResolvers<ContextType>;
   ValidatorEconomicsExclusion?: ValidatorEconomicsExclusionResolvers<ContextType>;
+  ValidatorEconomicsHistoryCoverage?: ValidatorEconomicsHistoryCoverageResolvers<ContextType>;
   ValidatorEconomicsHistoryPoint?: ValidatorEconomicsHistoryPointResolvers<ContextType>;
   ValidatorEconomicsRanking?: ValidatorEconomicsRankingResolvers<ContextType>;
   ValidatorHistory?: ValidatorHistoryResolvers<ContextType>;
