@@ -18,6 +18,7 @@ import {
   registrySurfaceKey,
   repoRoot,
   stableStringify,
+  tenureStart,
   writeJson,
 } from "./lib.ts";
 import {
@@ -127,6 +128,24 @@ export async function generateBaselineOverlaySet(
       subnet,
     ]),
   );
+  // A generated successor begins after the last closed tenure in its own
+  // registration. Use that boundary for review matching and materialization.
+  for (const overlay of supersededOverlays) {
+    const subnet = nativeByNetuid.get(overlay.netuid);
+    const end = overlay.held_until_block;
+    if (
+      !subnet ||
+      overlay.registered_at_block !== subnet.registered_at_block ||
+      typeof end !== "number" ||
+      !Number.isInteger(end)
+    ) {
+      continue;
+    }
+    const start = tenureStart(subnet);
+    if (start !== undefined && end > start) {
+      nativeByNetuid.set(overlay.netuid, { ...subnet, held_from_block: end });
+    }
+  }
   const maintainerReviewedDecisionsByNetuid = groupByNetuid(
     maintainerReviewedDecisions.filter(
       (decision) =>
@@ -157,8 +176,7 @@ export async function generateBaselineOverlaySet(
   const generatedOverlays: Row[] = [];
   const manualBaselineOverlays: Row[] = [];
 
-  for (const nativeSubnet of (nativeSnapshot.subnets as Row[] | undefined) ||
-    []) {
+  for (const nativeSubnet of nativeByNetuid.values()) {
     const baselineOverlay = buildGeneratedOverlay({
       candidatesByNetuid,
       existingGeneratedByNetuid,
@@ -459,6 +477,9 @@ function buildGeneratedOverlay({
     schema_version: 1,
     netuid,
     registered_at_block: nativeSubnet.registered_at_block,
+    ...(typeof nativeSubnet.held_from_block === "number"
+      ? { held_from_block: nativeSubnet.held_from_block }
+      : {}),
     name,
     slug,
     status: nativeSubnet.status,
