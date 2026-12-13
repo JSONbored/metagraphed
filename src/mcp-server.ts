@@ -1586,6 +1586,7 @@ import {
   loadStakeFee,
   loadSwapQuote,
   loadValidatorBasketLive,
+  parseU64Amount,
   RuntimeApiArgumentError,
   runtimeApiAccount,
   stakeFeeRequest,
@@ -2113,7 +2114,7 @@ import {
 } from "./subnet-ohlc.ts";
 import { answerSubnetOhlc } from "./subnet-ohlc-answer.ts";
 import { GET_SUBNET_OHLC_CANDLE_DEFAULT } from "../schemas-src/mcp-tools/get-subnet-volume-ohlc.ts";
-import { computeStakeQuote, type StakeQuote } from "./stake-quote.ts";
+import { computeStakeQuote } from "./stake-quote.ts";
 import { buildAccountPositionHistory } from "./account-position-history.ts";
 import { buildAccountIdentity } from "./account-identity.ts";
 import { buildAccountIdentityHistory } from "./account-identity-history.ts";
@@ -2648,17 +2649,8 @@ export const MCP_SERVER_VERSION = "2.0.3";
 const STAKE_PREVIEW_IMPACT_NOTICE_PCT = 1;
 const STAKE_PREVIEW_IMPACT_MAX_PCT = 5;
 
-// Derive the plan-shaped advisory (a `plan`-convention `warnings[]` + policy
-// `ok` flag) purely from a computed stake quote's price impact — the one signal
-// the preview already carries that reflects how much this size moves the pool.
-// Additive over get_subnet_stake_quote's numbers; adds no execution capability.
-function computeStakePreviewAdvisory(quote: StakeQuote) {
-  // `StakeQuote`, not `Row`. The quote comes straight off `computeStakeQuote`,
-  // which declares `price_impact_pct: number` -- and the bag had this function
-  // comparing an `any` against both thresholds, where an absent impact reads
-  // false in every direction and lands on `ok: false` with no warning saying
-  // why (#10782).
-  const impact = quote.price_impact_pct;
+/** Derive the existing advisory from the quoted effective price's deviation from spot. */
+function computeStakePreviewAdvisory(impact: number) {
   const warnings: string[] = [];
   if (impact >= STAKE_PREVIEW_IMPACT_MAX_PCT) {
     warnings.push(
@@ -7686,9 +7678,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "Produce a clearly-labeled, human-readable PREVIEW of what a hypothetical " +
       "stake or unstake against one subnet would look like: the estimated " +
       "resulting amount out, the effective vs spot price, and the estimated " +
-      "price-impact/slippage -- computed from the same live AMM pool economics " +
-      "get_subnet_stake_quote reads (direction stake spends amount TAO for " +
-      "alpha; unstake spends amount alpha for TAO; root netuid 0 is 1:1). This " +
+      "price impact, with the pool fee and finalized block from the runtime " +
+      "simulation used by get_swap_quote (direction stake spends amount TAO " +
+      "for alpha; unstake spends amount alpha for TAO; root netuid 0 is 1:1). This " +
       "is INFORMATIONAL ONLY and strictly READ-ONLY: it does NOT execute, build, " +
       "prepare, or sign any transaction, produces no signable/extrinsic " +
       "artifact, and never touches a wallet or key. Submitting a stake requires " +
@@ -7701,39 +7693,69 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       ctx: McpCtx,
     ) {
       const netuid = requireNetuid(args);
-      const amount = args?.amount;
-      const direction = optionalString(args, "direction") ?? "stake";
-      // Reuse the exact stake-quote data loader + pure-math calculation -- no
-      // duplicated economics logic. This is a presentation layer over the same
-      // numbers get_subnet_stake_quote returns.
-      const { economics } = await loadSubnetEconomics(ctx, netuid);
-      const result = computeStakeQuote({
-        netuid,
-        taoInPool: economics?.tao_in_pool_tao,
-        alphaInPool: economics?.alpha_in_pool,
-        amount,
-        direction,
-      });
-      if (!result.ok) {
-        throw toolError(result.code, result.error);
+      const { amount, direction = "stake" } = args;
+      const decimal = amount.toFixed(9);
+      const atomic = parseU64Amount(decimal.replace(".", ""));
+      if (!atomic || Number(decimal) !== amount) {
+        throw toolError(
+          "invalid_params",
+          "The amount must be positive, fit in a u64 in atomic units, and have at most nine decimal places.",
+        );
       }
-      const q = result.quote;
-      const advisory = computeStakePreviewAdvisory(q);
-      const inUnit = direction === "stake" ? "TAO" : "alpha";
-      const outUnit = q.expected_out_unit === "alpha" ? "alpha" : "TAO";
-      const verb = direction === "stake" ? "Staking" : "Unstaking";
-      const summary = q.is_root
-        ? `${verb} ${amount} ${inUnit} on subnet ${netuid} (root) previews an estimated ${q.expected_out} ${outUnit} at a 1:1 price with no price impact.`
-        : `${verb} ${amount} ${inUnit} on subnet ${netuid} previews an estimated ${q.expected_out} ${outUnit} at an effective price of ${q.effective_price_tao} TAO/alpha (spot ${q.spot_price_tao}), with an estimated ${q.price_impact_pct}% price impact (slippage).`;
+      const isStake = direction === "stake";
+      await runtimeApiToolRateLimit(ctx);
+      const result = await loadSwapQuote(
+        ctx.env,
+        netuid,
+        isStake ? "tao_for_alpha" : "alpha_for_tao",
+        atomic,
+      );
+      if (result.block_number === null || !result.quote || !result.spot_price) {
+        throw toolError(
+          "tier_unavailable",
+          "A finalized runtime quote is unavailable.",
+        );
+      }
+      const quote = result.quote;
+      const amountIn = isStake ? quote.tao_amount : quote.alpha_amount;
+      const amountOut = isStake ? quote.alpha_amount : quote.tao_amount;
+      const fee = isStake ? quote.tao_fee : quote.alpha_fee;
+      const expectedOut = Number(amountOut) / 1e9;
+      const spotPrice = Number(result.spot_price) / 1e9;
+      if (
+        BigInt(amountIn) + BigInt(fee) !== atomic ||
+        !expectedOut ||
+        !spotPrice
+      ) {
+        throw toolError(
+          "insufficient_liquidity",
+          "The runtime did not quote a complete swap for this amount.",
+        );
+      }
+      const effectivePrice = isStake
+        ? amount / expectedOut
+        : expectedOut / amount;
+      const impact = (Math.abs(effectivePrice - spotPrice) / spotPrice) * 100;
+      const advisory = computeStakePreviewAdvisory(impact);
+      const inUnit = isStake ? "TAO" : "alpha";
+      const outUnit = isStake ? "alpha" : "TAO";
+      const verb = isStake ? "Staking" : "Unstaking";
+      const summary =
+        netuid === 0
+          ? `${verb} ${amount} ${inUnit} on subnet ${netuid} (root) previews an estimated ${expectedOut} ${outUnit} at a 1:1 price with no price impact.`
+          : `${verb} ${amount} ${inUnit} on subnet ${netuid} previews an estimated ${expectedOut} ${outUnit} at an effective price of ${effectivePrice} TAO/alpha (spot ${spotPrice}), with an estimated ${impact}% price impact (slippage).`;
       return {
-        netuid: q.netuid,
-        direction: q.direction,
-        amount: q.amount,
-        summary,
-        estimated_out: { amount: q.expected_out, unit: q.expected_out_unit },
-        spot_price_tao: q.spot_price_tao,
-        effective_price_tao: q.effective_price_tao,
-        price_impact_pct: q.price_impact_pct,
+        netuid,
+        direction,
+        amount,
+        summary: `${summary} Finalized block ${result.block_number}.`,
+        estimated_out: { amount: expectedOut, unit: isStake ? "alpha" : "tao" },
+        estimated_out_atomic: amountOut,
+        pool_fee_atomic: fee,
+        block_number: result.block_number,
+        spot_price_tao: spotPrice,
+        effective_price_tao: effectivePrice,
+        price_impact_pct: impact,
         warnings: advisory.warnings,
         ok: advisory.ok,
         disclaimer:

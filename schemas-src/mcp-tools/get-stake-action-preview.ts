@@ -1,11 +1,6 @@
 // MCP tool `get_stake_action_preview` (types-epic E batch 2, #8065). A
-// presentation layer over the same computeStakeQuote() result
-// get_subnet_stake_quote returns (see get-subnet-stake-quote.ts, pilot
-// batch) but reshaped into a human-readable preview with its own distinct
-// fields (summary, estimated_out, warnings, ok, disclaimer) -- not the same
-// wire shape, so not reused. Modeled from the hand-written literal it
-// replaces, which (unlike most tools in this batch) already declared its
-// own outputSchema inline rather than via TOOL_OUTPUT_SCHEMAS.
+// Human-readable preview of a finalized runtime swap simulation, with an
+// advisory and the exact amounts preserved as decimal text.
 import { z } from "zod";
 import { kindSchema, netuidSchema } from "./shared.ts";
 
@@ -42,6 +37,21 @@ export const GetStakeActionPreviewOutputSchema = z
     amount: z.number(),
     summary: z.string(),
     estimated_out: EstimatedOutSchema.optional(),
+    estimated_out_atomic: z
+      .string()
+      .describe("Exact simulated output in rao or raw alpha.")
+      .optional(),
+    pool_fee_atomic: z
+      .string()
+      .describe(
+        "Pool fee in the input asset's atomic units, included in the quoted input.",
+      )
+      .optional(),
+    block_number: z
+      .int()
+      .nonnegative()
+      .describe("Finalized block of the simulation.")
+      .optional(),
     spot_price_tao: z.number().optional(),
     effective_price_tao: z.number().optional(),
     price_impact_pct: z.number().optional(),
