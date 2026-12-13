@@ -5335,12 +5335,12 @@ type SubnetTreasuryReading {
   What the allocation is taken out of. Shares with different bases are never summed — a payout fee and an emission cut are not the same quantity.
   """
   applies_to: String
-  weight_policy: SubnetTreasuryArtifactReadingsWeightPolicy
+  weight_policy: TreasuryWeightPolicy
 
   """
   Finalized SubtensorModule.IncentiveAlphaEmittedToMiners observations. The denominator is all miner incentive alpha in the listed epochs.
   """
-  miner_payouts: SubnetTreasuryArtifactReadingsMinerPayouts
+  miner_payouts: TreasuryMinerPayouts
 }
 
 """
@@ -5373,7 +5373,7 @@ type SubnetTreasuryEvidence {
   first_seen: String
 }
 
-type SubnetTreasuryArtifactReadingsWeightPolicy {
+type TreasuryWeightPolicy {
   recipient_uid: Int!
   fallback_share: Float!
   unallocated_weight_returns_to_treasury: Boolean!
@@ -5384,15 +5384,15 @@ type SubnetTreasuryArtifactReadingsWeightPolicy {
 """
 Finalized SubtensorModule.IncentiveAlphaEmittedToMiners observations. The denominator is all miner incentive alpha in the listed epochs.
 """
-type SubnetTreasuryArtifactReadingsMinerPayouts {
+type TreasuryMinerPayouts {
   recipient_uid: Int!
   recipient_alpha_raw: String!
   total_miner_alpha_raw: String!
   share: Float!
-  epochs: [SubnetTreasuryArtifactReadingsMinerPayoutsEpochs!]!
+  epochs: [TreasuryMinerPayoutEpoch!]!
 }
 
-type SubnetTreasuryArtifactReadingsMinerPayoutsEpochs {
+type TreasuryMinerPayoutEpoch {
   block_number: Int!
   block_hash: String!
   event_index: Int!
