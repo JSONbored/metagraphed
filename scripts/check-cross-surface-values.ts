@@ -16,13 +16,15 @@
 // array is empty on one surface and not another. Nested comparison is
 // deliberately out: the three surfaces legitimately shape their nesting
 // differently (GraphQL renames a page's rows to `items`), and a deep diff would
-// report that as a defect on every route.
+// report that as a defect on every route. The finalized extrinsic witness below
+// also compares its ordered event payload, whose shape is shared.
 //
 // OUT OF BAND, like its three siblings, and for the same reason: it needs
 // production data, and a check that cannot run on a pull request should not
 // pretend to.
-import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
+import { isDeepStrictEqual } from "node:util";
 import { buildSchema } from "graphql";
+import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
 import { SDL } from "../generated/graphql/schema.ts";
 import { MCP_TOOL_ROUTES } from "../src/mcp-route-map.ts";
 import { planAll, type FieldPlan } from "./check-graphql-conformance.ts";
@@ -50,6 +52,20 @@ const MCP_ENDPOINT = process.env.MCP_ENDPOINT ?? "https://api.metagraph.sh/mcp";
 const REST_ORIGIN = process.env.REST_ORIGIN ?? "https://api.metagraph.sh";
 const CALL_SPACING_MS = Number(process.env.CROSS_SURFACE_SPACING_MS ?? 1600);
 const REQUEST_TIMEOUT_MS = 30000;
+
+const EXTRINSIC_EVENT_TOOL = "get_extrinsic_chain_events";
+const EXTRINSIC_EVENT_BLOCK = 9696050;
+const EXTRINSIC_EVENT_INDEX = 3;
+const EXTRINSIC_EVENT_INDICES = [171, 170, 169, 168, 167];
+const EXTRINSIC_EVENT_FIELDS = [
+  "block_number",
+  "extrinsic_index",
+  "event_index",
+  "pallet",
+  "method",
+  "phase",
+  "args",
+];
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -301,6 +317,15 @@ export function compareTopLevel(
   return out;
 }
 
+function extrinsicEvents(data: Row) {
+  if (!Array.isArray(data.events)) return [];
+  return data.events.map((event: unknown) =>
+    Object.fromEntries(
+      EXTRINSIC_EVENT_FIELDS.map((field) => [field, at(event, field)] as const),
+    ),
+  );
+}
+
 export async function run(): Promise<CrossSurfaceReport> {
   const schema = buildSchema(SDL);
   const { plans } = planAll(schema);
@@ -326,7 +351,10 @@ export async function run(): Promise<CrossSurfaceReport> {
     const template = binding.route;
     if (!template) continue;
     const plan = graphqlByRoute.get(template);
-    const path = concreteRoute(template);
+    const isExtrinsicEventFeed = tool === EXTRINSIC_EVENT_TOOL;
+    const path = isExtrinsicEventFeed
+      ? `${template}?block=${EXTRINSIC_EVENT_BLOCK}&extrinsic=${EXTRINSIC_EVENT_INDEX}`
+      : concreteRoute(template);
     if (!plan || !path) {
       report.unpaired.push(
         `${tool} (${template}) -- ${!plan ? "no GraphQL field mirrors it" : "a path parameter has no fixture"}`,
@@ -360,9 +388,20 @@ export async function run(): Promise<CrossSurfaceReport> {
 
     const rest = await restBody(path);
     await sleep(CALL_SPACING_MS);
-    const mcp = await mcpTool(tool, toolArguments(template));
+    const mcpArgs = toolArguments(template);
+    if (isExtrinsicEventFeed) {
+      mcpArgs.ref = `${EXTRINSIC_EVENT_BLOCK}-${EXTRINSIC_EVENT_INDEX}`;
+    }
+    const mcp = await mcpTool(tool, mcpArgs);
     await sleep(CALL_SPACING_MS);
-    const graphql = await graphqlField(plan);
+    const graphql = await graphqlField(
+      isExtrinsicEventFeed
+        ? {
+            ...plan,
+            query: `{ chain_events(block: ${EXTRINSIC_EVENT_BLOCK}, extrinsic: ${EXTRINSIC_EVENT_INDEX}) { count events { ${EXTRINSIC_EVENT_FIELDS.join(" ")} } } }`,
+          }
+        : plan,
+    );
     await sleep(CALL_SPACING_MS);
 
     const missing = [
@@ -383,6 +422,32 @@ export async function run(): Promise<CrossSurfaceReport> {
       [rest!, mcp!, "rest", "mcp"],
       [rest!, graphql!, "rest", "graphql"],
     ];
+    if (isExtrinsicEventFeed) {
+      const expectedEvents = extrinsicEvents(rest!);
+      const indices = expectedEvents.map((event) => event.event_index);
+      if (!isDeepStrictEqual(indices, EXTRINSIC_EVENT_INDICES)) {
+        report.divergences.push({
+          tool,
+          route: template,
+          key: "events",
+          detail: `rest returned indices ${JSON.stringify(indices)}, expected ${JSON.stringify(EXTRINSIC_EVENT_INDICES)}`,
+        });
+      }
+      for (const [left, right, , rightName] of pairs) {
+        const count = rightName === "mcp" ? right.event_count : right.count;
+        if (
+          count !== left.count ||
+          !isDeepStrictEqual(expectedEvents, extrinsicEvents(right))
+        ) {
+          report.divergences.push({
+            tool,
+            route: template,
+            key: "events",
+            detail: `rest and ${rightName} disagree on the count or ordered event payload`,
+          });
+        }
+      }
+    }
     for (const [left, right, leftName, rightName] of pairs) {
       for (const { key, detail } of compareTopLevel(
         left,
@@ -437,5 +502,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log(`\nUnpaired (${report.unpaired.length}):`);
     for (const line of report.unpaired.slice(0, 20)) console.log(`  - ${line}`);
   }
-  if (report.divergences.length > 0 || report.stale.length > 0) process.exit(1);
+  if (
+    report.divergences.length > 0 ||
+    report.stale.length > 0 ||
+    report.declined.some((line) => line.startsWith(`${EXTRINSIC_EVENT_TOOL}:`)) ||
+    report.unpaired.some((line) => line.startsWith(`${EXTRINSIC_EVENT_TOOL} (`))
+  ) {
+    process.exit(1);
+  }
 }
