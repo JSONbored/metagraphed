@@ -184,15 +184,20 @@ export function buildSubnetTreasury(
   {
     observed_share,
     reviewedSources = [],
+    registeredAtBlock = null,
   }: {
     observed_share?: number | null;
     reviewedSources?: readonly ReviewedTreasurySource[];
+    registeredAtBlock?: number | null;
   } = {},
 ): Row {
   const list: Row[] = Array.isArray(rows) ? (rows as Row[]) : [];
   const storedSourceUrls = new Set(list.map((row) => row.source_url));
   const approved = reviewedSources.filter(
-    (row) => row.netuid === netuid && !storedSourceUrls.has(row.source_url),
+    (row) =>
+      row.netuid === netuid &&
+      row.registered_at_block === registeredAtBlock &&
+      !storedSourceUrls.has(row.source_url),
   );
   const readings = [...list, ...approved].map(readingRow);
   const reviewed = readings.filter((r) => r.review_state === "reviewed");

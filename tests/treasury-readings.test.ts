@@ -39,6 +39,7 @@ function row(over: Row = {}): Row {
 
 const pilot = {
   netuid: 74,
+  registered_at_block: 1,
   source_url: "https://github.com/example/subnet",
   read_at_sha: "a".repeat(40),
   observed_at: "2026-12-10T12:00:00Z",
@@ -67,7 +68,7 @@ describe("reviewed source evidence", () => {
   test("publishes the validator weight policy and the measured miner payouts separately", () => {
     const reviewedSources = parseReviewedTreasurySources([pilot]);
     const out = SubnetTreasuryArtifactSchema.parse(
-      buildSubnetTreasury([], 74, { reviewedSources }),
+      buildSubnetTreasury([], 74, { reviewedSources, registeredAtBlock: 1 }),
     );
     assert.equal(out.reviewed_count, 1);
     assert.equal(out.declared_share, null);
@@ -82,15 +83,24 @@ describe("reviewed source evidence", () => {
     });
   });
 
-  test("only fills the same subnet and leaves a stored review decision authoritative", () => {
+  test("only fills the same registration and leaves a stored review decision authoritative", () => {
     const reviewedSources = parseReviewedTreasurySources([pilot]);
     assert.deepEqual(
-      buildSubnetTreasury([], 75, { reviewedSources }).readings,
+      buildSubnetTreasury([], 75, { reviewedSources, registeredAtBlock: 1 })
+        .readings,
       [],
     );
+    for (const registeredAtBlock of [2, null]) {
+      assert.deepEqual(
+        buildSubnetTreasury([], 74, { reviewedSources, registeredAtBlock })
+          .readings,
+        [],
+      );
+    }
     const out = SubnetTreasuryArtifactSchema.parse(
       buildSubnetTreasury([row({ review_state: "rejected" })], 74, {
         reviewedSources,
+        registeredAtBlock: 1,
       }),
     );
     assert.equal(out.readings.length, 1);
@@ -112,6 +122,7 @@ describe("reviewed source evidence", () => {
     const payout = pilot.miner_payouts;
     for (const invalid of [
       { ...pilot, read_at_sha: "main" },
+      { ...pilot, registered_at_block: 2 },
       { ...pilot, reviewed_at: "2026-12-09T12:00:00Z" },
       {
         ...pilot,

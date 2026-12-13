@@ -7884,9 +7884,25 @@ async function readNativeSubnetEnrichmentRoutes(
     const netuid = Number(match[1]);
     const kind = match[2];
     if (kind === "treasury") {
+      const readRegistration = REVIEWED_TREASURY_SOURCES.some(
+        (source) => source.netuid === netuid,
+      );
+      const [readings, lifecycle] = await Promise.all([
+        store.treasury(netuid),
+        readRegistration
+          ? selectedSubnetStateStore(env)?.lifecycle(netuid, {
+              limit: 1,
+              offset: 0,
+            })
+          : null,
+      ]);
+      const latest = lifecycle?.[0];
+      const registeredAtBlock =
+        latest?.event === "registered" ? Number(latest.block_number) : null;
       return json(
-        buildSubnetTreasury(await store.treasury(netuid), netuid, {
+        buildSubnetTreasury(readings, netuid, {
           reviewedSources: REVIEWED_TREASURY_SOURCES,
+          registeredAtBlock,
         }),
       );
     }

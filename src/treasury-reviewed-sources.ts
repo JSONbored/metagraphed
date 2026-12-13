@@ -9,6 +9,7 @@ import { round9 } from "./lib/rao.ts";
 const ReceiptSchema = z
   .object({
     netuid: z.int().min(0).max(65535),
+    registered_at_block: z.int().nonnegative(),
     source_url: z.url().regex(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/),
     read_at_sha: z.string().regex(/^[0-9a-f]{40}$/),
     observed_at: z.iso.datetime(),
@@ -34,6 +35,7 @@ export function parseReviewedTreasurySources(input: unknown) {
       const reviewed = Date.parse(receipt.reviewed_at);
       if (
         seen.has(key) ||
+        payout.epochs[0].block_number < receipt.registered_at_block ||
         observed > reviewed ||
         receipt.declared_share > receipt.weight_policy.fallback_share ||
         payout.recipient_uid !== receipt.weight_policy.recipient_uid ||
