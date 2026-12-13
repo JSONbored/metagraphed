@@ -486,6 +486,40 @@ describe("GraphQL runs the same cascade", () => {
       assert.equal(detail.extrinsic.success, false);
       assert.deepEqual(detail.chain_events[0].args, args);
     }
+
+    const rawResponse = await handleRequest(
+      req(`/api/v1/blocks/${RECENT}/chain-events`),
+      env,
+      {} as never,
+    );
+    assert.equal(rawResponse.status, 200);
+    const rawRest = (await json(rawResponse)).data;
+    const rawGraphql = await gql(
+      `{ block_chain_events(block_number: ${RECENT}) { events { pallet method extrinsic_index args } } }`,
+      env,
+    );
+    assert.equal(rawGraphql.errors, undefined);
+    const rawTool = MCP_TOOLS.find(
+      ({ name }) => name === "get_block_chain_events",
+    );
+    assert.ok(rawTool);
+    const rawMcp = (await rawTool.handler(
+      { block_number: RECENT } as never,
+      { env } as never,
+    )) as typeof rawRest;
+    for (const raw of [rawRest, rawGraphql.data.block_chain_events, rawMcp]) {
+      assert.equal(raw.events.length, 1);
+      const { pallet, method, extrinsic_index, args: rawArgs } = raw.events[0];
+      assert.deepEqual(
+        { pallet, method, extrinsic_index, args: rawArgs },
+        {
+          pallet: "System",
+          method: "ExtrinsicFailed",
+          extrinsic_index: 0,
+          args,
+        },
+      );
+    }
   });
 
   test("a GAP is an error with a typed code, not an empty block", async () => {
