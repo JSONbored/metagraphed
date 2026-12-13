@@ -103,8 +103,7 @@ const ACCOUNTS_HOLDING_COLUMNS =
 const ACCOUNTS_HOLDING_POOLS =
   " FROM stake_shares s JOIN pool p ON p.netuid = s.netuid AND p.hotkey = s.hotkey";
 const ACCOUNTS_HOLDING_PAGE =
-  " AND s.valid_to IS NULL " +
-  "ORDER BY s.coldkey, s.netuid, s.hotkey LIMIT ?";
+  " AND s.valid_to IS NULL ORDER BY s.coldkey, s.netuid, s.hotkey LIMIT ?";
 
 /** Many coldkeys' current positions, each with its coldkey and pool yield. */
 export const ACCOUNTS_HOLDINGS_SQL =
