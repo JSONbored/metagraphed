@@ -27,13 +27,11 @@ Metagraphed combines finalized chain records with a curated registry of subnet w
 
 Metagraphed is an independent project. Supported staking actions are signed client-side in the connected wallet.
 
-| Explore | What you can see |
-| :------ | :--------------- |
-| [Subnets](https://metagraph.sh/subnets) | Current identities, previous registrations, ownership, economics, and public interfaces |
-| [Blocks](https://metagraph.sh/chain/blocks) | Finalized blocks, extrinsics, pallet events, and runtime history |
-| [Validators](https://metagraph.sh/validators) | Stake, voting weight, take, and supported basket holdings and returns |
-| [Accounts](https://metagraph.sh/accounts) | Ranked accounts with stake provenance and links to account activity |
-| [Health](https://metagraph.sh/health) | Public endpoint checks and when they were observed |
+- [Subnets](https://metagraph.sh/subnets) shows current identities, prior registrations, ownership, economics, and public interfaces.
+- [Blocks](https://metagraph.sh/chain/blocks) shows finalized blocks, extrinsics, pallet events, and runtime history.
+- [Validators](https://metagraph.sh/validators) shows stake, voting weight, take, and supported basket holdings and returns.
+- [Accounts](https://metagraph.sh/accounts) ranks accounts and links to their stake sources and chain activity.
+- [Health](https://metagraph.sh/health) shows public endpoint checks and when they were observed.
 
 ## Quickstart
 
