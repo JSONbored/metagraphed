@@ -54,7 +54,6 @@ import { selectedNeuronSummaryStore } from "../src/neuron-summary-store.ts";
 import {
   selectedValidatorEnrichmentStore,
   type ValidatorEnrichmentStore,
-  type ValidatorPriceRow,
 } from "../src/validator-enrichment-store.ts";
 import { selectedSubnetEnrichmentStore } from "../src/subnet-enrichment-store.ts";
 import { selectedValidatorHistoryStore } from "../src/validator-history-store.ts";
@@ -6286,23 +6285,21 @@ async function loadStoreAlphaPricesByNetuid(
     // definition). It returns null for an unusable pool rather than 0, and the map's
     // existing contract already excludes a null-priced membership from the totals --
     // which under-reports rather than mis-denominates, the same trade as before.
-    return alphaSpotPrices(rows);
+    return new Map(
+      rows.map((row) => [
+        Number(row.netuid),
+        spotPriceTao(
+          Number(row.netuid),
+          row.tao_in_pool_tao,
+          row.alpha_in_pool,
+        ),
+      ]),
+    );
   } catch (err) {
     console.error("subnet_snapshots alpha-price query failed:", err);
     await captureDataApiError(err, "subnet-snapshots-alpha-price-query", env);
     return new Map();
   }
-}
-
-function alphaSpotPrices(rows: readonly ValidatorPriceRow[]) {
-  // Mark at spot from the observed reserves, including root's 1:1, as in
-  // stake quotes. An unusable pool leaves that subnet's emission unpriced.
-  return new Map(
-    rows.map((row) => [
-      Number(row.netuid),
-      spotPriceTao(Number(row.netuid), row.tao_in_pool_tao, row.alpha_in_pool),
-    ]),
-  );
 }
 
 // hotkey -> nominator_count for every permitted validator, from the native
@@ -6577,7 +6574,16 @@ function servedDefaultAccountPage(limit: number) {
       if (!rows?.length || !prices.length) return null;
       const page = await readAccountsListPage(capital, rows, {
         limit,
-        priceByNetuid: alphaSpotPrices(prices),
+        priceByNetuid: new Map(
+          prices.map((row) => [
+            Number(row.netuid),
+            spotPriceTao(
+              Number(row.netuid),
+              row.tao_in_pool_tao,
+              row.alpha_in_pool,
+            ),
+          ]),
+        ),
         waitForTotalsRefresh: true,
       });
       return page?.account_count ? page : null;
