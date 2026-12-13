@@ -188,6 +188,8 @@ type PoolRow = {
   pool_ms: string;
 };
 
+type AccountPoolRow = PoolRow & { coldkey: string };
+
 type Priced = Map<number, { price: number; ms: number }>;
 
 export function createStateStakeCapital(
@@ -385,15 +387,21 @@ export function createStateStakeCapital(
       if (observed === null) return null;
       const priced = await prices();
       const limit = STAKE_CAPITAL_ACCOUNTS_POSITION_CAP + 1;
-      const [rows, network] = await Promise.all([
+      const positions =
         keys.length === 0
-          ? Promise.resolve([] as (PoolRow & { coldkey: string })[])
-          : state.query<PoolRow & { coldkey: string }>(
-              includeYield
-                ? ACCOUNTS_HOLDINGS_SQL
-                : CURRENT_ACCOUNTS_HOLDINGS_SQL,
-              includeYield ? [YIELD_WINDOW_DAYS, keys, limit] : [keys, limit],
-            ),
+          ? []
+          : includeYield
+            ? state.query<AccountPoolRow>(ACCOUNTS_HOLDINGS_SQL, [
+                YIELD_WINDOW_DAYS,
+                keys,
+                limit,
+              ])
+            : state.query<AccountPoolRow>(CURRENT_ACCOUNTS_HOLDINGS_SQL, [
+                keys,
+                limit,
+              ]);
+      const [rows, network] = await Promise.all([
+        positions,
         networkTao(observed),
       ]);
       if (rows.length > STAKE_CAPITAL_ACCOUNTS_POSITION_CAP)
