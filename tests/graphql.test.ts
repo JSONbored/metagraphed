@@ -7801,6 +7801,25 @@ describe("graphql — accounts / account (#5574, Postgres-tier accounts leaderbo
     ]);
   });
 
+  test("accounts: returns the stake provenance of the ranked page", async () => {
+    const provenance = {
+      capital_source: "stake_pools",
+      stake_captured_at: "2026-07-14T00:00:00.000Z",
+      stake_priced_at: "2026-07-13T00:00:00.000Z",
+    };
+    const { body } = await gql(
+      "{ accounts { capital_source stake_captured_at stake_priced_at } }",
+      {
+        METAGRAPH_NEURONS_SOURCE: "data-api",
+        DATA_API: {
+          fetch: async () => Response.json({ accounts: [], ...provenance }),
+        },
+      },
+    );
+    assert.equal(body.errors, undefined);
+    assert.deepEqual(body.data.accounts, provenance);
+  });
+
   test("accounts: a capped legacy page declines rather than retaining its selected identities", async () => {
     const { body } = await gql(
       "{ accounts(limit: 1) { total items { hotkey total_stake_tao } } }",

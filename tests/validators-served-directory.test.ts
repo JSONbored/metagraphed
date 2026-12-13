@@ -212,7 +212,7 @@ test("every sort, limit and the operator fallback share ONE membership read acro
   expect(leaderboard.validator_count).toBe(17);
 });
 
-test("account variants share the membership read until max-age expires", async () => {
+test("account variants share one membership read and refresh within the published window", async () => {
   const served = stores(memberships(100), true);
   const one = "accounts?sort=uid_count&limit=1";
   const two = "accounts?sort=total_emission&limit=2";
@@ -228,11 +228,39 @@ test("account variants share the membership read until max-age expires", async (
   expect(JSON.parse(answers[1].body).accounts).toHaveLength(2);
   expect(JSON.parse(answers[0].body).block_number).toBe(100);
 
-  served.state.rows = memberships(200);
   vi.setSystemTime(STAMP + FRESH_MS);
+  served.state.failure = new Error("refresh unavailable");
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await get(served.env(), one)).toEqual(answers[0]);
+  await settle();
+  expect(errors).toHaveBeenCalledWith(
+    "account memberships refresh failed:",
+    served.state.failure,
+  );
+
+  served.state.failure = null;
+  served.state.rows = memberships(200);
+  const gate = deferred();
+  served.state.gate = gate.promise;
+  const stale = await Promise.all([
+    get(served.env(), one),
+    get(served.env(), two),
+  ]);
+  expect(stale).toEqual(answers.slice(0, 2));
+  expect(served.reads.accountMemberships).toBe(3);
+  expect(pending).toHaveLength(1);
+  served.state.gate = null;
+  gate.resolve();
+  await settle();
   const refreshed = await get(served.env(), one);
   expect(JSON.parse(refreshed.body).block_number).toBe(200);
-  expect(served.reads.accountMemberships).toBe(2);
+
+  served.state.rows = memberships(300);
+  vi.setSystemTime(STAMP + 2 * FRESH_MS + STALE_MS);
+  const expired = await get(served.env(), one);
+  expect(JSON.parse(expired.body).block_number).toBe(300);
+  expect(served.reads.accountMemberships).toBe(4);
+  expect(pending).toEqual([]);
 });
 
 test("past max-age a stale answer serves at once while ONE background read replaces it", async () => {

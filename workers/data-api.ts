@@ -6518,9 +6518,9 @@ const SERVED_VALIDATOR_DIRECTORY = coalescedReadMemo(
   { staleMs: STALE_WHILE_REVALIDATE_SECONDS * 1000 },
 );
 
-// Every account sort and limit, including the directory's cold fallback, ranks
-// the same current memberships. Coalesce only their document decode. Capital
-// and prices remain per-request reads, and materialization still reads fresh
+// Account ranks and the directory's cold fallback share the membership decode.
+// Refresh within the same published short cache window as the validator list.
+// Capital and prices remain per-request reads, and materialization reads fresh
 // inputs at its own capture boundary.
 const SERVED_ACCOUNT_MEMBERSHIPS = coalescedReadMemo(
   async (live: NeuronLiveStore) => {
@@ -6528,6 +6528,7 @@ const SERVED_ACCOUNT_MEMBERSHIPS = coalescedReadMemo(
     return rows?.length ? Object.freeze(rows) : null;
   },
   CACHE_SECONDS.short * 1000,
+  { staleMs: STALE_WHILE_REVALIDATE_SECONDS * 1000 },
 );
 
 async function readServedValidatorDirectory(
@@ -7418,7 +7419,14 @@ async function readNativeEnrichedRoutes(
       return json(operators ? buildValidatorOperatorDirectory(result) : result);
     }
     const [rows, priceByNetuid] = await Promise.all([
-      SERVED_ACCOUNT_MEMBERSHIPS.read(live),
+      SERVED_ACCOUNT_MEMBERSHIPS.read(live, Date.now(), (refresh) =>
+        ctx.waitUntil(
+          refresh.catch(async (error) => {
+            console.error("account memberships refresh failed:", error);
+            await captureDataApiError(error, "account-memberships-refresh", env);
+          }),
+        ),
+      ),
       loadStoreAlphaPricesByNetuid(undefined, env),
     ]);
     if (directory) {

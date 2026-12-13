@@ -6766,6 +6766,7 @@ const rootValue = {
         priceByNetuid: NO_ALPHA_PRICES,
       });
     return {
+      ...data,
       items: data.accounts || [],
       total: data.account_count ?? 0,
       sort: data.sort ?? requestedSort,
