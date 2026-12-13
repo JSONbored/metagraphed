@@ -455,15 +455,15 @@ export async function createNativeEnvironment(
         if (!scheduledWork) {
           // Prepare the default pages before the listener can accept requests.
           // An unavailable ranking store can recover on the next loop turn.
-          await runAsPgBackground("warm-accounts-startup", warmAccounts).catch(
-            (error) => {
-              try {
-                report(error);
-              } catch {
-                /* A failed report cannot hold startup. */
-              }
-            },
-          );
+          try {
+            await runAsPgBackground("warm-accounts-startup", warmAccounts);
+          } catch (error) {
+            try {
+              report(error);
+            } catch {
+              /* A failed report cannot hold startup. */
+            }
+          }
         }
         return {
           environments,

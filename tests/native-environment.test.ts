@@ -254,7 +254,7 @@ beforeEach(() => {
   state.background.mockReset();
   state.scheduled.mockReset();
   state.queued.mockReset();
-  state.warmAccounts.mockReset();
+  state.warmAccounts.mockReset().mockResolvedValue(undefined);
 });
 afterEach(async () => {
   state.failClose = "";
