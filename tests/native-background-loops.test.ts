@@ -6,6 +6,7 @@ import {
 } from "../src/native-background-loops.ts";
 import { PG_QUEUE_CONCURRENCY, PG_QUEUE_NAMES } from "../src/pg-queue.ts";
 import { pgCaller, pgCallerIsBackground } from "../src/pg-caller.ts";
+import { CACHE_SECONDS } from "../src/contract-constants.ts";
 
 afterEach(() => {
   // Restore timer spies while their fake targets still belong to this test.
@@ -35,7 +36,9 @@ function fixture() {
   };
   let nextOwner = 0;
   const owners = ["api", "data", "registry"] as const;
-  const options: Required<Omit<NativeBackgroundOptions, "role">> = {
+  const options: Required<
+    Omit<NativeBackgroundOptions, "role" | "warmAccounts">
+  > = {
     cron: {
       async register(boundary) {
         calls.push(`register:${boundary}`);
@@ -551,6 +554,38 @@ test("the producer role runs the cron/queue/prune side and skips serving loops",
     serving.stats().loops + names,
     createNativeBackgroundLoops(options).stats().loops,
   );
+});
+
+test("only serving loops refresh default account rankings within the short cache window", async () => {
+  const { options } = fixture();
+  const interval = (CACHE_SECONDS.short * 1000) / 3;
+  const refreshes: string[] = [];
+  const warmAccounts = async () => {
+    assert.equal(pgCallerIsBackground(), true);
+    refreshes.push(pgCaller());
+  };
+  const serving = createNativeBackgroundLoops({
+    ...options,
+    role: "serving",
+    warmAccounts,
+  });
+  const producer = createNativeBackgroundLoops({
+    ...options,
+    role: "producer",
+    warmAccounts,
+  });
+  await producer.start(0);
+  await serving.start(0);
+  await settle();
+  assert.deepEqual(refreshes, ["loop warm-accounts"]);
+  await vi.advanceTimersByTimeAsync(interval - 1);
+  assert.equal(refreshes.length, 1);
+  await vi.advanceTimersByTimeAsync(1);
+  assert.equal(refreshes.length, 2);
+  await serving.stop();
+  await producer.stop();
+  await vi.advanceTimersByTimeAsync(interval);
+  assert.equal(refreshes.length, 2);
 });
 
 test("a role still refuses by name a dependency it owns", () => {

@@ -14,6 +14,7 @@ import type { createPgRpcUsageStore } from "./pg-rpc-usage.ts";
 import { RPC_USAGE_WATCHDOG_INTERVAL_MS } from "./rpc-usage-store.ts";
 import type { createNativeAuthControls } from "./native-auth-controls.ts";
 import { runAsPgBackground } from "./pg-caller.ts";
+import { CACHE_SECONDS } from "./contract-constants.ts";
 
 export interface NativeBackgroundCadence {
   cronPlan: number;
@@ -34,6 +35,7 @@ export interface NativeBackgroundCadence {
 export type NativeBackgroundRole = "all" | "serving" | "producer";
 export interface NativeBackgroundOptions {
   role?: NativeBackgroundRole;
+  warmAccounts?: () => Promise<void>;
   cron?: Pick<
     Awaited<ReturnType<typeof createPgCronScheduler>>,
     "register" | "plan" | "run"
@@ -184,6 +186,13 @@ export function createNativeBackgroundLoops(options: NativeBackgroundOptions) {
         run: () => pruneRates(authBatch),
       },
     );
+  }
+  if (servingSide && options.warmAccounts) {
+    loops.push({
+      name: "warm-accounts",
+      interval: (CACHE_SECONDS.short * 1000) / 3,
+      run: options.warmAccounts,
+    });
   }
   let state: "ready" | "starting" | "running" | "stopping" | "stopped" =
     "ready";

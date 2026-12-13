@@ -236,3 +236,37 @@ test("only a completed value answers stale: an expired pending flight is replace
   assert.equal(await memo.read(env, 21), "fresh");
   assert.equal(calls, 2);
 });
+
+test("warming starts a shared replacement before expiry without changing request freshness", async () => {
+  const next = deferred<string | null>();
+  let calls = 0;
+  const memo = coalescedReadMemo(
+    async () => (++calls === 1 ? "first" : next.promise),
+    100,
+    { staleMs: 300 },
+  );
+  const env = {};
+  assert.equal(await memo.warm(env, 30, 0), "first");
+  assert.equal(await memo.warm(env, 30, 69), "first");
+  assert.equal(calls, 1);
+
+  const warming = memo.warm(env, 30, 70);
+  assert.equal(memo.warm(env, 30, 71), warming);
+  assert.equal(await memo.read(env, 71), "first");
+  const handed: Promise<unknown>[] = [];
+  assert.equal(await memo.read(env, 100, (task) => handed.push(task)), "first");
+  assert.equal(handed.length, 0);
+  assert.equal(calls, 2);
+  next.resolve("second");
+  assert.equal(await warming, "second");
+  assert.equal(await memo.read(env, 101), "second");
+});
+
+test("warming after a stale value expires waits for a new flight", async () => {
+  let calls = 0;
+  const memo = coalescedReadMemo(async () => ++calls, 10, { staleMs: 20 });
+  const env = {};
+  assert.equal(await memo.warm(env, 5, 0), 1);
+  assert.equal(await memo.warm(env, 5, 30), 2);
+  assert.equal(await memo.read(env, 31), 2);
+});

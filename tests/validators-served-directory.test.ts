@@ -12,6 +12,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import worker, {
   refreshExplorerDirectoryMaterialization,
+  warmServedAccountRanking,
 } from "../workers/data-api.ts";
 import {
   CACHE_SECONDS,
@@ -299,6 +300,14 @@ test("default account pages reuse complete rankings and refresh from live inputs
     hotkeyPools: vi.fn(),
   };
   const env = () => served.env({ STAKE_CAPITAL_STORE: capital });
+  await warmServedAccountRanking({});
+  await warmServedAccountRanking({
+    NEURON_LIVE_STORE: env().NEURON_LIVE_STORE,
+  });
+  await warmServedAccountRanking(served.env());
+  expect(capital.accountsTotals).not.toHaveBeenCalled();
+  await warmServedAccountRanking(env());
+  expect(capital.accountsTotals).toHaveBeenCalledTimes(2);
   const firstMany = await get(env(), "accounts");
   const firstOne = await get(env(), "accounts?sort=total_stake&limit=1");
   expect(JSON.parse(firstMany.body).limit).toBe(20);

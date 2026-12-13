@@ -1,3 +1,5 @@
+import { warmServedAccountRanking } from "../workers/data-api.ts";
+import { runAsPgBackground } from "./pg-caller.ts";
 import {
   createNativeApplication,
   type NativeApplicationOptions,
@@ -397,6 +399,7 @@ export async function createNativeEnvironment(
         // environment is bound below, before any loop starts.
         const rpcUsageWatchdog = createRpcUsageStalenessWatchdog();
         const watchRpcUsage = () => rpcUsageWatchdog(environments.api);
+        const warmAccounts = () => warmServedAccountRanking(state.bindings);
         loops = createNativeBackgroundLoops({
           ...loopOptions,
           role: !scheduledWork
@@ -405,6 +408,7 @@ export async function createNativeEnvironment(
               ? "producer"
               : "all",
           cron,
+          ...(!scheduledWork ? { warmAccounts } : {}),
           queues: scheduledWork ? queues : undefined,
           owners: scheduledWork ? owners : undefined,
           ...(actors.maintenance ?? {}),
@@ -448,6 +452,19 @@ export async function createNativeEnvironment(
           data: { ...settings.data, ...common },
           registry: { ...settings.registry, ...common },
         };
+        if (!scheduledWork) {
+          // Prepare the default pages before the listener can accept requests.
+          // An unavailable ranking store can recover on the next loop turn.
+          try {
+            await runAsPgBackground("warm-accounts-startup", warmAccounts);
+          } catch (error) {
+            try {
+              report(error);
+            } catch {
+              /* A failed report cannot hold startup. */
+            }
+          }
+        }
         return {
           environments,
           assertEnvironment(selected) {
