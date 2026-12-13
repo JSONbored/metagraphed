@@ -195,7 +195,10 @@ async function graphqlField(plan: FieldPlan): Promise<Row | null> {
           body: JSON.stringify({ query }),
           signal,
         });
-        return { degraded: degradedHeader(res), body: (await res.json()) as Row };
+        return {
+          degraded: degradedHeader(res),
+          body: (await res.json()) as Row,
+        };
       });
     let answer = await read(plan.query);
     if (isQueryComplexityError(at(answer.body, "errors", "0", "message"))) {
