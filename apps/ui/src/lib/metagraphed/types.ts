@@ -3964,6 +3964,20 @@ export interface TreasuryReading {
   declared_share?: number | null;
   treasury_address?: string | null;
   applies_to?: string | null;
+  weight_policy?: {
+    recipient_uid: number;
+    fallback_share: number;
+    unallocated_weight_returns_to_treasury: boolean;
+    policy_path: string;
+    fallback_path: string;
+  };
+  miner_payouts?: {
+    recipient_uid: number;
+    recipient_alpha_raw: string;
+    total_miner_alpha_raw: string;
+    share: number;
+    epochs: Array<{ block_number: number; block_hash: string; event_index: number }>;
+  };
 }
 
 export interface SubnetTreasury {

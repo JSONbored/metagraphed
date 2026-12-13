@@ -35,6 +35,7 @@ import { WeightDelegatesEvidence } from "@/components/metagraphed/subnet-detail/
 import { WeightSimilarityEvidence } from "@/components/metagraphed/subnet-detail/weight-similarity";
 import { GammaEvidence } from "@/components/metagraphed/subnet-detail/gamma";
 import { PoolEvidence } from "@/components/metagraphed/subnet-detail/pool";
+import { TreasuryEvidence } from "@/components/metagraphed/subnet-detail/treasury";
 import { ServicesEvidence } from "@/components/metagraphed/subnet-detail/services";
 import { BasketsEvidence } from "@/components/metagraphed/subnet-detail/baskets";
 import { AlphaPoolsEvidence } from "@/components/metagraphed/subnet-detail/alpha-pools";
@@ -366,6 +367,7 @@ export function SubnetDetailPage() {
           onWindow={(next: Window) => void navigate({ search: { window: next }, replace: true })}
         >
           <PoolEvidence netuid={netuid} />
+          <TreasuryEvidence netuid={netuid} />
           <BasketsEvidence netuid={netuid} />
           <AlphaPoolsEvidence netuid={netuid} notStarted={emissionNotStarted(row, netuid)} />
         </MomentumSection>

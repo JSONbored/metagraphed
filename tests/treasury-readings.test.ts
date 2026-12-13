@@ -13,6 +13,7 @@ import {
   TREASURY_MATCH_TOLERANCE,
 } from "../src/treasury-readings.ts";
 import { SubnetTreasuryArtifactSchema } from "../schemas-src/routes/treasury.ts";
+import { parseReviewedTreasurySources } from "../src/treasury-reviewed-sources.ts";
 
 type Row = Record<string, unknown>;
 
@@ -35,6 +36,99 @@ function row(over: Row = {}): Row {
     ...over,
   };
 }
+
+const pilot = {
+  netuid: 74,
+  source_url: "https://github.com/example/subnet",
+  read_at_sha: "a".repeat(40),
+  observed_at: "2026-12-10T12:00:00Z",
+  reviewed_at: "2026-12-11T12:00:00Z",
+  treasury_address: "5Example",
+  declared_share: 0.8,
+  weight_policy: {
+    recipient_uid: 1,
+    fallback_share: 1,
+    unallocated_weight_returns_to_treasury: true,
+    policy_path: "allocation.py#L18-L31",
+    fallback_path: "vector.py#L77-L91",
+  },
+  miner_payouts: {
+    recipient_uid: 1,
+    recipient_alpha_raw: "3",
+    total_miner_alpha_raw: "4",
+    epochs: [
+      { block_number: 1, block_hash: `0x${"a".repeat(64)}`, event_index: 41 },
+      { block_number: 2, block_hash: `0x${"b".repeat(64)}`, event_index: 42 },
+    ],
+  },
+};
+
+describe("reviewed source evidence", () => {
+  test("publishes the validator weight policy and the measured miner payouts separately", () => {
+    const reviewedSources = parseReviewedTreasurySources([pilot]);
+    const out = SubnetTreasuryArtifactSchema.parse(
+      buildSubnetTreasury([], 74, { reviewedSources }),
+    );
+    assert.equal(out.reviewed_count, 1);
+    assert.equal(out.declared_share, null);
+    assert.equal(out.observed_share, null);
+    assert.equal(out.declared_matches_observed, null);
+    assert.equal(out.readings[0].applies_to, "validator-weight");
+    assert.equal(out.readings[0].declared_share, 0.8);
+    assert.deepEqual(out.readings[0].weight_policy, pilot.weight_policy);
+    assert.deepEqual(out.readings[0].miner_payouts, {
+      ...pilot.miner_payouts,
+      share: 0.75,
+    });
+  });
+
+  test("only fills the same subnet and leaves a stored review decision authoritative", () => {
+    const reviewedSources = parseReviewedTreasurySources([pilot]);
+    assert.deepEqual(
+      buildSubnetTreasury([], 75, { reviewedSources }).readings,
+      [],
+    );
+    const out = SubnetTreasuryArtifactSchema.parse(
+      buildSubnetTreasury([row({ review_state: "rejected" })], 74, {
+        reviewedSources,
+      }),
+    );
+    assert.equal(out.readings.length, 1);
+    assert.equal(out.readings[0].review_state, "rejected");
+    assert.equal(out.readings[0].miner_payouts, undefined);
+  });
+
+  test("candidate records with evidence cannot expose their policy or payouts", () => {
+    const [review] = parseReviewedTreasurySources([pilot]);
+    const out = SubnetTreasuryArtifactSchema.parse(
+      buildSubnetTreasury([{ ...review, review_state: "candidate" }], 74),
+    );
+    assert.equal(out.readings[0].weight_policy, undefined);
+    assert.equal(out.readings[0].miner_payouts, undefined);
+  });
+
+  test("rejects duplicate, incoherent, and unpinned review records", () => {
+    assert.throws(() => parseReviewedTreasurySources([pilot, pilot]));
+    const payout = pilot.miner_payouts;
+    for (const invalid of [
+      { ...pilot, read_at_sha: "main" },
+      { ...pilot, reviewed_at: "2026-12-09T12:00:00Z" },
+      {
+        ...pilot,
+        weight_policy: { ...pilot.weight_policy, fallback_share: 0.6 },
+      },
+      { ...pilot, miner_payouts: { ...payout, recipient_uid: 2 } },
+      { ...pilot, miner_payouts: { ...payout, total_miner_alpha_raw: "0" } },
+      { ...pilot, miner_payouts: { ...payout, recipient_alpha_raw: "5" } },
+      {
+        ...pilot,
+        miner_payouts: { ...payout, epochs: [...payout.epochs].reverse() },
+      },
+    ]) {
+      assert.throws(() => parseReviewedTreasurySources([invalid]));
+    }
+  });
+});
 
 describe("the three states", () => {
   test("NOBODY LOOKED is an empty card that claims nothing", () => {

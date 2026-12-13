@@ -13,8 +13,10 @@
 import { z } from "zod";
 import {
   TreasuryEvidenceSchema,
+  TreasuryMinerPayoutsSchema,
   TreasuryReviewStateSchema,
   TreasuryAppliesToSchema,
+  TreasuryWeightPolicySchema,
 } from "../treasury.ts";
 import { FieldSourcesSchema } from "../shared.ts";
 
@@ -46,6 +48,8 @@ const ServedReadingSchema = z
       description:
         "What the allocation is taken out of. Shares with different bases are never summed — a payout fee and an emission cut are not the same quantity.",
     }),
+    weight_policy: TreasuryWeightPolicySchema.optional(),
+    miner_payouts: TreasuryMinerPayoutsSchema.optional(),
   })
   .strict();
 

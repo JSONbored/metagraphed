@@ -158,6 +158,7 @@ import {
   OWNER_CAPTURE_HISTORY_ROW_CAP,
 } from "../src/owner-capture.ts";
 import { buildSubnetTreasury } from "../src/treasury-readings.ts";
+import { REVIEWED_TREASURY_SOURCES } from "../src/treasury-reviewed-sources.ts";
 import { buildSubnetCostToParticipate } from "../src/cost-to-participate.ts";
 import {
   buildSubnetMinerFairness,
@@ -7882,8 +7883,13 @@ async function readNativeSubnetEnrichmentRoutes(
     if (!store) return null;
     const netuid = Number(match[1]);
     const kind = match[2];
-    if (kind === "treasury")
-      return json(buildSubnetTreasury(await store.treasury(netuid), netuid));
+    if (kind === "treasury") {
+      return json(
+        buildSubnetTreasury(await store.treasury(netuid), netuid, {
+          reviewedSources: REVIEWED_TREASURY_SOURCES,
+        }),
+      );
+    }
     const cutoff = windowCutoffDate(
       url,
       SUBNET_EMISSION_SPLIT_HISTORY_WINDOW_DAYS,
