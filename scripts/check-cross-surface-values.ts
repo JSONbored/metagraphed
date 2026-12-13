@@ -386,7 +386,7 @@ export async function run(): Promise<CrossSurfaceReport> {
     // the report on stdout stays the artefact.
     process.stderr.write(`[${report.triples}] ${tool} ${path}\n`);
 
-    const rest = await restBody(path);
+    let rest = await restBody(path);
     await sleep(CALL_SPACING_MS);
     const mcpArgs = toolArguments(template);
     if (isExtrinsicEventFeed) {
@@ -403,6 +403,22 @@ export async function run(): Promise<CrossSurfaceReport> {
         : plan,
     );
     await sleep(CALL_SPACING_MS);
+
+    // The default REST URL can still serve the preceding five-minute
+    // validator capture from its response cache. When the authenticated MCP
+    // and GraphQL reads agree on a newer capture, ask once for the same JSON
+    // representation explicitly. Compare only after the reread confirms it.
+    if (
+      tool === "list_global_validators" &&
+      typeof rest?.block_number === "number" &&
+      typeof mcp?.block_number === "number" &&
+      mcp.block_number === graphql?.block_number &&
+      rest.block_number < mcp.block_number
+    ) {
+      const current = await restBody(`${path}?format=json`);
+      await sleep(CALL_SPACING_MS);
+      if (current?.block_number === mcp.block_number) rest = current;
+    }
 
     const missing = [
       rest ? null : "rest",
