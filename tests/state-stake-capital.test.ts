@@ -441,12 +441,23 @@ describe("stake capital from the state tables", () => {
       }
       await until(() => state.sent === 2);
       await shared.accountsTotals(population);
-      assert.equal(state.sent, 2);
+      let waiting = true;
+      const refreshed = shared
+        .accountsTotals(population, { waitForRefresh: true })
+        .then((read) => {
+          waiting = false;
+          return read;
+        });
+      await until(() => state.sent === 2);
+      assert.equal(waiting, true);
       state.hold = null;
       release();
-      await until(() => state.done === 2);
-      const fresh = (await shared.accountsTotals(population))!;
+      const fresh = (await refreshed)!;
       assert.ok(Math.abs(fresh.totals.get(ss58(C))! - 302) < 1e-9);
+      assert.equal(
+        (await shared.accountsTotals(population))!.totals,
+        fresh.totals,
+      );
       assert.equal(state.sent, 2);
       assert.equal(validate.mock.calls.length, population.length);
       // Changing one address revalidates the whole set, even at the same size.

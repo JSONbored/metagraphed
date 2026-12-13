@@ -260,7 +260,7 @@ export function createStateStakeCapital(
     set: string;
     minute: string;
     value: Promise<Map<string, number | null>>;
-    refreshing: boolean;
+    refresh?: Promise<Map<string, number | null>>;
   } | null = null;
   const readTotals = (keys: readonly string[]) =>
     keys.length === 0
@@ -282,32 +282,36 @@ export function createStateStakeCapital(
             ]),
           );
         });
-  const totalsOf = (keys: readonly string[], set: string) => {
+  const totalsOf = (
+    keys: readonly string[],
+    set: string,
+    waitForRefresh: boolean,
+  ) => {
     const now = minute();
     const held = ranked;
     if (held?.set !== set) {
       const value = readTotals(keys);
-      const entry = { set, minute: now, value, refreshing: false };
+      const entry = { set, minute: now, value };
       ranked = entry;
       value.catch(() => {
         if (ranked === entry) ranked = null;
       });
       return value;
     }
-    if (held.minute !== now && !held.refreshing) {
-      held.refreshing = true;
+    if (held.minute === now) return held.value;
+    if (!held.refresh) {
       const next = readTotals(keys);
+      held.refresh = next;
       next.then(
         () => {
-          if (ranked === held)
-            ranked = { set, minute: now, value: next, refreshing: false };
+          if (ranked === held) ranked = { set, minute: now, value: next };
         },
         () => {
-          held.refreshing = false;
+          delete held.refresh;
         },
       );
     }
-    return held.value;
+    return waitForRefresh ? held.refresh : held.value;
   };
   const newestMs = (rows: PoolRow[]) =>
     rows.reduce((max, row) => Math.max(max, Number(row.pool_ms)), 0);
@@ -417,12 +421,15 @@ export function createStateStakeCapital(
       return { byColdkey, networkTao: network, capturedAt: newestMs(rows) };
     },
 
-    async accountsTotals(coldkeys: readonly string[]) {
+    async accountsTotals(
+      coldkeys: readonly string[],
+      { waitForRefresh = false } = {},
+    ) {
       const { keys, set } = keysForAccountPopulation(coldkeys);
       const observed = await seen();
       if (observed === null) return null;
       const [totals, network] = await Promise.all([
-        totalsOf(keys, set),
+        totalsOf(keys, set, waitForRefresh),
         networkTao(observed),
       ]);
       return { totals, networkTao: network };

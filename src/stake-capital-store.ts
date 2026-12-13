@@ -73,8 +73,12 @@ export interface StakeCapitalStore {
   /** Each named coldkey's own total in TAO, keyed by coldkey (SS58): absent
    * for one holding nothing, null for one holding on an unpriced subnet; and
    * every pool's total. Ranks many accounts without reading their positions;
-   * null before observed. */
-  accountsTotals(coldkeys: readonly string[]): Promise<{
+   * null before observed. A caller publishing its own memoized ranking may
+   * wait for this minute's totals before it updates its cache. */
+  accountsTotals(
+    coldkeys: readonly string[],
+    options?: { waitForRefresh?: boolean },
+  ): Promise<{
     totals: Map<string, number | null>;
     networkTao: number;
   } | null>;
