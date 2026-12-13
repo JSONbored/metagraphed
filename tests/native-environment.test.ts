@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
   failClose: "",
   mcpStatus: 200,
   background: vi.fn(),
+  warmAccounts: vi.fn(),
   scheduled: vi.fn(),
   queued: vi.fn(),
   applicationOptions: undefined as NativeApplicationOptions | undefined,
@@ -62,6 +63,9 @@ function source(definition: NativeSourceDefinition): NativeSource {
     transaction,
   };
 }
+vi.mock("../workers/data-api.ts", () => ({
+  warmServedAccountRanking: state.warmAccounts,
+}));
 vi.mock("../src/native-application.ts", () => ({
   createNativeApplication: vi.fn(async (options: NativeApplicationOptions) => {
     state.applicationOptions = options;
@@ -250,6 +254,7 @@ beforeEach(() => {
   state.background.mockReset();
   state.scheduled.mockReset();
   state.queued.mockReset();
+  state.warmAccounts.mockReset();
 });
 afterEach(async () => {
   state.failClose = "";
@@ -329,6 +334,51 @@ test("constructs a fixed complete environment and keeps internal owners guarded 
   await application.close();
   assert.equal(state.closed.filter((name) => name === "decoder").length, 1);
   await assert.rejects(application.startBackground(0), /not ready/);
+});
+
+test("the serving environment primes account rankings during construction with a loop for refresh", async () => {
+  let release!: () => void;
+  let entered!: () => void;
+  const pending = new Promise<void>((resolve) => (release = resolve));
+  const started = new Promise<void>((resolve) => (entered = resolve));
+  state.warmAccounts.mockImplementationOnce(async () => {
+    entered();
+    await pending;
+  });
+  const instance = createNativeEnvironment({
+    ...options(),
+    scheduledWork: false,
+  });
+  let ready = false;
+  void instance.then(() => {
+    ready = true;
+  });
+  await started;
+  assert.equal(ready, false);
+  assert.equal(state.warmAccounts.mock.calls.length, 1);
+  release();
+  const application = await instance;
+  await state.loops!.warmAccounts!();
+  assert.equal(state.warmAccounts.mock.calls.length, 2);
+  await application.close();
+});
+
+test("a ranking warmup failure does not hold the native listener", async () => {
+  const error = new Error("ranking store unavailable");
+  state.warmAccounts.mockRejectedValueOnce(error);
+  const onBackgroundError = vi.fn(() => {
+    throw new Error("reporter unavailable");
+  });
+  const application = await createNativeEnvironment({
+    ...options(),
+    profile: "serving",
+    onBackgroundError,
+  });
+  assert.equal(application.state, "ready");
+  assert.deepEqual(onBackgroundError.mock.calls, [[error]]);
+  await state.loops!.warmAccounts!();
+  assert.equal(state.warmAccounts.mock.calls.length, 2);
+  await application.close();
 });
 
 test("refuses mismatched identities, altered environments and missing delivery credentials", async () => {

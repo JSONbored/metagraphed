@@ -3,8 +3,8 @@ interface MemoEntry<T> {
   promise: Promise<T | null>;
   /** The flight resolved a value. Only such an entry may answer stale. */
   settled: boolean;
-  /** One replacement flight at a time while this entry answers stale. */
-  refreshing: boolean;
+  /** One replacement flight at a time while this entry can answer. */
+  refresh?: Promise<T | null>;
 }
 
 /** Completed and pending reads share the existing TTL and environment identity.
@@ -30,7 +30,6 @@ export function coalescedReadMemo<E extends object, T>(
       expiresAt: now + ttlMs,
       promise: Promise.resolve(null),
       settled: false,
-      refreshing: false,
     };
     entry.promise = Promise.resolve()
       .then(() => load(env))
@@ -40,44 +39,60 @@ export function coalescedReadMemo<E extends object, T>(
       });
     return entry;
   };
-  return {
-    read(
-      env: E,
-      now = Date.now(),
-      background?: (refresh: Promise<unknown>) => void,
-    ): Promise<T | null> {
-      const existing = entries.get(env);
-      if (existing && now < existing.expiresAt) return existing.promise;
-      if (existing?.settled && now < existing.expiresAt + staleMs) {
-        if (!existing.refreshing) {
-          existing.refreshing = true;
-          const next = flight(env, now);
-          const refresh = next.promise
-            .then((value) => {
-              if (value !== null && entries.get(env) === existing)
-                entries.set(env, next);
-            })
-            .finally(() => {
-              existing.refreshing = false;
-            });
-          refresh.catch(() => {});
-          background?.(refresh);
-        }
-        return existing.promise;
+  function refresh(env: E, existing: MemoEntry<T>, now: number) {
+    const next = flight(env, now);
+    const task = next.promise
+      .then((value) => {
+        if (value !== null && entries.get(env) === existing)
+          entries.set(env, next);
+        return value;
+      })
+      .finally(() => {
+        delete existing.refresh;
+      });
+    existing.refresh = task;
+    task.catch(() => {});
+    return task;
+  }
+
+  function read(
+    env: E,
+    now = Date.now(),
+    background?: (refresh: Promise<unknown>) => void,
+  ): Promise<T | null> {
+    const existing = entries.get(env);
+    if (existing && now < existing.expiresAt) return existing.promise;
+    if (existing?.settled && now < existing.expiresAt + staleMs) {
+      if (!existing.refresh) {
+        const task = refresh(env, existing, now);
+        background?.(task);
       }
-      const entry = flight(env, now);
-      entry.promise = entry.promise.then(
-        (value) => {
-          if (value === null && entries.get(env) === entry) entries.delete(env);
-          return value;
-        },
-        (error) => {
-          if (entries.get(env) === entry) entries.delete(env);
-          throw error;
-        },
-      );
-      entries.set(env, entry);
-      return entry.promise;
+      return existing.promise;
+    }
+    const entry = flight(env, now);
+    entry.promise = entry.promise.then(
+      (value) => {
+        if (value === null && entries.get(env) === entry) entries.delete(env);
+        return value;
+      },
+      (error) => {
+        if (entries.get(env) === entry) entries.delete(env);
+        throw error;
+      },
+    );
+    entries.set(env, entry);
+    return entry.promise;
+  }
+
+  return {
+    read,
+    /** Prepare a replacement ahead of expiry while readers keep their value. */
+    warm(env: E, refreshAheadMs: number, now = Date.now()): Promise<T | null> {
+      const existing = entries.get(env);
+      if (!existing?.settled || now >= existing.expiresAt + staleMs)
+        return read(env, now);
+      if (now + refreshAheadMs < existing.expiresAt) return existing.promise;
+      return existing.refresh ?? refresh(env, existing, now);
     },
     reset() {
       entries = new WeakMap();

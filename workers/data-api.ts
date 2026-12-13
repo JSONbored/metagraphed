@@ -6598,6 +6598,19 @@ const SERVED_DEFAULT_ACCOUNT_PAGES = servedDefaultAccountPage(
 );
 const SERVED_SINGLE_ACCOUNT_PAGES = servedDefaultAccountPage(1);
 
+// Warm the same pages that requests read. Keep each page's own stake stamps
+// and wait for its replacement so the native loop can account for the work.
+export async function warmServedAccountRanking(env: unknown): Promise<void> {
+  const live = selectedNeuronLiveStore(env);
+  const enrichment = selectedValidatorEnrichmentStore(env);
+  const capital = selectedStakeCapitalStore(env);
+  if (!live || !enrichment || !capital) return;
+  const stores = accountRankingStores(live, enrichment, capital);
+  const refreshAheadMs = (CACHE_SECONDS.short * 1000) / 2;
+  await SERVED_DEFAULT_ACCOUNT_PAGES.warm(stores, refreshAheadMs);
+  await SERVED_SINGLE_ACCOUNT_PAGES.warm(stores, refreshAheadMs);
+}
+
 async function readServedValidatorDirectory(
   live: NeuronLiveStore,
   env: DataApiEnv,
