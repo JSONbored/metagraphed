@@ -336,16 +336,13 @@ test("the native treasury route checks the current registration of reviewed evid
     [[{ event: "registered", block_number: 3 }], 0],
     [[{ event: "registered", block_number: 1 }], 1],
   ] as const) {
-    const response = await worker.fetch(
-      request,
-      {
-        ...env,
-        SUBNET_STATE_STORE: subnetStateStub({
-          lifecycle: async () => [...entries],
-        }),
-      },
-      ctx,
-    );
+    const stateEnv = {
+      ...env,
+      SUBNET_STATE_STORE: subnetStateStub({
+        lifecycle: async () => [...entries],
+      }),
+    };
+    const response = await worker.fetch(request, stateEnv, ctx);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       reviewed_count: count,
