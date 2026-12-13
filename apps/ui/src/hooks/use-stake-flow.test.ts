@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { alphaToRawAlpha, taoToRao } from "@/lib/metagraphed/units";
-import type { SubnetStakeQuote } from "@/lib/metagraphed/types";
+import type { SubnetStakeQuote, SwapQuote } from "@/lib/metagraphed/types";
 import {
   deriveStakeFlowPhase,
   canCloseStakeFlow,
@@ -12,7 +12,8 @@ import {
   createStakeConfirmation,
   stakeConfirmationMatches,
   type StakeFlowIntent,
-  resolveUnstakeValidationAmountRao,
+  stakeQuoteAtomicAmount,
+  stakeQuoteFromRuntime,
   DEFAULT_TOLERANCE_PCT,
 } from "./use-stake-flow";
 
@@ -419,21 +420,74 @@ describe("buildStakeCallParams", () => {
   });
 });
 
-describe("resolveUnstakeValidationAmountRao", () => {
-  it("rounds an over-precise quote.expected_out to 9 decimals rather than crashing", () => {
-    // A real regression: quote.expected_out is a raw API float that routinely
-    // carries more than 9 fractional digits, and taoToRao's strict parse
-    // throws on that rather than truncating -- this ran unguarded inside a
-    // useMemo and took down the whole route on a live quote.
-    expect(resolveUnstakeValidationAmountRao(4.997553120472154)).toBe(taoToRao("4.997553120"));
+describe("finalized stake quote", () => {
+  const stake: SwapQuote = {
+    block_number: 9715974,
+    spot_price: "56679553",
+    quote: {
+      tao_amount: "999496453",
+      alpha_amount: "17634067768",
+      tao_fee: "503547",
+      alpha_fee: "0",
+      tao_slippage: "0",
+      alpha_slippage: "8978747",
+    },
+  };
+
+  it("converts only whole atomic inputs inside the u64 range", () => {
+    expect(stakeQuoteAtomicAmount(0.000000001)).toBe("1");
+    expect(stakeQuoteAtomicAmount(1.005)).toBe("1005000000");
+    for (const invalid of [null, 0, -1, 0.0000000001, NaN, Infinity, 18446744074]) {
+      expect(stakeQuoteAtomicAmount(invalid)).toBeNull();
+    }
   });
 
-  it("falls back to zero for a non-finite input rather than propagating NaN", () => {
-    expect(resolveUnstakeValidationAmountRao(NaN)).toBe(taoToRao("0"));
-    expect(resolveUnstakeValidationAmountRao(Infinity)).toBe(taoToRao("0"));
+  it("keeps exact output and the input-side fee for both swap directions", () => {
+    const buy = stakeQuoteFromRuntime(64, "stake", 1, "1000000000", stake);
+    expect(buy?.runtime).toEqual({
+      block_number: 9715974,
+      expected_out: "17.634067768",
+      pool_fee: "0.000503547",
+    });
+    const unstake: SwapQuote = {
+      ...stake,
+      quote: {
+        tao_amount: "56650995",
+        alpha_amount: "999496453",
+        tao_fee: "0",
+        alpha_fee: "503547",
+        tao_slippage: "28558",
+        alpha_slippage: "0",
+      },
+    };
+    const sell = stakeQuoteFromRuntime(64, "unstake", 1, "1000000000", unstake);
+    expect(sell?.runtime).toEqual({
+      block_number: 9715974,
+      expected_out: "0.056650995",
+      pool_fee: "0.000503547",
+    });
+    expect(sell?.expected_out_unit).toBe("tao");
   });
 
-  it("passes a clean, already-short decimal through unchanged", () => {
-    expect(resolveUnstakeValidationAmountRao(10)).toBe(taoToRao("10"));
+  it("keeps a fee-free root quote at parity and declines a partial or unavailable quote", () => {
+    const root: SwapQuote = {
+      block_number: 9715997,
+      spot_price: "1000000000",
+      quote: {
+        tao_amount: "1000000000",
+        alpha_amount: "1000000000",
+        tao_fee: "0",
+        alpha_fee: "0",
+        tao_slippage: "0",
+        alpha_slippage: "0",
+      },
+    };
+    expect(stakeQuoteFromRuntime(0, "stake", 1, "1000000000", root)).toMatchObject({
+      is_root: true,
+      expected_out: 1,
+      price_impact_pct: 0,
+    });
+    expect(stakeQuoteFromRuntime(64, "stake", 2, "2000000000", stake)).toBeNull();
+    expect(stakeQuoteFromRuntime(64, "stake", 1, "1000000000", null)).toBeNull();
   });
 });

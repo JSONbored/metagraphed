@@ -254,7 +254,15 @@ function StakeFlowBody({
           feeTao={flow.feeTao}
           expectedOut={
             flow.quote
-              ? { amount: String(flow.quote.expected_out), unit: flow.quote.expected_out_unit }
+              ? {
+                  amount: flow.quote.runtime?.expected_out ?? String(flow.quote.expected_out),
+                  unit: flow.quote.expected_out_unit,
+                }
+              : undefined
+          }
+          poolQuote={
+            flow.quote?.runtime
+              ? { fee: flow.quote.runtime.pool_fee, blockNumber: flow.quote.runtime.block_number }
               : undefined
           }
           priceImpactPct={flow.quote?.price_impact_pct}

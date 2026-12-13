@@ -1,5 +1,5 @@
 import { ArrowRight, Loader2, ShieldCheck } from "lucide-react";
-import { classNames, formatDecimal } from "@/lib/metagraphed/format";
+import { classNames, formatDecimal, formatNumber } from "@/lib/metagraphed/format";
 import { resolveAddress, truncateSs58 } from "@/lib/metagraphed/resolve-address";
 
 // The primary blind-signing mitigation (#5239, native-staking epic #5229).
@@ -32,8 +32,9 @@ export interface PreSignConfirmationProps {
   subnetName?: string;
   /** Display fee in TAO, from lib/metagraphed/tx-fee.ts's estimateFee(). Null while the dry-run is still loading. */
   feeTao: string | null;
-  /** From the stake-quote endpoint (#5235) -- the estimated result of this exact amount. */
+  /** Estimated result of the confirmed input amount. */
   expectedOut?: { amount: string; unit: "tao" | "alpha" };
+  poolQuote?: { fee: string; blockNumber: number };
   priceImpactPct?: number;
   /** The slippage tolerance this transaction's limit_price was computed with (ADR 0018 §3, default 5%). */
   tolerancePct: number;
@@ -52,6 +53,7 @@ export function PreSignConfirmation({
   subnetName,
   feeTao,
   expectedOut,
+  poolQuote,
   priceImpactPct,
   tolerancePct,
   confirming,
@@ -88,6 +90,13 @@ export function PreSignConfirmation({
         value={feeTao === null ? "Estimating…" : `${feeTao}τ`}
         loading={feeTao === null}
       />
+      {poolQuote ? (
+        <SummaryRow
+          label="Pool fee (included)"
+          value={`${poolQuote.fee} ${action === "unstake" ? "α" : "τ"}`}
+          detail={`Finalized block ${formatNumber(poolQuote.blockNumber)}`}
+        />
+      ) : null}
       {expectedOut ? (
         <SummaryRow
           label="Expected outcome"

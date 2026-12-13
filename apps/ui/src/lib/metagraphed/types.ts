@@ -2006,6 +2006,11 @@ export interface SubnetStakeQuote {
   tao_in_pool_tao: number | null;
   alpha_in_pool: number | null;
   is_root: boolean;
+  runtime?: {
+    block_number: number;
+    expected_out: string;
+    pool_fee: string;
+  };
 }
 
 /** The live cumulative TAO recycled for registration on one subnet (#4339/8.4),
