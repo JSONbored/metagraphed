@@ -113,6 +113,15 @@ const TIME_DEPENDENT = /_age_ms$|^age_ms$|_at$|^now$|elapsed|uptime_seconds/;
  */
 const DECLARED: Record<string, string> = {};
 
+const CAPTURE_BLOCK_FIELDS: Record<string, string[]> = {
+  list_global_validators: ["block_number"],
+  get_account_gamma: [
+    "balances_observed_block",
+    "deposits_observed_block",
+    "spends_observed_block",
+  ],
+};
+
 interface Divergence {
   tool: string;
   route: string;
@@ -417,20 +426,34 @@ export async function run(): Promise<CrossSurfaceReport> {
     );
     await sleep(CALL_SPACING_MS);
 
-    // The default REST URL can still serve the preceding five-minute
-    // validator capture from its response cache. When the authenticated MCP
-    // and GraphQL reads agree on a newer capture, ask once for the same JSON
-    // representation explicitly. Compare only after the reread confirms it.
+    // The default REST URL can serve an older capture from its response
+    // cache. Reread the explicit JSON representation when the other two
+    // surfaces agree on every capture and REST is behind on at least one.
+    const captureBlocks = CAPTURE_BLOCK_FIELDS[tool];
+    const cached = rest;
     if (
-      tool === "list_global_validators" &&
-      typeof rest?.block_number === "number" &&
-      typeof mcp?.block_number === "number" &&
-      mcp.block_number === graphql?.block_number &&
-      rest.block_number < mcp.block_number
+      captureBlocks &&
+      cached &&
+      mcp &&
+      graphql &&
+      captureBlocks.some((key) => cached[key] !== mcp[key]) &&
+      captureBlocks.every((key) => {
+        const previous = cached[key];
+        const newest = mcp[key];
+        return (
+          newest === graphql[key] &&
+          (previous === newest ||
+            (typeof previous === "number" &&
+              typeof newest === "number" &&
+              previous < newest))
+        );
+      })
     ) {
       const current = await restBody(`${path}?format=json`);
       await sleep(CALL_SPACING_MS);
-      if (current?.block_number === mcp.block_number) rest = current;
+      if (current && captureBlocks.every((key) => current[key] === mcp[key])) {
+        rest = current;
+      }
     }
 
     const missing = [
