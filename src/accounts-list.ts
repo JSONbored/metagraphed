@@ -527,6 +527,7 @@ export async function readAccountsListPage(
   const page = rankAccountsPage(snapshot, normalizedSort, limit, ranking);
   const holdings = await store.accountsHoldings(
     page.accounts.map((account) => account.hotkey),
+    { includeYield: false },
   );
   if (!holdings) return null;
   return {

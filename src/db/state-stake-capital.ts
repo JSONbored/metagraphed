@@ -82,7 +82,8 @@ export const CAPITAL_POOLS =
 /** A pool row's growth columns, from `p` (pool) and `o` (before). */
 const GROWTH =
   "((p.alpha / p.shares) / (o.alpha / o.shares))::float8 AS ratio, " +
-  "extract(epoch FROM p.block_time - o.block_time)::float8 AS seconds, " +
+  "extract(epoch FROM p.block_time - o.block_time)::float8 AS seconds, ";
+const POOL_MS =
   "(extract(epoch FROM p.block_time) * 1000)::bigint::text AS pool_ms";
 
 export const ACCOUNT_HOLDINGS_SQL =
@@ -90,22 +91,39 @@ export const ACCOUNT_HOLDINGS_SQL =
   " SELECT encode(s.hotkey, 'hex') AS hotkey, s.netuid, " +
   "(s.shares * p.alpha / p.shares / 1e9)::float8 AS alpha, " +
   GROWTH +
+  POOL_MS +
   " FROM stake_shares s JOIN pool p ON p.netuid = s.netuid AND p.hotkey = s.hotkey " +
   "LEFT JOIN before o ON o.netuid = s.netuid AND o.hotkey = s.hotkey " +
   "WHERE s.coldkey = decode(?, 'hex') AND s.valid_to IS NULL " +
   "ORDER BY s.netuid, s.hotkey LIMIT ?";
 
-/** Many coldkeys' current positions, each with its coldkey. */
-export const ACCOUNTS_HOLDINGS_SQL =
-  CAPITAL_POOLS +
+const ACCOUNTS_HOLDING_COLUMNS =
   " SELECT encode(s.coldkey, 'hex') AS coldkey, encode(s.hotkey, 'hex') AS hotkey, s.netuid, " +
-  "(s.shares * p.alpha / p.shares / 1e9)::float8 AS alpha, " +
-  GROWTH +
-  " FROM stake_shares s JOIN pool p ON p.netuid = s.netuid AND p.hotkey = s.hotkey " +
-  "LEFT JOIN before o ON o.netuid = s.netuid AND o.hotkey = s.hotkey " +
-  "WHERE s.coldkey = ANY(ARRAY(SELECT decode(h, 'hex') FROM unnest(?::text[]) h)) " +
+  "(s.shares * p.alpha / p.shares / 1e9)::float8 AS alpha, ";
+const ACCOUNTS_HOLDING_POOLS =
+  " FROM stake_shares s JOIN pool p ON p.netuid = s.netuid AND p.hotkey = s.hotkey";
+const ACCOUNTS_HOLDING_PAGE =
+  " WHERE s.coldkey = ANY(ARRAY(SELECT decode(h, 'hex') FROM unnest(?::text[]) h)) " +
   "AND s.valid_to IS NULL " +
   "ORDER BY s.coldkey, s.netuid, s.hotkey LIMIT ?";
+
+/** Many coldkeys' current positions, each with its coldkey and pool yield. */
+export const ACCOUNTS_HOLDINGS_SQL =
+  CAPITAL_POOLS +
+  ACCOUNTS_HOLDING_COLUMNS +
+  GROWTH +
+  POOL_MS +
+  ACCOUNTS_HOLDING_POOLS +
+  " LEFT JOIN before o ON o.netuid = s.netuid AND o.hotkey = s.hotkey" +
+  ACCOUNTS_HOLDING_PAGE;
+
+const CURRENT_ACCOUNTS_HOLDINGS_SQL =
+  NEWEST_POOLS +
+  ACCOUNTS_HOLDING_COLUMNS +
+  "NULL::float8 AS ratio, NULL::float8 AS seconds, " +
+  POOL_MS +
+  ACCOUNTS_HOLDING_POOLS +
+  ACCOUNTS_HOLDING_PAGE;
 
 /** (prices' netuids, prices, coldkeys): each named coldkey's own total in
  * TAO, one row per coldkey holding anything, and whether any of it sits on a
@@ -134,6 +152,7 @@ export const HOTKEY_POOLS_SQL =
   CAPITAL_POOLS +
   " SELECT encode(p.hotkey, 'hex') AS hotkey, p.netuid, (p.alpha / 1e9)::float8 AS alpha, " +
   GROWTH +
+  POOL_MS +
   " FROM pool p LEFT JOIN before o ON o.netuid = p.netuid AND o.hotkey = p.hotkey " +
   "WHERE p.hotkey = ANY(ARRAY(SELECT decode(h, 'hex') FROM unnest(?::text[]) h)) " +
   "ORDER BY p.hotkey, p.netuid";
@@ -357,19 +376,24 @@ export function createStateStakeCapital(
       };
     },
 
-    async accountsHoldings(coldkeys: readonly string[]) {
+    async accountsHoldings(
+      coldkeys: readonly string[],
+      { includeYield = true } = {},
+    ) {
       const keys = hexKeys(coldkeys, STAKE_CAPITAL_ACCOUNT_CAP, "coldkeys");
       const observed = await seen();
       if (observed === null) return null;
       const priced = await prices();
+      const limit = STAKE_CAPITAL_ACCOUNTS_POSITION_CAP + 1;
       const [rows, network] = await Promise.all([
         keys.length === 0
           ? Promise.resolve([] as (PoolRow & { coldkey: string })[])
-          : state.query<PoolRow & { coldkey: string }>(ACCOUNTS_HOLDINGS_SQL, [
-              YIELD_WINDOW_DAYS,
-              keys,
-              STAKE_CAPITAL_ACCOUNTS_POSITION_CAP + 1,
-            ]),
+          : state.query<PoolRow & { coldkey: string }>(
+              includeYield
+                ? ACCOUNTS_HOLDINGS_SQL
+                : CURRENT_ACCOUNTS_HOLDINGS_SQL,
+              includeYield ? [YIELD_WINDOW_DAYS, keys, limit] : [keys, limit],
+            ),
         networkTao(observed),
       ]);
       if (rows.length > STAKE_CAPITAL_ACCOUNTS_POSITION_CAP)

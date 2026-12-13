@@ -870,12 +870,20 @@ describe("buildAccountsList with the stake capital read", () => {
 
   /** A seam that records what each read names, answering from `capital`. */
   const recordingStore = () => {
-    const asked = { holdings: [] as string[][], totals: [] as string[][] };
+    const asked = {
+      holdings: [] as string[][],
+      includeYield: [] as boolean[],
+      totals: [] as string[][],
+    };
     return {
       asked,
       store: {
-        async accountsHoldings(coldkeys: readonly string[]) {
+        async accountsHoldings(
+          coldkeys: readonly string[],
+          { includeYield = true } = {},
+        ) {
           asked.holdings.push([...coldkeys]);
+          asked.includeYield.push(includeYield);
           return {
             byColdkey: new Map(
               coldkeys
@@ -914,6 +922,7 @@ describe("buildAccountsList with the stake capital read", () => {
       const { asked, data } = await page(sort, 1);
       assert.deepEqual(asked.totals, [["hk-a", "hk-b", "hk-c"]], sort);
       assert.deepEqual(asked.holdings, [["hk-a"]], sort);
+      assert.deepEqual(asked.includeYield, [false], sort);
       assert.equal(data.account_count, 3);
       assert.equal(data.captured_at, buildAccountsList(rows).captured_at);
       assert.equal(data.block_number, buildAccountsList(rows).block_number);

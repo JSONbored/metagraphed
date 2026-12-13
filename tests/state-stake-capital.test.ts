@@ -51,10 +51,13 @@ const ONE_PERCENT_A_WEEK = Math.pow(1.01, 365 / 7) - 1;
 
 describe("stake capital from the state tables", () => {
   let db: PGlite;
-  const store = () => {
+  const store = (reads?: string[]) => {
     const query = {
-      query: async <T>(text: string, values: unknown[] = []) =>
-        (await db.query(toPositionalPlaceholders(text), values)).rows as T[],
+      query: async <T>(text: string, values: unknown[] = []) => {
+        reads?.push(text);
+        return (await db.query(toPositionalPlaceholders(text), values))
+          .rows as T[];
+      },
     };
     return createStateStakeCapital(query, query);
   };
@@ -163,7 +166,10 @@ describe("stake capital from the state tables", () => {
 
   test("many coldkeys' holdings in one read match each one's own", async () => {
     const one = (await holdings(ss58(C)))!;
-    const many = (await store().accountsHoldings([ss58(C), ss58(D), ss58(C)]))!;
+    const addresses = [ss58(C), ss58(D), ss58(C)];
+    const reads: string[] = [];
+    const shared = store(reads);
+    const many = (await shared.accountsHoldings(addresses))!;
     assert.deepEqual([...many.byColdkey.keys()], [ss58(C)]);
     const byNetuid = (rows: readonly { netuid: number }[]) =>
       [...rows].sort((a, b) => a.netuid - b.netuid);
@@ -173,6 +179,20 @@ describe("stake capital from the state tables", () => {
     );
     const pools = (await store().hotkeyPools([ss58(V)]))!;
     assert.equal(many.networkTao, pools.networkTao);
+    reads.length = 0;
+    const current = (await shared.accountsHoldings(addresses, {
+      includeYield: false,
+    }))!;
+    const currentHoldings = many.byColdkey
+      .get(ss58(C))!
+      .map((row) => ({ ...row, yield: null }));
+    assert.deepEqual(current, {
+      ...many,
+      byColdkey: new Map([[ss58(C), currentHoldings]]),
+    });
+    const lookup = reads.find((sql) => sql.includes("FROM stake_shares s"));
+    assert.ok(lookup);
+    assert.doesNotMatch(lookup, /make_interval|LEFT JOIN before/);
     const none = (await store().accountsHoldings([]))!;
     assert.equal(none.byColdkey.size, 0);
     assert.equal(none.networkTao, pools.networkTao);
