@@ -64,6 +64,7 @@ import { SDL } from "../generated/graphql/schema.ts";
 import {
   concreteRoute,
   EVM_TRANSACTION_SUBJECT,
+  SUBJECTS,
 } from "./conformance-subjects.ts";
 import { mirroredRoute } from "./lib/graphql-mirrors.ts";
 
@@ -129,8 +130,8 @@ const ARGUMENT_FIXTURES: Record<string, unknown> = {
   h160: `0x${"a".repeat(40)}`,
   surface_id: "sn-64-docs",
   crowdloan_id: 0,
-  netuids: [1, 64],
-  hotkeys: "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3",
+  netuids: SUBJECTS.netuids,
+  hotkeys: SUBJECTS.hotkeys,
   ids: "s64",
 };
 
@@ -312,7 +313,9 @@ async function execute(query: string): Promise<Row> {
 }
 
 export function restFixturePath(path: string): string | null {
-  if (path === EVM_TRANSACTION_SUBJECT.route) return concreteRoute(path);
+  const concrete = concreteRoute(path);
+  if (concrete && concrete.includes("?")) return concrete;
+  if (path === EVM_TRANSACTION_SUBJECT.route) return concrete;
   let resolved = path;
   const fixtures =
     path === "/api/v1/adapters/{slug}"
@@ -322,6 +325,10 @@ export function restFixturePath(path: string): string | null {
     resolved = resolved.split(`{${name}}`).join(String(value));
   }
   return /\{[a-z_0-9]+\}/.test(resolved) ? null : resolved;
+}
+
+export function isQueryComplexityError(message: unknown): boolean {
+  return /Query complexity \d+ exceeds/.test(String(message));
 }
 
 async function restBody(path: string): Promise<Row | null> {
@@ -380,9 +387,7 @@ export async function run(): Promise<ConformanceReport> {
   for (const plan of plans) {
     let body = await execute(plan.query);
     await sleep(CALL_SPACING_MS);
-    if (
-      /Query complexity \d+ exceeds/.test(String(body?.errors?.[0]?.message))
-    ) {
+    if (isQueryComplexityError(body?.errors?.[0]?.message)) {
       report.narrowed.push(plan.field);
       body = await execute(plan.narrowQuery);
       await sleep(CALL_SPACING_MS);
