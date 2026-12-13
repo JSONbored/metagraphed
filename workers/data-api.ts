@@ -51,7 +51,11 @@ import {
   STALE_WHILE_REVALIDATE_SECONDS,
 } from "../src/contract-constants.ts";
 import { selectedNeuronSummaryStore } from "../src/neuron-summary-store.ts";
-import { selectedValidatorEnrichmentStore } from "../src/validator-enrichment-store.ts";
+import {
+  selectedValidatorEnrichmentStore,
+  type ValidatorEnrichmentStore,
+  type ValidatorPriceRow,
+} from "../src/validator-enrichment-store.ts";
 import { selectedSubnetEnrichmentStore } from "../src/subnet-enrichment-store.ts";
 import { selectedValidatorHistoryStore } from "../src/validator-history-store.ts";
 import {
@@ -171,6 +175,7 @@ import {
 import {
   selectedStakeCapitalStore,
   type StakeCapitalRead,
+  type StakeCapitalStore,
 } from "../src/stake-capital-store.ts";
 import {
   buildNeuronHistory,
@@ -312,6 +317,9 @@ registerModuleStateReset("workers/data-api.ts", () => {
   explorerDirectoryRefreshes.clear();
   SERVED_VALIDATOR_DIRECTORY.reset();
   SERVED_ACCOUNT_MEMBERSHIPS.reset();
+  SERVED_DEFAULT_ACCOUNT_PAGES.reset();
+  SERVED_SINGLE_ACCOUNT_PAGES.reset();
+  servedAccountStores = new WeakMap();
 });
 
 /** The stable SQLSTATE of a postgres.js error, when it has one. */
@@ -6278,21 +6286,23 @@ async function loadStoreAlphaPricesByNetuid(
     // definition). It returns null for an unusable pool rather than 0, and the map's
     // existing contract already excludes a null-priced membership from the totals --
     // which under-reports rather than mis-denominates, the same trade as before.
-    return new Map(
-      rows.map((row) => [
-        Number(row.netuid),
-        spotPriceTao(
-          Number(row.netuid),
-          row.tao_in_pool_tao,
-          row.alpha_in_pool,
-        ),
-      ]),
-    );
+    return alphaSpotPrices(rows);
   } catch (err) {
     console.error("subnet_snapshots alpha-price query failed:", err);
     await captureDataApiError(err, "subnet-snapshots-alpha-price-query", env);
     return new Map();
   }
+}
+
+function alphaSpotPrices(rows: readonly ValidatorPriceRow[]) {
+  // Mark at spot from the observed reserves, including root's 1:1, as in
+  // stake quotes. An unusable pool leaves that subnet's emission unpriced.
+  return new Map(
+    rows.map((row) => [
+      Number(row.netuid),
+      spotPriceTao(Number(row.netuid), row.tao_in_pool_tao, row.alpha_in_pool),
+    ]),
+  );
 }
 
 // hotkey -> nominator_count for every permitted validator, from the native
@@ -6530,6 +6540,57 @@ const SERVED_ACCOUNT_MEMBERSHIPS = coalescedReadMemo(
   CACHE_SECONDS.short * 1000,
   { staleMs: STALE_WHILE_REVALIDATE_SECONDS * 1000 },
 );
+
+interface AccountRankingStores {
+  live: NeuronLiveStore;
+  enrichment: ValidatorEnrichmentStore;
+  capital: StakeCapitalStore;
+}
+
+let servedAccountStores = new WeakMap<
+  StakeCapitalStore,
+  AccountRankingStores
+>();
+
+function accountRankingStores(
+  live: NeuronLiveStore,
+  enrichment: ValidatorEnrichmentStore,
+  capital: StakeCapitalStore,
+): AccountRankingStores {
+  const prior = servedAccountStores.get(capital);
+  if (prior?.live === live && prior.enrichment === enrichment) return prior;
+  const stores = { live, enrichment, capital };
+  servedAccountStores.set(capital, stores);
+  return stores;
+}
+
+// The native process has no Workers Cache API. Keep the two common default
+// stake pages inside the same short freshness window, including their own
+// price and stake stamps. Rebuild from fresh inputs when the page expires.
+function servedDefaultAccountPage(limit: number) {
+  return coalescedReadMemo(
+    async ({ live, enrichment, capital }: AccountRankingStores) => {
+      const [rows, prices] = await Promise.all([
+        live.directoryRows(),
+        enrichment.prices(),
+      ]);
+      if (!rows?.length || !prices.length) return null;
+      const page = await readAccountsListPage(capital, rows, {
+        limit,
+        priceByNetuid: alphaSpotPrices(prices),
+        waitForTotalsRefresh: true,
+      });
+      return page?.account_count ? page : null;
+    },
+    CACHE_SECONDS.short * 1000,
+    { staleMs: STALE_WHILE_REVALIDATE_SECONDS * 1000 },
+  );
+}
+
+const SERVED_DEFAULT_ACCOUNT_PAGES = servedDefaultAccountPage(
+  ACCOUNTS_LIST_LIMIT_DEFAULT,
+);
+const SERVED_SINGLE_ACCOUNT_PAGES = servedDefaultAccountPage(1);
 
 async function readServedValidatorDirectory(
   live: NeuronLiveStore,
@@ -7418,6 +7479,40 @@ async function readNativeEnrichedRoutes(
       );
       return json(operators ? buildValidatorOperatorDirectory(result) : result);
     }
+    const rawLimit = url.searchParams.get("limit");
+    const sort = url.searchParams.get("sort") || DEFAULT_ACCOUNTS_LIST_SORT;
+    const limit =
+      rawLimit == null || rawLimit === ""
+        ? ACCOUNTS_LIST_LIMIT_DEFAULT
+        : Number(rawLimit);
+    if (
+      accounts &&
+      sort === DEFAULT_ACCOUNTS_LIST_SORT &&
+      (limit === ACCOUNTS_LIST_LIMIT_DEFAULT || limit === 1)
+    ) {
+      const memo =
+        limit === 1
+          ? SERVED_SINGLE_ACCOUNT_PAGES
+          : SERVED_DEFAULT_ACCOUNT_PAGES;
+      const page = await readStakeCapital(env, "account-ranking", (capital) =>
+        memo.read(
+          accountRankingStores(live, enrichment, capital),
+          Date.now(),
+          (refresh) =>
+            ctx.waitUntil(
+              refresh.catch(async (error) => {
+                console.error("account ranking refresh failed:", error);
+                await captureDataApiError(
+                  error,
+                  "account-ranking-refresh",
+                  env,
+                );
+              }),
+            ),
+        ),
+      );
+      if (page) return json(page);
+    }
     const [rows, priceByNetuid] = await Promise.all([
       SERVED_ACCOUNT_MEMBERSHIPS.read(live, Date.now(), (refresh) =>
         ctx.waitUntil(
@@ -7443,15 +7538,7 @@ async function readNativeEnrichedRoutes(
         buildAccountHolderDirectory(rows, { priceByNetuid, capital }),
       );
     }
-    const rawLimit = url.searchParams.get("limit");
-    const page = {
-      sort: url.searchParams.get("sort") || DEFAULT_ACCOUNTS_LIST_SORT,
-      limit:
-        rawLimit == null || rawLimit === ""
-          ? ACCOUNTS_LIST_LIMIT_DEFAULT
-          : Number(rawLimit),
-      priceByNetuid,
-    };
+    const page = { sort, limit, priceByNetuid };
     const ranked = await readStakeCapital(
       env,
       "stake-capital-accounts",

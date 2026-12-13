@@ -263,6 +263,126 @@ test("account variants share one membership read and refresh within the publishe
   expect(pending).toEqual([]);
 });
 
+test("default account pages reuse complete rankings and refresh from live inputs", async () => {
+  const served = stores(memberships(100), true);
+  let capturedAt = STAMP;
+  let available = true;
+  let failure: Error | null = null;
+  const capital = {
+    accountsTotals: vi.fn(async () => {
+      if (failure) throw failure;
+      return available
+        ? { totals: new Map([["hotkey-3", 42]]), networkTao: 100 }
+        : null;
+    }),
+    accountsHoldings: vi.fn(async (keys: readonly string[]) => ({
+      byColdkey: new Map(
+        keys
+          .filter((key) => key === "hotkey-3")
+          .map((key) => [
+            key,
+            [
+              {
+                hotkey: key,
+                netuid: 1,
+                alpha: 42,
+                tao: 42,
+                priced_at: capturedAt,
+              },
+            ],
+          ]),
+      ),
+      networkTao: 100,
+      capturedAt,
+    })),
+    accountPortfolio: vi.fn(),
+    hotkeyPools: vi.fn(),
+  };
+  const env = () => served.env({ STAKE_CAPITAL_STORE: capital });
+  const firstMany = await get(env(), "accounts");
+  const firstOne = await get(env(), "accounts?sort=total_stake&limit=1");
+  expect(JSON.parse(firstMany.body).limit).toBe(20);
+  expect(JSON.parse(firstOne.body)).toMatchObject({
+    block_number: 100,
+    limit: 1,
+    account_count: 17,
+    capital_source: "stake_pools",
+    stake_captured_at: new Date(STAMP).toISOString(),
+    stake_priced_at: new Date(STAMP).toISOString(),
+    accounts: [{ hotkey: "hotkey-3", total_stake_tao: 42 }],
+  });
+  expect(await get(env(), "accounts?sort=total_stake&limit=20")).toEqual(
+    firstMany,
+  );
+  expect(await get(env(), "accounts?limit=1")).toEqual(firstOne);
+  expect(capital.accountsTotals).toHaveBeenCalledTimes(2);
+  expect(capital.accountsTotals).toHaveBeenLastCalledWith(expect.any(Array), {
+    waitForRefresh: true,
+  });
+  expect(capital.accountsHoldings).toHaveBeenCalledTimes(2);
+
+  const other = stores(memberships(500), true);
+  const isolated = await get(
+    other.env({ STAKE_CAPITAL_STORE: capital }),
+    "accounts?limit=1",
+  );
+  expect(JSON.parse(isolated.body).block_number).toBe(500);
+
+  // The other store can replace the last lookup for these bindings. Establish
+  // a complete page again before testing its own stale window.
+  expect(await get(env(), "accounts?limit=1")).toEqual(firstOne);
+  const reads = served.reads.accountMemberships;
+  served.state.rows = memberships(200);
+  capturedAt += FRESH_MS;
+  vi.setSystemTime(capturedAt);
+  const gate = deferred();
+  served.state.gate = gate.promise;
+  expect(
+    await Promise.all([
+      get(env(), "accounts?limit=1"),
+      get(env(), "accounts?limit=1"),
+    ]),
+  ).toEqual([firstOne, firstOne]);
+  expect(served.reads.accountMemberships).toBe(reads + 1);
+  expect(pending).toHaveLength(1);
+  served.state.gate = null;
+  gate.resolve();
+  await settle();
+  const refreshed = await get(env(), "accounts?limit=1");
+  expect(JSON.parse(refreshed.body)).toMatchObject({
+    block_number: 200,
+    stake_captured_at: new Date(capturedAt).toISOString(),
+    stake_priced_at: new Date(capturedAt).toISOString(),
+  });
+
+  vi.setSystemTime(capturedAt + FRESH_MS);
+  failure = new Error("positions unavailable");
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await get(env(), "accounts?limit=1")).toEqual(refreshed);
+  await settle();
+  expect(errors).toHaveBeenCalledWith(
+    "account ranking refresh failed:",
+    failure,
+  );
+
+  vi.setSystemTime(capturedAt + FRESH_MS + STALE_MS);
+  failure = null;
+  available = false;
+  const degraded = await get(env(), "accounts?limit=1");
+  expect(JSON.parse(degraded.body)).toMatchObject({
+    sort: "total_emission",
+    capital_source: null,
+  });
+  available = true;
+  served.state.rows = memberships(300);
+  const recovered = await get(env(), "accounts?limit=1");
+  expect(JSON.parse(recovered.body)).toMatchObject({
+    sort: "total_stake",
+    capital_source: "stake_pools",
+    block_number: 300,
+  });
+});
+
 test("past max-age a stale answer serves at once while ONE background read replaces it", async () => {
   const served = stores(memberships(100));
   const first = await get(served.env());

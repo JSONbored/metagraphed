@@ -503,10 +503,12 @@ export async function readAccountsListPage(
     sort = DEFAULT_ACCOUNTS_LIST_SORT,
     limit = ACCOUNTS_LIST_LIMIT_DEFAULT,
     priceByNetuid,
+    waitForTotalsRefresh = false,
   }: {
     sort?: string;
     limit?: number | string;
     priceByNetuid: Map<number, number | null>;
+    waitForTotalsRefresh?: boolean;
   },
 ): Promise<AccountsListResult | null> {
   const normalizedSort = normalizeAccountsSort(sort);
@@ -515,6 +517,7 @@ export async function readAccountsListPage(
   if (STAKE_SORTS.has(normalizedSort)) {
     const ranked = await store.accountsTotals(
       snapshot.accounts.map((account) => account.hotkey),
+      waitForTotalsRefresh ? { waitForRefresh: true } : undefined,
     );
     if (!ranked) return null;
     ranking = {
