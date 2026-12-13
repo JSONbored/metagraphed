@@ -1,8 +1,8 @@
 {
-  "candidate_count": 2664,
-  "generated_at": "2026-12-10T11:45:50.179Z",
+  "candidate_count": 2700,
+  "generated_at": "2026-12-13T20:34:59.148Z",
   "notes": "Compact promotion snapshot for deterministic Git review. Full latency, timestamp, and probe-detail rows are staged for R2 during refresh/publish runs.",
-  "observed_at": "2026-12-10T11:45:50.179Z",
+  "observed_at": "2026-12-13T20:34:59.148Z",
   "results": [
     {
       "candidate_id": "sn-0-backprop-dashboard",
@@ -2406,7 +2406,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 7,
-      "provider": "opentensor",
+      "provider": "tensorader",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -2424,7 +2424,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 7,
-      "provider": "opentensor",
+      "provider": "tensorader",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -2442,7 +2442,7 @@
       "error": null,
       "kind": "website",
       "netuid": 7,
-      "provider": "opentensor",
+      "provider": "tensorader",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -2573,7 +2573,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 7,
-      "provider": "opentensor",
+      "provider": "tensorader",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -2593,7 +2593,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 7,
-      "provider": "opentensor",
+      "provider": "tensorader",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -2612,7 +2612,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 7,
-      "provider": "opentensor",
+      "provider": "tensorader",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -2631,7 +2631,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 7,
-      "provider": "opentensor",
+      "provider": "tensorader",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -2650,7 +2650,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 7,
-      "provider": "opentensor",
+      "provider": "tensorader",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -2669,7 +2669,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 7,
-      "provider": "opentensor",
+      "provider": "tensorader",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -4557,6 +4557,26 @@
         "transient_failure": false
       },
       "status": "failed"
+    },
+    {
+      "candidate_id": "sn-12-website-link-horde-ecosystem-com-docs-2",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "docs",
+      "netuid": 12,
+      "provider": "compute-horde",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://factory.horde-ecosystem.com/litepaper/",
+      "status": "ok"
     },
     {
       "candidate_id": "sn-12-website-link-horde-ecosystem-com-website-1",
@@ -7847,9 +7867,9 @@
     },
     {
       "candidate_id": "sn-21-website-link-adtao-io-website-10",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
       "error": null,
       "kind": "website",
       "netuid": 21,
@@ -7858,10 +7878,11 @@
         "content_type_matches_kind": true,
         "public_safe": true,
         "rate_limited": false,
-        "redirected": false,
+        "redirected": true,
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
+      "redirect_target": "https://adtao.io/predictions/",
       "status": "ok"
     },
     {
@@ -7881,7 +7902,7 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://adtao.io/about/",
+      "redirect_target": "https://adtao.io/partners/",
       "status": "ok"
     },
     {
@@ -7901,7 +7922,7 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://adtao.io/mcp/",
+      "redirect_target": "https://adtao.io/about/",
       "status": "ok"
     },
     {
@@ -7921,30 +7942,11 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://adtao.io/sn21/",
+      "redirect_target": "https://adtao.io/mcp/",
       "status": "ok"
     },
     {
       "candidate_id": "sn-21-website-link-adtao-io-website-5",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 21,
-      "provider": "adtao",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-21-website-link-adtao-io-website-6",
       "classification": "redirected",
       "confidence_score": 71,
       "content_type": "text/html; charset=utf-8",
@@ -7960,7 +7962,26 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://adtao.io/contact/",
+      "redirect_target": "https://adtao.io/sn21/",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-21-website-link-adtao-io-website-6",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 21,
+      "provider": "adtao",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
       "status": "ok"
     },
     {
@@ -7980,7 +8001,7 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://adtao.io/search-terms/",
+      "redirect_target": "https://adtao.io/contact/",
       "status": "ok"
     },
     {
@@ -8000,7 +8021,7 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://adtao.io/placements/",
+      "redirect_target": "https://adtao.io/search-terms/",
       "status": "ok"
     },
     {
@@ -8020,7 +8041,7 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://adtao.io/predictions/",
+      "redirect_target": "https://adtao.io/placements/",
       "status": "ok"
     },
     {
@@ -8874,25 +8895,6 @@
     },
     {
       "candidate_id": "sn-23-website-link-trishool-ai-website-2",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 23,
-      "provider": "trishool",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-23-website-link-trishool-ai-website-3",
       "classification": "live",
       "confidence_score": 76,
       "content_type": "text/html; charset=utf-8",
@@ -10320,6 +10322,44 @@
       "status": "failed"
     },
     {
+      "candidate_id": "sn-27-website-link-komms-app-dashboard-8",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "dashboard",
+      "netuid": 27,
+      "provider": "nodexo",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-27-website-link-komms-app-docs-7",
+      "classification": "live",
+      "confidence_score": 68,
+      "content_type": "text/markdown; charset=utf-8",
+      "error": null,
+      "kind": "docs",
+      "netuid": 27,
+      "provider": "nodexo",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
       "candidate_id": "sn-27-website-link-komms-app-website-1",
       "classification": "live",
       "confidence_score": 76,
@@ -10397,6 +10437,25 @@
     },
     {
       "candidate_id": "sn-27-website-link-komms-app-website-6",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 27,
+      "provider": "nodexo",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-27-website-link-komms-app-website-9",
       "classification": "dead",
       "confidence_score": 0,
       "content_type": "text/html",
@@ -11239,6 +11298,25 @@
         "rate_limited": false,
         "redirected": false,
         "source_tier": "native-chain",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-30-openapi-probe-api-endure-network",
+      "classification": "live",
+      "confidence_score": 85,
+      "content_type": "application/json",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 30,
+      "provider": "endure",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
         "transient_failure": false
       },
       "status": "ok"
@@ -12837,7 +12915,7 @@
       "error": null,
       "kind": "dashboard",
       "netuid": 35,
-      "provider": "opentensor",
+      "provider": "telureo",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -12856,7 +12934,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 35,
-      "provider": "opentensor",
+      "provider": "telureo",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -12874,7 +12952,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 35,
-      "provider": "opentensor",
+      "provider": "telureo",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -12892,7 +12970,7 @@
       "error": null,
       "kind": "website",
       "netuid": 35,
-      "provider": "opentensor",
+      "provider": "telureo",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13023,7 +13101,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 35,
-      "provider": "opentensor",
+      "provider": "telureo",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13042,7 +13120,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 35,
-      "provider": "opentensor",
+      "provider": "telureo",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13061,7 +13139,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 35,
-      "provider": "opentensor",
+      "provider": "telureo",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13080,7 +13158,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 35,
-      "provider": "opentensor",
+      "provider": "telureo",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13099,7 +13177,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 35,
-      "provider": "opentensor",
+      "provider": "telureo",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13118,7 +13196,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 35,
-      "provider": "opentensor",
+      "provider": "telureo",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13137,7 +13215,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 35,
-      "provider": "opentensor",
+      "provider": "telureo",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13157,7 +13235,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 35,
-      "provider": "opentensor",
+      "provider": "telureo",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13177,7 +13255,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 35,
-      "provider": "opentensor",
+      "provider": "telureo",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -13196,7 +13274,7 @@
       "error": null,
       "kind": "website",
       "netuid": 35,
-      "provider": "opentensor",
+      "provider": "telureo",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13215,7 +13293,7 @@
       "error": null,
       "kind": "website",
       "netuid": 35,
-      "provider": "opentensor",
+      "provider": "telureo",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13234,7 +13312,7 @@
       "error": null,
       "kind": "website",
       "netuid": 35,
-      "provider": "opentensor",
+      "provider": "telureo",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13253,7 +13331,7 @@
       "error": null,
       "kind": "website",
       "netuid": 35,
-      "provider": "opentensor",
+      "provider": "telureo",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13272,7 +13350,7 @@
       "error": null,
       "kind": "website",
       "netuid": 35,
-      "provider": "opentensor",
+      "provider": "telureo",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -13291,7 +13369,7 @@
       "error": null,
       "kind": "website",
       "netuid": 35,
-      "provider": "opentensor",
+      "provider": "telureo",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -14664,6 +14742,25 @@
       "status": "ok"
     },
     {
+      "candidate_id": "sn-39-openapi-probe-api-kokoah-com",
+      "classification": "live",
+      "confidence_score": 85,
+      "content_type": "application/json; charset=utf-8",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 39,
+      "provider": "one-covenant",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
       "candidate_id": "sn-39-subnetradar-dashboard",
       "classification": "live",
       "confidence_score": 77,
@@ -15861,26 +15958,6 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-41-website-subdomain-docs-docs-almnc-ai",
-      "classification": "redirected",
-      "confidence_score": 71,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "docs",
-      "netuid": 41,
-      "provider": "almanac",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": true,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "redirect_target": "https://docs.almnc.ai/docs",
       "status": "ok"
     },
     {
@@ -17227,37 +17304,37 @@
     },
     {
       "candidate_id": "sn-46-tensorplex-source-repo-1",
-      "classification": "live",
-      "confidence_score": 80,
+      "classification": "unsupported",
+      "confidence_score": 20,
       "error": null,
       "kind": "source-repo",
       "netuid": 46,
       "provider": "tensorplex-subnet-docs",
       "quality_signals": {
-        "archived": false,
+        "archived": true,
         "has_default_branch": true,
         "has_recent_push_metadata": true,
         "public_safe": true,
         "source_tier": "community-docs"
       },
-      "status": "ok"
+      "status": "failed"
     },
     {
       "candidate_id": "sn-46-tensorplex-source-repo-2",
-      "classification": "live",
-      "confidence_score": 80,
+      "classification": "unsupported",
+      "confidence_score": 20,
       "error": null,
       "kind": "source-repo",
       "netuid": 46,
       "provider": "tensorplex-subnet-docs",
       "quality_signals": {
-        "archived": false,
+        "archived": true,
         "has_default_branch": true,
         "has_recent_push_metadata": true,
         "public_safe": true,
         "source_tier": "community-docs"
       },
-      "status": "ok"
+      "status": "failed"
     },
     {
       "candidate_id": "sn-46-tensorplex-source-repo-3",
@@ -17389,8 +17466,8 @@
     },
     {
       "candidate_id": "sn-46-website-link-instantnetwork-ai-website-1",
-      "classification": "live",
-      "confidence_score": 76,
+      "classification": "redirected",
+      "confidence_score": 71,
       "content_type": "text/html; charset=utf-8",
       "error": null,
       "kind": "website",
@@ -17400,10 +17477,11 @@
         "content_type_matches_kind": true,
         "public_safe": true,
         "rate_limited": false,
-        "redirected": false,
+        "redirected": true,
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
+      "redirect_target": "https://instantnetwork.ai/miners/earnings?days=30",
       "status": "ok"
     },
     {
@@ -17426,7 +17504,7 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-46-website-link-instantnetwork-ai-website-3",
+      "candidate_id": "sn-46-website-link-instantnetwork-ai-website-2",
       "classification": "live",
       "confidence_score": 76,
       "content_type": "text/html; charset=utf-8",
@@ -19009,22 +19087,22 @@
     },
     {
       "candidate_id": "sn-50-github-readme-mode-network-synth-subnet-subnet-api-1",
-      "classification": "content-mismatch",
+      "classification": "transient",
       "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
+      "content_type": "text/html",
       "error": null,
       "kind": "subnet-api",
       "netuid": 50,
       "provider": "synth",
       "quality_signals": {
-        "content_type_matches_kind": false,
+        "content_type_matches_kind": true,
         "public_safe": true,
         "rate_limited": false,
         "redirected": false,
         "source_tier": "community-docs",
-        "transient_failure": false
+        "transient_failure": true
       },
-      "status": "ok"
+      "status": "failed"
     },
     {
       "candidate_id": "sn-50-native-chain-github",
@@ -20058,6 +20136,44 @@
         "rate_limited": false,
         "redirected": false,
         "source_tier": "native-chain",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-53-openapi-probe-api-engy-ai",
+      "classification": "live",
+      "confidence_score": 85,
+      "content_type": "application/json",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 53,
+      "provider": "hanlinai",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-53-openapi-probe-engy-ai",
+      "classification": "live",
+      "confidence_score": 85,
+      "content_type": "application/json",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 53,
+      "provider": "hanlinai",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
         "transient_failure": false
       },
       "status": "ok"
@@ -21917,6 +22033,25 @@
       "status": "ok"
     },
     {
+      "candidate_id": "sn-58-openapi-probe-api-robotensor-ai",
+      "classification": "live",
+      "confidence_score": 85,
+      "content_type": "application/json",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 58,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
       "candidate_id": "sn-58-subnetradar-dashboard",
       "classification": "live",
       "confidence_score": 77,
@@ -23086,7 +23221,7 @@
     {
       "candidate_id": "sn-62-github-readme-ridgesai-ridges-docs-1",
       "classification": "live",
-      "confidence_score": 74,
+      "confidence_score": 66,
       "content_type": "text/html; charset=utf-8",
       "error": null,
       "kind": "docs",
@@ -23235,9 +23370,9 @@
     },
     {
       "candidate_id": "sn-62-website-common-api",
-      "classification": "dead",
-      "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
+      "classification": "transient",
+      "confidence_score": 18,
+      "content_type": "application/json",
       "error": null,
       "kind": "subnet-api",
       "netuid": 62,
@@ -23248,7 +23383,7 @@
         "rate_limited": false,
         "redirected": false,
         "source_tier": "provider-claimed",
-        "transient_failure": false
+        "transient_failure": true
       },
       "status": "failed"
     },
@@ -23274,9 +23409,9 @@
     },
     {
       "candidate_id": "sn-62-website-common-health",
-      "classification": "dead",
-      "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
+      "classification": "transient",
+      "confidence_score": 18,
+      "content_type": "application/json",
       "error": null,
       "kind": "subnet-api",
       "netuid": 62,
@@ -23287,15 +23422,15 @@
         "rate_limited": false,
         "redirected": false,
         "source_tier": "provider-claimed",
-        "transient_failure": false
+        "transient_failure": true
       },
       "status": "failed"
     },
     {
       "candidate_id": "sn-62-website-common-openapi-json",
-      "classification": "dead",
-      "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
+      "classification": "transient",
+      "confidence_score": 18,
+      "content_type": "application/json",
       "error": null,
       "kind": "openapi",
       "netuid": 62,
@@ -23306,15 +23441,15 @@
         "rate_limited": false,
         "redirected": false,
         "source_tier": "provider-claimed",
-        "transient_failure": false
+        "transient_failure": true
       },
       "status": "failed"
     },
     {
       "candidate_id": "sn-62-website-common-swagger",
-      "classification": "dead",
-      "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
+      "classification": "transient",
+      "confidence_score": 18,
+      "content_type": "application/json",
       "error": null,
       "kind": "openapi",
       "netuid": 62,
@@ -23325,15 +23460,15 @@
         "rate_limited": false,
         "redirected": false,
         "source_tier": "provider-claimed",
-        "transient_failure": false
+        "transient_failure": true
       },
       "status": "failed"
     },
     {
       "candidate_id": "sn-62-website-common-swagger-json",
-      "classification": "dead",
-      "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
+      "classification": "transient",
+      "confidence_score": 18,
+      "content_type": "application/json",
       "error": null,
       "kind": "openapi",
       "netuid": 62,
@@ -23344,123 +23479,9 @@
         "rate_limited": false,
         "redirected": false,
         "source_tier": "provider-claimed",
-        "transient_failure": false
+        "transient_failure": true
       },
       "status": "failed"
-    },
-    {
-      "candidate_id": "sn-62-website-link-www-ridges-ai-website-1",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 62,
-      "provider": "ridges",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-62-website-link-www-ridges-ai-website-3",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 62,
-      "provider": "ridges",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-62-website-link-www-ridges-ai-website-4",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 62,
-      "provider": "ridges",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-62-website-link-www-ridges-ai-website-5",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 62,
-      "provider": "ridges",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-62-website-link-www-ridges-ai-website-6",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 62,
-      "provider": "ridges",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-62-website-link-www-ridges-ai-website-7",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 62,
-      "provider": "ridges",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
     },
     {
       "candidate_id": "sn-63-backprop-dashboard",
@@ -24029,7 +24050,7 @@
       "candidate_id": "sn-64-native-chain-website",
       "classification": "live",
       "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
+      "content_type": "text/html",
       "error": null,
       "kind": "website",
       "netuid": 64,
@@ -24177,7 +24198,7 @@
       "candidate_id": "sn-64-website-common-api",
       "classification": "content-mismatch",
       "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
+      "content_type": "text/html",
       "error": null,
       "kind": "subnet-api",
       "netuid": 64,
@@ -24190,14 +24211,14 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://chutes.ai/app/settings/api-keys",
+      "redirect_target": "https://chutes.ai/account/access/",
       "status": "ok"
     },
     {
       "candidate_id": "sn-64-website-common-docs",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html",
       "error": null,
       "kind": "docs",
       "netuid": 64,
@@ -24206,17 +24227,18 @@
         "content_type_matches_kind": true,
         "public_safe": true,
         "rate_limited": false,
-        "redirected": false,
+        "redirected": true,
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
+      "redirect_target": "https://chutes.ai/docs/",
       "status": "ok"
     },
     {
       "candidate_id": "sn-64-website-common-health",
       "classification": "dead",
       "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
+      "content_type": "text/html",
       "error": null,
       "kind": "subnet-api",
       "netuid": 64,
@@ -24235,7 +24257,7 @@
       "candidate_id": "sn-64-website-common-openapi-json",
       "classification": "dead",
       "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
+      "content_type": "text/html",
       "error": null,
       "kind": "openapi",
       "netuid": 64,
@@ -24254,7 +24276,7 @@
       "candidate_id": "sn-64-website-common-swagger",
       "classification": "dead",
       "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
+      "content_type": "text/html",
       "error": null,
       "kind": "openapi",
       "netuid": 64,
@@ -24273,7 +24295,7 @@
       "candidate_id": "sn-64-website-common-swagger-json",
       "classification": "dead",
       "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
+      "content_type": "text/html",
       "error": null,
       "kind": "openapi",
       "netuid": 64,
@@ -24289,29 +24311,30 @@
       "status": "failed"
     },
     {
-      "candidate_id": "sn-64-website-link-chutes-ai-data-artifact-10",
-      "classification": "live",
-      "confidence_score": 68,
-      "content_type": "text/html; charset=utf-8",
+      "candidate_id": "sn-64-website-link-chutes-ai-dashboard-6",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html",
       "error": null,
-      "kind": "data-artifact",
+      "kind": "dashboard",
       "netuid": 64,
       "provider": "chutes",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
         "rate_limited": false,
-        "redirected": false,
+        "redirected": true,
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
+      "redirect_target": "https://chutes.ai/app/research/",
       "status": "ok"
     },
     {
       "candidate_id": "sn-64-website-link-chutes-ai-data-artifact-2",
-      "classification": "live",
-      "confidence_score": 68,
-      "content_type": "text/html; charset=utf-8",
+      "classification": "redirected",
+      "confidence_score": 63,
+      "content_type": "text/html",
       "error": null,
       "kind": "data-artifact",
       "netuid": 64,
@@ -24320,93 +24343,18 @@
         "content_type_matches_kind": true,
         "public_safe": true,
         "rate_limited": false,
-        "redirected": false,
+        "redirected": true,
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-64-website-link-chutes-ai-data-artifact-8",
-      "classification": "live",
-      "confidence_score": 68,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "data-artifact",
-      "netuid": 64,
-      "provider": "chutes",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-64-website-link-chutes-ai-data-artifact-9",
-      "classification": "live",
-      "confidence_score": 68,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "data-artifact",
-      "netuid": 64,
-      "provider": "chutes",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
+      "redirect_target": "https://chutes.ai/models/",
       "status": "ok"
     },
     {
       "candidate_id": "sn-64-website-link-chutes-ai-website-1",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 64,
-      "provider": "chutes",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-64-website-link-chutes-ai-website-3",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 64,
-      "provider": "chutes",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-64-website-link-chutes-ai-website-4",
       "classification": "redirected",
       "confidence_score": 71,
-      "content_type": "text/html; charset=utf-8",
+      "content_type": "text/html",
       "error": null,
       "kind": "website",
       "netuid": 64,
@@ -24419,14 +24367,74 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://chutes.ai/auth/signup?returnTo=/models",
+      "redirect_target": "https://chutes.ai/inference/",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-64-website-link-chutes-ai-website-10",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 64,
+      "provider": "chutes",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://chutes.ai/account/",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-64-website-link-chutes-ai-website-3",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 64,
+      "provider": "chutes",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://chutes.ai/pricing/",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-64-website-link-chutes-ai-website-4",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 64,
+      "provider": "chutes",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://chutes.ai/compute/",
       "status": "ok"
     },
     {
       "candidate_id": "sn-64-website-link-chutes-ai-website-5",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html",
       "error": null,
       "kind": "website",
       "netuid": 64,
@@ -24435,17 +24443,18 @@
         "content_type_matches_kind": true,
         "public_safe": true,
         "rate_limited": false,
-        "redirected": false,
+        "redirected": true,
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
+      "redirect_target": "https://chutes.ai/network/",
       "status": "ok"
     },
     {
-      "candidate_id": "sn-64-website-link-chutes-ai-website-6",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
+      "candidate_id": "sn-64-website-link-chutes-ai-website-8",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html",
       "error": null,
       "kind": "website",
       "netuid": 64,
@@ -24454,17 +24463,18 @@
         "content_type_matches_kind": true,
         "public_safe": true,
         "rate_limited": false,
-        "redirected": false,
+        "redirected": true,
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
+      "redirect_target": "https://chutes.ai/create-account/?next=%2Faccount%2Faccess%2F",
       "status": "ok"
     },
     {
-      "candidate_id": "sn-64-website-link-chutes-ai-website-7",
-      "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
+      "candidate_id": "sn-64-website-link-chutes-ai-website-9",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html",
       "error": null,
       "kind": "website",
       "netuid": 64,
@@ -24473,10 +24483,11 @@
         "content_type_matches_kind": true,
         "public_safe": true,
         "rate_limited": false,
-        "redirected": false,
+        "redirected": true,
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
+      "redirect_target": "https://chutes.ai/agents/",
       "status": "ok"
     },
     {
@@ -25314,7 +25325,7 @@
       "candidate_id": "sn-67-github-readme-harnyx-harnyx-dashboard-1",
       "classification": "live",
       "confidence_score": 66,
-      "content_type": "text/html; charset=utf-8",
+      "content_type": "text/html; charset=UTF-8",
       "error": null,
       "kind": "dashboard",
       "netuid": 67,
@@ -25575,10 +25586,10 @@
       "status": "failed"
     },
     {
-      "candidate_id": "sn-67-website-link-harnyx-ai-dashboard-2",
+      "candidate_id": "sn-67-website-link-harnyx-ai-dashboard-3",
       "classification": "live",
       "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
+      "content_type": "text/html; charset=UTF-8",
       "error": null,
       "kind": "dashboard",
       "netuid": 67,
@@ -25594,7 +25605,7 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-67-website-link-harnyx-ai-website-3",
+      "candidate_id": "sn-67-website-link-harnyx-ai-website-1",
       "classification": "live",
       "confidence_score": 76,
       "content_type": "text/html",
@@ -25634,6 +25645,25 @@
     {
       "candidate_id": "sn-67-website-link-harnyx-ai-website-5",
       "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 67,
+      "provider": "harnyx",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-67-website-link-harnyx-ai-website-6",
+      "classification": "live",
       "confidence_score": 68,
       "content_type": "text/markdown; charset=utf-8",
       "error": null,
@@ -25651,7 +25681,7 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-67-website-link-harnyx-ai-website-6",
+      "candidate_id": "sn-67-website-link-harnyx-ai-website-7",
       "classification": "live",
       "confidence_score": 76,
       "content_type": "text/html",
@@ -25670,7 +25700,7 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-67-website-link-harnyx-ai-website-7",
+      "candidate_id": "sn-67-website-link-harnyx-ai-website-8",
       "classification": "live",
       "confidence_score": 76,
       "content_type": "text/html",
@@ -26721,26 +26751,6 @@
       "status": "failed"
     },
     {
-      "candidate_id": "sn-70-website-link-www-fugalai-com-dashboard-8",
-      "classification": "redirected",
-      "confidence_score": 71,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "dashboard",
-      "netuid": 70,
-      "provider": "opentensor",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": true,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "redirect_target": "https://fugalai.com/leaderboard",
-      "status": "ok"
-    },
-    {
       "candidate_id": "sn-70-website-link-www-fugalai-com-data-artifact-1",
       "classification": "redirected",
       "confidence_score": 63,
@@ -26801,7 +26811,7 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-70-website-link-www-fugalai-com-subnet-api-10",
+      "candidate_id": "sn-70-website-link-www-fugalai-com-subnet-api-9",
       "classification": "content-mismatch",
       "confidence_score": 0,
       "content_type": "text/html; charset=utf-8",
@@ -26818,6 +26828,26 @@
         "transient_failure": false
       },
       "redirect_target": "https://fugalai.com/docs/api",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-70-website-link-www-fugalai-com-website-10",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 70,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://fugalai.com/privacy",
       "status": "ok"
     },
     {
@@ -26882,8 +26912,8 @@
     },
     {
       "candidate_id": "sn-70-website-link-www-fugalai-com-website-7",
-      "classification": "redirected",
-      "confidence_score": 71,
+      "classification": "live",
+      "confidence_score": 76,
       "content_type": "text/html; charset=utf-8",
       "error": null,
       "kind": "website",
@@ -26893,15 +26923,14 @@
         "content_type_matches_kind": true,
         "public_safe": true,
         "rate_limited": false,
-        "redirected": true,
+        "redirected": false,
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://fugalai.com/status",
       "status": "ok"
     },
     {
-      "candidate_id": "sn-70-website-link-www-fugalai-com-website-9",
+      "candidate_id": "sn-70-website-link-www-fugalai-com-website-8",
       "classification": "redirected",
       "confidence_score": 71,
       "content_type": "text/html; charset=utf-8",
@@ -29007,6 +29036,25 @@
       "status": "ok"
     },
     {
+      "candidate_id": "sn-76-openapi-probe-api-ormas-ai",
+      "classification": "live",
+      "confidence_score": 85,
+      "content_type": "application/json",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 76,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
       "candidate_id": "sn-76-subnetradar-dashboard",
       "classification": "live",
       "confidence_score": 77,
@@ -30198,9 +30246,9 @@
     },
     {
       "candidate_id": "sn-79-website-common-docs",
-      "classification": "auth-required",
-      "confidence_score": 31,
-      "content_type": "text/html; charset=UTF-8",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html",
       "error": null,
       "kind": "docs",
       "netuid": 79,
@@ -30209,17 +30257,18 @@
         "content_type_matches_kind": true,
         "public_safe": true,
         "rate_limited": false,
-        "redirected": false,
+        "redirected": true,
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "status": "failed"
+      "redirect_target": "https://mvtrx.ai/docs/",
+      "status": "ok"
     },
     {
       "candidate_id": "sn-79-website-common-health",
-      "classification": "auth-required",
-      "confidence_score": 23,
-      "content_type": "text/html; charset=UTF-8",
+      "classification": "live",
+      "confidence_score": 78,
+      "content_type": "application/json",
       "error": null,
       "kind": "subnet-api",
       "netuid": 79,
@@ -30232,13 +30281,13 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "status": "failed"
+      "status": "ok"
     },
     {
       "candidate_id": "sn-79-website-common-openapi-json",
-      "classification": "auth-required",
-      "confidence_score": 23,
-      "content_type": "text/html; charset=UTF-8",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "application/json",
       "error": null,
       "kind": "openapi",
       "netuid": 79,
@@ -30255,9 +30304,9 @@
     },
     {
       "candidate_id": "sn-79-website-common-swagger",
-      "classification": "auth-required",
-      "confidence_score": 23,
-      "content_type": "text/html; charset=UTF-8",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html",
       "error": null,
       "kind": "openapi",
       "netuid": 79,
@@ -32504,25 +32553,6 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-85-website-subdomain-docs-docs-vidaio-io",
-      "classification": "dead",
-      "confidence_score": 0,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "docs",
-      "netuid": 85,
-      "provider": "vidaio",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "failed"
-    },
-    {
       "candidate_id": "sn-86-backprop-dashboard",
       "classification": "redirected",
       "confidence_score": 72,
@@ -33966,10 +33996,90 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-90-website-link-kubetee-ai-website-2",
-      "classification": "live",
-      "confidence_score": 76,
+      "candidate_id": "sn-90-website-link-kubetee-ai-data-artifact-2",
+      "classification": "redirected",
+      "confidence_score": 63,
       "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "data-artifact",
+      "netuid": 90,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://kubetee.ai/models/",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-90-website-link-kubetee-ai-website-3",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 90,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://kubetee.ai/agent-tools/",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-90-website-link-kubetee-ai-website-4",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 90,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://kubetee.ai/skills-hub/",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-90-website-link-kubetee-ai-website-5",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 90,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://kubetee.ai/services/",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-90-website-link-kubetee-ai-website-6",
+      "classification": "live",
+      "confidence_score": 68,
+      "content_type": "application/json",
       "error": null,
       "kind": "website",
       "netuid": 90,
@@ -35446,107 +35556,67 @@
       "status": "failed"
     },
     {
+      "candidate_id": "sn-94-website-link-cathedral-computer-docs-10",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "docs",
+      "netuid": 94,
+      "provider": "alveus-labs",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://cathedral.computer/docs/sandboxes/",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-94-website-link-cathedral-computer-docs-8",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "docs",
+      "netuid": 94,
+      "provider": "alveus-labs",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://cathedral.computer/docs/agents/mcp/",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-94-website-link-cathedral-computer-subnet-api-9",
+      "classification": "content-mismatch",
+      "confidence_score": 0,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "subnet-api",
+      "netuid": 94,
+      "provider": "alveus-labs",
+      "quality_signals": {
+        "content_type_matches_kind": false,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://cathedral.computer/account/?intent=keys",
+      "status": "ok"
+    },
+    {
       "candidate_id": "sn-94-website-link-cathedral-computer-website-1",
-      "classification": "redirected",
-      "confidence_score": 71,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 94,
-      "provider": "alveus-labs",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": true,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "redirect_target": "https://cathedral.computer/sandboxes/",
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-94-website-link-cathedral-computer-website-10",
-      "classification": "redirected",
-      "confidence_score": 71,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 94,
-      "provider": "alveus-labs",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": true,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "redirect_target": "https://cathedral.computer/terms/",
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-94-website-link-cathedral-computer-website-2",
-      "classification": "redirected",
-      "confidence_score": 71,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 94,
-      "provider": "alveus-labs",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": true,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "redirect_target": "https://cathedral.computer/connections/",
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-94-website-link-cathedral-computer-website-3",
-      "classification": "redirected",
-      "confidence_score": 71,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 94,
-      "provider": "alveus-labs",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": true,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "redirect_target": "https://cathedral.computer/router/",
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-94-website-link-cathedral-computer-website-4",
-      "classification": "redirected",
-      "confidence_score": 71,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 94,
-      "provider": "alveus-labs",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": true,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "redirect_target": "https://cathedral.computer/escape-room/",
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-94-website-link-cathedral-computer-website-5",
       "classification": "redirected",
       "confidence_score": 71,
       "content_type": "text/html; charset=utf-8",
@@ -35566,7 +35636,7 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-94-website-link-cathedral-computer-website-7",
+      "candidate_id": "sn-94-website-link-cathedral-computer-website-3",
       "classification": "redirected",
       "confidence_score": 71,
       "content_type": "text/html; charset=utf-8",
@@ -35586,10 +35656,10 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-94-website-link-cathedral-computer-website-8",
+      "candidate_id": "sn-94-website-link-cathedral-computer-website-4",
       "classification": "live",
       "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
+      "content_type": "text/html",
       "error": null,
       "kind": "website",
       "netuid": 94,
@@ -35605,10 +35675,50 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-94-website-link-cathedral-computer-website-9",
+      "candidate_id": "sn-94-website-link-cathedral-computer-website-5",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 94,
+      "provider": "alveus-labs",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://cathedral.computer/terms/",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-94-website-link-cathedral-computer-website-6",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 94,
+      "provider": "alveus-labs",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://cathedral.computer/privacy/",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-94-website-link-cathedral-computer-website-7",
       "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html",
+      "confidence_score": 68,
+      "content_type": "text/markdown; charset=utf-8",
       "error": null,
       "kind": "website",
       "netuid": 94,
@@ -36896,6 +37006,25 @@
       "status": "ok"
     },
     {
+      "candidate_id": "sn-98-openapi-probe-api-neverplayalone-ai",
+      "classification": "live",
+      "confidence_score": 85,
+      "content_type": "application/json",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 98,
+      "provider": "forevermoney",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
       "candidate_id": "sn-98-subnetradar-dashboard",
       "classification": "live",
       "confidence_score": 77,
@@ -37175,7 +37304,7 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://neverplayalone.ai/status/",
+      "redirect_target": "https://neverplayalone.ai/privacy/",
       "status": "ok"
     },
     {
@@ -37315,7 +37444,7 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://neverplayalone.ai/privacy/",
+      "redirect_target": "https://neverplayalone.ai/can-ai-play-minecraft-with-me/",
       "status": "ok"
     },
     {
@@ -38552,9 +38681,9 @@
     },
     {
       "candidate_id": "sn-102-website-common-openapi-json",
-      "classification": "auth-required",
-      "confidence_score": 23,
-      "content_type": "text/html; charset=UTF-8",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": null,
       "error": null,
       "kind": "openapi",
       "netuid": 102,
@@ -38590,9 +38719,9 @@
     },
     {
       "candidate_id": "sn-102-website-common-swagger-json",
-      "classification": "auth-required",
-      "confidence_score": 23,
-      "content_type": "text/html; charset=UTF-8",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": null,
       "error": null,
       "kind": "openapi",
       "netuid": 102,
@@ -39106,6 +39235,44 @@
         "rate_limited": false,
         "redirected": false,
         "source_tier": "native-chain",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-104-openapi-probe-api-taostatus-com",
+      "classification": "live",
+      "confidence_score": 85,
+      "content_type": "application/json",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 104,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-104-openapi-probe-taostatus-com",
+      "classification": "live",
+      "confidence_score": 85,
+      "content_type": "application/json",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 104,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
         "transient_failure": false
       },
       "status": "ok"
@@ -41881,44 +42048,6 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-111-openapi-probe-api-claims111-ai",
-      "classification": "live",
-      "confidence_score": 85,
-      "content_type": "application/json",
-      "error": null,
-      "kind": "openapi",
-      "netuid": 111,
-      "provider": "oneoneone",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-111-openapi-probe-artifacts-claims111-ai",
-      "classification": "live",
-      "confidence_score": 85,
-      "content_type": "application/json",
-      "error": null,
-      "kind": "openapi",
-      "netuid": 111,
-      "provider": "oneoneone",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
       "candidate_id": "sn-111-subnetradar-dashboard",
       "classification": "live",
       "confidence_score": 77,
@@ -42658,6 +42787,25 @@
       "status": "failed"
     },
     {
+      "candidate_id": "sn-113-website-link-elobrowser-com-website-1",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 113,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
       "candidate_id": "sn-114-backprop-dashboard",
       "classification": "redirected",
       "confidence_score": 72,
@@ -43033,25 +43181,6 @@
     },
     {
       "candidate_id": "sn-114-website-link-bitts-io-website-5",
-      "classification": "dead",
-      "confidence_score": 0,
-      "content_type": "text/html",
-      "error": null,
-      "kind": "website",
-      "netuid": 114,
-      "provider": "soma",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "failed"
-    },
-    {
-      "candidate_id": "sn-114-website-link-bitts-io-website-6",
       "classification": "live",
       "confidence_score": 76,
       "content_type": "text/html; charset=utf-8",
@@ -43068,6 +43197,25 @@
         "transient_failure": false
       },
       "status": "ok"
+    },
+    {
+      "candidate_id": "sn-114-website-link-bitts-io-website-6",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 114,
+      "provider": "soma",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
     },
     {
       "candidate_id": "sn-114-website-link-bitts-io-website-7",
@@ -43091,8 +43239,8 @@
     {
       "candidate_id": "sn-114-website-link-bitts-io-website-8",
       "classification": "live",
-      "confidence_score": 68,
-      "content_type": "text/plain; charset=UTF-8",
+      "confidence_score": 76,
+      "content_type": "text/html; charset=utf-8",
       "error": null,
       "kind": "website",
       "netuid": 114,
@@ -43110,8 +43258,8 @@
     {
       "candidate_id": "sn-114-website-link-bitts-io-website-9",
       "classification": "live",
-      "confidence_score": 76,
-      "content_type": "text/html; charset=utf-8",
+      "confidence_score": 68,
+      "content_type": "text/plain; charset=UTF-8",
       "error": null,
       "kind": "website",
       "netuid": 114,
@@ -43792,6 +43940,44 @@
       "status": "ok"
     },
     {
+      "candidate_id": "sn-117-openapi-probe-api-everyframe-studio",
+      "classification": "live",
+      "confidence_score": 85,
+      "content_type": "application/json; charset=utf-8",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 117,
+      "provider": "glyph-research",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-117-openapi-probe-everyframe-studio",
+      "classification": "live",
+      "confidence_score": 85,
+      "content_type": "application/json; charset=utf-8",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 117,
+      "provider": "glyph-research",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
       "candidate_id": "sn-117-subnetradar-dashboard",
       "classification": "live",
       "confidence_score": 77,
@@ -44216,6 +44402,25 @@
       "status": "ok"
     },
     {
+      "candidate_id": "sn-117-website-subdomain-docs-docs-everyframe-studio",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "docs",
+      "netuid": 117,
+      "provider": "glyph-research",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
       "candidate_id": "sn-118-backprop-dashboard",
       "classification": "redirected",
       "confidence_score": 72,
@@ -44232,7 +44437,7 @@
         "source_tier": "third-party-index",
         "transient_failure": false
       },
-      "redirect_target": "https://backprop.finance/subnets/118-ditto",
+      "redirect_target": "https://backprop.finance/subnets/118-heyditto",
       "status": "ok"
     },
     {
@@ -44533,25 +44738,6 @@
       "status": "failed"
     },
     {
-      "candidate_id": "sn-118-website-link-heyditto-ai-data-artifact-8",
-      "classification": "live",
-      "confidence_score": 68,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "data-artifact",
-      "netuid": 118,
-      "provider": "ditto-assistant",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": false,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "status": "ok"
-    },
-    {
       "candidate_id": "sn-118-website-link-heyditto-ai-website-1",
       "classification": "live",
       "confidence_score": 76,
@@ -44686,6 +44872,25 @@
     },
     {
       "candidate_id": "sn-118-website-link-heyditto-ai-website-7",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 118,
+      "provider": "ditto-assistant",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-118-website-link-heyditto-ai-website-8",
       "classification": "live",
       "confidence_score": 76,
       "content_type": "text/html; charset=utf-8",
@@ -45028,9 +45233,9 @@
     },
     {
       "candidate_id": "sn-120-website-common-docs",
-      "classification": "auth-required",
-      "confidence_score": 18,
-      "content_type": "text/plain; charset=utf-8",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
       "error": null,
       "kind": "docs",
       "netuid": 120,
@@ -45043,8 +45248,8 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://affine.io/docs",
-      "status": "failed"
+      "redirect_target": "https://affine.io/developers.html",
+      "status": "ok"
     },
     {
       "candidate_id": "sn-120-website-common-health",
@@ -45127,6 +45332,25 @@
       "status": "failed"
     },
     {
+      "candidate_id": "sn-120-website-link-www-affine-io-data-artifact-5",
+      "classification": "live",
+      "confidence_score": 78,
+      "content_type": "application/json",
+      "error": null,
+      "kind": "data-artifact",
+      "netuid": 120,
+      "provider": "affine",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
       "candidate_id": "sn-120-website-link-www-affine-io-website-1",
       "classification": "redirected",
       "confidence_score": 71,
@@ -45143,14 +45367,14 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://affine.io/round.html",
+      "redirect_target": "https://affine.io/developers.html",
       "status": "ok"
     },
     {
       "candidate_id": "sn-120-website-link-www-affine-io-website-2",
       "classification": "redirected",
-      "confidence_score": 71,
-      "content_type": "text/html; charset=utf-8",
+      "confidence_score": 63,
+      "content_type": "video/mp4",
       "error": null,
       "kind": "website",
       "netuid": 120,
@@ -45163,14 +45387,14 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://affine.io/supply.html",
+      "redirect_target": "https://affine.io/affine-demos.mp4",
       "status": "ok"
     },
     {
       "candidate_id": "sn-120-website-link-www-affine-io-website-3",
-      "classification": "redirected",
-      "confidence_score": 71,
-      "content_type": "text/html; charset=utf-8",
+      "classification": "live",
+      "confidence_score": 68,
+      "content_type": "application/json",
       "error": null,
       "kind": "website",
       "netuid": 120,
@@ -45179,18 +45403,17 @@
         "content_type_matches_kind": true,
         "public_safe": true,
         "rate_limited": false,
-        "redirected": true,
+        "redirected": false,
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://affine.io/confirmations.html",
       "status": "ok"
     },
     {
       "candidate_id": "sn-120-website-link-www-affine-io-website-4",
-      "classification": "redirected",
-      "confidence_score": 71,
-      "content_type": "text/html; charset=utf-8",
+      "classification": "live",
+      "confidence_score": 68,
+      "content_type": "application/json",
       "error": null,
       "kind": "website",
       "netuid": 120,
@@ -45199,31 +45422,10 @@
         "content_type_matches_kind": true,
         "public_safe": true,
         "rate_limited": false,
-        "redirected": true,
+        "redirected": false,
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://affine.io/pool.html",
-      "status": "ok"
-    },
-    {
-      "candidate_id": "sn-120-website-link-www-affine-io-website-5",
-      "classification": "redirected",
-      "confidence_score": 71,
-      "content_type": "text/html; charset=utf-8",
-      "error": null,
-      "kind": "website",
-      "netuid": 120,
-      "provider": "affine",
-      "quality_signals": {
-        "content_type_matches_kind": true,
-        "public_safe": true,
-        "rate_limited": false,
-        "redirected": true,
-        "source_tier": "provider-claimed",
-        "transient_failure": false
-      },
-      "redirect_target": "https://affine.io/v1.html",
       "status": "ok"
     },
     {
@@ -45252,6 +45454,44 @@
       "content_type": "application/json",
       "error": null,
       "kind": "website",
+      "netuid": 120,
+      "provider": "affine",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-120-website-link-www-affine-io-website-8",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 120,
+      "provider": "affine",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-120-website-subdomain-docs-docs-affine-io",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "docs",
       "netuid": 120,
       "provider": "affine",
       "quality_signals": {
@@ -47285,6 +47525,25 @@
       "status": "ok"
     },
     {
+      "candidate_id": "sn-126-openapi-probe-api-attelier-ai",
+      "classification": "live",
+      "confidence_score": 85,
+      "content_type": "application/json; charset=utf-8",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 126,
+      "provider": "poker44",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
       "candidate_id": "sn-126-subnetradar-dashboard",
       "classification": "live",
       "confidence_score": 77,
@@ -47530,7 +47789,7 @@
         "source_tier": "provider-claimed",
         "transient_failure": false
       },
-      "redirect_target": "https://app.attelier.ai/signin?redirect_to=%2Fatelier%2Fv1%2Fauth%2Fconsole%2Fauthorize%3Fresponse_type%3Dcode%26client_id%3Dattelier-api-console%26redirect_uri%3Dhttps%253A%252F%252Fconsole.attelier.ai%252Fauth%252Fcallback%26code_challenge%3DkGd3Ywy9vH2zNHKV2VsJY2CBfZyXRCcR4ZRQyJW775A%26code_challenge_method%3DS256%26state%3DTgb_KR8ztm1MwqKpROI8KNQK60cZkFtwVLmytrs4E4o",
+      "redirect_target": "https://app.attelier.ai/signin?redirect_to=%2Fatelier%2Fv1%2Fauth%2Fconsole%2Fauthorize%3Fresponse_type%3Dcode%26client_id%3Dattelier-api-console%26redirect_uri%3Dhttps%253A%252F%252Fconsole.attelier.ai%252Fauth%252Fcallback%26code_challenge%3DM3Rn4V8hIenBeb4Wyy64-dNo_nGp1NysAbbJZTrceZs%26code_challenge_method%3DS256%26state%3DFRE-aNZDB_zc_yLCWFer_586Nz7UeSYLHknoFbKQ0po",
       "status": "ok"
     },
     {
@@ -48367,10 +48626,10 @@
     },
     {
       "candidate_id": "sn-128-website-common-health",
-      "classification": "timeout",
-      "confidence_score": 8,
-      "content_type": null,
-      "error": "probe-failed",
+      "classification": "transient",
+      "confidence_score": 18,
+      "content_type": "application/json; charset=utf-8",
+      "error": null,
       "kind": "subnet-api",
       "netuid": 128,
       "provider": "byteleap",
@@ -48386,10 +48645,10 @@
     },
     {
       "candidate_id": "sn-128-website-common-openapi-json",
-      "classification": "timeout",
-      "confidence_score": 8,
-      "content_type": null,
-      "error": "probe-failed",
+      "classification": "transient",
+      "confidence_score": 18,
+      "content_type": "application/json; charset=utf-8",
+      "error": null,
       "kind": "openapi",
       "netuid": 128,
       "provider": "byteleap",
@@ -48405,10 +48664,10 @@
     },
     {
       "candidate_id": "sn-128-website-common-swagger",
-      "classification": "timeout",
-      "confidence_score": 8,
-      "content_type": null,
-      "error": "probe-failed",
+      "classification": "transient",
+      "confidence_score": 18,
+      "content_type": "application/json; charset=utf-8",
+      "error": null,
       "kind": "openapi",
       "netuid": 128,
       "provider": "byteleap",
@@ -48424,10 +48683,10 @@
     },
     {
       "candidate_id": "sn-128-website-common-swagger-json",
-      "classification": "timeout",
-      "confidence_score": 8,
-      "content_type": null,
-      "error": "probe-failed",
+      "classification": "transient",
+      "confidence_score": 18,
+      "content_type": "application/json; charset=utf-8",
+      "error": null,
       "kind": "openapi",
       "netuid": 128,
       "provider": "byteleap",
@@ -48469,7 +48728,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 129,
-      "provider": "opentensor",
+      "provider": "microtensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -48487,7 +48746,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 129,
-      "provider": "opentensor",
+      "provider": "microtensor",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -48505,7 +48764,7 @@
       "error": null,
       "kind": "website",
       "netuid": 129,
-      "provider": "opentensor",
+      "provider": "microtensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -48581,7 +48840,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 129,
-      "provider": "opentensor",
+      "provider": "microtensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -48600,7 +48859,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 129,
-      "provider": "opentensor",
+      "provider": "microtensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -48619,7 +48878,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 129,
-      "provider": "opentensor",
+      "provider": "microtensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -48638,7 +48897,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 129,
-      "provider": "opentensor",
+      "provider": "microtensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -48657,7 +48916,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 129,
-      "provider": "opentensor",
+      "provider": "microtensor",
       "quality_signals": {
         "content_type_matches_kind": false,
         "public_safe": true,
@@ -48676,7 +48935,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 129,
-      "provider": "opentensor",
+      "provider": "microtensor",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49133,7 +49392,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 131,
-      "provider": "opentensor",
+      "provider": "unidroid",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49151,7 +49410,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 131,
-      "provider": "opentensor",
+      "provider": "unidroid",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -49169,7 +49428,7 @@
       "error": null,
       "kind": "website",
       "netuid": 131,
-      "provider": "opentensor",
+      "provider": "unidroid",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49245,7 +49504,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 131,
-      "provider": "opentensor",
+      "provider": "unidroid",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49264,7 +49523,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 131,
-      "provider": "opentensor",
+      "provider": "unidroid",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49283,7 +49542,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 131,
-      "provider": "opentensor",
+      "provider": "unidroid",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49302,7 +49561,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 131,
-      "provider": "opentensor",
+      "provider": "unidroid",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49321,7 +49580,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 131,
-      "provider": "opentensor",
+      "provider": "unidroid",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49340,7 +49599,7 @@
       "error": null,
       "kind": "data-artifact",
       "netuid": 131,
-      "provider": "opentensor",
+      "provider": "unidroid",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49359,7 +49618,7 @@
       "error": null,
       "kind": "website",
       "netuid": 131,
-      "provider": "opentensor",
+      "provider": "unidroid",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49378,7 +49637,7 @@
       "error": null,
       "kind": "website",
       "netuid": 131,
-      "provider": "opentensor",
+      "provider": "unidroid",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49416,7 +49675,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 132,
-      "provider": "opentensor",
+      "provider": "kitani",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -49434,7 +49693,7 @@
       "error": null,
       "kind": "website",
       "netuid": 132,
-      "provider": "opentensor",
+      "provider": "kitani",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49510,7 +49769,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 132,
-      "provider": "opentensor",
+      "provider": "kitani",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49529,7 +49788,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 132,
-      "provider": "opentensor",
+      "provider": "kitani",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49548,7 +49807,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 132,
-      "provider": "opentensor",
+      "provider": "kitani",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49567,7 +49826,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 132,
-      "provider": "opentensor",
+      "provider": "kitani",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49586,7 +49845,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 132,
-      "provider": "opentensor",
+      "provider": "kitani",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49605,7 +49864,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 132,
-      "provider": "opentensor",
+      "provider": "kitani",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49624,7 +49883,7 @@
       "error": null,
       "kind": "dashboard",
       "netuid": 132,
-      "provider": "opentensor",
+      "provider": "kitani",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49643,7 +49902,7 @@
       "error": null,
       "kind": "data-artifact",
       "netuid": 132,
-      "provider": "opentensor",
+      "provider": "kitani",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49662,7 +49921,7 @@
       "error": null,
       "kind": "website",
       "netuid": 132,
-      "provider": "opentensor",
+      "provider": "kitani",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49681,7 +49940,7 @@
       "error": null,
       "kind": "website",
       "netuid": 132,
-      "provider": "opentensor",
+      "provider": "kitani",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49700,7 +49959,7 @@
       "error": null,
       "kind": "website",
       "netuid": 132,
-      "provider": "opentensor",
+      "provider": "kitani",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49719,7 +49978,7 @@
       "error": null,
       "kind": "website",
       "netuid": 132,
-      "provider": "opentensor",
+      "provider": "kitani",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49738,7 +49997,7 @@
       "error": null,
       "kind": "website",
       "netuid": 132,
-      "provider": "opentensor",
+      "provider": "kitani",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49757,7 +50016,7 @@
       "error": null,
       "kind": "website",
       "netuid": 132,
-      "provider": "opentensor",
+      "provider": "kitani",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49776,7 +50035,7 @@
       "error": null,
       "kind": "website",
       "netuid": 132,
-      "provider": "opentensor",
+      "provider": "kitani",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49814,7 +50073,7 @@
       "error": null,
       "kind": "source-repo",
       "netuid": 133,
-      "provider": "opentensor",
+      "provider": "signtech",
       "quality_signals": {
         "archived": false,
         "has_default_branch": true,
@@ -49832,13 +50091,32 @@
       "error": null,
       "kind": "website",
       "netuid": 133,
-      "provider": "opentensor",
+      "provider": "signtech",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
         "rate_limited": false,
         "redirected": false,
         "source_tier": "native-chain",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-133-openapi-probe-signtech-ai",
+      "classification": "live",
+      "confidence_score": 85,
+      "content_type": "application/json",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 133,
+      "provider": "signtech",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
         "transient_failure": false
       },
       "status": "ok"
@@ -49908,7 +50186,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 133,
-      "provider": "opentensor",
+      "provider": "signtech",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49927,7 +50205,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 133,
-      "provider": "opentensor",
+      "provider": "signtech",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49946,7 +50224,7 @@
       "error": null,
       "kind": "subnet-api",
       "netuid": 133,
-      "provider": "opentensor",
+      "provider": "signtech",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49965,7 +50243,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 133,
-      "provider": "opentensor",
+      "provider": "signtech",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -49984,7 +50262,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 133,
-      "provider": "opentensor",
+      "provider": "signtech",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -50003,7 +50281,7 @@
       "error": null,
       "kind": "openapi",
       "netuid": 133,
-      "provider": "opentensor",
+      "provider": "signtech",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -50022,7 +50300,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 133,
-      "provider": "opentensor",
+      "provider": "signtech",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -50041,7 +50319,7 @@
       "error": null,
       "kind": "docs",
       "netuid": 133,
-      "provider": "opentensor",
+      "provider": "signtech",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -50060,7 +50338,7 @@
       "error": null,
       "kind": "website",
       "netuid": 133,
-      "provider": "opentensor",
+      "provider": "signtech",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -50079,7 +50357,7 @@
       "error": null,
       "kind": "website",
       "netuid": 133,
-      "provider": "opentensor",
+      "provider": "signtech",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -50098,7 +50376,7 @@
       "error": null,
       "kind": "website",
       "netuid": 133,
-      "provider": "opentensor",
+      "provider": "signtech",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -50117,7 +50395,7 @@
       "error": null,
       "kind": "website",
       "netuid": 133,
-      "provider": "opentensor",
+      "provider": "signtech",
       "quality_signals": {
         "content_type_matches_kind": true,
         "public_safe": true,
@@ -50433,6 +50711,25 @@
       "status": "failed"
     },
     {
+      "candidate_id": "sn-135-website-link-layer1compute-com-data-artifact-2",
+      "classification": "live",
+      "confidence_score": 68,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "data-artifact",
+      "netuid": 135,
+      "provider": "layer1compute",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
       "candidate_id": "sn-135-website-link-layer1compute-com-website-1",
       "classification": "live",
       "confidence_score": 76,
@@ -50452,7 +50749,45 @@
       "status": "ok"
     },
     {
-      "candidate_id": "sn-135-website-link-layer1compute-com-website-2",
+      "candidate_id": "sn-135-website-link-layer1compute-com-website-3",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 135,
+      "provider": "layer1compute",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-135-website-link-layer1compute-com-website-4",
+      "classification": "live",
+      "confidence_score": 76,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 135,
+      "provider": "layer1compute",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-135-website-link-layer1compute-com-website-5",
       "classification": "live",
       "confidence_score": 68,
       "content_type": "text/plain; charset=utf-8",
@@ -50546,44 +50881,406 @@
         "transient_failure": false
       },
       "status": "ok"
+    },
+    {
+      "candidate_id": "sn-137-backprop-dashboard",
+      "classification": "redirected",
+      "confidence_score": 72,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "dashboard",
+      "netuid": 137,
+      "provider": "backprop-finance",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "third-party-index",
+        "transient_failure": false
+      },
+      "redirect_target": "https://backprop.finance/subnets/137-prexon-ai",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-137-github-readme-prexon-ai-prexon-subnet-subnet-api-1",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "application/json",
+      "error": null,
+      "kind": "subnet-api",
+      "netuid": 137,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "community-docs",
+        "transient_failure": false
+      },
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-137-native-chain-github",
+      "classification": "live",
+      "confidence_score": 80,
+      "error": null,
+      "kind": "source-repo",
+      "netuid": 137,
+      "provider": "opentensor",
+      "quality_signals": {
+        "archived": false,
+        "has_default_branch": true,
+        "has_recent_push_metadata": true,
+        "public_safe": true,
+        "source_tier": "native-chain"
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-137-native-chain-website",
+      "classification": "live",
+      "confidence_score": 68,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "website",
+      "netuid": 137,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "native-chain",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-137-openapi-probe-prexonai-com",
+      "classification": "live",
+      "confidence_score": 85,
+      "content_type": "application/json",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 137,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-137-subnetradar-dashboard",
+      "classification": "live",
+      "confidence_score": 77,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "dashboard",
+      "netuid": 137,
+      "provider": "subnetradar",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "third-party-index",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-137-taomarketcap-dashboard",
+      "classification": "live",
+      "confidence_score": 77,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "dashboard",
+      "netuid": 137,
+      "provider": "taomarketcap",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "third-party-index",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-137-taostats-metagraph",
+      "classification": "live",
+      "confidence_score": 77,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "dashboard",
+      "netuid": 137,
+      "provider": "taostats",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "third-party-index",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-137-website-common-api",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "subnet-api",
+      "netuid": 137,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-137-website-common-docs",
+      "classification": "redirected",
+      "confidence_score": 71,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "docs",
+      "netuid": 137,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "redirect_target": "https://github.com/prexon-ai/prexon-subnet/tree/main/docs",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-137-website-common-health",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "subnet-api",
+      "netuid": 137,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-137-website-common-openapi-json",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 137,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-137-website-common-swagger",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 137,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-137-website-common-swagger-json",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "openapi",
+      "netuid": 137,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-137-website-link-prexonai-com-website-1",
+      "classification": "dead",
+      "confidence_score": 0,
+      "content_type": "text/html",
+      "error": null,
+      "kind": "website",
+      "netuid": 137,
+      "provider": "opentensor",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "provider-claimed",
+        "transient_failure": false
+      },
+      "status": "failed"
+    },
+    {
+      "candidate_id": "sn-138-backprop-dashboard",
+      "classification": "redirected",
+      "confidence_score": 72,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "dashboard",
+      "netuid": 138,
+      "provider": "backprop-finance",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": true,
+        "source_tier": "third-party-index",
+        "transient_failure": false
+      },
+      "redirect_target": "https://backprop.finance/subnets/138-subnet-138",
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-138-subnetradar-dashboard",
+      "classification": "live",
+      "confidence_score": 77,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "dashboard",
+      "netuid": 138,
+      "provider": "subnetradar",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "third-party-index",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-138-taomarketcap-dashboard",
+      "classification": "live",
+      "confidence_score": 77,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "dashboard",
+      "netuid": 138,
+      "provider": "taomarketcap",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "third-party-index",
+        "transient_failure": false
+      },
+      "status": "ok"
+    },
+    {
+      "candidate_id": "sn-138-taostats-metagraph",
+      "classification": "live",
+      "confidence_score": 77,
+      "content_type": "text/html; charset=utf-8",
+      "error": null,
+      "kind": "dashboard",
+      "netuid": 138,
+      "provider": "taostats",
+      "quality_signals": {
+        "content_type_matches_kind": true,
+        "public_safe": true,
+        "rate_limited": false,
+        "redirected": false,
+        "source_tier": "third-party-index",
+        "transient_failure": false
+      },
+      "status": "ok"
     }
   ],
   "schema_version": 1,
   "summary": {
     "by_classification": {
-      "auth-required": 26,
+      "auth-required": 19,
       "content-mismatch": 139,
-      "dead": 562,
-      "live": 1544,
-      "redirected": 348,
-      "timeout": 5,
-      "transient": 2,
+      "dead": 568,
+      "live": 1558,
+      "redirected": 363,
+      "timeout": 1,
+      "transient": 12,
       "unsafe": 7,
-      "unsupported": 31
+      "unsupported": 33
     },
     "by_kind": {
-      "dashboard": 618,
-      "data-artifact": 27,
-      "docs": 456,
+      "dashboard": 627,
+      "data-artifact": 26,
+      "docs": 461,
       "example": 10,
-      "openapi": 374,
+      "openapi": 389,
       "repo-registry": 2,
-      "source-repo": 194,
-      "subnet-api": 297,
-      "website": 686
+      "source-repo": 195,
+      "subnet-api": 301,
+      "website": 689
     },
     "by_provider": {
       "404-gen": 12,
       "actual-computer": 16,
       "adtao": 18,
-      "affine": 15,
+      "affine": 17,
       "albedo": 15,
-      "almanac": 13,
+      "almanac": 12,
       "alphacore": 12,
       "alveus-labs": 17,
       "astrid": 19,
       "aurelius": 11,
-      "backprop-finance": 137,
+      "backprop-finance": 139,
       "beam": 18,
       "bitcast-network": 13,
       "bitmind": 13,
@@ -50592,28 +51289,28 @@
       "blockmachine": 19,
       "byteleap": 8,
       "cacheon": 10,
-      "chutes": 20,
+      "chutes": 19,
       "cliqueai": 8,
       "coldint": 8,
-      "compute-horde": 10,
+      "compute-horde": 11,
       "connito": 9,
       "desearch": 20,
       "ditto-assistant": 18,
       "dogelayer": 8,
       "eightball": 16,
-      "endure": 13,
+      "endure": 14,
       "eni": 9,
-      "forevermoney": 18,
+      "forevermoney": 19,
       "gittensor": 9,
-      "glyph-research": 18,
+      "glyph-research": 21,
       "gm": 18,
       "gopher-ai": 19,
       "gradients": 10,
       "graphite-ai": 1,
       "green-compute": 16,
       "groundlayer": 9,
-      "hanlinai": 16,
-      "harnyx": 15,
+      "hanlinai": 18,
+      "harnyx": 16,
       "hashichain": 1,
       "herald": 14,
       "hippius": 18,
@@ -50621,35 +51318,38 @@
       "inference-labs": 9,
       "infinitehash": 14,
       "its-ai": 18,
-      "layer1compute": 10,
+      "kitani": 17,
+      "layer1compute": 13,
       "leadpoet": 19,
       "liquidity": 8,
       "lium": 22,
       "luminar-network": 7,
       "macrocosmos": 65,
       "mantis": 11,
+      "microtensor": 9,
       "minos": 15,
       "minotaur": 12,
       "mobiusfund": 13,
       "nepher-robotics": 20,
       "niome": 12,
-      "nodexo": 30,
+      "nodexo": 33,
       "nova": 14,
       "numinous": 15,
-      "one-covenant": 50,
-      "oneoneone": 5,
-      "opentensor": 383,
+      "one-covenant": 51,
+      "oneoneone": 3,
+      "opentensor": 324,
       "oro": 19,
       "platform-network": 14,
-      "poker44": 18,
+      "poker44": 19,
       "qbittensor-labs": 37,
       "ralphlabs": 16,
       "redteam": 10,
-      "ridges": 15,
+      "ridges": 9,
       "score": 9,
+      "signtech": 15,
       "silx-labs": 10,
       "soma": 18,
-      "subnetradar": 137,
+      "subnetradar": 139,
       "sundae-bar": 18,
       "swarm": 18,
       "synth": 9,
@@ -50657,24 +51357,27 @@
       "tao-colosseum": 19,
       "taofi": 10,
       "taofu-labs": 11,
-      "taomarketcap": 139,
+      "taomarketcap": 141,
       "taopedia-articles": 128,
       "taos-im": 9,
-      "taostats": 137,
+      "taostats": 139,
       "targon": 18,
+      "telureo": 19,
+      "tensorader": 9,
       "tensorplex": 2,
       "tensorplex-subnet-docs": 226,
       "trajectoryrl": 16,
-      "trishool": 13,
+      "trishool": 12,
       "unarbos": 18,
+      "unidroid": 11,
       "vanta": 15,
       "verathos": 11,
-      "vidaio": 18,
+      "vidaio": 17,
       "yanez-compliance": 17,
       "zeus": 19,
       "zipcode": 17
     },
-    "promotable_count": 1892
+    "promotable_count": 1921
   },
   "verification_finished_at": null,
   "verification_started_at": null

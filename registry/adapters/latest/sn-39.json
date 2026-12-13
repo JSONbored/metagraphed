@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T10:38:26.707Z",
+      "captured_at": "2026-12-13T20:44:35.001Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:26.707Z",
+          "captured_at": "2026-12-13T20:44:35.001Z",
           "content_type": "application/json; charset=utf-8",
-          "hash": "1bf6b1d0c35ebf57a27f75caa1a8493fad7c632b86d18bc771035debe4f819a9",
-          "latency_ms": 343,
+          "hash": "cd62fc43e29dd4b1868be1b743b5df2aa6f2f66cf5fd102d83065d0973a99c99",
+          "latency_ms": 598,
           "name": "Kokoah OpenAPI schema",
           "provider": "one-covenant",
           "schema_url": "https://api.kokoah.com/docs/openapi.json",
@@ -68,44 +68,24 @@
       "total_path_count": 230
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T10:38:26.707Z",
+      "captured_at": "2026-12-13T20:44:35.001Z",
       "status": "captured",
-      "surface_count": 3,
+      "surface_count": 1,
       "surfaces": [
         {
           "auth_required": false,
-          "id": "sn-39-basilica-docs-llms-full-txt",
-          "kind": "data-artifact",
-          "name": "Basilica docs llms-full.txt index",
-          "probe_enabled": true,
-          "provider": "one-covenant",
-          "schema_url": null,
-          "url": "https://docs.basilica.ai/llms-full.txt"
-        },
-        {
-          "auth_required": false,
-          "id": "sn-39-basilica-subnet-api",
+          "id": "sn-39-kokoah-subnet-api",
           "kind": "subnet-api",
-          "name": "Basilica API health",
-          "probe_enabled": true,
-          "provider": "basilica",
+          "name": "Kokoah subnet leaderboard",
+          "probe_enabled": false,
+          "provider": "kokoah",
           "schema_url": null,
-          "url": "https://api.basilica.ai/health"
-        },
-        {
-          "auth_required": false,
-          "id": "sn-39-one-covenant-data-artifact",
-          "kind": "data-artifact",
-          "name": "Basilica A100 SXM5 GPU-host hardware profile",
-          "probe_enabled": true,
-          "provider": "one-covenant",
-          "schema_url": null,
-          "url": "https://raw.githubusercontent.com/one-covenant/basilica/1a75c1cb7c62caabe929b280931f0e074e2757f2/crates/basilica-validator/tests/fixtures/lshw/a100_sxm5_30vcpu.json"
+          "url": "https://api.kokoah.com/subnet/leaderboard"
         }
       ]
     }
   },
-  "generated_at": "2026-12-10T10:26:54.500Z",
+  "generated_at": "2026-12-13T20:34:59.148Z",
   "netuid": 39,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

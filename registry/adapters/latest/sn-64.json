@@ -3,33 +3,33 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T11:56:47.634Z",
+      "captured_at": "2026-12-13T20:44:35.827Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T11:56:47.634Z",
+          "captured_at": "2026-12-13T20:44:35.827Z",
           "content_type": "application/json",
-          "hash": "784a512e5be70539826f0801d831da644f28fb628a9af1eb2d09a3738a595f5c",
-          "latency_ms": 116,
+          "hash": "a791e562a89581d28d39b17a0b4bcd49ebfba2c0a28a8f7c55cfc307db746dc5",
+          "latency_ms": 142,
           "name": "Chutes OpenAPI schema",
           "provider": "chutes",
           "schema_url": "https://api.chutes.ai/openapi.json",
           "shape": {
-            "component_schema_count": 139,
+            "component_schema_count": 140,
             "has_global_security": false,
             "method_counts": {
               "delete": 22,
-              "get": 138,
+              "get": 139,
               "head": 1,
               "patch": 5,
-              "post": 61,
+              "post": 62,
               "put": 12
             },
             "openapi_version": "3.1.0",
-            "operation_count": 239,
-            "path_count": 196,
+            "operation_count": 241,
+            "path_count": 198,
             "sample_paths": [
               "/.well-known/openid-configuration",
               "/_metrics",
@@ -65,13 +65,13 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 239,
-      "total_path_count": 196
+      "total_operation_count": 241,
+      "total_path_count": 198
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T11:56:47.634Z",
+      "captured_at": "2026-12-13T20:44:35.827Z",
       "status": "captured",
-      "surface_count": 62,
+      "surface_count": 59,
       "surfaces": [
         {
           "auth_required": false,
@@ -655,16 +655,6 @@
         },
         {
           "auth_required": false,
-          "id": "sn-64-website-link-chutes-ai-data-artifact-10",
-          "kind": "data-artifact",
-          "name": "Chutes data artifact",
-          "probe_enabled": true,
-          "provider": "chutes",
-          "schema_url": null,
-          "url": "https://chutes.ai/models?q=DeepSeek"
-        },
-        {
-          "auth_required": false,
           "id": "sn-64-website-link-chutes-ai-data-artifact-2",
           "kind": "data-artifact",
           "name": "Chutes data artifact",
@@ -672,31 +662,11 @@
           "provider": "chutes",
           "schema_url": null,
           "url": "https://chutes.ai/models"
-        },
-        {
-          "auth_required": false,
-          "id": "sn-64-website-link-chutes-ai-data-artifact-8",
-          "kind": "data-artifact",
-          "name": "Chutes data artifact",
-          "probe_enabled": true,
-          "provider": "chutes",
-          "schema_url": null,
-          "url": "https://chutes.ai/models?q=Kimi"
-        },
-        {
-          "auth_required": false,
-          "id": "sn-64-website-link-chutes-ai-data-artifact-9",
-          "kind": "data-artifact",
-          "name": "Chutes data artifact",
-          "probe_enabled": true,
-          "provider": "chutes",
-          "schema_url": null,
-          "url": "https://chutes.ai/models?q=GLM"
         }
       ]
     }
   },
-  "generated_at": "2026-12-10T11:45:50.179Z",
+  "generated_at": "2026-12-13T20:34:59.148Z",
   "netuid": 64,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

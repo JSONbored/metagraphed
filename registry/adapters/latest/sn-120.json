@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T11:56:51.319Z",
+      "captured_at": "2026-12-13T20:44:38.644Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T11:56:51.319Z",
+          "captured_at": "2026-12-13T20:44:38.644Z",
           "content_type": "application/json",
           "hash": "744a3e7804a4cd0f2ba1ff2842965b44054e818d7d26d0c2e89e30c2fbb5c213",
-          "latency_ms": 72,
+          "latency_ms": 156,
           "name": "Affine API OpenAPI schema",
           "provider": "affine",
           "schema_url": "https://api.affine.io/openapi.json",
@@ -65,9 +65,9 @@
       "total_path_count": 20
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T11:56:51.319Z",
+      "captured_at": "2026-12-13T20:44:38.644Z",
       "status": "captured",
-      "surface_count": 9,
+      "surface_count": 10,
       "surfaces": [
         {
           "auth_required": false,
@@ -158,11 +158,21 @@
           "provider": "affine",
           "schema_url": null,
           "url": "https://api.affine.io/api/v1/scores/weights/latest"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-120-website-link-www-affine-io-data-artifact-5",
+          "kind": "data-artifact",
+          "name": "Affine data artifact",
+          "probe_enabled": true,
+          "provider": "affine",
+          "schema_url": null,
+          "url": "https://affine.io/head.json"
         }
       ]
     }
   },
-  "generated_at": "2026-12-10T11:45:50.179Z",
+  "generated_at": "2026-12-13T20:34:59.148Z",
   "netuid": 120,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

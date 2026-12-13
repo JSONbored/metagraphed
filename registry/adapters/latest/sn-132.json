@@ -3,18 +3,18 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T11:56:51.490Z",
+      "captured_at": "2026-12-13T20:44:38.840Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T11:56:51.490Z",
+          "captured_at": "2026-12-13T20:44:38.840Z",
           "content_type": "application/json",
           "hash": "59117b98fa4dea75a4eed378ccccd8a913bf008583fdef2c815b4f6392edc67f",
-          "latency_ms": 169,
+          "latency_ms": 112,
           "name": "kitani OpenAPI JSON",
-          "provider": "opentensor",
+          "provider": "kitani",
           "schema_url": "https://kitani.ai/openapi.json",
           "shape": {
             "component_schema_count": 4,
@@ -67,24 +67,34 @@
       "total_path_count": 25
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T11:56:51.490Z",
+      "captured_at": "2026-12-13T20:44:38.840Z",
       "status": "captured",
-      "surface_count": 1,
+      "surface_count": 2,
       "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-132-kitani-subnet-api",
+          "kind": "subnet-api",
+          "name": "kitani subnet-api",
+          "probe_enabled": false,
+          "provider": "kitani",
+          "schema_url": null,
+          "url": "https://api.kitani.ai/v1/models"
+        },
         {
           "auth_required": false,
           "id": "sn-132-website-link-kitani-ai-data-artifact-10",
           "kind": "data-artifact",
           "name": "kitani data artifact",
           "probe_enabled": true,
-          "provider": "opentensor",
+          "provider": "kitani",
           "schema_url": null,
           "url": "https://kitani.ai/models/qwen/qwen4-35b-a3b-uncensored"
         }
       ]
     }
   },
-  "generated_at": "2026-12-10T11:45:50.179Z",
+  "generated_at": "2026-12-13T20:34:59.148Z",
   "netuid": 132,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

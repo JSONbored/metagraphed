@@ -3,18 +3,18 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T10:38:34.596Z",
+      "captured_at": "2026-12-13T20:44:39.226Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:34.596Z",
+          "captured_at": "2026-12-13T20:44:39.226Z",
           "content_type": "application/json",
           "hash": "42b90b3f33a9a09c888c69a6fba633e3e1617308dc7cf74d9ff3c3f0c168998a",
-          "latency_ms": 294,
-          "name": "Unidroid OpenAPI schema",
-          "provider": "opentensor",
+          "latency_ms": 522,
+          "name": "Unidroid API OpenAPI spec",
+          "provider": "unidroid",
           "schema_url": "https://api.unidroid.ai/openapi.json",
           "shape": {
             "component_schema_count": 75,
@@ -59,7 +59,7 @@
           },
           "status": "captured",
           "status_code": 200,
-          "surface_id": "sn-131-openapi-probe-api-unidroid-ai",
+          "surface_id": "sn-131-unidroid-openapi",
           "url": "https://api.unidroid.ai/openapi.json"
         }
       ],
@@ -68,24 +68,34 @@
       "total_path_count": 157
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T10:38:34.596Z",
+      "captured_at": "2026-12-13T20:44:39.226Z",
       "status": "captured",
-      "surface_count": 1,
+      "surface_count": 2,
       "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-131-unidroid-subnet-api",
+          "kind": "subnet-api",
+          "name": "Unidroid API challenges",
+          "probe_enabled": false,
+          "provider": "unidroid",
+          "schema_url": null,
+          "url": "https://api.unidroid.ai/v1/challenges"
+        },
         {
           "auth_required": false,
           "id": "sn-131-website-link-unidroid-ai-data-artifact-1",
           "kind": "data-artifact",
           "name": "Unidroid data artifact",
           "probe_enabled": true,
-          "provider": "opentensor",
+          "provider": "unidroid",
           "schema_url": null,
           "url": "https://unidroid.ai/datasets"
         }
       ]
     }
   },
-  "generated_at": "2026-12-10T10:26:54.500Z",
+  "generated_at": "2026-12-13T20:34:59.148Z",
   "netuid": 131,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
