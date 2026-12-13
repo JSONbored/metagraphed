@@ -63,7 +63,8 @@ function source(definition: NativeSourceDefinition): NativeSource {
     transaction,
   };
 }
-vi.mock("../workers/data-api.ts", () => ({
+vi.mock(import("../workers/data-api.ts"), async (importOriginal) => ({
+  ...(await importOriginal()),
   warmServedAccountRanking: state.warmAccounts,
 }));
 vi.mock("../src/native-application.ts", () => ({
