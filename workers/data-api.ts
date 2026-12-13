@@ -7423,7 +7423,11 @@ async function readNativeEnrichedRoutes(
         ctx.waitUntil(
           refresh.catch(async (error) => {
             console.error("account memberships refresh failed:", error);
-            await captureDataApiError(error, "account-memberships-refresh", env);
+            await captureDataApiError(
+              error,
+              "account-memberships-refresh",
+              env,
+            );
           }),
         ),
       ),
