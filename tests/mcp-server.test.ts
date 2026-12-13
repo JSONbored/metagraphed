@@ -11509,178 +11509,131 @@ describe("MCP economics + metagraph data tools", () => {
     assert.match(res.body.result.content[0].text, /insufficient_liquidity/);
   });
 
-  test("get_stake_action_preview previews a stake with a human-readable summary + disclaimer", async () => {
-    const res = await callTool(
-      "get_stake_action_preview",
-      { netuid: 64, amount: 1000, direction: "stake" },
-      {
-        deps: makeDeps({ "/metagraph/economics.json": STAKE_QUOTE_BLOB }, {}),
-        env: {} as unknown as Env,
+  const PREVIEW_STAKE_QUOTE = {
+    tao_amount: "999496453",
+    alpha_amount: "17634067768",
+    tao_fee: "503547",
+    alpha_fee: "0",
+    tao_slippage: "0",
+    alpha_slippage: "8978747",
+  };
+
+  function stakePreview(
+    args: { netuid: number; amount: number; direction?: "stake" | "unstake" },
+    quote: typeof PREVIEW_STAKE_QUOTE | null,
+    spotPrice = "56679553",
+  ) {
+    const direction = args.direction === "unstake" ? "alpha_for_tao" : "tao_for_alpha";
+    const key = `runtime-api:swap-quote:${args.netuid}:${direction}:${Math.round(args.amount * 1e9)}`;
+    return callTool("get_stake_action_preview", args, {
+      env: {
+        METAGRAPH_CONTROL: {
+          async get(requested: string) {
+            if (requested !== key) return null;
+            return {
+              block_number: quote ? 9715974 : null,
+              spot_price: quote ? spotPrice : null,
+              quote,
+            };
+          },
+        },
       },
-    );
+    });
+  }
+
+  test("get_stake_action_preview returns a finalized stake and included pool fee", async () => {
+    const res = await stakePreview({ netuid: 64, amount: 1 }, PREVIEW_STAKE_QUOTE);
     const out = res.body.result.structuredContent;
     assert.equal(out.netuid, 64);
     assert.equal(out.direction, "stake");
-    assert.equal(out.estimated_out.unit, "alpha");
-    assert.ok(out.estimated_out.amount > 0);
-    assert.ok(out.price_impact_pct > 0);
-    assert.match(out.summary, /Staking 1000 TAO on subnet 64/);
-    assert.match(out.summary, /price impact \(slippage\)/);
+    assert.deepEqual(out.estimated_out, { amount: 17.634067768, unit: "alpha" });
+    assert.equal(out.estimated_out_atomic, "17634067768");
+    assert.equal(out.pool_fee_atomic, "503547");
+    assert.equal(out.block_number, 9715974);
+    assert.ok(out.price_impact_pct > 0 && out.price_impact_pct < 1);
+    assert.deepEqual(out.warnings, []);
+    assert.equal(out.ok, true);
+    assert.match(out.summary, /Staking 1 TAO on subnet 64/);
+    assert.match(out.summary, /Finalized block 9715974/);
     assert.match(out.disclaimer, /does not execute/i);
-  });
-
-  test("get_stake_action_preview defaults direction to stake when omitted", async () => {
-    const res = await callTool(
-      "get_stake_action_preview",
-      { netuid: 64, amount: 10 },
-      {
-        deps: makeDeps({ "/metagraph/economics.json": STAKE_QUOTE_BLOB }, {}),
-        env: {} as unknown as Env,
-      },
-    );
-    assert.equal(res.body.result.structuredContent.direction, "stake");
-  });
-
-  test("get_stake_action_preview previews an unstake (alpha in, TAO out)", async () => {
-    const res = await callTool(
-      "get_stake_action_preview",
-      { netuid: 64, amount: 500, direction: "unstake" },
-      {
-        deps: makeDeps({ "/metagraph/economics.json": STAKE_QUOTE_BLOB }, {}),
-        env: {} as unknown as Env,
-      },
-    );
-    const out = res.body.result.structuredContent;
-    assert.equal(out.direction, "unstake");
-    assert.equal(out.estimated_out.unit, "tao");
-    assert.match(out.summary, /Unstaking 500 alpha on subnet 64/);
-    assert.ok(out.estimated_out.amount > 0);
-  });
-
-  test("get_stake_action_preview previews root (netuid 0) as 1:1 with no price impact", async () => {
-    const res = await callTool(
-      "get_stake_action_preview",
-      { netuid: 0, amount: 42, direction: "stake" },
-      {
-        deps: makeDeps({ "/metagraph/economics.json": STAKE_QUOTE_BLOB }, {}),
-        env: {} as unknown as Env,
-      },
-    );
-    const out = res.body.result.structuredContent;
-    assert.equal(out.netuid, 0);
-    assert.equal(out.price_impact_pct, 0);
-    assert.match(out.summary, /root/);
-    assert.match(out.summary, /no price impact/);
-  });
-
-  test("get_stake_action_preview output carries NO signable/extrinsic payload — only the human-readable summary", async () => {
-    const res = await callTool(
-      "get_stake_action_preview",
-      { netuid: 64, amount: 10, direction: "stake" },
-      {
-        deps: makeDeps({ "/metagraph/economics.json": STAKE_QUOTE_BLOB }, {}),
-        env: {} as unknown as Env,
-      },
-    );
-    const out = res.body.result.structuredContent;
-    // The read-only guarantee: the response must be a plain summary with a
-    // disclaimer and expose nothing an agent could mistake for a submittable tx.
-    assert.ok(out.summary && out.disclaimer);
-    // Scan every field EXCEPT the disclaimer (which intentionally names these
-    // words to state the tool does none of them) for any transaction shape.
     const { disclaimer: _disclaimer, ...scanned } = out;
-    const serialized = JSON.stringify(scanned).toLowerCase();
-    for (const forbidden of [
-      "extrinsic",
-      "unsigned",
-      "signraw",
-      "signature",
-      "call_data",
-      "calldata",
-      "0x",
-      "mortality",
-      "nonce",
-    ]) {
-      assert.ok(
-        !serialized.includes(forbidden),
-        `preview output must not contain a transaction-shaped field: "${forbidden}"`,
-      );
+    assert.doesNotMatch(
+      JSON.stringify(scanned),
+      /extrinsic|unsigned|signature|signraw|call_?data|0x|mortality|nonce/i,
+    );
+  });
+
+  test("get_stake_action_preview uses raw alpha in and rao out for unstaking", async () => {
+    const res = await stakePreview({ netuid: 64, amount: 1, direction: "unstake" }, {
+      tao_amount: "56650995",
+      alpha_amount: "999496453",
+      tao_fee: "0",
+      alpha_fee: "503547",
+      tao_slippage: "28558",
+      alpha_slippage: "0",
+    });
+    const out = res.body.result.structuredContent;
+    assert.deepEqual(out.estimated_out, { amount: 0.056650995, unit: "tao" });
+    assert.equal(out.estimated_out_atomic, "56650995");
+    assert.equal(out.pool_fee_atomic, "503547");
+    assert.match(out.summary, /Unstaking 1 alpha on subnet 64/);
+  });
+
+  test("get_stake_action_preview keeps the fee-free root swap at parity", async () => {
+    const res = await stakePreview({ netuid: 0, amount: 1 }, {
+      tao_amount: "1000000000",
+      alpha_amount: "1000000000",
+      tao_fee: "0",
+      alpha_fee: "0",
+      tao_slippage: "0",
+      alpha_slippage: "0",
+    }, "1000000000");
+    const out = res.body.result.structuredContent;
+    assert.equal(out.price_impact_pct, 0);
+    assert.equal(out.pool_fee_atomic, "0");
+    assert.deepEqual(out.warnings, []);
+    assert.equal(out.ok, true);
+    assert.match(out.summary, /1:1 price with no price impact/);
+  });
+
+  test("get_stake_action_preview keeps the soft warning and high-impact thresholds", async () => {
+    for (const [output, ok, warning] of [
+      ["970000000", true, /non-trivial/],
+      ["900000000", false, /high-impact threshold/],
+    ] as const) {
+      const res = await stakePreview({ netuid: 64, amount: 1 }, {
+        ...PREVIEW_STAKE_QUOTE,
+        alpha_amount: output,
+      }, "1000000000");
+      const out = res.body.result.structuredContent;
+      assert.equal(out.ok, ok);
+      assert.equal(out.warnings.length, 1);
+      assert.match(out.warnings[0], warning);
     }
   });
 
-  test("get_stake_action_preview surfaces insufficient_liquidity when the subnet has no pool row", async () => {
-    const res = await callTool(
-      "get_stake_action_preview",
-      { netuid: 999, amount: 10, direction: "stake" },
-      {
-        deps: makeDeps({ "/metagraph/economics.json": STAKE_QUOTE_BLOB }, {}),
-        env: {} as unknown as Env,
-      },
-    );
-    assert.equal(res.body.result.isError, true);
-    assert.match(res.body.result.content[0].text, /insufficient_liquidity/);
+  test("get_stake_action_preview rejects unavailable and partial simulations", async () => {
+    const args = { netuid: 64, amount: 1 };
+    for (const [quote, reason] of [
+      [null, /tier_unavailable/],
+      [{ ...PREVIEW_STAKE_QUOTE, tao_amount: "999496452" }, /insufficient_liquidity/],
+      [{ ...PREVIEW_STAKE_QUOTE, alpha_amount: "0" }, /insufficient_liquidity/],
+    ] as const) {
+      const res = await stakePreview(args, quote);
+      assert.equal(res.body.result.isError, true);
+      assert.match(res.body.result.content[0].text, reason);
+    }
+    const noSpot = await stakePreview(args, PREVIEW_STAKE_QUOTE, "0");
+    assert.equal(noSpot.body.result.isError, true);
+    assert.match(noSpot.body.result.content[0].text, /insufficient_liquidity/);
   });
 
-  test("get_stake_action_preview returns a clean plan-shaped advisory (warnings [] + ok true) for a low-impact size (#6894)", async () => {
-    const res = await callTool(
-      "get_stake_action_preview",
-      { netuid: 64, amount: 10, direction: "stake" },
-      {
-        deps: makeDeps({ "/metagraph/economics.json": STAKE_QUOTE_BLOB }, {}),
-        env: {} as unknown as Env,
-      },
-    );
-    const out = res.body.result.structuredContent;
-    assert.ok(out.price_impact_pct < 1);
-    assert.deepEqual(out.warnings, []);
-    assert.equal(out.ok, true);
-  });
-
-  test("get_stake_action_preview flags a non-trivial (>=1% <5%) impact as a soft warning but keeps ok true (#6894)", async () => {
-    const res = await callTool(
-      "get_stake_action_preview",
-      { netuid: 64, amount: 10000, direction: "stake" },
-      {
-        deps: makeDeps({ "/metagraph/economics.json": STAKE_QUOTE_BLOB }, {}),
-        env: {} as unknown as Env,
-      },
-    );
-    const out = res.body.result.structuredContent;
-    assert.ok(out.price_impact_pct >= 1 && out.price_impact_pct < 5);
-    assert.equal(out.warnings.length, 1);
-    assert.match(out.warnings[0], /non-trivial/);
-    assert.equal(out.ok, true);
-  });
-
-  test("get_stake_action_preview flips ok to false and warns when impact >= the 5% high-impact threshold (#6894)", async () => {
-    const res = await callTool(
-      "get_stake_action_preview",
-      { netuid: 64, amount: 20000, direction: "stake" },
-      {
-        deps: makeDeps({ "/metagraph/economics.json": STAKE_QUOTE_BLOB }, {}),
-        env: {} as unknown as Env,
-      },
-    );
-    const out = res.body.result.structuredContent;
-    assert.ok(out.price_impact_pct >= 5);
-    assert.equal(out.warnings.length, 1);
-    assert.match(out.warnings[0], /high-impact threshold/);
-    assert.equal(out.ok, false);
-  });
-
-  test("get_stake_action_preview root (netuid 0) preview is clean — 0% impact, no warnings, ok true (#6894)", async () => {
-    const res = await callTool(
-      "get_stake_action_preview",
-      { netuid: 0, amount: 42, direction: "stake" },
-      {
-        deps: makeDeps({ "/metagraph/economics.json": STAKE_QUOTE_BLOB }, {}),
-        env: {} as unknown as Env,
-      },
-    );
-    const out = res.body.result.structuredContent;
-    assert.equal(out.price_impact_pct, 0);
-    assert.deepEqual(out.warnings, []);
-    assert.equal(out.ok, true);
+  test("get_stake_action_preview validates atomic precision before the runtime read", async () => {
+    for (const amount of [0.0000000001, 1.0000000001, 18446744074]) {
+      const res = await callTool("get_stake_action_preview", { netuid: 64, amount });
+      assert.equal(res.body.result.isError, true);
+      assert.match(res.body.result.content[0].text, /at most nine decimal places/);
+    }
   });
 
   test("get_economics serves the live KV economics tier with REST list-query filters", async () => {
