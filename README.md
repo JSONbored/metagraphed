@@ -4,9 +4,7 @@
 
 ### Every subnet, metagraphed.
 
-**The open registry and block explorer for Bittensor.** All 128 subnets, the APIs and schemas each one publishes, whether those endpoints answered our last probe, and how to call them — as REST, MCP tools and CSV.
-
-Bittensor didn't ship with a map, so we drew one. Every health figure here is probe-derived on a 15-minute cycle; none of it is self-reported.
+**An open Bittensor explorer and registry of public subnet interfaces.** Browse chain activity, subnet and validator history, and account positions. Find the APIs a subnet publishes, see when they were last checked, and use the same data from REST, MCP, or the typed SDKs.
 
 [![Website](https://img.shields.io/badge/website-metagraph.sh-111?logo=cloudflare&logoColor=white)](https://metagraph.sh)
 [![MCP](https://img.shields.io/badge/MCP-api.metagraph.sh%2Fmcp-7c3aed)](https://api.metagraph.sh/mcp)
@@ -25,15 +23,19 @@ Bittensor didn't ship with a map, so we drew one. Every health figure here is pr
 
 ## What it is
 
-The native Bittensor metagraph tells you what's happening at the protocol layer. Metagraphed adds the **builder-facing layer it lacks**: a chain-direct block explorer (its own Rust indexer, no third-party RPC dependency), a registry of every subnet's public interfaces, endpoint health, and machine-readable schemas, and an agent toolkit — 200+ MCP tools, paste-ready OpenAI/Anthropic specs, a drop-in skill — built for **integration developers**, often reached through their AI agents. A live read-only RPC/WSS proxy and non-custodial, wallet-signed staking/delegation round it out.
+Metagraphed combines finalized chain records with a curated registry of subnet websites, source repositories, APIs, and schemas. Health comes from endpoint probes. History and economics responses expose the source, observed window, and coverage where those fields are supported.
 
-> **Not** an official OpenTensor/Bittensor project · **not** a replacement for the native metagraph · **not** an alpha/price dashboard · **not** custodial — staking and delegation are wallet-signed client-side; keys and credentials never touch our backend.
+Metagraphed is an independent project. Supported staking actions are signed client-side in the connected wallet.
 
-The web UI lives at **[metagraph.sh](https://metagraph.sh)**. The API is served from **`https://api.metagraph.sh`** (REST under `/api/v1`, artifacts under `/metagraph`).
+| Explore | What you can see |
+| :------ | :--------------- |
+| [Subnets](https://metagraph.sh/subnets) | Current identities, previous registrations, ownership, economics, and public interfaces |
+| [Blocks](https://metagraph.sh/chain/blocks) | Finalized blocks, extrinsics, pallet events, and runtime history |
+| [Validators](https://metagraph.sh/validators) | Stake, voting weight, take, and supported basket holdings and returns |
+| [Accounts](https://metagraph.sh/accounts) | Ranked accounts with stake provenance and links to account activity |
+| [Health](https://metagraph.sh/health) | Public endpoint checks and when they were observed |
 
 ## Quickstart
-
-Three ways to use Metagraphed. Pick one.
 
 #### 🤖 AI agent (MCP)
 
@@ -101,10 +103,20 @@ pip install metagraphed        # Python
 
 #### 🌐 REST
 
-Stable JSON envelope `{ ok, data, meta, error }`. OpenAPI at [`/metagraph/openapi.json`](https://api.metagraph.sh/metagraph/openapi.json).
+REST uses the `/api/v1` prefix and the JSON envelope `{ ok, data, meta, error }`. Browse the published [OpenAPI contract](https://api.metagraph.sh/metagraph/openapi.json).
 
 ```bash
-curl https://api.metagraph.sh/api/v1/subnets
+curl --fail-with-body https://api.metagraph.sh/api/v1/subnets
+curl --fail-with-body https://api.metagraph.sh/api/v1/subnets/7/timeline
+curl --fail-with-body https://api.metagraph.sh/api/v1/runtime
+```
+
+The runtime endpoint reports Finney's observed spec version, transitions, and coverage. The subnet timeline distinguishes sampled history from its event-backed exact range.
+
+Use the finalized runtime swap quote for swap amounts, fees, and slippage. `amount` is an integer in rao for TAO input or in raw alpha units for alpha input.
+
+```bash
+curl --fail-with-body 'https://api.metagraph.sh/api/v1/subnets/64/swap-quote?direction=tao_for_alpha&amount=1000000000'
 ```
 
 <details>
@@ -132,19 +144,22 @@ The website editor has been retired; see [legacy query compatibility](https://me
 
 ## This repo
 
-A Node application (REST, GraphQL, MCP) over one PostgreSQL database, plus Node build scripts. **Schema-first**: JSON Schema is the canonical contract → OpenAPI → types/clients. Artifacts are deterministic JSON.
+This repository contains the native Node serving application, the React website, the public interfaces, and the published SDKs. REST, GraphQL, and MCP read the native PostgreSQL store. Contract sources generate JSON Schema, OpenAPI, and typed clients.
 
 ```text
 docs/              product + operating notes (start here)
 registry/          subnet overlays, candidates, community submissions
-schemas/           canonical JSON Schema components
+schemas-src/       schema and query sources
+schemas/           registry and artifact JSON Schema contracts
 src/               application modules: readers, sync routes, stores
 workers/           API request handlers and composition
 migrations/        PostgreSQL schema migrations
 scripts/           validation, generation, probe, safety
 public/metagraph/  compact generated artifacts + contracts
-generated/         generated TypeScript types + client
-apps/ui/           the metagraph.sh website
+generated/         generated TypeScript types
+packages/client/   JavaScript and TypeScript SDK
+python/            Python SDK
+apps/ui/           the metagraph.sh website (React and TanStack Start)
 ```
 
 Deeper docs: [`docs/api-stability.md`](docs/api-stability.md) (the `/api/v1` contract), [`docs/curation-playbook.md`](docs/curation-playbook.md).
@@ -309,10 +324,6 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/curation-playbook.md`](docs/
 <sub>Auto-generated by `scripts/generate-registry-readme-section.ts` from the committed chain snapshot (`registry/native/finney-subnets.json`) and the curated profiles in `registry/subnets/` — enrich a subnet (one PR) and its links appear here. A snapshot, not the live list; browse + monitor everything at [metagraph.sh](https://metagraph.sh).</sub>
 
 <!-- END:REGISTRY-CATALOG -->
-
-## Related
-
-- **Frontend** — [`apps/ui/`](./apps/ui) in this repo (folded in from the standalone `metagraphed-ui` repo via monorepo consolidation): the web app at [metagraph.sh](https://metagraph.sh) — block explorer, subnet directory, and a non-custodial staking/delegation flow (`/delegate`). Vite + React 19 + TanStack Start, deployed as its own independent Cloudflare Worker. Holds no subnet data — it renders what this backend serves.
 
 ## License
 
