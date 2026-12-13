@@ -30,7 +30,11 @@ vi.mock("../registry/treasury-reviewed.json", () => ({
         recipient_alpha_raw: "3",
         total_miner_alpha_raw: "4",
         epochs: [
-          { block_number: 2, block_hash: `0x${"b".repeat(64)}`, event_index: 41 },
+          {
+            block_number: 2,
+            block_hash: `0x${"b".repeat(64)}`,
+            event_index: 41,
+          },
         ],
       },
     },
@@ -313,7 +317,13 @@ test("native subnet routes require their capabilities and retain opaque errors",
 });
 
 test("the native treasury route checks the current registration of reviewed evidence", async () => {
-  const env = { ...dataApiEnv(), SUBNET_ENRICHMENT_STORE: fixture().store };
+  const env = {
+    ...dataApiEnv(),
+    SUBNET_ENRICHMENT_STORE: {
+      ...fixture().store,
+      ownerPositions: async () => [],
+    },
+  };
   const request = new Request("https://example.com/api/v1/subnets/8/treasury");
   const ctx = { waitUntil() {} };
   const noState = await worker.fetch(request, env, ctx);
