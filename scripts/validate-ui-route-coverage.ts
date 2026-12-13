@@ -143,6 +143,9 @@ export const PROSE_ONLY_ROUTES: readonly string[] = [
   // hotkeys and subnets: no explorer page holds those arguments. Remove the
   // entry when one does, which the stale-entry check enforces.
   "/api/v1/chain/stake-fee",
+  // #13983 switches wallet confirmation to the finalized runtime quote.
+  // The reserve estimator remains published for existing API clients.
+  "/api/v1/subnets/{netuid}/stake-quote",
   // #13165 publishes the LimitOrders order book; its table is empty until
   // the engine's order-book capture lands, so no UI consumes it yet. Remove
   // the entry when a real consumer lands, which the stale-entry check
