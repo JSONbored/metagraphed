@@ -14,6 +14,12 @@ import {
   planFor,
   restFixturePath,
 } from "../scripts/check-graphql-conformance.ts";
+import {
+  concreteRoute,
+  EVM_TRANSACTION_SUBJECT,
+  SUBJECTS,
+  toolArguments,
+} from "../scripts/conformance-subjects.ts";
 import { mirroredRoute } from "../scripts/lib/graphql-mirrors.ts";
 
 const schema = buildSchema(SDL);
@@ -63,6 +69,22 @@ describe("the GraphQL conformance sweep plans a real query per field", () => {
     assert.match(plan.query, /^\{ adapter\(slug: "gm"\) \{/);
     assert.ok(plan.mirrors);
     assert.equal(restFixturePath(plan.mirrors), "/api/v1/adapters/gm");
+  });
+
+  test("EVM detail conformance uses one finalized transaction on every surface", () => {
+    const { hash, route } = EVM_TRANSACTION_SUBJECT;
+    const plan = planFor(queryFields.evm_transaction);
+    assert.ok(plan);
+    assert.equal(plan.mirrors, route);
+    assert.ok(plan.query.startsWith(`{ evm_transaction(hash: "${hash}") {`));
+    const concrete = `/api/v1/evm/transactions/${hash}`;
+    assert.equal(restFixturePath(route), concrete);
+    assert.equal(concreteRoute(route), concrete);
+    assert.equal(toolArguments(route).hash, hash);
+    assert.equal(
+      toolArguments("/api/v1/extrinsics/{hash}").hash,
+      SUBJECTS.hash,
+    );
   });
 
   test("REST fixture paths preserve other subjects and reject unknown placeholders", () => {

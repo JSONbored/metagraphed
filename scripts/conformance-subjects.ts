@@ -109,6 +109,19 @@ export const SUBJECTS: Readonly<
   ),
 };
 
+// A finalized Ethereum.Executed transaction witnessed by all three APIs.
+export const EVM_TRANSACTION_SUBJECT = {
+  route: "/api/v1/evm/transactions/{hash}",
+  hash: "0x671a665d9189959e75a676ab7e326414ccc507340a746513b9d3cf0a83cdb2ef",
+} as const;
+
+function subjectForRoute(template: string, name: string) {
+  if (template === EVM_TRANSACTION_SUBJECT.route && name === "hash") {
+    return EVM_TRANSACTION_SUBJECT.hash;
+  }
+  return SUBJECTS[name];
+}
+
 /** The parameter names a route template still carries, `{netuid}` → `netuid`. */
 function placeholders(template: string): string[] {
   return [...template.matchAll(/\{([^}]+)\}/g)].map((match) => match[1]);
@@ -125,7 +138,7 @@ function placeholders(template: string): string[] {
 export function concreteRoute(template: string): string | null {
   let filled = template;
   for (const name of placeholders(template)) {
-    const subject = SUBJECTS[name];
+    const subject = subjectForRoute(template, name);
     if (subject === undefined) return null;
     filled = filled.replace(`{${name}}`, String(subject));
   }
@@ -139,7 +152,8 @@ export function toolArguments(template: string): Row {
   // cost the cross-surface sweep.
   const args: Row = { context: SWEEP_CONTEXT };
   for (const name of placeholders(template)) {
-    if (SUBJECTS[name] !== undefined) args[name] = SUBJECTS[name];
+    const subject = subjectForRoute(template, name);
+    if (subject !== undefined) args[name] = subject;
   }
   return args;
 }
