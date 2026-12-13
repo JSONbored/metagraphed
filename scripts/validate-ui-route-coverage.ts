@@ -143,9 +143,6 @@ export const PROSE_ONLY_ROUTES: readonly string[] = [
   // hotkeys and subnets: no explorer page holds those arguments. Remove the
   // entry when one does, which the stale-entry check enforces.
   "/api/v1/chain/stake-fee",
-  // #13983 switches wallet confirmation to the finalized runtime quote.
-  // The reserve estimator remains published for existing API clients.
-  "/api/v1/subnets/{netuid}/stake-quote",
   // #13165 publishes the LimitOrders order book; its table is empty until
   // the engine's order-book capture lands, so no UI consumes it yet. Remove
   // the entry when a real consumer lands, which the stale-entry check
@@ -239,6 +236,22 @@ export function unreferencedRoutes(
   source: string,
 ): string[] {
   return routes.filter((route) => !routePattern(route).test(source));
+}
+
+/** Compatibility routes covered by a published successor that the UI uses. */
+export function replacedUiRoutes(
+  routes: readonly string[],
+  missing: readonly string[],
+): string[] {
+  // #13983 moves confirmation from the reserve estimator to the finalized
+  // runtime quote. The estimator remains published for existing API callers.
+  const legacy = "/api/v1/subnets/{netuid}/stake-quote";
+  const replacement = "/api/v1/subnets/{netuid}/swap-quote";
+  return missing.includes(legacy) &&
+    routes.includes(replacement) &&
+    !missing.includes(replacement)
+    ? [legacy]
+    : [];
 }
 
 /**
@@ -356,8 +369,9 @@ function main(): void {
   // the set first: an entry that has since been rendered must show up as a
   // list to shorten rather than sit there being silently true.
   const missing = unreferencedRoutes(routes, uiSource());
+  const replaced = replacedUiRoutes(routes, missing);
   const unreferenced = missing.filter(
-    (route) => !PROSE_ONLY_ROUTES.includes(route),
+    (route) => !PROSE_ONLY_ROUTES.includes(route) && !replaced.includes(route),
   );
   const stale = PROSE_ONLY_ROUTES.filter((route) => !missing.includes(route));
   if (stale.length > 0) {
@@ -421,11 +435,15 @@ function main(): void {
       ? ` ${PROSE_ONLY_ROUTES.length} route(s) are referenced ONLY by documentation prose and ` +
         `are exempt by name: ${PROSE_ONLY_ROUTES.join(", ")}.`
       : "";
+  const compatibility =
+    replaced.length > 0
+      ? ` The UI uses a published successor for: ${replaced.join(", ")}.`
+      : "";
   console.log(
     MAX_UNREFERENCED_ROUTES === 0
-      ? `UI route coverage: all ${routes.length - PROSE_ONLY_ROUTES.length} published route(s) are ` +
-          `referenced by apps/ui CODE (feeds excluded, their consumer is external).${exempt}`
-      : `UI route coverage: ${routes.length - unreferenced.length}/${routes.length} published route(s) referenced by code, ` +
-          `${unreferenced.length} not (at the ceiling; feeds excluded).${exempt}`,
+      ? `UI route coverage: all ${routes.length - PROSE_ONLY_ROUTES.length - replaced.length} published route(s) are ` +
+          `referenced by apps/ui CODE (feeds excluded, their consumer is external).${exempt}${compatibility}`
+      : `UI route coverage: ${routes.length - unreferenced.length - PROSE_ONLY_ROUTES.length - replaced.length}/${routes.length} published route(s) referenced by code, ` +
+          `${unreferenced.length} missing (at the ceiling; feeds excluded).${exempt}${compatibility}`,
   );
 }

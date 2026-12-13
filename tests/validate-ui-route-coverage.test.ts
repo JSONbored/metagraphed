@@ -13,6 +13,7 @@ import { describe, test } from "vitest";
 import {
   MAX_UNREFERENCED_ROUTES,
   publishedRoutes,
+  replacedUiRoutes,
   routePattern,
   stripCodeComments,
   unreferencedRoutes,
@@ -143,6 +144,15 @@ describe("the ratchet", () => {
     // report everything missing, not report success over an empty set.
     const routes = ["/api/v1/a", "/api/v1/b"];
     assert.deepEqual(unreferencedRoutes(routes, ""), routes);
+  });
+
+  test("the compatibility stake estimator requires a published and referenced runtime quote", () => {
+    const legacy = "/api/v1/subnets/{netuid}/stake-quote";
+    const replacement = "/api/v1/subnets/{netuid}/swap-quote";
+    const routes = [legacy, replacement];
+    assert.deepEqual(replacedUiRoutes(routes, [legacy]), [legacy]);
+    assert.deepEqual(replacedUiRoutes(routes, routes), []);
+    assert.deepEqual(replacedUiRoutes([legacy], [legacy]), []);
   });
 });
 
