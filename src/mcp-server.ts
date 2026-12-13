@@ -7711,7 +7711,10 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         atomic,
       );
       if (result.block_number === null || !result.quote || !result.spot_price) {
-        throw toolError("tier_unavailable", "A finalized runtime quote is unavailable.");
+        throw toolError(
+          "tier_unavailable",
+          "A finalized runtime quote is unavailable.",
+        );
       }
       const quote = result.quote;
       const amountIn = isStake ? quote.tao_amount : quote.alpha_amount;
@@ -7719,21 +7722,28 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       const fee = isStake ? quote.tao_fee : quote.alpha_fee;
       const expectedOut = Number(amountOut) / 1e9;
       const spotPrice = Number(result.spot_price) / 1e9;
-      if (BigInt(amountIn) + BigInt(fee) !== atomic || !expectedOut || !spotPrice) {
+      if (
+        BigInt(amountIn) + BigInt(fee) !== atomic ||
+        !expectedOut ||
+        !spotPrice
+      ) {
         throw toolError(
           "insufficient_liquidity",
           "The runtime did not quote a complete swap for this amount.",
         );
       }
-      const effectivePrice = isStake ? amount / expectedOut : expectedOut / amount;
+      const effectivePrice = isStake
+        ? amount / expectedOut
+        : expectedOut / amount;
       const impact = (Math.abs(effectivePrice - spotPrice) / spotPrice) * 100;
       const advisory = computeStakePreviewAdvisory(impact);
       const inUnit = isStake ? "TAO" : "alpha";
       const outUnit = isStake ? "alpha" : "TAO";
       const verb = isStake ? "Staking" : "Unstaking";
-      const summary = netuid === 0
-        ? `${verb} ${amount} ${inUnit} on subnet ${netuid} (root) previews an estimated ${expectedOut} ${outUnit} at a 1:1 price with no price impact.`
-        : `${verb} ${amount} ${inUnit} on subnet ${netuid} previews an estimated ${expectedOut} ${outUnit} at an effective price of ${effectivePrice} TAO/alpha (spot ${spotPrice}), with an estimated ${impact}% price impact (slippage).`;
+      const summary =
+        netuid === 0
+          ? `${verb} ${amount} ${inUnit} on subnet ${netuid} (root) previews an estimated ${expectedOut} ${outUnit} at a 1:1 price with no price impact.`
+          : `${verb} ${amount} ${inUnit} on subnet ${netuid} previews an estimated ${expectedOut} ${outUnit} at an effective price of ${effectivePrice} TAO/alpha (spot ${spotPrice}), with an estimated ${impact}% price impact (slippage).`;
       return {
         netuid,
         direction,

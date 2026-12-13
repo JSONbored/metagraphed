@@ -11523,7 +11523,8 @@ describe("MCP economics + metagraph data tools", () => {
     quote: typeof PREVIEW_STAKE_QUOTE | null,
     spotPrice = "56679553",
   ) {
-    const direction = args.direction === "unstake" ? "alpha_for_tao" : "tao_for_alpha";
+    const direction =
+      args.direction === "unstake" ? "alpha_for_tao" : "tao_for_alpha";
     const key = `runtime-api:swap-quote:${args.netuid}:${direction}:${Math.round(args.amount * 1e9)}`;
     return callTool("get_stake_action_preview", args, {
       env: {
@@ -11542,11 +11543,17 @@ describe("MCP economics + metagraph data tools", () => {
   }
 
   test("get_stake_action_preview returns a finalized stake and included pool fee", async () => {
-    const res = await stakePreview({ netuid: 64, amount: 1 }, PREVIEW_STAKE_QUOTE);
+    const res = await stakePreview(
+      { netuid: 64, amount: 1 },
+      PREVIEW_STAKE_QUOTE,
+    );
     const out = res.body.result.structuredContent;
     assert.equal(out.netuid, 64);
     assert.equal(out.direction, "stake");
-    assert.deepEqual(out.estimated_out, { amount: 17.634067768, unit: "alpha" });
+    assert.deepEqual(out.estimated_out, {
+      amount: 17.634067768,
+      unit: "alpha",
+    });
     assert.equal(out.estimated_out_atomic, "17634067768");
     assert.equal(out.pool_fee_atomic, "503547");
     assert.equal(out.block_number, 9715974);
@@ -11564,14 +11571,17 @@ describe("MCP economics + metagraph data tools", () => {
   });
 
   test("get_stake_action_preview uses raw alpha in and rao out for unstaking", async () => {
-    const res = await stakePreview({ netuid: 64, amount: 1, direction: "unstake" }, {
-      tao_amount: "56650995",
-      alpha_amount: "999496453",
-      tao_fee: "0",
-      alpha_fee: "503547",
-      tao_slippage: "28558",
-      alpha_slippage: "0",
-    });
+    const res = await stakePreview(
+      { netuid: 64, amount: 1, direction: "unstake" },
+      {
+        tao_amount: "56650995",
+        alpha_amount: "999496453",
+        tao_fee: "0",
+        alpha_fee: "503547",
+        tao_slippage: "28558",
+        alpha_slippage: "0",
+      },
+    );
     const out = res.body.result.structuredContent;
     assert.deepEqual(out.estimated_out, { amount: 0.056650995, unit: "tao" });
     assert.equal(out.estimated_out_atomic, "56650995");
@@ -11580,14 +11590,18 @@ describe("MCP economics + metagraph data tools", () => {
   });
 
   test("get_stake_action_preview keeps the fee-free root swap at parity", async () => {
-    const res = await stakePreview({ netuid: 0, amount: 1 }, {
-      tao_amount: "1000000000",
-      alpha_amount: "1000000000",
-      tao_fee: "0",
-      alpha_fee: "0",
-      tao_slippage: "0",
-      alpha_slippage: "0",
-    }, "1000000000");
+    const res = await stakePreview(
+      { netuid: 0, amount: 1 },
+      {
+        tao_amount: "1000000000",
+        alpha_amount: "1000000000",
+        tao_fee: "0",
+        alpha_fee: "0",
+        tao_slippage: "0",
+        alpha_slippage: "0",
+      },
+      "1000000000",
+    );
     const out = res.body.result.structuredContent;
     assert.equal(out.price_impact_pct, 0);
     assert.equal(out.pool_fee_atomic, "0");
@@ -11601,10 +11615,14 @@ describe("MCP economics + metagraph data tools", () => {
       ["970000000", true, /non-trivial/],
       ["900000000", false, /high-impact threshold/],
     ] as const) {
-      const res = await stakePreview({ netuid: 64, amount: 1 }, {
-        ...PREVIEW_STAKE_QUOTE,
-        alpha_amount: output,
-      }, "1000000000");
+      const res = await stakePreview(
+        { netuid: 64, amount: 1 },
+        {
+          ...PREVIEW_STAKE_QUOTE,
+          alpha_amount: output,
+        },
+        "1000000000",
+      );
       const out = res.body.result.structuredContent;
       assert.equal(out.ok, ok);
       assert.equal(out.warnings.length, 1);
@@ -11616,7 +11634,10 @@ describe("MCP economics + metagraph data tools", () => {
     const args = { netuid: 64, amount: 1 };
     for (const [quote, reason] of [
       [null, /tier_unavailable/],
-      [{ ...PREVIEW_STAKE_QUOTE, tao_amount: "999496452" }, /insufficient_liquidity/],
+      [
+        { ...PREVIEW_STAKE_QUOTE, tao_amount: "999496452" },
+        /insufficient_liquidity/,
+      ],
       [{ ...PREVIEW_STAKE_QUOTE, alpha_amount: "0" }, /insufficient_liquidity/],
     ] as const) {
       const res = await stakePreview(args, quote);
@@ -11630,9 +11651,15 @@ describe("MCP economics + metagraph data tools", () => {
 
   test("get_stake_action_preview validates atomic precision before the runtime read", async () => {
     for (const amount of [0.0000000001, 1.0000000001, 18446744074]) {
-      const res = await callTool("get_stake_action_preview", { netuid: 64, amount });
+      const res = await callTool("get_stake_action_preview", {
+        netuid: 64,
+        amount,
+      });
       assert.equal(res.body.result.isError, true);
-      assert.match(res.body.result.content[0].text, /at most nine decimal places/);
+      assert.match(
+        res.body.result.content[0].text,
+        /at most nine decimal places/,
+      );
     }
   });
 

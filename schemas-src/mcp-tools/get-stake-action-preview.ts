@@ -43,7 +43,9 @@ export const GetStakeActionPreviewOutputSchema = z
       .optional(),
     pool_fee_atomic: z
       .string()
-      .describe("Pool fee in the input asset's atomic units, included in the quoted input.")
+      .describe(
+        "Pool fee in the input asset's atomic units, included in the quoted input.",
+      )
       .optional(),
     block_number: z
       .int()
