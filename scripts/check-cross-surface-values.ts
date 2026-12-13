@@ -505,7 +505,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (
     report.divergences.length > 0 ||
     report.stale.length > 0 ||
-    report.declined.some((line) => line.startsWith(`${EXTRINSIC_EVENT_TOOL}:`)) ||
+    report.declined.some((line) =>
+      line.startsWith(`${EXTRINSIC_EVENT_TOOL}:`),
+    ) ||
     report.unpaired.some((line) => line.startsWith(`${EXTRINSIC_EVENT_TOOL} (`))
   ) {
     process.exit(1);
