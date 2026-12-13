@@ -60,8 +60,12 @@ export interface StakeCapitalStore {
     hotkeys: readonly string[],
   ): Promise<(StakeCapitalRead & { networkTao: number }) | null>;
   /** Many coldkeys' own positions at once, keyed by coldkey (SS58), and
-   * every pool's total in TAO; null before observed. */
-  accountsHoldings(coldkeys: readonly string[]): Promise<{
+   * every pool's total in TAO; null before observed. Callers that only use
+   * current positions can skip the historical yield lookup. */
+  accountsHoldings(
+    coldkeys: readonly string[],
+    options?: { includeYield?: boolean },
+  ): Promise<{
     byColdkey: Map<string, CapitalRow[]>;
     networkTao: number;
     capturedAt: number;
