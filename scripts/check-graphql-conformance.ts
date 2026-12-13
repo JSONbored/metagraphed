@@ -61,6 +61,10 @@ import type {
   GraphQLSchema,
 } from "graphql";
 import { SDL } from "../generated/graphql/schema.ts";
+import {
+  concreteRoute,
+  EVM_TRANSACTION_SUBJECT,
+} from "./conformance-subjects.ts";
 import { mirroredRoute } from "./lib/graphql-mirrors.ts";
 
 // Live GraphQL payloads, read for reporting. Same `Row` precedent as
@@ -146,6 +150,7 @@ const FIELD_ARGUMENT_FIXTURES: Record<string, Record<string, unknown>> = {
   provider: { id: "academia" },
   provider_endpoints: { slug: "opentensor" },
   provider_detail: { slug: "opentensor" },
+  evm_transaction: { hash: EVM_TRANSACTION_SUBJECT.hash },
 };
 
 export interface FieldPlan {
@@ -307,6 +312,7 @@ async function execute(query: string): Promise<Row> {
 }
 
 export function restFixturePath(path: string): string | null {
+  if (path === EVM_TRANSACTION_SUBJECT.route) return concreteRoute(path);
   let resolved = path;
   const fixtures =
     path === "/api/v1/adapters/{slug}"
