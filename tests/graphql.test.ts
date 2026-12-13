@@ -7752,7 +7752,8 @@ describe("graphql — accounts / account (#5574, Postgres-tier accounts leaderbo
         fetch: async () =>
           Response.json({
             schema_version: 1,
-            sort: "total_stake",
+            sort: "total_emission",
+            sort_unavailable_reason: "Stake unavailable",
             limit: 5,
             captured_at: "2026-07-15T00:00:00.000Z",
             block_number: 300,
@@ -7781,12 +7782,16 @@ describe("graphql — accounts / account (#5574, Postgres-tier accounts leaderbo
       },
     };
     const { status, body } = await gql(
-      '{ accounts(sort: "total_stake", limit: 5) { items { hotkey coldkey subnet_count total_stake_tao stake_dominance latest_captured_at latest_block_number subnets { netuid uid stake_alpha emission_alpha } } total sort captured_at block_number } }',
+      '{ accounts(sort: "total_stake", limit: 5) { items { hotkey coldkey subnet_count total_stake_tao stake_dominance latest_captured_at latest_block_number subnets { netuid uid stake_alpha emission_alpha } } total sort sort_unavailable_reason captured_at block_number } }',
       env as unknown as Env,
     );
     assert.equal(status, 200);
     assert.equal(body.data.accounts.total, 1);
-    assert.equal(body.data.accounts.sort, "total_stake");
+    assert.equal(body.data.accounts.sort, "total_emission");
+    assert.equal(
+      body.data.accounts.sort_unavailable_reason,
+      "Stake unavailable",
+    );
     assert.equal(body.data.accounts.captured_at, "2026-07-15T00:00:00.000Z");
     assert.equal(body.data.accounts.block_number, 300);
     const item = body.data.accounts.items[0];
@@ -7799,6 +7804,25 @@ describe("graphql — accounts / account (#5574, Postgres-tier accounts leaderbo
       { netuid: 1, uid: 5, stake_alpha: null, emission_alpha: 5 },
       { netuid: 3, uid: 9, stake_alpha: null, emission_alpha: 2 },
     ]);
+  });
+
+  test("accounts: returns the stake provenance of the ranked page", async () => {
+    const provenance = {
+      capital_source: "stake_pools",
+      stake_captured_at: "2026-07-14T00:00:00.000Z",
+      stake_priced_at: "2026-07-13T00:00:00.000Z",
+    };
+    const { body } = await gql(
+      "{ accounts { capital_source stake_captured_at stake_priced_at } }",
+      {
+        METAGRAPH_NEURONS_SOURCE: "data-api",
+        DATA_API: {
+          fetch: async () => Response.json({ accounts: [], ...provenance }),
+        },
+      },
+    );
+    assert.equal(body.errors, undefined);
+    assert.deepEqual(body.data.accounts, provenance);
   });
 
   test("accounts: a capped legacy page declines rather than retaining its selected identities", async () => {

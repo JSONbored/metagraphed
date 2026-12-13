@@ -6769,8 +6769,12 @@ const rootValue = {
       items: data.accounts || [],
       total: data.account_count ?? 0,
       sort: data.sort ?? requestedSort,
+      sort_unavailable_reason: data.sort_unavailable_reason ?? null,
       captured_at: data.captured_at ?? null,
       block_number: data.block_number ?? null,
+      capital_source: data.capital_source ?? null,
+      stake_captured_at: data.stake_captured_at ?? null,
+      stake_priced_at: data.stake_priced_at ?? null,
     };
   },
 
