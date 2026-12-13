@@ -1001,7 +1001,11 @@ describe("buildAccountsList with the stake capital read", () => {
     // No rows: nothing to rank, and no position read names anyone.
     const empty = recordingStore();
     await readAccountsListPage(empty.store, null, options);
-    assert.deepEqual(empty.asked, { holdings: [[]], totals: [[]] });
+    assert.deepEqual(empty.asked, {
+      holdings: [[]],
+      includeYield: [false],
+      totals: [[]],
+    });
   });
 
   test("without the read every capital key stays null and unsourced", () => {
