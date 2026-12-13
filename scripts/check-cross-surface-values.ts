@@ -27,7 +27,11 @@ import { buildSchema } from "graphql";
 import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
 import { SDL } from "../generated/graphql/schema.ts";
 import { MCP_TOOL_ROUTES } from "../src/mcp-route-map.ts";
-import { planAll, type FieldPlan } from "./check-graphql-conformance.ts";
+import {
+  isQueryComplexityError,
+  planAll,
+  type FieldPlan,
+} from "./check-graphql-conformance.ts";
 import { concreteRoute, toolArguments } from "./conformance-subjects.ts";
 
 type Row = Record<string, unknown>;
@@ -183,16 +187,22 @@ async function restBody(path: string): Promise<Row | null> {
 
 async function graphqlField(plan: FieldPlan): Promise<Row | null> {
   try {
-    const answer = await withTimeout(async (signal) => {
-      const res = await fetch(GRAPHQL_ENDPOINT, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query: plan.query }),
-        signal,
+    const read = (query: string) =>
+      withTimeout(async (signal) => {
+        const res = await fetch(GRAPHQL_ENDPOINT, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ query }),
+          signal,
+        });
+        return { degraded: degradedHeader(res), body: (await res.json()) as Row };
       });
-      return { degraded: degradedHeader(res), body: (await res.json()) as Row };
-    });
-    if (answer.degraded) return null;
+    let answer = await read(plan.query);
+    if (isQueryComplexityError(at(answer.body, "errors", "0", "message"))) {
+      await sleep(CALL_SPACING_MS);
+      answer = await read(plan.narrowQuery);
+    }
+    if (answer.degraded || at(answer.body, "errors", "0")) return null;
     const value = at(answer.body, "data", plan.field);
     return value && typeof value === "object" && !Array.isArray(value)
       ? (value as Row)

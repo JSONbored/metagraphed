@@ -87,6 +87,26 @@ describe("the GraphQL conformance sweep plans a real query per field", () => {
     );
   });
 
+  test("comparison reads use the same subnet IDs and validator hotkeys", () => {
+    for (const [field, parameter] of [
+      ["compare", "netuids"],
+      ["compare_validators", "hotkeys"],
+    ] as const) {
+      const plan = planFor(queryFields[field]);
+      assert.ok(plan?.mirrors);
+      assert.ok(plan.query.includes(`${parameter}: [`));
+      const path = concreteRoute(plan.mirrors);
+      assert.ok(path);
+      assert.equal(restFixturePath(plan.mirrors), path);
+      const query = new URL(path, "https://api.metagraph.sh").searchParams;
+      assert.equal(query.get(parameter), String(SUBJECTS[parameter]));
+      assert.deepEqual(
+        toolArguments(plan.mirrors)[parameter],
+        SUBJECTS[parameter],
+      );
+    }
+  });
+
   test("REST fixture paths preserve other subjects and reject unknown placeholders", () => {
     assert.equal(
       restFixturePath("/api/v1/providers/{slug}"),

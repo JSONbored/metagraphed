@@ -64,7 +64,7 @@ export const SWEEP_CONTEXT =
   "Automated API conformance and latency sweep (metagraphed CI), not a user request";
 
 export const SUBJECTS: Readonly<
-  Record<string, string | number | readonly number[]>
+  Record<string, string | number | readonly number[] | readonly string[]>
 > = {
   // Required by every MCP tool since #9644 -- see SWEEP_CONTEXT.
   context: SWEEP_CONTEXT,
@@ -99,15 +99,21 @@ export const SUBJECTS: Readonly<
   // mapped today can unmap tomorrow, which would turn the sweep's subject
   // stale in a way this one cannot be.
   h160: `0x${"12".repeat(20)}`,
-  // The two PLURAL arguments, which only the comparison tools take. No route
-  // spells either as a path parameter, so they exist for
-  // `argumentsForRequired` alone.
+  // The comparison routes take these lists as query parameters.
   netuids: [1, 64],
-  hotkeys: ACCOUNT_FIXTURE,
+  hotkeys: [
+    ACCOUNT_FIXTURE,
+    "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u",
+  ],
   ...Object.fromEntries(
     ACCOUNT_PARAMETER_NAMES.map((name) => [name, ACCOUNT_FIXTURE]),
   ),
 };
+
+const COMPARISON_PARAMETERS = new Map([
+  ["/api/v1/compare", "netuids"],
+  ["/api/v1/compare/validators", "hotkeys"],
+]);
 
 // A finalized Ethereum.Executed transaction witnessed by all three APIs.
 export const EVM_TRANSACTION_SUBJECT = {
@@ -136,6 +142,13 @@ function placeholders(template: string): string[] {
  * which reads exactly like a real outage.
  */
 export function concreteRoute(template: string): string | null {
+  const comparison = COMPARISON_PARAMETERS.get(template);
+  if (comparison) {
+    const query = new URLSearchParams({
+      [comparison]: String(SUBJECTS[comparison]),
+    });
+    return `${template}?${query}`;
+  }
   let filled = template;
   for (const name of placeholders(template)) {
     const subject = subjectForRoute(template, name);
@@ -151,6 +164,8 @@ export function toolArguments(template: string): Row {
   // can never come from the template -- see SWEEP_CONTEXT for what its absence
   // cost the cross-surface sweep.
   const args: Row = { context: SWEEP_CONTEXT };
+  const comparison = COMPARISON_PARAMETERS.get(template);
+  if (comparison) args[comparison] = SUBJECTS[comparison];
   for (const name of placeholders(template)) {
     const subject = subjectForRoute(template, name);
     if (subject !== undefined) args[name] = subject;
