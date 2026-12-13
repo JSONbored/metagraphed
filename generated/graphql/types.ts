@@ -9869,6 +9869,32 @@ export type SubnetTreasury = {
   schema_version: Scalars['Int']['output'];
 };
 
+/** Finalized SubtensorModule.IncentiveAlphaEmittedToMiners observations. The denominator is all miner incentive alpha in the listed epochs. */
+export type SubnetTreasuryArtifactReadingsMinerPayouts = {
+  __typename?: 'SubnetTreasuryArtifactReadingsMinerPayouts';
+  epochs: Array<SubnetTreasuryArtifactReadingsMinerPayoutsEpochs>;
+  recipient_alpha_raw: Scalars['String']['output'];
+  recipient_uid: Scalars['Int']['output'];
+  share: Scalars['Float']['output'];
+  total_miner_alpha_raw: Scalars['String']['output'];
+};
+
+export type SubnetTreasuryArtifactReadingsMinerPayoutsEpochs = {
+  __typename?: 'SubnetTreasuryArtifactReadingsMinerPayoutsEpochs';
+  block_hash: Scalars['String']['output'];
+  block_number: Scalars['Int']['output'];
+  event_index: Scalars['Int']['output'];
+};
+
+export type SubnetTreasuryArtifactReadingsWeightPolicy = {
+  __typename?: 'SubnetTreasuryArtifactReadingsWeightPolicy';
+  fallback_path: Scalars['String']['output'];
+  fallback_share: Scalars['Float']['output'];
+  policy_path: Scalars['String']['output'];
+  recipient_uid: Scalars['Int']['output'];
+  unallocated_weight_returns_to_treasury: Scalars['Boolean']['output'];
+};
+
 /** The citation. `read_at_sha` is the commit that was HEAD when the repo was read, which is what makes the finding re-derivable by someone who does not trust us. */
 export type SubnetTreasuryEvidence = {
   __typename?: 'SubnetTreasuryEvidence';
@@ -9894,9 +9920,12 @@ export type SubnetTreasuryReading = {
   evidence: SubnetTreasuryEvidence;
   /** Did this read find an allocation? THREE STATES: `true` (found, reviewed), `false` (READ AT A COMMIT AND FOUND NOTHING — a measurement, and the expected answer for most subnets), and `null` (not yet reviewed, so no finding is published). A subnet nobody has read has no reading at all rather than a `false`. */
   found?: Maybe<Scalars['Boolean']['output']>;
+  /** Finalized SubtensorModule.IncentiveAlphaEmittedToMiners observations. The denominator is all miner incentive alpha in the listed epochs. */
+  miner_payouts?: Maybe<SubnetTreasuryArtifactReadingsMinerPayouts>;
   /** How far this reading has got through the human gate. A `candidate` is a machine reading nobody has checked: its READ STATUS is published (which repo, which commit, when) and its FINDING is not. Only `reviewed` rows publish a share. */
   review_state: Scalars['String']['output'];
   treasury_address?: Maybe<Scalars['String']['output']>;
+  weight_policy?: Maybe<SubnetTreasuryArtifactReadingsWeightPolicy>;
 };
 
 /** One subnet's validator/neuron-set turnover between a window's boundary snapshots. The churn metrics are zeroed and the retentions/stability null on a single-snapshot or cold store (schema-stable). Mirrors GET /api/v1/subnets/{netuid}/turnover's default scorecard. */
@@ -11581,6 +11610,9 @@ export type ResolversTypes = ResolversObject<{
   SubnetTrajectoryDelta: ResolverTypeWrapper<SubnetTrajectoryDelta>;
   SubnetTrajectoryPoint: ResolverTypeWrapper<SubnetTrajectoryPoint>;
   SubnetTreasury: ResolverTypeWrapper<SubnetTreasury>;
+  SubnetTreasuryArtifactReadingsMinerPayouts: ResolverTypeWrapper<SubnetTreasuryArtifactReadingsMinerPayouts>;
+  SubnetTreasuryArtifactReadingsMinerPayoutsEpochs: ResolverTypeWrapper<SubnetTreasuryArtifactReadingsMinerPayoutsEpochs>;
+  SubnetTreasuryArtifactReadingsWeightPolicy: ResolverTypeWrapper<SubnetTreasuryArtifactReadingsWeightPolicy>;
   SubnetTreasuryEvidence: ResolverTypeWrapper<SubnetTreasuryEvidence>;
   SubnetTreasuryReading: ResolverTypeWrapper<SubnetTreasuryReading>;
   SubnetTurnover: ResolverTypeWrapper<SubnetTurnover>;
@@ -12182,6 +12214,9 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetTrajectoryDelta: SubnetTrajectoryDelta;
   SubnetTrajectoryPoint: SubnetTrajectoryPoint;
   SubnetTreasury: SubnetTreasury;
+  SubnetTreasuryArtifactReadingsMinerPayouts: SubnetTreasuryArtifactReadingsMinerPayouts;
+  SubnetTreasuryArtifactReadingsMinerPayoutsEpochs: SubnetTreasuryArtifactReadingsMinerPayoutsEpochs;
+  SubnetTreasuryArtifactReadingsWeightPolicy: SubnetTreasuryArtifactReadingsWeightPolicy;
   SubnetTreasuryEvidence: SubnetTreasuryEvidence;
   SubnetTreasuryReading: SubnetTreasuryReading;
   SubnetTurnover: SubnetTurnover;
@@ -18169,6 +18204,28 @@ export type SubnetTreasuryResolvers<ContextType = GqlContext, ParentType extends
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
+export type SubnetTreasuryArtifactReadingsMinerPayoutsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetTreasuryArtifactReadingsMinerPayouts'] = ResolversParentTypes['SubnetTreasuryArtifactReadingsMinerPayouts']> = ResolversObject<{
+  epochs?: Resolver<Array<ResolversTypes['SubnetTreasuryArtifactReadingsMinerPayoutsEpochs']>, ParentType, ContextType>;
+  recipient_alpha_raw?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  recipient_uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  total_miner_alpha_raw?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type SubnetTreasuryArtifactReadingsMinerPayoutsEpochsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetTreasuryArtifactReadingsMinerPayoutsEpochs'] = ResolversParentTypes['SubnetTreasuryArtifactReadingsMinerPayoutsEpochs']> = ResolversObject<{
+  block_hash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  event_index?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type SubnetTreasuryArtifactReadingsWeightPolicyResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetTreasuryArtifactReadingsWeightPolicy'] = ResolversParentTypes['SubnetTreasuryArtifactReadingsWeightPolicy']> = ResolversObject<{
+  fallback_path?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  fallback_share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  policy_path?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  recipient_uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  unallocated_weight_returns_to_treasury?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+}>;
+
 export type SubnetTreasuryEvidenceResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetTreasuryEvidence'] = ResolversParentTypes['SubnetTreasuryEvidence']> = ResolversObject<{
   evidence_path?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   first_seen?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -18182,8 +18239,10 @@ export type SubnetTreasuryReadingResolvers<ContextType = GqlContext, ParentType 
   declared_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   evidence?: Resolver<ResolversTypes['SubnetTreasuryEvidence'], ParentType, ContextType>;
   found?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+  miner_payouts?: Resolver<Maybe<ResolversTypes['SubnetTreasuryArtifactReadingsMinerPayouts']>, ParentType, ContextType>;
   review_state?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   treasury_address?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  weight_policy?: Resolver<Maybe<ResolversTypes['SubnetTreasuryArtifactReadingsWeightPolicy']>, ParentType, ContextType>;
 }>;
 
 export type SubnetTurnoverResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetTurnover'] = ResolversParentTypes['SubnetTurnover']> = ResolversObject<{
@@ -19457,6 +19516,9 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetTrajectoryDelta?: SubnetTrajectoryDeltaResolvers<ContextType>;
   SubnetTrajectoryPoint?: SubnetTrajectoryPointResolvers<ContextType>;
   SubnetTreasury?: SubnetTreasuryResolvers<ContextType>;
+  SubnetTreasuryArtifactReadingsMinerPayouts?: SubnetTreasuryArtifactReadingsMinerPayoutsResolvers<ContextType>;
+  SubnetTreasuryArtifactReadingsMinerPayoutsEpochs?: SubnetTreasuryArtifactReadingsMinerPayoutsEpochsResolvers<ContextType>;
+  SubnetTreasuryArtifactReadingsWeightPolicy?: SubnetTreasuryArtifactReadingsWeightPolicyResolvers<ContextType>;
   SubnetTreasuryEvidence?: SubnetTreasuryEvidenceResolvers<ContextType>;
   SubnetTreasuryReading?: SubnetTreasuryReadingResolvers<ContextType>;
   SubnetTurnover?: SubnetTurnoverResolvers<ContextType>;

@@ -17569,7 +17569,7 @@ export interface components {
             /** @description One entry per repository read. An empty list means nobody has read this subnet's sources — not that it takes no treasury cut. */
             readings: {
                 /** @description What the allocation is taken out of. Shares with different bases are never summed — a payout fee and an emission cut are not the same quantity. */
-                applies_to?: ("miner-emission" | "validator-emission" | "payout" | "fee") | null;
+                applies_to?: ("miner-emission" | "validator-emission" | "validator-weight" | "payout" | "fee") | null;
                 /** @description The declared allocation as a FRACTION (0..1), never a percentage. Null when the reading found nothing or has not been reviewed. */
                 declared_share?: number | null;
                 /** @description The citation. `read_at_sha` is the commit that was HEAD when the repo was read, which is what makes the finding re-derivable by someone who does not trust us. */
@@ -17587,12 +17587,31 @@ export interface components {
                 };
                 /** @description Did this read find an allocation? THREE STATES: `true` (found, reviewed), `false` (READ AT A COMMIT AND FOUND NOTHING — a measurement, and the expected answer for most subnets), and `null` (not yet reviewed, so no finding is published). A subnet nobody has read has no reading at all rather than a `false`. */
                 found?: boolean | null;
+                /** @description Finalized SubtensorModule.IncentiveAlphaEmittedToMiners observations. The denominator is all miner incentive alpha in the listed epochs. */
+                miner_payouts?: {
+                    epochs: {
+                        block_hash: string;
+                        block_number: number;
+                        event_index: number;
+                    }[];
+                    recipient_alpha_raw: string;
+                    recipient_uid: number;
+                    share: number;
+                    total_miner_alpha_raw: string;
+                };
                 /**
                  * @description How far this reading has got through the human gate. A `candidate` is a machine reading nobody has checked: its READ STATUS is published (which repo, which commit, when) and its FINDING is not. Only `reviewed` rows publish a share.
                  * @enum {string}
                  */
                 review_state: "candidate" | "reviewed" | "rejected";
                 treasury_address?: string | null;
+                weight_policy?: {
+                    fallback_path: string;
+                    fallback_share: number;
+                    policy_path: string;
+                    recipient_uid: number;
+                    unallocated_weight_returns_to_treasury: boolean;
+                };
             }[];
             /** @description How many of this subnet's registered source repositories have been read. ZERO IS THE IMPORTANT VALUE: it means nobody has looked, which is NOT the same as looking and finding no treasury cut. A card with `repos_read: 0` makes no claim about this subnet at all. */
             repos_read: number;
