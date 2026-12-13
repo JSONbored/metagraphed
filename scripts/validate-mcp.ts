@@ -71,10 +71,26 @@ type Row = Record<string, any>;
 // when you ask (#10786). A tripwire false-positive is then a loud CI failure
 // rather than something discovered after deploy.
 // Represent an account already validated by the OAuth provider, while still
-// exercising the public router's entitlement gate. Other KV reads remain cold.
+// exercising the public router's entitlement gate. Seed one finalized swap
+// read so the preview's successful shape is exercised without an upstream RPC.
 const accountCtx = { waitUntil() {}, props: { accountId: 7 } };
+const previewBlock = 9715974;
 const accountKv = {
   async get(key: string) {
+    if (key === "runtime-api:swap-quote:64:tao_for_alpha:1000000000") {
+      return {
+        block_number: previewBlock,
+        spot_price: "56679553",
+        quote: {
+          tao_amount: "999496453",
+          alpha_amount: "17634067768",
+          tao_fee: "503547",
+          alpha_fee: "0",
+          tao_slippage: "0",
+          alpha_slippage: "8978747",
+        },
+      };
+    }
     return key === "oauth-account-tier:v2:7"
       ? JSON.parse(
           authLookupCacheWrite(
@@ -1494,6 +1510,13 @@ assert.ok(
   swapQuote.netuid === 1 && "quote" in swapQuote && "block_number" in swapQuote,
   "get_swap_quote must echo the netuid and carry quote + block_number",
 );
+const stakePreview = await callOk("get_stake_action_preview", {
+  netuid: 64,
+  amount: 1,
+});
+assert.equal(stakePreview.block_number, previewBlock);
+assert.equal(stakePreview.estimated_out_atomic, "17634067768");
+assert.equal(stakePreview.pool_fee_atomic, "503547");
 const stakeFee = await callOk("get_stake_fee", {
   amount: "1000000000",
   origin_coldkey: SS58,
