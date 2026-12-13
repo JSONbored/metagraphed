@@ -13,9 +13,18 @@ import { useQuery } from "@tanstack/react-query";
 import { useWallet } from "./use-wallet";
 import { useTxStatus, type TxUiStatus, type UseTxStatusResult } from "./use-tx-status";
 import { useFlowSession, useFeeEstimate } from "./use-flow-session";
-import { subnetStakeQuoteQuery, economicsQuery } from "@/lib/metagraphed/queries";
-import type { SubnetStakeQuote } from "@/lib/metagraphed/types";
-import { taoToRao, raoToTao, alphaToRawAlpha, asRao, type Rao } from "@/lib/metagraphed/units";
+import { subnetSwapQuoteQuery, economicsQuery } from "@/lib/metagraphed/queries";
+import type { SubnetStakeQuote, SwapQuote } from "@/lib/metagraphed/types";
+import {
+  taoToRao,
+  raoToTao,
+  alphaToRawAlpha,
+  rawAlphaToAlpha,
+  parseUnsignedDecimal,
+  asRawAlpha,
+  asRao,
+  type Rao,
+} from "@/lib/metagraphed/units";
 import {
   computeLimitPrice,
   buildAddStakeLimitParams,
@@ -94,7 +103,7 @@ export function canCloseStakeFlow(txStatus: TxUiStatus): boolean {
 /**
  * A first-pass alpha estimate for an unstake TAO target, given the best
  * currently-known spot price -- a CANDIDATE only, always superseded by the
- * real subnetStakeQuoteQuery response's expected_out for display. Only a
+ * finalized quote's expected_out for display. Only a
  * matching successful quote can authorize that candidate as final RawAlpha.
  * Rounds through a fixed 9-decimal string, never a raw float divide passed
  * straight to a bigint parse -- same rule computeLimitPrice follows.
@@ -132,6 +141,66 @@ export function resolveStakeQuoteAmount(
   return Number.isFinite(alpha) && alpha > 0 ? alpha : null;
 }
 
+/** The runtime accepts a u64 in rao or raw alpha. Both use nine decimals. */
+export function stakeQuoteAtomicAmount(amount: number | null): string | null {
+  if (amount === null || amount <= 0 || !Number.isSafeInteger(Math.floor(amount))) return null;
+  // eslint-disable-next-line no-restricted-syntax -- atomic input for the runtime
+  const decimal = amount.toFixed(9);
+  if (Number(decimal) !== amount) return null;
+  const raw = taoToRao(decimal).toString();
+  return parseUnsignedDecimal(raw) === null ? null : raw;
+}
+
+/** The runtime returns the net input separately from the input-side fee. */
+export function stakeQuoteFromRuntime(
+  netuid: number,
+  action: StakeFlowAction,
+  amount: number,
+  rawAmount: string,
+  result: SwapQuote | null,
+): SubnetStakeQuote | null {
+  if (result?.block_number == null || !result.quote) return null;
+
+  const stake = action === "stake";
+  const quote = result.quote;
+  const input = parseUnsignedDecimal(stake ? quote.tao_amount : quote.alpha_amount);
+  const fee = parseUnsignedDecimal(stake ? quote.tao_fee : quote.alpha_fee);
+  const output = parseUnsignedDecimal(stake ? quote.alpha_amount : quote.tao_amount);
+  const spot = parseUnsignedDecimal(result.spot_price);
+  if (
+    input === null ||
+    fee === null ||
+    (input + fee).toString() !== rawAmount ||
+    output === null ||
+    output === 0n ||
+    spot === null ||
+    spot === 0n
+  ) {
+    return null;
+  }
+
+  const expectedOut = stake ? rawAlphaToAlpha(asRawAlpha(output)) : raoToTao(asRao(output));
+  const poolFee = stake ? raoToTao(asRao(fee)) : rawAlphaToAlpha(asRawAlpha(fee));
+  const out = Number(expectedOut);
+  const spotPrice = Number(raoToTao(asRao(spot)));
+  const effectivePrice = stake ? amount / out : out / amount;
+  return {
+    schema_version: 1,
+    netuid,
+    direction: action,
+    amount,
+    expected_out: out,
+    expected_out_unit: stake ? "alpha" : "tao",
+    spot_price_tao: spotPrice,
+    effective_price_tao: effectivePrice,
+    price_impact_pct: (Math.abs(effectivePrice - spotPrice) / spotPrice) * 100,
+    tao_in_pool_tao: null,
+    alpha_in_pool: null,
+    is_root: netuid === 0,
+    runtime: { block_number: result.block_number, expected_out: expectedOut, pool_fee: poolFee },
+  };
+}
+
 /** A price for another subnet cannot value this subnet's alpha. */
 export function stakeQuoteSpotPrice(
   quote: Pick<SubnetStakeQuote, "netuid" | "spot_price_tao"> | null,
@@ -155,22 +224,6 @@ export function resolveStakeMaxRao(
 ): Rao {
   const max = freeBalanceRao - bufferRao;
   return asRao(max > 0n ? max : 0n);
-}
-
-/**
- * The TAO-equivalent estimate for validateStakeInputs' floor/balance checks
- * on a remove_stake_limit (its own doc comment: "already converted to rao
- * ... or its TAO-equivalent estimate"). Rounded through a fixed 9-decimal
- * string before taoToRao's strict parse -- quote.expected_out is a raw float
- * from the API and routinely carries more than 9 fractional digits (e.g.
- * 4.997553120472154), which would otherwise throw. A real regression: this
- * ran unguarded inside a useMemo and crashed the whole route on a live
- * quote, not just the modal, until caught in manual QA.
- */
-export function resolveUnstakeValidationAmountRao(expectedOutTao: number): Rao {
-  const safe = Number.isFinite(expectedOutTao) ? expectedOutTao : 0;
-  // eslint-disable-next-line no-restricted-syntax -- transaction amount, not display
-  return asRao(taoToRao(safe.toFixed(9)));
 }
 
 export interface BuildStakeCallParamsInput {
@@ -294,7 +347,10 @@ export function createStakeConfirmation(
     unit: intent.action === "unstake" ? "alpha" : "tao",
     spotPriceTao,
   });
-  return params ? { intent: { ...intent }, quote: { ...quote }, params } : null;
+  if (!params) return null;
+  const confirmedQuote = { ...quote };
+  if (quote.runtime) confirmedQuote.runtime = { ...quote.runtime };
+  return { intent: { ...intent }, quote: confirmedQuote, params };
 }
 
 /** An old confirmation cannot authorize another signer, validator or input. */
@@ -410,7 +466,9 @@ export function useStakeFlow(hotkey: string, netuid: number): UseStakeFlowResult
 
   const economicsQ = useQuery(economicsQuery({ fields: "detail" }));
   const bootstrapSpotPriceTao =
-    economicsQ.data?.data.find((row) => row.netuid === netuid)?.alpha_price_tao ?? null;
+    netuid === 0
+      ? 1
+      : (economicsQ.data?.data.find((row) => row.netuid === netuid)?.alpha_price_tao ?? null);
 
   // Holds steady across a query-key change mid-flight (tanstack query resets
   // `data` to undefined for a brand-new key), so the unstake+TAO-mode
@@ -430,22 +488,36 @@ export function useStakeFlow(hotkey: string, netuid: number): UseStakeFlowResult
     unit === "tao" &&
     (priorSpotPriceTao == null || !Number.isFinite(priorSpotPriceTao) || priorSpotPriceTao <= 0);
 
-  const quoteOptions = subnetStakeQuoteQuery(netuid, quoteAmount ?? 0, action);
+  const rawQuoteAmount = stakeQuoteAtomicAmount(quoteAmount);
+  const quoteOptions = subnetSwapQuoteQuery(
+    netuid,
+    action === "stake" ? "tao_for_alpha" : "alpha_for_tao",
+    rawQuoteAmount ?? "0",
+  );
   const quoteQ = useQuery({
     // Zero is a disabled query-key placeholder, never a substitute quote.
     ...quoteOptions,
     // A cached amount alone cannot authorize another validator or form intent.
     queryKey: [...quoteOptions.queryKey, hotkey, unit, amountInput, tolerancePct, coldkeyAddress],
-    enabled: quoteAmount != null && !confirmed,
+    enabled: rawQuoteAmount != null && !confirmed,
   });
-  const currentQuote = quoteAmount != null ? (quoteQ.data?.data ?? null) : null;
+  const runtimeQuote = quoteQ.data?.data ?? null;
+  const currentQuote = useMemo(
+    () =>
+      quoteAmount != null && rawQuoteAmount != null
+        ? stakeQuoteFromRuntime(netuid, action, quoteAmount, rawQuoteAmount, runtimeQuote)
+        : null,
+    [netuid, action, quoteAmount, rawQuoteAmount, runtimeQuote],
+  );
   const quotedSpotPriceTao = stakeQuoteSpotPrice(currentQuote, netuid);
 
   useEffect(() => {
-    if (!confirmed && quotedSpotPriceTao != null) {
+    // A quote can have a new spot on every block. Keep the input-side
+    // conversion steady while a user is quoting an unstake in TAO mode.
+    if (!confirmed && quotedSpotPriceTao != null && !(action === "unstake" && unit === "tao")) {
       setRetainedSpotPrice({ netuid, value: quotedSpotPriceTao });
     }
-  }, [confirmed, netuid, quotedSpotPriceTao]);
+  }, [action, confirmed, netuid, quotedSpotPriceTao, unit]);
 
   const spotPriceTao =
     activeConfirmation?.quote.spot_price_tao ??
@@ -468,7 +540,7 @@ export function useStakeFlow(hotkey: string, netuid: number): UseStakeFlowResult
     const amountRao =
       params.call === "add_stake_limit"
         ? params.amountStaked
-        : resolveUnstakeValidationAmountRao(quote?.expected_out ?? 0);
+        : taoToRao(quote?.runtime?.expected_out ?? "0");
     return validateStakeInputs({
       hotkey,
       netuid,
@@ -481,7 +553,7 @@ export function useStakeFlow(hotkey: string, netuid: number): UseStakeFlowResult
       minStakeRao,
       availableBalanceRao: action === "stake" ? (freeBalanceRao ?? undefined) : undefined,
     });
-  }, [params, minStakeRao, hotkey, netuid, quote?.expected_out, action, freeBalanceRao]);
+  }, [params, minStakeRao, hotkey, netuid, quote?.runtime?.expected_out, action, freeBalanceRao]);
 
   const validationMessages = useMemo(
     () => validationIssues.map(describeStakeValidationIssue),
@@ -550,7 +622,7 @@ export function useStakeFlow(hotkey: string, netuid: number): UseStakeFlowResult
     tolerancePct,
     setTolerancePct,
     quote,
-    quoteIsPending: !confirmed && quoteAmount != null && (quoteQ.isPending || quoteQ.isFetching),
+    quoteIsPending: !confirmed && rawQuoteAmount != null && (quoteQ.isPending || quoteQ.isFetching),
     quoteError: confirmed
       ? null
       : quotePriceUnavailable
@@ -559,9 +631,11 @@ export function useStakeFlow(hotkey: string, netuid: number): UseStakeFlowResult
           ? quoteQ.error instanceof Error
             ? quoteQ.error.message
             : "Could not compute a quote."
-          : quoteQ.isSuccess && !quoteQ.isFetching && quoteAmount != null && candidate == null
-            ? "A matching quote is unavailable for this staking request."
-            : null,
+          : quoteAmount != null && rawQuoteAmount == null
+            ? "Enter an amount the network can quote, with up to nine decimal places."
+            : quoteQ.isSuccess && !quoteQ.isFetching && rawQuoteAmount != null && candidate == null
+              ? "A matching finalized quote is unavailable for this staking request."
+              : null,
     spotPriceTao,
     freeBalanceRao,
     maxStakeRao,

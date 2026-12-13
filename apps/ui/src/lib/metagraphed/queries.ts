@@ -224,7 +224,6 @@ import type {
   SubnetHyperparametersDetail,
   SubnetHyperparamsHistory,
   SubnetHyperparamsHistoryEntry,
-  SubnetStakeQuote,
   SubnetRecycled,
   SubnetRevenue,
   SubnetRevenueArtifact,
@@ -7762,51 +7761,6 @@ export const subnetHyperparamsHistoryQuery = (netuid: number) =>
     staleTime: STALE_MED,
   });
 
-// #5235: read-only constant-product stake/unstake slippage quote for one
-// subnet, computed live against the subnet's AMM pool reserves. Unlike the
-// other subnet queries above, this one is user-input-driven (a free-text
-// amount): `enabled` gates on a valid positive amount so no request fires
-// for an empty/zero/negative field, and errors (400 invalid_amount, 422
-// insufficient_liquidity) are left to propagate as an ApiError for the
-// caller to render, rather than swallowed into a schema-stable zero --
-// unlike the other subnet endpoints, a failed quote has no meaningful
-// zero-value fallback to show the user.
-export const subnetStakeQuoteQuery = (
-  netuid: number,
-  amount: number,
-  direction: "stake" | "unstake",
-) =>
-  queryOptions({
-    queryKey: k("subnet-stake-quote", netuid, amount, direction),
-    queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>(`/api/v1/subnets/${netuid}/stake-quote`, {
-        params: { amount, direction },
-        signal,
-      });
-      const d = isRecord(res.data) ? res.data : {};
-      return {
-        data: {
-          schema_version: firstFiniteNumber(d.schema_version) ?? 1,
-          netuid: firstFiniteNumber(d.netuid) ?? netuid,
-          direction: d.direction === "unstake" ? "unstake" : "stake",
-          amount: coerceFiniteNumber(d.amount) ?? amount,
-          expected_out: coerceFiniteNumber(d.expected_out) ?? 0,
-          expected_out_unit: d.expected_out_unit === "tao" ? "tao" : "alpha",
-          spot_price_tao: coerceFiniteNumber(d.spot_price_tao) ?? 0,
-          effective_price_tao: coerceFiniteNumber(d.effective_price_tao) ?? 0,
-          price_impact_pct: coerceFiniteNumber(d.price_impact_pct) ?? 0,
-          tao_in_pool_tao: coerceFiniteNumber(d.tao_in_pool_tao) ?? null,
-          alpha_in_pool: coerceFiniteNumber(d.alpha_in_pool) ?? null,
-          is_root: booleanValue(d.is_root) ?? false,
-        } as SubnetStakeQuote,
-        meta: res.meta,
-        url: res.url,
-      } as ApiResult<SubnetStakeQuote>;
-    },
-    enabled: Number.isFinite(amount) && amount > 0,
-    staleTime: STALE_SHORT,
-  });
-
 // #10488: one subnet's declared wallets. `owner` is chain-derived and flagged
 // as such; every other role carries the source_urls that prove it, so a UI can
 // render the evidence beside the claim rather than asserting it bare.
@@ -13415,7 +13369,7 @@ export const nametagIndexQuery = () =>
   });
 
 /** The runtime's simulated swap on one subnet's pool at the finalized head:
- * `amount` rao of TAO in (tao_for_alpha) or raw alpha out (alpha_for_tao). */
+ * `amount` rao of TAO in (tao_for_alpha) or raw alpha in (alpha_for_tao). */
 export const subnetSwapQuoteQuery = (
   netuid: number,
   direction: "tao_for_alpha" | "alpha_for_tao",
@@ -13429,7 +13383,13 @@ export const subnetSwapQuoteQuery = (
         params: { direction, amount },
       });
       const d = isRecord(res.data) ? res.data : {};
-      const q = isRecord(d.quote) ? d.quote : null;
+      const matchesRequest =
+        d.netuid === netuid &&
+        d.direction === direction &&
+        d.amount === amount &&
+        typeof d.block_hash === "string" &&
+        /^0x[0-9a-f]{64}$/i.test(d.block_hash);
+      const q = matchesRequest && isRecord(d.quote) ? d.quote : null;
       const fields = [
         "tao_amount",
         "alpha_amount",
@@ -13447,8 +13407,8 @@ export const subnetSwapQuoteQuery = (
           : null;
       return {
         data: {
-          block_number: nonNegativeInteger(d.block_number),
-          spot_price: unsignedText(d.spot_price),
+          block_number: quote ? nonNegativeInteger(d.block_number) : null,
+          spot_price: quote ? unsignedText(d.spot_price) : null,
           quote,
         },
         meta: res.meta,
