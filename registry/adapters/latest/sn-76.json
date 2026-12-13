@@ -3,31 +3,31 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T10:38:30.143Z",
+      "captured_at": "2026-12-13T20:44:36.575Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T10:38:30.143Z",
+          "captured_at": "2026-12-13T20:44:36.575Z",
           "content_type": "application/json",
-          "hash": "6c5141611053beea5a20a3e39998af030909a36a854096846757f935adef9be3",
-          "latency_ms": 406,
+          "hash": "90a244f542a0556f7a5b6e23e14732ec0c0225c31faab49aeddbdc65c7e9958b",
+          "latency_ms": 402,
           "name": "Ormas OpenAPI schema",
-          "provider": "byzantium",
+          "provider": "opentensor",
           "schema_url": "https://api.ormas.ai/openapi.json",
           "shape": {
             "component_schema_count": 12,
             "has_global_security": false,
             "method_counts": {
               "delete": 2,
-              "get": 88,
+              "get": 91,
               "patch": 2,
-              "post": 86
+              "post": 87
             },
             "openapi_version": "3.1.0",
-            "operation_count": 178,
-            "path_count": 168,
+            "operation_count": 182,
+            "path_count": 172,
             "sample_paths": [
               "/api/runner/v1/graded-rounds",
               "/api/runner/v1/graded-rounds/{request_id}",
@@ -63,48 +63,17 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 178,
-      "total_path_count": 168
+      "total_operation_count": 182,
+      "total_path_count": 172
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T10:38:30.143Z",
+      "captured_at": "2026-12-13T20:44:36.575Z",
       "status": "captured",
-      "surface_count": 3,
-      "surfaces": [
-        {
-          "auth_required": false,
-          "id": "sn-76-byzantium-agent-config",
-          "kind": "data-artifact",
-          "name": "Byzantium miner agent configuration",
-          "probe_enabled": false,
-          "provider": "byzantium",
-          "schema_url": null,
-          "url": "https://raw.githubusercontent.com/byzantiumaitao-arch/byzantium/main/ai-agent-kit/byzantium.config.json"
-        },
-        {
-          "auth_required": false,
-          "id": "sn-76-byzantium-validator-weights",
-          "kind": "subnet-api",
-          "name": "Byzantium validator weights API",
-          "probe_enabled": false,
-          "provider": "byzantium",
-          "schema_url": null,
-          "url": "https://link.byzantiumai.net/api/validator/weights"
-        },
-        {
-          "auth_required": false,
-          "id": "sn-76-taomarketcap-subnet-api",
-          "kind": "subnet-api",
-          "name": "Byzantium TaoMarketCap subnet snapshot API",
-          "probe_enabled": true,
-          "provider": "taomarketcap",
-          "schema_url": null,
-          "url": "https://api.taomarketcap.com/public/v1/subnets/76/"
-        }
-      ]
+      "surface_count": 0,
+      "surfaces": []
     }
   },
-  "generated_at": "2026-12-10T10:26:54.500Z",
+  "generated_at": "2026-12-13T20:34:59.148Z",
   "netuid": 76,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

@@ -1,0 +1,66 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-13T20:44:39.270Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-13T20:44:39.270Z",
+          "content_type": "application/json",
+          "hash": "6e0608936d2d1dacce929074a3101f8edb137624e0b12dc4ec99a1f975afb60e",
+          "latency_ms": 327,
+          "name": "Prexon AI OpenAPI schema",
+          "provider": "opentensor",
+          "schema_url": "https://prexonai.com/api/openapi.json",
+          "shape": {
+            "component_schema_count": 3,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 1,
+              "post": 1
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 2,
+            "path_count": 2,
+            "sample_paths": [
+              "/api/health",
+              "/api/v1/uploads"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "Prexon upload API",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-137-openapi-probe-prexonai-com",
+          "url": "https://prexonai.com/api/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 2,
+      "total_path_count": 2
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-13T20:44:39.270Z",
+      "status": "captured",
+      "surface_count": 0,
+      "surfaces": []
+    }
+  },
+  "generated_at": "2026-12-13T20:34:59.148Z",
+  "netuid": 137,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-137",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

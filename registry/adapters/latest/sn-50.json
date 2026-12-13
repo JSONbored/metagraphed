@@ -3,60 +3,31 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T11:56:46.656Z",
-      "captured_count": 1,
+      "captured_at": "2026-12-13T20:44:35.468Z",
+      "captured_count": 0,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T11:56:46.656Z",
-          "content_type": "application/json",
-          "hash": "9fec3525c09cefa0845c8beb0ebba3b66b035c08269e5d2ceb110a324deaa153",
-          "latency_ms": 374,
+          "captured_at": "2026-12-13T20:44:35.468Z",
+          "content_type": "text/html",
+          "error": "HTTP 503",
+          "latency_ms": 426,
           "name": "Synth API OpenAPI spec",
           "provider": "synth",
           "schema_url": "https://api.synthdata.co/swagger.json",
-          "shape": {
-            "component_schema_count": 0,
-            "has_global_security": false,
-            "method_counts": {
-              "get": 12
-            },
-            "openapi_version": "2.0",
-            "operation_count": 12,
-            "path_count": 12,
-            "sample_paths": [
-              "/miners/registrations/historical",
-              "/rewards/scores",
-              "/v2/leaderboard/historical",
-              "/v2/leaderboard/latest",
-              "/v2/meta-leaderboard/historical",
-              "/v2/meta-leaderboard/latest",
-              "/validation/miner",
-              "/validation/prompts",
-              "/validation/realized-path",
-              "/validation/scores/historical",
-              "/validation/scores/latest",
-              "/validation/scores/save-order"
-            ],
-            "security_scheme_count": 0,
-            "server_count": 0,
-            "tag_count": 0,
-            "title": "Synth",
-            "version": "1.0"
-          },
-          "status": "captured",
-          "status_code": 200,
+          "status": "transient",
+          "status_code": 503,
           "surface_id": "sn-50-synth-openapi",
           "url": "https://api.synthdata.co/swagger.json"
         }
       ],
-      "status": "captured",
-      "total_operation_count": 12,
-      "total_path_count": 12
+      "status": "failed",
+      "total_operation_count": 0,
+      "total_path_count": 0
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T11:56:46.656Z",
+      "captured_at": "2026-12-13T20:44:35.468Z",
       "status": "captured",
       "surface_count": 31,
       "surfaces": [
@@ -373,7 +344,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-10T11:45:50.179Z",
+  "generated_at": "2026-12-13T20:34:59.148Z",
   "netuid": 50,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
@@ -382,5 +353,5 @@
   "schema_version": 1,
   "slug": "sn-50",
   "source": "adapter-snapshot",
-  "status": "captured"
+  "status": "degraded"
 }

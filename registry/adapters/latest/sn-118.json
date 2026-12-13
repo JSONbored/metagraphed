@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T11:56:51.698Z",
+      "captured_at": "2026-12-13T20:44:39.599Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T11:56:51.698Z",
+          "captured_at": "2026-12-13T20:44:39.599Z",
           "content_type": "application/json; charset=utf-8",
           "hash": "aa2215a332924e7fbdcf849ff9492219d5a6f75d1fd6d30a3bf1dd80cf181f5d",
-          "latency_ms": 882,
+          "latency_ms": 1125,
           "name": "Ditto Admin API OpenAPI schema",
           "provider": "ditto-assistant",
           "schema_url": "https://api.heyditto.ai/api/admin/v1/swagger/doc.json",
@@ -62,9 +62,9 @@
       "total_path_count": 15
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T11:56:51.698Z",
+      "captured_at": "2026-12-13T20:44:39.599Z",
       "status": "captured",
-      "surface_count": 16,
+      "surface_count": 15,
       "surfaces": [
         {
           "auth_required": true,
@@ -215,21 +215,11 @@
           "provider": "taomarketcap",
           "schema_url": null,
           "url": "https://api.taomarketcap.com/public/v1/subnets/118/"
-        },
-        {
-          "auth_required": false,
-          "id": "sn-118-website-link-heyditto-ai-data-artifact-8",
-          "kind": "data-artifact",
-          "name": "Ditto data artifact",
-          "probe_enabled": true,
-          "provider": "ditto-assistant",
-          "schema_url": null,
-          "url": "https://heyditto.ai/product"
         }
       ]
     }
   },
-  "generated_at": "2026-12-10T11:45:50.179Z",
+  "generated_at": "2026-12-13T20:34:59.148Z",
   "netuid": 118,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

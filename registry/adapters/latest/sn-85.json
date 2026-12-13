@@ -3,29 +3,29 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T11:56:48.872Z",
+      "captured_at": "2026-12-13T20:44:36.666Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T11:56:48.872Z",
+          "captured_at": "2026-12-13T20:44:36.666Z",
           "content_type": "application/json",
-          "hash": "e1a33de5e91178bed437902c26d2b6c593b619dbb4acfe042f0ad526c27281a6",
-          "latency_ms": 109,
+          "hash": "099a7011697bee7276f7434d6b83d4ef2c252bcfcdaf23326f63aea754d21146",
+          "latency_ms": 140,
           "name": "Vidaio API (OpenAPI)",
           "provider": "vidaio",
           "schema_url": "https://api.vidaio.io/openapi.json",
           "shape": {
-            "component_schema_count": 17,
+            "component_schema_count": 19,
             "has_global_security": false,
             "method_counts": {
-              "get": 19,
-              "post": 14
+              "get": 22,
+              "post": 15
             },
             "openapi_version": "3.1.0",
-            "operation_count": 33,
-            "path_count": 32,
+            "operation_count": 37,
+            "path_count": 36,
             "sample_paths": [
               "/available_credits",
               "/codecs",
@@ -34,7 +34,11 @@
               "/compression/{task_id}/cancel",
               "/compression/{task_id}/deliver",
               "/compression/{task_id}/result",
+              "/credits/payments",
+              "/credits/x402",
+              "/credits/x402/{payment_id}",
               "/estimate",
+              "/gamma/balance",
               "/health",
               "/languages",
               "/pricing",
@@ -42,11 +46,7 @@
               "/ready",
               "/tasks",
               "/transcription",
-              "/transcription/{task_id}",
-              "/transcription/{task_id}/cancel",
-              "/transcription/{task_id}/deliver",
-              "/transcription/{task_id}/result",
-              "/transcription/{task_id}/subtitles"
+              "/transcription/{task_id}"
             ],
             "security_scheme_count": 2,
             "server_count": 0,
@@ -61,11 +61,11 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 33,
-      "total_path_count": 32
+      "total_operation_count": 37,
+      "total_path_count": 36
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T11:56:48.872Z",
+      "captured_at": "2026-12-13T20:44:36.666Z",
       "status": "captured",
       "surface_count": 11,
       "surfaces": [
@@ -182,7 +182,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-10T11:45:50.179Z",
+  "generated_at": "2026-12-13T20:34:59.148Z",
   "netuid": 85,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

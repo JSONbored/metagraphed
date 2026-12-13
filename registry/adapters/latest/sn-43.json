@@ -3,31 +3,70 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T11:56:57.608Z",
-      "captured_count": 0,
+      "captured_at": "2026-12-13T20:44:34.746Z",
+      "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T11:56:57.608Z",
-          "content_type": null,
-          "error": "This operation was aborted",
-          "latency_ms": 12001,
+          "captured_at": "2026-12-13T20:44:34.746Z",
+          "content_type": "application/json",
+          "hash": "709b10a81c265ef7fab3698b69384108dbdd37a4351a05722c13f2b263dbbd01",
+          "latency_ms": 198,
           "name": "Graphite Knowledge Graph API (OpenAPI)",
           "provider": "graphite-ai",
           "schema_url": "https://api.graphite-ai.net/openapi.json",
-          "status": "timeout",
-          "status_code": null,
+          "shape": {
+            "component_schema_count": 17,
+            "has_global_security": false,
+            "method_counts": {
+              "delete": 1,
+              "get": 22,
+              "post": 9
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 32,
+            "path_count": 31,
+            "sample_paths": [
+              "/api/v1/admin/check",
+              "/api/v1/admin/keys",
+              "/api/v1/admin/keys/{key}",
+              "/api/v1/admin/usage/{key}",
+              "/api/v1/admin/validator/revoke",
+              "/api/v1/billing/checkout",
+              "/api/v1/billing/webhook",
+              "/api/v1/chat",
+              "/api/v1/contributions/recent",
+              "/api/v1/deltas/merge",
+              "/api/v1/deltas/score",
+              "/api/v1/entities/{entity_id}",
+              "/api/v1/entities/{entity_id}/facts",
+              "/api/v1/entities/{entity_id}/relationships",
+              "/api/v1/graph/compare",
+              "/api/v1/graph/data",
+              "/api/v1/graph/exposure",
+              "/api/v1/graph/path",
+              "/api/v1/graph/query",
+              "/api/v1/graph/stats"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "SN43 Knowledge Graph API",
+            "version": "1.0.0"
+          },
+          "status": "captured",
+          "status_code": 200,
           "surface_id": "sn-43-graphite-ai-openapi",
           "url": "https://api.graphite-ai.net/openapi.json"
         }
       ],
-      "status": "failed",
-      "total_operation_count": 0,
-      "total_path_count": 0
+      "status": "captured",
+      "total_operation_count": 32,
+      "total_path_count": 31
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T11:56:57.608Z",
+      "captured_at": "2026-12-13T20:44:34.746Z",
       "status": "captured",
       "surface_count": 32,
       "surfaces": [
@@ -354,7 +393,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-10T11:45:50.179Z",
+  "generated_at": "2026-12-13T20:34:59.148Z",
   "netuid": 43,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
@@ -363,5 +402,5 @@
   "schema_version": 1,
   "slug": "sn-43",
   "source": "adapter-snapshot",
-  "status": "degraded"
+  "status": "captured"
 }

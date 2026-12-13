@@ -1,32 +1,6 @@
 {
-  "generated_at": "2026-12-10T11:56:58.318Z",
+  "generated_at": "2026-12-13T20:44:40.041Z",
   "requirements": [
-    {
-      "evidence": {
-        "observed_at": "2026-08-14T04:36:17.498Z",
-        "path": "min_compute.yml",
-        "read_at_sha": "7f7034a56a4296e49388834cb7233c175b6551ae",
-        "source_url": "https://raw.githubusercontent.com/study-service/BitAds.ai/main/min_compute.yml",
-        "spec_version": "1.0"
-      },
-      "found": true,
-      "miner": {
-        "gpu_required": null,
-        "min_cores": 1,
-        "min_ram_gb": 2,
-        "min_storage_gb": 20,
-        "min_vram_gb": null
-      },
-      "owner": "study-service",
-      "repo": "BitAds.ai",
-      "validator": {
-        "gpu_required": null,
-        "min_cores": 1,
-        "min_ram_gb": 2,
-        "min_storage_gb": 20,
-        "min_vram_gb": null
-      }
-    },
     {
       "evidence": {
         "observed_at": "2026-12-06T21:34:45.885Z",
@@ -312,20 +286,6 @@
         "min_storage_gb": 50,
         "min_vram_gb": 16
       }
-    },
-    {
-      "evidence": {
-        "observed_at": "2026-08-14T04:36:17.498Z",
-        "path": "min_compute.yml",
-        "read_at_sha": "80bae408b5447015e22616bd37ec6a78ce5ec653",
-        "source_url": "https://raw.githubusercontent.com/babelbit/babelbit_subnet/main/min_compute.yml",
-        "spec_version": null
-      },
-      "found": false,
-      "miner": null,
-      "owner": "babelbit",
-      "repo": "babelbit_subnet",
-      "validator": null
     },
     {
       "evidence": {
@@ -709,11 +669,11 @@
     }
   ],
   "summary": {
-    "files_found": 29,
-    "read_without_spec": 4,
-    "repos_probed": 128,
+    "files_found": 27,
+    "read_without_spec": 3,
+    "repos_probed": 127,
     "retained": 0,
-    "specs_parsed": 25,
-    "uncited": 99
+    "specs_parsed": 24,
+    "uncited": 100
   }
 }

@@ -3,31 +3,31 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T11:56:44.992Z",
+      "captured_at": "2026-12-13T20:44:33.838Z",
       "captured_count": 2,
       "schema_count": 2,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T11:56:44.992Z",
+          "captured_at": "2026-12-13T20:44:33.838Z",
           "content_type": "application/json",
-          "hash": "e306f786359ffcebdbed660fdc93ac1ba169efaf139cc43717f2d66a16612f45",
-          "latency_ms": 549,
+          "hash": "4e0a5564e34e8ebff47b5c9b5f62832f556248fd08423322941cca7eb21de89b",
+          "latency_ms": 740,
           "name": "blockmachine community openapi",
           "provider": "blockmachine",
           "schema_url": "https://api.blockmachine.io/openapi.json",
           "shape": {
-            "component_schema_count": 54,
+            "component_schema_count": 55,
             "has_global_security": false,
             "method_counts": {
               "delete": 2,
-              "get": 35,
+              "get": 37,
               "patch": 1,
               "post": 5
             },
             "openapi_version": "3.1.0",
-            "operation_count": 43,
-            "path_count": 36,
+            "operation_count": 45,
+            "path_count": 38,
             "sample_paths": [
               "/bans",
               "/base-incentive/projection",
@@ -63,10 +63,10 @@
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T11:56:44.857Z",
+          "captured_at": "2026-12-13T20:44:33.630Z",
           "content_type": "application/json; charset=UTF-8",
           "hash": "6cbe720af50290cf8246e0e7147ee6e7c575ec6a101ec7620c0d13fee0b12dcd",
-          "latency_ms": 413,
+          "latency_ms": 540,
           "name": "blockmachine OpenAPI JSON",
           "provider": "blockmachine",
           "schema_url": "https://blockmachine.io/openapi.json",
@@ -97,11 +97,11 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 45,
-      "total_path_count": 38
+      "total_operation_count": 47,
+      "total_path_count": 40
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T11:56:44.992Z",
+      "captured_at": "2026-12-13T20:44:33.838Z",
       "status": "captured",
       "surface_count": 26,
       "surfaces": [
@@ -368,7 +368,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-10T11:45:50.179Z",
+  "generated_at": "2026-12-13T20:34:59.148Z",
   "netuid": 19,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
