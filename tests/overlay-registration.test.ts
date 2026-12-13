@@ -382,6 +382,45 @@ describe("a subnet that changed hands within one registration", () => {
     assert.equal(tenureStart({ netuid: 72 }), undefined);
     assert.equal(tenureStart({ netuid: 72, held_from_block: "9" }), undefined);
   });
+
+  test("a generated successor keeps the tenure boundary and fresh review state", async () => {
+    const url = "https://example.com/subnet";
+    const earlier = {
+      ...previous,
+      slug: "earlier",
+      held_until_block: 8_000_000,
+    };
+    const mostRecent = { ...previous, held_from_block: 8_000_000 };
+    const { generatedOverlays, supersededOverlays } =
+      await generateBaselineOverlaySet({
+        nativeSnapshot: { subnets: [{ ...chain, name: "coldev" }] },
+        manualOverlays: [mostRecent, earlier],
+        existingGeneratedOverlays: [],
+        maintainerReviewedDecisions: [
+          { ...chain, decision: "maintainer-reviewed", source_urls: [url] },
+        ],
+        candidates: [
+          {
+            id: "sn-72-website",
+            netuid: 72,
+            kind: "website",
+            name: "Subnet website",
+            url,
+            source_urls: [url],
+          },
+        ],
+        providers: [],
+        verification: {
+          results: [{ candidate_id: "sn-72-website", classification: "live" }],
+        },
+      });
+
+    assert.deepEqual(supersededOverlays, [mostRecent, earlier]);
+    const [generated] = generatedOverlays;
+    assert.ok(generated);
+    assert.equal(generated.held_from_block, mostRecent.held_until_block);
+    assert.equal((generated.curation as Row).level, "machine-verified");
+  });
 });
 
 describe("a manifest reviewed before its own tenure began", () => {
