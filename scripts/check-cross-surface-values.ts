@@ -246,6 +246,7 @@ export function sameTurnoverWindow(days: number, rows: Row[]): boolean {
   const end = rows[0]?.end_date;
   if (!isCaptureStamp(start) || !isCaptureStamp(end)) return false;
   const covered = (Date.parse(end) - Date.parse(start)) / 86_400_000;
+  const truncated = covered < days;
   return (
     Number.isInteger(covered) &&
     covered >= 0 &&
@@ -256,7 +257,7 @@ export function sameTurnoverWindow(days: number, rows: Row[]): boolean {
         row.window === `${days}d` &&
         row.covered_days === covered &&
         row.requested_days === days &&
-        row.window_truncated === (covered < days),
+        row.window_truncated === truncated,
     )
   );
 }
@@ -937,7 +938,8 @@ async function main() {
     for (const line of report.unpaired.slice(0, 20)) console.log(`  - ${line}`);
   }
   if (
-    (subnetReadsOnly && report.compared !== SUBNET_READS.size + TURNOVER.size) ||
+    (subnetReadsOnly &&
+      report.compared !== SUBNET_READS.size + TURNOVER.size) ||
     report.divergences.length > 0 ||
     report.stale.length > 0 ||
     REQUIRED_COMPARISONS.some(
