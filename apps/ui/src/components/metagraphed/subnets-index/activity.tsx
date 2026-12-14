@@ -14,7 +14,8 @@ export interface ActivityProps {
   update: (next: Partial<SubnetsSearch>) => void;
 }
 
-const button = "mg-focus-ring min-h-11 rounded border border-rule-strong px-4 text-13 hover:bg-layer";
+const button =
+  "mg-focus-ring min-h-11 rounded border border-rule-strong px-4 text-13 hover:bg-layer";
 const field = "grid min-w-0 gap-1 text-11 text-ink-muted";
 
 function ActivityFilters({ search, update }: ActivityProps) {

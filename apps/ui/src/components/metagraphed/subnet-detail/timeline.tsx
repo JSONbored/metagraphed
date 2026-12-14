@@ -39,7 +39,9 @@ export function SubnetTimelineSection({ netuid }: { netuid: number }) {
   const loading = nearViewport && (!hydrated || isPending);
   const timeline = data?.data;
   const [kind, setKind] = useState("");
-  const entries = (timeline?.entries ?? []).filter((entry) => !kind || entry.kind === kind).reverse();
+  const entries = (timeline?.entries ?? [])
+    .filter((entry) => !kind || entry.kind === kind)
+    .reverse();
 
   return (
     <section id="timeline" className="mg-section-evidence" aria-labelledby="timeline-heading">

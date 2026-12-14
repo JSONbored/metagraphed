@@ -54,7 +54,11 @@ function Account({ ss58 }: { ss58: string }) {
 
 function Block({ height }: { height: number }) {
   return (
-    <Link className="underline underline-offset-2" to="/blocks/$ref" params={{ ref: String(height) }}>
+    <Link
+      className="underline underline-offset-2"
+      to="/blocks/$ref"
+      params={{ ref: String(height) }}
+    >
       Block {formatNumber(height)}
     </Link>
   );
