@@ -530,9 +530,12 @@ export async function run(): Promise<LatencyReport> {
  * The counterpart to "over budget", and it decides just as much: an entry that
  * looks this fast is deleted, and the read it was covering stops being watched.
  */
-function retiresAnExemption(timing: Timing): boolean {
+function retiresAnExemption(
+  timing: Timing,
+  declared: Readonly<Record<string, string>>,
+): boolean {
   return (
-    DECLARED[family(timing)] !== undefined &&
+    declared[family(timing)] !== undefined &&
     timing.ms <= BUDGET_MS * STALE_MARGIN
   );
 }
@@ -542,6 +545,7 @@ export async function confirmDecisiveDraws(
   retime: Map<string, () => Promise<Draw>>,
   /** Overridable so the unit test does not sit through the real pacing. */
   spacingMs: number = CALL_SPACING_MS,
+  declared: Readonly<Record<string, string>> = DECLARED,
 ): Promise<void> {
   // BOTH directions, because a single draw of this distribution decides either
   // verdict equally badly and only one of them was being checked.
@@ -559,7 +563,7 @@ export async function confirmDecisiveDraws(
   const suspects = timings.filter(
     (timing) =>
       timing.answer === "ok" &&
-      (timing.ms > BUDGET_MS || retiresAnExemption(timing)),
+      (timing.ms > BUDGET_MS || retiresAnExemption(timing, declared)),
   );
   if (suspects.length === 0) return;
   process.stderr.write(
@@ -616,12 +620,15 @@ export async function confirmDecisiveDraws(
 }
 
 /** The verdict, split out so a recorded run can be re-scored without calling. */
-export function summarise(timings: Timing[]): LatencyReport {
+export function summarise(
+  timings: Timing[],
+  declared: Readonly<Record<string, string>> = DECLARED,
+): LatencyReport {
   const overBudget = timings.filter(
     (timing) =>
       timing.answer === "ok" &&
       timing.ms > BUDGET_MS &&
-      !DECLARED[family(timing)],
+      !declared[family(timing)],
   );
   // An entry stays warranted while its read is still anywhere near the line ON
   // ANY SURFACE, and an operation this run could not ASK keeps its entry too --
@@ -646,7 +653,7 @@ export function summarise(timings: Timing[]): LatencyReport {
           timing.ms > BUDGET_MS * STALE_MARGIN,
       )
       .map(family)
-      .filter((name) => DECLARED[name]),
+      .filter((name) => declared[name]),
   );
   return {
     timings,
@@ -655,7 +662,7 @@ export function summarise(timings: Timing[]): LatencyReport {
     // conformance sweeps are what report an operation that declines.
     failed: timings.filter((timing) => timing.answer === "failed"),
     unaskable: timings.filter((timing) => timing.answer === "unaskable"),
-    stale: Object.keys(DECLARED).filter((name) => !stillSlow.has(name)),
+    stale: Object.keys(declared).filter((name) => !stillSlow.has(name)),
     missingSurfaces: SURFACES.filter(
       (surface) => !timings.some((timing) => timing.surface === surface),
     ),
