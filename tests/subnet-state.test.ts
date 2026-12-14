@@ -498,8 +498,14 @@ test("the network page stops at the last common pass across families", async () 
     ["registered", "identity_changed"],
   );
   await identities(200);
+  await db.exec(`
+    INSERT INTO state.subnet_history
+      (netuid, subnets_floor, identities_floor, complete_from, exact_from, block_number)
+    VALUES (1, 100, 100, 0, 0, 100), (2, 100, 100, 0, NULL, 100)`);
   const full = await store.timelines!();
   assert.equal(full?.observed_block, 200);
+  assert.equal(full.reads.get(1)!.walk?.exact_from, 0);
+  assert.equal(full.reads.get(2)!.walk?.exact_from, null);
   for (const id of [1, 2])
     assert.deepEqual(
       timelineEntries(full.reads.get(id)!),

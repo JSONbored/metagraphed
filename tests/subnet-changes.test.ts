@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
+import { createSubnetHistoryReads } from "../src/db/subnet-history-state.ts";
 import { subnetChanges } from "../src/subnet-changes.ts";
 import { handleRequest } from "../workers/api.ts";
 import { changeEnv } from "./helpers/subnet-changes.ts";
@@ -84,6 +85,21 @@ test("failed, unsupported and unbound reads all decline without a measured zero"
     assert.equal(result.data?.total, null);
     assert.equal(result.data.count, null);
     assert.equal(result.data.observed_block, null);
+  }
+});
+
+test("overflow of either source declines the entire network page", async () => {
+  for (const table of ["subnets", "subnet_identities"]) {
+    const source = {
+      async query<T>(sql: string) {
+        return sql.includes(`FROM ${table} AS`) ? new Array<T>(25_001) : [];
+      },
+    };
+    const reads = createSubnetHistoryReads(source, source, async () => ({
+      block: 1,
+      ms: 1,
+    }));
+    assert.equal(await reads.timelines(), null);
   }
 });
 

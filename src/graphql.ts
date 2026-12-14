@@ -1389,7 +1389,10 @@ schema.getSubscriptionType()!.getFields().chainEvents.subscribe =
  */
 function assertRouteArgs(routePath: string, args: Record<string, unknown>) {
   const error = validateRouteArgs(routePath, args);
-  if (error) throw routeInputError(error.message);
+  if (!error) return;
+  throw new GraphQLError(error.message, {
+    extensions: { code: "BAD_USER_INPUT" },
+  });
 }
 
 function routeInputError(message: string) {
@@ -10409,11 +10412,7 @@ export function parseArgumentsAtDispatch(
         field,
         args ?? {},
       );
-      if (error) {
-        throw new GraphQLError(error.message, {
-          extensions: { code: "BAD_USER_INPUT" },
-        });
-      }
+      if (error) throw routeInputError(error.message);
       // The caller's arguments win, EXCEPT where the parse resolved something
       // the caller cannot see: a clamped page bound, or a published default for
       // an argument they omitted. Merging the parse wholesale would hand the
