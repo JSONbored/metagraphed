@@ -40,3 +40,4 @@ for (const [file, declaration] of Object.entries(declarations)) {
 }
 const lockSha256 = createHash("sha256").update(await readFile(join(source, "package-lock.json"))).digest("hex");
 console.log(JSON.stringify({ revision, lockSha256 }));
+console.log(`GRANTS REVISION -- The application's own declaration at ${revision}:`);
