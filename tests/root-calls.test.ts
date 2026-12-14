@@ -4,6 +4,7 @@
 // as the decline when the admin actions cannot answer.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
+import { EXTRINSIC_ROWS_KEPT_MAX } from "../src/chain-core-detail.ts";
 import {
   loadRootCallFeed,
   loadSudoFeed,
@@ -248,6 +249,88 @@ describe("the root call table", () => {
       assert.equal(feed.extrinsics[0]!.extrinsic_hash, null);
       assert.equal(feed.extrinsics[0]!.fee_tao, null);
     }
+  });
+
+  test("shares settled metadata across root call pages while retrying absent and recent values", async () => {
+    const recent = { ...attempt, block_number: "9718000" };
+    const actions = [recent, executed, attempt];
+    const metadata = [
+      {
+        ...recent,
+        extrinsic_hash: "0xaa",
+        observed_at: Date.now(),
+      },
+      {
+        ...executed,
+        extrinsic_hash: "0xbb",
+        fee_tao: "0.1",
+        tip_tao: "0",
+        observed_at: 1_796_489_808_000,
+      },
+      { ...attempt, extrinsic_hash: null, observed_at: 1_780_000_000_000 },
+    ];
+    const source = env(actions, { core: metadata });
+    const first = await loadRootCallFeed(source.env, { limit: 3 });
+    assert.deepEqual(
+      first?.extrinsics.map((row) => row.extrinsic_hash),
+      ["0xaa", "0xbb", null],
+    );
+
+    metadata.splice(
+      0,
+      metadata.length,
+      { ...recent, extrinsic_hash: "0xcc", observed_at: Date.now() },
+      {
+        ...attempt,
+        extrinsic_hash: "0xdd",
+        fee_tao: "0",
+        tip_tao: "0",
+        observed_at: 1_780_000_000_000,
+      },
+    );
+    const second = await loadRootCallFeed(source.env, { limit: 3 });
+    assert.deepEqual(source.coreAsked[1], [
+      "finney",
+      9718000,
+      4,
+      "finney",
+      7063393,
+      4,
+    ]);
+    assert.deepEqual(
+      second?.extrinsics.map((row) => row.extrinsic_hash),
+      ["0xcc", "0xbb", "0xdd"],
+    );
+    assert.equal(second?.extrinsics[1]?.fee_tao, 0.1);
+    assert.equal(source.asked.length, 2);
+
+    const other = env([executed]);
+    const otherPage = await loadRootCallFeed(other.env, { limit: 1 });
+    assert.equal(otherPage?.extrinsics[0]?.extrinsic_hash, null);
+    const settled = await loadRootCallFeed(source.env, { limit: 1, offset: 1 });
+    assert.equal(settled?.extrinsics[0]?.extrinsic_hash, "0xbb");
+    assert.equal(source.coreAsked.length, 2);
+  });
+
+  test("puts a bound on settled extrinsic metadata", async () => {
+    const actions: AdminActionRow[] = [];
+    const metadata: Record<string, unknown>[] = [];
+    const source = env(actions, { core: metadata });
+    for (let index = 0; index <= EXTRINSIC_ROWS_KEPT_MAX; index += 1) {
+      const action = { ...executed, block_number: String(9_000_000 + index) };
+      actions[0] = action;
+      metadata[0] = {
+        ...action,
+        extrinsic_hash: "0xaa",
+        fee_tao: "0",
+        tip_tao: "0",
+        observed_at: 1_796_489_808_000,
+      };
+      await loadRootCallFeed(source.env, { limit: 1 });
+    }
+    actions[0] = { ...executed, block_number: "9000000" };
+    await loadRootCallFeed(source.env, { limit: 1 });
+    assert.deepEqual(source.coreAsked.at(-1), ["finney", 9_000_000, 25]);
   });
 
   test("a time window passes through, a short page over a partial derivation is a window answer, and a full page with no time cursors from zero", async () => {

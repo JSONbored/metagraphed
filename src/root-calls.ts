@@ -21,7 +21,15 @@
 // With no relations store bound, or a read that fails, the feed declines to
 // the extrinsics feed it was before.
 import { summarizeCall } from "@jsonbored/chain-summaries";
-import { chainCoreExtrinsicRows, chainViewsStore } from "./chain-core-read.ts";
+import {
+  EXTRINSIC_ROW_SETTLED_MS,
+  EXTRINSIC_ROWS_KEPT_MAX,
+} from "./chain-core-detail.ts";
+import {
+  chainCoreExtrinsicRows,
+  chainViewsStore,
+  type ChainViewsStore,
+} from "./chain-core-read.ts";
 import { recordChainCoreWindowAnswer } from "./chain-core-window.ts";
 import { decodeCursor, encodeCursor } from "./cursor.ts";
 import {
@@ -35,6 +43,7 @@ import {
   formatExtrinsic,
 } from "./extrinsics.ts";
 import { safeBlockNumber, safeNameLiteral } from "./history-readers.ts";
+import { registerModuleStateReset } from "./module-state-registry.ts";
 import {
   type AdminActionRow,
   selectedRelationsStore,
@@ -47,9 +56,66 @@ const CURSOR_ARITY = 3;
 /** The chain core's network the root calls are read on. */
 const CORE_NETWORK = "finney";
 const CORE_COLUMNS =
-  "block_number, extrinsic_index, extrinsic_hash, fee_tao, tip_tao";
+  "block_number, extrinsic_index, extrinsic_hash, fee_tao, tip_tao, observed_at";
 
 type Feed = ReturnType<typeof buildExtrinsicFeed>;
+type Metadata = Record<string, unknown>;
+
+let settledMetadata = new WeakMap<ChainViewsStore, Map<string, Metadata>>();
+registerModuleStateReset("src/root-calls.ts", () => {
+  settledMetadata = new WeakMap();
+});
+
+/** Root calls are sparse across compressed chunks. Reuse the hash, fee and
+ * tip of each settled extrinsic while selecting the requested actions afresh.
+ * A missing row or failed lookup remains eligible on the next read. */
+async function rootCallMetadata(
+  store: ChainViewsStore | null,
+  actions: readonly AdminActionRow[],
+): Promise<Map<string, Metadata>> {
+  const rows = new Map<string, Metadata>();
+  if (!store || actions.length === 0) return rows;
+  let kept = settledMetadata.get(store);
+  if (!kept) {
+    kept = new Map();
+    settledMetadata.set(store, kept);
+  }
+  const missing: [number, number][] = [];
+  for (const action of actions) {
+    const key = `${action.block_number}-${action.extrinsic_index}`;
+    const row = kept.get(key);
+    if (row) {
+      kept.delete(key);
+      kept.set(key, row);
+      rows.set(key, row);
+    } else {
+      missing.push([Number(action.block_number), action.extrinsic_index]);
+    }
+  }
+  if (missing.length === 0) return rows;
+  const read = chainCoreExtrinsicRows(CORE_COLUMNS, CORE_NETWORK, missing);
+  const settledThrough = Date.now() - EXTRINSIC_ROW_SETTLED_MS;
+  try {
+    for (const row of await store.query<Metadata>(read.sql, read.params)) {
+      const key = `${row.block_number}-${row.extrinsic_index}`;
+      rows.set(key, row);
+      const observedAt = safeBlockNumber(row.observed_at);
+      if (observedAt === null || observedAt > settledThrough) continue;
+      if (
+        [row.extrinsic_hash, row.fee_tao, row.tip_tao].some(
+          (value) => value == null,
+        )
+      )
+        continue;
+      kept.set(key, row);
+      if (kept.size > EXTRINSIC_ROWS_KEPT_MAX)
+        kept.delete(kept.keys().next().value!);
+    }
+  } catch {
+    // Keep the actions even when some extrinsic metadata is unavailable.
+  }
+  return rows;
+}
 
 /** A number the query carries, or undefined when absent, or null when it is
  * not a block-shaped number (the query is refused). */
@@ -153,22 +219,7 @@ export async function loadRootCallFeed(
   if (page.coverage === null) return null;
   const actions = page.rows.slice(skip, skip + limit);
 
-  // The extrinsics' hash, fee and tip, one keyed lookup each. A chain core
-  // that is unbound or fails leaves them null; the root calls still stand.
-  const core = new Map<string, Record<string, unknown>>();
-  const views = chainViewsStore(env);
-  if (views !== null && actions.length > 0) {
-    const keys = actions.map(
-      (a) => [Number(a.block_number), a.extrinsic_index] as const,
-    );
-    const read = chainCoreExtrinsicRows(CORE_COLUMNS, CORE_NETWORK, keys);
-    try {
-      for (const row of await views.query(read.sql, read.params))
-        core.set(`${row.block_number}-${row.extrinsic_index}`, row);
-    } catch {
-      // Keep the rows without them.
-    }
-  }
+  const core = await rootCallMetadata(chainViewsStore(env), actions);
 
   const extrinsics = actions.map((a) =>
     rootCallExtrinsic(a, core.get(`${a.block_number}-${a.extrinsic_index}`)),
