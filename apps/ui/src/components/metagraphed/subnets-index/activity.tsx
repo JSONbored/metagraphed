@@ -23,7 +23,7 @@ function ActivityFilters({ search, update }: ActivityProps) {
   return (
     <form
       aria-label="Filter subnet changes"
-      className="grid grid-cols-2 items-end gap-3 md:grid-cols-4"
+      className="grid grid-cols-2 items-end gap-3 md:grid-cols-4 scheme-light dark:scheme-dark"
       onSubmit={(event) => {
         event.preventDefault();
         const values = new FormData(event.currentTarget);
@@ -123,7 +123,7 @@ export function NetworkActivity({ search, update }: ActivityProps) {
         {query.isPending
           ? "Loading subnet activity…"
           : result
-            ? `${query.isError ? "Last available reading · " : ""}${formatNumber(result.total)} matching changes · observed through block ${formatNumber(result.observed_block)}`
+            ? `${query.isError ? "Last available reading · " : ""}${formatNumber(result.total)} matching ${result.total === 1 ? "change" : "changes"} · observed through block ${formatNumber(result.observed_block)}`
             : "Activity is unavailable."}
       </p>
       {result ? (

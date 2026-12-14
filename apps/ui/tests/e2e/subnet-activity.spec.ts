@@ -85,6 +85,7 @@ test.describe("subnet activity", () => {
       await expect(activity.getByRole("radio", { name: "Changes" })).toBeChecked();
       await expect(activity).toContainText("SubnetIdentitySet · event 178");
       await expect(activity.locator('a[href="/subnets/19#timeline"]')).toBeVisible();
+      await expect(activity.getByLabel("Date (UTC)")).toHaveCSS("color-scheme", theme);
       await capture("churn");
       await activity.getByRole("button", { name: "Older changes" }).click();
       await expect(page).toHaveURL(/pageKey=older/);
@@ -119,6 +120,7 @@ test.describe("subnet activity", () => {
       await expect(page.locator("#timeline")).toContainText("Example Network");
       const timeline = page.locator("#timeline");
       await expect(timeline).toContainText("first observed at block 9,718,896");
+      await expect(timeline).toContainText("1 entry · complete from block 0");
       await capture("timeline");
       await timeline.getByLabel("Change type").selectOption("registered");
       await expect(timeline).toContainText("No recorded changes match this filter");

@@ -110,7 +110,7 @@ export function SubnetTimelineSection({ netuid }: { netuid: number }) {
             ? "chain state · retry the affected record above"
             : timeline?.entry_count == null
               ? "Subnet history unavailable · chain state"
-              : `${formatNumber(timeline.entry_count)} entries${
+              : `${formatNumber(timeline.entry_count)} ${timeline.entry_count === 1 ? "entry" : "entries"}${
                   timeline.complete_from === null
                     ? ""
                     : ` · complete from block ${formatNumber(timeline.complete_from)}`
