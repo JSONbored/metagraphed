@@ -109,7 +109,10 @@ test("ambiguous, stale, malformed or contradictory evidence stays observed", asy
 test("a coldkey change requires both keys and does not prove a hotkey change", async () => {
   const read = history();
   read.subnets[1]!.owner_coldkey = "B";
-  assert.deepEqual(await resolve([event("ColdkeySwapped", keys), hot], read), []);
+  assert.deepEqual(
+    await resolve([event("ColdkeySwapped", keys), hot], read),
+    [],
+  );
   assert.deepEqual(await resolve([event("ColdkeySwapped", keys)], read), []);
   assert.deepEqual(await resolve([hot], read), []);
   assert.deepEqual(

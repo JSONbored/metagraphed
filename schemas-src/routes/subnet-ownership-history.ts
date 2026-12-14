@@ -27,7 +27,12 @@ const SubnetOwnershipChangeSchema = z
     // caller that cannot tell them apart would read a capture lag as a
     // transfer time.
     source: z
-      .enum(["chain-event", "owner-observation", "registration", "coldkey-swap"])
+      .enum([
+        "chain-event",
+        "owner-observation",
+        "registration",
+        "coldkey-swap",
+      ])
       .nullable()
       .optional(),
   })

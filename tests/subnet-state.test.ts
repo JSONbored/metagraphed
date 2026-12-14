@@ -423,15 +423,17 @@ describe("confirmed subnet changes", () => {
     );
     await db.exec("UPDATE chain.coverage SET complete_through = 202");
     assert.deepEqual(
-      (await entries()).slice(1).map((entry) => [
-        entry.kind,
-        entry.block_number,
-        entry.event_method,
-        entry.event_index,
-        entry.first_observed_block,
-        entry.block_exact,
-        entry.observed_at,
-      ]),
+      (await entries())
+        .slice(1)
+        .map((entry) => [
+          entry.kind,
+          entry.block_number,
+          entry.event_method,
+          entry.event_index,
+          entry.first_observed_block,
+          entry.block_exact,
+          entry.observed_at,
+        ]),
       [
         [
           "identity_changed",

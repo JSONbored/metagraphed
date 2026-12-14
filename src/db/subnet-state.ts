@@ -404,7 +404,9 @@ export function createPgSubnetStateStore(
       const read = await history.timeline(netuid);
       if (!read) return null;
       const observations: Row[] = read.subnets.map((row) => {
-        const proof = read.confirmations?.get(`owner_changed:${row.valid_from}`);
+        const proof = read.confirmations?.get(
+          `owner_changed:${row.valid_from}`,
+        );
         const walked = row.valid_from < (read.walk?.subnets_floor ?? 0);
         const block = proof?.block_number ?? row.valid_from;
         return {
