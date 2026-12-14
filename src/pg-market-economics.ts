@@ -43,7 +43,12 @@ function hourly(table: string, columns: string, where: string): string {
 // with the latest sample's day, including that partial day. Twice the nominal
 // 12-second cadence bounds the indexed block scan even with a sparse archive.
 // The date cut, not the block estimate, determines each day's membership.
-function samples(table: string, columns: string, where: string, window: string) {
+function samples(
+  table: string,
+  columns: string,
+  where: string,
+  window: string,
+) {
   if (window === "7d") return hourly(table, columns, where);
   if (window !== "30d" && window !== "90d")
     throw new TypeError("Invalid market history window");

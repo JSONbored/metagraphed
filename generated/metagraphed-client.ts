@@ -965,6 +965,8 @@ export const QUERY_ENUM_CHAIN_CONCENTRATION_SUBNETS__SORT = ["nakamoto_coefficie
 export const QUERY_ENUM_CHAIN_DEREGISTRATIONS__FORMAT = ["json","csv"] as const;
 /** /api/v1/chain/deregistrations `window`. */
 export const QUERY_ENUM_CHAIN_DEREGISTRATIONS__WINDOW = ["7d","30d"] as const;
+/** /api/v1/chain/economics `window`. */
+export const QUERY_ENUM_CHAIN_ECONOMICS__WINDOW = ["7d","30d","90d"] as const;
 /** /api/v1/chain/emission-pipeline `order`. */
 export const QUERY_ENUM_CHAIN_EMISSION_PIPELINE__ORDER = ["asc","desc"] as const;
 /** /api/v1/chain/emission-pipeline `sort`. */
@@ -1479,6 +1481,8 @@ export const QUERY_ENUM_SUBNETS_BY_NETUID_OWNER_CAPTURE__WINDOW = ["7d","30d","9
 export const QUERY_ENUM_SUBNETS_BY_NETUID_PERFORMANCE_HISTORY__FORMAT = ["json","csv"] as const;
 /** /api/v1/subnets/{netuid}/performance/history `window`. */
 export const QUERY_ENUM_SUBNETS_BY_NETUID_PERFORMANCE_HISTORY__WINDOW = ["7d","30d","90d"] as const;
+/** /api/v1/subnets/{netuid}/pool `window`. */
+export const QUERY_ENUM_SUBNETS_BY_NETUID_POOL__WINDOW = ["7d","30d","90d"] as const;
 /** /api/v1/subnets/{netuid}/prometheus `window`. */
 export const QUERY_ENUM_SUBNETS_BY_NETUID_PROMETHEUS__WINDOW = ["7d","30d"] as const;
 /** /api/v1/subnets/{netuid}/registrations `window`. */
@@ -1859,6 +1863,9 @@ export const QUERY_PARAMETER_ENUMS = {
   "/api/v1/chain/deregistrations": {
     "format": QUERY_ENUM_CHAIN_DEREGISTRATIONS__FORMAT,
     "window": QUERY_ENUM_CHAIN_DEREGISTRATIONS__WINDOW,
+  },
+  "/api/v1/chain/economics": {
+    "window": QUERY_ENUM_CHAIN_ECONOMICS__WINDOW,
   },
   "/api/v1/chain/emission-pipeline": {
     "order": QUERY_ENUM_CHAIN_EMISSION_PIPELINE__ORDER,
@@ -2288,6 +2295,9 @@ export const QUERY_PARAMETER_ENUMS = {
   "/api/v1/subnets/{netuid}/performance/history": {
     "format": QUERY_ENUM_SUBNETS_BY_NETUID_PERFORMANCE_HISTORY__FORMAT,
     "window": QUERY_ENUM_SUBNETS_BY_NETUID_PERFORMANCE_HISTORY__WINDOW,
+  },
+  "/api/v1/subnets/{netuid}/pool": {
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_POOL__WINDOW,
   },
   "/api/v1/subnets/{netuid}/prometheus": {
     "window": QUERY_ENUM_SUBNETS_BY_NETUID_PROMETHEUS__WINDOW,

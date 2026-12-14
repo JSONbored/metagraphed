@@ -1214,6 +1214,7 @@ import {
   CHAIN_CALL_MODULE_MAX_LENGTH,
   ANALYTICS_WINDOWS,
   DEFAULT_ANALYTICS_WINDOW,
+  TREND_WINDOW_DAYS,
   UPTIME_WINDOWS,
   DEFAULT_UPTIME_WINDOW,
 } from "./route-limits.ts";
@@ -10629,8 +10630,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     inputSchema: inputJsonSchema(GetSubnetPoolInputSchema),
     async handler(args: z.infer<typeof GetSubnetPoolInputSchema>, ctx: McpCtx) {
       const netuid = requireNetuid(args);
-      const rows = await loadSubnetPool(ctx.env, netuid, args.window);
-      return buildSubnetPool(rows, netuid, args.window);
+      const window = requireWindowArgument(args, TREND_WINDOW_DAYS, "7d");
+      const rows = await loadSubnetPool(ctx.env, netuid, window);
+      return buildSubnetPool(rows, netuid, window);
     },
   },
   {
@@ -10648,8 +10650,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       args: z.infer<typeof GetChainEconomicsInputSchema>,
       ctx: McpCtx,
     ) {
-      const rows = await loadChainEconomics(ctx.env, args.window);
-      return buildChainEconomics(rows, args.window);
+      const window = requireWindowArgument(args, TREND_WINDOW_DAYS, "7d");
+      const rows = await loadChainEconomics(ctx.env, window);
+      return buildChainEconomics(rows, window);
     },
   },
   {

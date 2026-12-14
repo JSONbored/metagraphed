@@ -120,7 +120,10 @@ describe("the sampled economics REST routes", () => {
         assert.equal(response.status, 200);
         const data = (await json(response)).data as Row;
         assert.equal(data.window, window);
-        assert.equal(data.resolution, window === "7d" ? "300_blocks" : "utc_day");
+        assert.equal(
+          data.resolution,
+          window === "7d" ? "300_blocks" : "utc_day",
+        );
         assert.equal(data.window_truncated, null);
       }
       const invalid = await handleRequest(get(path + "?window=all"), env, {});
