@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { describe, test } from "vitest";
+import { buildSchema, parse, validate } from "graphql";
+import { SDL } from "../generated/graphql/schema.ts";
+import {
+  catalogIndex,
+  compareDirectory,
+  compareTimeline,
+  subnetPageQuery,
+} from "../scripts/lib/finney-catalog.ts";
+
+const root = {
+  netuid: 0,
+  slug: "root",
+  name: "root",
+  status: "active",
+  subnet_type: "root",
+  integration_readiness: 12,
+  surface_count: 7,
+};
+const other = { ...root, netuid: 7, slug: "sn-7", name: "Tensorader" };
+const index = catalogIndex({ subnets: [root, other] });
+
+describe("the whole Finney directory", () => {
+  test("each surface follows its own cursor and returns the same records", async () => {
+    const schema = buildSchema(SDL);
+    assert.deepEqual(validate(schema, parse(subnetPageQuery(null))), []);
+    assert.deepEqual(validate(schema, parse(subnetPageQuery("0"))), []);
+    const graphql = await compareDirectory(index, "graphql", async (cursor) => {
+      if (cursor === null) return { total: 2, items: [root], next_cursor: "0" };
+      assert.equal(cursor, "0");
+      return { total: 2, items: [other], next_cursor: null };
+    });
+    const mcp = await compareDirectory(index, "mcp", async (cursor) => {
+      const { name, ...row } = cursor === null ? root : other;
+      return {
+        total: 2,
+        returned: 1,
+        subnets: [{ ...row, title: name }],
+        next_cursor: cursor === null ? 1 : null,
+      };
+    });
+    assert.equal(graphql, 2);
+    assert.equal(mcp, 2);
+  });
+
+  test("empty, repeated and missing records cannot pass a matching total", async () => {
+    assert.throws(() => catalogIndex({ subnets: [] }), /Empty REST/);
+    assert.throws(() => catalogIndex({ subnets: [root, root] }), /Duplicate/);
+    const page = { total: 2, next_cursor: null };
+    await assert.rejects(
+      compareDirectory(index, "graphql", async () => null),
+      /declined/,
+    );
+    await assert.rejects(
+      compareDirectory(index, "graphql", async () => ({
+        ...page,
+        items: [root],
+      })),
+      /incomplete/,
+    );
+    await assert.rejects(
+      compareDirectory(index, "graphql", async () => ({
+        ...page,
+        items: [root, root],
+      })),
+      /duplicate SN0/,
+    );
+    await assert.rejects(
+      compareDirectory(index, "graphql", async (cursor) => ({
+        total: 2,
+        items: [cursor === null ? root : other],
+        next_cursor: "0",
+      })),
+      /repeated cursor/,
+    );
+    await assert.rejects(
+      compareDirectory(index, "mcp", async () => ({
+        ...page,
+        returned: 1,
+        subnets: [{ ...other, title: other.name, surface_count: 0 }],
+      })),
+      /SN7 surface_count/,
+    );
+  });
+});
+
+describe("an exact timeline", () => {
+  const timeline = {
+    netuid: 7,
+    walked: true,
+    complete_from: 0,
+    exact_from: 0,
+    entry_count: 2,
+    entries: [{ block_number: 2627691 }, { block_number: 9568319 }],
+  };
+
+  test("capture time can advance independently of the changes", () => {
+    const later = { ...timeline, observed_block: 9717915 };
+    assert.equal(compareTimeline(7, timeline, later), 2);
+  });
+
+  test("a sampled, incomplete or reordered answer fails with its netuid", () => {
+    const sampled = { ...timeline, exact_from: null };
+    const short = { ...timeline, entries: [] };
+    const reversed = { ...timeline, entries: [...timeline.entries].reverse() };
+    assert.throws(() => compareTimeline(7, sampled, sampled), /SN7 exact/);
+    assert.throws(() => compareTimeline(7, timeline, null), /SN7.*MCP/);
+    assert.throws(() => compareTimeline(7, timeline, short), /SN7.*length/);
+    assert.throws(() => compareTimeline(7, timeline, reversed), /SN7.*payload/);
+  });
+});

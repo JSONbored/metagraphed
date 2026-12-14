@@ -27,6 +27,12 @@ import { buildSchema } from "graphql";
 import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
 import { mcpRpc } from "./mcp-catalog.ts";
 import {
+  catalogIndex,
+  compareDirectory,
+  compareTimeline,
+  subnetPageQuery,
+} from "./lib/finney-catalog.ts";
+import {
   projectionIssue,
   sharedEconomicsBlock,
   SUBNET_PROJECTIONS,
@@ -739,9 +745,44 @@ export function formatReport(report: CrossSurfaceReport): string {
   return lines.join("\n");
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+async function checkFinneyCatalog() {
+  const index = catalogIndex(await restBody("/api/v1/subnets"));
+  const graphqlPages = await compareDirectory(index, "graphql", (cursor) => {
+    const query = subnetPageQuery(cursor === null ? null : String(cursor));
+    return graphqlField({
+      field: "subnets",
+      query,
+      narrowQuery: query,
+      mirrors: "/api/v1/subnets",
+    });
+  });
+  const mcpPages = await compareDirectory(index, "mcp", async (cursor) => {
+    await sleep(CALL_SPACING_MS);
+    return mcpTool("list_subnets", { limit: 100, cursor: cursor ?? 0 });
+  });
+  console.log(
+    `Matched ${index.size} Finney subnets across REST, ${graphqlPages} GraphQL pages and ${mcpPages} MCP pages.`,
+  );
+  let entries = 0;
+  for (const netuid of index.keys()) {
+    await sleep(CALL_SPACING_MS);
+    const rest = await restBody(`/api/v1/subnets/${netuid}/timeline`);
+    await sleep(CALL_SPACING_MS);
+    const mcp = await mcpTool("get_subnet_timeline", { netuid });
+    const count = compareTimeline(netuid, rest, mcp);
+    entries += count;
+    process.stderr.write(`SN${netuid} matched ${count} timeline entries\n`);
+  }
+  console.log(
+    `Matched ${index.size} exact REST and MCP timelines from genesis with ${entries} ordered entries.`,
+  );
+}
+
+async function main() {
   await prepareMcpProbe(MCP_ENDPOINT);
   mcpProbeRequest(MCP_ENDPOINT, "cross-surface-values");
+  if (process.env.CROSS_SURFACE_SCOPE === "subnet-catalog")
+    return checkFinneyCatalog();
   const subnetReadsOnly = process.env.CROSS_SURFACE_SCOPE === "subnet-reads";
   const report = await run(subnetReadsOnly);
   console.log(formatReport(report));
@@ -766,3 +807,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(1);
   }
 }
+
+if (import.meta.url === `file://${process.argv[1]}`) await main();
