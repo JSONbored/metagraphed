@@ -5978,6 +5978,12 @@ interface SubnetTimelineChange {
 /** One registration, deregistration, owner, token or identity change of a
  * netuid, from /api/v1/subnets/{netuid}/timeline. */
 export interface SubnetTimelineEntry {
+  registered_at_block: number | null;
+  owner_hotkey: string | null;
+  previous_owner_hotkey: string | null;
+  first_observed_block: number | null;
+  event_method: string | null;
+  event_index: number | null;
   kind: string;
   block_number: number;
   observed_at: string | null;

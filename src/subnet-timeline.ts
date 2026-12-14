@@ -11,8 +11,8 @@
 // ended: exact for the rows the subnet-history walk wrote (before the
 // netuid's floor; the walk bisects each change to its block, and from
 // `exact_from` reads it from the chain's events), and the pass that first
-// saw it for the forward lanes' rows, which a change precedes. `block_exact`
-// says which.
+// saw it for forward rows unless a finalized event confirms the boundary.
+// Keep that first observation separately when an event supplies the time.
 //
 // HOW FAR IT IS WHOLE. `complete_from` is the first block the record is
 // whole from: the walk's first block once a walk has landed, else the first
@@ -62,7 +62,10 @@ interface TimelineChange {
   to: string | null;
 }
 
-interface TimelineEntry {
+export interface TimelineEntry {
+  first_observed_block?: number;
+  event_method?: string;
+  event_index?: number;
   kind: Kind;
   block_number: number;
   observed_at: string | null;
@@ -269,11 +272,19 @@ export function timelineEntries(read: SubnetTimelineRead): TimelineEntry[] {
 
   const from = completeFrom(read);
   return entries
-    .map((entry) => ({
-      ...entry,
-      observed_at: toIso(read.times[entry.block_number]),
-      predates_capture: from !== null && entry.block_number < from,
-    }))
+    .map((entry) => {
+      const confirmed = read.confirmations?.get(
+        `${entry.kind}:${entry.block_number}`,
+      );
+      const block = confirmed?.block_number ?? entry.block_number;
+      return {
+        ...entry,
+        ...confirmed,
+        block_exact: entry.block_exact || !!confirmed,
+        observed_at: toIso(read.times[block]),
+        predates_capture: from !== null && block < from,
+      };
+    })
     .sort(
       (a, b) =>
         a.block_number - b.block_number || ORDER[a.kind] - ORDER[b.kind],

@@ -5957,7 +5957,7 @@ export interface paths {
         };
         /**
          * List one subnet's ownership transfers
-         * @description Fetch every ownership transfer one subnet has undergone (#6637, part of the conviction/ownership-contest tracker epic #4302) — see docs/conviction-lock-mechanism.md for the on-chain mechanism: a permissionless, conviction-weighted contest that runs continuously for every subnet, where ownership transfers automatically once a challenger's rolled conviction overtakes the incumbent owner's (no vote, no owner cooperation required). Three sources, labelled per record by `source`: `chain-event` records are decoded from the chain_events SubnetOwnerChanged stream and carry the block that emitted them; `owner-observation` records are inferred from two consecutive owner captures, so their observed_at is when the change was NOTICED and block_number is null, unless the subnet-history walk recorded the change at its exact block; `registration` records are the owner a re-registration of the netuid installed, at the registration's block. All are needed because a subnet's owning account can change without that event ever being emitted. observed_through reports how far the observation source covers this subnet at all. Served live from the all-events tier (ADR 0013), falling to the R2 lakehouse reader when that tier cannot answer, no static file. A subnet that has never changed hands returns an empty ownership_changes array, not an error — that's the common case.
+         * @description One subnet’s ownership changes in time order. Each record identifies its source. `chain-event` means SubnetOwnerChanged, `coldkey-swap` matches both keys of a finalized ColdkeySwapped event, `registration` names a new registration, and `owner-observation` compares state captures. An observation without an exact block is dated by its first capture. observed_through gives the last owner observation.
          */
         get: operations["subnetOwnershipHistory"];
         put?: never;
@@ -6337,7 +6337,7 @@ export interface paths {
         };
         /**
          * Fetch a subnet's timeline
-         * @description Fetch one netuid's whole record since genesis, oldest first: each registration (NetworkRegisteredAt, with its owner keys and token symbol) and its end, each owner change (`cause` `transfer` within a registration, `registration` for the owner a re-registration installed, which no SubnetOwnerChanged event describes), each token symbol change, and each identity change as a diff of its fields, every entry with its block and time. `block_exact` says whether an entry's block is the change's own (a registration, a change the subnet-history walk bisected or read from the chain's events) or the state lane pass that first saw it. `complete_from` is the first block the record is whole from: the walk's first block once a walk has landed, else the first block the state lanes hold for the netuid, and an entry before it is `predates_capture`. At most 2,000 entries, with entry_count counting every one. Served live from the state schema (no static file). Until the producer has observed the subnets family entry_count is null, never 0.
+         * @description Fetch one netuid's whole record since genesis, oldest first: each registration (NetworkRegisteredAt, with its owner keys and token symbol) and its end, each owner change (`cause` `transfer` within a registration, `registration` for the owner a re-registration installed, which no SubnetOwnerChanged event describes), each token symbol change, and each identity change as a diff of its fields, every entry with its block and time. `block_exact` says whether an entry's block is the change's own (a registration, a change resolved by the history walk, or a unique finalized event match carrying event_method, event_index and first_observed_block) or the state lane pass that first saw it. `complete_from` is the first block the record is whole from: the walk's first block once a walk has landed, else the first block the state lanes hold for the netuid, and an entry before it is `predates_capture`. At most 2,000 entries, with entry_count counting every one. Served live from the state schema (no static file). Until the producer has observed the subnets family entry_count is null, never 0.
          */
         get: operations["subnetTimeline"];
         put?: never;
@@ -16864,7 +16864,7 @@ export interface components {
             /** @description True when the owner account's newest 5,000 transfer spans were all read, so older funding paths were not. */
             transfers_capped: boolean | null;
         };
-        /** @description Every automatic ownership transfer one subnet has undergone, decoded from the chain_events SubnetOwnerChanged stream. Mirrors GET /api/v1/subnets/{netuid}/ownership-history. */
+        /** @description One subnet’s owner changes from registrations, transfers and observed changes of keys. Mirrors GET /api/v1/subnets/{netuid}/ownership-history. */
         SubnetOwnershipHistoryArtifact: {
             count: number;
             /** @description Present ONLY when the tier could not answer. All three surfaces publish the SAME marked empty for this route (#11423); an empty result WITHOUT it is a measurement. */
@@ -16876,14 +16876,14 @@ export interface components {
             netuid: number;
             /** @description The newest owner observation for this subnet, ISO-8601 -- how far the observation source covers it at all, so watched-but-never-changed-hands is distinguishable from not-watched-since. Null when no observations were read. */
             observed_through?: string | null;
-            /** @description Each record carries a source: chain-event (announced on chain, block-stamped), owner-observation (inferred from two consecutive owner captures, so observed_at is when the change was NOTICED and block_number is null, unless the subnet-history walk recorded it at its exact block) or registration (the owner a re-registration of the netuid installed, at the registration's block; no SubnetOwnerChanged event describes it). */
+            /** @description Each record carries a source: chain-event (SubnetOwnerChanged), coldkey-swap (ColdkeySwapped matched on both keys within one registration), owner-observation (inferred from two consecutive owner captures, so observed_at is when the change was NOTICED and block_number is null, unless the subnet-history walk recorded it at its exact block) or registration (the owner a re-registration of the netuid installed, at the registration's block; no SubnetOwnerChanged event describes it). */
             ownership_changes: {
                 block_number?: number | null;
                 netuid?: number | null;
                 new_coldkey?: string | null;
                 observed_at?: string | null;
                 old_coldkey?: string | null;
-                source?: ("chain-event" | "owner-observation" | "registration") | null;
+                source?: ("chain-event" | "owner-observation" | "registration" | "coldkey-swap") | null;
             }[];
             schema_version: number;
         };
@@ -17481,14 +17481,18 @@ export interface components {
         };
         /** @description One registration, deregistration, owner, token or identity change. */
         SubnetTimelineEntry: {
-            /** @description True when the block is the change's own: a registration, a registration pruned by the next, or a change the history walk recorded. False when it is the state lane pass that first saw the change, which the change precedes. */
+            /** @description True when the block is the change's own: a registration, a registration pruned by the next, a change the history walk recorded, or a uniquely matched finalized event. False when it is the state lane pass that first saw the change, which the change precedes. */
             block_exact: boolean;
-            /** @description The entry's block: a registration's NetworkRegisteredAt, else where its row began or ended. */
+            /** @description The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended. */
             block_number: number;
             /** @description For an owner or token change: `registration` when a new registration of the netuid made it, `transfer` within one registration; else null. */
             cause: ("registration" | "transfer") | null;
             /** @description An identity change's fields, each from and to; empty for every other kind. */
             changes: components["schemas"]["SubnetTimelineChange"][];
+            event_index?: number;
+            event_method?: string;
+            /** @description The state pass that first observed a confirmed change. */
+            first_observed_block?: number;
             /**
              * @description `registered`: the netuid was registered (NetworkRegisteredAt). `deregistered`: that registration ended. `owner_changed`: the owner coldkey or hotkey changed. `token_changed`: the token symbol changed. `identity_changed`: the identity's fields changed, listed in `changes`.
              * @enum {string}
