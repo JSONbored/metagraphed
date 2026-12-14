@@ -43,7 +43,7 @@ export async function compareDirectory(
   let pages = 0;
   const seen = new Set<number>();
   const cursors = new Set<string | number>();
-  do {
+  for (;;) {
     const page = await read(cursor);
     assert(page, `${surface} directory declined on page ${pages + 1}`);
     assert.equal(page.total, index.size, `${surface} directory total`);
@@ -72,7 +72,7 @@ export async function compareDirectory(
     assert(!cursors.has(next), `${surface} repeated cursor`);
     cursors.add(next);
     cursor = next;
-  } while (true);
+  }
   assert.equal(seen.size, index.size, `${surface} incomplete directory`);
   return pages;
 }
