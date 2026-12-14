@@ -44,12 +44,16 @@ import {
   buildRegistrySyncPayload,
   isEmptyPayload,
   isRegistryPath,
-  type ResolvedRegistryFile,
   summaryCounts,
 } from "./registry-sync-payload.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import { laneHealthStore } from "./lane-health-store.ts";
-import { REPO, fileAt, ghJson, registryHead } from "./registry-sync-lane.ts";
+import {
+  REPO,
+  ghJson,
+  registryHead,
+  resolveRegistryFiles,
+} from "./registry-sync-lane.ts";
 import {
   RegistryResyncPassStateSchema,
   type RegistryResyncPassState,
@@ -62,10 +66,10 @@ type RegistrySyncEnvVars = {
 };
 
 export const REGISTRY_RESYNC_LANE = "registry-resync";
-// Earlier passes advanced over unread files. Their offsets and completion
-// stamps cannot certify a complete pass. Start once from a fresh listing.
-const STATE_KEY = "registry-resync:v2:state";
-const COMPLETED_KEY = "registry-resync:v2:last-complete";
+// A page processed before the registration check could still have applied
+// an earlier team's manifest. Reconcile from the beginning once on upgrade.
+const STATE_KEY = "registry-resync:v3:state";
+const COMPLETED_KEY = "registry-resync:v3:last-complete";
 
 /** Files resolved per tick. One GitHub request each; ~265 files is three
  * ticks. Small enough that a tick stays well inside the invocation budget,
@@ -239,27 +243,27 @@ async function runResyncTick(
   }
 
   const page = state.paths.slice(state.offset, state.offset + RESYNC_PAGE_SIZE);
-  const resolved: ResolvedRegistryFile[] = [];
-  for (const path of page) {
-    const overlay = await fileAt(path, state.head);
-    if (!overlay) {
-      // Save even the first page so a retry uses the same commit and listing.
-      // Never post a partial page or count an unread file as synced.
-      await writeState(kv, state);
-      return {
-        ok: false,
-        reason: "could not read registry file",
-        detail: path,
-        head: state.head,
-        files: resolved.length,
-        offset: state.offset,
-        total: state.paths.length,
-      };
-    }
-    resolved.push({ path, overlay });
+  const resolved = await resolveRegistryFiles(
+    page.map((path) => ({ path })),
+    state.head,
+  );
+  if ("unreadable" in resolved) {
+    // Save even the first page so a retry uses the same commit and listing.
+    await writeState(kv, state);
+    return {
+      ok: false,
+      reason: "could not read registry file",
+      detail: resolved.unreadable,
+      head: state.head,
+      files: resolved.files,
+      offset: state.offset,
+      total: state.paths.length,
+    };
   }
 
-  const payload = buildRegistrySyncPayload(resolved, state.head);
+  const payload = buildRegistrySyncPayload(resolved.current, state.head);
+  const historical = resolved.files - resolved.current.length;
+  let written: Record<string, unknown> | null = null;
   if (!isEmptyPayload(payload)) {
     const response = await api.fetch(
       new Request("https://registry-sync.internal/sync", {
@@ -282,18 +286,18 @@ async function runResyncTick(
         reason: "sync rejected",
         detail: `status ${response.status}`,
         head: state.head,
-        files: resolved.length,
+        files: resolved.files,
         offset: state.offset,
         total: state.paths.length,
       };
     }
-    const written = (await response.json().catch(() => null)) as Record<
+    written = (await response.json().catch(() => null)) as Record<
       string,
       unknown
     > | null;
-    return finishTick(kv, state, page.length, resolved.length, now, written);
   }
-  return finishTick(kv, state, page.length, resolved.length, now, null);
+  if (historical) written = { ...written, historical_manifests: historical };
+  return finishTick(kv, state, page.length, resolved.files, now, written);
 }
 
 async function finishTick(

@@ -21,8 +21,9 @@
 // next one still sees the same moved head. Cost is one conditional request per
 // tick and nothing else: the sha is compared against KV before anything is
 // fetched, so an unchanged main is a single API call.
+import { RegistryRegistrationsSchema } from "../schemas-src/internal-wire.ts";
 import { asJsonObject } from "../schemas-src/json-request.ts";
-
+import { overlayDescribesRegistration } from "./registry-registration.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import {
   buildRegistrySyncPayload,
@@ -150,7 +151,7 @@ export async function ghJson(
 
 /** Keep GitHub's REST budget for the head, comparisons and listings. These
  * public files need no API credentials. A failed read cannot prove removal. */
-export async function fileAt(path: string, ref: string): Promise<Row | null> {
+async function fileAt(path: string, ref: string): Promise<Row | null> {
   try {
     const file = path.split("/").map(encodeURIComponent).join("/");
     const response = await fetch(
@@ -158,15 +159,63 @@ export async function fileAt(path: string, ref: string): Promise<Row | null> {
       { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) },
     );
     if (!response.ok) return null;
-    const overlay = asJsonObject(await response.json());
-    if (!overlay) return null;
-    const valid = path.startsWith("registry/subnets/")
-      ? isSyncableSubnet(overlay)
-      : isSyncableProvider(overlay);
-    return valid ? overlay : null;
+    return asJsonObject(await response.json());
   } catch {
     return null;
   }
+}
+
+const FINNEY = "registry/native/finney-subnets.json";
+
+async function registrationsAt(head: string) {
+  const snapshot = RegistryRegistrationsSchema.safeParse(
+    await fileAt(FINNEY, head),
+  );
+  if (!snapshot.success) return null;
+  const byNetuid = new Map<number, Row>();
+  for (const subnet of snapshot.data.subnets) {
+    if (byNetuid.has(subnet.netuid)) return null;
+    byNetuid.set(subnet.netuid, subnet);
+  }
+  return byNetuid;
+}
+
+/** One pinned snapshot per page containing subnets. A registration can
+ * span multiple teams, and competing files can be on different pages.
+ * Decide against the chain snapshot, never the order of the filenames.
+ * Even a removed file, read at base, must still describe the team at head
+ * before it can delete that team's rows. */
+export async function resolveRegistryFiles(
+  paths: readonly { path: string; removedFrom?: string }[],
+  head: string,
+) {
+  const current: ResolvedRegistryFile[] = [];
+  let registrations: Map<number, Row> | null = null;
+  let files = 0;
+  for (const { path, removedFrom } of paths) {
+    const subnet = path.startsWith("registry/subnets/");
+    if (removedFrom && !subnet) continue;
+    const overlay = await fileAt(path, removedFrom ?? head);
+    if (
+      !overlay ||
+      !(subnet ? isSyncableSubnet(overlay) : isSyncableProvider(overlay))
+    ) {
+      return { unreadable: path, files };
+    }
+    files++;
+    if (subnet) {
+      registrations ??= await registrationsAt(head);
+      if (!registrations) return { unreadable: FINNEY, files };
+      const native = registrations.get(Number(overlay.netuid));
+      if (!native || !overlayDescribesRegistration(overlay, native)) continue;
+    }
+    if (removedFrom) {
+      current.push({ path, deletedNetuid: Number(overlay.netuid) });
+    } else {
+      current.push({ path, overlay });
+    }
+  }
+  return { current, files };
 }
 
 /**
@@ -276,27 +325,23 @@ async function runRegistrySyncTick(
     return { ok: true, reason: "no registry files changed", base, head };
   }
 
-  const resolved: ResolvedRegistryFile[] = [];
-  for (const file of registryFiles) {
-    const path = file.filename!;
-    const removed = file.status === "removed";
-    // The writer only supports subnet deletions. The comparison proves the
-    // removal and the previous manifest supplies the netuid for that path.
-    if (removed && path.startsWith("registry/providers/")) continue;
-    const overlay = await fileAt(path, removed ? base : head);
-    if (!overlay)
-      return {
-        ok: false,
-        reason: "could not read registry file",
-        detail: path,
-        base,
-        head,
-      };
-    if (removed) resolved.push({ path, deletedNetuid: Number(overlay.netuid) });
-    else resolved.push({ path, overlay });
+  const page = await resolveRegistryFiles(
+    registryFiles.map((file) => ({
+      path: file.filename!,
+      removedFrom: file.status === "removed" ? base : undefined,
+    })),
+    head,
+  );
+  if ("unreadable" in page) {
+    return {
+      ok: false,
+      reason: "could not read registry file",
+      detail: page.unreadable,
+      base,
+      head,
+    };
   }
-
-  const payload = buildRegistrySyncPayload(resolved, head);
+  const payload = buildRegistrySyncPayload(page.current, head);
   if (isEmptyPayload(payload)) {
     await kv.put(KV_KEY, head);
     return {
@@ -304,7 +349,7 @@ async function runRegistrySyncTick(
       reason: "nothing to write",
       base,
       head,
-      files: resolved.length,
+      files: page.files,
     };
   }
 
@@ -325,7 +370,7 @@ async function runRegistrySyncTick(
       detail: `status ${response.status}`,
       base,
       head,
-      files: resolved.length,
+      files: page.files,
     };
   }
   const written = (await response.json().catch(() => null)) as Record<
@@ -337,7 +382,7 @@ async function runRegistrySyncTick(
     ok: true,
     base,
     head,
-    files: resolved.length,
+    files: page.files,
     ...(written ? { written } : {}),
   };
 }
