@@ -40,6 +40,17 @@ const view = (
 ) => withLaneHealth(card(), rows, { cadences, nowMs: NOW }).lanes;
 
 describe("a lane past its own silence bound reads unknown", () => {
+  test("an exact walk keeps its actual tick time without a heartbeat", () => {
+    const lane = "subnet-history-backfill";
+    const idle = record({ lane, checked_at: NOW - 12 * 60 * MIN });
+    const cadence = { [lane]: 2 * 60 * MIN };
+    const done = { ...idle, completed_history_block: 9717914 };
+    assert.equal(view({ [lane]: idle }, cadence)[0]!.verdict, "unknown");
+    const [result] = view({ [lane]: done }, cadence);
+    assert.equal(result!.verdict, "ok");
+    assert.equal(result!.checked_at, new Date(idle.checked_at).toISOString());
+  });
+
   test("serves a completed repost as a dated observation", () => {
     const lane = "chain-repost";
     const detail = "complete -- #9484619..=#9686000 re-posted";

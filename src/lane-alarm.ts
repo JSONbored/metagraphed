@@ -541,11 +541,14 @@ export const LANE_SILENCE_EXEMPT: Record<string, string> = {
     "liveness is covered by every periodic job lane and by indexer-lag.",
 };
 
-/** A completed repost has no work left until a new repair range is enabled. */
-function isCompleteRepost(record: LaneHealthRecord): boolean {
+/** One-shot jobs only stop owing ticks with a positive completion receipt. */
+function isCompleteRepair(record: LaneHealthRecord): boolean {
+  if (record.verdict !== "ok") return false;
+  if (record.lane === "subnet-history-backfill") {
+    return record.completed_history_block !== undefined;
+  }
   return (
     record.lane === "chain-repost" &&
-    record.verdict === "ok" &&
     /^complete -- #\d+\.\.=#\d+ re-posted$/.test(record.detail ?? "")
   );
 }
@@ -553,7 +556,7 @@ function isCompleteRepost(record: LaneHealthRecord): boolean {
 export function laneExpectsAnotherVerdict(record: LaneHealthRecord): boolean {
   return (
     !Object.hasOwn(LANE_SILENCE_EXEMPT, record.lane) &&
-    !isCompleteRepost(record)
+    !isCompleteRepair(record)
   );
 }
 
@@ -765,7 +768,7 @@ export function laneAlarmQualified(
     const record = latest[lane];
     // A rate needs a matching verdict. Faults before a finished replay remain
     // in the history after the range has landed successfully.
-    if (!record || isCompleteRepost(record)) continue;
+    if (!record || isCompleteRepair(record)) continue;
     if (nowMs - record.checked_at > LANE_ALARM_MAX_VERDICT_AGE_MS) continue;
     qualified.push({
       lane,
@@ -837,8 +840,7 @@ export function laneAlarmPlan(input: LaneAlarmPlanInput): LaneAlarmPlan {
     // measurement is the confident-wrong-answer this repo avoids everywhere
     // else. A lane with no record at all keeps its issue for the same reason.
     if (record?.verdict !== "ok") continue;
-    // The completed range is the recovery receipt for this one-shot job.
-    if (isCompleteRepost(record)) {
+    if (isCompleteRepair(record)) {
       close.push({ lane, issue: open.issue, record });
       continue;
     }
