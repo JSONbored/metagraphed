@@ -27,7 +27,7 @@ const SubnetOwnershipChangeSchema = z
     // caller that cannot tell them apart would read a capture lag as a
     // transfer time.
     source: z
-      .enum(["chain-event", "owner-observation", "registration"])
+      .enum(["chain-event", "owner-observation", "registration", "coldkey-swap"])
       .nullable()
       .optional(),
   })
@@ -57,7 +57,7 @@ export const SubnetOwnershipHistoryArtifactSchema = z
     ownership_changes: z
       .array(SubnetOwnershipChangeSchema)
       .describe(
-        "Each record carries a source: chain-event (announced on chain, block-stamped), owner-observation (inferred from two consecutive owner captures, so observed_at is when the change was NOTICED and block_number is null, unless the subnet-history walk recorded it at its exact block) or registration (the owner a re-registration of the netuid installed, at the registration's block; no SubnetOwnerChanged event describes it).",
+        "Each record carries a source: chain-event (SubnetOwnerChanged), coldkey-swap (ColdkeySwapped matched on both keys within one registration), owner-observation (inferred from two consecutive owner captures, so observed_at is when the change was NOTICED and block_number is null, unless the subnet-history walk recorded it at its exact block) or registration (the owner a re-registration of the netuid installed, at the registration's block; no SubnetOwnerChanged event describes it).",
       ),
     // How far the owner-observation source covers this subnet at all (#9312),
     // ISO-8601. Optional because the DATA_API tier does not read that source;
@@ -79,7 +79,7 @@ export const SubnetOwnershipHistoryArtifactSchema = z
   })
   .strict()
   .describe(
-    "Every automatic ownership transfer one subnet has undergone, decoded from the chain_events SubnetOwnerChanged stream. Mirrors GET /api/v1/subnets/{netuid}/ownership-history.",
+    "One subnet’s owner changes from registrations, transfers and observed changes of keys. Mirrors GET /api/v1/subnets/{netuid}/ownership-history.",
   );
 export type SubnetOwnershipHistoryArtifact = z.infer<
   typeof SubnetOwnershipHistoryArtifactSchema

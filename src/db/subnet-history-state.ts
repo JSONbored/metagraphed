@@ -22,6 +22,7 @@
 // (state.subnet_history, migration 0128) and the time of each boundary
 // block; src/subnet-timeline.ts turns them into entries.
 
+import { confirmSubnetChanges } from "./subnet-change-evidence.ts";
 import { encodeAccountId32 } from "../ss58.ts";
 import type { SubnetTimelineRead } from "../subnet-state-store.ts";
 import { SUBNET_IDENTITY_FIELDS } from "./state-sync-sql.ts";
@@ -253,6 +254,7 @@ export function createSubnetHistoryReads(
         ),
       ]);
       read.times = Object.fromEntries(at);
+      await confirmSubnetChanges(chain, new Map([[netuid, read]]));
       return read;
     },
 

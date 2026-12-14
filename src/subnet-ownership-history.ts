@@ -202,7 +202,14 @@ function mergeOwnershipSources(
     } else if (
       previous !== null &&
       previous !== owner &&
-      !seen.has(`${previous}|${owner}`)
+      (row.event_method
+        ? !events.some(
+            (change) =>
+              change.block_number === row.block_number &&
+              change.old_coldkey === previous &&
+              change.new_coldkey === owner,
+          )
+        : !seen.has(`${previous}|${owner}`))
     ) {
       derived.push({
         netuid: numberOrNull(netuid),
@@ -210,7 +217,12 @@ function mergeOwnershipSources(
         new_coldkey: owner,
         block_number: blockOrNull(row.block_number),
         observed_at: isoOrNull(row.captured_at),
-        source: OWNERSHIP_SOURCE_OBSERVATION,
+        source:
+          row.event_method === "ColdkeySwapped"
+            ? "coldkey-swap"
+            : row.event_method === OWNERSHIP_CHANGE_EVENT_METHOD
+              ? OWNERSHIP_SOURCE_EVENT
+              : OWNERSHIP_SOURCE_OBSERVATION,
       });
     }
     previous = owner;
