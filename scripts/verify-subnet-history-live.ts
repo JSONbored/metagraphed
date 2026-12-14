@@ -58,6 +58,15 @@ for (const netuid of netuids) {
 }
 console.log(JSON.stringify({ rest_timelines_verified: netuids.length, authenticated_timelines_verified: witnesses.length }));
 
+const lifecycle = await mcp("query_graphql", {
+  query: "{ subnet_lifecycle(netuid: 7, limit: 100) { entries { event block_number } } }",
+});
+const registrations = lifecycle.data?.subnet_lifecycle?.entries
+  ?.filter((row: { event: string }) => row.event === "registered")
+  .map((row: { block_number: number }) => row.block_number);
+assert([1470064, 2627691, 9568319].every((block) => registrations?.includes(block)));
+console.log(JSON.stringify({ netuid: 7, authenticated_graphql_registrations: registrations }));
+
 const pair = await rest("/chain/baskets/returns?block_start=9637500&block_end=9637800");
 assert.equal(pair.benchmark.start_block, "9637500");
 assert.equal(pair.benchmark.end_block, "9637800");
