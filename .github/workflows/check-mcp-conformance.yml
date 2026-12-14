@@ -29,8 +29,12 @@ on:
       history_phase:
         description: Production acceptance probe
         type: choice
-        options: [sampled, exact, runtime-502, treasury]
+        options: [sampled, exact, runtime-502, treasury, native-source]
         required: true
+      source_revision:
+        description: Merged public revision for native source qualification
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -82,12 +86,20 @@ jobs:
           MCP_PROBE_CLIENT_ID: ${{ vars.MCP_PROBE_CLIENT_ID }}
           MCP_PROBE_CLIENT_SECRET: ${{ secrets.MCP_PROBE_CLIENT_SECRET }}
           HISTORY_PHASE: ${{ inputs.history_phase }}
+          SOURCE_REVISION: ${{ inputs.source_revision }}
         run: |
           if [[ "$HISTORY_PHASE" == "runtime-502" ]]; then
             env -u MCP_PROBE_TOKEN -u MCP_PROBE_CLIENT_ID -u MCP_PROBE_CLIENT_SECRET \
               node scripts/verify-finney-runtime-502.ts | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "treasury" ]]; then
             node scripts/verify-treasury-live.ts | tee mcp-conformance.log
+          elif [[ "$HISTORY_PHASE" == "native-source" ]]; then
+            [[ "$SOURCE_REVISION" =~ ^[0-9a-f]{40}$ ]]
+            git fetch --no-tags --depth=1 origin "$SOURCE_REVISION"
+            git worktree add --detach "$RUNNER_TEMP/native-source" FETCH_HEAD
+            env -u MCP_PROBE_TOKEN -u MCP_PROBE_CLIENT_ID -u MCP_PROBE_CLIENT_SECRET \
+              node scripts/verify-native-source-declarations.ts "$RUNNER_TEMP/native-source" "$SOURCE_REVISION" \
+              | tee mcp-conformance.log
           else
             node scripts/verify-subnet-history-live.ts "$HISTORY_PHASE" | tee mcp-conformance.log
           fi
