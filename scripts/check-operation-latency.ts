@@ -110,10 +110,7 @@ const STALE_MARGIN = 0.5;
  * Declared slow reads, keyed by operation family across surfaces.
  * Retire a declaration after every surface passes the stale threshold.
  */
-const DECLARED: Record<string, string> = {
-  "/api/v1/accounts/{ss58}/transfers":
-    "#10312 -- confirmed 2026-12-14 medians: REST 6531ms, MCP 6566ms, GraphQL 8642ms",
-};
+const DECLARED: Record<string, string> = {};
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
