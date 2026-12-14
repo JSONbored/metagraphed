@@ -49,6 +49,7 @@
     "chain-stake-transfers",
     "chain-stake-transfers-by-network",
     "chain-stream",
+    "chain-subnet-changes",
     "chain-subnet-lifecycle",
     "chain-tokenomics",
     "chain-transfer-pairs",

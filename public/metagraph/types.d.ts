@@ -2584,6 +2584,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chain/subnet-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List subnet changes across Finney
+         * @description Finney registrations, removals, transfers, token symbols and identity edits, newest first. Filter by netuid, kind, inclusive blocks or ISO timestamps. Pass next_cursor to continue. Changes without exact evidence use the first observed block. A null count means unavailable.
+         */
+        get: operations["chainSubnetChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chain/subnet-lifecycle": {
         parameters: {
             query?: never;
@@ -10203,6 +10223,54 @@ export interface components {
             /** @description SubtensorModule.NetworkImmunityPeriod -- how many blocks after registration a subnet cannot be deregistered. Null on a blob captured before this read existed. */
             network_immunity_period?: number | null;
             total_issuance_tao: number;
+        };
+        /** @description Finney subnet activity, newest first. For a shared block, subnets ascend and each timeline runs in reverse. Observed changes without proof have block_exact=false. */
+        ChainSubnetChangesArtifact: {
+            captured_at: string | null;
+            /** @description First block covered by every selected subnet history walk, if known. */
+            complete_from: number | null;
+            /** @description Entries on this page, or null when unavailable. */
+            count: number | null;
+            entries: {
+                /** @description True when the block is the change's own: a registration, a registration pruned by the next, a change the history walk recorded, or a uniquely matched finalized event. False when it is the state lane pass that first saw the change, which the change precedes. */
+                block_exact: boolean;
+                /** @description The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended. */
+                block_number: number;
+                /** @description For an owner or token change: `registration` when a new registration of the netuid made it, `transfer` within one registration; else null. */
+                cause: ("registration" | "transfer") | null;
+                /** @description An identity change's fields, each from and to; empty for every other kind. */
+                changes: components["schemas"]["SubnetTimelineChange"][];
+                event_index?: number;
+                event_method?: string;
+                /** @description The state pass that first observed a confirmed change. */
+                first_observed_block?: number;
+                /**
+                 * @description `registered`: the netuid was registered (NetworkRegisteredAt). `deregistered`: that registration ended. `owner_changed`: the owner coldkey or hotkey changed. `token_changed`: the token symbol changed. `identity_changed`: the identity's fields changed, listed in `changes`.
+                 * @enum {string}
+                 */
+                kind: "registered" | "deregistered" | "owner_changed" | "token_changed" | "identity_changed";
+                netuid: number;
+                /** @description The block's time; null when no time for it is held. */
+                observed_at: string | null;
+                /** @description The owner coldkey (SubnetOwner) the entry leaves in place. */
+                owner_coldkey: string | null;
+                /** @description The owner hotkey (SubnetOwnerHotkey); null before that storage item existed. */
+                owner_hotkey: string | null;
+                /** @description True when the entry lies before complete_from, so the record before it is not held. */
+                predates_capture: boolean;
+                previous_owner_coldkey: string | null;
+                previous_owner_hotkey: string | null;
+                previous_token_symbol: string | null;
+                /** @description The registration the entry belongs to; null for an identity change while the netuid was not registered. */
+                registered_at_block: number | null;
+                token_symbol: string | null;
+            }[];
+            limit: number;
+            next_cursor: string | null;
+            observed_block: number | null;
+            schema_version: number;
+            /** @description All matches before pagination. Null when the state read was unavailable. */
+            total: number | null;
         };
         ChainSubnetLifecycleArtifact: {
             entries: {
@@ -38386,6 +38454,159 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    chainSubnetChanges: {
+        parameters: {
+            query?: {
+                /** @description Subnet id (netuid). `0` is the root subnet -- a stake-allocation construct rather than a running subnet. It IS present in the registry collections, but it is excluded from application-subnet counts, and stake on it is denominated in TAO rather than in a subnet alpha token, so its economics are not directly comparable to a running subnet's. */
+                netuid?: number;
+                /** @description Restrict the result to this kind. Options are per-tool; see this parameter's enum. */
+                kind?: "registered" | "deregistered" | "owner_changed" | "token_changed" | "identity_changed";
+                /** @description Inclusive first block height of the range to read. Omit for an unbounded end. Must not be later than the range's upper bound. */
+                from_block?: number;
+                /** @description Inclusive last block height of the range to read. Omit for an unbounded end. Must not be earlier than the range's lower bound. */
+                to_block?: number;
+                /** @description Earliest instant, including the offset. Must not be later than the range's upper bound. */
+                since?: string;
+                /** @description Latest instant, including the offset. Must not be earlier than the range's lower bound. */
+                until?: string;
+                /** @description Pass next_cursor verbatim with the same filters. */
+                cursor?: string;
+                /** @description Maximum number of rows to return in one page (at most 100). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 50. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "complete_from": 1,
+                     *         "count": 1,
+                     *         "entries": [
+                     *           {
+                     *             "block_exact": false,
+                     *             "block_number": 5000000,
+                     *             "cause": "registration",
+                     *             "changes": [
+                     *               {
+                     *                 "field": "subnet_name",
+                     *                 "from": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+                     *                 "to": "5D7FVSM1fJM56zHJuMBuQ5LH32mkLni52JonoeppFrezvyHy"
+                     *               }
+                     *             ],
+                     *             "kind": "registered",
+                     *             "netuid": 7,
+                     *             "observed_at": "2026-06-01T00:00:00.000Z",
+                     *             "owner_coldkey": "example",
+                     *             "owner_hotkey": "example",
+                     *             "predates_capture": false,
+                     *             "previous_owner_coldkey": "example",
+                     *             "previous_owner_hotkey": "example",
+                     *             "previous_token_symbol": "example",
+                     *             "registered_at_block": 5000000,
+                     *             "token_symbol": "example"
+                     *           }
+                     *         ],
+                     *         "limit": 1,
+                     *         "next_cursor": "example",
+                     *         "observed_block": 5000000,
+                     *         "schema_version": 1,
+                     *         "total": 1
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["ChainSubnetChangesArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
             };
         };
     };

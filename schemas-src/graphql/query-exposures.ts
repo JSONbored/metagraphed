@@ -155,6 +155,13 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "When one subnet was registered or deregistered, newest first. Entries with predates_capture=true are older than detection and carry a null block_number -- a real answer, not a missing one. A subnet with no recorded transition resolves to an empty entry list, never null. Mirrors GET /api/v1/subnets/{netuid}/lifecycle.",
   },
   {
+    field: "chain_subnet_changes",
+    operation: "chain-subnet-changes",
+    returns: "ChainSubnetChanges!",
+    description:
+      "Finney subnet activity, newest first. Filter by subnet, change kind, inclusive block range or timestamps. Mirrors GET /api/v1/chain/subnet-changes.",
+  },
+  {
     field: "chain_subnet_lifecycle",
     operation: "chain-subnet-lifecycle",
     returns: "ChainSubnetLifecycle!",

@@ -314,6 +314,7 @@ import {
   SubnetHyperparametersArtifactSchema,
   SubnetHyperparamsHistoryArtifactSchema,
 } from "./routes/subnet-hyperparameters.ts";
+import { ChainSubnetChangesArtifactSchema } from "./routes/chain-subnet-changes.ts";
 import {
   ChainSubnetLifecycleArtifactSchema,
   SubnetLifecycleArtifactSchema,
@@ -1111,6 +1112,7 @@ register(
   "SubnetHyperparamsHistoryArtifact",
 );
 register(SubnetLifecycleArtifactSchema, "SubnetLifecycleArtifact");
+register(ChainSubnetChangesArtifactSchema, "ChainSubnetChangesArtifact");
 register(ChainSubnetLifecycleArtifactSchema, "ChainSubnetLifecycleArtifact");
 register(SubnetPerformanceArtifactSchema, "SubnetPerformanceArtifact");
 register(
@@ -1664,6 +1666,7 @@ export const OPENAPI_ZOD_COMPONENT_NAMES = [
   "SubnetHyperparametersArtifact",
   "SubnetHyperparamsHistoryArtifact",
   "SubnetLifecycleArtifact",
+  "ChainSubnetChangesArtifact",
   "ChainSubnetLifecycleArtifact",
   "SubnetPerformanceArtifact",
   "SubnetPerformanceHistoryArtifact",

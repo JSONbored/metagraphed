@@ -88,6 +88,12 @@ export interface SubnetStateStore {
    * block's time (src/subnet-timeline.ts builds the entries). Optional, so
    * a store built before the timeline declines it. */
   timeline?(netuid: number): Promise<SubnetTimelineRead | null>;
+  /** All subnet timelines at the common observation of both state families. */
+  timelines?(): Promise<{
+    observed_block: number;
+    observed_ms: number;
+    reads: Map<number, SubnetTimelineRead>;
+  } | null>;
 }
 
 /** One state.subnets row of a netuid: its owner keys (SS58; the hotkey is

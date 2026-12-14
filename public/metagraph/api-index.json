@@ -1247,6 +1247,15 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "chain-subnet-changes",
+      "path": "/metagraph/chain/subnet-changes.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/ChainSubnetChangesArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "chain-subnet-lifecycle",
       "path": "/metagraph/chain/subnet-lifecycle.json",
       "retirement": null,
@@ -3092,7 +3101,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 238,
+    "mainnet_only_route_count": 239,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },
@@ -10275,6 +10284,98 @@
               "csv"
             ],
             "type": "string"
+          }
+        }
+      ]
+    },
+    {
+      "artifact_path": "/metagraph/chain/subnet-changes.json",
+      "cache": "short",
+      "description": "Finney registrations, removals, transfers, token symbols and identity edits, newest first. Filter by netuid, kind, inclusive blocks or ISO timestamps. Pass next_cursor to continue. Changes without exact evidence use the first observed block. A null count means unavailable.",
+      "id": "chain-subnet-changes",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/chain/subnet-changes",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": [
+        {
+          "name": "netuid",
+          "schema": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Restrict the result to this kind. Options are per-tool; see this parameter's enum.",
+          "name": "kind",
+          "schema": {
+            "enum": [
+              "registered",
+              "deregistered",
+              "owner_changed",
+              "token_changed",
+              "identity_changed"
+            ],
+            "type": "string"
+          }
+        },
+        {
+          "description": "Inclusive first block height of the range to read. Omit for an unbounded end. Must not be later than the range's upper bound.",
+          "name": "from_block",
+          "schema": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Inclusive last block height of the range to read. Omit for an unbounded end. Must not be earlier than the range's lower bound.",
+          "name": "to_block",
+          "schema": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Earliest instant, including the offset. Must not be later than the range's upper bound.",
+          "name": "since",
+          "schema": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Latest instant, including the offset. Must not be earlier than the range's lower bound.",
+          "name": "until",
+          "schema": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Pass next_cursor verbatim with the same filters.",
+          "name": "cursor",
+          "schema": {
+            "maxLength": 39,
+            "pattern": "^\\d+\\.\\d+\\.\\d+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "limit",
+          "schema": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer",
+            "x-serving-bound": true
           }
         }
       ]

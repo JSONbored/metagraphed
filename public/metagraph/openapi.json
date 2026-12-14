@@ -5832,6 +5832,74 @@
       "ChainStakeTransfersCsv": {
         "value": "netuid,distinct_senders,transfers,transfers_per_sender\r\n1,4,40,10"
       },
+      "ChainSubnetChangesArtifactResponse": {
+        "value": {
+          "data": {
+            "captured_at": "2026-06-01T00:00:00.000Z",
+            "complete_from": 1,
+            "count": 1,
+            "entries": [
+              {
+                "block_exact": false,
+                "block_number": 5000000,
+                "cause": "registration",
+                "changes": [
+                  {
+                    "field": "subnet_name",
+                    "from": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+                    "to": "5D7FVSM1fJM56zHJuMBuQ5LH32mkLni52JonoeppFrezvyHy"
+                  }
+                ],
+                "kind": "registered",
+                "netuid": 7,
+                "observed_at": "2026-06-01T00:00:00.000Z",
+                "owner_coldkey": "example",
+                "owner_hotkey": "example",
+                "predates_capture": false,
+                "previous_owner_coldkey": "example",
+                "previous_owner_hotkey": "example",
+                "previous_token_symbol": "example",
+                "registered_at_block": 5000000,
+                "token_symbol": "example"
+              }
+            ],
+            "limit": 1,
+            "next_cursor": "example",
+            "observed_block": 5000000,
+            "schema_version": 1,
+            "total": 1
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "ChainSubnetLifecycleArtifactResponse": {
         "value": {
           "data": {
@@ -36004,6 +36072,259 @@
           "emission_gate_bar",
           "emission_bar_quantile",
           "emission_gate_exponent"
+        ],
+        "type": "object"
+      },
+      "ChainSubnetChangesArtifact": {
+        "additionalProperties": false,
+        "description": "Finney subnet activity, newest first. For a shared block, subnets ascend and each timeline runs in reverse. Observed changes without proof have block_exact=false.",
+        "properties": {
+          "captured_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "complete_from": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First block covered by every selected subnet history walk, if known."
+          },
+          "count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Entries on this page, or null when unavailable."
+          },
+          "entries": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "block_exact": {
+                  "description": "True when the block is the change's own: a registration, a registration pruned by the next, a change the history walk recorded, or a uniquely matched finalized event. False when it is the state lane pass that first saw the change, which the change precedes.",
+                  "type": "boolean"
+                },
+                "block_number": {
+                  "description": "The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended.",
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "cause": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "registration",
+                        "transfer"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "For an owner or token change: `registration` when a new registration of the netuid made it, `transfer` within one registration; else null."
+                },
+                "changes": {
+                  "description": "An identity change's fields, each from and to; empty for every other kind.",
+                  "items": {
+                    "$ref": "#/components/schemas/SubnetTimelineChange"
+                  },
+                  "type": "array"
+                },
+                "event_index": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "event_method": {
+                  "type": "string"
+                },
+                "first_observed_block": {
+                  "description": "The state pass that first observed a confirmed change.",
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "kind": {
+                  "description": "`registered`: the netuid was registered (NetworkRegisteredAt). `deregistered`: that registration ended. `owner_changed`: the owner coldkey or hotkey changed. `token_changed`: the token symbol changed. `identity_changed`: the identity's fields changed, listed in `changes`.",
+                  "enum": [
+                    "registered",
+                    "deregistered",
+                    "owner_changed",
+                    "token_changed",
+                    "identity_changed"
+                  ],
+                  "type": "string"
+                },
+                "netuid": {
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "observed_at": {
+                  "anyOf": [
+                    {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The block's time; null when no time for it is held."
+                },
+                "owner_coldkey": {
+                  "description": "The owner coldkey (SubnetOwner) the entry leaves in place.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "owner_hotkey": {
+                  "description": "The owner hotkey (SubnetOwnerHotkey); null before that storage item existed.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "predates_capture": {
+                  "description": "True when the entry lies before complete_from, so the record before it is not held.",
+                  "type": "boolean"
+                },
+                "previous_owner_coldkey": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "previous_owner_hotkey": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "previous_token_symbol": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "registered_at_block": {
+                  "anyOf": [
+                    {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The registration the entry belongs to; null for an identity change while the netuid was not registered."
+                },
+                "token_symbol": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "block_number",
+                "observed_at",
+                "block_exact",
+                "predates_capture",
+                "registered_at_block",
+                "cause",
+                "owner_coldkey",
+                "owner_hotkey",
+                "previous_owner_coldkey",
+                "previous_owner_hotkey",
+                "token_symbol",
+                "previous_token_symbol",
+                "changes",
+                "netuid"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "observed_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "All matches before pagination. Null when the state read was unavailable."
+          }
+        },
+        "required": [
+          "schema_version",
+          "observed_block",
+          "captured_at",
+          "complete_from",
+          "total",
+          "count",
+          "entries",
+          "limit",
+          "next_cursor"
         ],
         "type": "object"
       },
@@ -98406,6 +98727,199 @@
         "summary": "Read the realtime chain firehose over SSE or WebSocket",
         "tags": [
           "chain"
+        ]
+      }
+    },
+    "/api/v1/chain/subnet-changes": {
+      "get": {
+        "description": "Finney registrations, removals, transfers, token symbols and identity edits, newest first. Filter by netuid, kind, inclusive blocks or ISO timestamps. Pass next_cursor to continue. Changes without exact evidence use the first observed block. A null count means unavailable.",
+        "operationId": "chainSubnetChanges",
+        "parameters": [
+          {
+            "description": "Subnet id (netuid). `0` is the root subnet -- a stake-allocation construct rather than a running subnet. It IS present in the registry collections, but it is excluded from application-subnet counts, and stake on it is denominated in TAO rather than in a subnet alpha token, so its economics are not directly comparable to a running subnet's.",
+            "in": "query",
+            "name": "netuid",
+            "required": false,
+            "schema": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Restrict the result to this kind. Options are per-tool; see this parameter's enum.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "registered",
+                "deregistered",
+                "owner_changed",
+                "token_changed",
+                "identity_changed"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive first block height of the range to read. Omit for an unbounded end. Must not be later than the range's upper bound.",
+            "in": "query",
+            "name": "from_block",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Inclusive last block height of the range to read. Omit for an unbounded end. Must not be earlier than the range's lower bound.",
+            "in": "query",
+            "name": "to_block",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Earliest instant, including the offset. Must not be later than the range's upper bound.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Latest instant, including the offset. Must not be earlier than the range's lower bound.",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pass next_cursor verbatim with the same filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 39,
+              "pattern": "^\\d+\\.\\d+\\.\\d+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Maximum number of rows to return in one page (at most 100). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "x-serving-bound": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "ChainSubnetChangesArtifactResponse": {
+                    "$ref": "#/components/examples/ChainSubnetChangesArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ChainSubnetChangesArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "List subnet changes across Finney",
+        "tags": [
+          "chain",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
         ]
       }
     },

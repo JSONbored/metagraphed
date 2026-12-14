@@ -334,6 +334,7 @@ import {
 } from "./chain-prometheus.ts";
 import { buildSubnetHyperparams } from "./subnet-hyperparams.ts";
 import { buildSubnetHyperparamsHistory } from "./subnet-hyperparams-history.ts";
+import { subnetChanges } from "./subnet-changes.ts";
 import {
   buildChainSubnetLifecycle,
   buildSubnetLifecycle,
@@ -1028,6 +1029,7 @@ import type {
   QuerySubnet_Health_TrendsArgs,
   QuerySubnet_HistoryArgs,
   QuerySubnet_HyperparametersArgs,
+  QueryChain_Subnet_ChangesArgs,
   QueryChain_Subnet_LifecycleArgs,
   QuerySubnet_LifecycleArgs,
   QuerySubnet_Hyperparameters_HistoryArgs,
@@ -1391,6 +1393,10 @@ function assertRouteArgs(routePath: string, args: Record<string, unknown>) {
   throw new GraphQLError(error.message, {
     extensions: { code: "BAD_USER_INPUT" },
   });
+}
+
+function routeInputError(message: string) {
+  return new GraphQLError(message, { extensions: { code: "BAD_USER_INPUT" } });
 }
 
 // --- Pagination ---
@@ -2567,6 +2573,17 @@ const rootValue = {
       limit: safeLimit,
       offset: safeOffset,
     });
+  },
+
+  async chain_subnet_changes(
+    args: QueryChain_Subnet_ChangesArgs,
+    context: GqlContext,
+  ) {
+    // Dispatch checks individual bounds. The shared reader also checks
+    // relationships between bounds and continuation keys.
+    const result = await subnetChanges(context.env, args);
+    if (result.error) throw routeInputError(result.error.message);
+    return result.data;
   },
 
   async chain_subnet_lifecycle(
@@ -10395,11 +10412,7 @@ export function parseArgumentsAtDispatch(
         field,
         args ?? {},
       );
-      if (error) {
-        throw new GraphQLError(error.message, {
-          extensions: { code: "BAD_USER_INPUT" },
-        });
-      }
+      if (error) throw routeInputError(error.message);
       // The caller's arguments win, EXCEPT where the parse resolved something
       // the caller cannot see: a clamped page bound, or a published default for
       // an argument they omitted. Merging the parse wholesale would hand the

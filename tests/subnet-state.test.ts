@@ -471,6 +471,48 @@ describe("confirmed subnet changes", () => {
   });
 });
 
+test("the network page stops at the last common pass across families", async () => {
+  assert.equal(await store.timelines!(), null);
+  const rows = [subnetRow(1, 10), subnetRow(2, 20)];
+  await write({ family: "subnets", block_number: 100, range: whole, rows });
+  assert.equal(await store.timelines!(), null);
+  const identities = (block: number) =>
+    write({
+      family: "subnet-identities",
+      block_number: block,
+      range: whole,
+      rows: [identity(1, "one")],
+    });
+  await identities(100);
+  await write({
+    family: "subnets",
+    block_number: 200,
+    range: whole,
+    rows: [subnetRow(1, 50)],
+  });
+  const early = await store.timelines!();
+  assert.equal(early?.observed_block, 100);
+  assert.equal(early.reads.get(2)!.subnets[0]!.valid_to, null);
+  assert.deepEqual(
+    timelineEntries(early.reads.get(1)!).map((entry) => entry.kind),
+    ["registered", "identity_changed"],
+  );
+  await identities(200);
+  await db.exec(`
+    INSERT INTO state.subnet_history
+      (netuid, subnets_floor, identities_floor, complete_from, exact_from, block_number)
+    VALUES (1, 100, 100, 0, 0, 100), (2, 100, 100, 0, NULL, 100)`);
+  const full = await store.timelines!();
+  assert.equal(full?.observed_block, 200);
+  assert.equal(full.reads.get(1)!.walk?.exact_from, 0);
+  assert.equal(full.reads.get(2)!.walk?.exact_from, null);
+  for (const id of [1, 2])
+    assert.deepEqual(
+      timelineEntries(full.reads.get(id)!),
+      timelineEntries((await store.timeline!(id))!),
+    );
+});
+
 describe("owners", () => {
   test("owners now, a subnet's owner ledger and its burn hotkey", async () => {
     const subnets = (block: number, rows: unknown[]) =>
