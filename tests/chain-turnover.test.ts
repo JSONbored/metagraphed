@@ -178,10 +178,12 @@ describe("buildChainTurnover", () => {
 
   test("pages through ties beyond the 100-row cap without paging the rollup", () => {
     const ids = Array.from({ length: 139 }, (_, i) => i);
-    const rows = [...ids].reverse().flatMap((id) => [
-      vrow(START, id, `validator-${id}`),
-      vrow(END, id, `validator-${id}`),
-    ]);
+    const rows = [...ids]
+      .reverse()
+      .flatMap((id) => [
+        vrow(START, id, `validator-${id}`),
+        vrow(END, id, `validator-${id}`),
+      ]);
     const options = { startDate: START, endDate: END, window: "30d" };
     const page = (offset: number) =>
       buildChainTurnover(rows, { ...options, offset, limit: 100 });

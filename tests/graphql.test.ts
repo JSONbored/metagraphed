@@ -18195,9 +18195,20 @@ describe("graphql — chain_turnover (#5686, Postgres-tier + cold-store fallback
     assert.equal(body.errors[0].extensions.code, "BAD_USER_INPUT");
   });
 
-  test("a negative offset is a GraphQL input error", async () => {
-    const { body } = await gql(turnoverQuery("(offset: -1)"));
-    assert.equal(body.errors[0].extensions.code, "BAD_USER_INPUT");
+  test("GraphQL clamps a negative serving offset to the first row", async () => {
+    let capturedUrl: URL | undefined;
+    const env = {
+      METAGRAPH_NEURONS_SOURCE: "data-api",
+      DATA_API: {
+        fetch: async (req: Request) => {
+          capturedUrl = new URL(req.url);
+          return Response.json({});
+        },
+      },
+    };
+    const { body } = await gql(turnoverQuery("(offset: -1)"), env);
+    assert.equal(body.errors, undefined);
+    assert.equal(capturedUrl!.searchParams.get("offset"), "0");
   });
 });
 

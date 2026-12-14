@@ -8179,10 +8179,7 @@ const rootValue = {
     const params = new URLSearchParams();
     params.set("window", requestedWindow);
     params.set("limit", String(safeLimit));
-    if (offset != null) {
-      assertRouteArgs("/api/v1/chain/turnover", { offset });
-      params.set("offset", String(offset));
-    }
+    params.set("offset", String(clampOffset(offset)));
     // Same tryDataApiTier(METAGRAPH_NEURONS_SOURCE) -> buildChainTurnover([])
     // fallback contract REST's handleChainTurnover uses: unlike the chain_weights
     // family there is no D1 live-rollup loader here (the churn needs two
