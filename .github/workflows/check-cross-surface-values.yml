@@ -18,10 +18,10 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: Compare all groups or recheck subnet discovery and history
+        description: Compare all groups, focused subnet reads or every Finney subnet
         type: choice
         default: full
-        options: [full, subnet-reads]
+        options: [full, subnet-reads, subnet-catalog]
 
 permissions:
   contents: read

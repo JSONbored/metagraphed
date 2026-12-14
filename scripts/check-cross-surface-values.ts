@@ -27,6 +27,13 @@ import { buildSchema } from "graphql";
 import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
 import { mcpRpc } from "./mcp-catalog.ts";
 import {
+  catalogIndex,
+  catalogRead,
+  compareDirectory,
+  compareTimeline,
+  subnetPageQuery,
+} from "./lib/finney-catalog.ts";
+import {
   projectionIssue,
   sharedEconomicsBlock,
   SUBNET_PROJECTIONS,
@@ -739,9 +746,62 @@ export function formatReport(report: CrossSurfaceReport): string {
   return lines.join("\n");
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+async function checkFinneyCatalog() {
+  const directory = await catalogRead(
+    "REST directory",
+    () => restBody("/api/v1/subnets"),
+    sleep,
+  );
+  const index = catalogIndex(directory);
+  const graphqlPages = await compareDirectory(index, "graphql", (cursor) => {
+    const query = subnetPageQuery(cursor === null ? null : String(cursor));
+    const plan = {
+      field: "subnets",
+      query,
+      narrowQuery: query,
+      mirrors: "/api/v1/subnets",
+    };
+    return catalogRead("GraphQL directory", () => graphqlField(plan), sleep);
+  });
+  const mcpPages = await compareDirectory(index, "mcp", async (cursor) => {
+    await sleep(CALL_SPACING_MS);
+    return catalogRead(
+      "MCP directory",
+      () => mcpTool("list_subnets", { limit: 100, cursor: cursor ?? 0 }),
+      sleep,
+    );
+  });
+  console.log(
+    `Matched ${index.size} Finney subnets across REST, ${graphqlPages} GraphQL pages and ${mcpPages} MCP pages.`,
+  );
+  let entries = 0;
+  for (const netuid of index.keys()) {
+    await sleep(CALL_SPACING_MS);
+    const rest = await catalogRead(
+      `SN${netuid} REST timeline`,
+      () => restBody(`/api/v1/subnets/${netuid}/timeline`),
+      sleep,
+    );
+    await sleep(CALL_SPACING_MS);
+    const mcp = await catalogRead(
+      `SN${netuid} MCP timeline`,
+      () => mcpTool("get_subnet_timeline", { netuid }),
+      sleep,
+    );
+    const count = compareTimeline(netuid, rest, mcp);
+    entries += count;
+    process.stderr.write(`SN${netuid} matched ${count} timeline entries\n`);
+  }
+  console.log(
+    `Matched ${index.size} exact REST and MCP timelines from genesis with ${entries} ordered entries.`,
+  );
+}
+
+async function main() {
   await prepareMcpProbe(MCP_ENDPOINT);
   mcpProbeRequest(MCP_ENDPOINT, "cross-surface-values");
+  if (process.env.CROSS_SURFACE_SCOPE === "subnet-catalog")
+    return checkFinneyCatalog();
   const subnetReadsOnly = process.env.CROSS_SURFACE_SCOPE === "subnet-reads";
   const report = await run(subnetReadsOnly);
   console.log(formatReport(report));
@@ -766,3 +826,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(1);
   }
 }
+
+if (import.meta.url === `file://${process.argv[1]}`) await main();
