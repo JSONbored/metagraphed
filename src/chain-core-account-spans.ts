@@ -253,6 +253,57 @@ async function readSpans(
   return rows.map((row) => Number(row.span));
 }
 
+/**
+ * An account busy staking can have years of account spans but very few
+ * transfers. Migrations 0105 and 0111 already index those by each side.
+ * Use only their block bounds, never the folded amounts or counts. One
+ * extra pair detects a truncated directory, including ties in the last
+ * span. A busy side, an unfinished fill or an unavailable index falls back
+ * to the account directory.
+ */
+async function transferRanges(
+  store: ChainViewsStore,
+  core: string,
+  side: 1 | 2,
+  account: string,
+  low: number,
+  high: number,
+): Promise<[number, number][] | undefined> {
+  const column = side === 2 ? "sender" : "recipient";
+  const pairs = await store
+    .query<{ ready: boolean; first_block: unknown; last_block: unknown }>(
+      "SELECT f.ready, p.first_block, p.last_block FROM (SELECT NOT EXISTS (" +
+        "SELECT FROM chain.transfer_pair_fill WHERE network_id = ? " +
+        "AND pending_through >= first_block AND pending_through >= ?) AS ready) f " +
+        "LEFT JOIN (SELECT first_block, last_block FROM chain.transfer_pair_spans " +
+        `WHERE network_id = ? AND ${column} = ?::bigint AND span BETWEEN ? AND ? ` +
+        "ORDER BY span DESC LIMIT ?) p ON f.ready ORDER BY p.last_block DESC",
+      [
+        core,
+        low,
+        core,
+        account,
+        Math.floor(low / 1000),
+        Math.floor(high / 1000),
+        SPANS_PER_READ + 1,
+      ],
+    )
+    .catch(() => undefined);
+  if (!pairs?.[0]?.ready || pairs.length > SPANS_PER_READ) return undefined;
+  const ranges: [number, number][] = [];
+  for (const pair of pairs) {
+    if (pair.first_block == null) continue;
+    const first = Math.max(low, Number(pair.first_block));
+    const last = Math.min(high, Number(pair.last_block));
+    if (first > last) continue;
+    const previous = ranges.at(-1);
+    if (previous && previous[0] <= last + 1) {
+      previous[0] = Math.min(previous[0], first);
+    } else ranges.push([first, last]);
+  }
+  return ranges;
+}
+
 /** The rendered row: chain.account_event_rows' columns, each lookup on its row. */
 const RENDER =
   "SELECT r.block_number, r.event_index, r.extrinsic_index, k.name AS event_kind, " +
@@ -345,6 +396,7 @@ async function readThroughSpans(
   predicates: { text: string; values: unknown[] },
   limit: number,
   aggregate: boolean,
+  transfersOnly: boolean,
 ): Promise<SpanRow[] | undefined> {
   if (aggregate) {
     const spans = await readSpans(
@@ -367,19 +419,16 @@ async function readThroughSpans(
     }
     return rows;
   }
+  const transfers = transfersOnly
+    ? await transferRanges(store, core, side, account, low, high)
+    : undefined;
   const rows: SpanRow[] = [];
   let top = high;
   while (rows.length < limit && top >= low) {
-    const spans = await readSpans(
-      store,
-      core,
-      side,
-      account,
-      low,
-      top,
-      SPANS_PER_READ,
-    );
-    const ranges = spanRanges(spans, low, top);
+    const spans = transfers
+      ? []
+      : await readSpans(store, core, side, account, low, top, SPANS_PER_READ);
+    const ranges = transfers ?? spanRanges(spans, low, top);
     for (
       let at = 0, size = 1;
       at < ranges.length && rows.length < limit;
@@ -437,6 +486,7 @@ async function readOne(
       predicates,
       limit,
       aggregate,
+      read.kinds?.length === 1 && read.kinds[0] === "Transfer",
     );
     if (rows !== undefined) return rows;
   }

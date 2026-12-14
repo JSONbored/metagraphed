@@ -16,8 +16,10 @@ import {
   readAccountCounterpartiesKeyed,
 } from "../src/chain-core-counterparties.ts";
 import {
+  type AccountTransfersQuery,
   loadAccountCounterpartiesColdTier,
   loadAccountCounterpartiesRead,
+  loadAccountTransfersColdTier,
 } from "../src/account-feeds-cold-tier.ts";
 import { loadIndexedAccountFeedPage } from "../src/indexed-account-feeds.ts";
 import {
@@ -239,6 +241,86 @@ async function fromGenesis(body: () => Promise<void>) {
     await db.exec("ROLLBACK");
   }
 }
+
+describe("transfer pages through the sender and recipient indexes", () => {
+  const directory = "FROM chain.transfer_pair_spans";
+  const ordinary = "FROM chain.account_event_spans";
+  const unavailable: ChainViewsStore = {
+    query: async <R>(text: string, values?: unknown[]) => {
+      if (text.includes(directory)) throw new Error("unavailable index");
+      return store.query<R>(text, values);
+    },
+  };
+  const page = (
+    account: string,
+    query: AccountTransfersQuery,
+    source = store,
+  ) =>
+    loadAccountTransfersColdTier(
+      { ...env, NATIVE_CHAIN_READ_STORE: { store: source } } as never,
+      account,
+      query,
+    );
+
+  test("the exact events, offsets and cursors match the account walk", async () => {
+    await fromGenesis(async () => {
+      const compare = async (account: string, query: AccountTransfersQuery) => {
+        sent.length = 0;
+        const fast = await page(account, query);
+        assert.ok(fast);
+        assert.ok(sent.some((text) => text.includes(directory)));
+        assert.ok(!sent.some((text) => text.includes(ordinary)));
+        assert.deepEqual(fast, await page(account, query, unavailable));
+        assert.ok(sent.some((text) => text.includes(ordinary)));
+        return fast;
+      };
+      const sentPage = await compare(A, {
+        limit: 50,
+        direction: "sent",
+        blockStart: BASE + 520,
+        blockEnd: BASE + 630,
+        offset: 7,
+      });
+      assert.ok(sentPage.transfers.some((row) => row.amount_tao === null));
+      assert.ok(sentPage.transfers.some((row) => row.to === null));
+      await compare(A, { limit: 20, direction: "received" });
+      const first = await compare(D, { limit: 17 });
+      assert.ok(first.next_cursor);
+      const next = await compare(D, { limit: 17, cursor: first.next_cursor });
+      assert.equal(next.transfer_count, 13);
+      assert.equal((await compare(E, { limit: 10 })).transfer_count, 1);
+      const old = await compare(E, { limit: 10, blockEnd: BASE + BLOCKS - 3 });
+      assert.equal(old.transfer_count, 0);
+    });
+  });
+
+  test("pending and truncated directories both use the account walk", async () => {
+    await fromGenesis(async () => {
+      const query = { limit: 15, direction: "sent" };
+      const expected = await page(A, query, unavailable);
+      assert.ok(expected?.transfer_count);
+      const truncated: ChainViewsStore = {
+        query: async <R>(text: string, values?: unknown[]) =>
+          text.includes(directory)
+            ? Array<R>(257).fill({ ready: true } as R)
+            : store.query<R>(text, values),
+      };
+      sent.length = 0;
+      assert.deepEqual(await page(A, query, truncated), expected);
+      assert.ok(sent.some((text) => text.includes(ordinary)));
+      await db.exec(
+        `INSERT INTO chain.transfer_pair_fill VALUES ('finney', ${BASE}, ${BASE + 20}, ${BASE + 10})`,
+      );
+      sent.length = 0;
+      assert.deepEqual(await page(A, query), expected);
+      assert.ok(sent.some((text) => text.includes(ordinary)));
+      sent.length = 0;
+      const newer = await page(A, { ...query, blockStart: BASE + 11 });
+      assert.deepEqual(newer, expected);
+      assert.ok(!sent.some((text) => text.includes(ordinary)));
+    });
+  });
+});
 
 describe("an account's counterparties from its transfer spans", () => {
   test.each([
