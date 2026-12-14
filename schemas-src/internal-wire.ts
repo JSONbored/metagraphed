@@ -357,6 +357,19 @@ export const AbuseScanAnomaliesResponseSchema = z.object({
  */
 export const EmbedManifestSchema = z.record(z.string(), z.string());
 
+/** Only the identity fields needed to decide which manifests can write. */
+export const RegistryRegistrationsSchema = z.object({
+  network: z.literal("finney"),
+  subnets: z
+    .array(
+      z.object({
+        netuid: z.int().min(0),
+        registered_at_block: z.int().min(0),
+      }),
+    )
+    .min(1),
+});
+
 /**
  * The resync lane's KV pass state.
  *

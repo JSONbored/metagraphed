@@ -175,6 +175,14 @@ describe("buildRegistrySyncPayload", () => {
   });
 });
 
+const snapshot = {
+  network: "finney",
+  subnets: [
+    { netuid: 1, registered_at_block: 10 },
+    { netuid: 7, registered_at_block: 20 },
+  ],
+};
+
 function branch(sha: string) {
   return Response.json({ object: { type: "commit", sha } });
 }
@@ -195,6 +203,9 @@ describe("the cursor", () => {
         return new Response(JSON.stringify({ files: opts.files ?? [] }));
       if (url.startsWith("https://raw.githubusercontent.com/")) {
         if (opts.raw) return opts.raw(url, init);
+        if (url.endsWith("/native/finney-subnets.json")) {
+          return Response.json(snapshot);
+        }
         const path = decodeURIComponent(url.split("/").slice(6).join("/"));
         const overlay = opts.contents?.[path];
         if (!overlay) return new Response("no", { status: 404 });
@@ -273,7 +284,13 @@ describe("the cursor", () => {
       raw: (url, init) => {
         reads.push(url);
         assert.equal(new Headers(init?.headers).get("authorization"), null);
-        return Response.json({ netuid: 7, slug: "apex", name: "Apex" });
+        if (url.includes("/native/")) return Response.json(snapshot);
+        return Response.json({
+          netuid: 7,
+          slug: "apex",
+          name: "Apex",
+          registered_at_block: 20,
+        });
       },
     });
     try {
@@ -294,9 +311,74 @@ describe("the cursor", () => {
       assert.equal(store.read(), "head2");
       assert.deepEqual(reads, [
         "https://raw.githubusercontent.com/JSONbored/metagraphed/base1/registry/subnets/apex.json",
+        "https://raw.githubusercontent.com/JSONbored/metagraphed/head2/registry/native/finney-subnets.json",
       ]);
     } finally {
       restore();
+    }
+  });
+
+  test("a removal or edit of a previous team's file cannot touch its successor", async () => {
+    const old = { netuid: 7, name: "Old", slug: "old", registered_at_block: 9 };
+    const restore = stubGitHub({
+      head: "head2",
+      files: [
+        { filename: "registry/subnets/old.json", status: "removed" },
+        { filename: "registry/subnets/closed.json", status: "modified" },
+      ],
+      contents: {
+        "registry/subnets/old.json": old,
+        "registry/subnets/closed.json": {
+          ...old,
+          registered_at_block: 20,
+          held_until_block: 25,
+        },
+      },
+    });
+    try {
+      const store = kv("base1");
+      const result = await runRegistrySyncLane(ENV, {
+        kv: store,
+        registrySyncApi: { fetch: async () => assert.fail("historical write") },
+      });
+      assert.equal(result.ok, true);
+      assert.equal(result.files, 2);
+      assert.equal(result.reason, "nothing to write");
+      assert.equal(store.read(), "head2");
+    } finally {
+      restore();
+    }
+  });
+
+  test("an unreadable snapshot or provider prevents even a partial write", async () => {
+    for (const filename of [
+      "registry/native/finney-subnets.json",
+      "registry/providers/p.json",
+    ]) {
+      const restore = stubGitHub({
+        head: "head2",
+        files: [
+          { filename: "registry/providers/p.json" },
+          { filename: "registry/subnets/a.json" },
+        ],
+        raw: (url) => {
+          if (url.endsWith(filename)) return Response.json({});
+          if (url.includes("/providers/")) return Response.json({ id: "p" });
+          return Response.json({ netuid: 7, slug: "a", name: "A" });
+        },
+      });
+      try {
+        const store = kv("base1");
+        const result = await runRegistrySyncLane(ENV, {
+          kv: store,
+          registrySyncApi: { fetch: async () => assert.fail("partial write") },
+        });
+        assert.equal(result.ok, false);
+        assert.equal(result.detail, filename);
+        assert.equal(store.read(), "base1");
+      } finally {
+        restore();
+      }
     }
   });
 
@@ -384,6 +466,7 @@ describe("the cursor", () => {
           netuid: 7,
           slug: "apex",
           name: "Apex",
+          registered_at_block: 20,
           surfaces: [],
         },
       },
@@ -413,6 +496,7 @@ describe("the cursor", () => {
           netuid: 7,
           slug: "apex",
           name: "Apex",
+          registered_at_block: 20,
           surfaces: [],
         },
       },
@@ -604,7 +688,13 @@ describe("the lane records a durable verdict", () => {
         return new Response(
           JSON.stringify({ files: [{ filename: "registry/subnets/a.json" }] }),
         );
-      return Response.json({ netuid: 1, slug: "a", name: "A", surfaces: [] });
+      if (url.includes("/native/")) return Response.json(snapshot);
+      return Response.json({
+        netuid: 1,
+        slug: "a",
+        name: "A",
+        registered_at_block: 10,
+      });
     }) as typeof fetch;
     try {
       const sink = laneDb();
