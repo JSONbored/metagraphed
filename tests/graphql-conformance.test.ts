@@ -6,15 +6,21 @@
 // tests/mcp-conformance.test.ts draws for its MCP sibling (#10215).
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
-import { buildSchema, parse } from "graphql";
+import { buildSchema, parse, validate } from "graphql";
 import { SDL } from "../generated/graphql/schema.ts";
 import {
+  sharedQuoteBlock,
+  sharedTaoWindow,
+} from "../scripts/check-cross-surface-values.ts";
+import {
+  execute,
   numericDivergences,
   planAll,
   planFor,
   restFixturePath,
 } from "../scripts/check-graphql-conformance.ts";
 import {
+  BLOCK_EVENTS_HEIGHT,
   concreteRoute,
   EVM_TRANSACTION_SUBJECT,
   SUBJECTS,
@@ -24,6 +30,41 @@ import { mirroredRoute } from "../scripts/lib/graphql-mirrors.ts";
 
 const schema = buildSchema(SDL);
 const queryFields = schema.getQueryType()!.getFields();
+
+describe("production GraphQL transport", () => {
+  const query = "{ runtime { current_spec_version } }";
+
+  test("temporary HTML replies are retried before JSON decoding", async () => {
+    const statuses = [429, 502, 503, 504];
+    const answer = { data: { runtime: { current_spec_version: 502 } } };
+    const fetchImpl = async () => {
+      const status = statuses.shift();
+      return status
+        ? new Response("<!DOCTYPE html>", { status })
+        : Response.json(answer);
+    };
+    assert.deepEqual(await execute(query, fetchImpl, 0), answer);
+  });
+
+  test("persistent and unexpected HTML are findings with bounded reads", async () => {
+    for (const status of [503, 200]) {
+      let calls = 0;
+      const response = await execute(
+        query,
+        async () => {
+          calls += 1;
+          return new Response("<html>", { status });
+        },
+        0,
+      );
+      assert.equal(calls, status === 503 ? 5 : 1);
+      assert.equal(
+        response.errors[0].message,
+        `Non-JSON GraphQL reply (HTTP ${status})`,
+      );
+    }
+  });
+});
 
 describe("the GraphQL conformance sweep plans a real query per field", () => {
   test("every Query field is planned, or named as unfixtured", () => {
@@ -115,12 +156,80 @@ describe("the GraphQL conformance sweep plans a real query per field", () => {
     assert.equal(restFixturePath("/api/v1/example/{unknown}"), null);
   });
 
-  test("a field whose required argument has no fixture is reported, not guessed", () => {
-    const { unfixtured } = planAll(schema);
-    // Guessing an amount for a stake quote would report the guess's failure as
-    // the field's.
-    assert.ok(unfixtured.length >= 1);
-    for (const name of unfixtured) assert.ok(queryFields[name], name);
+  test("quotes match units and positions across three reads", () => {
+    for (const field of ["subnet_stake_quote", "swap_quote", "stake_fee"]) {
+      const plan = planFor(queryFields[field]);
+      assert.ok(plan?.mirrors);
+      assert.deepEqual(validate(schema, parse(plan.query)), []);
+      const path = concreteRoute(plan.mirrors);
+      assert.ok(path);
+      assert.equal(restFixturePath(plan.mirrors), path);
+      const params = new URL(path, "https://api.metagraph.sh").searchParams;
+      const args = toolArguments(plan.mirrors);
+      const expected =
+        field === "stake_fee"
+          ? {
+              amount: "1000000000",
+              origin_coldkey: SUBJECTS.ss58,
+              destination_hotkey: SUBJECTS.ss58,
+              destination_netuid: 64,
+            }
+          : field === "swap_quote"
+            ? { amount: "1000000000", direction: "tao_for_alpha" }
+            : { amount: 1 };
+      for (const [name, value] of Object.entries(expected)) {
+        assert.equal(params.get(name), String(value));
+        assert.equal(args[name], value);
+        assert.ok(plan.query.includes(`${name}: ${JSON.stringify(value)}`));
+      }
+    }
+  });
+
+  test("a simulation comparison requires one observed height", () => {
+    const first = { block_number: 9_695_241 };
+    const next = { block_number: 9_695_242 };
+    assert.ok(sharedQuoteBlock([first, first, first]));
+    assert.ok(!sharedQuoteBlock([first, next, next]));
+    assert.ok(!sharedQuoteBlock([first, first, { block_number: null }]));
+    assert.ok(!sharedQuoteBlock([{}, {}, {}]));
+  });
+
+  test("TAO/USD comparisons require the same first and last observations", () => {
+    const plan = planFor(queryFields.tao_usd);
+    assert.ok(plan);
+    assert.deepEqual(validate(schema, parse(plan.query)), []);
+    assert.match(plan.query, /oldest_observed_at/);
+    assert.match(plan.query, /latest \{[^}]*observed_at/);
+    const row = {
+      oldest_observed_at: "2026-12-13T08:05:11Z",
+      latest: { observed_at: "2026-12-14T08:03:59Z" },
+    };
+    const later = "2026-12-14T08:04:59Z";
+    const next = { ...row, latest: { observed_at: later } };
+    const aged = { ...row, oldest_observed_at: "2026-12-13T08:06:11Z" };
+    assert.ok(sharedTaoWindow([row, row, row]));
+    assert.ok(!sharedTaoWindow([row, next, next]));
+    assert.ok(!sharedTaoWindow([row, aged, row]));
+    assert.ok(!sharedTaoWindow([{}, {}, {}]));
+    assert.ok(!sharedTaoWindow([row, row, { ...row, latest: null }]));
+  });
+
+  test("raw block events use a numeric height in MCP", () => {
+    const plan = planFor(queryFields.block_chain_events);
+    assert.ok(plan?.mirrors);
+    assert.deepEqual(validate(schema, parse(plan.query)), []);
+    assert.ok(plan.query.includes(`block_number: ${BLOCK_EVENTS_HEIGHT}`));
+    const path = `/api/v1/blocks/${BLOCK_EVENTS_HEIGHT}/chain-events`;
+    assert.equal(concreteRoute(plan.mirrors), path);
+    assert.equal(restFixturePath(plan.mirrors), path);
+    const args = toolArguments(plan.mirrors);
+    assert.equal(args.block_number, BLOCK_EVENTS_HEIGHT);
+    assert.ok(!("ref" in args));
+  });
+
+  test("an unknown required argument is still reported without a guess", () => {
+    const example = buildSchema("type Query { foo(missing: Int!): Int }");
+    assert.deepEqual(planAll(example).unfixtured, ["foo"]);
   });
 });
 

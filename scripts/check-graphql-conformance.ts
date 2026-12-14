@@ -62,8 +62,11 @@ import type {
 } from "graphql";
 import { SDL } from "../generated/graphql/schema.ts";
 import {
+  BLOCK_EVENTS_HEIGHT,
+  BLOCK_EVENTS_ROUTE,
   concreteRoute,
   EVM_TRANSACTION_SUBJECT,
+  READ_QUERIES,
   SUBJECTS,
 } from "./conformance-subjects.ts";
 import { mirroredRoute } from "./lib/graphql-mirrors.ts";
@@ -86,8 +89,8 @@ const CALL_SPACING_MS = Number(
   process.env.GRAPHQL_CONFORMANCE_SPACING_MS ?? 900,
 );
 const REQUEST_TIMEOUT_MS = 30000;
-const RATE_LIMIT_RETRIES = 4;
-const RATE_LIMIT_BACKOFF_MS = 2000;
+const READ_RETRIES = 4;
+const READ_BACKOFF_MS = 2000;
 
 /**
  * How much of each field's answer to ask for.
@@ -107,9 +110,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * Concrete values for the arguments a field REQUIRES.
  *
  * The same subjects the parity gates use, so a field that declines here is
- * declining for the same reason its REST twin would. Optional arguments are
- * left out entirely: a field's default answer is the one a caller gets first,
- * and it is the one nothing had ever checked.
+ * declining for the same reason its REST twin would. Supply optional fields
+ * only when a route requires a combination, such as a complete position.
  */
 const ARGUMENT_FIXTURES: Record<string, unknown> = {
   netuid: 64,
@@ -152,6 +154,7 @@ const FIELD_ARGUMENT_FIXTURES: Record<string, Record<string, unknown>> = {
   provider_endpoints: { slug: "opentensor" },
   provider_detail: { slug: "opentensor" },
   evm_transaction: { hash: EVM_TRANSACTION_SUBJECT.hash },
+  block_chain_events: { block_number: BLOCK_EVENTS_HEIGHT },
 };
 
 export interface FieldPlan {
@@ -223,6 +226,12 @@ function selectionFor(type: GraphQLNamedType, depth: number): string {
     const nested = selectionFor(named, depth + 1);
     if (nested) branches.push(`${field.name} ${nested}`);
   }
+  // The rolling 24-hour series needs both boundaries to compare its counts.
+  if (type.name === "TaoUsd") {
+    for (const key of ["oldest_observed_at", "point_limit_reached"]) {
+      if (!leaves.includes(key)) leaves.push(key);
+    }
+  }
   const selected = [...leaves, ...branches];
   return selected.length > 0 ? `{ ${selected.join(" ")} }` : "";
 }
@@ -240,10 +249,13 @@ function argumentLiteral(value: unknown): string {
 export function planFor(
   field: GraphQLField<unknown, unknown>,
 ): FieldPlan | null {
-  const required = field.args.filter((arg: GraphQLArgument) =>
-    String(arg.type).endsWith("!"),
+  const mirrors = mirroredRoute(field.description);
+  const inputs = READ_QUERIES[mirrors ?? ""] ?? {};
+  const required = field.args.filter(
+    (arg: GraphQLArgument) =>
+      String(arg.type).endsWith("!") || Object.hasOwn(inputs, arg.name),
   );
-  const overrides = FIELD_ARGUMENT_FIXTURES[field.name] ?? {};
+  const overrides = { ...FIELD_ARGUMENT_FIXTURES[field.name], ...inputs };
   const supplied: string[] = [];
   for (const arg of required) {
     const value =
@@ -261,7 +273,7 @@ export function planFor(
     // being too big, not the field being broken, and reporting it as a
     // finding would be reporting our own probe.
     narrowQuery: `{ ${field.name}${args} ${selectionFor(getNamedType(field.type), MAX_DEPTH)} }`,
-    mirrors: mirroredRoute(field.description),
+    mirrors,
   };
 }
 
@@ -283,39 +295,46 @@ export function planAll(schema: GraphQLSchema): {
   return { plans, unfixtured };
 }
 
-async function execute(query: string): Promise<Row> {
+export async function execute(
+  query: string,
+  fetchImpl = fetch,
+  backoffMs = READ_BACKOFF_MS,
+): Promise<Row> {
   for (let attempt = 0; ; attempt += 1) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-    let body: Row;
-    let status: number;
     try {
-      const res = await fetch(ENDPOINT, {
+      const res = await fetchImpl(ENDPOINT, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ query }),
         signal: controller.signal,
       });
-      status = res.status;
-      body = (await res.json()) as Row;
+      // The gateway can return HTML on a temporary refusal. Check the
+      // status before decoding so a single reply cannot abort the sweep.
+      if ([429, 502, 503, 504].includes(res.status) && attempt < READ_RETRIES) {
+        await res.body?.cancel();
+      } else {
+        try {
+          return (await res.json()) as Row;
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error;
+          const message = `Non-JSON GraphQL reply (HTTP ${res.status})`;
+          return { errors: [{ message }] };
+        }
+      }
     } finally {
       clearTimeout(timer);
     }
-    // A rate-limited call is not a result. Retrying rather than reporting it
-    // keeps "this field is broken" out of the same bucket as "we asked too
-    // fast" -- the one distinction a conformance report must not lose.
-    if (status === 429 && attempt < RATE_LIMIT_RETRIES) {
-      await sleep(RATE_LIMIT_BACKOFF_MS * (attempt + 1));
-      continue;
-    }
-    return body;
+    await sleep(backoffMs * (attempt + 1));
   }
 }
 
 export function restFixturePath(path: string): string | null {
   const concrete = concreteRoute(path);
   if (concrete && concrete.includes("?")) return concrete;
-  if (path === EVM_TRANSACTION_SUBJECT.route) return concrete;
+  if (path === EVM_TRANSACTION_SUBJECT.route || path === BLOCK_EVENTS_ROUTE)
+    return concrete;
   let resolved = path;
   const fixtures =
     path === "/api/v1/adapters/{slug}"

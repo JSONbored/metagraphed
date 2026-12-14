@@ -121,6 +121,16 @@ describe("the latency sweep's MCP tools", () => {
       `the sweep sees ${names.size} tools, no more than the ${MCP_DISCOVERY_TOOL_NAMES.length} discovery tools`,
     );
     assert.ok(beyond.length > 0, "no tool beyond the discovery profile");
+    const args = new Map(tools.map((tool) => [tool.name, tool.args]));
+    assert.equal(args.get("get_subnet_stake_quote")?.amount, 1);
+    assert.equal(args.get("get_swap_quote")?.amount, "1000000000");
+    assert.equal(args.get("get_stake_fee")?.destination_netuid, 64);
+    assert.equal(args.get("get_block_chain_events")?.block_number, 9_695_241);
+    assert.equal(args.get("get_neuron")?.uid, 0);
+    assert.equal(
+      args.get("query_graphql")?.query,
+      "{ runtime { current_spec_version } }",
+    );
     for (const url of urls) assert.equal(url, catalogEndpoint(ENDPOINT));
   });
 
