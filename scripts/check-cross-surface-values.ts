@@ -28,6 +28,7 @@ import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
 import { mcpRpc } from "./mcp-catalog.ts";
 import {
   catalogIndex,
+  catalogRead,
   compareDirectory,
   compareTimeline,
   subnetPageQuery,
@@ -746,19 +747,29 @@ export function formatReport(report: CrossSurfaceReport): string {
 }
 
 async function checkFinneyCatalog() {
-  const index = catalogIndex(await restBody("/api/v1/subnets"));
+  const directory = await catalogRead(
+    "REST directory",
+    () => restBody("/api/v1/subnets"),
+    sleep,
+  );
+  const index = catalogIndex(directory);
   const graphqlPages = await compareDirectory(index, "graphql", (cursor) => {
     const query = subnetPageQuery(cursor === null ? null : String(cursor));
-    return graphqlField({
+    const plan = {
       field: "subnets",
       query,
       narrowQuery: query,
       mirrors: "/api/v1/subnets",
-    });
+    };
+    return catalogRead("GraphQL directory", () => graphqlField(plan), sleep);
   });
   const mcpPages = await compareDirectory(index, "mcp", async (cursor) => {
     await sleep(CALL_SPACING_MS);
-    return mcpTool("list_subnets", { limit: 100, cursor: cursor ?? 0 });
+    return catalogRead(
+      "MCP directory",
+      () => mcpTool("list_subnets", { limit: 100, cursor: cursor ?? 0 }),
+      sleep,
+    );
   });
   console.log(
     `Matched ${index.size} Finney subnets across REST, ${graphqlPages} GraphQL pages and ${mcpPages} MCP pages.`,
@@ -766,9 +777,17 @@ async function checkFinneyCatalog() {
   let entries = 0;
   for (const netuid of index.keys()) {
     await sleep(CALL_SPACING_MS);
-    const rest = await restBody(`/api/v1/subnets/${netuid}/timeline`);
+    const rest = await catalogRead(
+      `SN${netuid} REST timeline`,
+      () => restBody(`/api/v1/subnets/${netuid}/timeline`),
+      sleep,
+    );
     await sleep(CALL_SPACING_MS);
-    const mcp = await mcpTool("get_subnet_timeline", { netuid });
+    const mcp = await catalogRead(
+      `SN${netuid} MCP timeline`,
+      () => mcpTool("get_subnet_timeline", { netuid }),
+      sleep,
+    );
     const count = compareTimeline(netuid, rest, mcp);
     entries += count;
     process.stderr.write(`SN${netuid} matched ${count} timeline entries\n`);

@@ -5,6 +5,22 @@ import { TIMELINE_ENTRY_CAP } from "../../src/subnet-timeline.ts";
 type Row = Record<string, unknown>;
 type Surface = "graphql" | "mcp";
 
+// A single missing response on a long serial walk gets one paced retry.
+// Never retry a value disagreement, partial page or incomplete history.
+export async function catalogRead(
+  label: string,
+  read: () => Promise<Row | null>,
+  wait: (ms: number) => Promise<unknown>,
+): Promise<Row> {
+  const first = await read();
+  if (first) return first;
+  process.stderr.write(`${label} did not answer. Retrying once in 60s.\n`);
+  await wait(60_000);
+  const retry = await read();
+  assert(retry, `${label} declined twice`);
+  return retry;
+}
+
 const fields = [
   "slug",
   "name",

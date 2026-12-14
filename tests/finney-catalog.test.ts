@@ -4,6 +4,7 @@ import { buildSchema, parse, validate } from "graphql";
 import { SDL } from "../generated/graphql/schema.ts";
 import {
   catalogIndex,
+  catalogRead,
   compareDirectory,
   compareTimeline,
   subnetPageQuery,
@@ -22,6 +23,17 @@ const other = { ...root, netuid: 7, slug: "sn-7", name: "Tensorader" };
 const index = catalogIndex({ subnets: [root, other] });
 
 describe("the whole Finney directory", () => {
+  test("one missing answer can recover, two are reported", async () => {
+    const pauses: number[] = [];
+    const pause = async (ms: number) => pauses.push(ms);
+    const replies = [null, root];
+    const read = async () => replies.shift() ?? null;
+    assert.equal(await catalogRead("SN0", read, pause), root);
+    assert.deepEqual(pauses, [60_000]);
+    await assert.rejects(catalogRead("SN0", read, pause), /SN0 declined twice/);
+    assert.deepEqual(pauses, [60_000, 60_000]);
+  });
+
   test("each surface follows its own cursor and returns the same records", async () => {
     const schema = buildSchema(SDL);
     assert.deepEqual(validate(schema, parse(subnetPageQuery(null))), []);
