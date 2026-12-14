@@ -334,6 +334,7 @@ import {
 } from "./chain-prometheus.ts";
 import { buildSubnetHyperparams } from "./subnet-hyperparams.ts";
 import { buildSubnetHyperparamsHistory } from "./subnet-hyperparams-history.ts";
+import { subnetChanges } from "./subnet-changes.ts";
 import {
   buildChainSubnetLifecycle,
   buildSubnetLifecycle,
@@ -1028,6 +1029,7 @@ import type {
   QuerySubnet_Health_TrendsArgs,
   QuerySubnet_HistoryArgs,
   QuerySubnet_HyperparametersArgs,
+  QueryChain_Subnet_ChangesArgs,
   QueryChain_Subnet_LifecycleArgs,
   QuerySubnet_LifecycleArgs,
   QuerySubnet_Hyperparameters_HistoryArgs,
@@ -2567,6 +2569,19 @@ const rootValue = {
       limit: safeLimit,
       offset: safeOffset,
     });
+  },
+
+  async chain_subnet_changes(
+    args: QueryChain_Subnet_ChangesArgs,
+    context: GqlContext,
+  ) {
+    assertRouteArgs("/api/v1/chain/subnet-changes", args);
+    const result = await subnetChanges(context.env, args);
+    if (result.error)
+      throw new GraphQLError(result.error.message, {
+        extensions: { code: "BAD_USER_INPUT" },
+      });
+    return result.data;
   },
 
   async chain_subnet_lifecycle(

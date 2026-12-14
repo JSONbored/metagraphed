@@ -4,6 +4,7 @@ import {
 } from "./helpers/mcp-account-fixture.ts";
 import { installNativeSurfaceFixtures } from "./helpers/native-surface-fixtures.ts";
 installNativeSurfaceFixtures();
+import { changeEnv } from "./helpers/subnet-changes.ts";
 import { nativeOwnershipEnv } from "./helpers/native-ownership-env.ts";
 import { nativeRuntimeEnv } from "./helpers/native-runtime-env.ts";
 import { marketStoreDouble } from "./helpers/market-store-double.ts";
@@ -13030,6 +13031,23 @@ describe("MCP economics + metagraph data tools", () => {
       },
     };
   }
+  test("get_chain_subnet_changes keeps the registration tie and validates cursors", async () => {
+    const tool = "get_chain_subnet_changes";
+    const answer = await callTool(
+      tool,
+      { netuid: 7, to_block: 100, limit: 1 },
+      { env: changeEnv() },
+    );
+    const data = answer.body.result.structuredContent;
+    assert.equal(data.entries[0].kind, "token_changed");
+    assert.equal(data.entries[0].registered_at_block, 100);
+    assert.equal(data.total, 5);
+    assert.ok(data.next_cursor);
+    const bad = await callTool(tool, { cursor: "bad" });
+    assert.equal(bad.body.result.isError, true);
+    assert.match(bad.body.result.content[0].text, /cursor/);
+  });
+
   test("get_chain_turnover returns schema-stable empty on a cold store", async () => {
     const res = await callTool("get_chain_turnover", {});
     const out = res.body.result.structuredContent;

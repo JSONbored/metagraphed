@@ -56,6 +56,8 @@ import { lazySchemaMap } from "./lazy-schema-map.ts";
 // route needs the runtime's answer for each, which is 5/5's work, not a default
 // worth guessing now. The gate compares `properties`, so this does not affect
 // what 3/5 publishes either way.
+import { CHANGE_LIMIT, CHANGE_MAX } from "../src/subnet-changes.ts";
+import { TIMELINE_KINDS } from "../src/subnet-timeline.ts";
 import { z } from "zod";
 
 /** A swap quote's two directions: SwapRuntimeApi's sim_swap_tao_for_alpha and
@@ -1943,6 +1945,26 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         CHAIN_DEREGISTRATIONS_LIMIT_DEFAULT,
       ).optional(),
       format: formatSchema().optional(),
+    }),
+  "/api/v1/chain/subnet-changes": () =>
+    z.object({
+      netuid: netuidSchema().optional(),
+      kind: kindSchema(TIMELINE_KINDS).optional(),
+      from_block: z.int().min(0).describe("First block, inclusive.").optional(),
+      to_block: z.int().min(0).describe("Last block, inclusive.").optional(),
+      since: z.iso
+        .datetime({ offset: true })
+        .describe("Earliest included timestamp, with UTC offset.")
+        .optional(),
+      until: z.iso
+        .datetime({ offset: true })
+        .describe("Latest included timestamp, with UTC offset.")
+        .optional(),
+      cursor: z
+        .string()
+        .describe("Pass the previous next_cursor with the same filters.")
+        .optional(),
+      limit: limitSchema(CHANGE_MAX, CHANGE_LIMIT).optional(),
     }),
   // The five-value window, not the 7d/30d the per-UID feed above takes: a
   // SUBNET registers or deregisters a handful of times in its life, so a 7d
