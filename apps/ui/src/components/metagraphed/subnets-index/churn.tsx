@@ -1,27 +1,38 @@
 import { useQuery } from "@tanstack/react-query";
-import { AnalyticsSection, RankGrid, StackedColumns, type RankGridItem } from "@jsonbored/ui-kit";
+import {
+  AnalyticsSection,
+  RangeControl,
+  RankGrid,
+  StackedColumns,
+  type RankGridItem,
+} from "@jsonbored/ui-kit";
+import { NetworkActivity, type ActivityProps } from "./activity";
 import { ErrorState } from "@/components/metagraphed/states";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { chainSubnetLifecycleQuery } from "@/lib/metagraphed/queries";
 import { formatNumber } from "@/lib/metagraphed/format";
 import { churnByDay, churnWindow } from "./subnets-index-logic";
 
-/**
- * Section 4 — subnets arriving and leaving.
- *
- * By day over the captured history, not by week over six months: the
- * lifecycle endpoint serves everything it has in one response, and everything
- * it has is under a fortnight. Weekly buckets would draw two columns and
- * present them as a trend. The footnote states the window the data actually
- * covers rather than the one the section would like to cover.
- */
-export function ChurnSection() {
+/** Keep the existing #churn deep link and delay reads until the section is in view. */
+export function ChurnSection({ search, update }: ActivityProps) {
+  const changes = search.activity === "changes";
+  const controls = (
+    <RangeControl<"churn" | "changes">
+      label="Subnet activity"
+      value={search.activity}
+      options={[
+        { value: "churn", label: "Churn" },
+        { value: "changes", label: "Changes" },
+      ]}
+      onChange={(activity) => update({ activity })}
+    />
+  );
   const { ref, nearViewport } = useNearViewport("0px 0px");
   const query = useQuery({
-    ...chainSubnetLifecycleQuery(500),
+    ...chainSubnetLifecycleQuery(1000),
     // Lifecycle history is a fourth, distinct analysis after the crawlable
     // directory. Its empty/error states remain truthful once it is reached.
-    enabled: nearViewport,
+    enabled: nearViewport && !changes,
     retry: 0,
   });
   const { data } = query;
@@ -34,13 +45,28 @@ export function ChurnSection() {
     label: `SN${entry.netuid}`,
     value: entry.event,
     share: entry.observed_at?.slice(5, 10),
-    href: entry.block_number ? `/blocks/${entry.block_number}` : undefined,
+    href: entry.block_number != null ? `/blocks/${entry.block_number}` : undefined,
   }));
+
+  if (changes)
+    return (
+      <AnalyticsSection
+        id="churn"
+        name="Activity"
+        question="What changed across Finney?"
+        controls={controls}
+        visualRef={ref}
+        visual={nearViewport ? <NetworkActivity search={search} update={update} /> : null}
+        empty={false}
+        footnote="Finney chain state · entries without exact evidence use the first observation"
+      />
+    );
 
   return (
     <AnalyticsSection
       id="churn"
-      name="Churn"
+      name="Activity"
+      controls={controls}
       question="Subnets registering and deregistering, by day."
       visualRef={ref}
       visual={
@@ -97,7 +123,7 @@ export function ChurnSection() {
             : query.isError
               ? "subnet lifecycle history could not be loaded"
               : window
-                ? `${window[0]} → ${window[1]} · ${formatNumber(entries.length)} transitions · the whole captured history, chain-direct`
+                ? `${window[0]} → ${window[1]} · ${formatNumber(entries.length)} transitions · chain state`
                 : "no lifecycle transitions captured yet"
       }
     />

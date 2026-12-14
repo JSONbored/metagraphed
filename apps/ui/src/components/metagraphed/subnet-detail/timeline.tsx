@@ -1,94 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { ChangeKind, SubnetChange } from "../subnet-change";
 import { SectionHead } from "@jsonbored/ui-kit";
 import { useState } from "react";
 import { subnetTimelineQuery } from "@/lib/metagraphed/queries";
 import { getRegistrationManifests } from "@/lib/metagraphed/registration-manifests.functions";
-import { formatAbsoluteTime, formatNumber } from "@/lib/metagraphed/format";
+import { formatNumber } from "@/lib/metagraphed/format";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { ErrorState } from "@/components/metagraphed/states";
-import type { SubnetTimelineEntry } from "@/lib/metagraphed/types";
 
 /** The number of entries to add when a reader asks for earlier history. */
 const ENTRIES_SHOWN = 50;
-
-const FIELD_LABEL: Record<string, string> = {
-  subnet_name: "name",
-  description: "description",
-  github_repo: "repository",
-  subnet_url: "site",
-  discord: "Discord",
-  logo_url: "logo",
-};
-
-function Account({ ss58 }: { ss58: string }) {
-  return (
-    <Link to="/accounts/$ss58" params={{ ss58 }}>
-      {ss58}
-    </Link>
-  );
-}
-
-function shown(value: string | null): string {
-  return value === null ? "none" : `“${value}”`;
-}
-
-function tokenText(entry: SubnetTimelineEntry): string {
-  return `Token ${entry.previous_token_symbol ?? "none"} → ${entry.token_symbol ?? "none"}`;
-}
-
-function identityText(entry: SubnetTimelineEntry): string {
-  const parts = entry.changes.map((change) => {
-    const label = FIELD_LABEL[change.field] ?? change.field;
-    return `${label} ${shown(change.from)} → ${shown(change.to)}`;
-  });
-  return `Identity: ${parts.join("; ")}`;
-}
-
-/** What one entry says, in a line. */
-function EntryText({ entry }: { entry: SubnetTimelineEntry }) {
-  switch (entry.kind) {
-    case "registered":
-      return (
-        <>
-          Registered
-          {entry.owner_coldkey ? (
-            <>
-              {" by "}
-              <Account ss58={entry.owner_coldkey} />
-            </>
-          ) : null}
-          {entry.token_symbol ? ` · token ${entry.token_symbol}` : null}
-        </>
-      );
-    case "deregistered":
-      return <>Deregistered</>;
-    case "owner_changed":
-      return (
-        <>
-          {entry.cause === "registration" ? "Owner at registration " : "Owner transferred "}
-          {entry.previous_owner_coldkey ? (
-            <>
-              {"from "}
-              <Account ss58={entry.previous_owner_coldkey} />{" "}
-            </>
-          ) : null}
-          {entry.owner_coldkey ? (
-            <>
-              {"to "}
-              <Account ss58={entry.owner_coldkey} />
-            </>
-          ) : null}
-        </>
-      );
-    case "token_changed":
-      return <>{tokenText(entry)}</>;
-    default:
-      return <>{identityText(entry)}</>;
-  }
-}
 
 /**
  * The netuid's whole record: every team that registered it, who owned it,
@@ -115,7 +38,10 @@ export function SubnetTimelineSection({ netuid }: { netuid: number }) {
   const hydrated = useHydrated();
   const loading = nearViewport && (!hydrated || isPending);
   const timeline = data?.data;
-  const entries = [...(timeline?.entries ?? [])].reverse();
+  const [kind, setKind] = useState("");
+  const entries = (timeline?.entries ?? [])
+    .filter((entry) => !kind || entry.kind === kind)
+    .reverse();
 
   return (
     <section id="timeline" className="mg-section-evidence" aria-labelledby="timeline-heading">
@@ -125,17 +51,24 @@ export function SubnetTimelineSection({ netuid }: { netuid: number }) {
         question="Who registered this netuid, who owned it, and what it was called, since genesis."
       />
       <div className="mg-section-visual" ref={ref}>
+        {timeline?.entry_count != null ? (
+          <div className="max-w-56">
+            <ChangeKind
+              value={kind}
+              onChange={(value) => {
+                setKind(value);
+                setShownCount(ENTRIES_SHOWN);
+              }}
+            />
+          </div>
+        ) : null}
         {!nearViewport || loading ? null : isError ? (
           <ErrorState error={error} onRetry={() => void refetch()} context="subnet timeline" />
         ) : entries.length > 0 ? (
-          <ol className="flex flex-col gap-1 text-11">
+          <ol className="divide-rule divide-y">
             {entries.slice(0, shownCount).map((entry, index) => (
-              <li key={`${entry.kind}-${entry.block_number}-${index}`}>
-                {`Block ${formatNumber(entry.block_number)}`}
-                {entry.block_exact ? "" : " (first seen)"}
-                {entry.observed_at ? ` · ${formatAbsoluteTime(entry.observed_at) ?? ""}` : ""}
-                {" · "}
-                <EntryText entry={entry} />
+              <li key={`${entry.kind}-${entry.block_number}-${index}`} className="py-4">
+                <SubnetChange entry={entry} />
                 {entry.kind === "registered"
                   ? manifests
                       ?.filter(({ block }) => block === entry.block_number)
@@ -148,7 +81,6 @@ export function SubnetTimelineSection({ netuid }: { netuid: number }) {
                         </span>
                       ))
                   : null}
-                {entry.predates_capture ? " · before the record is complete" : ""}
               </li>
             ))}
             {entries.length > shownCount ? (
@@ -164,7 +96,11 @@ export function SubnetTimelineSection({ netuid }: { netuid: number }) {
             ) : null}
           </ol>
         ) : (
-          <p className="mg-section-empty">No subnet record observed yet.</p>
+          <p className="mg-section-empty">
+            {timeline?.entry_count == null
+              ? "Subnet history is unavailable."
+              : "No recorded changes match this filter."}
+          </p>
         )}
       </div>
       <p className="mg-section-note">
@@ -173,8 +109,8 @@ export function SubnetTimelineSection({ netuid }: { netuid: number }) {
           : isError
             ? "chain state · retry the affected record above"
             : timeline?.entry_count == null
-              ? "No subnet record observed yet · chain state"
-              : `${formatNumber(timeline.entry_count)} entries${
+              ? "Subnet history unavailable · chain state"
+              : `${formatNumber(timeline.entry_count)} ${timeline.entry_count === 1 ? "entry" : "entries"}${
                   timeline.complete_from === null
                     ? ""
                     : ` · complete from block ${formatNumber(timeline.complete_from)}`

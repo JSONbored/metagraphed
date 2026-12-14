@@ -4,6 +4,7 @@ import {
   booleanSearch,
   defineSearchSchema,
   enumSearch,
+  numberSearch,
   stripDefaultSearchParams,
   stringSearch,
   type SearchOutput,
@@ -27,6 +28,12 @@ import { hubMeta } from "@/lib/metagraphed/hub-copy";
  */
 export const subnetsSearchSchema = defineSearchSchema({
   q: stringSearch(),
+  activity: enumSearch(["churn", "changes"] as const, "churn"),
+  change: stringSearch(),
+  sn: numberSearch(-1, { integer: true, min: 0, max: 65535 }),
+  height: numberSearch(-1, { integer: true, min: 0 }),
+  day: stringSearch(),
+  pageKey: stringSearch(),
   domain: stringSearch(),
   health: { defaultValue: "", parse: directoryHealthFilter },
   // A boolean, not the string "1". TanStack's search serialiser quotes a
