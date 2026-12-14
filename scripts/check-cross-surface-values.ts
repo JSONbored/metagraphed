@@ -432,7 +432,9 @@ export function sharedTaoWindow(rows: Row[]): boolean {
   );
 }
 
-export async function run(subnetReadsOnly = false): Promise<CrossSurfaceReport> {
+export async function run(
+  subnetReadsOnly = false,
+): Promise<CrossSurfaceReport> {
   const schema = buildSchema(SDL);
   const { plans } = planAll(schema);
   /** route template -> the GraphQL field that mirrors it. */

@@ -77,9 +77,31 @@ export const SUBNET_PROJECTIONS: Record<string, Projection> = {
       return capture ? { surface_id: capture.surface_id } : null;
     },
     collection: "schemas",
-    fields: ["netuid", "hash", "drift_status"],
+    fields: ["netuid", "hash"],
   },
 };
+
+function validDrift(row: Row): boolean {
+  const previous = row.previous_hash;
+  if (typeof row.hash !== "string" || !row.hash) return false;
+  if (previous === null) return row.drift_status === "new";
+  if (typeof previous !== "string" || !previous) return false;
+  return row.drift_status === (previous === row.hash ? "unchanged" : "changed");
+}
+
+// Drift describes a transition, not the document. A later capture of the
+// same document can be unchanged after the index first observed a change.
+// Require the intervening hash link, and never accept a stale detail.
+function linkedCapture(entry: Row, detail: Row): boolean {
+  const snapshot = rows([entry.snapshot])[0];
+  if (!snapshot || !validDrift(entry) || !validDrift(detail)) return false;
+  const keys = ["surface_id", "hash", "previous_hash", "drift_status"];
+  if (keys.some((key) => snapshot[key] !== entry[key])) return false;
+  const indexed = Date.parse(String(snapshot.observed_at));
+  const captured = Date.parse(String(detail.observed_at));
+  if (captured === indexed) return detail.previous_hash === entry.previous_hash;
+  return captured > indexed && detail.previous_hash === entry.hash;
+}
 
 export function projectionIssue(
   tool: string,
@@ -120,6 +142,8 @@ export function projectionIssue(
       const matches = rows(index[collection]).filter((row) => row[key] === id);
       if (matches.length !== 1)
         return `${source} has ${matches.length} rows for ${key} ${id}`;
+      if (tool === "get_api_schema" && !linkedCapture(matches[0], result))
+        return `mcp schema drift does not follow the ${source} capture for ${id}`;
       for (const field of fields) {
         const value = result[field];
         if (value == null || !isDeepStrictEqual(value, matches[0][field]))

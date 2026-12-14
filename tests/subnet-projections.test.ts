@@ -62,21 +62,40 @@ describe("subnet detail and discovery comparisons", () => {
     const { args } = SUBNET_PROJECTIONS[tool];
     const missing = { status: "not-captured", surface_id: "missing" };
     assert.equal(args({ schemas: [missing] }), null);
-    const row = {
+    const snapshot = {
       status: "captured",
       surface_id: "captured",
       netuid: 7,
       hash: "published",
-      drift_status: "unchanged",
+      previous_hash: "old",
+      drift_status: "changed",
+      observed_at: "2026-12-13T20:34:59Z",
     };
+    const row = { ...snapshot, snapshot };
     const index = { schemas: [missing, row] };
     const subject = args(index)!;
     assert.deepEqual(subject, { surface_id: row.surface_id });
-    const detail = { ...row, document: { paths: {} } };
+    const detail = { ...snapshot, document: { paths: {} } };
     assert.equal(projectionIssue(tool, subject, index, detail, index), null);
     assert.ok(projectionIssue(tool, subject, index, row, index));
     const changed = { ...detail, hash: "different" };
     assert.ok(projectionIssue(tool, subject, index, changed, index));
+    const later = {
+      ...detail,
+      observed_at: "2026-12-13T22:55:00Z",
+      previous_hash: detail.hash,
+      drift_status: "unchanged",
+    };
+    assert.equal(projectionIssue(tool, subject, index, later, index), null);
+    for (const broken of [
+      { ...later, previous_hash: "unrelated" },
+      { ...later, drift_status: "changed" },
+      { ...later, observed_at: detail.observed_at },
+      { ...later, observed_at: "2026-12-12T20:34:59Z" },
+      { ...later, observed_at: null },
+    ]) {
+      assert.ok(projectionIssue(tool, subject, index, broken, index));
+    }
   });
 
   test("one economics block and matching runtime and pool prices", () => {
