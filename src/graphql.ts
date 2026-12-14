@@ -8162,7 +8162,7 @@ const rootValue = {
   },
 
   async chain_turnover(
-    { window, limit }: QueryChain_TurnoverArgs,
+    { window, limit, offset }: QueryChain_TurnoverArgs,
     context: GqlContext,
   ) {
     const requestedWindow = window ?? DEFAULT_CHAIN_TURNOVER_WINDOW;
@@ -8179,6 +8179,7 @@ const rootValue = {
     const params = new URLSearchParams();
     params.set("window", requestedWindow);
     params.set("limit", String(safeLimit));
+    params.set("offset", String(clampOffset(offset)));
     // Same tryDataApiTier(METAGRAPH_NEURONS_SOURCE) -> buildChainTurnover([])
     // fallback contract REST's handleChainTurnover uses: unlike the chain_weights
     // family there is no D1 live-rollup loader here (the churn needs two

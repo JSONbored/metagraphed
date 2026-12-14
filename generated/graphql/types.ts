@@ -5016,7 +5016,7 @@ export type Query = {
   chain_transfers: ChainTransfers;
   /** Native-TAO transfers across the whole chain per UTC day: each day's Balances.Transfer count, volume in TAO and distinct senders and receivers, one row per day, oldest first, from the chain core's transfer spans. days is 1-90 whole UTC days ending yesterday (default 30; a larger value answers 90). A covered day with no transfer is a zero row; a day outside the chain core's coverage is left out, never zeroed, and coverage_complete is false. With no chain store this resolves to the schema-stable decline -- rows empty, every count NULL, degraded set -- never a GraphQL error. Mainnet only. Mirrors GET /api/v1/chain/transfers/daily. */
   chain_transfers_daily: ChainTransfersDaily;
-  /** Network-wide validator-set churn across all subnets over a 7d/30d/90d window (default 30d): every subnet ranked by gross validator churn (entered + exited) between the window's start and end snapshots, each with its retention and 0-100 stability score, plus a network rollup and the network-wide stability spread. neuron_daily-derived; comparable is false and the leaderboard empty on a cold or single-snapshot store, never null. Mirrors GET /api/v1/chain/turnover. */
+  /** Validator turnover over 7d, 30d (default) or 90d between neuron_daily snapshots. Subnets rank by validators entered plus exited, then by netuid. Page with limit and offset. Advance by the number returned until reaching subnet_count. Restart if snapshot dates change. The network rollup and stability distribution cover the whole ranking. A cold or single-snapshot store returns comparable=false and an empty list. Mirrors GET /api/v1/chain/turnover. */
   chain_turnover: ChainTurnover;
   /** Network-wide weight-setter leaderboard over a 7d/30d window (default 7d): the individual validators driving consensus network-wide, each with its total WeightsSet count, share of the network total, and first/last set times, ranked by activity. The setter-level drill-in behind chain_weights. Mirrors GET /api/v1/chain/weights/setters. */
   chain_weight_setters: ChainWeightSetters;
@@ -5823,6 +5823,7 @@ export type QueryChain_Transfers_DailyArgs = {
 
 export type QueryChain_TurnoverArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
   window?: InputMaybe<Scalars['String']['input']>;
 };
 

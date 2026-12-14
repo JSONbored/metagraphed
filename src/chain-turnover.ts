@@ -7,7 +7,7 @@
 // so the two-snapshot read stays bounded (validators, not every neuron across the network).
 
 import { roundBelowOne, median, percentile } from "./lib/stats.ts";
-import { clampRowLimit } from "../workers/request-params.ts";
+import { clampOffset, clampRowLimit } from "../workers/request-params.ts";
 
 // Page-size ceiling, single-sourced in route-limits.ts so the contract's
 // published `maximum` and this route's enforcement cannot drift (#9127).
@@ -221,11 +221,13 @@ export function buildChainTurnover(
     startDate,
     endDate,
     limit = CHAIN_TURNOVER_LIMIT_DEFAULT,
+    offset = 0,
   }: {
     window?: string | null;
     startDate?: string | null;
     endDate?: string | null;
     limit?: number;
+    offset?: number;
   } = {},
 ): ChainTurnoverResult {
   const list = Array.isArray(rows) ? rows : [];
@@ -254,6 +256,7 @@ export function buildChainTurnover(
     CHAIN_TURNOVER_LIMIT_DEFAULT,
     CHAIN_TURNOVER_LIMIT_MAX,
   );
+  const first = clampOffset(offset);
 
   const empty: ChainTurnoverResult = {
     ...base,
@@ -330,6 +333,6 @@ export function buildChainTurnover(
     stability_distribution: stabilityDistribution(
       subnets.map((subnet) => subnet.stability_score),
     ),
-    subnets: subnets.slice(0, normalizedLimit),
+    subnets: subnets.slice(first, first + normalizedLimit),
   };
 }

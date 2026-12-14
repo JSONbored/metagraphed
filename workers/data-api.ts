@@ -8209,7 +8209,13 @@ async function readNativeDailyViewRoutes(
           ? []
           : await summary.dailyValidators(startDate, endDate);
       return json(
-        buildChainTurnover(rows, { window, startDate, endDate, limit }),
+        buildChainTurnover(rows, {
+          window,
+          startDate,
+          endDate,
+          limit,
+          offset: Number(url.searchParams.get("offset")),
+        }),
       );
     }
     const rawWindow = url.searchParams.get("window") || DEFAULT_MOVERS_WINDOW;

@@ -63,6 +63,7 @@ export const GetChainTurnoverInputSchema = z
   .object({
     window: RouteQuery_chain_turnover.shape.window,
     limit: RouteQuery_chain_turnover.shape.limit,
+    offset: RouteQuery_chain_turnover.shape.offset,
   })
   .strict();
 export type GetChainTurnoverInput = z.infer<typeof GetChainTurnoverInputSchema>;

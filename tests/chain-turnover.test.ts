@@ -5,6 +5,7 @@ import {
   CHAIN_TURNOVER_LIMIT_MAX,
 } from "../src/chain-turnover.ts";
 import { handleRequest } from "../workers/api.ts";
+import { canonicalChainTurnoverCachePath } from "../workers/request-handlers/entities.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import { parseJsonBody, type Row } from "./row-type.ts";
 import { successEnvelopeSchema } from "../schemas-src/envelope.ts";
@@ -175,6 +176,39 @@ describe("buildChainTurnover", () => {
     );
   });
 
+  test("pages through ties beyond the 100-row cap without paging the rollup", () => {
+    const ids = Array.from({ length: 139 }, (_, i) => i);
+    const rows = [...ids]
+      .reverse()
+      .flatMap((id) => [
+        vrow(START, id, `validator-${id}`),
+        vrow(END, id, `validator-${id}`),
+      ]);
+    const options = { startDate: START, endDate: END, window: "30d" };
+    const page = (offset: number) =>
+      buildChainTurnover(rows, { ...options, offset, limit: 100 });
+    const first = page(0);
+    const last = page(100);
+    const end = page(ids.length);
+    assert.equal(first.subnets.length, 100);
+    assert.equal(last.subnets.length, 39);
+    assert.deepEqual(
+      [...first.subnets, ...last.subnets].map((row) => row.netuid),
+      ids,
+    );
+    assert.deepEqual(end.subnets, []);
+    assert.deepEqual(
+      buildChainTurnover(rows, options).subnets,
+      first.subnets.slice(0, 20),
+    );
+    for (const result of [first, last, end]) {
+      assert.equal(result.subnet_count, ids.length);
+      assert.equal(result.network.validators_start, ids.length);
+      assert.equal(result.stability_distribution!.count, ids.length);
+      assert.deepEqual({ ...result, subnets: [] }, end);
+    }
+  });
+
   test("caps the leaderboard to limit but counts every subnet", () => {
     const data = buildChainTurnover(ROWS, {
       startDate: START,
@@ -319,6 +353,26 @@ describe("GET /api/v1/chain/turnover", () => {
 
   const request = (q = "") =>
     new Request(`https://api.metagraph.sh/api/v1/chain/turnover${q}`);
+
+  test("the page and representation are both part of the cache key", () => {
+    const key = (query: string) =>
+      canonicalChainTurnoverCachePath(new URL(request(query).url));
+    assert.equal(key(""), key("?offset=0&window=30d&limit=20"));
+    assert.notEqual(key(""), key("?offset=20"));
+    assert.notEqual(key("?offset=20&format=csv"), key("?offset=20"));
+    assert.notEqual(key("?offset=20&format=csv"), key("?format=csv"));
+  });
+
+  test("rejects malformed or negative page offsets", async () => {
+    for (const offset of ["-1", "1.5", "bad"]) {
+      const res = await handleRequest(
+        request(`?offset=${offset}`),
+        neuronDailyEnv({ bounds: [], rows: [] }) as unknown as Env,
+        {},
+      );
+      assert.equal(res.status, 400);
+    }
+  });
 
   test("serves a schema-stable empty scorecard on a cold store", async () => {
     const res = await handleRequest(

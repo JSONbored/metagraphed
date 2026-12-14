@@ -8335,6 +8335,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "(validators entered + exited) with Jaccard retention and a 0–100 " +
       "stability score, a network rollup over the union validator set, and the " +
       "count/mean/min/p25/p50/p75/p90/max spread of per-subnet stability. " +
+      "Page with limit and offset. Advance by the returned length until " +
+      "subnet_count, restarting if the snapshot dates change. " +
       "The network-level companion of get_subnet_turnover, mirroring how " +
       "get_chain_concentration companions get_subnet_concentration. Mirrors " +
       "GET /api/v1/chain/turnover.",
@@ -8353,10 +8355,15 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         CHAIN_TURNOVER_LIMIT_DEFAULT,
         CHAIN_TURNOVER_LIMIT_MAX,
       );
+      const offset = optionalNonNegativeInt(args, "offset");
       return (
         (await tryDataApiTier(
           ctx.env,
-          mcpNeuronsTierRequest("/api/v1/chain/turnover", { window, limit }),
+          mcpNeuronsTierRequest("/api/v1/chain/turnover", {
+            window,
+            limit,
+            offset: offset || undefined,
+          }),
           "METAGRAPH_NEURONS_SOURCE",
         )) ??
         buildChainTurnover([], {
