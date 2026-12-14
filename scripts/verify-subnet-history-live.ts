@@ -11,9 +11,15 @@ const exactFrom = phase === "exact" ? 0 : null;
 const context = "Verify the MET-8019 subnet history and basket replay in production";
 
 async function rest(path: string) {
-  const response = await fetch(`${origin}/api/v1${path}`, {
+  const request = () => fetch(`${origin}/api/v1${path}`, {
     signal: AbortSignal.timeout(15000),
   });
+  let response = await request();
+  if (response.status === 429) {
+    const retrySeconds = Number(response.headers.get("retry-after"));
+    await delay((retrySeconds > 0 ? Math.min(retrySeconds, 60) : 30) * 1000);
+    response = await request();
+  }
   assert(response.ok, `${path} returned HTTP ${response.status}`);
   const { data } = await response.json();
   assert(data, `${path} returned no data`);
@@ -42,7 +48,7 @@ const netuids: number[] = exactFrom === 0
 assert(witnesses.every((netuid) => netuids.includes(netuid)));
 assert.equal(new Set(netuids).size, netuids.length);
 for (const netuid of netuids) {
-  await delay(400);
+  await delay(1650);
   const api = await rest(`/subnets/${netuid}/timeline`);
   const coverage = { walked: true, complete_from: 0, exact_from: exactFrom };
   for (const [field, expected] of Object.entries(coverage)) {
