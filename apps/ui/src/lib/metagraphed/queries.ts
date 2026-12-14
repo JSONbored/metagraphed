@@ -10405,6 +10405,92 @@ export const subnetOwnerLinksQuery = (netuid: number) =>
     staleTime: STALE_MED,
   });
 
+function timelineEntry(raw: unknown): SubnetTimelineEntry | null {
+  if (!isRecord(raw)) return null;
+  const block = firstFiniteNumber(raw.block_number);
+  const kind = coerceString(raw.kind);
+  if (block === undefined || !kind) return null;
+  const text = (value: unknown) => coerceString(value) ?? null;
+  return {
+    kind,
+    block_number: block,
+    observed_at: text(raw.observed_at),
+    block_exact: booleanValue(raw.block_exact) ?? false,
+    predates_capture: booleanValue(raw.predates_capture) ?? false,
+    registered_at_block: firstFiniteNumber(raw.registered_at_block) ?? null,
+    first_observed_block: firstFiniteNumber(raw.first_observed_block) ?? null,
+    event_method: text(raw.event_method),
+    event_index: firstFiniteNumber(raw.event_index) ?? null,
+    cause: text(raw.cause),
+    owner_coldkey: text(raw.owner_coldkey),
+    previous_owner_coldkey: text(raw.previous_owner_coldkey),
+    owner_hotkey: text(raw.owner_hotkey),
+    previous_owner_hotkey: text(raw.previous_owner_hotkey),
+    token_symbol: text(raw.token_symbol),
+    previous_token_symbol: text(raw.previous_token_symbol),
+    changes: (Array.isArray(raw.changes) ? raw.changes : []).flatMap((change) => {
+      const field = isRecord(change) ? coerceString(change.field) : undefined;
+      return isRecord(change) && field
+        ? [{ field, from: text(change.from), to: text(change.to) }]
+        : [];
+    }),
+  };
+}
+
+export interface SubnetChangeFilters {
+  netuid?: number;
+  kind?: string;
+  from_block?: number;
+  to_block?: number;
+  since?: string;
+  until?: string;
+  cursor?: string;
+}
+
+/** One bounded page. A failed or partial read must not render as no activity. */
+export const subnetChangesQuery = (filters: SubnetChangeFilters) =>
+  queryOptions({
+    queryKey: k("chain-subnet-changes", filters),
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams({ limit: "20" });
+      for (const [key, value] of Object.entries(filters)) {
+        if (value !== undefined && value !== "") params.set(key, String(value));
+      }
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/chain/subnet-changes?${params}`,
+        { signal },
+      );
+      const d = res.data;
+      if (
+        !isRecord(d) ||
+        !Array.isArray(d.entries) ||
+        d.count !== d.entries.length ||
+        typeof d.total !== "number" ||
+        typeof d.observed_block !== "number" ||
+        (d.next_cursor !== null && !coerceString(d.next_cursor))
+      )
+        throw new Error("Subnet activity is unavailable");
+      const entries = d.entries.map((raw: unknown) => {
+        const entry = timelineEntry(raw);
+        const netuid = isRecord(raw) ? firstFiniteNumber(raw.netuid) : undefined;
+        if (!entry || netuid === undefined) throw new Error("Incomplete subnet change");
+        return { ...entry, netuid };
+      });
+      return {
+        data: {
+          observed_block: d.observed_block,
+          complete_from: firstFiniteNumber(d.complete_from) ?? null,
+          total: d.total,
+          next_cursor: coerceString(d.next_cursor) ?? null,
+          entries,
+        },
+        meta: res.meta,
+        url: res.url,
+      };
+    },
+    staleTime: STALE_MED,
+  });
+
 /** A netuid's whole record, oldest first: each registration and its end,
  * each owner, token and identity change, with its block and time. */
 export const subnetTimelineQuery = (netuid: number) =>
@@ -10415,35 +10501,10 @@ export const subnetTimelineQuery = (netuid: number) =>
         signal,
       });
       const d = isRecord(res.data) ? res.data : {};
-      const text = (value: unknown) => coerceString(value) ?? null;
-      const entries = (Array.isArray(d.entries) ? d.entries : []).flatMap(
-        (raw): SubnetTimelineEntry[] => {
-          if (!isRecord(raw)) return [];
-          const block = firstFiniteNumber(raw.block_number);
-          const kind = coerceString(raw.kind);
-          if (block === undefined || !kind) return [];
-          return [
-            {
-              kind,
-              block_number: block,
-              observed_at: text(raw.observed_at),
-              block_exact: booleanValue(raw.block_exact) ?? false,
-              predates_capture: booleanValue(raw.predates_capture) ?? false,
-              cause: text(raw.cause),
-              owner_coldkey: text(raw.owner_coldkey),
-              previous_owner_coldkey: text(raw.previous_owner_coldkey),
-              token_symbol: text(raw.token_symbol),
-              previous_token_symbol: text(raw.previous_token_symbol),
-              changes: (Array.isArray(raw.changes) ? raw.changes : []).flatMap((change) => {
-                const field = isRecord(change) ? coerceString(change.field) : undefined;
-                return isRecord(change) && field
-                  ? [{ field, from: text(change.from), to: text(change.to) }]
-                  : [];
-              }),
-            },
-          ];
-        },
-      );
+      const entries = (Array.isArray(d.entries) ? d.entries : []).flatMap((raw) => {
+        const entry = timelineEntry(raw);
+        return entry ? [entry] : [];
+      });
       return {
         data: {
           complete_from: firstFiniteNumber(d.complete_from) ?? null,
