@@ -38464,15 +38464,15 @@ export interface operations {
                 netuid?: number;
                 /** @description Restrict the result to this kind. Options are per-tool; see this parameter's enum. */
                 kind?: "registered" | "deregistered" | "owner_changed" | "token_changed" | "identity_changed";
-                /** @description First block, inclusive. */
+                /** @description Inclusive first block height of the range to read. Omit for an unbounded end. Must not be later than the range's upper bound. */
                 from_block?: number;
-                /** @description Last block, inclusive. */
+                /** @description Inclusive last block height of the range to read. Omit for an unbounded end. Must not be earlier than the range's lower bound. */
                 to_block?: number;
-                /** @description Earliest included timestamp, with UTC offset. */
+                /** @description Earliest instant, including the offset. Must not be later than the range's upper bound. */
                 since?: string;
-                /** @description Latest included timestamp, with UTC offset. */
+                /** @description Latest instant, including the offset. Must not be earlier than the range's lower bound. */
                 until?: string;
-                /** @description Pass the previous next_cursor with the same filters. */
+                /** @description Pass next_cursor verbatim with the same filters. */
                 cursor?: string;
                 /** @description Maximum number of rows to return in one page (at most 100). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 50. */
                 limit?: number;

@@ -10326,7 +10326,7 @@
           }
         },
         {
-          "description": "First block, inclusive.",
+          "description": "Inclusive first block height of the range to read. Omit for an unbounded end. Must not be later than the range's upper bound.",
           "name": "from_block",
           "schema": {
             "minimum": 0,
@@ -10334,7 +10334,7 @@
           }
         },
         {
-          "description": "Last block, inclusive.",
+          "description": "Inclusive last block height of the range to read. Omit for an unbounded end. Must not be earlier than the range's lower bound.",
           "name": "to_block",
           "schema": {
             "minimum": 0,
@@ -10342,7 +10342,7 @@
           }
         },
         {
-          "description": "Earliest included timestamp, with UTC offset.",
+          "description": "Earliest instant, including the offset. Must not be later than the range's upper bound.",
           "name": "since",
           "schema": {
             "format": "date-time",
@@ -10351,7 +10351,7 @@
           }
         },
         {
-          "description": "Latest included timestamp, with UTC offset.",
+          "description": "Latest instant, including the offset. Must not be earlier than the range's lower bound.",
           "name": "until",
           "schema": {
             "format": "date-time",
@@ -10360,9 +10360,11 @@
           }
         },
         {
-          "description": "Pass the previous next_cursor with the same filters.",
+          "description": "Pass next_cursor verbatim with the same filters.",
           "name": "cursor",
           "schema": {
+            "maxLength": 39,
+            "pattern": "^\\d+\\.\\d+\\.\\d+$",
             "type": "string"
           }
         },
