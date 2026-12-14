@@ -152,8 +152,8 @@ describe("the sampled economics GraphQL fields and MCP tools", () => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          query: `{ subnet_pool(netuid: 19) { latest { price } history { block_number } }
-            chain_economics { latest { total_issuance } }
+          query: `{ subnet_pool(netuid: 19) { window latest { price } history { block_number } }
+            chain_economics(window: null) { window latest { total_issuance } }
             quarter: chain_economics(window: "90d") { window resolution point_count }
             month: subnet_pool(netuid: 19, window: "30d") { window captured_from window_truncated }
             subnet_weight_delegates(netuid: 3) { delegate_count delegates { mechanism delegate } } }`,
@@ -165,10 +165,14 @@ describe("the sampled economics GraphQL fields and MCP tools", () => {
     assert.equal(body.errors, undefined);
     assert.deepEqual(body.data, {
       subnet_pool: {
+        window: "7d",
         latest: { price: "4" },
         history: [{ block_number: 9_000_300 }],
       },
-      chain_economics: { latest: { total_issuance: "11701121716981694" } },
+      chain_economics: {
+        window: "7d",
+        latest: { total_issuance: "11701121716981694" },
+      },
       quarter: { window: "90d", resolution: "utc_day", point_count: 1 },
       month: {
         window: "30d",

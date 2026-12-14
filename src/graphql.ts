@@ -3961,23 +3961,19 @@ const rootValue = {
     return buildChainEmissionSplits(await loadChainEmissionSplits(context.env));
   },
 
+  // Dispatch supplies the published window default for missing or null input.
   async subnet_pool(
-    { netuid, window }: { netuid: number; window?: string | null },
+    { netuid, window }: { netuid: number; window: string },
     context: GqlContext,
   ) {
     assertNetuidArgument(netuid);
-    const label = window ?? "7d";
-    const rows = await loadSubnetPool(context.env, netuid, label);
-    return buildSubnetPool(rows, netuid, label);
+    const rows = await loadSubnetPool(context.env, netuid, window);
+    return buildSubnetPool(rows, netuid, window);
   },
 
-  async chain_economics(
-    { window }: { window?: string | null },
-    context: GqlContext,
-  ) {
-    const label = window ?? "7d";
-    const rows = await loadChainEconomics(context.env, label);
-    return buildChainEconomics(rows, label);
+  async chain_economics({ window }: { window: string }, context: GqlContext) {
+    const rows = await loadChainEconomics(context.env, window);
+    return buildChainEconomics(rows, window);
   },
 
   // The runtime's own answers at the finalized head: the same loaders, cache
