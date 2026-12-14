@@ -14,6 +14,12 @@ import type { NativeSource } from "./native-api-process.ts";
 
 /** One verdict in the published shape: millisecond stamps, as the app table
  * stored them. The driver returns BIGINT as text, which every reader takes. */
+type VerdictRow = Pick<LaneHealthRecord, "lane" | "verdict" | "detail"> & {
+  age_ms: string | null;
+  checked_at: string;
+  completed_history_block?: string;
+};
+
 const VERDICT =
   "lane, verdict, ops.span_ms(age) AS age_ms, detail, ops.epoch_ms(checked_at) AS checked_at";
 
@@ -106,7 +112,7 @@ export function createPgLaneHealth(
         record.checked_at,
       ]),
     async latest() {
-      const rows = await source.read.query<Record<string, unknown>>(LATEST);
+      const rows = await source.read.query<VerdictRow>(LATEST);
       const lane = "subnet-history-backfill";
       const history = rows.find((row) => row.lane === lane);
       if (
