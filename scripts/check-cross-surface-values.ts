@@ -31,8 +31,10 @@ import {
   catalogRead,
   compareDirectory,
   compareTimeline,
+  compareTurnoverPages,
   readWithRetry,
   subnetPageQuery,
+  turnoverPageQuery,
 } from "./lib/finney-catalog.ts";
 import {
   projectionIssue,
@@ -592,6 +594,10 @@ export async function run(
       const query = `{ subnet_services(netuid: ${mcpArgs.netuid}) { netuid service_count services { hotkey service_url set_at } } }`;
       plan = { ...plan, query, narrowQuery: query };
     }
+    if (tool === "get_chain_turnover" && days === 30) {
+      const query = turnoverPageQuery();
+      plan = { ...plan, query, narrowQuery: query };
+    }
     if (days === 7) {
       const args = mcpArgs.netuid == null ? "" : `netuid: ${mcpArgs.netuid}, `;
       const query = `{ ${plan.field}(${args}window: "7d") { window start_date end_date covered_days requested_days window_truncated comparable } }`;
@@ -757,6 +763,48 @@ export async function run(
           route: template,
           key: "coverage",
           detail: `missing or inconsistent bounds, span or truncation for ${days}d`,
+        });
+      }
+    }
+    if (tool === "get_chain_turnover" && days === 30) {
+      try {
+        const total = await compareTurnoverPages(
+          [rest!, mcp!, graphql!],
+          async (offset, limit) => {
+            const page = `${template}?limit=${limit}&offset=${offset}`;
+            const query = turnoverPageQuery(offset);
+            const field = { ...requestPlan, query, narrowQuery: query };
+            const args = { ...mcpArgs, limit, offset };
+            const restPage = await catalogRead(
+              page,
+              () => restBody(page),
+              sleep,
+            );
+            await sleep(CALL_SPACING_MS);
+            const mcpPage = await catalogRead(
+              tool,
+              () => mcpTool(tool, args),
+              sleep,
+            );
+            await sleep(CALL_SPACING_MS);
+            const graphqlPage = await catalogRead(
+              page,
+              () => graphqlField(field),
+              sleep,
+            );
+            await sleep(CALL_SPACING_MS);
+            return [restPage, mcpPage, graphqlPage];
+          },
+        );
+        console.log(
+          `Matched all ${total} ranked subnets across REST, MCP and GraphQL, including the default and empty final pages.`,
+        );
+      } catch (error) {
+        report.divergences.push({
+          tool,
+          route: template,
+          key: "ranking",
+          detail: String(error),
         });
       }
     }

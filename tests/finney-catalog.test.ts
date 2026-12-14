@@ -7,7 +7,9 @@ import {
   catalogRead,
   compareDirectory,
   compareTimeline,
+  compareTurnoverPages,
   subnetPageQuery,
+  turnoverPageQuery,
 } from "../scripts/lib/finney-catalog.ts";
 
 const root = {
@@ -21,6 +23,51 @@ const root = {
 };
 const other = { ...root, netuid: 7, slug: "sn-7", name: "Tensorader" };
 const index = catalogIndex({ subnets: [root, other] });
+
+describe("the complete turnover ranking", () => {
+  const rows = Array.from({ length: 139 }, (_, netuid) => ({
+    netuid,
+    validators_entered: netuid < 3 ? 1 : 0,
+    validators_exited: 0,
+  }));
+  const page = (offset: number, limit: number) => ({
+    subnet_count: rows.length,
+    covered_days: 12,
+    subnets: rows.slice(offset, offset + limit),
+  });
+  const defaults = Array.from({ length: 3 }, () => page(0, 20));
+
+  test("reads all ordered pages, the default and the empty final page", async () => {
+    const schema = buildSchema(SDL);
+    const offsets: number[] = [];
+    assert.deepEqual(validate(schema, parse(turnoverPageQuery())), []);
+    const n = await compareTurnoverPages(defaults, async (offset, limit) => {
+      offsets.push(offset);
+      assert.deepEqual(validate(schema, parse(turnoverPageQuery(offset))), []);
+      return Array.from({ length: 3 }, () => page(offset, limit));
+    });
+    assert.equal(n, 139);
+    assert.deepEqual(offsets, [0, 100, 139]);
+  });
+
+  test("rejects duplicated, reordered, divergent or remeasured pages", async () => {
+    for (const defect of ["duplicate", "order", "mcp", "rollup"]) {
+      await assert.rejects(
+        compareTurnoverPages(defaults, async (offset, limit) => {
+          const result = page(offset, limit);
+          if (offset > 0) {
+            if (defect === "duplicate") result.subnets[0] = rows[99]!;
+            if (defect === "order") result.subnets.reverse();
+            if (defect === "mcp") return [result, {}, result];
+            if (defect === "rollup") result.covered_days++;
+          }
+          return [result, result, result];
+        }),
+        /repeated subnet|order|MCP page|Rollup changed/,
+      );
+    }
+  });
+});
 
 describe("the whole Finney directory", () => {
   test("one missing answer can recover, two are reported", async () => {
