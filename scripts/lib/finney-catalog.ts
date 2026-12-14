@@ -1,24 +1,36 @@
 import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 import { TIMELINE_ENTRY_CAP } from "../../src/subnet-timeline.ts";
+import {
+  CHAIN_TURNOVER_LIMIT_DEFAULT,
+  CHAIN_TURNOVER_LIMIT_MAX,
+} from "../../src/route-limits.ts";
 
 type Row = Record<string, unknown>;
 type Surface = "graphql" | "mcp";
 
 // A single missing response on a long serial walk gets one paced retry.
 // Never retry a value disagreement, partial page or incomplete history.
+export async function readWithRetry(
+  label: string,
+  read: () => Promise<Row | null>,
+  wait: (ms: number) => Promise<unknown>,
+): Promise<Row | null> {
+  const first = await read();
+  if (first) return first;
+  process.stderr.write(`${label} did not answer. Retrying once in 60s.\n`);
+  await wait(60_000);
+  return read();
+}
+
 export async function catalogRead(
   label: string,
   read: () => Promise<Row | null>,
   wait: (ms: number) => Promise<unknown>,
 ): Promise<Row> {
-  const first = await read();
-  if (first) return first;
-  process.stderr.write(`${label} did not answer. Retrying once in 60s.\n`);
-  await wait(60_000);
-  const retry = await read();
-  assert(retry, `${label} declined twice`);
-  return retry;
+  const result = await readWithRetry(label, read, wait);
+  assert(result, `${label} declined twice`);
+  return result;
 }
 
 const fields = [
@@ -33,6 +45,79 @@ const fields = [
 export function subnetPageQuery(cursor: string | null): string {
   const after = cursor === null ? "" : `, cursor: ${JSON.stringify(cursor)}`;
   return `{ subnets(limit: 100${after}) { total next_cursor items { netuid ${fields.join(" ")} } } }`;
+}
+
+export function turnoverPageQuery(offset?: number): string {
+  const args =
+    offset === undefined
+      ? ""
+      : `(limit: ${CHAIN_TURNOVER_LIMIT_MAX}, offset: ${offset})`;
+  const counts =
+    "validators_start validators_end validators_entered validators_exited validator_retention stability_score";
+  return `{ chain_turnover${args} {
+    schema_version window start_date end_date covered_days requested_days window_truncated comparable subnet_count
+    network { ${counts} }
+    stability_distribution { count mean min p25 p50 p75 p90 max }
+    subnets { netuid ${counts} }
+  } }`;
+}
+
+// Check the default page against the full sorted result, including ties
+// across a page boundary. An empty final page must retain the same rollup.
+export async function compareTurnoverPages(
+  defaults: Row[],
+  read: (offset: number, limit: number) => Promise<Row[]>,
+): Promise<number> {
+  const [first, mcp, graphql] = defaults;
+  assert(first && isDeepStrictEqual(first, mcp), "MCP default ranking");
+  assert(isDeepStrictEqual(first, graphql), "GraphQL default ranking");
+  const { subnets, ...summary } = first;
+  const count = summary.subnet_count;
+  assert(
+    typeof count === "number" &&
+      Number.isSafeInteger(count) &&
+      count > 0 &&
+      count <= 65_536,
+    "Invalid subnet count",
+  );
+  const limit = CHAIN_TURNOVER_LIMIT_MAX;
+  const seen = new Set<number>();
+  const ranking: Row[] = [];
+  let churn = Infinity;
+  let netuid = -1;
+  for (;;) {
+    const offset = ranking.length;
+    const [page, tool, field] = await read(offset, limit);
+    assert(page && isDeepStrictEqual(page, tool), `MCP page at ${offset}`);
+    assert(isDeepStrictEqual(page, field), `GraphQL page at ${offset}`);
+    const { subnets: rows, ...rollup } = page;
+    assert(isDeepStrictEqual(rollup, summary), `Rollup changed at ${offset}`);
+    assert(Array.isArray(rows), "Missing turnover rows");
+    assert.equal(rows.length, Math.min(limit, count - offset));
+    if (!rows.length) break;
+    for (const row of rows) {
+      const id = row.netuid;
+      const gross = row.validators_entered + row.validators_exited;
+      assert(
+        Number.isSafeInteger(id) && id >= 0 && id < 65_536 && !seen.has(id),
+        "Invalid or repeated subnet",
+      );
+      assert(
+        Number.isSafeInteger(gross) &&
+          (gross < churn || (gross === churn && id > netuid)),
+        "Unexpected turnover order",
+      );
+      seen.add(id);
+      ranking.push(row);
+      churn = gross;
+      netuid = id;
+    }
+  }
+  assert(
+    isDeepStrictEqual(subnets, ranking.slice(0, CHAIN_TURNOVER_LIMIT_DEFAULT)),
+    "Default ranking differs from the first rows",
+  );
+  return ranking.length;
 }
 
 export function catalogIndex(data: Row | null): Map<number, Row> {

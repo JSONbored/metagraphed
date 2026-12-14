@@ -31,7 +31,10 @@ import {
   catalogRead,
   compareDirectory,
   compareTimeline,
+  compareTurnoverPages,
+  readWithRetry,
   subnetPageQuery,
+  turnoverPageQuery,
 } from "./lib/finney-catalog.ts";
 import {
   projectionIssue,
@@ -71,14 +74,18 @@ const CALL_SPACING_MS = Number(process.env.CROSS_SURFACE_SPACING_MS ?? 1600);
 const REQUEST_TIMEOUT_MS = 30000;
 
 const EXTRINSIC_EVENT_TOOL = "get_extrinsic_chain_events";
+const TURNOVER = new Set(["get_chain_turnover", "get_subnet_turnover"]);
 const SUBNET_READS = new Set([
+  ...TURNOVER,
   ...Object.keys(SUBNET_PROJECTIONS),
   "get_subnet_deregistrations",
   "get_subnet_lease_history",
+  "get_subnet_services",
 ]);
 const REQUIRED_COMPARISONS = [
   ...SUBNET_READS,
   EXTRINSIC_EVENT_TOOL,
+  "list_evm_transactions",
   "get_block_chain_events",
   "get_subnet_stake_quote",
   "get_swap_quote",
@@ -153,6 +160,7 @@ const CAPTURE_FIELDS: Record<string, string[]> = {
 
 const ROLLING_CAPTURE: Record<string, string> = {
   get_chain_idle_stake: "captured_at",
+  get_subnet_ownership_history: "observed_through",
   get_subnet_stake_transfers: "observed_at",
 };
 
@@ -165,8 +173,16 @@ const FINALIZED_BLOCK_RANGE = {
 
 const FEED_FIXTURES: Record<
   string,
-  { field: string; args: Record<string, number>; selection: string }
+  { field: string; args: Record<string, number | string>; selection: string }
 > = {
+  // The newest page moves between the three serial reads. Use a cursor
+  // returned by the live feed so all three readers start at the same event.
+  list_evm_transactions: {
+    field: "evm_transactions",
+    args: { cursor: "9720945.194", limit: 25 },
+    selection:
+      "count next_cursor transactions { hash block_number event_index extrinsic_index observed_at from to status exit_reason }",
+  },
   list_blocks: {
     field: "blocks",
     args: FINALIZED_BLOCK_RANGE,
@@ -183,6 +199,70 @@ const FEED_FIXTURES: Record<
     selection: "count next_cursor next_before",
   },
 };
+
+export function feedQuery(tool: string) {
+  const feed = FEED_FIXTURES[tool];
+  if (!feed) return null;
+  const bounds = Object.entries(feed.args);
+  const search = new URLSearchParams(
+    bounds.map(([key, value]) => [key, String(value)]),
+  );
+  const args = bounds
+    .map(([key, value]) => `${key}: ${JSON.stringify(value)}`)
+    .join(", ");
+  const query = `{ ${feed.field}(${args}) { ${feed.selection} } }`;
+  return { search, query, args: feed.args };
+}
+
+export function sameEvmPage(rest: Row, other: Row): boolean {
+  const rows = rest.transactions;
+  return (
+    Array.isArray(rows) &&
+    rows.length === FEED_FIXTURES.list_evm_transactions!.args.limit &&
+    rest.count === rows.length &&
+    other.count === rows.length &&
+    rest.next_cursor === "9720909.311" &&
+    rows[0]?.observed_at === 1_797_255_648_000 &&
+    other.next_cursor === rest.next_cursor &&
+    rows.every((row) => Number.isSafeInteger(row?.observed_at)) &&
+    isDeepStrictEqual(rows, other.transactions)
+  );
+}
+
+// A later capture can attest to the same binding. A null count means that
+// the reader has no complete capture, even if both arrays are empty.
+export function serviceBindings(row: Row) {
+  const rows = row.services;
+  if (!Array.isArray(rows) || rows.length !== row.service_count) return null;
+  return rows.map(({ hotkey, service_url, set_at }) => ({
+    hotkey,
+    service_url,
+    set_at,
+  }));
+}
+
+// The generic scalar comparison skips number/null and boolean/null pairs.
+// Check the actual date span as well, even when all three answers agree.
+export function sameTurnoverWindow(days: number, rows: Row[]): boolean {
+  const start = rows[0]?.start_date;
+  const end = rows[0]?.end_date;
+  if (!isCaptureStamp(start) || !isCaptureStamp(end)) return false;
+  const covered = (Date.parse(end) - Date.parse(start)) / 86_400_000;
+  const truncated = covered < days;
+  return (
+    Number.isInteger(covered) &&
+    covered >= 0 &&
+    rows.every(
+      (row) =>
+        row.start_date === start &&
+        row.end_date === end &&
+        row.window === `${days}d` &&
+        row.covered_days === covered &&
+        row.requested_days === days &&
+        row.window_truncated === truncated,
+    )
+  );
+}
 
 interface Divergence {
   tool: string;
@@ -462,8 +542,15 @@ export async function run(
   };
   const matched = new Set<string>();
 
-  for (const [tool, binding] of Object.entries(MCP_TOOL_ROUTES)) {
-    if (subnetReadsOnly && !SUBNET_READS.has(tool)) continue;
+  // Keep the 30d default comparison and also exercise a shorter window.
+  const comparisons = Object.entries(MCP_TOOL_ROUTES).flatMap(
+    ([tool, binding]) => {
+      if (subnetReadsOnly && !SUBNET_READS.has(tool)) return [];
+      const windows = TURNOVER.has(tool) ? [30, 7] : [null];
+      return windows.map((days) => ({ tool, binding, days }));
+    },
+  );
+  for (const { tool, binding, days } of comparisons) {
     const template = binding.route;
     if (!template) continue;
     let plan = graphqlByRoute.get(template);
@@ -503,17 +590,26 @@ export async function run(
       const { query } = projection;
       plan = { ...plan, query, narrowQuery: query };
     }
-    const feed = FEED_FIXTURES[tool];
+    if (tool === "get_subnet_services") {
+      const query = `{ subnet_services(netuid: ${mcpArgs.netuid}) { netuid service_count services { hotkey service_url set_at } } }`;
+      plan = { ...plan, query, narrowQuery: query };
+    }
+    if (tool === "get_chain_turnover" && days === 30) {
+      const query = turnoverPageQuery();
+      plan = { ...plan, query, narrowQuery: query };
+    }
+    if (days === 7) {
+      const args = mcpArgs.netuid == null ? "" : `netuid: ${mcpArgs.netuid}, `;
+      const query = `{ ${plan.field}(${args}window: "7d") { window start_date end_date covered_days requested_days window_truncated comparable } }`;
+      plan = { ...plan, query, narrowQuery: query };
+      path += "?window=7d";
+      mcpArgs.window = "7d";
+    }
+    const feed = feedQuery(tool);
     if (feed) {
-      const bounds = Object.entries(feed.args);
-      const query = new URLSearchParams(
-        bounds.map(([key, value]) => [key, String(value)]),
-      );
-      const args = bounds.map(([key, value]) => `${key}: ${value}`).join(", ");
-      path = `${path}?${query}`;
+      path = `${path}?${feed.search}`;
       Object.assign(mcpArgs, feed.args);
-      const feedQuery = `{ ${feed.field}(${args}) { ${feed.selection} } }`;
-      plan = { ...plan, query: feedQuery, narrowQuery: feedQuery };
+      plan = { ...plan, query: feed.query, narrowQuery: feed.query };
     }
     // PROGRESS ON STDERR, one line per triple. Three calls plus three sleeps
     // over ~150 triples is ten-plus minutes of nothing, and a run that hangs on
@@ -521,7 +617,9 @@ export async function run(
     // the report on stdout stays the artefact.
     process.stderr.write(`[${report.triples}] ${tool} ${path}\n`);
 
-    let rest = await restBody(path);
+    const read = (surface: string, request: () => Promise<Row | null>) =>
+      readWithRetry(`${tool} ${surface}`, request, sleep);
+    let rest = await read("REST", () => restBody(path));
     await sleep(CALL_SPACING_MS);
     if (projection) {
       const args = rest && projection.args(rest);
@@ -534,16 +632,15 @@ export async function run(
     if (isExtrinsicEventFeed) {
       mcpArgs.ref = `${EXTRINSIC_EVENT_BLOCK}-${EXTRINSIC_EVENT_INDEX}`;
     }
-    let mcp = await mcpTool(tool, mcpArgs);
+    let mcp = await read("MCP", () => mcpTool(tool, mcpArgs));
     await sleep(CALL_SPACING_MS);
-    let graphql = await graphqlField(
-      isExtrinsicEventFeed
-        ? {
-            ...plan,
-            query: `{ chain_events(block: ${EXTRINSIC_EVENT_BLOCK}, extrinsic: ${EXTRINSIC_EVENT_INDEX}) { count events { ${EXTRINSIC_EVENT_FIELDS.join(" ")} } } }`,
-          }
-        : plan,
-    );
+    const requestPlan = isExtrinsicEventFeed
+      ? {
+          ...plan,
+          query: `{ chain_events(block: ${EXTRINSIC_EVENT_BLOCK}, extrinsic: ${EXTRINSIC_EVENT_INDEX}) { count events { ${EXTRINSIC_EVENT_FIELDS.join(" ")} } } }`,
+        }
+      : plan;
+    let graphql = await read("GraphQL", () => graphqlField(requestPlan));
     await sleep(CALL_SPACING_MS);
 
     // A snapshot can change between the three serial requests. Repeat this
@@ -655,6 +752,62 @@ export async function run(
     }
     report.compared += 1;
 
+    if (days !== null) {
+      if (sameTurnoverWindow(days, [rest!, mcp!, graphql!])) {
+        console.log(
+          `${tool} matched ${rest!.covered_days}/${days} days, truncated=${rest!.window_truncated}, ${rest!.start_date} to ${rest!.end_date}`,
+        );
+      } else {
+        report.divergences.push({
+          tool,
+          route: template,
+          key: "coverage",
+          detail: `missing or inconsistent bounds, span or truncation for ${days}d`,
+        });
+      }
+    }
+    if (tool === "get_chain_turnover" && days === 30) {
+      try {
+        const total = await compareTurnoverPages(
+          [rest!, mcp!, graphql!],
+          async (offset, limit) => {
+            const page = `${template}?limit=${limit}&offset=${offset}`;
+            const query = turnoverPageQuery(offset);
+            const field = { ...requestPlan, query, narrowQuery: query };
+            const args = { ...mcpArgs, limit, offset };
+            const restPage = await catalogRead(
+              page,
+              () => restBody(page),
+              sleep,
+            );
+            await sleep(CALL_SPACING_MS);
+            const mcpPage = await catalogRead(
+              tool,
+              () => mcpTool(tool, args),
+              sleep,
+            );
+            await sleep(CALL_SPACING_MS);
+            const graphqlPage = await catalogRead(
+              page,
+              () => graphqlField(field),
+              sleep,
+            );
+            await sleep(CALL_SPACING_MS);
+            return [restPage, mcpPage, graphqlPage];
+          },
+        );
+        console.log(
+          `Matched all ${total} ranked subnets across REST, MCP and GraphQL, including the default and empty final pages.`,
+        );
+      } catch (error) {
+        report.divergences.push({
+          tool,
+          route: template,
+          key: "ranking",
+          detail: String(error),
+        });
+      }
+    }
     const issue = projectionIssue(tool, mcpArgs, rest!, mcp!, graphql!);
     if (issue) {
       report.divergences.push({
@@ -695,6 +848,25 @@ export async function run(
       }
     }
     for (const [left, right, leftName, rightName] of pairs) {
+      if (tool === "list_evm_transactions" && !sameEvmPage(left, right)) {
+        report.divergences.push({
+          tool,
+          route: template,
+          key: "transactions",
+          detail: `incomplete or unequal finalized page on ${leftName} and ${rightName}`,
+        });
+      }
+      if (tool === "get_subnet_services") {
+        const bindings = serviceBindings(left);
+        if (!bindings || !isDeepStrictEqual(bindings, serviceBindings(right))) {
+          report.divergences.push({
+            tool,
+            route: template,
+            key: "services",
+            detail: `missing or unequal bindings on ${leftName} and ${rightName}`,
+          });
+        }
+      }
       if (simulation) {
         const key = tool === "get_swap_quote" ? "quote" : "fee";
         if (left[key] == null || !isDeepStrictEqual(left[key], right[key])) {
@@ -814,7 +986,8 @@ async function main() {
     for (const line of report.unpaired.slice(0, 20)) console.log(`  - ${line}`);
   }
   if (
-    (subnetReadsOnly && report.compared !== SUBNET_READS.size) ||
+    (subnetReadsOnly &&
+      report.compared !== SUBNET_READS.size + TURNOVER.size) ||
     report.divergences.length > 0 ||
     report.stale.length > 0 ||
     REQUIRED_COMPARISONS.some(
