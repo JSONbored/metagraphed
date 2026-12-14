@@ -380,11 +380,6 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // MET-7365: every subnet's current split -- one row per subnet the chain
   // holds, a set the chain itself bounds.
   "/api/v1/chain/emission-splits",
-  // A subnet's and the chain's sampled economics: the newest sample and one
-  // an hour for a week, bounded in the store (MARKET_HISTORY_POINTS), not by a
-  // query parameter a caller could widen.
-  "/api/v1/subnets/{netuid}/pool",
-  "/api/v1/chain/economics",
   // A subnet's weight delegations: one row per delegating validator and
   // mechanism, a set the chain itself bounds.
   "/api/v1/subnets/{netuid}/weight-delegates",
@@ -594,7 +589,17 @@ export const FEED_QUERY_SCHEMAS = {
   netuid: netuidSchema().optional(),
 } as const;
 
+const marketHistoryQuery = () =>
+  z.object({
+    window: windowSchema(
+      TREND_WINDOWS as [string, ...string[]],
+      "7d",
+    ).optional(),
+  });
+
 export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
+  "/api/v1/subnets/{netuid}/pool": marketHistoryQuery,
+  "/api/v1/chain/economics": marketHistoryQuery,
   // #12020: the history's points span the longest fixed window, so every
   // answer's 1d/7d/30d share one rule (methodology.version); a custom window
   // names its own target blocks and is judged by the same rule, through two

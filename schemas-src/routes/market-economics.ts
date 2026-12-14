@@ -7,6 +7,7 @@
 // decimal string, and every fixed-point value its exact decimal, so nothing is
 // rounded on the way out. A value the block did not hold is null.
 import { z } from "zod";
+import { TREND_WINDOWS } from "../../src/route-limits.ts";
 import { PRICE_REFERENCE_MODES } from "../market-sync.ts";
 
 const text = (description: string) =>
@@ -99,17 +100,30 @@ export const PoolSampleSchema = z
   .strict()
   .describe("One subnet's pool and emission storage at one block.");
 
+const observation = {
+  window: z.enum(TREND_WINDOWS as [string, ...string[]]),
+  resolution: z.enum(["300_blocks", "utc_day"]),
+  captured_from: z.string().nullable(),
+  captured_to: z.string().nullable(),
+  point_count: z.int().min(0),
+  window_truncated: z
+    .boolean()
+    .nullable()
+    .describe("True if any interval is missing. Null without observations."),
+};
+
 export const SubnetPoolArtifactSchema = z
   .object({
     schema_version: z.int(),
     netuid: z.int().min(0).max(65535),
+    ...observation,
     latest: PoolSampleSchema.nullable().describe(
       "The newest sample. Null until one is held.",
     ),
     history: z
       .array(PoolSampleSchema)
       .describe(
-        "One sample an hour, the newest of each hour, newest first, at most 168 (a week).",
+        "Newest block per 300 blocks (7d) or UTC day (30d/90d), newest first. Missing intervals are omitted.",
       ),
   })
   .strict()
@@ -188,13 +202,14 @@ export const ChainSampleSchema = z
 export const ChainEconomicsArtifactSchema = z
   .object({
     schema_version: z.int(),
+    ...observation,
     latest: ChainSampleSchema.nullable().describe(
       "The newest sample. Null until one is held.",
     ),
     history: z
       .array(ChainSampleSchema)
       .describe(
-        "One sample an hour, the newest of each hour, newest first, at most 168 (a week).",
+        "Newest block per 300 blocks (7d) or UTC day (30d/90d), newest first. Missing intervals are omitted.",
       ),
   })
   .strict()

@@ -6,6 +6,7 @@
 // answer is the decline: no latest sample and an empty history.
 
 import { POOL_TEXT_COLUMNS } from "../schemas-src/routes/market-economics.ts";
+import { TREND_WINDOW_DAYS } from "./route-limits.ts";
 import { PRICE_REFERENCE_MODES } from "../schemas-src/market-sync.ts";
 import {
   type WeightDelegatesRead,
@@ -89,14 +90,36 @@ function chainSample(row: Row): Row | null {
 
 const kept = (row: Row | null): row is Row => row !== null;
 
-export function buildSubnetPool(rows: readonly Row[] | null, netuid: number) {
-  const history = (rows ?? []).map(poolSample).filter(kept);
-  return { schema_version: 1, netuid, latest: history[0] ?? null, history };
+function sampled(history: Row[], window: string) {
+  const hourly = window === "7d";
+  const expected = TREND_WINDOW_DAYS[window]! * (hourly ? 24 : 1);
+  return {
+    schema_version: 1,
+    window,
+    resolution: hourly ? "300_blocks" : "utc_day",
+    captured_from: history.at(-1)?.observed_at ?? null,
+    captured_to: history[0]?.observed_at ?? null,
+    point_count: history.length,
+    window_truncated: history.length ? history.length < expected : null,
+    latest: history[0] ?? null,
+    history,
+  };
 }
 
-export function buildChainEconomics(rows: readonly Row[] | null) {
-  const history = (rows ?? []).map(chainSample).filter(kept);
-  return { schema_version: 1, latest: history[0] ?? null, history };
+export function buildSubnetPool(
+  rows: readonly Row[] | null,
+  netuid: number,
+  window = "7d",
+) {
+  const history = (rows ?? []).map(poolSample).filter(kept);
+  return { netuid, ...sampled(history, window) };
+}
+
+export function buildChainEconomics(
+  rows: readonly Row[] | null,
+  window = "7d",
+) {
+  return sampled((rows ?? []).map(chainSample).filter(kept), window);
 }
 
 export function buildSubnetWeightDelegates(
@@ -157,11 +180,11 @@ async function read<T>(
   }
 }
 
-export const loadSubnetPool = (env: unknown, netuid: number) =>
-  read(env, (store) => store.pool(netuid));
+export const loadSubnetPool = (env: unknown, netuid: number, window = "7d") =>
+  read(env, (store) => store.pool(netuid, window));
 
-export const loadChainEconomics = (env: unknown) =>
-  read(env, (store) => store.chain());
+export const loadChainEconomics = (env: unknown, window = "7d") =>
+  read(env, (store) => store.chain(window));
 
 export const loadSubnetWeightDelegates = (env: unknown, netuid: number) =>
   read(env, (store) => store.weightDelegates(netuid));

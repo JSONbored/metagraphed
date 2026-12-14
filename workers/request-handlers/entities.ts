@@ -4033,7 +4033,7 @@ export async function handleAccountGamma(
 }
 
 // GET /api/v1/subnets/{netuid}/pool: one subnet's sampled pool and emission
-// storage, the newest sample and one an hour for a week, read through the
+// storage, the latest block per 300 blocks or UTC day, read through the
 // native market economics seam. No store bound or a failed read is the
 // schema-stable decline (no latest, an empty history), marked as a tier
 // fallback.
@@ -4042,8 +4042,9 @@ export async function handleSubnetPool(
   env: Env,
   netuid: number,
 ) {
-  const rows = await loadSubnetPool(env, netuid);
-  const data = buildSubnetPool(rows, netuid);
+  const window = routeValue<string>(new URL(request.url), "window");
+  const rows = await loadSubnetPool(env, netuid, window);
+  const data = buildSubnetPool(rows, netuid, window);
   const response = await envelopeResponse(
     request,
     {
@@ -4062,8 +4063,9 @@ export async function handleSubnetPool(
 // GET /api/v1/chain/economics: the chain's sampled economics, through the same
 // seam and with the same decline.
 export async function handleChainEconomics(request: Request, env: Env) {
-  const rows = await loadChainEconomics(env);
-  const data = buildChainEconomics(rows);
+  const window = routeValue<string>(new URL(request.url), "window");
+  const rows = await loadChainEconomics(env, window);
+  const data = buildChainEconomics(rows, window);
   const response = await envelopeResponse(
     request,
     {

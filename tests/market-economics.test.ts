@@ -117,6 +117,48 @@ describe("the market economics store", () => {
     assert.equal(MARKET_HISTORY_POINTS, 168);
   });
 
+  test("UTC days pick the last actual block, keep gaps and order numerically", async () => {
+    const store = createPgMarketEconomicsStore(
+      source(db, "market"),
+      source(db, "state"),
+    );
+    await db.exec(`
+      SET TIME ZONE 'America/Los_Angeles';
+      INSERT INTO market.pool_samples (netuid, block_number, observed_at, price)
+        SELECT 19, 10000000 - d * 7200,
+          '2026-12-01 00:01Z'::timestamptz - d * interval '24 hours', d
+        FROM generate_series(0, 91) d WHERE d <> 40;
+      INSERT INTO market.pool_samples (netuid, block_number, observed_at, price)
+        VALUES (19, 9999999, '2026-12-01 00:00Z', 123),
+               (19, 9999994, '2026-11-30 23:59Z', 456),
+               (20, 10900000, '2027-01-01 01:00Z', 100);
+      INSERT INTO market.chain_samples (block_number, block_hash, observed_at)
+        SELECT block_number, decode(repeat('ab', 32), 'hex'), observed_at
+        FROM market.pool_samples WHERE netuid = 19;`);
+    const month = await store.pool(19, "30d");
+    assert.equal(month.length, 30);
+    assert.deepEqual(
+      month.slice(0, 3).map((row) => row.block_number),
+      ["10000000", "9999994", "9985600"],
+    );
+    assert.equal(month[1].price, "456");
+    const pool = buildSubnetPool(month, 19, "30d");
+    assert.equal(pool.window_truncated, false);
+    assert.equal(pool.resolution, "utc_day");
+    assert.equal(pool.captured_from, "2026-11-02T00:01:00.000Z");
+    assert.equal(pool.captured_to, "2026-12-01T00:01:00.000Z");
+    assert.equal((await store.pool(19, "90d")).length, 89);
+    const quarter = buildChainEconomics(await store.chain("90d"), "90d");
+    assert.equal(quarter.point_count, 89);
+    assert.equal(quarter.window_truncated, true);
+    assert.equal(quarter.captured_from, "2026-09-03T00:01:00.000Z");
+    assert.equal(quarter.latest?.spec_version, null);
+    assert.equal((await store.chain("30d")).length, 30);
+    assert.equal((await store.chain())[0].block_number, "10000000");
+    assert.deepEqual(await store.pool(77, "90d"), []);
+    await assert.rejects(store.chain("all"), TypeError);
+  });
+
   test("weight delegates: this subnet's mechanisms only, current ranges only, after the watermark", async () => {
     const store = createPgMarketEconomicsStore(
       source(db, "market"),
@@ -172,6 +214,12 @@ describe("the market economics builders", () => {
     assert.deepEqual(buildSubnetPool(null, 19), {
       schema_version: 1,
       netuid: 19,
+      window: "7d",
+      resolution: "300_blocks",
+      point_count: 0,
+      captured_from: null,
+      captured_to: null,
+      window_truncated: null,
       latest: null,
       history: [],
     });
@@ -202,6 +250,12 @@ describe("the market economics builders", () => {
   test("the chain's economics", () => {
     assert.deepEqual(buildChainEconomics(null), {
       schema_version: 1,
+      window: "7d",
+      resolution: "300_blocks",
+      point_count: 0,
+      captured_from: null,
+      captured_to: null,
+      window_truncated: null,
       latest: null,
       history: [],
     });
