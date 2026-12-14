@@ -94,8 +94,7 @@ jobs:
           elif [[ "$HISTORY_PHASE" == "treasury" ]]; then
             node scripts/verify-treasury-live.ts | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "account-latency" ]]; then
-            env -u MCP_PROBE_TOKEN -u MCP_PROBE_CLIENT_ID -u MCP_PROBE_CLIENT_SECRET \
-              node scripts/verify-account-latency-live.ts | tee mcp-conformance.log
+            node scripts/verify-account-latency-live.ts | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "native-source" ]]; then
             [[ "$SOURCE_REVISION" =~ ^[0-9a-f]{40}$ ]]
             git fetch --no-tags --depth=1 origin "$SOURCE_REVISION"
