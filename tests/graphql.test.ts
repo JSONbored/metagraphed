@@ -6433,6 +6433,9 @@ describe("graphql — subnet_turnover (#5886, Postgres-tier + empty-card fallbac
     window: "30d",
     start_date: null,
     end_date: null,
+    covered_days: null,
+    requested_days: null,
+    window_truncated: null,
     comparable: false,
     validators_start: 0,
     validators_end: 0,
@@ -6446,7 +6449,7 @@ describe("graphql — subnet_turnover (#5886, Postgres-tier + empty-card fallbac
     stability_score: null,
   };
   const ALL_FIELDS =
-    "schema_version netuid window start_date end_date comparable validators_start validators_end validators_entered validators_exited validator_retention neurons_start neurons_end uids_deregistered neuron_retention stability_score";
+    "schema_version netuid window start_date end_date covered_days requested_days window_truncated comparable validators_start validators_end validators_entered validators_exited validator_retention neurons_start neurons_end uids_deregistered neuron_retention stability_score";
 
   test("cold store: no Postgres flag returns a schema-stable empty card, never null", async () => {
     const { status, body } = await gql(
@@ -6465,8 +6468,11 @@ describe("graphql — subnet_turnover (#5886, Postgres-tier + empty-card fallbac
           schema_version: 1,
           netuid: 5,
           window: "90d",
-          start_date: "2026-04-01",
+          start_date: "2026-06-18",
           end_date: "2026-06-30",
+          covered_days: 12,
+          requested_days: 90,
+          window_truncated: true,
           comparable: true,
           validators_start: 10,
           validators_end: 12,
@@ -6490,10 +6496,37 @@ describe("graphql — subnet_turnover (#5886, Postgres-tier + empty-card fallbac
     const r = body.data.subnet_turnover;
     assert.equal(r.netuid, 5);
     assert.equal(r.window, "90d");
+    assert.equal(r.covered_days, 12);
+    assert.equal(r.requested_days, 90);
+    assert.equal(r.window_truncated, true);
     assert.equal(r.comparable, true);
     assert.equal(r.validators_entered, 3);
     assert.equal(r.validator_retention, 0.9);
     assert.equal(r.stability_score, 88);
+  });
+
+  test("a single snapshot for all history retains zero days and no numeric target", async () => {
+    const coverage = {
+      covered_days: 0,
+      requested_days: null,
+      window_truncated: false,
+    };
+    const env = {
+      METAGRAPH_NEURONS_SOURCE: "data-api",
+      DATA_API: dataApi(
+        Response.json({
+          start_date: "2026-06-30",
+          end_date: "2026-06-30",
+          ...coverage,
+        }),
+      ),
+    };
+    const { body } = await gql(
+      `{ subnet_turnover(netuid: 5, window: "all") { covered_days requested_days window_truncated } }`,
+      env as unknown as Env,
+    );
+    assert.equal(body.errors, undefined);
+    assert.deepEqual(body.data.subnet_turnover, coverage);
   });
 
   test("window + netuid are forwarded to the Postgres tier route", async () => {
@@ -18032,6 +18065,7 @@ describe("graphql — chain_turnover (#5686, Postgres-tier + cold-store fallback
   function turnoverQuery(argsClause: string) {
     return `{ chain_turnover${argsClause} {
       schema_version window start_date end_date comparable subnet_count
+      covered_days requested_days window_truncated
       network { validators_start validators_end validators_entered validators_exited validator_retention stability_score }
       stability_distribution { count mean min p25 p50 p75 p90 max }
       subnets { netuid validators_start validators_end validators_entered validators_exited validator_retention stability_score }
@@ -18046,6 +18080,9 @@ describe("graphql — chain_turnover (#5686, Postgres-tier + cold-store fallback
       window: "30d",
       start_date: null,
       end_date: null,
+      covered_days: null,
+      requested_days: 30,
+      window_truncated: null,
       comparable: false,
       subnet_count: 0,
       network: {
@@ -18073,6 +18110,9 @@ describe("graphql — chain_turnover (#5686, Postgres-tier + cold-store fallback
             window: "7d",
             start_date: "2026-07-03",
             end_date: "2026-07-10",
+            covered_days: 7,
+            requested_days: 7,
+            window_truncated: false,
             comparable: true,
             subnet_count: 1,
             network: {
@@ -18117,6 +18157,9 @@ describe("graphql — chain_turnover (#5686, Postgres-tier + cold-store fallback
     assert.equal(capturedUrl!.searchParams.get("window"), "7d");
     assert.equal(capturedUrl!.searchParams.get("limit"), "5");
     assert.equal(body.data.chain_turnover.window, "7d");
+    assert.equal(body.data.chain_turnover.covered_days, 7);
+    assert.equal(body.data.chain_turnover.requested_days, 7);
+    assert.equal(body.data.chain_turnover.window_truncated, false);
     assert.equal(body.data.chain_turnover.comparable, true);
     assert.equal(body.data.chain_turnover.subnet_count, 1);
     assert.equal(body.data.chain_turnover.network.validators_entered, 4);
@@ -18132,6 +18175,9 @@ describe("graphql — chain_turnover (#5686, Postgres-tier + cold-store fallback
     const { status, body } = await gql(turnoverQuery(""), env);
     assert.equal(status, 200);
     assert.equal(body.data.chain_turnover.window, "30d");
+    assert.equal(body.data.chain_turnover.covered_days, null);
+    assert.equal(body.data.chain_turnover.requested_days, null);
+    assert.equal(body.data.chain_turnover.window_truncated, null);
     assert.equal(body.data.chain_turnover.comparable, false);
     assert.equal(body.data.chain_turnover.subnet_count, 0);
     assert.equal(body.data.chain_turnover.network.validators_start, 0);
