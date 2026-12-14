@@ -27,7 +27,11 @@ import { buildSchema } from "graphql";
 import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
 import { SDL } from "../generated/graphql/schema.ts";
 import { MCP_TOOL_ROUTES } from "../src/mcp-route-map.ts";
-import { planAll, type FieldPlan } from "./check-graphql-conformance.ts";
+import {
+  isQueryComplexityError,
+  planAll,
+  type FieldPlan,
+} from "./check-graphql-conformance.ts";
 import { concreteRoute, toolArguments } from "./conformance-subjects.ts";
 
 type Row = Record<string, unknown>;
@@ -109,6 +113,45 @@ const TIME_DEPENDENT = /_age_ms$|^age_ms$|_at$|^now$|elapsed|uptime_seconds/;
  */
 const DECLARED: Record<string, string> = {};
 
+const CAPTURE_FIELDS: Record<string, string[]> = {
+  list_global_validators: ["block_number"],
+  get_neuron: ["block_number"],
+  get_subnet_event_summary: ["observed_at"],
+  get_account_gamma: [
+    "balances_observed_block",
+    "deposits_observed_block",
+    "spends_observed_block",
+  ],
+};
+
+// Cover a full page and its cursor across the Finney 502 activation.
+const FINALIZED_BLOCK_RANGE = {
+  block_start: 9_695_240,
+  block_end: 9_695_300,
+  limit: 50,
+};
+
+const FEED_FIXTURES: Record<
+  string,
+  { field: string; args: Record<string, number>; selection: string }
+> = {
+  list_blocks: {
+    field: "blocks",
+    args: FINALIZED_BLOCK_RANGE,
+    selection: "total next_cursor items { block_number block_hash }",
+  },
+  list_extrinsics: {
+    field: "extrinsics",
+    args: FINALIZED_BLOCK_RANGE,
+    selection: "total next_cursor",
+  },
+  list_chain_events: {
+    field: "chain_events",
+    args: { before: FINALIZED_BLOCK_RANGE.block_end, limit: 50 },
+    selection: "count next_cursor next_before",
+  },
+};
+
 interface Divergence {
   tool: string;
   route: string;
@@ -183,16 +226,25 @@ async function restBody(path: string): Promise<Row | null> {
 
 async function graphqlField(plan: FieldPlan): Promise<Row | null> {
   try {
-    const answer = await withTimeout(async (signal) => {
-      const res = await fetch(GRAPHQL_ENDPOINT, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query: plan.query }),
-        signal,
+    const read = (query: string) =>
+      withTimeout(async (signal) => {
+        const res = await fetch(GRAPHQL_ENDPOINT, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ query }),
+          signal,
+        });
+        return {
+          degraded: degradedHeader(res),
+          body: (await res.json()) as Row,
+        };
       });
-      return { degraded: degradedHeader(res), body: (await res.json()) as Row };
-    });
-    if (answer.degraded) return null;
+    let answer = await read(plan.query);
+    if (isQueryComplexityError(at(answer.body, "errors", "0", "message"))) {
+      await sleep(CALL_SPACING_MS);
+      answer = await read(plan.narrowQuery);
+    }
+    if (answer.degraded || at(answer.body, "errors", "0")) return null;
     const value = at(answer.body, "data", plan.field);
     return value && typeof value === "object" && !Array.isArray(value)
       ? (value as Row)
@@ -350,9 +402,9 @@ export async function run(): Promise<CrossSurfaceReport> {
   for (const [tool, binding] of Object.entries(MCP_TOOL_ROUTES)) {
     const template = binding.route;
     if (!template) continue;
-    const plan = graphqlByRoute.get(template);
+    let plan = graphqlByRoute.get(template);
     const isExtrinsicEventFeed = tool === EXTRINSIC_EVENT_TOOL;
-    const path = isExtrinsicEventFeed
+    let path = isExtrinsicEventFeed
       ? `${template}?block=${EXTRINSIC_EVENT_BLOCK}&extrinsic=${EXTRINSIC_EVENT_INDEX}`
       : concreteRoute(template);
     if (!plan || !path) {
@@ -380,6 +432,19 @@ export async function run(): Promise<CrossSurfaceReport> {
       continue;
     }
     report.triples += 1;
+    const mcpArgs = toolArguments(template);
+    const feed = FEED_FIXTURES[tool];
+    if (feed) {
+      const bounds = Object.entries(feed.args);
+      const query = new URLSearchParams(
+        bounds.map(([key, value]) => [key, String(value)]),
+      );
+      const args = bounds.map(([key, value]) => `${key}: ${value}`).join(", ");
+      path = `${path}?${query}`;
+      Object.assign(mcpArgs, feed.args);
+      const feedQuery = `{ ${feed.field}(${args}) { ${feed.selection} } }`;
+      plan = { ...plan, query: feedQuery, narrowQuery: feedQuery };
+    }
     // PROGRESS ON STDERR, one line per triple. Three calls plus three sleeps
     // over ~150 triples is ten-plus minutes of nothing, and a run that hangs on
     // a slow surface looks exactly like a run that is still working. stderr so
@@ -388,7 +453,6 @@ export async function run(): Promise<CrossSurfaceReport> {
 
     let rest = await restBody(path);
     await sleep(CALL_SPACING_MS);
-    const mcpArgs = toolArguments(template);
     if (isExtrinsicEventFeed) {
       mcpArgs.ref = `${EXTRINSIC_EVENT_BLOCK}-${EXTRINSIC_EVENT_INDEX}`;
     }
@@ -404,20 +468,37 @@ export async function run(): Promise<CrossSurfaceReport> {
     );
     await sleep(CALL_SPACING_MS);
 
-    // The default REST URL can still serve the preceding five-minute
-    // validator capture from its response cache. When the authenticated MCP
-    // and GraphQL reads agree on a newer capture, ask once for the same JSON
-    // representation explicitly. Compare only after the reread confirms it.
+    // The default REST URL can serve an older capture from its response
+    // cache. Reread the explicit JSON representation when the other two
+    // surfaces agree on every capture and REST is behind on at least one.
+    const captureFields = CAPTURE_FIELDS[tool];
+    const cached = rest;
     if (
-      tool === "list_global_validators" &&
-      typeof rest?.block_number === "number" &&
-      typeof mcp?.block_number === "number" &&
-      mcp.block_number === graphql?.block_number &&
-      rest.block_number < mcp.block_number
+      captureFields &&
+      cached &&
+      mcp &&
+      graphql &&
+      captureFields.some((key) => cached[key] !== mcp[key]) &&
+      captureFields.every((key) => {
+        const previous = cached[key];
+        const newest = mcp[key];
+        return (
+          newest === graphql[key] &&
+          (previous === newest ||
+            (typeof previous === "number" &&
+              typeof newest === "number" &&
+              previous < newest) ||
+            (typeof previous === "string" &&
+              typeof newest === "string" &&
+              Date.parse(previous) < Date.parse(newest)))
+        );
+      })
     ) {
       const current = await restBody(`${path}?format=json`);
       await sleep(CALL_SPACING_MS);
-      if (current?.block_number === mcp.block_number) rest = current;
+      if (current && captureFields.every((key) => current[key] === mcp[key])) {
+        rest = current;
+      }
     }
 
     const missing = [

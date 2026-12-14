@@ -9,6 +9,10 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "vitest";
 import { CHAIN_CORE_DETAIL } from "../src/chain-core-read.ts";
+import {
+  parseChainDetailSync,
+  type ChainDetailSyncRows,
+} from "../src/chain-detail-sync-payload.ts";
 
 import { handleRequest } from "../workers/api.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
@@ -80,9 +84,11 @@ function chainEventRow(index = 0) {
 function envWith({
   covered,
   window,
+  rows,
 }: {
   covered: number[];
   window?: { floor: number; head: number } | null;
+  rows?: ChainDetailSyncRows;
 }) {
   const coreWindow =
     window ??
@@ -110,9 +116,11 @@ function envWith({
     if (sql.includes("chain.extrinsic_hashes"))
       return [{ block_number: RECENT, extrinsic_index: 0 }];
     if (sql.includes("chain.extrinsic_rows") || sql.includes("AS call_args"))
-      return [extrinsicRow(), extrinsicRow(1)];
-    if (sql.includes("chain.account_event_rows")) return [accountEventRow()];
-    if (sql.includes("chain.chain_event_rows")) return [chainEventRow()];
+      return rows?.extrinsicRows ?? [extrinsicRow(), extrinsicRow(1)];
+    if (sql.includes("chain.account_event_rows"))
+      return rows?.accountEventRows ?? [accountEventRow()];
+    if (sql.includes("chain.chain_event_rows"))
+      return rows?.chainEventRows ?? [chainEventRow()];
     return [];
   };
   return { NATIVE_CHAIN_READ_STORE: { store: { query } } } as never;
@@ -412,6 +420,106 @@ describe("GraphQL runs the same cascade", () => {
     assert.equal(events.errors, undefined);
     assert.equal(events.data.block_events.event_count, 1);
     assert.equal(events.data.block_events.events[0].event_kind, "StakeAdded");
+  });
+
+  test("Finney 502 keeps Crowdloan.CallWeightExceeded through sync and detail reads", async () => {
+    // Synthetic outcome using finalized block 9,695,242 metadata. Crowdloan
+    // has pallet index 27 and CallWeightExceeded has error index 29 (type 636).
+    const args = {
+      dispatch_error: {
+        name: "Module",
+        values: [{ index: 27, error: [29, 0, 0, 0] }],
+      },
+    };
+    const sync = parseChainDetailSync(
+      {
+        blocks: [
+          {
+            block_number: RECENT,
+            block_hash: `0x${"ab".repeat(32)}`,
+            spec_version: 502,
+            observed_at: 1_785_800_000_000,
+            extrinsics: [
+              {
+                ...extrinsicRow(),
+                call_module: "Crowdloan",
+                call_function: "finalize",
+                success: false,
+              },
+            ],
+            chain_events: [
+              {
+                ...chainEventRow(),
+                method: "ExtrinsicFailed",
+                args: JSON.stringify(args),
+              },
+            ],
+            account_events: [],
+          },
+        ],
+      },
+      1_785_800_000_001,
+    );
+    assert.ok(sync.ok);
+    assert.equal(sync.rows.extrinsicRows[0].success, 0);
+    const env = envWith({ covered: [RECENT], rows: sync.rows });
+    const ref = `${RECENT}-0`;
+    const response = await handleRequest(
+      req(`/api/v1/extrinsics/${ref}`),
+      env,
+      {} as never,
+    );
+    assert.equal(response.status, 200);
+    const rest = (await json(response)).data;
+    const graphql = await gql(
+      `{ extrinsic(ref: "${ref}") { extrinsic { success } chain_events { args } } }`,
+      env,
+    );
+    assert.equal(graphql.errors, undefined);
+    const tool = MCP_TOOLS.find(({ name }) => name === "get_extrinsic");
+    assert.ok(tool);
+    const mcp = (await tool.handler(
+      { ref } as never,
+      { env } as never,
+    )) as typeof rest;
+    for (const detail of [rest, graphql.data.extrinsic, mcp]) {
+      assert.equal(detail.extrinsic.success, false);
+      assert.deepEqual(detail.chain_events[0].args, args);
+    }
+
+    const rawResponse = await handleRequest(
+      req(`/api/v1/blocks/${RECENT}/chain-events`),
+      env,
+      {} as never,
+    );
+    assert.equal(rawResponse.status, 200);
+    const rawRest = (await json(rawResponse)).data;
+    const rawGraphql = await gql(
+      `{ block_chain_events(block_number: ${RECENT}) { events { pallet method extrinsic_index args } } }`,
+      env,
+    );
+    assert.equal(rawGraphql.errors, undefined);
+    const rawTool = MCP_TOOLS.find(
+      ({ name }) => name === "get_block_chain_events",
+    );
+    assert.ok(rawTool);
+    const rawMcp = (await rawTool.handler(
+      { block_number: RECENT } as never,
+      { env } as never,
+    )) as typeof rawRest;
+    for (const raw of [rawRest, rawGraphql.data.block_chain_events, rawMcp]) {
+      assert.equal(raw.events.length, 1);
+      const { pallet, method, extrinsic_index, args: rawArgs } = raw.events[0];
+      assert.deepEqual(
+        { pallet, method, extrinsic_index, args: rawArgs },
+        {
+          pallet: "System",
+          method: "ExtrinsicFailed",
+          extrinsic_index: 0,
+          args,
+        },
+      );
+    }
   });
 
   test("a GAP is an error with a typed code, not an empty block", async () => {

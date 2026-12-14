@@ -13,34 +13,39 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
-  confirmDecisiveDraws,
+  confirmDecisiveDraws as confirmLatencyDraws,
   family,
   formatReport,
   servedFrom,
-  summarise,
+  summarise as summariseLatencies,
   type Draw,
   type Served,
   type Timing,
 } from "../scripts/check-operation-latency.ts";
 
 /**
- * A declared READ, and the three operations that publish it, so the fixtures
- * below name something real on every surface.
+ * Fixture declarations use real operation families and remain independent of
+ * the live baseline so each test can keep its intent as exemptions retire.
  */
 const DECLARED_OPERATION = "/api/v1/accounts/{ss58}/counterparties";
 
-/**
- * A read this file can rely on being UNDECLARED.
- *
- * The two over-budget controls below used `/api/v1/blocks/{ref}`, which was
- * undeclared until 2026-08-20 and then was not -- so they started asserting
- * "an over-budget call is reported" against a read whose whole point is that
- * it is exempt. Naming the assumption keeps the next declaration from silently
- * turning a control into a tautology.
- */
 const UNDECLARED_OPERATION = "/api/v1/subnets/{netuid}/history";
 const [DECLARED_SURFACE, DECLARED_NAME] = ["mcp", "get_account_counterparties"];
 const DECLARED_GRAPHQL_FIELD = "account_counterparties";
+const BLOCK_EXTRINSICS = "/api/v1/blocks/{ref}/extrinsics";
+const DECLARATIONS = {
+  [DECLARED_OPERATION]: "fixture for a shared operation family",
+  [BLOCK_EXTRINSICS]: "fixture for cache and redraw decisions",
+};
+
+const summarise = (timings: Timing[]) =>
+  summariseLatencies(timings, DECLARATIONS);
+
+const confirmDecisiveDraws = (
+  timings: Timing[],
+  retime: Map<string, () => Promise<Draw>>,
+  spacingMs: number,
+) => confirmLatencyDraws(timings, retime, spacingMs, DECLARATIONS);
 
 const timing = (over: Partial<Timing> = {}): Timing => ({
   surface: "rest",
@@ -329,8 +334,6 @@ describe("confirming an over-budget draw before believing it", () => {
 // retries then read, so before this the retries were not redraws of the same
 // distribution -- they were reads of the answer the first draw had just stored.
 describe("a draw that measured the cache instead of the read", () => {
-  const BLOCK_EXTRINSICS = "/api/v1/blocks/{ref}/extrinsics";
-
   test("a confirmation draw served from cache is not a sample", async () => {
     // The exact production draw, 2026-08-19: [7290, 63, 43] scored a median of
     // 63ms -- the CDN. The read still takes 7.3s cold, and five distinct block
@@ -477,7 +480,7 @@ describe("a surface the sweep never asked", () => {
 // `x-metagraph-cache: miss` -- ran 1466/3561/4455/8150/13813/15412ms, a median
 // of 6303ms.
 describe("a draw fast enough to delete an exemption", () => {
-  const DECLARED_READ = "/api/v1/blocks/{ref}/extrinsics";
+  const DECLARED_READ = BLOCK_EXTRINSICS;
 
   test("is re-drawn, and the median keeps the entry", async () => {
     const timing: Timing = {
