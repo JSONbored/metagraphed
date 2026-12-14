@@ -17,6 +17,8 @@ import {
   withStateTempos,
 } from "../src/db/subnet-state.ts";
 import { createPgStateSyncStore } from "../src/db/state-sync.ts";
+import { buildSubnetOwnershipHistory } from "../src/subnet-ownership-history.ts";
+import { timelineEntries } from "../src/subnet-timeline.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import { SUBNET_HYPERPARAMS_INSERT_COLUMNS } from "../src/subnet-hyperparams.ts";
@@ -366,6 +368,106 @@ describe("identities", () => {
         [2, 100],
       ],
     );
+  });
+});
+
+describe("confirmed subnet changes", () => {
+  test("a key swap and identity change use event time in both histories", async () => {
+    const before = subnetRow(92, 10);
+    await write({
+      family: "subnets",
+      block_number: 177,
+      range: whole,
+      rows: [before],
+    });
+    await write({
+      family: "subnets",
+      block_number: 202,
+      range: whole,
+      rows: [{ ...before, owner_coldkey: key(21) }],
+    });
+    await write({
+      family: "subnet-identities",
+      block_number: 202,
+      range: whole,
+      rows: [identity(92, "new")],
+    });
+    await db.exec(`
+      SELECT chain.ensure_partitions('finney', 1, 202);
+      INSERT INTO chain.coverage VALUES ('finney', 'events', 0, 201);
+      INSERT INTO chain.event_kinds (pallet, name) VALUES
+        ('SubtensorModule', 'ColdkeySwapped'),
+        ('SubtensorModule', 'SubnetIdentitySet');
+    `);
+    const bytes = (n: number) => [Array(31).fill(0).concat(n)];
+    for (const [block, kind, event, args] of [
+      [195, 1, 344, { old_coldkey: bytes(11), new_coldkey: bytes(21) }],
+      [190, 2, 178, [[92]]],
+      [189, 2, 179, [[91]]],
+      [138, 2, 181, [[92]]],
+    ] as const) {
+      await db.query(
+        "INSERT INTO chain.blocks VALUES " +
+          "('finney', $1, decode($2, 'hex'), 502, to_timestamp($3), 0, 1, 0, 0, now())",
+        [block, hash(block).slice(2), at(block) / 1000],
+      );
+      await db.query(
+        "INSERT INTO chain.events VALUES ('finney', $1, $2, $3, 0, NULL, $4::jsonb)",
+        [block, event, kind, JSON.stringify(args)],
+      );
+    }
+    const entries = async () => timelineEntries((await store.timeline!(92))!);
+    assert.deepEqual(
+      (await entries()).map((entry) => entry.block_number),
+      [3, 202, 202],
+    );
+    await db.exec("UPDATE chain.coverage SET complete_through = 202");
+    assert.deepEqual(
+      (await entries())
+        .slice(1)
+        .map((entry) => [
+          entry.kind,
+          entry.block_number,
+          entry.event_method,
+          entry.event_index,
+          entry.first_observed_block,
+          entry.block_exact,
+          entry.observed_at,
+        ]),
+      [
+        [
+          "identity_changed",
+          190,
+          "SubnetIdentitySet",
+          178,
+          202,
+          true,
+          new Date(at(190)).toISOString(),
+        ],
+        [
+          "owner_changed",
+          195,
+          "ColdkeySwapped",
+          344,
+          202,
+          true,
+          new Date(at(195)).toISOString(),
+        ],
+      ],
+    );
+    const observations = await store.ownerObservations(92);
+    const ledger = buildSubnetOwnershipHistory([], 92, { observations });
+    assert.deepEqual(ledger.ownership_changes, [
+      {
+        netuid: 92,
+        old_coldkey: ss58(11),
+        new_coldkey: ss58(21),
+        block_number: 195,
+        observed_at: new Date(at(195)).toISOString(),
+        source: "coldkey-swap",
+      },
+    ]);
+    assert.equal(ledger.observed_through, new Date(at(202)).toISOString());
   });
 });
 

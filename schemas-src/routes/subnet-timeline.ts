@@ -28,8 +28,13 @@ export const SubnetTimelineEntrySchema = z
       .describe(
         "`registered`: the netuid was registered (NetworkRegisteredAt). `deregistered`: that registration ended. `owner_changed`: the owner coldkey or hotkey changed. `token_changed`: the token symbol changed. `identity_changed`: the identity's fields changed, listed in `changes`.",
       ),
+    first_observed_block: block
+      .optional()
+      .describe("The state pass that first observed a confirmed change."),
+    event_method: z.string().optional(),
+    event_index: z.int().min(0).optional(),
     block_number: block.describe(
-      "The entry's block: a registration's NetworkRegisteredAt, else where its row began or ended.",
+      "The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended.",
     ),
     observed_at: z.iso
       .datetime()
@@ -38,7 +43,7 @@ export const SubnetTimelineEntrySchema = z
     block_exact: z
       .boolean()
       .describe(
-        "True when the block is the change's own: a registration, a registration pruned by the next, or a change the history walk recorded. False when it is the state lane pass that first saw the change, which the change precedes.",
+        "True when the block is the change's own: a registration, a registration pruned by the next, a change the history walk recorded, or a uniquely matched finalized event. False when it is the state lane pass that first saw the change, which the change precedes.",
       ),
     predates_capture: z
       .boolean()

@@ -110,6 +110,14 @@ export interface SubnetTimelineIdentityRow {
   fields: Record<string, string | null>;
 }
 
+/** A finalized change matched to a later state observation. */
+export interface SubnetConfirmation {
+  block_number: number;
+  first_observed_block: number;
+  event_index: number;
+  event_method: string;
+}
+
 /** What one subnet's timeline rests on. `walk` is the subnet-history walk's
  * record for the netuid (migration 0128), null before one lands: the rows
  * before a floor are the walk's, the rest the forward lanes'. `times` maps
@@ -126,6 +134,7 @@ export interface SubnetTimelineRead {
   subnets: SubnetTimelineSubnetRow[];
   identities: SubnetTimelineIdentityRow[];
   times: Record<number, number>;
+  confirmations?: Map<string, SubnetConfirmation>;
 }
 
 const METHODS = [
