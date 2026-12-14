@@ -49,7 +49,7 @@ import {
 } from "./registry-sync-payload.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import { laneHealthStore } from "./lane-health-store.ts";
-import { REPO, fileAt, ghJson } from "./registry-sync-lane.ts";
+import { REPO, fileAt, ghJson, registryHead } from "./registry-sync-lane.ts";
 import {
   RegistryResyncPassStateSchema,
   type RegistryResyncPassState,
@@ -228,10 +228,9 @@ async function runResyncTick(
     ) {
       return { ok: true, reason: "not due" };
     }
-    const headCommit = await ghJson(bag, `/repos/${REPO}/commits/main`);
-    const head = (headCommit as { sha?: string } | null)?.sha;
-    if (typeof head !== "string" || !head)
-      return { ok: false, reason: "could not resolve head" };
+    const resolvedHead = await registryHead(bag);
+    if ("reason" in resolvedHead) return resolvedHead;
+    const { head } = resolvedHead;
     const paths = await listRegistryPaths(bag, head);
     if (!paths) return { ok: false, reason: "could not list registry", head };
     if (paths.length === 0)

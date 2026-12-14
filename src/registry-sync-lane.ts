@@ -85,6 +85,53 @@ function githubHeaders(
   return headers;
 }
 
+// The branch ref gives us the commit without downloading the latest diff.
+// Only report a status or a fixed failure class on the public health feed.
+async function readRegistryHead(
+  env: RegistrySyncEnvVars,
+): Promise<{ head: string } | { detail: string; retry: boolean }> {
+  try {
+    const response = await fetch(`${API}/repos/${REPO}/git/ref/heads/main`, {
+      headers: githubHeaders(env),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      return {
+        detail: `HTTP ${response.status}`,
+        retry:
+          (response.status === 408 || response.status >= 500) &&
+          !response.headers.has("retry-after"),
+      };
+    }
+    const ref = asJsonObject(await response.json());
+    const commit = asJsonObject(ref?.object);
+    const head = commit?.sha;
+    if (commit?.type === "commit" && typeof head === "string" && head) {
+      return { head };
+    }
+    return { detail: "invalid branch reference", retry: false };
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return { detail: "invalid JSON", retry: false };
+    }
+    return { detail: "transport error", retry: true };
+  }
+}
+
+export async function registryHead(env: RegistrySyncEnvVars) {
+  let result = await readRegistryHead(env);
+  if ("retry" in result && result.retry) {
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    result = await readRegistryHead(env);
+  }
+  if ("head" in result) return result;
+  return {
+    ok: false as const,
+    reason: "could not resolve head",
+    detail: result.detail,
+  };
+}
+
 export async function ghJson(
   env: RegistrySyncEnvVars | null | undefined,
   path: string,
@@ -195,10 +242,9 @@ async function runRegistrySyncTick(
   if (typeof bag.REGISTRY_SYNC_SECRET !== "string" || !bag.REGISTRY_SYNC_SECRET)
     return { ok: false, reason: "registry sync secret not provisioned" };
 
-  const headCommit = await ghJson(bag, `/repos/${REPO}/commits/main`);
-  const head = (headCommit as { sha?: string } | null)?.sha;
-  if (typeof head !== "string" || !head)
-    return { ok: false, reason: "could not resolve head" };
+  const resolvedHead = await registryHead(bag);
+  if ("reason" in resolvedHead) return resolvedHead;
+  const { head } = resolvedHead;
 
   const base = await kv.get(KV_KEY);
   if (base === head) return { ok: true, reason: "no new commits", head };

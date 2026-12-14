@@ -70,8 +70,8 @@ function githubFetch({
   const handler = async (url: string | URL) => {
     const path = String(url);
     calls.push(path);
-    if (path.includes("/commits/main")) {
-      return new Response(JSON.stringify({ sha: head }), { status: 200 });
+    if (path.includes("/git/ref/heads/main")) {
+      return Response.json({ object: { type: "commit", sha: head } });
     }
     if (path.includes("/contents/registry/subnets?")) {
       if (listingFails) return new Response("no", { status: 404 });
@@ -321,7 +321,7 @@ describe("a pass", () => {
       "the pass finishes on its original commit",
     );
     assert.ok(
-      !moved.calls.some((c) => c.includes("/commits/main")),
+      !moved.calls.some((c) => c.includes("/git/ref/heads/main")),
       "a tick continuing a pass does not resolve head at all",
     );
   });
@@ -408,6 +408,23 @@ describe("failures do not advance the pass", () => {
     );
     assert.equal(retry.ok, true);
     assert.equal(retry.offset, RESYNC_PAGE_SIZE);
+  });
+
+  test("a rate-limited reference leaves the pass unstarted", async () => {
+    const store = kv();
+    let calls = 0;
+    const handler = async () => {
+      calls++;
+      return new Response("private error", { status: 429 });
+    };
+    const r = await withGithub({ handler }, () =>
+      runRegistryResyncLane(ENV, { kv: store, registrySyncApi: OK_API }),
+    );
+    assert.equal(calls, 1);
+    assert.equal(r.ok, false);
+    assert.equal(r.detail, "HTTP 429");
+    assert.equal(store.read("registry-resync:v2:state"), null);
+    assert.equal(store.read("registry-resync:v2:last-complete"), null);
   });
 
   test("an unlistable directory fails the pass rather than reading as empty", async () => {

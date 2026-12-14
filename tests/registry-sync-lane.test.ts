@@ -175,6 +175,10 @@ describe("buildRegistrySyncPayload", () => {
   });
 });
 
+function branch(sha: string) {
+  return Response.json({ object: { type: "commit", sha } });
+}
+
 describe("the cursor", () => {
   /** Stubs the GitHub calls the lane makes, in the order it makes them. */
   function stubGitHub(opts: {
@@ -186,8 +190,7 @@ describe("the cursor", () => {
     const original = globalThis.fetch;
     globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.includes("/commits/main"))
-        return new Response(JSON.stringify({ sha: opts.head }));
+      if (url.endsWith("/git/ref/heads/main")) return branch(opts.head);
       if (url.includes("/compare/"))
         return new Response(JSON.stringify({ files: opts.files ?? [] }));
       if (url.startsWith("https://raw.githubusercontent.com/")) {
@@ -352,7 +355,7 @@ describe("the cursor", () => {
     const original = globalThis.fetch;
     globalThis.fetch = (async () => {
       calls += 1;
-      return new Response(JSON.stringify({ sha: "same" }));
+      return branch("same");
     }) as typeof fetch;
     try {
       const store = kv("same");
@@ -448,10 +451,76 @@ describe("the cursor", () => {
     }
   });
 
-  test("an unreachable GitHub leaves the cursor alone", async () => {
+  test("one transport failure recovers on the same tick", async () => {
     const original = globalThis.fetch;
-    globalThis.fetch = (async () =>
-      new Response("boom", { status: 500 })) as typeof fetch;
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      if (++calls === 1) throw new Error("temporary failure");
+      return branch("same");
+    }) as typeof fetch;
+    try {
+      const store = kv("same");
+      const result = await runRegistrySyncLane(ENV, {
+        kv: store,
+        registrySyncApi: OK_API,
+      });
+      assert.equal(calls, 2);
+      assert.equal(result.ok, true);
+      assert.equal(store.read(), "same");
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  test("malformed references and explicit backoff never move the cursor", async () => {
+    const original = globalThis.fetch;
+    const cases: [Response, string][] = [
+      [Response.json(null), "invalid branch reference"],
+      [Response.json({}), "invalid branch reference"],
+      [branch(""), "invalid branch reference"],
+      [
+        Response.json({ object: { type: "commit" } }),
+        "invalid branch reference",
+      ],
+      [new Response("not JSON"), "invalid JSON"],
+      [new Response("denied", { status: 403 }), "HTTP 403"],
+      [
+        new Response("later", {
+          status: 503,
+          headers: { "retry-after": "120" },
+        }),
+        "HTTP 503",
+      ],
+    ];
+    try {
+      for (const [response, detail] of cases) {
+        const store = kv("base1");
+        let calls = 0;
+        globalThis.fetch = (async () => {
+          calls++;
+          return response;
+        }) as typeof fetch;
+        const result = await runRegistrySyncLane(ENV, {
+          kv: store,
+          registrySyncApi: OK_API,
+        });
+        assert.equal(calls, 1);
+        assert.equal(result.ok, false);
+        assert.equal(result.detail, detail);
+        assert.equal(store.read(), "base1");
+      }
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  test("an unreachable GitHub leaves the cursor alone after one retry", async () => {
+    const original = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls++;
+      return new Response("boom", { status: calls === 1 ? 408 : 500 });
+    }) as typeof fetch;
     try {
       const store = kv("base1");
       const r = await runRegistrySyncLane(ENV, {
@@ -459,6 +528,8 @@ describe("the cursor", () => {
         registrySyncApi: OK_API,
       });
       assert.equal(r.ok, false);
+      assert.equal(r.detail, "HTTP 500");
+      assert.equal(calls, 2);
       assert.equal(store.read(), "base1");
     } finally {
       globalThis.fetch = original;
@@ -505,8 +576,7 @@ describe("the lane records a durable verdict", () => {
 
   test('"no new commits" is ok — the lane did its job by looking', async () => {
     const original = globalThis.fetch;
-    globalThis.fetch = (async () =>
-      new Response(JSON.stringify({ sha: "same" }))) as typeof fetch;
+    globalThis.fetch = (async () => branch("same")) as typeof fetch;
     try {
       const sink = laneDb();
       const r = await runRegistrySyncLane(
@@ -529,8 +599,7 @@ describe("the lane records a durable verdict", () => {
     const original = globalThis.fetch;
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes("/commits/main"))
-        return new Response(JSON.stringify({ sha: "h" }));
+      if (url.endsWith("/git/ref/heads/main")) return branch("h");
       if (url.includes("/compare/"))
         return new Response(
           JSON.stringify({ files: [{ filename: "registry/subnets/a.json" }] }),
