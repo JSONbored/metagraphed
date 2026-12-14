@@ -25,6 +25,44 @@ const post = (body = BODY) =>
     headers: { "x-state-snapshot-sync-token": SECRET },
   });
 
+test("only the authenticated producer gets an uncached subnet plan", async () => {
+  const path = ROUTE.replace("/takes", "/subnets");
+  const plan = { subnets: 10, identities: 12, through: 16, blocks: [11] };
+  let reads = 0;
+  let broken = false;
+  const store = {
+    async write() {
+      throw new Error("unexpected write");
+    },
+    async subnetBoundaries() {
+      reads++;
+      if (broken) throw new Error("unavailable");
+      return plan;
+    },
+  };
+  const data = dataApiEnv({
+    STATE_SNAPSHOT_SYNC_SECRET: SECRET,
+    STATE_SYNC_STORE: store,
+  });
+  const ctx = { waitUntil() {} } as unknown as ExecutionContext;
+  const env = {
+    DATA_API: {
+      fetch: (req: Request) => worker.fetch(req, data, ctx),
+    },
+  } as unknown as Env;
+  const get = () =>
+    handleRequest(new Request(path, { headers: post().headers }), env, {});
+  assert.equal((await handleRequest(new Request(path), env, {})).status, 401);
+  assert.equal(reads, 0);
+  const response = await get();
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await response.json(), { ok: true, plan });
+  assert.equal(reads, 1);
+  broken = true;
+  assert.equal((await get()).status, 503);
+});
+
 test("the data tier dispatches a chunk to its family's writer", async () => {
   const written: unknown[] = [];
   const env = dataApiEnv({

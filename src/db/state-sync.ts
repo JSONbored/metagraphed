@@ -81,6 +81,7 @@ import {
   type StateSyncQuery,
   type StateSyncReceipt,
   type StateSyncStore,
+  type SubnetBoundaries,
 } from "../state-sync-store.ts";
 
 /** Each family's table name in state.walks and state.observations, and the
@@ -895,11 +896,59 @@ async function chainHash(
   return row?.block_hash ?? null;
 }
 
+// Forward-only checkpoints. A partially posted pair can leave one family
+// ahead, so neither the lower bound nor the retry plan can use the later mark.
+// Read only the indexed event kinds used by the archive walk. Repeated events
+// in a block are a single state read. Never skip a ninth block on continuation.
+async function subnetBoundaries(
+  state: StateSyncQuery,
+  chain: StateSyncQuery,
+): Promise<SubnetBoundaries | null> {
+  const marks = await state.query<{ family: string; block: string }>(
+    "SELECT family, block_number::text AS block FROM observations " +
+      "WHERE family IN ('subnets', 'subnet_identities')",
+  );
+  if (marks.length !== 2) return null;
+  const byFamily = new Map(marks.map((r) => [r.family, Number(r.block)]));
+  const subnets = byFamily.get("subnets")!;
+  const identities = byFamily.get("subnet_identities")!;
+  const after = Math.min(subnets, identities);
+  const [coverage] = await chain.query<{ head: string }>(
+    "SELECT complete_through::text AS head FROM coverage " +
+      "WHERE network_id = 'finney' AND family = 'events' " +
+      "AND complete_from <= ? AND complete_through >= ?",
+    [after + 1, after],
+  );
+  if (!coverage) return null;
+  const through = Math.min(Number(coverage.head), after + 1200);
+  const rows = await chain.query<{ block: string }>(
+    "SELECT e.block_number::text AS block FROM event_kinds k " +
+      "JOIN LATERAL (SELECT block_number FROM events " +
+      "WHERE network_id = 'finney' AND kind = k.kind " +
+      "AND block_number > ? AND block_number <= ? " +
+      "GROUP BY block_number ORDER BY block_number LIMIT 9) e ON true " +
+      "WHERE k.pallet = 'SubtensorModule' AND k.name IN " +
+      "('NetworkAdded','NetworkRemoved','SubnetIdentitySet','SubnetIdentityRemoved'," +
+      "'SubnetOwnerHotkeySet','SubnetOwnerChanged','ColdkeySwapped','SymbolUpdated'," +
+      "'SubnetLeaseCreated','SubnetLeaseTerminated') " +
+      "GROUP BY e.block_number ORDER BY e.block_number LIMIT 9",
+    [after, through],
+  );
+  const blocks = rows.slice(0, 8).map((r) => Number(r.block));
+  return {
+    subnets,
+    identities,
+    through: rows.length > 8 ? blocks[7]! : through,
+    blocks,
+  };
+}
+
 export function createPgStateSyncStore(
   database: StateSyncDatabase,
   chain: StateSyncQuery,
 ): StateSyncStore {
   return Object.freeze({
+    subnetBoundaries: () => subnetBoundaries(database.read, chain),
     async write(body: StateSync) {
       // Only finalized blocks enter the state tables, so a block the chain
       // core holds under another hash is a producer reading something else.

@@ -1439,6 +1439,15 @@ describe("POST /api/v1/internal/state-sync/{family}", () => {
     await response.json(),
   ];
 
+  test("plans require the subnet reader and decline if unavailable", async () => {
+    const get = new Request(URL_BASE + "subnets", {
+      headers: request(null).headers,
+    });
+    assert.equal((await handleStateSync(get, env(), "takes")).status, 405);
+    assert.equal((await handleStateSync(get, env(), "subnets")).status, 503);
+    assert.equal((await handleStateSync(get, env({}), "subnets")).status, 503);
+  });
+
   test("the path names a family", () => {
     assert.equal(
       stateSyncFamily(`/api/v1/internal/state-sync/balances`),

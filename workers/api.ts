@@ -6300,12 +6300,15 @@ async function dispatchRequest(
       method: request.method === "GET" ? "GET" : "POST",
     });
   }
-  // The write path for the producer's state-sync passes
-  // (src/state-sync-route.ts): one path per family, every one a POST the
-  // data role validates and writes, under the same per-IP speed bump as the
-  // state-snapshot route whose token it shares.
+  // State passes share the snapshot route's token and rate limit. Only
+  // the subnets family exposes a read, its next covered change blocks.
   if (url.pathname.startsWith("/api/v1/internal/state-sync/")) {
+    const plan =
+      request.method === "GET" &&
+      url.pathname === "/api/v1/internal/state-sync/subnets";
     return proxyToDataApi(request, env, {
+      method: plan ? "GET" : "POST",
+      preserveResponse: plan,
       code: "state_sync_unavailable",
       notBoundMessage: "The state sync writer is not bound.",
       unreadableMessage:
