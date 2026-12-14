@@ -35,18 +35,28 @@ async function mcp(name: string, args: Record<string, number | string>) {
 
 await prepareMcpProbe(endpoint);
 
-const netuids = exactFrom === 0 ? [7, 18, 72, 137, 138] : [7, 18, 72, 137];
+const witnesses = exactFrom === 0 ? [7, 18, 72, 137, 138] : [7, 18, 72, 137];
+const netuids: number[] = exactFrom === 0
+  ? (await rest("/subnets")).subnets.map((subnet: { netuid: number }) => subnet.netuid)
+  : witnesses;
+assert(witnesses.every((netuid) => netuids.includes(netuid)));
+assert.equal(new Set(netuids).size, netuids.length);
 for (const netuid of netuids) {
+  await delay(400);
   const api = await rest(`/subnets/${netuid}/timeline`);
-  const tool = await mcp("get_subnet_timeline", { netuid });
   const coverage = { walked: true, complete_from: 0, exact_from: exactFrom };
   for (const [field, expected] of Object.entries(coverage)) {
     assert.equal(api[field], expected, `SN${netuid} REST ${field}`);
+  }
+  if (!witnesses.includes(netuid)) continue;
+  const tool = await mcp("get_subnet_timeline", { netuid });
+  for (const [field, expected] of Object.entries(coverage)) {
     assert.equal(tool[field], expected, `SN${netuid} MCP ${field}`);
   }
   assert.deepEqual(tool.entries, api.entries, `SN${netuid} timeline entries`);
   console.log(JSON.stringify({ netuid, ...coverage, entries: tool.entries.length }));
 }
+console.log(JSON.stringify({ rest_timelines_verified: netuids.length, authenticated_timelines_verified: witnesses.length }));
 
 const pair = await rest("/chain/baskets/returns?block_start=9637500&block_end=9637800");
 assert.equal(pair.benchmark.start_block, "9637500");
