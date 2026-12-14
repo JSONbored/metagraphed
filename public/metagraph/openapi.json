@@ -99212,6 +99212,19 @@
             }
           },
           {
+            "description": "Number of rows to skip before the page begins. Correct only in combination with the page size the response actually returned -- prefer `cursor` for anything beyond the first few pages, since a row inserted mid-scan shifts every later offset.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "integer",
+              "x-serving-bound": true
+            }
+          },
+          {
             "description": "Response format override. Use `csv` to download the route rows as text/csv; `json` keeps the default response envelope.",
             "in": "query",
             "name": "format",
