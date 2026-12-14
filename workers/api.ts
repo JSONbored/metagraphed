@@ -312,6 +312,7 @@ import {
   handleChainAxonRemovals,
   handleChainCalls,
   handleChainDeregistrations,
+  handleChainSubnetChanges,
   handleChainSubnetLifecycle,
   handleChainFees,
   handleChainPrometheus,
@@ -9036,6 +9037,7 @@ export function isMainnetOnlyApiPath(pathname: string) {
     pathname === "/api/v1/chain/performance" ||
     pathname === "/api/v1/chain/idle-stake" ||
     pathname === "/api/v1/chain/identity-history" ||
+    pathname === "/api/v1/chain/subnet-changes" ||
     pathname === "/api/v1/chain/subnet-lifecycle" ||
     pathname === "/api/v1/self-health" ||
     pathname === "/api/v1/chain/yield" ||
@@ -9500,6 +9502,7 @@ const PROJECTION_ROUTE_HANDLERS: Record<
   "/api/v1/chain/alpha-volume": handleChainAlphaVolume,
   "/api/v1/chain/registrations": handleChainRegistrations,
   "/api/v1/chain/deregistrations": handleChainDeregistrations,
+  "/api/v1/chain/subnet-changes": handleChainSubnetChanges,
   "/api/v1/chain/subnet-lifecycle": handleChainSubnetLifecycle,
   "/api/v1/chain/stake-moves": handleChainStakeMoves,
   "/api/v1/chain/stake-transfers": handleChainStakeTransfers,

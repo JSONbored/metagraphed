@@ -56,7 +56,7 @@ const SECTIONS = [
   { id: "price-moves", name: "Price moves" },
   { id: "revenue", name: "Revenue" },
   { id: "domains", name: "Domains" },
-  { id: "churn", name: "Churn" },
+  { id: "churn", name: "Activity" },
 ] as const;
 
 const API_PATHS = [
@@ -276,7 +276,16 @@ export function SubnetsPage() {
         <PriceMovesSection nameOf={nameOf} />
         <RevenueCoverageSection nameOf={nameOf} />
         <DomainsSection onPick={(domain) => setSearch({ domain })} />
-        <ChurnSection />
+        <ChurnSection
+          search={search}
+          update={(next) =>
+            navigate({
+              search: (prev) => ({ ...prev, pageKey: "", ...next }),
+              resetScroll: false,
+              hash: "churn",
+            })
+          }
+        />
         <Raw rows={rawRows} title="Subnet registry API and artifacts" />
         <HubSections path="/subnets" />
       </AnalyticsPage>

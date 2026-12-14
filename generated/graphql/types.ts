@@ -2466,6 +2466,56 @@ export type ChainStakeTransfersSubnet = {
   transfers_per_sender?: Maybe<Scalars['Float']['output']>;
 };
 
+export type ChainSubnetChange = {
+  __typename?: 'ChainSubnetChange';
+  /** True when the block is the change's own: a registration, a registration pruned by the next, a change the history walk recorded, or a uniquely matched finalized event. False when it is the state lane pass that first saw the change, which the change precedes. */
+  block_exact: Scalars['Boolean']['output'];
+  /** The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended. */
+  block_number: Scalars['Int']['output'];
+  /** For an owner or token change: `registration` when a new registration of the netuid made it, `transfer` within one registration; else null. */
+  cause?: Maybe<Scalars['String']['output']>;
+  /** An identity change's fields, each from and to; empty for every other kind. */
+  changes: Array<SubnetTimelineChange>;
+  event_index?: Maybe<Scalars['Int']['output']>;
+  event_method?: Maybe<Scalars['String']['output']>;
+  /** The state pass that first observed a confirmed change. */
+  first_observed_block?: Maybe<Scalars['Int']['output']>;
+  /** `registered`: the netuid was registered (NetworkRegisteredAt). `deregistered`: that registration ended. `owner_changed`: the owner coldkey or hotkey changed. `token_changed`: the token symbol changed. `identity_changed`: the identity's fields changed, listed in `changes`. */
+  kind: Scalars['String']['output'];
+  netuid: Scalars['Int']['output'];
+  /** The block's time; null when no time for it is held. */
+  observed_at?: Maybe<Scalars['String']['output']>;
+  /** The owner coldkey (SubnetOwner) the entry leaves in place. */
+  owner_coldkey?: Maybe<Scalars['String']['output']>;
+  /** The owner hotkey (SubnetOwnerHotkey); null before that storage item existed. */
+  owner_hotkey?: Maybe<Scalars['String']['output']>;
+  /** True when the entry lies before complete_from, so the record before it is not held. */
+  predates_capture: Scalars['Boolean']['output'];
+  previous_owner_coldkey?: Maybe<Scalars['String']['output']>;
+  previous_owner_hotkey?: Maybe<Scalars['String']['output']>;
+  previous_token_symbol?: Maybe<Scalars['String']['output']>;
+  /** The registration the entry belongs to; null for an identity change while the netuid was not registered. */
+  registered_at_block?: Maybe<Scalars['Int']['output']>;
+  token_symbol?: Maybe<Scalars['String']['output']>;
+};
+
+/** Finney subnet activity, newest first. For a shared block, subnets ascend and each timeline runs in reverse. Observed changes without proof have block_exact=false. */
+export type ChainSubnetChanges = {
+  __typename?: 'ChainSubnetChanges';
+  captured_at?: Maybe<Scalars['String']['output']>;
+  /** First block covered by every selected subnet history walk, if known. */
+  complete_from?: Maybe<Scalars['Int']['output']>;
+  /** Entries on this page, or null when unavailable. */
+  count?: Maybe<Scalars['Int']['output']>;
+  entries: Array<ChainSubnetChange>;
+  limit: Scalars['Int']['output'];
+  next_cursor?: Maybe<Scalars['String']['output']>;
+  observed_block?: Maybe<Scalars['Int']['output']>;
+  schema_version: Scalars['Int']['output'];
+  /** All matches before pagination. Null when the state read was unavailable. */
+  total?: Maybe<Scalars['Int']['output']>;
+};
+
 export type ChainSubnetLifecycle = {
   __typename?: 'ChainSubnetLifecycle';
   entries: Array<SubnetLifecycleEntry>;
@@ -5015,6 +5065,8 @@ export type Query = {
   chain_stake_moves: ChainStakeMoves;
   /** Network-wide stake-transfer (between-coldkeys) leaderboard over a 7d/30d window (default 7d): subnets ranked by StakeTransferred events with each's distinct-sender count and transfers-per-sender intensity, plus a network rollup and the per-subnet intensity spread, summed live from the account_events stream. StakeTransferred relocates ownership on the same hotkey -- not net capital or re-delegation churn. limit caps the leaderboard (default 20, max 100). A cold store yields a schema-stable zeroed card, never a GraphQL error. Mirrors GET /api/v1/chain/stake-transfers. */
   chain_stake_transfers: ChainStakeTransfers;
+  /** Finney subnet activity, newest first. Filter by subnet, change kind, inclusive block range or timestamps. Mirrors GET /api/v1/chain/subnet-changes. */
+  chain_subnet_changes: ChainSubnetChanges;
   /** Every subnet's registrations and deregistrations across the network, newest first. window is 7d|30d|90d|1y|all and defaults to all, because a subnet changes state a handful of times in its lifetime. Mirrors GET /api/v1/chain/subnet-lifecycle. */
   chain_subnet_lifecycle: ChainSubnetLifecycle;
   /** Network-wide directed native-TAO transfer-corridor leaderboard over a 7d/30d window (default 7d): top sender->receiver pairs ranked by volume (default) or transfer count, each with volume, count, and last block/time, plus a network rollup (total volume, transfer count, unique corridors, top-corridor share). Self-transfers and malformed rows are excluded. limit caps the corridors (default 25, max 100). A cold store yields a schema-stable zeroed card, never a GraphQL error. Mirrors GET /api/v1/chain/transfer-pairs. */
@@ -5804,6 +5856,18 @@ export type QueryChain_Stake_TransfersArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   network?: InputMaybe<Network>;
   window?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryChain_Subnet_ChangesArgs = {
+  cursor?: InputMaybe<Scalars['String']['input']>;
+  from_block?: InputMaybe<Scalars['Int']['input']>;
+  kind?: InputMaybe<Scalars['String']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  netuid?: InputMaybe<Scalars['Int']['input']>;
+  since?: InputMaybe<Scalars['String']['input']>;
+  to_block?: InputMaybe<Scalars['Int']['input']>;
+  until?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -9825,6 +9889,14 @@ export type SubnetSwapState = {
   tao_reservoir?: Maybe<Scalars['String']['output']>;
 };
 
+/** One identity field's value before and after the change. */
+export type SubnetTimelineChange = {
+  __typename?: 'SubnetTimelineChange';
+  field: Scalars['String']['output'];
+  from?: Maybe<Scalars['String']['output']>;
+  to?: Maybe<Scalars['String']['output']>;
+};
+
 /** One subnet's weekly structural + economics trajectory from the daily snapshots (#5887). Mirrors GET /api/v1/subnets/{netuid}/trajectory's data envelope. The REST envelope's window-keyed deltas map (7d/30d) is exposed here as a list carrying each window label, since those keys are not valid GraphQL field names. */
 export type SubnetTrajectory = {
   __typename?: 'SubnetTrajectory';
@@ -11277,6 +11349,8 @@ export type ResolversTypes = ResolversObject<{
   ChainStakeTransfers: ResolverTypeWrapper<ChainStakeTransfers>;
   ChainStakeTransfersNetwork: ResolverTypeWrapper<ChainStakeTransfersNetwork>;
   ChainStakeTransfersSubnet: ResolverTypeWrapper<ChainStakeTransfersSubnet>;
+  ChainSubnetChange: ResolverTypeWrapper<ChainSubnetChange>;
+  ChainSubnetChanges: ResolverTypeWrapper<ChainSubnetChanges>;
   ChainSubnetLifecycle: ResolverTypeWrapper<ChainSubnetLifecycle>;
   ChainTransferDay: ResolverTypeWrapper<ChainTransferDay>;
   ChainTransferPair: ResolverTypeWrapper<ChainTransferPair>;
@@ -11627,6 +11701,7 @@ export type ResolversTypes = ResolversObject<{
   SubnetSurfaceHistory: ResolverTypeWrapper<SubnetSurfaceHistory>;
   SubnetSwap: ResolverTypeWrapper<SubnetSwap>;
   SubnetSwapState: ResolverTypeWrapper<SubnetSwapState>;
+  SubnetTimelineChange: ResolverTypeWrapper<SubnetTimelineChange>;
   SubnetTrajectory: ResolverTypeWrapper<SubnetTrajectory>;
   SubnetTrajectoryDelta: ResolverTypeWrapper<SubnetTrajectoryDelta>;
   SubnetTrajectoryPoint: ResolverTypeWrapper<SubnetTrajectoryPoint>;
@@ -11882,6 +11957,8 @@ export type ResolversParentTypes = ResolversObject<{
   ChainStakeTransfers: ChainStakeTransfers;
   ChainStakeTransfersNetwork: ChainStakeTransfersNetwork;
   ChainStakeTransfersSubnet: ChainStakeTransfersSubnet;
+  ChainSubnetChange: ChainSubnetChange;
+  ChainSubnetChanges: ChainSubnetChanges;
   ChainSubnetLifecycle: ChainSubnetLifecycle;
   ChainTransferDay: ChainTransferDay;
   ChainTransferPair: ChainTransferPair;
@@ -12231,6 +12308,7 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetSurfaceHistory: SubnetSurfaceHistory;
   SubnetSwap: SubnetSwap;
   SubnetSwapState: SubnetSwapState;
+  SubnetTimelineChange: SubnetTimelineChange;
   SubnetTrajectory: SubnetTrajectory;
   SubnetTrajectoryDelta: SubnetTrajectoryDelta;
   SubnetTrajectoryPoint: SubnetTrajectoryPoint;
@@ -14100,6 +14178,39 @@ export type ChainStakeTransfersSubnetResolvers<ContextType = GqlContext, ParentT
   transfers_per_sender?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
 
+export type ChainSubnetChangeResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainSubnetChange'] = ResolversParentTypes['ChainSubnetChange']> = ResolversObject<{
+  block_exact?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  cause?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  changes?: Resolver<Array<ResolversTypes['SubnetTimelineChange']>, ParentType, ContextType>;
+  event_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  event_method?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  first_observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  owner_coldkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  owner_hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  predates_capture?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  previous_owner_coldkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  previous_owner_hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  previous_token_symbol?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  registered_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  token_symbol?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type ChainSubnetChangesResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainSubnetChanges'] = ResolversParentTypes['ChainSubnetChanges']> = ResolversObject<{
+  captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  complete_from?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  entries?: Resolver<Array<ResolversTypes['ChainSubnetChange']>, ParentType, ContextType>;
+  limit?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  next_cursor?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  total?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+}>;
+
 export type ChainSubnetLifecycleResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainSubnetLifecycle'] = ResolversParentTypes['ChainSubnetLifecycle']> = ResolversObject<{
   entries?: Resolver<Array<ResolversTypes['SubnetLifecycleEntry']>, ParentType, ContextType>;
   entry_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -15936,6 +16047,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   chain_stake_flow?: Resolver<ResolversTypes['ChainStakeFlow'], ParentType, ContextType, Partial<QueryChain_Stake_FlowArgs>>;
   chain_stake_moves?: Resolver<ResolversTypes['ChainStakeMoves'], ParentType, ContextType, Partial<QueryChain_Stake_MovesArgs>>;
   chain_stake_transfers?: Resolver<ResolversTypes['ChainStakeTransfers'], ParentType, ContextType, Partial<QueryChain_Stake_TransfersArgs>>;
+  chain_subnet_changes?: Resolver<ResolversTypes['ChainSubnetChanges'], ParentType, ContextType, Partial<QueryChain_Subnet_ChangesArgs>>;
   chain_subnet_lifecycle?: Resolver<ResolversTypes['ChainSubnetLifecycle'], ParentType, ContextType, Partial<QueryChain_Subnet_LifecycleArgs>>;
   chain_transfer_pairs?: Resolver<ResolversTypes['ChainTransferPairs'], ParentType, ContextType, Partial<QueryChain_Transfer_PairsArgs>>;
   chain_transfers?: Resolver<ResolversTypes['ChainTransfers'], ParentType, ContextType, Partial<QueryChain_TransfersArgs>>;
@@ -18188,6 +18300,12 @@ export type SubnetSwapStateResolvers<ContextType = GqlContext, ParentType extend
   tao_reservoir?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
 
+export type SubnetTimelineChangeResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetTimelineChange'] = ResolversParentTypes['SubnetTimelineChange']> = ResolversObject<{
+  field?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  to?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
 export type SubnetTrajectoryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetTrajectory'] = ResolversParentTypes['SubnetTrajectory']> = ResolversObject<{
   deltas?: Resolver<Array<ResolversTypes['SubnetTrajectoryDelta']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -19199,6 +19317,8 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   ChainStakeTransfers?: ChainStakeTransfersResolvers<ContextType>;
   ChainStakeTransfersNetwork?: ChainStakeTransfersNetworkResolvers<ContextType>;
   ChainStakeTransfersSubnet?: ChainStakeTransfersSubnetResolvers<ContextType>;
+  ChainSubnetChange?: ChainSubnetChangeResolvers<ContextType>;
+  ChainSubnetChanges?: ChainSubnetChangesResolvers<ContextType>;
   ChainSubnetLifecycle?: ChainSubnetLifecycleResolvers<ContextType>;
   ChainTransferDay?: ChainTransferDayResolvers<ContextType>;
   ChainTransferPair?: ChainTransferPairResolvers<ContextType>;
@@ -19545,6 +19665,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetSurfaceHistory?: SubnetSurfaceHistoryResolvers<ContextType>;
   SubnetSwap?: SubnetSwapResolvers<ContextType>;
   SubnetSwapState?: SubnetSwapStateResolvers<ContextType>;
+  SubnetTimelineChange?: SubnetTimelineChangeResolvers<ContextType>;
   SubnetTrajectory?: SubnetTrajectoryResolvers<ContextType>;
   SubnetTrajectoryDelta?: SubnetTrajectoryDeltaResolvers<ContextType>;
   SubnetTrajectoryPoint?: SubnetTrajectoryPointResolvers<ContextType>;

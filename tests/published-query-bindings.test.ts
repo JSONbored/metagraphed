@@ -125,8 +125,9 @@ describe("the real registry", () => {
   // subnet_treasury. The count is exact on purpose
   // -- it is a prompt to check that a new field carries a return type and a
   // description, not a number to widen past.
-  it("declares a return type and a description for all 241 fields", () => {
-    expect(QUERY_BINDINGS).toHaveLength(242);
+  it("declares a return type and a description for all 243 fields", () => {
+    // #14030 adds chain_subnet_changes.
+    expect(QUERY_BINDINGS).toHaveLength(243);
     for (const binding of QUERY_BINDINGS) {
       expect(binding.returns, binding.field).toMatch(/^\[?\w+!?\]?!?$/);
       expect(binding.description.length, binding.field).toBeGreaterThan(0);

@@ -1,5 +1,6 @@
 import { installNativeSurfaceFixtures } from "./helpers/native-surface-fixtures.ts";
 installNativeSurfaceFixtures();
+import { changeEnv } from "./helpers/subnet-changes.ts";
 import { nativeOwnershipEnv } from "./helpers/native-ownership-env.ts";
 import { nativeRuntimeEnv } from "./helpers/native-runtime-env.ts";
 import { nativeDetailReaders } from "./helpers/native-detail-readers.ts";
@@ -18059,6 +18060,31 @@ describe("graphql — subnet_movers (#5662, Postgres-tier + buildMovers fallback
   test("subnet_movers is weighted as a fan-out field", () => {
     assert.equal(FIELD_COMPLEXITY.subnet_movers, 5);
   });
+});
+
+test("chain_subnet_changes exposes the same typed changes and rejects bad ranges", async () => {
+  const { body } = await gql(
+    `{ chain_subnet_changes(netuid: 7, from_block: 120, limit: 1) {
+      count total entries { block_number netuid block_exact changes { field to } }
+    } }`,
+    changeEnv(),
+  );
+  assert.deepEqual(body.data.chain_subnet_changes, {
+    count: 1,
+    total: 1,
+    entries: [
+      {
+        block_number: 120,
+        netuid: 7,
+        block_exact: false,
+        changes: [{ field: "subnet_name", to: "New" }],
+      },
+    ],
+  });
+  const bad = await gql(
+    "{ chain_subnet_changes(from_block: 3, to_block: 2) { count } }",
+  );
+  assert.equal(bad.body.errors[0].extensions.code, "BAD_USER_INPUT");
 });
 
 describe("graphql — chain_turnover (#5686, Postgres-tier + cold-store fallback)", () => {

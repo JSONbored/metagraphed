@@ -71,6 +71,11 @@ type Query {
   subnet_lifecycle(netuid: Int!, limit: Int, offset: Int): SubnetLifecycle!
 
   """
+  Finney subnet activity, newest first. Filter by subnet, change kind, inclusive block range or timestamps. Mirrors GET /api/v1/chain/subnet-changes.
+  """
+  chain_subnet_changes(netuid: Int, kind: String, from_block: Int, to_block: Int, since: String, until: String, cursor: String, limit: Int): ChainSubnetChanges!
+
+  """
   Every subnet's registrations and deregistrations across the network, newest first. window is 7d|30d|90d|1y|all and defaults to all, because a subnet changes state a handful of times in its lifetime. Mirrors GET /api/v1/chain/subnet-lifecycle.
   """
   chain_subnet_lifecycle(window: String, limit: Int): ChainSubnetLifecycle!
@@ -1586,6 +1591,94 @@ type SubnetLifecycleEntry {
   block_number: Int
   observed_at: String!
   predates_capture: Boolean!
+}
+
+"""
+Finney subnet activity, newest first. For a shared block, subnets ascend and each timeline runs in reverse. Observed changes without proof have block_exact=false.
+"""
+type ChainSubnetChanges {
+  schema_version: Int!
+  observed_block: Int
+  captured_at: String
+
+  """First block covered by every selected subnet history walk, if known."""
+  complete_from: Int
+
+  """
+  All matches before pagination. Null when the state read was unavailable.
+  """
+  total: Int
+
+  """Entries on this page, or null when unavailable."""
+  count: Int
+  entries: [ChainSubnetChange!]!
+  limit: Int!
+  next_cursor: String
+}
+
+type ChainSubnetChange {
+  """
+  \`registered\`: the netuid was registered (NetworkRegisteredAt). \`deregistered\`: that registration ended. \`owner_changed\`: the owner coldkey or hotkey changed. \`token_changed\`: the token symbol changed. \`identity_changed\`: the identity's fields changed, listed in \`changes\`.
+  """
+  kind: String!
+
+  """The state pass that first observed a confirmed change."""
+  first_observed_block: Int
+  event_method: String
+  event_index: Int
+
+  """
+  The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended.
+  """
+  block_number: Int!
+
+  """The block's time; null when no time for it is held."""
+  observed_at: String
+
+  """
+  True when the block is the change's own: a registration, a registration pruned by the next, a change the history walk recorded, or a uniquely matched finalized event. False when it is the state lane pass that first saw the change, which the change precedes.
+  """
+  block_exact: Boolean!
+
+  """
+  True when the entry lies before complete_from, so the record before it is not held.
+  """
+  predates_capture: Boolean!
+
+  """
+  The registration the entry belongs to; null for an identity change while the netuid was not registered.
+  """
+  registered_at_block: Int
+
+  """
+  For an owner or token change: \`registration\` when a new registration of the netuid made it, \`transfer\` within one registration; else null.
+  """
+  cause: String
+
+  """The owner coldkey (SubnetOwner) the entry leaves in place."""
+  owner_coldkey: String
+
+  """
+  The owner hotkey (SubnetOwnerHotkey); null before that storage item existed.
+  """
+  owner_hotkey: String
+  previous_owner_coldkey: String
+  previous_owner_hotkey: String
+  token_symbol: String
+  previous_token_symbol: String
+
+  """
+  An identity change's fields, each from and to; empty for every other kind.
+  """
+  changes: [SubnetTimelineChange!]!
+  netuid: Int!
+}
+
+"""One identity field's value before and after the change."""
+type SubnetTimelineChange {
+  field: String!
+  from: String
+  to: String
 }
 
 type ChainSubnetLifecycle {

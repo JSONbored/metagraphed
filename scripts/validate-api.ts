@@ -806,6 +806,14 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/chain/subnet-changes?limit=5",
+    (body) => {
+      assert.equal(Array.isArray(body.data.entries), true);
+      assert.equal(body.data.entries.length <= 5, true);
+      assert.equal(body.data.limit, 5);
+    },
+  ],
+  [
     "/api/v1/chain/subnet-lifecycle?limit=5",
     (body) => {
       assert.equal(Array.isArray(body.data.entries), true);

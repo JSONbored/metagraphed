@@ -114,6 +114,7 @@ import {
 import { loadAxonRemovals } from "../../src/axon-removals-loader.ts";
 import { buildChainRegistrations } from "../../src/chain-registrations.ts";
 import { buildChainDeregistrations } from "../../src/chain-deregistrations.ts";
+import { subnetChanges } from "../../src/subnet-changes.ts";
 import {
   buildChainSubnetLifecycle,
   DEFAULT_SUBNET_LIFECYCLE_WINDOW,
@@ -2076,6 +2077,40 @@ export async function handleChainRegistrations(
 // normalized through the GET cache key so they cannot bypass the edge cache and repeatedly force the
 // network-wide aggregations, cache keyed on the analytics cron freshness. The leaderboard is fixed
 // to most-active-first (total NeuronDeregistered events).
+export async function handleChainSubnetChanges(
+  request: Request,
+  env: Env,
+  url: URL,
+  ctx: EdgeCacheCtx = {},
+): Promise<Response> {
+  const cacheRequest =
+    request.method === "HEAD"
+      ? new Request(request, { method: "GET" })
+      : request;
+  return withEdgeCache(
+    cacheRequest,
+    ctx,
+    env,
+    edgeCacheScope("chain-subnet-changes", DEFAULT_CHAIN_NETWORK),
+    async () => {
+      const result = await subnetChanges(env, routeQuery(url));
+      if (result.error) return analyticsQueryError(result.error);
+      return envelopeResponse(
+        cacheRequest,
+        {
+          data: result.data,
+          meta: await analyticsMeta(
+            env,
+            "/metagraph/chain/subnet-changes.json",
+            result.data.captured_at,
+          ),
+        },
+        "short",
+      );
+    },
+  );
+}
+
 // GET /api/v1/chain/subnet-lifecycle: every subnet's registrations and
 // deregistrations, newest first (#10263) — the network-wide view of the same
 // subnet_lifecycle table `/subnets/{netuid}/lifecycle` reads per subnet.

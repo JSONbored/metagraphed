@@ -965,8 +965,6 @@ export const QUERY_ENUM_CHAIN_CONCENTRATION_SUBNETS__SORT = ["nakamoto_coefficie
 export const QUERY_ENUM_CHAIN_DEREGISTRATIONS__FORMAT = ["json","csv"] as const;
 /** /api/v1/chain/deregistrations `window`. */
 export const QUERY_ENUM_CHAIN_DEREGISTRATIONS__WINDOW = ["7d","30d"] as const;
-/** /api/v1/chain/economics `window`. */
-export const QUERY_ENUM_CHAIN_ECONOMICS__WINDOW = ["7d","30d","90d"] as const;
 /** /api/v1/chain/emission-pipeline `order`. */
 export const QUERY_ENUM_CHAIN_EMISSION_PIPELINE__ORDER = ["asc","desc"] as const;
 /** /api/v1/chain/emission-pipeline `sort`. */
@@ -1013,6 +1011,8 @@ export const QUERY_ENUM_CHAIN_STAKE_TRANSFERS__FORMAT = ["json","csv"] as const;
 export const QUERY_ENUM_CHAIN_STAKE_TRANSFERS__WINDOW = ["7d","30d"] as const;
 /** /api/v1/chain/stream `topics`. */
 export const QUERY_ENUM_CHAIN_STREAM__TOPICS = ["blocks","extrinsics","chain_events","account_events"] as const;
+/** /api/v1/chain/subnet-changes `kind`. */
+export const QUERY_ENUM_CHAIN_SUBNET_CHANGES__KIND = ["registered","deregistered","owner_changed","token_changed","identity_changed"] as const;
 /** /api/v1/chain/subnet-lifecycle `format`. */
 export const QUERY_ENUM_CHAIN_SUBNET_LIFECYCLE__FORMAT = ["json","csv"] as const;
 /** /api/v1/chain/subnet-lifecycle `window`. */
@@ -1481,8 +1481,6 @@ export const QUERY_ENUM_SUBNETS_BY_NETUID_OWNER_CAPTURE__WINDOW = ["7d","30d","9
 export const QUERY_ENUM_SUBNETS_BY_NETUID_PERFORMANCE_HISTORY__FORMAT = ["json","csv"] as const;
 /** /api/v1/subnets/{netuid}/performance/history `window`. */
 export const QUERY_ENUM_SUBNETS_BY_NETUID_PERFORMANCE_HISTORY__WINDOW = ["7d","30d","90d"] as const;
-/** /api/v1/subnets/{netuid}/pool `window`. */
-export const QUERY_ENUM_SUBNETS_BY_NETUID_POOL__WINDOW = ["7d","30d","90d"] as const;
 /** /api/v1/subnets/{netuid}/prometheus `window`. */
 export const QUERY_ENUM_SUBNETS_BY_NETUID_PROMETHEUS__WINDOW = ["7d","30d"] as const;
 /** /api/v1/subnets/{netuid}/registrations `window`. */
@@ -1864,9 +1862,6 @@ export const QUERY_PARAMETER_ENUMS = {
     "format": QUERY_ENUM_CHAIN_DEREGISTRATIONS__FORMAT,
     "window": QUERY_ENUM_CHAIN_DEREGISTRATIONS__WINDOW,
   },
-  "/api/v1/chain/economics": {
-    "window": QUERY_ENUM_CHAIN_ECONOMICS__WINDOW,
-  },
   "/api/v1/chain/emission-pipeline": {
     "order": QUERY_ENUM_CHAIN_EMISSION_PIPELINE__ORDER,
     "sort": QUERY_ENUM_CHAIN_EMISSION_PIPELINE__SORT,
@@ -1915,6 +1910,9 @@ export const QUERY_PARAMETER_ENUMS = {
   },
   "/api/v1/chain/stream": {
     "topics": QUERY_ENUM_CHAIN_STREAM__TOPICS,
+  },
+  "/api/v1/chain/subnet-changes": {
+    "kind": QUERY_ENUM_CHAIN_SUBNET_CHANGES__KIND,
   },
   "/api/v1/chain/subnet-lifecycle": {
     "format": QUERY_ENUM_CHAIN_SUBNET_LIFECYCLE__FORMAT,
@@ -2295,9 +2293,6 @@ export const QUERY_PARAMETER_ENUMS = {
   "/api/v1/subnets/{netuid}/performance/history": {
     "format": QUERY_ENUM_SUBNETS_BY_NETUID_PERFORMANCE_HISTORY__FORMAT,
     "window": QUERY_ENUM_SUBNETS_BY_NETUID_PERFORMANCE_HISTORY__WINDOW,
-  },
-  "/api/v1/subnets/{netuid}/pool": {
-    "window": QUERY_ENUM_SUBNETS_BY_NETUID_POOL__WINDOW,
   },
   "/api/v1/subnets/{netuid}/prometheus": {
     "window": QUERY_ENUM_SUBNETS_BY_NETUID_PROMETHEUS__WINDOW,

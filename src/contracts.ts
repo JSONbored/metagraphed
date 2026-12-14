@@ -1845,6 +1845,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "chain-subnet-changes",
+    "/metagraph/chain/subnet-changes.json",
+    "Finney registrations, removals, transfers, token symbols and identity edits, newest first. Filter by netuid, kind, inclusive blocks or ISO timestamps. Pass next_cursor to continue. Changes without exact evidence use the first observed block. A null count means unavailable.",
+    "ChainSubnetChangesArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "chain-subnet-lifecycle",
     "/metagraph/chain/subnet-lifecycle.json",
     "Network-wide registration/deregistration feed across every subnet (#10263), newest first, served live from the subnet_lifecycle Neon table at /api/v1/chain/subnet-lifecycle; pass ?format=csv to download the page as CSV (no static file).",
@@ -4343,6 +4350,17 @@ export const API_ROUTES = [
     [{ name: "netuid", schema: { type: "integer", minimum: 0 } }],
   ),
   route(
+    "chain-subnet-changes",
+    "GET",
+    "/api/v1/chain/subnet-changes",
+    "/metagraph/chain/subnet-changes.json",
+    "Finney registrations, removals, transfers, token symbols and identity edits, newest first. Filter by netuid, kind, inclusive blocks or ISO timestamps. Pass next_cursor to continue. Changes without exact evidence use the first observed block. A null count means unavailable.",
+    "short",
+    ["chain", "analytics"],
+    [],
+    [],
+  ),
+  route(
     "chain-subnet-lifecycle",
     "GET",
     "/api/v1/chain/subnet-lifecycle",
@@ -6787,6 +6805,7 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   "/api/v1/accounts/top-holders",
   "/api/v1/subnets/{netuid}/hyperparameters/history",
   "/api/v1/subnets/{netuid}/lifecycle",
+  "/api/v1/chain/subnet-changes",
   "/api/v1/chain/subnet-lifecycle",
   "/api/v1/subnets/{netuid}/event-summary",
   "/api/v1/subnets/{netuid}/ownership-history",
@@ -7664,6 +7683,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
     "Fetch one subnet's hyperparameter-change timeline",
   "subnet-lifecycle":
     "Fetch one subnet's registration and deregistration events",
+  "chain-subnet-changes": "List subnet changes across Finney",
   "chain-subnet-lifecycle": "List every subnet registration and deregistration",
   "subnet-validators": "List one subnet's validators ranked by stake",
   "subnet-yield": "Fetch one subnet's per-UID emission yield",

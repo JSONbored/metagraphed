@@ -426,12 +426,13 @@ describe("every published tool parameter carries an example (#9655)", () => {
 });
 
 // #9659: `format` is a small, specific keyword and the temptation is to spray
-// it. These three are the ones that are TRUE; the gate exists to keep the next
-// one honest rather than to grow the count.
+// it. Each published format needs a reason and a matching input contract.
 describe("published formats are vetted, not invented (#9659)", () => {
   // Each entry records WHY it is allowed, because that is the part a reviewer
   // needs and the part that rots.
   const VETTED: Record<string, string> = {
+    "date-time":
+      "Subnet activity validates offset-bearing ISO timestamps with z.iso.datetime before comparing instants.",
     date: "annotation only -- the handler gates on DAY_PATTERN (shape), so the stricter calendar pattern is deliberately NOT published",
     uuid: "enforced -- src/webhooks.ts validates UUID v4 before using the id as a KV key",
     "uri-reference":

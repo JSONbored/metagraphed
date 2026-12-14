@@ -82,6 +82,131 @@ export function createSubnetHistoryReads(
     return held;
   }
 
+  // One fixed set of reads for a network page. Pin both families to the
+  // earlier pass so an update racing this read cannot leak a future boundary.
+  async function histories(netuid: number | null) {
+    const mark = await observed("subnets");
+    if (!mark) return null;
+    const identitiesMark =
+      netuid === null ? await observed("subnet_identities") : mark;
+    if (!identitiesMark) return null;
+    const common = identitiesMark.block < mark.block ? identitiesMark : mark;
+    const ids = netuid === null ? [] : [netuid];
+    const scope = netuid === null ? "" : "WHERE netuid = ?";
+    const where = netuid === null ? "WHERE valid_from <= ?" : scope;
+    const params = netuid === null ? [common.block] : ids;
+    const cap = netuid === null ? 25_000 : TIMELINE_ROW_CAP;
+    // Qualify the sort keys to order by numeric block height.
+    const [subnets, identities, walks] = await Promise.all([
+      state.query<{
+        netuid: number;
+        valid_from: string;
+        valid_to: string | null;
+        registered: string;
+        coldkey: string;
+        hotkey: string | null;
+        symbol: string | null;
+      }>(
+        "SELECT netuid, valid_from::text AS valid_from, valid_to::text AS valid_to, " +
+          "registered_at_block::text AS registered, " +
+          "encode(owner_coldkey, 'hex') AS coldkey, " +
+          "encode(owner_hotkey, 'hex') AS hotkey, token_symbol AS symbol " +
+          `FROM subnets AS s ${where} ORDER BY s.netuid, s.valid_from LIMIT ?`,
+        [...params, cap + 1],
+      ),
+      state.query<
+        Row & {
+          netuid: number;
+          valid_from: string;
+          valid_to: string | null;
+        }
+      >(
+        "SELECT netuid, valid_from::text AS valid_from, valid_to::text AS valid_to, " +
+          `${SUBNET_IDENTITY_FIELDS.join(", ")} FROM subnet_identities AS i ` +
+          `${where} ORDER BY i.netuid, i.valid_from LIMIT ?`,
+        [...params, cap + 1],
+      ),
+      state.query<{
+        netuid: number;
+        complete_from: string;
+        exact_from: string | null;
+        subnets_floor: string;
+        identities_floor: string;
+      }>(
+        "SELECT netuid, complete_from::text AS complete_from, exact_from::text AS exact_from, " +
+          "subnets_floor::text AS subnets_floor, identities_floor::text AS identities_floor " +
+          `FROM subnet_history ${scope}`,
+        ids,
+      ),
+    ]);
+    const block = (value: string | null) =>
+      value === null ? null : Number(value);
+    // Never return a partial network as a measured page.
+    if (subnets.length > cap || identities.length > cap) return null;
+    const reads = new Map<number, SubnetTimelineRead>();
+    const timesAt: Record<number, number> = {};
+    function get(id: number) {
+      let read = reads.get(id);
+      if (!read) {
+        read = {
+          observed_block: common.block,
+          observed_ms: common.ms,
+          walk: null,
+          subnets: [],
+          identities: [],
+          times: timesAt,
+        };
+        reads.set(id, read);
+      }
+      return read;
+    }
+    if (netuid !== null) get(netuid);
+    const blocks = new Set<number>();
+    function boundary(value: string) {
+      const height = Number(value);
+      blocks.add(height);
+      return height;
+    }
+    const closed = (value: string | null) =>
+      value === null || (netuid === null && Number(value) > common.block)
+        ? null
+        : boundary(value);
+    for (const row of walks) {
+      get(row.netuid).walk = {
+        complete_from: Number(row.complete_from),
+        exact_from: block(row.exact_from),
+        subnets_floor: Number(row.subnets_floor),
+        identities_floor: Number(row.identities_floor),
+      };
+    }
+    for (const row of subnets) {
+      get(row.netuid).subnets.push({
+        valid_from: boundary(row.valid_from),
+        valid_to: closed(row.valid_to),
+        registered_at_block: boundary(row.registered),
+        owner_coldkey: ss58(row.coldkey),
+        owner_hotkey: row.hotkey === null ? null : ss58(row.hotkey),
+        token_symbol: row.symbol,
+      });
+    }
+    for (const row of identities) {
+      get(row.netuid).identities.push({
+        valid_from: boundary(row.valid_from),
+        valid_to: closed(row.valid_to),
+        fields: Object.fromEntries(
+          SUBNET_IDENTITY_FIELDS.map((field) => [
+            field,
+            typeof row[field] === "string" ? (row[field] as string) : null,
+          ]),
+        ),
+      });
+    }
+    for (const [height, time] of await times([...blocks]))
+      timesAt[height] = time;
+    await confirmSubnetChanges(chain, reads);
+    return { observed_block: common.block, observed_ms: common.ms, reads };
+  }
+
   return {
     async burnHistory(netuid: number, sinceMs: number, limit: number) {
       if (!(await observed("metagraph"))) return null;
@@ -171,92 +296,10 @@ export function createSubnetHistoryReads(
     },
 
     async timeline(netuid: number): Promise<SubnetTimelineRead | null> {
-      const mark = await observed("subnets");
-      if (!mark) return null;
-      // Qualify the sort keys to order by numeric block height.
-      const [subnets, identities, walks] = await Promise.all([
-        state.query<{
-          valid_from: string;
-          valid_to: string | null;
-          registered: string;
-          coldkey: string;
-          hotkey: string | null;
-          symbol: string | null;
-        }>(
-          "SELECT valid_from::text AS valid_from, valid_to::text AS valid_to, " +
-            "registered_at_block::text AS registered, " +
-            "encode(owner_coldkey, 'hex') AS coldkey, " +
-            "encode(owner_hotkey, 'hex') AS hotkey, token_symbol AS symbol " +
-            "FROM subnets AS s WHERE s.netuid = ? ORDER BY s.valid_from LIMIT ?",
-          [netuid, TIMELINE_ROW_CAP],
-        ),
-        state.query<Row & { valid_from: string; valid_to: string | null }>(
-          "SELECT valid_from::text AS valid_from, valid_to::text AS valid_to, " +
-            `${SUBNET_IDENTITY_FIELDS.join(", ")} FROM subnet_identities AS i ` +
-            "WHERE i.netuid = ? ORDER BY i.valid_from LIMIT ?",
-          [netuid, TIMELINE_ROW_CAP],
-        ),
-        state.query<{
-          complete_from: string;
-          exact_from: string | null;
-          subnets_floor: string;
-          identities_floor: string;
-        }>(
-          "SELECT complete_from::text AS complete_from, exact_from::text AS exact_from, " +
-            "subnets_floor::text AS subnets_floor, identities_floor::text AS identities_floor " +
-            "FROM subnet_history WHERE netuid = ?",
-          [netuid],
-        ),
-      ]);
-      const block = (value: string | null) =>
-        value === null ? null : Number(value);
-      const read: SubnetTimelineRead = {
-        observed_block: mark.block,
-        observed_ms: mark.ms,
-        walk: walks[0]
-          ? {
-              complete_from: Number(walks[0].complete_from),
-              exact_from: block(walks[0].exact_from),
-              subnets_floor: Number(walks[0].subnets_floor),
-              identities_floor: Number(walks[0].identities_floor),
-            }
-          : null,
-        subnets: subnets.map((row) => ({
-          valid_from: Number(row.valid_from),
-          valid_to: block(row.valid_to),
-          registered_at_block: Number(row.registered),
-          owner_coldkey: ss58(row.coldkey),
-          owner_hotkey: row.hotkey === null ? null : ss58(row.hotkey),
-          token_symbol: row.symbol,
-        })),
-        identities: identities.map((row) => ({
-          valid_from: Number(row.valid_from),
-          valid_to: block(row.valid_to),
-          fields: Object.fromEntries(
-            SUBNET_IDENTITY_FIELDS.map((field) => [
-              field,
-              typeof row[field] === "string" ? (row[field] as string) : null,
-            ]),
-          ),
-        })),
-        times: {},
-      };
-      const at = await times([
-        ...read.subnets.flatMap((row) => [
-          row.valid_from,
-          row.registered_at_block,
-          ...(row.valid_to === null ? [] : [row.valid_to]),
-        ]),
-        ...read.identities.flatMap((row) =>
-          row.valid_to === null
-            ? [row.valid_from]
-            : [row.valid_from, row.valid_to],
-        ),
-      ]);
-      read.times = Object.fromEntries(at);
-      await confirmSubnetChanges(chain, new Map([[netuid, read]]));
-      return read;
+      return (await histories(netuid))?.reads.get(netuid) ?? null;
     },
+
+    timelines: () => histories(null),
 
     async deregistrationDays(sinceDay: string) {
       if (
