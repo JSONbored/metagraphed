@@ -38,7 +38,8 @@ const DECLARATIONS = {
   [BLOCK_EXTRINSICS]: "fixture for cache and redraw decisions",
 };
 
-const summarise = (timings: Timing[]) => summariseLatencies(timings, DECLARATIONS);
+const summarise = (timings: Timing[]) =>
+  summariseLatencies(timings, DECLARATIONS);
 
 const confirmDecisiveDraws = (
   timings: Timing[],
