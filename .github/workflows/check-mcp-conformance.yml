@@ -29,7 +29,7 @@ on:
       history_phase:
         description: Production acceptance probe
         type: choice
-        options: [sampled, exact, runtime-502, treasury, native-source, account-latency]
+        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages]
         required: true
       source_revision:
         description: Merged public revision for native source qualification
@@ -95,6 +95,8 @@ jobs:
             node scripts/verify-treasury-live.ts | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "account-latency" ]]; then
             node scripts/verify-account-latency-live.ts | tee mcp-conformance.log
+          elif [[ "$HISTORY_PHASE" == "transfer-baseline" || "$HISTORY_PHASE" == "transfer-pages" ]]; then
+            node scripts/verify-transfer-pages-live.ts "$HISTORY_PHASE" | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "native-source" ]]; then
             [[ "$SOURCE_REVISION" =~ ^[0-9a-f]{40}$ ]]
             git fetch --no-tags --depth=1 origin "$SOURCE_REVISION"
