@@ -4,6 +4,7 @@ import { TIMELINE_ENTRY_CAP } from "../../src/subnet-timeline.ts";
 import {
   CHAIN_TURNOVER_LIMIT_DEFAULT,
   CHAIN_TURNOVER_LIMIT_MAX,
+  SURFACE_HISTORY_LIMIT_MAX,
 } from "../../src/route-limits.ts";
 
 type Row = Record<string, unknown>;
@@ -45,6 +46,42 @@ const fields = [
 export function subnetPageQuery(cursor: string | null): string {
   const after = cursor === null ? "" : `, cursor: ${JSON.stringify(cursor)}`;
   return `{ subnets(limit: 100${after}) { total next_cursor items { netuid ${fields.join(" ")} } } }`;
+}
+
+export function surfaceHistoryQuery(netuid: number): string {
+  return `{ subnet_surface_history(netuid: ${netuid}, limit: ${SURFACE_HISTORY_LIMIT_MAX}) {
+    schema_version netuid limit change_count surface_count latest_change_at
+    changes { surface_id action kind url name source_commit recorded_at }
+  } }`;
+}
+
+// Each of these reused slots has recorded changes. Three empty arrays can
+// agree after a failed store read. Require a real trail, including deletions
+// when present, and keep the URLs out of error messages.
+export function compareSurfaceHistory(
+  netuid: number,
+  rest: Row,
+  graphql: Row,
+  mcp: Row,
+): number {
+  const label = `SN${netuid} surface history`;
+  const changes = rest.changes;
+  assert(Array.isArray(changes) && changes.length > 0, `${label} empty`);
+  assert(changes.length <= SURFACE_HISTORY_LIMIT_MAX, `${label} over limit`);
+  assert.equal(rest.netuid, netuid, `${label} netuid`);
+  assert.equal(rest.limit, SURFACE_HISTORY_LIMIT_MAX, `${label} limit`);
+  assert.equal(rest.change_count, changes.length, `${label} count`);
+  const latest = changes[0].recorded_at;
+  assert.equal(rest.latest_change_at, latest, `${label} latest`);
+  let previous = Infinity;
+  for (const change of changes) {
+    const time = Date.parse(change.recorded_at);
+    assert(time <= previous, `${label} timestamp order`);
+    previous = time;
+  }
+  assert(isDeepStrictEqual(graphql, rest), `${label} GraphQL mismatch`);
+  assert(isDeepStrictEqual(mcp, rest), `${label} MCP mismatch`);
+  return changes.length;
 }
 
 export function turnoverPageQuery(offset?: number): string {
