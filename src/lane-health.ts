@@ -283,6 +283,8 @@ export interface LaneHealthRecord {
   /** The watchdog's own reason string, kept verbatim for triage. */
   detail: string | null;
   checked_at: number;
+  /** Read-only evidence from the state walk, never supplied by a tick. */
+  completed_history_block?: number;
 }
 
 /**
@@ -364,6 +366,11 @@ export async function loadLatestLaneHealth(
         detail: row.detail == null ? null : String(row.detail),
         checked_at: safeIntOrNull(row.checked_at) ?? 0,
       };
+      const block = safeIntOrNull(row.completed_history_block);
+      if (lane === "subnet-history-backfill" && block !== null && block > 0) {
+        record.completed_history_block = block;
+        record.detail = `Exact history through #${block}. Last tick reported ${record.detail}`;
+      }
       // TIES ARE REAL, AND THIS USED TO RESOLVE THEM BY ROW ORDER.
       //
       // The newest stamp is not unique: the history keeps every verdict, so

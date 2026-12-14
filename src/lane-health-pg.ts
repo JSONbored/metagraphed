@@ -14,6 +14,12 @@ import type { NativeSource } from "./native-api-process.ts";
 
 /** One verdict in the published shape: millisecond stamps, as the app table
  * stored them. The driver returns BIGINT as text, which every reader takes. */
+type VerdictRow = Pick<LaneHealthRecord, "lane" | "verdict" | "detail"> & {
+  age_ms: string | null;
+  checked_at: string;
+  completed_history_block?: string;
+};
+
 const VERDICT =
   "lane, verdict, ops.span_ms(age) AS age_ms, detail, ops.epoch_ms(checked_at) AS checked_at";
 
@@ -34,6 +40,32 @@ const LATEST = `SELECT v.lane, v.verdict, ops.span_ms(v.age) AS age_ms, v.detail
       CASE v.verdict WHEN 'stale' THEN 2 WHEN 'unknown' THEN 1 ELSE 0 END DESC, v.id
     LIMIT 1
   ) v`;
+
+// A zero-work tick can mean the event crawl is still paging. Only a complete
+// walk from this poller lifetime, followed by a restart, proves the one-shot
+// job finished. A new crawl cannot inherit a previous poller's receipt.
+const FINISHED_HISTORY = `SELECT w.block_number::text AS block
+  FROM state.walks w JOIN state.observations o USING (family, block_number)
+  WHERE w.family = 'subnet_history' AND cardinality(w.received) = w.chunks
+    AND w.completed_at <= ops.ms_instant($1::bigint)
+    AND EXISTS (SELECT 1 FROM state.subnet_history)
+    AND NOT EXISTS (
+      SELECT 1 FROM state.subnet_history h
+      WHERE h.block_number <> w.block_number OR h.complete_from <> 0
+        OR h.exact_from IS DISTINCT FROM 0
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM ops.lane_verdicts b WHERE b.lane = 'poller-build'
+        AND b.checked_at BETWEEN w.started_at AND ops.ms_instant($1::bigint)
+    )
+    AND EXISTS (
+      SELECT 1 FROM ops.lane_verdicts b WHERE b.lane = 'poller-build'
+        AND b.verdict = 'ok' AND b.checked_at > ops.ms_instant($1::bigint)
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM ops.lane_verdicts v WHERE v.lane = 'subnet-history-backfill'
+        AND v.checked_at > ops.ms_instant($1::bigint)
+    )`;
 
 /** Rows after the bound, capped at the sample floor, and the longest gap
  * between consecutive ones, per lane that has two. */
@@ -79,7 +111,23 @@ export function createPgLaneHealth(
         record.detail,
         record.checked_at,
       ]),
-    latest: () => source.read.query(LATEST),
+    async latest() {
+      const rows = await source.read.query<VerdictRow>(LATEST);
+      const lane = "subnet-history-backfill";
+      const history = rows.find((row) => row.lane === lane);
+      if (
+        history?.verdict === "ok" &&
+        history.detail === "0 scanned, 0 written, 0 error(s)"
+      ) {
+        // A missing receipt leaves the normal silence check in force. A
+        // failed lookup must not hide the verdicts of unrelated lanes.
+        const receipt = await source.read
+          .first<{ block: string }>(FINISHED_HISTORY, [history.checked_at])
+          .catch(() => null);
+        if (receipt) history.completed_history_block = receipt.block;
+      }
+      return rows;
+    },
     maxGaps: (sinceMs, minimumSamples) =>
       source.read.query(MAX_GAPS, [sinceMs, minimumSamples]),
     verdictRuns: (verdict) => source.read.query(RUNS, [verdict]),

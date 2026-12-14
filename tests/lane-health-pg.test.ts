@@ -27,7 +27,7 @@ function fixture() {
       return rows as Row[];
     },
     async first<Row>(): Promise<Row | null> {
-      throw new Error("the lane store reads rows, never one");
+      throw new Error("receipt unavailable");
     },
   });
   const store = createPgLaneHealth({
@@ -134,6 +134,19 @@ test("a confirmed write checks the row the store returned", async () => {
     false,
   );
   assert.deepEqual(failures, ["returned_count", "returned_identity"]);
+});
+
+test("a missing receipt keeps every original verdict", async () => {
+  const f = fixture();
+  const lane = "subnet-history-backfill";
+  const ok = { ...record, lane, verdict: "ok" };
+  for (const detail of ["0 scanned, 0 written, 0 error(s)", "still working"]) {
+    f.rows([{ ...record }, { ...ok, detail }]);
+    assert.deepEqual(await loadLatestLaneHealth(f.store), {
+      blocks: record,
+      [lane]: { ...ok, detail },
+    });
+  }
 });
 
 test("the readers ask the ops tables by name, with their bounds as parameters", async () => {

@@ -14,6 +14,9 @@ import { createPgSubnetStateStore } from "../src/db/subnet-state.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import { buildSubnetOwnershipHistory } from "../src/subnet-ownership-history.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
+import { createPgLaneHealth } from "../src/lane-health-pg.ts";
+import { loadLatestLaneHealth } from "../src/lane-health.ts";
+import { laneExpectsAnotherVerdict } from "../src/lane-alarm.ts";
 import type {
   StateSyncQuery,
   StateSyncStore,
@@ -180,6 +183,72 @@ describe("the subnet-history writer (PGlite)", () => {
       range: whole,
       rows: [identity(1, "second team")],
     });
+  });
+
+  test("a completion belongs to one exact walk and poller", async () => {
+    const lane = "subnet-history-backfill";
+    const tick = {
+      lane,
+      verdict: "ok",
+      checked_at: String(T0),
+      detail: "0 scanned, 0 written, 0 error(s)",
+    };
+    const reader = {
+      async query<Row>() {
+        return [{ ...tick }] as Row[];
+      },
+      async first<Row>(text: string, values: unknown[] = []) {
+        const result = await db.query<Row>(text, values);
+        return result.rows[0] ?? null;
+      },
+    };
+    const health = createPgLaneHealth({
+      read: reader,
+      producer: {
+        ...reader,
+        async run() {
+          throw new Error("read only");
+        },
+        async transaction() {
+          throw new Error("read only");
+        },
+      },
+    });
+    const latest = async () => (await loadLatestLaneHealth(health))[lane]!;
+    const active = async () => laneExpectsAnotherVerdict(await latest());
+    await write(walk(2500, { exact_from: 0 }));
+    await db.exec(`
+      CREATE SCHEMA ops;
+      CREATE FUNCTION ops.ms_instant(bigint) RETURNS timestamptz LANGUAGE SQL
+        AS 'SELECT to_timestamp($1 / 1000.0)';
+      CREATE TABLE ops.lane_verdicts (lane text, verdict text, checked_at timestamptz);
+      UPDATE walks SET started_at = ops.ms_instant(${T0 - 2000}),
+        completed_at = ops.ms_instant(${T0 - 1000}) WHERE family = 'subnet_history';
+    `);
+    assert.ok(await active(), "no later poller start");
+    const start = (at: number) =>
+      db.query(
+        "INSERT INTO ops.lane_verdicts VALUES ('poller-build', 'ok', ops.ms_instant($1))",
+        [at],
+      );
+    await start(T0 + 1000);
+    const done = await latest();
+    assert.equal(done.completed_history_block, 2500);
+    assert.equal(done.checked_at, T0);
+    assert.match(done.detail!, /through #2500/);
+    assert.ok(!laneExpectsAnotherVerdict(done));
+    await sql("UPDATE subnet_history SET exact_from = NULL WHERE netuid = 1");
+    assert.ok(await active(), "one sampled subnet");
+    await sql("UPDATE subnet_history SET exact_from = 0");
+    const setChunks = "UPDATE walks SET received = $1 WHERE family = $2";
+    const received = (list: string) =>
+      db.query(setChunks, [list, "subnet_history"]);
+    await received("{}");
+    assert.ok(await active(), "missing chunk");
+    await received("{0}");
+    assert.ok(!(await active()));
+    await start(T0 - 500);
+    assert.ok(await active(), "a new crawl cannot inherit the earlier walk");
   });
 
   test("a walk lands before each floor and leaves the forward rows alone", async () => {

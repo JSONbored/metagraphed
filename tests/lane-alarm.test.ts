@@ -1397,6 +1397,28 @@ describe("the published lane-alarm feed", () => {
     }
   });
 
+  test("an idle history tick needs the matching walk receipt to clear", () => {
+    const lane = "subnet-history-backfill";
+    const idle = record({
+      lane,
+      verdict: "ok",
+      detail: "0 scanned, 0 written, 0 error(s)",
+      checked_at: NOW - 12 * HOUR,
+    });
+    const feed = (tick: LaneHealthRecord) =>
+      buildLaneAlarmFeed({
+        ...base,
+        latest: { [lane]: tick },
+        observedMaxGap: { [lane]: 2 * HOUR },
+      });
+    assert.equal(feed(idle).alarms[0]?.kind, "silent");
+    const done = { ...idle, completed_history_block: 9717914 };
+    assert.deepEqual(feed(done).alarms, []);
+    assert.ok(feed(done).cleared.some((item) => item.key === lane));
+    assert.ok(laneExpectsAnotherVerdict({ ...done, verdict: "stale" }));
+    assert.ok(laneExpectsAnotherVerdict({ ...done, verdict: "unknown" }));
+  });
+
   test("a later incomplete repost still alarms", () => {
     const lane = "chain-repost";
     const feed = buildLaneAlarmFeed({
