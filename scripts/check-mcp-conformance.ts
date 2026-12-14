@@ -175,11 +175,88 @@ export function violationsFor(
   }));
 }
 
+// Keep the published examples in the sweep. These additional reads exercise
+// fields that can legitimately be empty in an example. Check immutable facts
+// or a structural invariant, never a moving price, rank or account balance.
+const LOGGED_TX =
+  "0xd7fffe6b066dd8db24d6d2e43c56197f0bc872ad1b5b717f56ec3463fdd2b8c6";
+
+interface PositiveControl {
+  args: Row;
+  expectation: string;
+  matches: (data: Row) => boolean;
+}
+
+export const POSITIVE_CONTROLS = new Map<string, PositiveControl>([
+  [
+    "get_subnet_treasury",
+    {
+      args: { netuid: 66 },
+      expectation: "reviewed SN66 evidence with a pinned commit and payouts",
+      matches: (data) =>
+        data.netuid === 66 &&
+        data.readings?.some(
+          (row: Row) =>
+            row.review_state === "reviewed" &&
+            row.found === true &&
+            /^[a-f0-9]{40}$/.test(row.evidence?.read_at_sha) &&
+            row.miner_payouts?.epochs?.length > 0,
+        ),
+    },
+  ],
+  [
+    "get_evm_transaction",
+    {
+      args: { hash: LOGGED_TX },
+      expectation: "finalized EVM timestamp, receipt and ordered logs",
+      matches: (data) =>
+        data.hash === LOGGED_TX &&
+        data.observed_at === 1797286536000 &&
+        data.gas_used != null &&
+        data.log_count === 3 &&
+        data.logs?.map((log: Row) => log.event_index).join(",") ===
+          "185,186,187",
+    },
+  ],
+  [
+    "get_extrinsic",
+    {
+      args: { ref: "9722595-9" },
+      expectation: "the SN92 swap at event 344 and the full pallet event set",
+      matches: (data) =>
+        data.extrinsic?.block_number === 9722595 &&
+        data.extrinsic.extrinsic_index === 9 &&
+        data.events?.length === 6 &&
+        data.chain_events_truncated === false &&
+        data.chain_events?.length === 11 &&
+        data.chain_events?.some(
+          (event: Row) =>
+            event.event_index === 344 &&
+            event.pallet === "SubtensorModule" &&
+            event.method === "ColdkeySwapped",
+        ),
+    },
+  ],
+  [
+    "get_chain_calls",
+    {
+      args: { group_by: "module_function", limit: 5 },
+      expectation: "populated module and function breakdown",
+      matches: (data) =>
+        data.group_by === "module_function" &&
+        data.calls?.some(
+          (row: Row) => row.call_module && row.call_function && row.count > 0,
+        ),
+    },
+  ],
+]);
+
 export interface CallEvidence {
   tool: string;
   call: string;
   outcome:
     | "validated"
+    | "control_failure"
     | "schema_violation"
     | "declined"
     | "transport_error"
@@ -284,7 +361,9 @@ export async function run({
   discover = async () => structuredOf(await callTool("get_more_tools", {})),
   skip = SKIPPED_READ_TOOLS,
   onResult,
+  controls = new Map<string, PositiveControl>(),
 }: {
+  controls?: ReadonlyMap<string, PositiveControl>;
   /** The full catalog. */
   listTools?: () => Promise<Row[]>;
   /** One read tool, through invoke_read_tool. */
@@ -333,7 +412,13 @@ export async function run({
   };
   // Each request gets its own receipt. A timeout must fail the run without
   // discarding already collected evidence or preventing later tools from running.
-  const check = async (name: string, schema: Row, args: Row, mode: string) => {
+  const check = async (
+    name: string,
+    schema: Row,
+    args: Row,
+    mode: string,
+    control?: PositiveControl,
+  ) => {
     const started = Date.now();
     let body: Row;
     try {
@@ -357,7 +442,11 @@ export async function run({
     if (structured === null) {
       const code =
         body.error?.code ?? body.result?.structuredContent?.error?.code;
-      const message = declineMessage(body);
+      const message =
+        declineMessage(body) ??
+        (body.result?.isError
+          ? "Tool returned an error with no detail"
+          : "No structured tool result");
       record({
         tool: name,
         call: mode,
@@ -365,12 +454,23 @@ export async function run({
         elapsedMs,
         jsonBytes,
         ...(code === undefined ? {} : { errorCode: String(code) }),
-        ...(message === undefined ? {} : { message }),
+        message,
       });
       return null;
     }
     const violations = violationsFor(schema, structured, name, mode);
     report.violations.push(...violations);
+    if (!violations.length && control && !control.matches(structured)) {
+      record({
+        tool: name,
+        call: mode,
+        outcome: "control_failure",
+        elapsedMs,
+        jsonBytes,
+        message: control.expectation,
+      });
+      return null;
+    }
     record({
       tool: name,
       call: mode,
@@ -424,6 +524,15 @@ export async function run({
       continue;
     }
     report.checked += 1;
+    const control = controls.get(name);
+    if (control)
+      await check(
+        name,
+        schema,
+        { ...args, ...control.args },
+        "control",
+        control,
+      );
     const rowSet = findFirstRowArray(structured);
     const flags = rowSet ? flagRows(rowSet.rows) : [];
     if (rowSet && flags.length > 0) {
@@ -456,6 +565,10 @@ export async function run({
     }
     report.projectionChecked += 1;
   }
+  for (const name of controls.keys()) {
+    if (!report.calls.some((c) => c.tool === name && c.call === "control"))
+      report.catalogFailures.push(`Missing positive control for ${name}`);
+  }
   // The skip list held the other way: an entry for a tool the catalog no
   // longer lists as a read tool excuses nothing, and must go.
   for (const name of skip.keys()) {
@@ -470,6 +583,9 @@ export async function run({
 /** Whether the report fails the run: any violation, transport failure, uncovered read tool or catalog failure. */
 export function reportFails(report: ConformanceReport): boolean {
   return (
+    report.calls.some(
+      (c) => c.call === "control" && c.outcome !== "validated",
+    ) ||
     report.violations.length > 0 ||
     report.transportFailures.length > 0 ||
     report.uncovered.length > 0 ||
@@ -488,6 +604,12 @@ export function formatReport(report: ConformanceReport): string {
     `tools validated against their own published outputSchema: ${report.checked}`,
     `of those, also validated under their own \`fields\` projection: ${report.projectionChecked}`,
   ];
+  for (const call of report.calls) {
+    if (call.call === "control")
+      lines.push(
+        `Positive control ${call.tool} ${call.outcome} ${call.message ?? call.errorCode ?? ""}`.trim(),
+      );
+  }
   if (report.projectionUnexercised.length > 0) {
     lines.push(
       `projection unexercised (served no rows): ${report.projectionUnexercised.join(", ")}`,
@@ -547,6 +669,7 @@ if (
   await prepareMcpProbe(ENDPOINT);
   mcpProbeRequest(ENDPOINT, "mcp-conformance");
   const report = await run({
+    controls: POSITIVE_CONTROLS,
     onResult: (evidence) =>
       console.log(`MCP_AUDIT ${JSON.stringify(evidence)}`),
   });

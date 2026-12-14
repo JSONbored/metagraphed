@@ -16,6 +16,7 @@ import {
 } from "../scripts/mcp-tool-arguments.ts";
 import { BRIDGE_TOOLS, catalogEndpoint } from "../scripts/mcp-catalog.ts";
 import {
+  POSITIVE_CONTROLS,
   SKIPPED_READ_TOOLS,
   declineMessage,
   formatReport,
@@ -262,6 +263,92 @@ const discovered = (count: number) => async () => ({
 
 const healthy = async () => ({
   result: { structuredContent: { items: [{ id: 1 }] } },
+});
+
+describe("the populated control reads", () => {
+  const fixtures: Record<string, Row> = {
+    get_subnet_treasury: {
+      netuid: 66,
+      readings: [
+        {
+          review_state: "reviewed",
+          found: true,
+          evidence: { read_at_sha: "a".repeat(40) },
+          miner_payouts: { epochs: [{}] },
+        },
+      ],
+    },
+    get_extrinsic: {
+      extrinsic: { block_number: 9722595, extrinsic_index: 9 },
+      events: Array(6).fill({}),
+      chain_events_truncated: false,
+      chain_events: [
+        ...Array(10).fill({}),
+        {
+          event_index: 344,
+          pallet: "SubtensorModule",
+          method: "ColdkeySwapped",
+        },
+      ],
+    },
+    get_evm_transaction: {
+      hash: POSITIVE_CONTROLS.get("get_evm_transaction")!.args.hash,
+      gas_used: "123",
+      observed_at: 1797286536000,
+      log_count: 3,
+      logs: [185, 186, 187].map((event_index) => ({ event_index })),
+    },
+    get_chain_calls: {
+      group_by: "module_function",
+      calls: [{ call_module: "Drand", call_function: "write_pulse", count: 1 }],
+    },
+  };
+  const names = Object.keys(fixtures);
+  function exercise(answer: (name: string) => Row, catalog = names) {
+    return run({
+      discover: discovered(catalog.length),
+      listTools: async () =>
+        catalog.map((name) => tool(name, { outputSchema: { type: "object" } })),
+      skip: new Map(),
+      controls: POSITIVE_CONTROLS,
+      call: async (name, args) => {
+        if (!Object.keys(args).length) return healthy();
+        assert.deepEqual(args, POSITIVE_CONTROLS.get(name)!.args);
+        return answer(name);
+      },
+    });
+  }
+
+  test("positive checks leave the example coverage floor unchanged", async () => {
+    const report = await exercise((name) => ({
+      result: { structuredContent: fixtures[name] },
+    }));
+    assert.equal(reportFails(report), false);
+    assert.equal(report.checked, 4);
+    assert.equal(report.calls.length, 8);
+    assert.match(
+      formatReport(report),
+      /Positive control get_extrinsic validated/,
+    );
+  });
+
+  test("valid empty shapes, missing tools and detail-free errors fail explicitly", async () => {
+    const missing = await exercise(() => ({}), []);
+    assert.equal(missing.catalogFailures.length, 4);
+    const report = await exercise((name) => {
+      if (name === "get_extrinsic") return { result: { isError: true } };
+      if (name === "get_chain_calls") return { result: {} };
+      return { result: { structuredContent: {} } };
+    });
+    assert.equal(report.checked, 4);
+    assert.equal(reportFails(report), true);
+    assert.equal(report.violations.length, 0);
+    const summary = formatReport(report);
+    assert.match(summary, /get_subnet_treasury control_failure/);
+    assert.match(summary, /get_evm_transaction control_failure/);
+    assert.match(summary, /Tool returned an error with no detail/);
+    assert.match(summary, /No structured tool result/);
+  });
 });
 
 describe("the whole catalog, with coverage as a floor", () => {
