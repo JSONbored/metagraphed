@@ -141,7 +141,7 @@ test("a missing receipt keeps every original verdict", async () => {
   const lane = "subnet-history-backfill";
   const ok = { ...record, lane, verdict: "ok" };
   for (const detail of ["0 scanned, 0 written, 0 error(s)", "still working"]) {
-    f.rows([record, { ...ok, detail }]);
+    f.rows([{ ...record }, { ...ok, detail }]);
     assert.deepEqual(await loadLatestLaneHealth(f.store), {
       blocks: record,
       [lane]: { ...ok, detail },
