@@ -27,9 +27,9 @@ on:
   workflow_dispatch:
     inputs:
       history_phase:
-        description: Subnet history coverage to verify
+        description: Production acceptance probe
         type: choice
-        options: [sampled, exact]
+        options: [sampled, exact, runtime-502]
         required: true
 
 permissions:
@@ -83,7 +83,12 @@ jobs:
           MCP_PROBE_CLIENT_SECRET: ${{ secrets.MCP_PROBE_CLIENT_SECRET }}
           HISTORY_PHASE: ${{ inputs.history_phase }}
         run: |
-          node scripts/verify-subnet-history-live.ts "$HISTORY_PHASE" | tee mcp-conformance.log
+          if [[ "$HISTORY_PHASE" == "runtime-502" ]]; then
+            env -u MCP_PROBE_TOKEN -u MCP_PROBE_CLIENT_ID -u MCP_PROBE_CLIENT_SECRET \
+              node scripts/verify-finney-runtime-502.ts | tee mcp-conformance.log
+          else
+            node scripts/verify-subnet-history-live.ts "$HISTORY_PHASE" | tee mcp-conformance.log
+          fi
           {
             echo '## MCP conformance'
             echo '```'
