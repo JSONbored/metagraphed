@@ -124,6 +124,11 @@ const CAPTURE_FIELDS: Record<string, string[]> = {
   ],
 };
 
+const ROLLING_CAPTURE: Record<string, string> = {
+  get_chain_idle_stake: "captured_at",
+  get_subnet_stake_transfers: "observed_at",
+};
+
 // Cover a full page and its cursor across the Finney 502 activation.
 const FINALIZED_BLOCK_RANGE = {
   block_start: 9_695_240,
@@ -378,6 +383,10 @@ function extrinsicEvents(data: Row) {
   );
 }
 
+function isCaptureStamp(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
 export async function run(): Promise<CrossSurfaceReport> {
   const schema = buildSchema(SDL);
   const { plans } = planAll(schema);
@@ -456,9 +465,9 @@ export async function run(): Promise<CrossSurfaceReport> {
     if (isExtrinsicEventFeed) {
       mcpArgs.ref = `${EXTRINSIC_EVENT_BLOCK}-${EXTRINSIC_EVENT_INDEX}`;
     }
-    const mcp = await mcpTool(tool, mcpArgs);
+    let mcp = await mcpTool(tool, mcpArgs);
     await sleep(CALL_SPACING_MS);
-    const graphql = await graphqlField(
+    let graphql = await graphqlField(
       isExtrinsicEventFeed
         ? {
             ...plan,
@@ -467,6 +476,39 @@ export async function run(): Promise<CrossSurfaceReport> {
         : plan,
     );
     await sleep(CALL_SPACING_MS);
+
+    // A snapshot can change between the three serial requests. Repeat this
+    // comparison once after a witnessed change and use a shared capture only.
+    const rollingCapture = ROLLING_CAPTURE[tool];
+    if (rollingCapture && rest && mcp && graphql) {
+      const stamps = [rest, mcp, graphql].map((row) => row[rollingCapture]);
+      if (stamps.every(isCaptureStamp) && new Set(stamps).size > 1) {
+        process.stderr.write(
+          `  Rechecking ${tool} across captures ${stamps.join(", ")}\n`,
+        );
+        const freshRest = await restBody(
+          `${path}${path.includes("?") ? "&" : "?"}format=json`,
+        );
+        await sleep(CALL_SPACING_MS);
+        const freshMcp = await mcpTool(tool, mcpArgs);
+        await sleep(CALL_SPACING_MS);
+        const freshGraphql = await graphqlField(plan);
+        await sleep(CALL_SPACING_MS);
+        const stamp = freshRest?.[rollingCapture];
+        if (
+          freshRest &&
+          freshMcp &&
+          freshGraphql &&
+          isCaptureStamp(stamp) &&
+          freshMcp[rollingCapture] === stamp &&
+          freshGraphql[rollingCapture] === stamp
+        ) {
+          rest = freshRest;
+          mcp = freshMcp;
+          graphql = freshGraphql;
+        }
+      }
+    }
 
     // The default REST URL can serve an older capture from its response
     // cache. Reread the explicit JSON representation when the other two
