@@ -274,7 +274,7 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   ChainStakeTransfersArtifactSubnets: "ChainStakeTransfersSubnet",
   ChainSubnetChangesArtifact: "ChainSubnetChanges",
   ChainSubnetChangesArtifactEntries: "ChainSubnetChange",
-  ChainSubnetChangesArtifactEntriesChanges: "ChainSubnetIdentityChange",
+  SubnetTimelineChange: "SubnetTimelineChange",
   ChainSubnetLifecycleArtifact: "ChainSubnetLifecycle",
   ChainSubnetLifecycleArtifactEntries: "SubnetLifecycleEntry",
   ChainTransferPairsArtifact: "ChainTransferPairs",

@@ -35,6 +35,7 @@ interface Parameter {
 const PAIRS: readonly (readonly [string, string])[] = [
   ["from", "to"],
   ["block_start", "block_end"],
+  ["from_block", "to_block"],
   ["start_date", "end_date"],
   ["since", "until"],
   ["after", "before"],

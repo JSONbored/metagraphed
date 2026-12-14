@@ -13043,9 +13043,17 @@ describe("MCP economics + metagraph data tools", () => {
     assert.equal(data.entries[0].registered_at_block, 100);
     assert.equal(data.total, 5);
     assert.ok(data.next_cursor);
-    const bad = await callTool(tool, { cursor: "bad" });
+    const bad = await callTool(tool, { cursor: "1.65536.0" });
     assert.equal(bad.body.result.isError, true);
     assert.match(bad.body.result.content[0].text, /cursor/);
+    const invalid = await callTool(tool, { since: "2026-12-14T00:00:00" });
+    assert.equal(invalid.body.result.isError, true);
+    const offset = await callTool(
+      tool,
+      { since: "2026-12-14T01:00:00+01:00" },
+      { env: changeEnv() },
+    );
+    assert.equal(offset.body.result.structuredContent.total, 3);
   });
 
   test("get_chain_turnover returns schema-stable empty on a cold store", async () => {

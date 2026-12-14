@@ -1389,10 +1389,11 @@ schema.getSubscriptionType()!.getFields().chainEvents.subscribe =
  */
 function assertRouteArgs(routePath: string, args: Record<string, unknown>) {
   const error = validateRouteArgs(routePath, args);
-  if (!error) return;
-  throw new GraphQLError(error.message, {
-    extensions: { code: "BAD_USER_INPUT" },
-  });
+  if (error) throw routeInputError(error.message);
+}
+
+function routeInputError(message: string) {
+  return new GraphQLError(message, { extensions: { code: "BAD_USER_INPUT" } });
 }
 
 // --- Pagination ---
@@ -2575,12 +2576,10 @@ const rootValue = {
     args: QueryChain_Subnet_ChangesArgs,
     context: GqlContext,
   ) {
-    assertRouteArgs("/api/v1/chain/subnet-changes", args);
+    // Dispatch checks individual bounds. The shared reader also checks
+    // relationships between bounds and continuation keys.
     const result = await subnetChanges(context.env, args);
-    if (result.error)
-      throw new GraphQLError(result.error.message, {
-        extensions: { code: "BAD_USER_INPUT" },
-      });
+    if (result.error) throw routeInputError(result.error.message);
     return result.data;
   },
 

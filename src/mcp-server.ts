@@ -694,7 +694,7 @@ import {
   GetChainSubnetChangesInputSchema,
   GetChainSubnetChangesOutputSchema,
 } from "../schemas-src/mcp-tools/get-chain-subnet-changes.ts";
-import { subnetChanges } from "./subnet-changes.ts";
+import { CHANGE_LIMIT, CHANGE_MAX, subnetChanges } from "./subnet-changes.ts";
 import {
   GetChainSubnetLifecycleInputSchema,
   GetChainSubnetLifecycleOutputSchema,
@@ -11943,7 +11943,18 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       args: z.infer<typeof GetChainSubnetChangesInputSchema>,
       ctx: McpCtx,
     ) {
-      const result = await subnetChanges(ctx.env, args);
+      const parsed = GetChainSubnetChangesInputSchema.safeParse({
+        ...args,
+        limit: clampToolLimit(args.limit, CHANGE_LIMIT, CHANGE_MAX),
+      });
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0]!;
+        throw toolError(
+          "invalid_params",
+          `${issue.path.join(".")}: ${issue.message}`,
+        );
+      }
+      const result = await subnetChanges(ctx.env, parsed.data);
       if (result.error) throw toolError("invalid_params", result.error.message);
       return result.data;
     },

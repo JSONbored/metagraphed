@@ -127,7 +127,8 @@ describe("checkQueryArguments", () => {
     // (evm_transactions, evm_transaction). chain_transfers_daily adds one
     // more, its `days` derived from the route's own query schema, and
     // subnet_weight_matrix one more, its `setter` argument derived the same way.
-    assert.equal(report.exact, 245);
+    // #14030 adds chain_subnet_changes with the same filters as REST.
+    assert.equal(report.exact, 246);
     assert.equal(report.skipped, 0);
   });
 

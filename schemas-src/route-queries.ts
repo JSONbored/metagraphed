@@ -1950,19 +1950,28 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
     z.object({
       netuid: netuidSchema().optional(),
       kind: kindSchema(TIMELINE_KINDS).optional(),
-      from_block: z.int().min(0).describe("First block, inclusive.").optional(),
-      to_block: z.int().min(0).describe("Last block, inclusive.").optional(),
+      from_block: blockBoundSchema("first").optional(),
+      to_block: blockBoundSchema("last").optional(),
       since: z.iso
         .datetime({ offset: true })
-        .describe("Earliest included timestamp, with UTC offset.")
+        .describe(
+          "Earliest instant, including the offset." + orderingNote("first"),
+        )
+        .meta({ examples: ["2026-12-14T00:00:00Z"] })
         .optional(),
       until: z.iso
         .datetime({ offset: true })
-        .describe("Latest included timestamp, with UTC offset.")
+        .describe(
+          "Latest instant, including the offset." + orderingNote("last"),
+        )
+        .meta({ examples: ["2026-12-14T23:59:59Z"] })
         .optional(),
       cursor: z
         .string()
-        .describe("Pass the previous next_cursor with the same filters.")
+        .max(39)
+        .regex(/^\d+\.\d+\.\d+$/)
+        .describe("Pass next_cursor verbatim with the same filters.")
+        .meta({ examples: ["9722595.92.0"] })
         .optional(),
       limit: limitSchema(CHANGE_MAX, CHANGE_LIMIT).optional(),
     }),
