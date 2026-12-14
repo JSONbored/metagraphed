@@ -115,11 +115,19 @@ const DECLARED: Record<string, string> = {};
 
 const CAPTURE_BLOCK_FIELDS: Record<string, string[]> = {
   list_global_validators: ["block_number"],
+  get_neuron: ["block_number"],
   get_account_gamma: [
     "balances_observed_block",
     "deposits_observed_block",
     "spends_observed_block",
   ],
+};
+
+// Cover a full page and its cursor across the Finney 502 activation.
+const BLOCK_FEED_BOUNDS = {
+  block_start: 9_695_240,
+  block_end: 9_695_300,
+  limit: 50,
 };
 
 interface Divergence {
@@ -372,9 +380,9 @@ export async function run(): Promise<CrossSurfaceReport> {
   for (const [tool, binding] of Object.entries(MCP_TOOL_ROUTES)) {
     const template = binding.route;
     if (!template) continue;
-    const plan = graphqlByRoute.get(template);
+    let plan = graphqlByRoute.get(template);
     const isExtrinsicEventFeed = tool === EXTRINSIC_EVENT_TOOL;
-    const path = isExtrinsicEventFeed
+    let path = isExtrinsicEventFeed
       ? `${template}?block=${EXTRINSIC_EVENT_BLOCK}&extrinsic=${EXTRINSIC_EVENT_INDEX}`
       : concreteRoute(template);
     if (!plan || !path) {
@@ -402,6 +410,18 @@ export async function run(): Promise<CrossSurfaceReport> {
       continue;
     }
     report.triples += 1;
+    const mcpArgs = toolArguments(template);
+    if (tool === "list_blocks") {
+      const bounds = Object.entries(BLOCK_FEED_BOUNDS);
+      const query = new URLSearchParams(
+        bounds.map(([key, value]) => [key, String(value)]),
+      );
+      const args = bounds.map(([key, value]) => `${key}: ${value}`).join(", ");
+      path = `${path}?${query}`;
+      Object.assign(mcpArgs, BLOCK_FEED_BOUNDS);
+      const blockQuery = `{ blocks(${args}) { total next_cursor items { block_number block_hash } } }`;
+      plan = { ...plan, query: blockQuery, narrowQuery: blockQuery };
+    }
     // PROGRESS ON STDERR, one line per triple. Three calls plus three sleeps
     // over ~150 triples is ten-plus minutes of nothing, and a run that hangs on
     // a slow surface looks exactly like a run that is still working. stderr so
@@ -410,7 +430,6 @@ export async function run(): Promise<CrossSurfaceReport> {
 
     let rest = await restBody(path);
     await sleep(CALL_SPACING_MS);
-    const mcpArgs = toolArguments(template);
     if (isExtrinsicEventFeed) {
       mcpArgs.ref = `${EXTRINSIC_EVENT_BLOCK}-${EXTRINSIC_EVENT_INDEX}`;
     }
