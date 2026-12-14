@@ -24,7 +24,13 @@ name: Check MCP conformance
 on:
   # Manual qualification only: scheduled sweeps polluted product usage and
   # repeatedly queried production without a release or incident to verify.
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      history_phase:
+        description: Subnet history coverage to verify
+        type: choice
+        options: [sampled, exact]
+        required: true
 
 permissions:
   contents: read
@@ -75,8 +81,9 @@ jobs:
           # client-credentials client. Absent, the run fails by name.
           MCP_PROBE_CLIENT_ID: ${{ vars.MCP_PROBE_CLIENT_ID }}
           MCP_PROBE_CLIENT_SECRET: ${{ secrets.MCP_PROBE_CLIENT_SECRET }}
+          HISTORY_PHASE: ${{ inputs.history_phase }}
         run: |
-          node scripts/check-mcp-conformance.ts | tee mcp-conformance.log
+          node scripts/verify-subnet-history-live.ts "$HISTORY_PHASE" | tee mcp-conformance.log
           {
             echo '## MCP conformance'
             echo '```'
