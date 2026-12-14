@@ -101,133 +101,14 @@ const CONFIRM_SAMPLES = Number(process.env.LATENCY_CONFIRM_SAMPLES ?? 3);
 const STALE_MARGIN = 0.5;
 
 /**
- * Reads known to exceed the budget, each with the issue that owns it.
- *
- * KEYED BY THE READ, not by (surface, operation) -- see `family()` below for
- * why. The previous list was keyed per surface and held 30 entries that are
- * 15 reads; re-scoring the recorded 2026-08-10 run under this keying turned
- * 12 over-budget operations into 5 undeclared reads and 3 "stale" entries
- * into 0, because every one of those three had a sibling surface still over
- * the line in the same sweep.
- *
- * The list must SHRINK: an entry whose read now answers well under budget on
- * EVERY surface (see STALE_MARGIN) fails this script, so a fix cannot leave a
- * stale exemption behind -- the same idiom the MCP input-parity, vocabulary
- * and cross-surface gates use.
- *
- * SEEDED FROM A REAL RUN, 2026-08-10, not from reading the code. Each entry
- * records the worst surface and the full spread, so the next reader can see
- * both how slow the read is and how much the three surfaces disagree -- the
- * spread is the evidence that one sample per surface is noise around one
- * underlying cost, not three independent measurements.
- *
- * All 33 belong to #10312 or a sub-issue of it, and they are not 33 independent
- * problems: the
- * account family and the extrinsics/chain-event reads are the lakehouse
- * access path (#9789), one root cause wearing most of these hats.
- *
- * TWO WERE RETIRED 2026-08-20, and how they were checked is the point.
- * `/api/v1/accounts/{ss58}` and `/api/v1/extrinsics` were re-measured on cold
- * keys with the cache label live -- 585/667/1267ms across three distinct
- * accounts, and 298-1740ms across five distinct limits, every draw a confirmed
- * miss or an uncached feed. Those are fixed reads and their exemptions are gone.
- *
- * `/api/v1/blocks/{ref}/extrinsics` was reported stale by the SAME run and
- * kept, because the same treatment said otherwise: six cold draws ran
- * 1466/3561/4455/8150/13813/15412ms, a median of 6303ms, against the sweep's
- * one lucky 2432ms. That gap is what `confirmDecisiveDraws` now closes.
- *
- * The 2026-08-19 run had also called `.../weight-setters` and
- * `.../ownership-history` stale on cache-served numbers; both are back under
- * measurement rather than retired on that evidence.
+ * Declared slow reads, keyed by operation family across surfaces.
+ * Retire a declaration after every surface passes the stale threshold.
  */
 const DECLARED: Record<string, string> = {
-  // Added 2026-08-20, from the first sweep that measured all three surfaces and
-  // refused to score a cache hit (#11509). Twelve of these were INVISIBLE to the
-  // runs before it -- the mcp legs because that surface was never asked, the
-  // rest legs because a warm edge cache answered the re-draw. None of them is a
-  // regression that day; they are what the sweep had been failing to see.
-  //
-  // Owner named where an issue already claims the read. The rest say #10312 and
-  // nothing more: the cost has not been isolated, and a guessed mechanism in
-  // this file would be read later as a finding.
-  "/api/v1/subnets/{netuid}/weights":
-    "#10312 -- 10947ms worst of 3 surface(s) on 2026-08-20 (rest 10947ms, mcp 8003ms, graphql 6709ms)",
-  "/api/v1/subnets/{netuid}/serving":
-    "#10312 -- 9713ms worst of 3 surface(s) on 2026-08-20 (graphql 9713ms, mcp 9315ms, rest 9197ms)",
-  "/api/v1/subnets/{netuid}/prometheus":
-    "#10312 -- 14569ms worst of 3 surface(s) on 2026-08-20 (graphql 14569ms, mcp 8346ms, rest 5952ms)",
-  "/api/v1/subnets/{netuid}/axon-removals":
-    "#10312 -- 6137ms worst of 3 surface(s) on 2026-08-20 (rest 6137ms)",
-  "/api/v1/subnets/{netuid}/owner-cut":
-    "#10312 -- 8950ms worst of 3 surface(s) on 2026-08-20 (rest 8950ms)",
-  "/api/v1/subnets/{netuid}/stake-transfers":
-    "#11421 -- 8802ms worst of 3 surface(s) on 2026-08-20 (graphql 8802ms, mcp 8660ms); " +
-    "was 10026ms on 2026-08-16, so the read is not getting worse, it is not getting better",
-  "/api/v1/validators/{hotkey}/history":
-    "#11421 -- 15236ms worst of 3 surface(s) on 2026-08-20 (rest 15236ms, mcp 9417ms); " +
-    "the rest leg is at QUERY_TIMEOUT_MS, i.e. declining rather than answering slowly (#11416)",
-  "/api/v1/accounts/{ss58}/prometheus":
-    "#11421 -- 10597ms worst of 3 surface(s) on 2026-08-20 (graphql 10597ms)",
-  "/api/v1/accounts/{ss58}/serving":
-    "#11421 -- 9112ms worst of 3 surface(s) on 2026-08-20 (graphql 9112ms)",
-  "/api/v1/extrinsics/{hash}":
-    "#11420 -- 9327ms worst of 3 surface(s) on 2026-08-20 (rest 9327ms); " +
-    "a point lookup against the 894M-row chain.chain_events, which R2 SQL prunes by column well and by file poorly",
-  "/api/v1/blocks/{ref}":
-    "#11420 -- MEDIAN 6303ms of 8 cold draws on 2026-08-20, every one confirmed x-metagraph-cache: miss " +
-    "(2126/2319/5017/5984/6532/8415/9988/13863ms). The sweep's own single draw was 1100ms; this read is " +
-    "the reason a one-sample verdict is not trusted in either direction -- see confirmDecisiveDraws",
-  "/api/v1/runtime":
-    "#10312 -- 8893ms worst of 3 surface(s) on 2026-08-20 (graphql 8893ms, mcp 6480ms, rest 5317ms)",
-  "mcp:get_subnet_snapshot":
-    "#10312 -- 6143ms on 2026-08-20 (mcp 6143ms); the only entry keyed to ONE surface, because " +
-    "get_subnet_snapshot has no REST or GraphQL sibling to be slow on",
-  // Added 2026-08-19. Both are GRAPHQL medians, so both are uncontaminated by
-  // the cache correction that landed with them: the POST surfaces never reach
-  // `withEdgeCache`, which consults the cache for GET only (see `Served`).
-  "/api/v1/accounts/{ss58}/subnets/{netuid}/history":
-    "#10312 -- 7687ms worst of 3 surface(s) on 2026-08-19 (rest 7687ms, graphql 6060ms, mcp 1673ms); " +
-    "over budget on BOTH heavy surfaces -- graphql drew [6060, 975, 15124], rest [7687, cache, cache]",
-  "/api/v1/chain-events/stats":
-    "#10312 -- 5952ms worst of 3 surface(s) on 2026-08-19 (graphql 5952ms, rest 2121ms, mcp 1509ms); " +
-    "graphql drew [5952, 1313, 15046] -- an 11.4x spread around the 15s ceiling",
-  "/api/v1/accounts/{ss58}/counterparties":
-    "#10312 -- 11541ms worst of 3 surface(s) on 2026-08-10 (rest 11541ms, mcp 7921ms, graphql 6753ms)",
-  "/api/v1/accounts/{ss58}/events":
-    "#10312 -- 6939ms worst of 3 surface(s) on 2026-08-10 (graphql 6939ms, mcp 5683ms, rest 4848ms)",
-  "/api/v1/accounts/{ss58}/extrinsics":
-    "#10312 -- 8711ms worst of 3 surface(s) on 2026-08-10 (graphql 8711ms, rest 5753ms, mcp 4452ms)",
-  "/api/v1/accounts/{ss58}/history":
-    "#10312 -- 7442ms worst of 3 surface(s) on 2026-08-10 (mcp 7442ms, rest 6788ms, graphql 6444ms)",
-  "/api/v1/accounts/{ss58}/stake-flow":
-    "#10312 -- 5196ms worst of 3 surface(s) on 2026-08-10 (graphql 5196ms, rest 4260ms, mcp 2927ms)",
   "/api/v1/accounts/{ss58}/transfers":
-    "#10312 -- 7568ms worst of 3 surface(s) on 2026-08-10 (rest 7568ms, graphql 6709ms, mcp 6264ms)",
-  "/api/v1/accounts/{ss58}/weight-setters":
-    "#10312 -- 8366ms worst of 3 surface(s) on 2026-08-10 (rest 8366ms, graphql 1878ms, mcp 1600ms)",
-  "/api/v1/blocks/{ref}/extrinsics":
-    "#10312 -- 12789ms worst of 3 surface(s) on 2026-08-10 (graphql 12789ms, rest 1611ms, mcp 743ms)",
-  "/api/v1/governance/config-changes":
-    "#10312 -- 11201ms worst of 3 surface(s) on 2026-08-10 (graphql 11201ms, rest 7767ms, mcp 3648ms)",
-  "/api/v1/subnets/{netuid}/event-summary":
-    "#10312 -- 3831ms worst of 3 surface(s) on 2026-08-10 (mcp 3831ms, graphql 3368ms, rest 3235ms)",
-  "/api/v1/subnets/{netuid}/events":
-    "#10312 -- 3683ms worst of 3 surface(s) on 2026-08-10 (graphql 3683ms, mcp 3283ms, rest 3243ms)",
-  "/api/v1/subnets/{netuid}/ohlc":
-    "#10312 -- 6159ms worst of 3 surface(s) on 2026-08-10 (rest 6159ms, mcp 5931ms, graphql 4755ms)",
-  "/api/v1/subnets/{netuid}/ownership-history":
-    "#10312 -- 6498ms worst of 3 surface(s) on 2026-08-10 (mcp 6498ms, rest 4655ms, graphql 4349ms)",
-  "/api/v1/subnets/{netuid}/registrations":
-    "#10312 -- 5775ms worst of 3 surface(s) on 2026-08-10 (mcp 5775ms, graphql 2287ms, rest 2196ms)",
-  "/api/v1/subnets/{netuid}/stake-moves":
-    "#10312 -- 8383ms worst of 3 surface(s) on 2026-08-10 (mcp 8383ms, graphql 1634ms, rest 1418ms)",
-  "/api/v1/subnets/{netuid}/weights/setters":
-    "#10312 -- 3827ms worst of 3 surface(s) on 2026-08-10 (rest 3827ms, mcp 2355ms, graphql 1485ms)",
+    "#10312 -- confirmed 2026-12-14 medians: REST 6531ms, MCP 6566ms, GraphQL 8642ms",
   "/api/v1/sudo":
-    "#10312 -- 5408ms worst of 3 surface(s) on 2026-08-10 (graphql 5408ms, rest 5025ms, mcp 1613ms)",
-  "/api/v1/validators/{hotkey}/nominators":
-    "#10312 -- 10364ms worst of 3 surface(s) on 2026-08-10 (graphql 10364ms, rest 6164ms, mcp 5035ms)",
+    "#10312 -- 2026-12-14 samples: REST 4427ms, MCP 4294ms, GraphQL 4385ms",
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
