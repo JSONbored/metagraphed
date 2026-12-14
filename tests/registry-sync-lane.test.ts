@@ -181,23 +181,21 @@ describe("the cursor", () => {
     head: string;
     files?: { filename: string; status?: string }[];
     contents?: Record<string, unknown>;
+    raw?: (url: string, init?: RequestInit) => Response;
   }) {
     const original = globalThis.fetch;
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
+    globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.includes("/commits/main"))
         return new Response(JSON.stringify({ sha: opts.head }));
       if (url.includes("/compare/"))
         return new Response(JSON.stringify({ files: opts.files ?? [] }));
-      if (url.includes("/contents/")) {
-        const path = decodeURIComponent(
-          url.split("/contents/")[1]!.split("?")[0]!,
-        );
+      if (url.startsWith("https://raw.githubusercontent.com/")) {
+        if (opts.raw) return opts.raw(url, init);
+        const path = decodeURIComponent(url.split("/").slice(6).join("/"));
         const overlay = opts.contents?.[path];
         if (!overlay) return new Response("no", { status: 404 });
-        return new Response(
-          JSON.stringify({ content: btoa(JSON.stringify(overlay)) }),
-        );
+        return Response.json(overlay);
       }
       return new Response("no", { status: 404 });
     }) as typeof fetch;
@@ -207,6 +205,128 @@ describe("the cursor", () => {
   }
 
   const ENV = { REGISTRY_SYNC_SECRET: "s", GITHUB_TOKEN: "t" };
+
+  test("an unreadable change neither falls back to a deletion nor moves the cursor", async () => {
+    const filename = "registry/subnets/apex.json";
+    for (const response of [
+      new Response("not found", { status: 404 }),
+      new Response("invalid JSON"),
+      Response.json(null),
+      Response.json({ slug: "apex" }),
+    ]) {
+      const reads: string[] = [];
+      const restore = stubGitHub({
+        head: "head2",
+        files: [{ filename, status: "modified" }],
+        raw: (url) => {
+          reads.push(url);
+          return response;
+        },
+      });
+      try {
+        const store = kv("base1");
+        const result = await runRegistrySyncLane(ENV, {
+          kv: store,
+          registrySyncApi: { fetch: async () => assert.fail("partial write") },
+        });
+        assert.equal(result.ok, false);
+        assert.equal(result.detail, filename);
+        assert.equal(store.read(), "base1");
+        assert.deepEqual(reads, [
+          `https://raw.githubusercontent.com/JSONbored/metagraphed/head2/${filename}`,
+        ]);
+      } finally {
+        restore();
+      }
+    }
+  });
+
+  test("a missing base manifest holds a removal for retry", async () => {
+    const restore = stubGitHub({
+      head: "head2",
+      files: [{ filename: "registry/subnets/apex.json", status: "removed" }],
+    });
+    try {
+      const store = kv("base1");
+      const result = await runRegistrySyncLane(ENV, {
+        kv: store,
+        registrySyncApi: { fetch: async () => assert.fail("unknown subnet") },
+      });
+      assert.equal(result.ok, false);
+      assert.equal(store.read(), "base1");
+    } finally {
+      restore();
+    }
+  });
+
+  test("only explicit subnet removals read the previous identity", async () => {
+    const reads: string[] = [];
+    const restore = stubGitHub({
+      head: "head2",
+      files: [
+        { filename: "registry/providers/p.json", status: "removed" },
+        { filename: "registry/subnets/apex.json", status: "removed" },
+      ],
+      raw: (url, init) => {
+        reads.push(url);
+        assert.equal(new Headers(init?.headers).get("authorization"), null);
+        return Response.json({ netuid: 7, slug: "apex", name: "Apex" });
+      },
+    });
+    try {
+      const store = kv("base1");
+      const result = await runRegistrySyncLane(ENV, {
+        kv: store,
+        registrySyncApi: {
+          fetch: async (request) => {
+            const body = (await request.json()) as { delete_subnets: unknown };
+            assert.deepEqual(body.delete_subnets, [
+              { netuid: 7, source_commit: "head2" },
+            ]);
+            return OK_API.fetch();
+          },
+        },
+      });
+      assert.equal(result.ok, true);
+      assert.equal(store.read(), "head2");
+      assert.deepEqual(reads, [
+        "https://raw.githubusercontent.com/JSONbored/metagraphed/base1/registry/subnets/apex.json",
+      ]);
+    } finally {
+      restore();
+    }
+  });
+
+  test("a bulk change syncs the entire comparison with UTF-8 intact", async () => {
+    const files = Array.from({ length: 61 }, (_, n) => ({
+      filename: `registry/providers/p${n}.json`,
+    }));
+    const restore = stubGitHub({
+      head: "head2",
+      files,
+      raw: (url) => Response.json({ id: url.split("/").pop(), name: "東京" }),
+    });
+    try {
+      const store = kv("base1");
+      const result = await runRegistrySyncLane(ENV, {
+        kv: store,
+        registrySyncApi: {
+          fetch: async (request) => {
+            const body = (await request.json()) as {
+              providers: { overlay: { name: string } }[];
+            };
+            assert.equal(body.providers.length, 61);
+            assert.equal(body.providers[60]!.overlay.name, "東京");
+            return OK_API.fetch();
+          },
+        },
+      });
+      assert.equal(result.files, 61);
+      assert.equal(store.read(), "head2");
+    } finally {
+      restore();
+    }
+  });
 
   test("the FIRST run records the head and syncs nothing", async () => {
     // There is no honest base to compare against. Picking one would either
@@ -415,13 +535,7 @@ describe("the lane records a durable verdict", () => {
         return new Response(
           JSON.stringify({ files: [{ filename: "registry/subnets/a.json" }] }),
         );
-      return new Response(
-        JSON.stringify({
-          content: btoa(
-            JSON.stringify({ netuid: 1, slug: "a", name: "A", surfaces: [] }),
-          ),
-        }),
-      );
+      return Response.json({ netuid: 1, slug: "a", name: "A", surfaces: [] });
     }) as typeof fetch;
     try {
       const sink = laneDb();

@@ -53,7 +53,7 @@ const REJECTING_API = {
  * A `fetch` double for the GitHub calls the lane makes.
  *
  * `subnets`/`providers` are the file NAMES each directory listing returns; the
- * contents call answers with a base64 overlay for any of them.
+ * raw file request answers with a JSON overlay for any of them.
  */
 function githubFetch({
   head = "aaa",
@@ -67,16 +67,6 @@ function githubFetch({
   listingFails?: boolean;
 } = {}) {
   const calls: string[] = [];
-  const overlay = (name: string, netuid: number) =>
-    btoa(
-      JSON.stringify({
-        content: undefined,
-        slug: name,
-        netuid,
-        name,
-        surfaces: [],
-      }),
-    );
   const handler = async (url: string | URL) => {
     const path = String(url);
     calls.push(path);
@@ -107,11 +97,12 @@ function githubFetch({
         { status: 200 },
       );
     }
-    if (path.includes("/contents/registry/")) {
+    if (path.startsWith("https://raw.githubusercontent.com/")) {
       const name = path.split("/").pop()!.split(".json")[0]!;
-      return new Response(
-        JSON.stringify({ content: overlay(name, 1), encoding: "base64" }),
-        { status: 200 },
+      return Response.json(
+        path.includes("/providers/")
+          ? { id: name }
+          : { slug: name, netuid: 1, name, surfaces: [] },
       );
     }
     return new Response("?", { status: 404 });
@@ -165,6 +156,28 @@ describe("the reconciler refuses to run without its dependencies", () => {
 });
 
 describe("a pass", () => {
+  test("a legacy offset or completion cannot certify all files were read", async () => {
+    const store = kv({
+      "registry-resync:last-complete": "1000",
+      "registry-resync:state": JSON.stringify({
+        head: "old",
+        paths: ["registry/subnets/a.json"],
+        offset: 1,
+      }),
+    });
+    const r = await withGithub(githubFetch(), () =>
+      runRegistryResyncLane(ENV, {
+        kv: store,
+        registrySyncApi: OK_API,
+        now: () => 1100,
+      }),
+    );
+    assert.equal(r.head, "aaa");
+    assert.equal(r.files, 3);
+    assert.equal(store.read("registry-resync:v2:last-complete"), "1100");
+    assert.equal(store.read("registry-resync:last-complete"), "1000");
+  });
+
   test("walks every registry file and reports counts", async () => {
     const gh = githubFetch({ subnets: ["a", "b"], providers: ["p"] });
     const store = kv();
@@ -181,7 +194,7 @@ describe("a pass", () => {
     assert.equal(r.complete, true, "3 files fit in one page");
     assert.equal(r.head, "aaa");
     // The completion timestamp is what gates the next pass.
-    assert.equal(store.read("registry-resync:last-complete"), "1000");
+    assert.equal(store.read("registry-resync:v2:last-complete"), "1000");
   });
 
   test("a lane that has never completed a pass is due", async () => {
@@ -203,7 +216,7 @@ describe("a pass", () => {
 
   test("a finished pass does not immediately restart", async () => {
     const gh = githubFetch();
-    const store = kv({ "registry-resync:last-complete": "1000" });
+    const store = kv({ "registry-resync:v2:last-complete": "1000" });
     const r = await withGithub(gh, () =>
       runRegistryResyncLane(ENV, {
         kv: store,
@@ -219,7 +232,7 @@ describe("a pass", () => {
 
   test("starts again once the interval has elapsed", async () => {
     const gh = githubFetch();
-    const store = kv({ "registry-resync:last-complete": "1000" });
+    const store = kv({ "registry-resync:v2:last-complete": "1000" });
     const r = await withGithub(gh, () =>
       runRegistryResyncLane(ENV, {
         kv: store,
@@ -267,7 +280,7 @@ describe("a pass", () => {
   // the recovery, and the only behaviour a caller can observe.
   test("a stored state the schema rejects starts a clean pass", async () => {
     const store = kv({
-      "registry-resync:state": JSON.stringify({
+      "registry-resync:v2:state": JSON.stringify({
         head: "aaa",
         paths: ["registry/subnets/a.json"],
         offset: -1,
@@ -324,8 +337,8 @@ describe("a pass", () => {
       }),
     );
     assert.equal(
-      store.has("registry-resync:state") &&
-        store.read("registry-resync:state") !== "",
+      store.has("registry-resync:v2:state") &&
+        store.read("registry-resync:v2:state") !== "",
       false,
       "the pass state is cleared on completion",
     );
@@ -333,6 +346,44 @@ describe("a pass", () => {
 });
 
 describe("failures do not advance the pass", () => {
+  test("a partial page writes nothing and retries at the original commit", async () => {
+    const store = kv();
+    const gh = githubFetch();
+    let posts = 0;
+    const tick = () =>
+      runRegistryResyncLane(ENV, {
+        kv: store,
+        registrySyncApi: {
+          fetch: async () => {
+            posts++;
+            return OK_API.fetch();
+          },
+        },
+      });
+    const failed = await withGithub(
+      {
+        handler: async (url) =>
+          String(url).endsWith("/one.json")
+            ? new Response("busy", { status: 503 })
+            : gh.handler(url),
+      },
+      tick,
+    );
+    assert.equal(failed.ok, false);
+    assert.equal(failed.detail, "registry/subnets/one.json");
+    assert.equal(failed.files, 1);
+    assert.equal(failed.offset, 0);
+    assert.equal(posts, 0);
+    assert.equal(store.read("registry-resync:v2:last-complete"), null);
+    const retry = githubFetch({ head: "bbb" });
+    const done = await withGithub(retry, tick);
+    assert.equal(done.complete, true);
+    assert.equal(done.files, 3);
+    assert.equal(posts, 1);
+    assert.equal(retry.calls.length, 3);
+    assert.ok(retry.calls.every((url) => url.includes("/aaa/registry/")));
+  });
+
   test("a rejected write leaves the offset where it was", async () => {
     const many = Array.from(
       { length: RESYNC_PAGE_SIZE + 5 },
@@ -346,7 +397,7 @@ describe("failures do not advance the pass", () => {
     assert.equal(r.ok, false);
     assert.match(r.reason!, /sync rejected/);
     assert.equal(r.offset, 0, "still at the page that failed");
-    const state = JSON.parse(store.read("registry-resync:state")!) as {
+    const state = JSON.parse(store.read("registry-resync:v2:state")!) as {
       offset: number;
     };
     assert.equal(state.offset, 0);
@@ -369,7 +420,7 @@ describe("failures do not advance the pass", () => {
     );
     assert.equal(r.ok, false);
     assert.match(r.reason!, /could not list/i);
-    assert.equal(store.read("registry-resync:last-complete"), null);
+    assert.equal(store.read("registry-resync:v2:last-complete"), null);
   });
 
   test("an empty registry is a failure, not a completed pass", async () => {

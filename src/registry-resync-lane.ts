@@ -45,7 +45,6 @@ import {
   isEmptyPayload,
   isRegistryPath,
   type ResolvedRegistryFile,
-  type Row,
   summaryCounts,
 } from "./registry-sync-payload.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
@@ -63,8 +62,10 @@ type RegistrySyncEnvVars = {
 };
 
 export const REGISTRY_RESYNC_LANE = "registry-resync";
-const STATE_KEY = "registry-resync:state";
-const COMPLETED_KEY = "registry-resync:last-complete";
+// Earlier passes advanced over unread files. Their offsets and completion
+// stamps cannot certify a complete pass. Start once from a fresh listing.
+const STATE_KEY = "registry-resync:v2:state";
+const COMPLETED_KEY = "registry-resync:v2:last-complete";
 
 /** Files resolved per tick. One GitHub request each; ~265 files is three
  * ticks. Small enough that a tick stays well inside the invocation budget,
@@ -241,11 +242,22 @@ async function runResyncTick(
   const page = state.paths.slice(state.offset, state.offset + RESYNC_PAGE_SIZE);
   const resolved: ResolvedRegistryFile[] = [];
   for (const path of page) {
-    const overlay = await fileAt(bag, path, state.head);
-    // A file that will not resolve is SKIPPED, not emitted as a deletion. It
-    // is present in the listing, so it exists at this commit; treating a failed
-    // read as "gone" would delete the subnet and everything referencing it.
-    if (overlay) resolved.push({ path, overlay: overlay as Row });
+    const overlay = await fileAt(path, state.head);
+    if (!overlay) {
+      // Save even the first page so a retry uses the same commit and listing.
+      // Never post a partial page or count an unread file as synced.
+      await writeState(kv, state);
+      return {
+        ok: false,
+        reason: "could not read registry file",
+        detail: path,
+        head: state.head,
+        files: resolved.length,
+        offset: state.offset,
+        total: state.paths.length,
+      };
+    }
+    resolved.push({ path, overlay });
   }
 
   const payload = buildRegistrySyncPayload(resolved, state.head);

@@ -28,6 +28,8 @@ import {
   buildRegistrySyncPayload,
   isEmptyPayload,
   isRegistryPath,
+  isSyncableProvider,
+  isSyncableSubnet,
   summaryCounts,
   type ResolvedRegistryFile,
   type Row,
@@ -46,9 +48,6 @@ export const REPO = "JSONbored/metagraphed";
 const KV_KEY = "registry-sync:last-synced-sha";
 export const REGISTRY_SYNC_LANE = "registry-sync";
 const API = "https://api.github.com";
-/** Enough for a normal merge; a bulk change beyond this resyncs over several
- * ticks because the cursor only advances on success. */
-const MAX_FILES_PER_TICK = 60;
 const FETCH_TIMEOUT_MS = 10_000;
 
 export interface RegistrySyncLaneResult {
@@ -102,25 +101,26 @@ export async function ghJson(
   }
 }
 
-/** One file's parsed overlay at a commit, or null when it is not there. */
+/** Keep GitHub's REST budget for the head, comparisons and listings. These
+ * public files need no API credentials. A failed read cannot prove removal. */
 export async function fileAt(
-  env: RegistrySyncEnvVars | null | undefined,
   path: string,
   ref: string,
 ): Promise<Row | null> {
-  const raw = await ghJson(
-    env,
-    `/repos/${REPO}/contents/${encodeURI(path)}?ref=${ref}`,
-  );
-  const content = (raw as { content?: string; encoding?: string } | null)
-    ?.content;
-  if (typeof content !== "string") return null;
   try {
-    return asJsonObject(JSON.parse(atob(content.replace(/\n/g, ""))));
+    const file = path.split("/").map(encodeURIComponent).join("/");
+    const response = await fetch(
+      `https://raw.githubusercontent.com/${REPO}/${encodeURIComponent(ref)}/${file}`,
+      { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) },
+    );
+    if (!response.ok) return null;
+    const overlay = asJsonObject(await response.json());
+    if (!overlay) return null;
+    const valid = path.startsWith("registry/subnets/")
+      ? isSyncableSubnet(overlay)
+      : isSyncableProvider(overlay);
+    return valid ? overlay : null;
   } catch {
-    // A registry file that does not parse is a real problem, but it is the
-    // Gate's problem: skipping it here keeps the rest of the commit syncable
-    // rather than failing the whole tick on one bad file.
     return null;
   }
 }
@@ -223,9 +223,11 @@ async function runRegistrySyncTick(
   if (!Array.isArray(changed))
     return { ok: false, reason: "could not resolve diff", base, head };
 
-  const registryFiles = changed
-    .filter((f) => typeof f.filename === "string" && isRegistryPath(f.filename))
-    .slice(0, MAX_FILES_PER_TICK);
+  // The cursor covers the entire comparison. Slicing it to the old contents
+  // API request budget would lose the tail of a bulk change permanently.
+  const registryFiles = changed.filter(
+    (f) => typeof f.filename === "string" && isRegistryPath(f.filename),
+  );
   if (registryFiles.length === 0) {
     await kv.put(KV_KEY, head);
     return { ok: true, reason: "no registry files changed", base, head };
@@ -234,21 +236,21 @@ async function runRegistrySyncTick(
   const resolved: ResolvedRegistryFile[] = [];
   for (const file of registryFiles) {
     const path = file.filename!;
-    const overlay = await fileAt(bag, path, head);
-    if (overlay) {
-      resolved.push({ path, overlay });
-      continue;
-    }
-    // Gone at head. Read it at BASE to learn which netuid to delete -- the
-    // path alone does not carry one, because the filename is the slug.
-    const previous = await fileAt(bag, path, base);
-    resolved.push({
-      path,
-      overlay: null,
-      deletedNetuid: Number.isInteger(previous?.netuid)
-        ? (previous!.netuid as number)
-        : null,
-    });
+    const removed = file.status === "removed";
+    // The writer only supports subnet deletions. The comparison proves the
+    // removal and the previous manifest supplies the netuid for that path.
+    if (removed && path.startsWith("registry/providers/")) continue;
+    const overlay = await fileAt(path, removed ? base : head);
+    if (!overlay)
+      return {
+        ok: false,
+        reason: "could not read registry file",
+        detail: path,
+        base,
+        head,
+      };
+    if (removed) resolved.push({ path, deletedNetuid: Number(overlay.netuid) });
+    else resolved.push({ path, overlay });
   }
 
   const payload = buildRegistrySyncPayload(resolved, head);
