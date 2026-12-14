@@ -11944,8 +11944,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       ctx: McpCtx,
     ) {
       const result = await subnetChanges(ctx.env, args);
-      if (result.error)
-        throw toolError("invalid_params", result.error.message);
+      if (result.error) throw toolError("invalid_params", result.error.message);
       return result.data;
     },
   },

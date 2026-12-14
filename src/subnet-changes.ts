@@ -27,8 +27,15 @@ function order(a: Position, b: Position) {
 }
 
 export async function subnetChanges(env: unknown, filters: Filters) {
-  const { netuid, kind, from_block: from, to_block: to, since, until, cursor } =
-    filters;
+  const {
+    netuid,
+    kind,
+    from_block: from,
+    to_block: to,
+    since,
+    until,
+    cursor,
+  } = filters;
   const limit = Math.min(filters.limit ?? CHANGE_LIMIT, CHANGE_MAX);
   const start = since == null ? null : Date.parse(since);
   const end = until == null ? null : Date.parse(until);
