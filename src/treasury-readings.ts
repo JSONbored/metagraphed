@@ -46,7 +46,10 @@ import type { TreasuryReadings } from "../generated/db/types.ts";
 import {
   TREASURY_REVIEW_STATES,
   TREASURY_APPLIES_TO_VALUES,
+  TreasuryMinerPayoutsSchema,
+  TreasuryWeightPolicySchema,
 } from "../schemas-src/treasury.ts";
+import type { ReviewedTreasurySource } from "./treasury-reviewed-sources.ts";
 
 type Row = Record<string, unknown>;
 
@@ -133,6 +136,13 @@ function readingRow(row: Row): Row {
     observed_at: isoOrNull(row?.observed_at),
     first_seen: isoOrNull(row?.first_seen),
   };
+  const publishedFinding = published && row.found === true;
+  const weightPolicy = publishedFinding
+    ? TreasuryWeightPolicySchema.safeParse(row.weight_policy)
+    : null;
+  const minerPayouts = publishedFinding
+    ? TreasuryMinerPayoutsSchema.safeParse(row.miner_payouts)
+    : null;
   return {
     review_state: state,
     evidence,
@@ -141,6 +151,8 @@ function readingRow(row: Row): Row {
     declared_share: published ? finite(row?.declared_share) : null,
     treasury_address: published ? text(row?.treasury_address) : null,
     applies_to: published ? appliesTo(row?.applies_to) : null,
+    ...(weightPolicy?.success ? { weight_policy: weightPolicy.data } : {}),
+    ...(minerPayouts?.success ? { miner_payouts: minerPayouts.data } : {}),
   };
 }
 
@@ -169,10 +181,25 @@ export function declaredMatchesObserved(
 export function buildSubnetTreasury(
   rows: readonly (Row | TreasuryReadingRow)[] | null | undefined,
   netuid: unknown,
-  { observed_share }: { observed_share?: number | null } = {},
+  {
+    observed_share,
+    reviewedSources = [],
+    registeredAtBlock = null,
+  }: {
+    observed_share?: number | null;
+    reviewedSources?: readonly ReviewedTreasurySource[];
+    registeredAtBlock?: number | null;
+  } = {},
 ): Row {
   const list: Row[] = Array.isArray(rows) ? (rows as Row[]) : [];
-  const readings = list.map(readingRow);
+  const storedSourceUrls = new Set(list.map((row) => row.source_url));
+  const approved = reviewedSources.filter(
+    (row) =>
+      row.netuid === netuid &&
+      row.registered_at_block === registeredAtBlock &&
+      !storedSourceUrls.has(row.source_url),
+  );
+  const readings = [...list, ...approved].map(readingRow);
   const reviewed = readings.filter((r) => r.review_state === "reviewed");
 
   // The headline declared share is the sum of REVIEWED findings that apply to
@@ -206,6 +233,22 @@ export function buildSubnetTreasury(
     // Tri-state. Null is the normal answer today.
     declared_matches_observed: declaredMatchesObserved(declaredShare, observed),
     readings,
-    field_sources: SUBNET_TREASURY_FIELD_SOURCES,
+    field_sources: approved.length
+      ? {
+          ...SUBNET_TREASURY_FIELD_SOURCES,
+          "readings.evidence.read_at_sha": {
+            kind: "measured",
+            storage: "reviewed source records",
+          },
+          "readings.weight_policy": {
+            kind: "measured",
+            storage: "reviewed source records",
+          },
+          "readings.miner_payouts": {
+            kind: "measured",
+            storage: "finalized chain events",
+          },
+        }
+      : SUBNET_TREASURY_FIELD_SOURCES,
   };
 }

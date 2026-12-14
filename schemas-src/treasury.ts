@@ -26,6 +26,7 @@ import { z } from "zod";
 export const TREASURY_APPLIES_TO_VALUES = [
   "miner-emission",
   "validator-emission",
+  "validator-weight",
   "payout",
   "fee",
 ] as const;
@@ -46,6 +47,41 @@ export const TREASURY_REVIEW_STATES = [
   "rejected",
 ] as const;
 export const TreasuryReviewStateSchema = z.enum(TREASURY_REVIEW_STATES);
+
+export const TreasuryWeightPolicySchema = z
+  .object({
+    recipient_uid: z.int().min(0).max(65535),
+    fallback_share: z.number().min(0).max(1),
+    unallocated_weight_returns_to_treasury: z.boolean(),
+    policy_path: z.string().min(1),
+    fallback_path: z.string().min(1),
+  })
+  .strict();
+
+const atomicAlpha = z.string().regex(/^(0|[1-9][0-9]{0,28})$/);
+export const TreasuryMinerPayoutsSchema = z
+  .object({
+    recipient_uid: z.int().min(0).max(65535),
+    recipient_alpha_raw: atomicAlpha,
+    total_miner_alpha_raw: atomicAlpha,
+    share: z.number().min(0).max(1),
+    epochs: z
+      .array(
+        z
+          .object({
+            block_number: z.int().nonnegative(),
+            block_hash: z.string().regex(/^0x[0-9a-f]{64}$/),
+            event_index: z.int().nonnegative(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(32),
+  })
+  .strict()
+  .describe(
+    "Finalized SubtensorModule.IncentiveAlphaEmittedToMiners observations. The denominator is all miner incentive alpha in the listed epochs.",
+  );
 
 /**
  * The citation. `read_at_sha` is required and that is the whole point: a branch

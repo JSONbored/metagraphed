@@ -1,0 +1,61 @@
+[
+  {
+    "netuid": 66,
+    "registered_at_block": 4958013,
+    "source_url": "https://github.com/conjectures-io/conjectures-validator",
+    "read_at_sha": "122006919778163895802615208441b9333bbdd9",
+    "treasury_address": "5Gn2SyG6PmBstAjiPD93CTuxADqYaYqf6fKeFuezKsX7Chf9",
+    "declared_share": 0.8,
+    "weight_policy": {
+      "recipient_uid": 121,
+      "fallback_share": 1,
+      "unallocated_weight_returns_to_treasury": true,
+      "policy_path": "emissions_worker/allocation.py#L22-L39",
+      "fallback_path": "emissions_worker/vector.py#L53-L93"
+    },
+    "miner_payouts": {
+      "recipient_uid": 121,
+      "recipient_alpha_raw": "1033205765760",
+      "total_miner_alpha_raw": "1033205765760",
+      "epochs": [
+        {
+          "block_number": 9713921,
+          "block_hash": "0xe14663a983486b4b86c39881ccf0370f112dd7bb373db21ecc4560a5acffc04d",
+          "event_index": 156
+        },
+        {
+          "block_number": 9714281,
+          "block_hash": "0xecaeee55a8de4c957a3d3353aa86d1b004126b8717a67f3a1a8f0cd0b70e3f08",
+          "event_index": 156
+        },
+        {
+          "block_number": 9714641,
+          "block_hash": "0xc14c1578bfc9a01c34d76147a232c0dba41606e98beb60bf519a95283d902274",
+          "event_index": 154
+        },
+        {
+          "block_number": 9715001,
+          "block_hash": "0x85dac40202bcd7a9df41d6b8c17355ae694fd7dce6572094d42e5c86454b79be",
+          "event_index": 153
+        },
+        {
+          "block_number": 9715361,
+          "block_hash": "0xf23cc9d3b761e0d0a56889d928cf7aaf9dfd064cac5a58f4e5c05f89169221f5",
+          "event_index": 152
+        },
+        {
+          "block_number": 9715721,
+          "block_hash": "0x4cd50e2f98a06b947a9006e5b32dca575fd3de95bf7a549252b834299e66409f",
+          "event_index": 152
+        },
+        {
+          "block_number": 9716081,
+          "block_hash": "0xb561e5daee54ab36b2b1af6a6e332cc566abae237c9a2f7466419dd160a46404",
+          "event_index": 151
+        }
+      ]
+    },
+    "observed_at": "2026-12-13T22:11:17Z",
+    "reviewed_at": "2026-12-14T03:55:12Z"
+  }
+]

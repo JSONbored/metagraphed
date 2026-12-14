@@ -5335,6 +5335,12 @@ type SubnetTreasuryReading {
   What the allocation is taken out of. Shares with different bases are never summed — a payout fee and an emission cut are not the same quantity.
   """
   applies_to: String
+  weight_policy: TreasuryWeightPolicy
+
+  """
+  Finalized SubtensorModule.IncentiveAlphaEmittedToMiners observations. The denominator is all miner incentive alpha in the listed epochs.
+  """
+  miner_payouts: TreasuryMinerPayouts
 }
 
 """
@@ -5365,6 +5371,31 @@ type SubnetTreasuryEvidence {
   When this repo was first read, preserved across re-reads — so 'we have been watching this since' survives a repo that moves weekly.
   """
   first_seen: String
+}
+
+type TreasuryWeightPolicy {
+  recipient_uid: Int!
+  fallback_share: Float!
+  unallocated_weight_returns_to_treasury: Boolean!
+  policy_path: String!
+  fallback_path: String!
+}
+
+"""
+Finalized SubtensorModule.IncentiveAlphaEmittedToMiners observations. The denominator is all miner incentive alpha in the listed epochs.
+"""
+type TreasuryMinerPayouts {
+  recipient_uid: Int!
+  recipient_alpha_raw: String!
+  total_miner_alpha_raw: String!
+  share: Float!
+  epochs: [TreasuryMinerPayoutEpoch!]!
+}
+
+type TreasuryMinerPayoutEpoch {
+  block_number: Int!
+  block_hash: String!
+  event_index: Int!
 }
 
 """

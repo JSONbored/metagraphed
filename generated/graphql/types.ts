@@ -9894,9 +9894,12 @@ export type SubnetTreasuryReading = {
   evidence: SubnetTreasuryEvidence;
   /** Did this read find an allocation? THREE STATES: `true` (found, reviewed), `false` (READ AT A COMMIT AND FOUND NOTHING — a measurement, and the expected answer for most subnets), and `null` (not yet reviewed, so no finding is published). A subnet nobody has read has no reading at all rather than a `false`. */
   found?: Maybe<Scalars['Boolean']['output']>;
+  /** Finalized SubtensorModule.IncentiveAlphaEmittedToMiners observations. The denominator is all miner incentive alpha in the listed epochs. */
+  miner_payouts?: Maybe<TreasuryMinerPayouts>;
   /** How far this reading has got through the human gate. A `candidate` is a machine reading nobody has checked: its READ STATUS is published (which repo, which commit, when) and its FINDING is not. Only `reviewed` rows publish a share. */
   review_state: Scalars['String']['output'];
   treasury_address?: Maybe<Scalars['String']['output']>;
+  weight_policy?: Maybe<TreasuryWeightPolicy>;
 };
 
 /** One subnet's validator/neuron-set turnover between a window's boundary snapshots. The churn metrics are zeroed and the retentions/stability null on a single-snapshot or cold store (schema-stable). Mirrors GET /api/v1/subnets/{netuid}/turnover's default scorecard. */
@@ -10456,6 +10459,32 @@ export type TaoUsdPoint = {
   observed_at: Scalars['String']['output'];
   /** Null means the block was not priceable (insufficient pool quorum), NOT a zero price. */
   usd_per_tao?: Maybe<Scalars['Float']['output']>;
+};
+
+export type TreasuryMinerPayoutEpoch = {
+  __typename?: 'TreasuryMinerPayoutEpoch';
+  block_hash: Scalars['String']['output'];
+  block_number: Scalars['Int']['output'];
+  event_index: Scalars['Int']['output'];
+};
+
+/** Finalized SubtensorModule.IncentiveAlphaEmittedToMiners observations. The denominator is all miner incentive alpha in the listed epochs. */
+export type TreasuryMinerPayouts = {
+  __typename?: 'TreasuryMinerPayouts';
+  epochs: Array<TreasuryMinerPayoutEpoch>;
+  recipient_alpha_raw: Scalars['String']['output'];
+  recipient_uid: Scalars['Int']['output'];
+  share: Scalars['Float']['output'];
+  total_miner_alpha_raw: Scalars['String']['output'];
+};
+
+export type TreasuryWeightPolicy = {
+  __typename?: 'TreasuryWeightPolicy';
+  fallback_path: Scalars['String']['output'];
+  fallback_share: Scalars['Float']['output'];
+  policy_path: Scalars['String']['output'];
+  recipient_uid: Scalars['Int']['output'];
+  unallocated_weight_returns_to_treasury: Scalars['Boolean']['output'];
 };
 
 /** One UID that changed hands between the window's boundary snapshots. */
@@ -11614,6 +11643,9 @@ export type ResolversTypes = ResolversObject<{
   TaoUsdOracle: ResolverTypeWrapper<TaoUsdOracle>;
   TaoUsdOracleFeed: ResolverTypeWrapper<TaoUsdOracleFeed>;
   TaoUsdPoint: ResolverTypeWrapper<TaoUsdPoint>;
+  TreasuryMinerPayoutEpoch: ResolverTypeWrapper<TreasuryMinerPayoutEpoch>;
+  TreasuryMinerPayouts: ResolverTypeWrapper<TreasuryMinerPayouts>;
+  TreasuryWeightPolicy: ResolverTypeWrapper<TreasuryWeightPolicy>;
   TurnoverUidReassignment: ResolverTypeWrapper<TurnoverUidReassignment>;
   TurnoverValidatorChange: ResolverTypeWrapper<TurnoverValidatorChange>;
   UnavailableDegraded: ResolverTypeWrapper<UnavailableDegraded>;
@@ -12215,6 +12247,9 @@ export type ResolversParentTypes = ResolversObject<{
   TaoUsdOracle: TaoUsdOracle;
   TaoUsdOracleFeed: TaoUsdOracleFeed;
   TaoUsdPoint: TaoUsdPoint;
+  TreasuryMinerPayoutEpoch: TreasuryMinerPayoutEpoch;
+  TreasuryMinerPayouts: TreasuryMinerPayouts;
+  TreasuryWeightPolicy: TreasuryWeightPolicy;
   TurnoverUidReassignment: TurnoverUidReassignment;
   TurnoverValidatorChange: TurnoverValidatorChange;
   UnavailableDegraded: UnavailableDegraded;
@@ -18182,8 +18217,10 @@ export type SubnetTreasuryReadingResolvers<ContextType = GqlContext, ParentType 
   declared_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   evidence?: Resolver<ResolversTypes['SubnetTreasuryEvidence'], ParentType, ContextType>;
   found?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+  miner_payouts?: Resolver<Maybe<ResolversTypes['TreasuryMinerPayouts']>, ParentType, ContextType>;
   review_state?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   treasury_address?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  weight_policy?: Resolver<Maybe<ResolversTypes['TreasuryWeightPolicy']>, ParentType, ContextType>;
 }>;
 
 export type SubnetTurnoverResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetTurnover'] = ResolversParentTypes['SubnetTurnover']> = ResolversObject<{
@@ -18573,6 +18610,28 @@ export type TaoUsdPointResolvers<ContextType = GqlContext, ParentType extends Re
   block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   observed_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   usd_per_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
+export type TreasuryMinerPayoutEpochResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['TreasuryMinerPayoutEpoch'] = ResolversParentTypes['TreasuryMinerPayoutEpoch']> = ResolversObject<{
+  block_hash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  event_index?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type TreasuryMinerPayoutsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['TreasuryMinerPayouts'] = ResolversParentTypes['TreasuryMinerPayouts']> = ResolversObject<{
+  epochs?: Resolver<Array<ResolversTypes['TreasuryMinerPayoutEpoch']>, ParentType, ContextType>;
+  recipient_alpha_raw?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  recipient_uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  total_miner_alpha_raw?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type TreasuryWeightPolicyResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['TreasuryWeightPolicy'] = ResolversParentTypes['TreasuryWeightPolicy']> = ResolversObject<{
+  fallback_path?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  fallback_share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  policy_path?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  recipient_uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  unallocated_weight_returns_to_treasury?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 }>;
 
 export type TurnoverUidReassignmentResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['TurnoverUidReassignment'] = ResolversParentTypes['TurnoverUidReassignment']> = ResolversObject<{
@@ -19490,6 +19549,9 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   TaoUsdOracle?: TaoUsdOracleResolvers<ContextType>;
   TaoUsdOracleFeed?: TaoUsdOracleFeedResolvers<ContextType>;
   TaoUsdPoint?: TaoUsdPointResolvers<ContextType>;
+  TreasuryMinerPayoutEpoch?: TreasuryMinerPayoutEpochResolvers<ContextType>;
+  TreasuryMinerPayouts?: TreasuryMinerPayoutsResolvers<ContextType>;
+  TreasuryWeightPolicy?: TreasuryWeightPolicyResolvers<ContextType>;
   TurnoverUidReassignment?: TurnoverUidReassignmentResolvers<ContextType>;
   TurnoverValidatorChange?: TurnoverValidatorChangeResolvers<ContextType>;
   UnavailableDegraded?: UnavailableDegradedResolvers<ContextType>;

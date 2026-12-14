@@ -72249,6 +72249,7 @@
                       "enum": [
                         "miner-emission",
                         "validator-emission",
+                        "validator-weight",
                         "payout",
                         "fee"
                       ],
@@ -72313,6 +72314,68 @@
                     "null"
                   ]
                 },
+                "miner_payouts": {
+                  "additionalProperties": false,
+                  "description": "Finalized SubtensorModule.IncentiveAlphaEmittedToMiners observations. The denominator is all miner incentive alpha in the listed epochs.",
+                  "properties": {
+                    "epochs": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "block_hash": {
+                            "pattern": "^0x[0-9a-f]{64}$",
+                            "type": "string"
+                          },
+                          "block_number": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "event_index": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "block_number",
+                          "block_hash",
+                          "event_index"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 32,
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "recipient_alpha_raw": {
+                      "pattern": "^(0|[1-9][0-9]{0,28})$",
+                      "type": "string"
+                    },
+                    "recipient_uid": {
+                      "maximum": 65535,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "share": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "total_miner_alpha_raw": {
+                      "pattern": "^(0|[1-9][0-9]{0,28})$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "recipient_uid",
+                    "recipient_alpha_raw",
+                    "total_miner_alpha_raw",
+                    "share",
+                    "epochs"
+                  ],
+                  "type": "object"
+                },
                 "review_state": {
                   "description": "How far this reading has got through the human gate. A `candidate` is a machine reading nobody has checked: its READ STATUS is published (which repo, which commit, when) and its FINDING is not. Only `reviewed` rows publish a share.",
                   "enum": [
@@ -72327,6 +72390,40 @@
                     "string",
                     "null"
                   ]
+                },
+                "weight_policy": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "fallback_path": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "fallback_share": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "policy_path": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "recipient_uid": {
+                      "maximum": 65535,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "unallocated_weight_returns_to_treasury": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "recipient_uid",
+                    "fallback_share",
+                    "unallocated_weight_returns_to_treasury",
+                    "policy_path",
+                    "fallback_path"
+                  ],
+                  "type": "object"
                 }
               },
               "required": [
