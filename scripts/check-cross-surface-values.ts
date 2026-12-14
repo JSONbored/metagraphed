@@ -26,6 +26,7 @@ import { isDeepStrictEqual } from "node:util";
 import { buildSchema } from "graphql";
 import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
 import { mcpRpc } from "./mcp-catalog.ts";
+import { verifyActivity } from "./lib/finney-activity.ts";
 import {
   catalogIndex,
   catalogRead,
@@ -922,6 +923,36 @@ export function formatReport(report: CrossSurfaceReport): string {
 }
 
 async function checkFinneyCatalog() {
+  await verifyActivity(async (field, path, args, selection) => {
+    const params = new URLSearchParams();
+    const inputs: string[] = [];
+    for (const [name, value] of Object.entries(args)) {
+      if (!(field === "subnet_pool" && name === "netuid"))
+        params.set(name, String(value));
+      inputs.push(`${name}: ${JSON.stringify(value)}`);
+    }
+    const query = `{ ${field}(${inputs.join(", ")}) { ${selection} } }`;
+    const plan = { field, query, narrowQuery: query, mirrors: path };
+    await sleep(CALL_SPACING_MS);
+    const rest = await catalogRead(
+      `REST ${field}`,
+      () => restBody(`${path}?${params}`),
+      sleep,
+    );
+    await sleep(CALL_SPACING_MS);
+    const graphql = await catalogRead(
+      `GraphQL ${field}`,
+      () => graphqlField(plan),
+      sleep,
+    );
+    await sleep(CALL_SPACING_MS);
+    const mcp = await catalogRead(
+      `MCP ${field}`,
+      () => mcpTool(`get_${field}`, args),
+      sleep,
+    );
+    return [rest, graphql, mcp];
+  });
   const directory = await catalogRead(
     "REST directory",
     () => restBody("/api/v1/subnets"),
