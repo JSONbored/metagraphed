@@ -137,6 +137,76 @@ beforeEach(async () => {
   store = createPgSubnetStateStore({ query: run(db) }, { query: run(db) });
 });
 
+test("the producer resumes from both watermarks and stops before a ninth change", async () => {
+  const query = { query: run(db) };
+  const writer = createPgStateSyncStore(
+    { read: query, transaction: (callback) => callback(query) },
+    query,
+  );
+  const plan = () => writer.subnetBoundaries!();
+  assert.equal(await plan(), null);
+  const observe = async (block: number) => {
+    await write({
+      family: "subnet-identities",
+      block_number: block,
+      range: whole,
+      rows: [],
+    });
+  };
+  await observe(98);
+  await write({
+    family: "subnets",
+    block_number: 99,
+    range: whole,
+    rows: [subnetRow(1, 10)],
+  });
+  assert.equal(await plan(), null);
+  await db.exec(`
+    SELECT chain.ensure_partitions('finney', 1, 120);
+    INSERT INTO chain.coverage VALUES ('finney', 'events', 100, 110);
+    INSERT INTO chain.event_kinds (pallet, name)
+    SELECT 'SubtensorModule', unnest(ARRAY['NetworkAdded','NetworkRemoved',
+      'SubnetIdentitySet','SubnetIdentityRemoved','SubnetOwnerHotkeySet',
+      'SubnetOwnerChanged','ColdkeySwapped','SymbolUpdated',
+      'SubnetLeaseCreated','SubnetLeaseTerminated','WeightsSet']);
+    INSERT INTO chain.blocks
+      SELECT 'finney', n, decode(lpad(to_hex(n), 64, '0'), 'hex'),
+        502, now(), 0, 2, 0, 0, now()
+      FROM generate_series(100, 111) n;
+    INSERT INTO chain.events
+      SELECT 'finney', n, 1, n - 98, 0, NULL, '[]'::jsonb
+      FROM generate_series(99, 109) n;
+    INSERT INTO chain.events VALUES
+      ('finney', 100, 2, 2, 0, NULL, '[]'::jsonb),
+      ('finney', 111, 1, 1, 0, NULL, '[]'::jsonb);
+  `);
+  assert.equal(await plan(), null, "coverage starts too late");
+  await db.exec("UPDATE chain.coverage SET complete_from = 99");
+  assert.deepEqual(await plan(), {
+    subnets: 99,
+    identities: 98,
+    through: 106,
+    blocks: [99, 100, 101, 102, 103, 104, 105, 106],
+  });
+  await observe(106);
+  await write({
+    family: "subnets",
+    block_number: 106,
+    range: whole,
+    rows: [subnetRow(1, 10)],
+  });
+  assert.deepEqual(await plan(), {
+    subnets: 106,
+    identities: 106,
+    through: 110,
+    blocks: [107, 108],
+  });
+  await db.exec("UPDATE chain.coverage SET complete_through = 106");
+  assert.deepEqual((await plan())?.blocks, []);
+  await db.exec("UPDATE chain.coverage SET complete_through = 3000");
+  assert.equal((await plan())?.through, 1306);
+});
+
 describe("before the producer's first pass", () => {
   test("every read declines, so the caller keeps the app table's answer", async () => {
     const page = { limit: 10, offset: 0, before: null };

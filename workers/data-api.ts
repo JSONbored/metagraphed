@@ -8396,7 +8396,11 @@ async function dispatchDataApiRequest(
       });
     }
     const stateSyncPath =
-      request.method === "POST" ? stateSyncFamily(url.pathname) : null;
+      request.method === "POST" ||
+      (request.method === "GET" &&
+        url.pathname === "/api/v1/internal/state-sync/subnets")
+        ? stateSyncFamily(url.pathname)
+        : null;
     if (stateSyncPath !== null) {
       return handleStateSync(request, env, stateSyncPath, {
         onError: (error) => captureDataApiError(error, "state-sync", env),

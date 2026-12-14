@@ -34,7 +34,16 @@ export interface StateSyncReceipt {
   written: number;
 }
 
+export interface SubnetBoundaries {
+  subnets: number;
+  identities: number;
+  through: number;
+  blocks: number[];
+}
+
 export interface StateSyncStore {
+  /** Finalized change blocks after each completed forward observation. */
+  subnetBoundaries?(): Promise<SubnetBoundaries | null>;
   write(body: StateSync): Promise<StateSyncReceipt>;
 }
 

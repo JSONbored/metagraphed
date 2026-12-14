@@ -99,6 +99,20 @@ export async function handleStateSync(
     )
   )
     return fail(401, `provide a valid ${TOKEN_HEADER} header`);
+  if (request.method === "GET") {
+    if (family !== "subnets") return fail(405, "only subnets has a plan");
+    try {
+      const store = selectedStateSyncStore(env);
+      if (!store?.subnetBoundaries) return fail(503, "planner unavailable");
+      return Response.json(
+        { ok: true, plan: await store.subnetBoundaries() },
+        { headers: { "cache-control": "no-store" } },
+      );
+    } catch (error) {
+      await deps.onError?.(error).catch(() => {});
+      return fail(503, "subnet change blocks unavailable");
+    }
+  }
   const text = await boundedText(request);
   if (text === 413) return fail(413, "state sync body exceeds the byte limit");
   if (typeof text !== "string")
