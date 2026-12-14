@@ -9,6 +9,9 @@ import { describe, test } from "vitest";
 import { buildSchema, parse, validate } from "graphql";
 import { SDL } from "../generated/graphql/schema.ts";
 import {
+  feedQuery,
+  sameEvmPage,
+  serviceBindings,
   sharedQuoteBlock,
   sharedTaoWindow,
 } from "../scripts/check-cross-surface-values.ts";
@@ -30,6 +33,52 @@ import { mirroredRoute } from "../scripts/lib/graphql-mirrors.ts";
 
 const schema = buildSchema(SDL);
 const queryFields = schema.getQueryType()!.getFields();
+
+describe("finalized feed comparisons", () => {
+  test("service bindings distinguish empty from unobserved", () => {
+    const absent = { service_count: null, services: [] };
+    assert.equal(serviceBindings(absent), null);
+    assert.deepEqual(serviceBindings({ ...absent, service_count: 0 }), []);
+    const item = { hotkey: "x", service_url: "https://example.org", set_at: 4 };
+    const services = [{ ...item, captured_at: "2026-12-14T00:00:00Z" }];
+    assert.deepEqual(serviceBindings({ service_count: 1, services }), [item]);
+    assert.equal(serviceBindings({ service_count: 2, services }), null);
+  });
+
+  test("EVM compares one cursor everywhere and keeps numeric limits", () => {
+    const feed = feedQuery("list_evm_transactions");
+    assert.ok(feed);
+    assert.equal(feed.args.cursor, "9720945.194");
+    assert.equal(feed.search.get("cursor"), feed.args.cursor);
+    assert.equal(feed.args.limit, 25);
+    assert.match(feed.query, /cursor: "9720945\.194", limit: 25/);
+    assert.match(feed.query, /observed_at/);
+    assert.deepEqual(validate(schema, parse(feed.query)), []);
+    const tools = ["list_blocks", "list_extrinsics", "list_chain_events"];
+    for (const tool of tools) {
+      const bounds = feedQuery(tool);
+      assert.ok(bounds);
+      assert.deepEqual(validate(schema, parse(bounds.query)), []);
+    }
+    assert.equal(feedQuery("get_subnet_services"), null);
+  });
+
+  test("ordered transactions and millisecond timestamps must match", () => {
+    const transactions = Array.from({ length: 25 }, (_, event_index) => ({
+      event_index,
+      observed_at: 1_797_255_648_000,
+    }));
+    const page = { count: 25, next_cursor: "9720909.311", transactions };
+    assert.ok(sameEvmPage(page, structuredClone(page)));
+    const reordered = { ...page, transactions: [...transactions].reverse() };
+    assert.equal(sameEvmPage(page, reordered), false);
+    const seconds = structuredClone(page);
+    seconds.transactions[0]!.observed_at /= 1000;
+    assert.equal(sameEvmPage(seconds, seconds), false);
+    assert.equal(sameEvmPage(page, { ...page, transactions: [] }), false);
+    assert.equal(sameEvmPage(page, { ...page, next_cursor: null }), false);
+  });
+});
 
 describe("production GraphQL transport", () => {
   const query = "{ runtime { current_spec_version } }";

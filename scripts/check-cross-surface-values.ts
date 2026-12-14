@@ -75,10 +75,12 @@ const SUBNET_READS = new Set([
   ...Object.keys(SUBNET_PROJECTIONS),
   "get_subnet_deregistrations",
   "get_subnet_lease_history",
+  "get_subnet_services",
 ]);
 const REQUIRED_COMPARISONS = [
   ...SUBNET_READS,
   EXTRINSIC_EVENT_TOOL,
+  "list_evm_transactions",
   "get_block_chain_events",
   "get_subnet_stake_quote",
   "get_swap_quote",
@@ -165,8 +167,16 @@ const FINALIZED_BLOCK_RANGE = {
 
 const FEED_FIXTURES: Record<
   string,
-  { field: string; args: Record<string, number>; selection: string }
+  { field: string; args: Record<string, number | string>; selection: string }
 > = {
+  // The newest page moves between the three serial reads. Use a cursor
+  // returned by the live feed so all three readers start at the same event.
+  list_evm_transactions: {
+    field: "evm_transactions",
+    args: { cursor: "9720945.194", limit: 25 },
+    selection:
+      "count next_cursor transactions { hash block_number event_index extrinsic_index observed_at from to status exit_reason }",
+  },
   list_blocks: {
     field: "blocks",
     args: FINALIZED_BLOCK_RANGE,
@@ -183,6 +193,47 @@ const FEED_FIXTURES: Record<
     selection: "count next_cursor next_before",
   },
 };
+
+export function feedQuery(tool: string) {
+  const feed = FEED_FIXTURES[tool];
+  if (!feed) return null;
+  const bounds = Object.entries(feed.args);
+  const search = new URLSearchParams(
+    bounds.map(([key, value]) => [key, String(value)]),
+  );
+  const args = bounds
+    .map(([key, value]) => `${key}: ${JSON.stringify(value)}`)
+    .join(", ");
+  const query = `{ ${feed.field}(${args}) { ${feed.selection} } }`;
+  return { search, query, args: feed.args };
+}
+
+export function sameEvmPage(rest: Row, other: Row): boolean {
+  const rows = rest.transactions;
+  return (
+    Array.isArray(rows) &&
+    rows.length === FEED_FIXTURES.list_evm_transactions!.args.limit &&
+    rest.count === rows.length &&
+    other.count === rows.length &&
+    rest.next_cursor === "9720909.311" &&
+    rows[0]?.observed_at === 1_797_255_648_000 &&
+    other.next_cursor === rest.next_cursor &&
+    rows.every((row) => Number.isSafeInteger(row?.observed_at)) &&
+    isDeepStrictEqual(rows, other.transactions)
+  );
+}
+
+// A later capture can attest to the same binding. A null count means that
+// the reader has no complete capture, even if both arrays are empty.
+export function serviceBindings(row: Row) {
+  const rows = row.services;
+  if (!Array.isArray(rows) || rows.length !== row.service_count) return null;
+  return rows.map(({ hotkey, service_url, set_at }) => ({
+    hotkey,
+    service_url,
+    set_at,
+  }));
+}
 
 interface Divergence {
   tool: string;
@@ -503,17 +554,15 @@ export async function run(
       const { query } = projection;
       plan = { ...plan, query, narrowQuery: query };
     }
-    const feed = FEED_FIXTURES[tool];
+    if (tool === "get_subnet_services") {
+      const query = `{ subnet_services(netuid: ${mcpArgs.netuid}) { netuid service_count services { hotkey service_url set_at } } }`;
+      plan = { ...plan, query, narrowQuery: query };
+    }
+    const feed = feedQuery(tool);
     if (feed) {
-      const bounds = Object.entries(feed.args);
-      const query = new URLSearchParams(
-        bounds.map(([key, value]) => [key, String(value)]),
-      );
-      const args = bounds.map(([key, value]) => `${key}: ${value}`).join(", ");
-      path = `${path}?${query}`;
+      path = `${path}?${feed.search}`;
       Object.assign(mcpArgs, feed.args);
-      const feedQuery = `{ ${feed.field}(${args}) { ${feed.selection} } }`;
-      plan = { ...plan, query: feedQuery, narrowQuery: feedQuery };
+      plan = { ...plan, query: feed.query, narrowQuery: feed.query };
     }
     // PROGRESS ON STDERR, one line per triple. Three calls plus three sleeps
     // over ~150 triples is ten-plus minutes of nothing, and a run that hangs on
@@ -695,6 +744,25 @@ export async function run(
       }
     }
     for (const [left, right, leftName, rightName] of pairs) {
+      if (tool === "list_evm_transactions" && !sameEvmPage(left, right)) {
+        report.divergences.push({
+          tool,
+          route: template,
+          key: "transactions",
+          detail: `incomplete or unequal finalized page on ${leftName} and ${rightName}`,
+        });
+      }
+      if (tool === "get_subnet_services") {
+        const bindings = serviceBindings(left);
+        if (!bindings || !isDeepStrictEqual(bindings, serviceBindings(right))) {
+          report.divergences.push({
+            tool,
+            route: template,
+            key: "services",
+            detail: `missing or unequal bindings on ${leftName} and ${rightName}`,
+          });
+        }
+      }
       if (simulation) {
         const key = tool === "get_swap_quote" ? "quote" : "fee";
         if (left[key] == null || !isDeepStrictEqual(left[key], right[key])) {
