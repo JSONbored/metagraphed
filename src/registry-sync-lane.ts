@@ -103,10 +103,7 @@ export async function ghJson(
 
 /** Keep GitHub's REST budget for the head, comparisons and listings. These
  * public files need no API credentials. A failed read cannot prove removal. */
-export async function fileAt(
-  path: string,
-  ref: string,
-): Promise<Row | null> {
+export async function fileAt(path: string, ref: string): Promise<Row | null> {
   try {
     const file = path.split("/").map(encodeURIComponent).join("/");
     const response = await fetch(
