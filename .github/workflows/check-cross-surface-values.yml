@@ -15,7 +15,13 @@ name: Check cross-surface values
 on:
   # Manual qualification only: scheduled sweeps polluted product usage and
   # repeatedly queried production without a release or incident to verify.
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: Compare all groups or recheck subnet discovery and history
+        type: choice
+        default: full
+        options: [full, subnet-reads]
 
 permissions:
   contents: read
@@ -51,6 +57,7 @@ jobs:
 
       - name: Compare the three surfaces
         env:
+          CROSS_SURFACE_SCOPE: ${{ inputs.scope }}
           MCP_PROBE_TOKEN: ${{ secrets.MCP_PROBE_TOKEN }}
           # /mcp requires an authenticated caller (#12592): a deployment-declared
           # client-credentials client. Absent, the run fails by name.

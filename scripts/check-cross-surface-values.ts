@@ -25,6 +25,12 @@
 import { isDeepStrictEqual } from "node:util";
 import { buildSchema } from "graphql";
 import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
+import { mcpRpc } from "./mcp-catalog.ts";
+import {
+  projectionIssue,
+  sharedEconomicsBlock,
+  SUBNET_PROJECTIONS,
+} from "./lib/subnet-projections.ts";
 import { SDL } from "../generated/graphql/schema.ts";
 import { MCP_TOOL_ROUTES } from "../src/mcp-route-map.ts";
 import {
@@ -58,7 +64,13 @@ const CALL_SPACING_MS = Number(process.env.CROSS_SURFACE_SPACING_MS ?? 1600);
 const REQUEST_TIMEOUT_MS = 30000;
 
 const EXTRINSIC_EVENT_TOOL = "get_extrinsic_chain_events";
+const SUBNET_READS = new Set([
+  ...Object.keys(SUBNET_PROJECTIONS),
+  "get_subnet_deregistrations",
+  "get_subnet_lease_history",
+]);
 const REQUIRED_COMPARISONS = [
+  ...SUBNET_READS,
   EXTRINSIC_EVENT_TOOL,
   "get_block_chain_events",
   "get_subnet_stake_quote",
@@ -300,25 +312,26 @@ function mismatchedSubject(
   return null;
 }
 
-let rpcId = 0;
 async function mcpTool(name: string, args: Row): Promise<Row | null> {
   try {
-    const answer = await withTimeout(async (signal) => {
-      const res = await fetch(MCP_ENDPOINT, {
-        method: "POST",
-        ...mcpProbeRequest(MCP_ENDPOINT, "cross-surface-values"),
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: (rpcId += 1),
-          method: "tools/call",
-          params: { name, arguments: args },
-        }),
-        signal,
-      });
-      return { degraded: degradedHeader(res), body: (await res.json()) as Row };
-    });
-    if (answer.degraded) return null;
-    const body = answer.body;
+    // Use the same bounded rate-limit backoff as the MCP schema sweep.
+    // Preserve the degradation marker on the response that actually answered.
+    let degraded = false;
+    const body = await mcpRpc(
+      MCP_ENDPOINT,
+      "cross-surface-values",
+      "tools/call",
+      { name, arguments: args },
+      {
+        timeoutMs: REQUEST_TIMEOUT_MS,
+        fetchImpl: async (url, init) => {
+          const res = await fetch(url, init);
+          degraded = Boolean(degradedHeader(res));
+          return res;
+        },
+      },
+    );
+    if (degraded) return null;
     if (at(body, "error") || at(body, "result", "isError")) return null;
     const structured = at(body, "result", "structuredContent");
     return structured && typeof structured === "object"
@@ -419,7 +432,7 @@ export function sharedTaoWindow(rows: Row[]): boolean {
   );
 }
 
-export async function run(): Promise<CrossSurfaceReport> {
+export async function run(subnetReadsOnly = false): Promise<CrossSurfaceReport> {
   const schema = buildSchema(SDL);
   const { plans } = planAll(schema);
   /** route template -> the GraphQL field that mirrors it. */
@@ -441,6 +454,7 @@ export async function run(): Promise<CrossSurfaceReport> {
   const matched = new Set<string>();
 
   for (const [tool, binding] of Object.entries(MCP_TOOL_ROUTES)) {
+    if (subnetReadsOnly && !SUBNET_READS.has(tool)) continue;
     const template = binding.route;
     if (!template) continue;
     let plan = graphqlByRoute.get(template);
@@ -474,6 +488,12 @@ export async function run(): Promise<CrossSurfaceReport> {
     }
     report.triples += 1;
     const mcpArgs = toolArguments(template);
+    const projection = SUBNET_PROJECTIONS[tool];
+    if (projection?.search) path += `?${projection.search}`;
+    if (projection?.query) {
+      const { query } = projection;
+      plan = { ...plan, query, narrowQuery: query };
+    }
     const feed = FEED_FIXTURES[tool];
     if (feed) {
       const bounds = Object.entries(feed.args);
@@ -494,6 +514,14 @@ export async function run(): Promise<CrossSurfaceReport> {
 
     let rest = await restBody(path);
     await sleep(CALL_SPACING_MS);
+    if (projection) {
+      const args = rest && projection.args(rest);
+      if (!args) {
+        report.declined.push(`${tool}: no REST subject to compare`);
+        continue;
+      }
+      Object.assign(mcpArgs, args);
+    }
     if (isExtrinsicEventFeed) {
       mcpArgs.ref = `${EXTRINSIC_EVENT_BLOCK}-${EXTRINSIC_EVENT_INDEX}`;
     }
@@ -543,8 +571,18 @@ export async function run(): Promise<CrossSurfaceReport> {
     }
 
     const simulation = tool === "get_swap_quote" || tool === "get_stake_fee";
-    if ((simulation || tool === "get_tao_usd") && rest && mcp && graphql) {
-      const aligned = simulation ? sharedQuoteBlock : sharedTaoWindow;
+    const economics = tool === "get_subnet_economics";
+    if (
+      (simulation || economics || tool === "get_tao_usd") &&
+      rest &&
+      mcp &&
+      graphql
+    ) {
+      const aligned = economics
+        ? sharedEconomicsBlock
+        : simulation
+          ? sharedQuoteBlock
+          : sharedTaoWindow;
       if (!aligned([rest, mcp, graphql])) {
         const separator = path.includes("?") ? "&" : "?";
         rest = await restBody(`${path}${separator}format=json`);
@@ -555,7 +593,7 @@ export async function run(): Promise<CrossSurfaceReport> {
         await sleep(CALL_SPACING_MS);
       }
       if (rest && mcp && graphql && !aligned([rest, mcp, graphql])) {
-        const scope = simulation ? "finalized block" : "observation window";
+        const scope = tool === "get_tao_usd" ? "observation window" : "block";
         report.declined.push(`${tool}: no common ${scope}`);
         continue;
       }
@@ -608,6 +646,15 @@ export async function run(): Promise<CrossSurfaceReport> {
     }
     report.compared += 1;
 
+    const issue = projectionIssue(tool, mcpArgs, rest!, mcp!, graphql!);
+    if (issue) {
+      report.divergences.push({
+        tool,
+        route: template,
+        key: "projection",
+        detail: issue,
+      });
+    }
     const pairs: [Row, Row, string, string][] = [
       [rest!, mcp!, "rest", "mcp"],
       [rest!, graphql!, "rest", "graphql"],
@@ -693,7 +740,8 @@ export function formatReport(report: CrossSurfaceReport): string {
 if (import.meta.url === `file://${process.argv[1]}`) {
   await prepareMcpProbe(MCP_ENDPOINT);
   mcpProbeRequest(MCP_ENDPOINT, "cross-surface-values");
-  const report = await run();
+  const subnetReadsOnly = process.env.CROSS_SURFACE_SCOPE === "subnet-reads";
+  const report = await run(subnetReadsOnly);
   console.log(formatReport(report));
   if (report.declined.length > 0) {
     console.log("\nIncomplete triples (a surface declined):");
@@ -704,6 +752,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     for (const line of report.unpaired.slice(0, 20)) console.log(`  - ${line}`);
   }
   if (
+    (subnetReadsOnly && report.compared !== SUBNET_READS.size) ||
     report.divergences.length > 0 ||
     report.stale.length > 0 ||
     REQUIRED_COMPARISONS.some(
