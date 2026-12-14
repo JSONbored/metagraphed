@@ -11,6 +11,7 @@ import { SDL } from "../generated/graphql/schema.ts";
 import {
   feedQuery,
   sameEvmPage,
+  sameTurnoverWindow,
   serviceBindings,
   sharedQuoteBlock,
   sharedTaoWindow,
@@ -35,6 +36,35 @@ const schema = buildSchema(SDL);
 const queryFields = schema.getQueryType()!.getFields();
 
 describe("finalized feed comparisons", () => {
+  test("turnover coverage must agree with the snapshot dates on every surface", () => {
+    const short = {
+      window: "30d",
+      start_date: "2026-12-02",
+      end_date: "2026-12-14",
+      covered_days: 12,
+      requested_days: 30,
+      window_truncated: true,
+    };
+    const full = {
+      ...short,
+      window: "7d",
+      start_date: "2026-12-07",
+      covered_days: 7,
+      requested_days: 7,
+      window_truncated: false,
+    };
+    assert.ok(sameTurnoverWindow(30, [short, short, short]));
+    assert.ok(sameTurnoverWindow(7, [full, full, full]));
+    for (const key of ["covered_days", "requested_days", "window_truncated"]) {
+      const missing = { ...full, [key]: null };
+      assert.equal(sameTurnoverWindow(7, [full, full, missing]), false);
+    }
+    const wrong = { ...short, covered_days: 30, window_truncated: false };
+    assert.equal(sameTurnoverWindow(30, [wrong, wrong, wrong]), false);
+    assert.equal(sameTurnoverWindow(30, [short, full, short]), false);
+    assert.equal(sameTurnoverWindow(30, [{}]), false);
+  });
+
   test("service bindings distinguish empty from unobserved", () => {
     const absent = { service_count: null, services: [] };
     assert.equal(serviceBindings(absent), null);
