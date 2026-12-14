@@ -62,8 +62,11 @@ import type {
 } from "graphql";
 import { SDL } from "../generated/graphql/schema.ts";
 import {
+  BLOCK_EVENTS_HEIGHT,
+  BLOCK_EVENTS_ROUTE,
   concreteRoute,
   EVM_TRANSACTION_SUBJECT,
+  READ_QUERIES,
   SUBJECTS,
 } from "./conformance-subjects.ts";
 import { mirroredRoute } from "./lib/graphql-mirrors.ts";
@@ -107,9 +110,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * Concrete values for the arguments a field REQUIRES.
  *
  * The same subjects the parity gates use, so a field that declines here is
- * declining for the same reason its REST twin would. Optional arguments are
- * left out entirely: a field's default answer is the one a caller gets first,
- * and it is the one nothing had ever checked.
+ * declining for the same reason its REST twin would. Supply optional fields
+ * only when a route requires a combination, such as a complete position.
  */
 const ARGUMENT_FIXTURES: Record<string, unknown> = {
   netuid: 64,
@@ -152,6 +154,7 @@ const FIELD_ARGUMENT_FIXTURES: Record<string, Record<string, unknown>> = {
   provider_endpoints: { slug: "opentensor" },
   provider_detail: { slug: "opentensor" },
   evm_transaction: { hash: EVM_TRANSACTION_SUBJECT.hash },
+  block_chain_events: { block_number: BLOCK_EVENTS_HEIGHT },
 };
 
 export interface FieldPlan {
@@ -240,10 +243,13 @@ function argumentLiteral(value: unknown): string {
 export function planFor(
   field: GraphQLField<unknown, unknown>,
 ): FieldPlan | null {
-  const required = field.args.filter((arg: GraphQLArgument) =>
-    String(arg.type).endsWith("!"),
+  const mirrors = mirroredRoute(field.description);
+  const inputs = READ_QUERIES[mirrors ?? ""] ?? {};
+  const required = field.args.filter(
+    (arg: GraphQLArgument) =>
+      String(arg.type).endsWith("!") || Object.hasOwn(inputs, arg.name),
   );
-  const overrides = FIELD_ARGUMENT_FIXTURES[field.name] ?? {};
+  const overrides = { ...FIELD_ARGUMENT_FIXTURES[field.name], ...inputs };
   const supplied: string[] = [];
   for (const arg of required) {
     const value =
@@ -261,7 +267,7 @@ export function planFor(
     // being too big, not the field being broken, and reporting it as a
     // finding would be reporting our own probe.
     narrowQuery: `{ ${field.name}${args} ${selectionFor(getNamedType(field.type), MAX_DEPTH)} }`,
-    mirrors: mirroredRoute(field.description),
+    mirrors,
   };
 }
 
@@ -315,7 +321,8 @@ async function execute(query: string): Promise<Row> {
 export function restFixturePath(path: string): string | null {
   const concrete = concreteRoute(path);
   if (concrete && concrete.includes("?")) return concrete;
-  if (path === EVM_TRANSACTION_SUBJECT.route) return concrete;
+  if (path === EVM_TRANSACTION_SUBJECT.route || path === BLOCK_EVENTS_ROUTE)
+    return concrete;
   let resolved = path;
   const fixtures =
     path === "/api/v1/adapters/{slug}"

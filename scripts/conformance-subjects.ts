@@ -115,6 +115,25 @@ const COMPARISON_PARAMETERS = new Map([
   ["/api/v1/compare/validators", "hotkeys"],
 ]);
 
+// The compatibility quote takes TAO. The runtime reads take decimal strings
+// in rao, and a fee needs a complete position (here, adding new stake).
+export const READ_QUERIES: Record<string, Record<string, string | number>> = {
+  "/api/v1/subnets/{netuid}/stake-quote": { amount: 1 },
+  "/api/v1/subnets/{netuid}/swap-quote": {
+    direction: "tao_for_alpha",
+    amount: "1000000000",
+  },
+  "/api/v1/chain/stake-fee": {
+    amount: "1000000000",
+    origin_coldkey: ACCOUNT_FIXTURE,
+    destination_hotkey: ACCOUNT_FIXTURE,
+    destination_netuid: 64,
+  },
+};
+
+export const BLOCK_EVENTS_ROUTE = "/api/v1/blocks/{ref}/chain-events";
+export const BLOCK_EVENTS_HEIGHT = 9_695_241;
+
 // A finalized Ethereum.Executed transaction witnessed by all three APIs.
 export const EVM_TRANSACTION_SUBJECT = {
   route: "/api/v1/evm/transactions/{hash}",
@@ -122,6 +141,7 @@ export const EVM_TRANSACTION_SUBJECT = {
 } as const;
 
 function subjectForRoute(template: string, name: string) {
+  if (template === BLOCK_EVENTS_ROUTE) return BLOCK_EVENTS_HEIGHT;
   if (template === EVM_TRANSACTION_SUBJECT.route && name === "hash") {
     return EVM_TRANSACTION_SUBJECT.hash;
   }
@@ -155,7 +175,13 @@ export function concreteRoute(template: string): string | null {
     if (subject === undefined) return null;
     filled = filled.replace(`{${name}}`, String(subject));
   }
-  return filled;
+  const inputs = READ_QUERIES[template];
+  if (!inputs) return filled;
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(inputs)) {
+    query.set(name, String(value));
+  }
+  return `${filled}?${query}`;
 }
 
 /** Arguments for the MCP tool that mirrors this route template. */
@@ -163,7 +189,10 @@ export function toolArguments(template: string): Row {
   // `context` is required by every tool but is not a path placeholder, so it
   // can never come from the template -- see SWEEP_CONTEXT for what its absence
   // cost the cross-surface sweep.
-  const args: Row = { context: SWEEP_CONTEXT };
+  const args: Row = { context: SWEEP_CONTEXT, ...READ_QUERIES[template] };
+  if (template === BLOCK_EVENTS_ROUTE) {
+    return { ...args, block_number: BLOCK_EVENTS_HEIGHT };
+  }
   const comparison = COMPARISON_PARAMETERS.get(template);
   if (comparison) args[comparison] = SUBJECTS[comparison];
   for (const name of placeholders(template)) {
@@ -181,9 +210,13 @@ export function toolArguments(template: string): Row {
  * route table. A tool that declines for a missing required argument would be
  * timing our own bad call.
  */
-export function argumentsForRequired(required: string[]): Row | null {
-  const args: Row = {};
+export function argumentsForRequired(
+  required: string[],
+  inputs: Row = {},
+): Row | null {
+  const args: Row = { ...inputs };
   for (const name of required) {
+    if (Object.hasOwn(args, name)) continue;
     const subject = SUBJECTS[name];
     if (subject === undefined) return null;
     args[name] = subject;

@@ -387,6 +387,15 @@ function isCaptureStamp(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
 
+// These simulations follow the finalized head. A different height warrants
+// another read. Different hashes at the same height are a real divergence.
+export function sharedQuoteBlock(rows: Row[]): boolean {
+  const block = rows[0]?.block_number;
+  return (
+    Number.isSafeInteger(block) && rows.every((r) => r.block_number === block)
+  );
+}
+
 export async function run(): Promise<CrossSurfaceReport> {
   const schema = buildSchema(SDL);
   const { plans } = planAll(schema);
@@ -543,6 +552,22 @@ export async function run(): Promise<CrossSurfaceReport> {
       }
     }
 
+    const simulation = tool === "get_swap_quote" || tool === "get_stake_fee";
+    if (simulation && rest && mcp && graphql) {
+      if (!sharedQuoteBlock([rest, mcp, graphql])) {
+        rest = await restBody(`${path}&format=json`);
+        await sleep(CALL_SPACING_MS);
+        mcp = await mcpTool(tool, mcpArgs);
+        await sleep(CALL_SPACING_MS);
+        graphql = await graphqlField(plan);
+        await sleep(CALL_SPACING_MS);
+      }
+      if (rest && mcp && graphql && !sharedQuoteBlock([rest, mcp, graphql])) {
+        report.declined.push(`${tool}: no common finalized block`);
+        continue;
+      }
+    }
+
     const missing = [
       rest ? null : "rest",
       mcp ? null : "mcp",
@@ -588,6 +613,17 @@ export async function run(): Promise<CrossSurfaceReport> {
       }
     }
     for (const [left, right, leftName, rightName] of pairs) {
+      if (simulation) {
+        const key = tool === "get_swap_quote" ? "quote" : "fee";
+        if (left[key] == null || !isDeepStrictEqual(left[key], right[key])) {
+          report.divergences.push({
+            tool,
+            route: template,
+            key,
+            detail: `missing or unequal ${key} on ${leftName} and ${rightName}`,
+          });
+        }
+      }
       for (const { key, detail } of compareTopLevel(
         left,
         right,

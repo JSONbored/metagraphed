@@ -47,7 +47,13 @@ import { API_ROUTES, FEED_ROUTES } from "../src/contracts.ts";
 import { SDL } from "../generated/graphql/schema.ts";
 import { MCP_TOOL_ROUTES } from "../src/mcp-route-map.ts";
 import { planAll, type FieldPlan } from "./check-graphql-conformance.ts";
-import { argumentsForRequired, concreteRoute } from "./conformance-subjects.ts";
+import {
+  argumentsForRequired,
+  BLOCK_EVENTS_HEIGHT,
+  concreteRoute,
+  READ_QUERIES,
+} from "./conformance-subjects.ts";
+import { requiredArgumentNames } from "./mcp-tool-arguments.ts";
 
 type Row = Record<string, unknown>;
 
@@ -107,8 +113,6 @@ const STALE_MARGIN = 0.5;
 const DECLARED: Record<string, string> = {
   "/api/v1/accounts/{ss58}/transfers":
     "#10312 -- confirmed 2026-12-14 medians: REST 6531ms, MCP 6566ms, GraphQL 8642ms",
-  "/api/v1/sudo":
-    "#10312 -- 2026-12-14 samples: REST 4427ms, MCP 4294ms, GraphQL 4385ms",
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -435,7 +439,15 @@ export async function listLiveTools({
   for (const tool of catalog) {
     if (!isCallableReadTool(tool)) continue;
     const schema = (tool.inputSchema ?? {}) as Row;
-    const args = argumentsForRequired((schema.required ?? []) as string[]);
+    const name = String(tool.name);
+    const route = MCP_TOOL_ROUTES[name]?.route;
+    const inputs =
+      name === "get_block_chain_events"
+        ? { block_number: BLOCK_EVENTS_HEIGHT }
+        : name === "query_graphql"
+          ? { query: "{ runtime { current_spec_version } }" }
+          : READ_QUERIES[route ?? ""];
+    const args = argumentsForRequired(requiredArgumentNames(schema), inputs);
     if (args) tools.push({ name: String(tool.name), args });
   }
   return tools;

@@ -6,8 +6,9 @@
 // tests/mcp-conformance.test.ts draws for its MCP sibling (#10215).
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
-import { buildSchema, parse } from "graphql";
+import { buildSchema, parse, validate } from "graphql";
 import { SDL } from "../generated/graphql/schema.ts";
+import { sharedQuoteBlock } from "../scripts/check-cross-surface-values.ts";
 import {
   numericDivergences,
   planAll,
@@ -15,6 +16,7 @@ import {
   restFixturePath,
 } from "../scripts/check-graphql-conformance.ts";
 import {
+  BLOCK_EVENTS_HEIGHT,
   concreteRoute,
   EVM_TRANSACTION_SUBJECT,
   SUBJECTS,
@@ -115,12 +117,60 @@ describe("the GraphQL conformance sweep plans a real query per field", () => {
     assert.equal(restFixturePath("/api/v1/example/{unknown}"), null);
   });
 
-  test("a field whose required argument has no fixture is reported, not guessed", () => {
-    const { unfixtured } = planAll(schema);
-    // Guessing an amount for a stake quote would report the guess's failure as
-    // the field's.
-    assert.ok(unfixtured.length >= 1);
-    for (const name of unfixtured) assert.ok(queryFields[name], name);
+  test("quotes match units and positions across three reads", () => {
+    for (const field of ["subnet_stake_quote", "swap_quote", "stake_fee"]) {
+      const plan = planFor(queryFields[field]);
+      assert.ok(plan?.mirrors);
+      assert.deepEqual(validate(schema, parse(plan.query)), []);
+      const path = concreteRoute(plan.mirrors);
+      assert.ok(path);
+      assert.equal(restFixturePath(plan.mirrors), path);
+      const params = new URL(path, "https://api.metagraph.sh").searchParams;
+      const args = toolArguments(plan.mirrors);
+      const expected =
+        field === "stake_fee"
+          ? {
+              amount: "1000000000",
+              origin_coldkey: SUBJECTS.ss58,
+              destination_hotkey: SUBJECTS.ss58,
+              destination_netuid: 64,
+            }
+          : field === "swap_quote"
+            ? { amount: "1000000000", direction: "tao_for_alpha" }
+            : { amount: 1 };
+      for (const [name, value] of Object.entries(expected)) {
+        assert.equal(params.get(name), String(value));
+        assert.equal(args[name], value);
+        assert.ok(plan.query.includes(`${name}: ${JSON.stringify(value)}`));
+      }
+    }
+  });
+
+  test("a simulation comparison requires one observed height", () => {
+    const first = { block_number: 9_695_241 };
+    const next = { block_number: 9_695_242 };
+    assert.ok(sharedQuoteBlock([first, first, first]));
+    assert.ok(!sharedQuoteBlock([first, next, next]));
+    assert.ok(!sharedQuoteBlock([first, first, { block_number: null }]));
+    assert.ok(!sharedQuoteBlock([{}, {}, {}]));
+  });
+
+  test("raw block events use a numeric height in MCP", () => {
+    const plan = planFor(queryFields.block_chain_events);
+    assert.ok(plan?.mirrors);
+    assert.deepEqual(validate(schema, parse(plan.query)), []);
+    assert.ok(plan.query.includes(`block_number: ${BLOCK_EVENTS_HEIGHT}`));
+    const path = `/api/v1/blocks/${BLOCK_EVENTS_HEIGHT}/chain-events`;
+    assert.equal(concreteRoute(plan.mirrors), path);
+    assert.equal(restFixturePath(plan.mirrors), path);
+    const args = toolArguments(plan.mirrors);
+    assert.equal(args.block_number, BLOCK_EVENTS_HEIGHT);
+    assert.ok(!("ref" in args));
+  });
+
+  test("an unknown required argument is still reported without a guess", () => {
+    const example = buildSchema("type Query { foo(missing: Int!): Int }");
+    assert.deepEqual(planAll(example).unfixtured, ["foo"]);
   });
 });
 
