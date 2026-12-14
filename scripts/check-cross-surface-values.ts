@@ -113,9 +113,10 @@ const TIME_DEPENDENT = /_age_ms$|^age_ms$|_at$|^now$|elapsed|uptime_seconds/;
  */
 const DECLARED: Record<string, string> = {};
 
-const CAPTURE_BLOCK_FIELDS: Record<string, string[]> = {
+const CAPTURE_FIELDS: Record<string, string[]> = {
   list_global_validators: ["block_number"],
   get_neuron: ["block_number"],
+  get_subnet_event_summary: ["observed_at"],
   get_account_gamma: [
     "balances_observed_block",
     "deposits_observed_block",
@@ -124,10 +125,31 @@ const CAPTURE_BLOCK_FIELDS: Record<string, string[]> = {
 };
 
 // Cover a full page and its cursor across the Finney 502 activation.
-const BLOCK_FEED_BOUNDS = {
+const FINALIZED_BLOCK_RANGE = {
   block_start: 9_695_240,
   block_end: 9_695_300,
   limit: 50,
+};
+
+const FEED_FIXTURES: Record<
+  string,
+  { field: string; args: Record<string, number>; selection: string }
+> = {
+  list_blocks: {
+    field: "blocks",
+    args: FINALIZED_BLOCK_RANGE,
+    selection: "total next_cursor items { block_number block_hash }",
+  },
+  list_extrinsics: {
+    field: "extrinsics",
+    args: FINALIZED_BLOCK_RANGE,
+    selection: "total next_cursor",
+  },
+  list_chain_events: {
+    field: "chain_events",
+    args: { before: FINALIZED_BLOCK_RANGE.block_end, limit: 50 },
+    selection: "count next_cursor next_before",
+  },
 };
 
 interface Divergence {
@@ -411,16 +433,17 @@ export async function run(): Promise<CrossSurfaceReport> {
     }
     report.triples += 1;
     const mcpArgs = toolArguments(template);
-    if (tool === "list_blocks") {
-      const bounds = Object.entries(BLOCK_FEED_BOUNDS);
+    const feed = FEED_FIXTURES[tool];
+    if (feed) {
+      const bounds = Object.entries(feed.args);
       const query = new URLSearchParams(
         bounds.map(([key, value]) => [key, String(value)]),
       );
       const args = bounds.map(([key, value]) => `${key}: ${value}`).join(", ");
       path = `${path}?${query}`;
-      Object.assign(mcpArgs, BLOCK_FEED_BOUNDS);
-      const blockQuery = `{ blocks(${args}) { total next_cursor items { block_number block_hash } } }`;
-      plan = { ...plan, query: blockQuery, narrowQuery: blockQuery };
+      Object.assign(mcpArgs, feed.args);
+      const feedQuery = `{ ${feed.field}(${args}) { ${feed.selection} } }`;
+      plan = { ...plan, query: feedQuery, narrowQuery: feedQuery };
     }
     // PROGRESS ON STDERR, one line per triple. Three calls plus three sleeps
     // over ~150 triples is ten-plus minutes of nothing, and a run that hangs on
@@ -448,15 +471,15 @@ export async function run(): Promise<CrossSurfaceReport> {
     // The default REST URL can serve an older capture from its response
     // cache. Reread the explicit JSON representation when the other two
     // surfaces agree on every capture and REST is behind on at least one.
-    const captureBlocks = CAPTURE_BLOCK_FIELDS[tool];
+    const captureFields = CAPTURE_FIELDS[tool];
     const cached = rest;
     if (
-      captureBlocks &&
+      captureFields &&
       cached &&
       mcp &&
       graphql &&
-      captureBlocks.some((key) => cached[key] !== mcp[key]) &&
-      captureBlocks.every((key) => {
+      captureFields.some((key) => cached[key] !== mcp[key]) &&
+      captureFields.every((key) => {
         const previous = cached[key];
         const newest = mcp[key];
         return (
@@ -464,13 +487,16 @@ export async function run(): Promise<CrossSurfaceReport> {
           (previous === newest ||
             (typeof previous === "number" &&
               typeof newest === "number" &&
-              previous < newest))
+              previous < newest) ||
+            (typeof previous === "string" &&
+              typeof newest === "string" &&
+              Date.parse(previous) < Date.parse(newest)))
         );
       })
     ) {
       const current = await restBody(`${path}?format=json`);
       await sleep(CALL_SPACING_MS);
-      if (current && captureBlocks.every((key) => current[key] === mcp[key])) {
+      if (current && captureFields.every((key) => current[key] === mcp[key])) {
         rest = current;
       }
     }
