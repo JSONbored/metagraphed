@@ -519,6 +519,22 @@ export async function run(): Promise<CrossSurfaceReport> {
       }
     }
 
+    const simulation = tool === "get_swap_quote" || tool === "get_stake_fee";
+    if (simulation && rest && mcp && graphql) {
+      if (!sharedQuoteBlock([rest, mcp, graphql])) {
+        rest = await restBody(`${path}&format=json`);
+        await sleep(CALL_SPACING_MS);
+        mcp = await mcpTool(tool, mcpArgs);
+        await sleep(CALL_SPACING_MS);
+        graphql = await graphqlField(plan);
+        await sleep(CALL_SPACING_MS);
+      }
+      if (rest && mcp && graphql && !sharedQuoteBlock([rest, mcp, graphql])) {
+        report.declined.push(`${tool}: no common finalized block`);
+        continue;
+      }
+    }
+
     // The default REST URL can serve an older capture from its response
     // cache. Reread the explicit JSON representation when the other two
     // surfaces agree on every capture and REST is behind on at least one.
@@ -549,22 +565,6 @@ export async function run(): Promise<CrossSurfaceReport> {
       await sleep(CALL_SPACING_MS);
       if (current && captureFields.every((key) => current[key] === mcp[key])) {
         rest = current;
-      }
-    }
-
-    const simulation = tool === "get_swap_quote" || tool === "get_stake_fee";
-    if (simulation && rest && mcp && graphql) {
-      if (!sharedQuoteBlock([rest, mcp, graphql])) {
-        rest = await restBody(`${path}&format=json`);
-        await sleep(CALL_SPACING_MS);
-        mcp = await mcpTool(tool, mcpArgs);
-        await sleep(CALL_SPACING_MS);
-        graphql = await graphqlField(plan);
-        await sleep(CALL_SPACING_MS);
-      }
-      if (rest && mcp && graphql && !sharedQuoteBlock([rest, mcp, graphql])) {
-        report.declined.push(`${tool}: no common finalized block`);
-        continue;
       }
     }
 
