@@ -271,11 +271,10 @@ describe("the root call table", () => {
     ];
     const source = env(actions, { core: metadata });
     const first = await loadRootCallFeed(source.env, { limit: 3 });
-    assert.deepEqual(first?.extrinsics.map((row) => row.extrinsic_hash), [
-      "0xaa",
-      "0xbb",
-      null,
-    ]);
+    assert.deepEqual(
+      first?.extrinsics.map((row) => row.extrinsic_hash),
+      ["0xaa", "0xbb", null],
+    );
 
     metadata.splice(
       0,
@@ -290,12 +289,18 @@ describe("the root call table", () => {
       },
     );
     const second = await loadRootCallFeed(source.env, { limit: 3 });
-    assert.deepEqual(source.coreAsked[1], ["finney", 9718000, 4, "finney", 7063393, 4]);
-    assert.deepEqual(second?.extrinsics.map((row) => row.extrinsic_hash), [
-      "0xcc",
-      "0xbb",
-      "0xdd",
+    assert.deepEqual(source.coreAsked[1], [
+      "finney",
+      9718000,
+      4,
+      "finney",
+      7063393,
+      4,
     ]);
+    assert.deepEqual(
+      second?.extrinsics.map((row) => row.extrinsic_hash),
+      ["0xcc", "0xbb", "0xdd"],
+    );
     assert.equal(second?.extrinsics[1]?.fee_tao, 0.1);
     assert.equal(source.asked.length, 2);
 

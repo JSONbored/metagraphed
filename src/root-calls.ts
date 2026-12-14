@@ -102,7 +102,9 @@ async function rootCallMetadata(
       const observedAt = safeBlockNumber(row.observed_at);
       if (observedAt === null || observedAt > settledThrough) continue;
       if (
-        [row.extrinsic_hash, row.fee_tao, row.tip_tao].some((value) => value == null)
+        [row.extrinsic_hash, row.fee_tao, row.tip_tao].some(
+          (value) => value == null,
+        )
       )
         continue;
       kept.set(key, row);
