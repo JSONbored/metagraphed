@@ -2628,7 +2628,7 @@ export function canonicalSubnetMoversCachePath(
   );
 }
 
-// Canonical edge-cache key for the network turnover route: window + limit collapsed to
+// Canonical edge-cache key for the network turnover route: window, limit and offset collapsed to
 // their resolved defaults so ?window=30d and the bare path share one cached entry. Falls
 // back to the raw path+search when validation fails (the handler will 400 it anyway).
 export function canonicalChainTurnoverCachePath(
@@ -2639,16 +2639,16 @@ export function canonicalChainTurnoverCachePath(
   const validationError = validateResponseFormat(url);
   if (validationError) return `${url.pathname}${url.search}`;
   const windowParam = routeValue<string>(url, "window");
-  const limit = pageLimit(url);
+  const { limit, offset } = resolvePage(url);
   // CSV and JSON responses must not share one edge-cache entry.
   return csvCacheVariant(
     url,
     request,
-    `${url.pathname}?window=${windowParam}&limit=${limit}`,
+    `${url.pathname}?window=${windowParam}&limit=${limit}&offset=${offset}`,
   );
 }
 
-// GET /api/v1/chain/turnover?window=7d|30d|90d&limit=20: network-wide validator-set churn
+// GET /api/v1/chain/turnover?window=7d|30d|90d&limit=20&offset=0: network-wide validator-set churn
 // across all subnets between the window's boundary neuron_daily snapshots — a per-subnet
 // turnover leaderboard plus a network rollup over the union validator set.
 export async function handleChainTurnover(
@@ -2663,7 +2663,7 @@ export async function handleChainTurnover(
     CHAIN_TURNOVER_WINDOWS,
     DEFAULT_CHAIN_TURNOVER_WINDOW,
   );
-  const limit = pageLimit(url);
+  const { limit, offset } = resolvePage(url);
   const data =
     ((await tryDataApiTier(
       env,
@@ -2674,7 +2674,8 @@ export async function handleChainTurnover(
       window: windowParam,
       startDate: null,
       endDate: null,
-      limit: limit,
+      limit,
+      offset,
     });
   // CSV exports the row-shaped per-subnet churn leaderboard; the network rollup +
   // stability distribution stay JSON-only (mirrors the chain-analytics exports).

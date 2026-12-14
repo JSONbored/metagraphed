@@ -966,9 +966,9 @@ type Query {
   subnet_movers(window: String, sort: String, limit: Int): SubnetMovers!
 
   """
-  Network-wide validator-set churn across all subnets over a 7d/30d/90d window (default 30d): every subnet ranked by gross validator churn (entered + exited) between the window's start and end snapshots, each with its retention and 0-100 stability score, plus a network rollup and the network-wide stability spread. neuron_daily-derived; comparable is false and the leaderboard empty on a cold or single-snapshot store, never null. Mirrors GET /api/v1/chain/turnover.
+  Validator turnover over 7d, 30d (default) or 90d between neuron_daily snapshots. Subnets rank by validators entered plus exited, then by netuid. Page with limit and offset. Advance by the number returned until reaching subnet_count. Restart if snapshot dates change. The network rollup and stability distribution cover the whole ranking. A cold or single-snapshot store returns comparable=false and an empty list. Mirrors GET /api/v1/chain/turnover.
   """
-  chain_turnover(window: String, limit: Int): ChainTurnover!
+  chain_turnover(window: String, limit: Int, offset: Int): ChainTurnover!
 
   """
   Network-wide identity-change feed: the most-recent SubnetIdentitiesV3 changes across every subnet (each entry carries its netuid), newest first, capped by limit; a cold/absent store resolves to a schema-stable empty feed (count 0), never null. Mirrors GET /api/v1/chain/identity-history.

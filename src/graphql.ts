@@ -8162,7 +8162,7 @@ const rootValue = {
   },
 
   async chain_turnover(
-    { window, limit }: QueryChain_TurnoverArgs,
+    { window, limit, offset }: QueryChain_TurnoverArgs,
     context: GqlContext,
   ) {
     const requestedWindow = window ?? DEFAULT_CHAIN_TURNOVER_WINDOW;
@@ -8179,6 +8179,7 @@ const rootValue = {
     const params = new URLSearchParams();
     params.set("window", requestedWindow);
     params.set("limit", String(safeLimit));
+    params.set("offset", String(clampOffset(offset)));
     // Same tryDataApiTier(METAGRAPH_NEURONS_SOURCE) -> buildChainTurnover([])
     // fallback contract REST's handleChainTurnover uses: unlike the chain_weights
     // family there is no D1 live-rollup loader here (the churn needs two
@@ -8202,6 +8203,9 @@ const rootValue = {
       window: data.window ?? requestedWindow,
       start_date: data.start_date ?? null,
       end_date: data.end_date ?? null,
+      covered_days: data.covered_days ?? null,
+      requested_days: data.requested_days ?? null,
+      window_truncated: data.window_truncated ?? null,
       comparable: data.comparable ?? false,
       subnet_count: data.subnet_count ?? 0,
       network: data.network ?? {
@@ -9788,6 +9792,9 @@ const rootValue = {
       window: data.window ?? label,
       start_date: data.start_date ?? null,
       end_date: data.end_date ?? null,
+      covered_days: data.covered_days ?? null,
+      requested_days: data.requested_days ?? null,
+      window_truncated: data.window_truncated ?? null,
       comparable: data.comparable ?? false,
       validators_start: data.validators_start ?? 0,
       validators_end: data.validators_end ?? 0,

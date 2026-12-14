@@ -13021,6 +13021,7 @@ describe("MCP economics + metagraph data tools", () => {
                 window,
                 startDate: start,
                 endDate: end,
+                offset: Number(url.searchParams.get("offset")),
                 limit: limitParam == null ? undefined : Number(limitParam),
               }),
             );
@@ -13039,6 +13040,24 @@ describe("MCP economics + metagraph data tools", () => {
     assert.deepEqual(out.subnets, []);
     assert.equal(out.stability_distribution, null);
     assert.equal(out.network.validators_start, 0);
+  });
+
+  test("get_chain_turnover pages the ranking and validates the offset", async () => {
+    const env = chainTurnoverPostgresEnv([
+      turnoverRow("2026-06-01", 7, "V1"),
+      turnoverRow("2026-06-30", 7, "V2"),
+      turnoverRow("2026-06-01", 8, "V3"),
+      turnoverRow("2026-06-30", 8, "V3"),
+    ]);
+    const tool = "get_chain_turnover";
+    const page = await callTool(tool, { limit: 1, offset: 1 }, env);
+    const out = page.body.result.structuredContent;
+    assert.equal(out.subnet_count, 2);
+    assert.equal(out.subnets.length, 1);
+    assert.equal(out.subnets[0].netuid, 8);
+    const invalid = await callTool(tool, { offset: -1 }, env);
+    assert.equal(invalid.body.result.isError, true);
+    assert.match(invalid.body.result.content[0].text, /offset/);
   });
 
   test("get_chain_turnover rejects an unsupported window", async () => {

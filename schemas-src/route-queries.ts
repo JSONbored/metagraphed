@@ -2044,6 +2044,11 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         CHAIN_TURNOVER_LIMIT_MAX,
         CHAIN_TURNOVER_LIMIT_DEFAULT,
       ).optional(),
+      offset: offsetSchema()
+        .describe(
+          "Ranked subnets to skip. Start at 0 and advance by the number returned until reaching subnet_count. Restart if the snapshot dates change.",
+        )
+        .optional(),
       format: formatSchema().optional(),
     }),
   "/api/v1/subnets/{netuid}/uptime": () =>

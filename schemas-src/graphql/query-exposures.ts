@@ -1439,7 +1439,7 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     operation: "chain-turnover",
     returns: "ChainTurnover!",
     description:
-      "Network-wide validator-set churn across all subnets over a 7d/30d/90d window (default 30d): every subnet ranked by gross validator churn (entered + exited) between the window's start and end snapshots, each with its retention and 0-100 stability score, plus a network rollup and the network-wide stability spread. neuron_daily-derived; comparable is false and the leaderboard empty on a cold or single-snapshot store, never null. Mirrors GET /api/v1/chain/turnover.",
+      "Validator turnover over 7d, 30d (default) or 90d between neuron_daily snapshots. Subnets rank by validators entered plus exited, then by netuid. Page with limit and offset. Advance by the number returned until reaching subnet_count. Restart if snapshot dates change. The network rollup and stability distribution cover the whole ranking. A cold or single-snapshot store returns comparable=false and an empty list. Mirrors GET /api/v1/chain/turnover.",
   },
   {
     field: "chain_identity_history",
