@@ -2153,7 +2153,7 @@ export interface paths {
         };
         /**
          * Fetch the chain's sampled economics
-         * @description Fetch the chain's economics as the gamma capture and the producer's archive walk sample them (market.chain_samples): TotalIssuance, TotalStake, BlockEmission, TaoWeight, SubnetMovingAlpha, BasketTradingEnabled, and the beta baskets' root NAV and index levels from BetaBasketRuntimeApi, each the runtime's integer or exact decimal as a string. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty.
+         * @description Fetch the chain's economics as the gamma capture and the producer's archive walk sample them (market.chain_samples): TotalIssuance, TotalStake, BlockEmission, TaoWeight, SubnetMovingAlpha, BasketTradingEnabled, and the beta baskets' root NAV and index levels from BetaBasketRuntimeApi, each the runtime's integer or exact decimal as a string. The 7d default returns up to 168 samples, one per 300 blocks. Use window=30d or 90d for the last sample of each observed UTC day, including the latest partial day. Missing intervals are omitted. With no sample held, latest is null and history empty.
          */
         get: operations["chainEconomics"];
         put?: never;
@@ -6017,7 +6017,7 @@ export interface paths {
         };
         /**
          * Fetch one subnet's sampled pool and emission storage
-         * @description Fetch one subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty.
+         * @description Fetch one subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The 7d default returns up to 168 samples, one per 300 blocks. Use window=30d or 90d for the last sample of each observed UTC day, including the latest partial day. Missing intervals are omitted. With no sample held, latest is null and history empty.
          */
         get: operations["subnetPool"];
         put?: never;
@@ -9581,11 +9581,20 @@ export interface components {
         };
         /** @description The chain's issuance, stake, block emission, TAO weight, moving alpha and beta basket index as sampled at chain blocks. Mirrors GET /api/v1/chain/economics. */
         ChainEconomicsArtifact: {
-            /** @description One sample an hour, the newest of each hour, newest first, at most 168 (a week). */
+            captured_from: string | null;
+            captured_to: string | null;
+            /** @description Newest block per 300 blocks (7d) or UTC day (30d/90d), newest first. Missing intervals are omitted. */
             history: components["schemas"]["ChainSample"][];
             /** @description The newest sample. Null until one is held. */
             latest: components["schemas"]["ChainSample"] | null;
+            point_count: number;
+            /** @enum {string} */
+            resolution: "300_blocks" | "utc_day";
             schema_version: number;
+            /** @enum {string} */
+            window: "7d" | "30d" | "90d";
+            /** @description True if any interval is missing. Null without observations. */
+            window_truncated: boolean | null;
         };
         /** @description One subnet's current split, with its current lifecycle state beside it. */
         ChainEmissionSplitEntry: {
@@ -16941,12 +16950,21 @@ export interface components {
         };
         /** @description One subnet's pool, emission, flow and gamma storage as sampled at chain blocks. Mirrors GET /api/v1/subnets/{netuid}/pool. */
         SubnetPoolArtifact: {
-            /** @description One sample an hour, the newest of each hour, newest first, at most 168 (a week). */
+            captured_from: string | null;
+            captured_to: string | null;
+            /** @description Newest block per 300 blocks (7d) or UTC day (30d/90d), newest first. Missing intervals are omitted. */
             history: components["schemas"]["PoolSample"][];
             /** @description The newest sample. Null until one is held. */
             latest: components["schemas"]["PoolSample"] | null;
             netuid: number;
+            point_count: number;
+            /** @enum {string} */
+            resolution: "300_blocks" | "utc_day";
             schema_version: number;
+            /** @enum {string} */
+            window: "7d" | "30d" | "90d";
+            /** @description True if any interval is missing. Null without observations. */
+            window_truncated: boolean | null;
         };
         SubnetPriceShareCompositionArtifact: {
             /** @constant */
@@ -35332,7 +35350,10 @@ export interface operations {
     };
     chainEconomics: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `7d`, `30d`, `90d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed. */
+                window?: "7d" | "30d" | "90d";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -35351,6 +35372,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "captured_from": "2026-06-01T00:00:00.000Z",
+                     *         "captured_to": "2026-06-01T00:00:00.000Z",
                      *         "history": [
                      *           {
                      *             "bag_index": "example",
@@ -35409,7 +35432,11 @@ export interface operations {
                      *           "total_issuance": "example",
                      *           "total_stake": "example"
                      *         },
-                     *         "schema_version": 1
+                     *         "point_count": 1,
+                     *         "resolution": "300_blocks",
+                     *         "schema_version": 1,
+                     *         "window": "7d",
+                     *         "window_truncated": false
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -60753,7 +60780,10 @@ export interface operations {
     };
     subnetPool: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `7d`, `30d`, `90d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed. */
+                window?: "7d" | "30d" | "90d";
+            };
             header?: never;
             path: {
                 /**
@@ -60778,6 +60808,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "captured_from": "2026-06-01T00:00:00.000Z",
+                     *         "captured_to": "2026-06-01T00:00:00.000Z",
                      *         "history": [
                      *           {
                      *             "alpha_burned": "example",
@@ -60871,7 +60903,11 @@ export interface operations {
                      *           "volume": "example"
                      *         },
                      *         "netuid": 7,
-                     *         "schema_version": 1
+                     *         "point_count": 1,
+                     *         "resolution": "300_blocks",
+                     *         "schema_version": 1,
+                     *         "window": "7d",
+                     *         "window_truncated": false
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",

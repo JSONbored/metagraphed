@@ -1856,11 +1856,18 @@ export type ChainDeregistrationsSubnet = {
 /** The chain's issuance, stake, block emission, TAO weight, moving alpha and beta basket index as sampled at chain blocks. Mirrors GET /api/v1/chain/economics. */
 export type ChainEconomics = {
   __typename?: 'ChainEconomics';
-  /** One sample an hour, the newest of each hour, newest first, at most 168 (a week). */
+  captured_from?: Maybe<Scalars['String']['output']>;
+  captured_to?: Maybe<Scalars['String']['output']>;
+  /** Newest block per 300 blocks (7d) or UTC day (30d/90d), newest first. Missing intervals are omitted. */
   history: Array<ChainSample>;
   /** The newest sample. Null until one is held. */
   latest?: Maybe<ChainSample>;
+  point_count: Scalars['Int']['output'];
+  resolution: Scalars['String']['output'];
   schema_version: Scalars['Int']['output'];
+  window: Scalars['String']['output'];
+  /** True if any interval is missing. Null without observations. */
+  window_truncated?: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** One subnet's current split, with its current lifecycle state beside it. */
@@ -4974,7 +4981,7 @@ export type Query = {
   chain_concentration_history: ChainConcentrationHistory;
   /** Network-wide neuron-deregistration leaderboard over a 7d/30d window (default 7d): subnets ranked by deregistration events with each's distinct-hotkey count and deregistrations-per-hotkey churn intensity, plus a network rollup and the per-subnet intensity spread, DERIVED from UID reuse in the NeuronRegistered stream by a scheduled projection -- NeuronDeregistered has never been emitted by the runtime (#9307). The network-wide, exit-side counterpart of subnet_deregistrations -- where neurons are being pushed out. limit caps the leaderboard (default 20, max 100). A window nothing derived carries a degraded block rather than a confident zero. Mirrors GET /api/v1/chain/deregistrations. */
   chain_deregistrations: ChainDeregistrations;
-  /** The chain's economics as the gamma capture and the producer's archive walk sample them (market.chain_samples): TotalIssuance, TotalStake, BlockEmission, TaoWeight, SubnetMovingAlpha, BasketTradingEnabled, and the beta baskets' root NAV and index levels from BetaBasketRuntimeApi, each the runtime's integer or exact decimal as a string. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty. Mirrors GET /api/v1/chain/economics. */
+  /** The chain's economics as the gamma capture and the producer's archive walk sample them (market.chain_samples): TotalIssuance, TotalStake, BlockEmission, TaoWeight, SubnetMovingAlpha, BasketTradingEnabled, and the beta baskets' root NAV and index levels from BetaBasketRuntimeApi, each the runtime's integer or exact decimal as a string. The 7d default returns up to 168 samples, one per 300 blocks. Use window=30d or 90d for the last sample of each observed UTC day, including the latest partial day. Missing intervals are omitted. With no sample held, latest is null and history empty. Mirrors GET /api/v1/chain/economics. */
   chain_economics: ChainEconomics;
   /** Every subnet's current emission split and lifecycle state (MET-7365, runtime spec 497), with how many left the runtime's default split and how many route emission to gamma. With no capture observed, the list is empty and every count null. Mirrors GET /api/v1/chain/emission-splits. */
   chain_emission_splits: ChainEmissionSplits;
@@ -5258,7 +5265,7 @@ export type Query = {
   subnet_performance: SubnetPerformance;
   /** Per-subnet per-day reward-distribution and score-spread trend from the neuron_daily rollup over a 7d/30d/90d window (default 30d): each day's incentive/dividends Gini, Nakamoto coefficient, and top-10% share plus mean/median trust, consensus, and validator_trust, newest first; a subnet with no daily rollup resolves to a schema-stable empty series (point_count 0), never null. Mirrors GET /api/v1/subnets/{netuid}/performance/history. */
   subnet_performance_history: SubnetPerformanceHistory;
-  /** One subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty. Mirrors GET /api/v1/subnets/{netuid}/pool. */
+  /** One subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The 7d default returns up to 168 samples, one per 300 blocks. Use window=30d or 90d for the last sample of each observed UTC day, including the latest partial day. Missing intervals are omitted. With no sample held, latest is null and history empty. Mirrors GET /api/v1/subnets/{netuid}/pool. */
   subnet_pool: SubnetPool;
   /** Estimated artifact-normalized moving-price share over up to 56 closed UTC days and six stable netuids. Other is an exact residual. No runtime eligibility or complete source-pass certification; Root stays in the stored denominator. Mixed, malformed, partial or cap-truncated dates are omitted. Mainnet only. Mirrors GET /api/v1/chain/subnet-price-share-composition. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   subnet_price_share_composition: SubnetPriceShareComposition;
@@ -5700,6 +5707,11 @@ export type QueryChain_Concentration_HistoryArgs = {
 export type QueryChain_DeregistrationsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   network?: InputMaybe<Network>;
+  window?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryChain_EconomicsArgs = {
   window?: InputMaybe<Scalars['String']['input']>;
 };
 
@@ -6733,6 +6745,7 @@ export type QuerySubnet_Performance_HistoryArgs = {
 
 export type QuerySubnet_PoolArgs = {
   netuid: Scalars['Int']['input'];
+  window?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -9402,12 +9415,19 @@ export type SubnetPipelineHistory = {
 /** One subnet's pool, emission, flow and gamma storage as sampled at chain blocks. Mirrors GET /api/v1/subnets/{netuid}/pool. */
 export type SubnetPool = {
   __typename?: 'SubnetPool';
-  /** One sample an hour, the newest of each hour, newest first, at most 168 (a week). */
+  captured_from?: Maybe<Scalars['String']['output']>;
+  captured_to?: Maybe<Scalars['String']['output']>;
+  /** Newest block per 300 blocks (7d) or UTC day (30d/90d), newest first. Missing intervals are omitted. */
   history: Array<PoolSample>;
   /** The newest sample. Null until one is held. */
   latest?: Maybe<PoolSample>;
   netuid: Scalars['Int']['output'];
+  point_count: Scalars['Int']['output'];
+  resolution: Scalars['String']['output'];
   schema_version: Scalars['Int']['output'];
+  window: Scalars['String']['output'];
+  /** True if any interval is missing. Null without observations. */
+  window_truncated?: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type SubnetPriceShareComposition = {
@@ -13655,9 +13675,15 @@ export type ChainDeregistrationsSubnetResolvers<ContextType = GqlContext, Parent
 }>;
 
 export type ChainEconomicsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainEconomics'] = ResolversParentTypes['ChainEconomics']> = ResolversObject<{
+  captured_from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  captured_to?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   history?: Resolver<Array<ResolversTypes['ChainSample']>, ParentType, ContextType>;
   latest?: Resolver<Maybe<ResolversTypes['ChainSample']>, ParentType, ContextType>;
+  point_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  resolution?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  window?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  window_truncated?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
 }>;
 
 export type ChainEmissionSplitEntryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainEmissionSplitEntry'] = ResolversParentTypes['ChainEmissionSplitEntry']> = ResolversObject<{
@@ -15893,7 +15919,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   chain_concentration?: Resolver<ResolversTypes['ChainConcentration'], ParentType, ContextType>;
   chain_concentration_history?: Resolver<ResolversTypes['ChainConcentrationHistory'], ParentType, ContextType, Partial<QueryChain_Concentration_HistoryArgs>>;
   chain_deregistrations?: Resolver<ResolversTypes['ChainDeregistrations'], ParentType, ContextType, Partial<QueryChain_DeregistrationsArgs>>;
-  chain_economics?: Resolver<ResolversTypes['ChainEconomics'], ParentType, ContextType>;
+  chain_economics?: Resolver<ResolversTypes['ChainEconomics'], ParentType, ContextType, Partial<QueryChain_EconomicsArgs>>;
   chain_emission_splits?: Resolver<ResolversTypes['ChainEmissionSplits'], ParentType, ContextType>;
   chain_events?: Resolver<ResolversTypes['ChainEventsFeed'], ParentType, ContextType, Partial<QueryChain_EventsArgs>>;
   chain_events_stats?: Resolver<ResolversTypes['ChainEventsStats'], ParentType, ContextType, Partial<QueryChain_Events_StatsArgs>>;
@@ -17820,10 +17846,16 @@ export type SubnetPipelineHistoryResolvers<ContextType = GqlContext, ParentType 
 }>;
 
 export type SubnetPoolResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetPool'] = ResolversParentTypes['SubnetPool']> = ResolversObject<{
+  captured_from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  captured_to?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   history?: Resolver<Array<ResolversTypes['PoolSample']>, ParentType, ContextType>;
   latest?: Resolver<Maybe<ResolversTypes['PoolSample']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  point_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  resolution?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  window?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  window_truncated?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
 }>;
 
 export type SubnetPriceShareCompositionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetPriceShareComposition'] = ResolversParentTypes['SubnetPriceShareComposition']> = ResolversObject<{

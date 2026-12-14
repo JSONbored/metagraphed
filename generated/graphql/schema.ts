@@ -321,14 +321,14 @@ type Query {
   alpha_pool_history(netuid: Int!, hotkey: String!): AlphaPoolHistory!
 
   """
-  One subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty. Mirrors GET /api/v1/subnets/{netuid}/pool.
+  One subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The 7d default returns up to 168 samples, one per 300 blocks. Use window=30d or 90d for the last sample of each observed UTC day, including the latest partial day. Missing intervals are omitted. With no sample held, latest is null and history empty. Mirrors GET /api/v1/subnets/{netuid}/pool.
   """
-  subnet_pool(netuid: Int!): SubnetPool!
+  subnet_pool(netuid: Int!, window: String): SubnetPool!
 
   """
-  The chain's economics as the gamma capture and the producer's archive walk sample them (market.chain_samples): TotalIssuance, TotalStake, BlockEmission, TaoWeight, SubnetMovingAlpha, BasketTradingEnabled, and the beta baskets' root NAV and index levels from BetaBasketRuntimeApi, each the runtime's integer or exact decimal as a string. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty. Mirrors GET /api/v1/chain/economics.
+  The chain's economics as the gamma capture and the producer's archive walk sample them (market.chain_samples): TotalIssuance, TotalStake, BlockEmission, TaoWeight, SubnetMovingAlpha, BasketTradingEnabled, and the beta baskets' root NAV and index levels from BetaBasketRuntimeApi, each the runtime's integer or exact decimal as a string. The 7d default returns up to 168 samples, one per 300 blocks. Use window=30d or 90d for the last sample of each observed UTC day, including the latest partial day. Missing intervals are omitted. With no sample held, latest is null and history empty. Mirrors GET /api/v1/chain/economics.
   """
-  chain_economics: ChainEconomics!
+  chain_economics(window: String): ChainEconomics!
 
   """
   Every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate, runtime spec 497): the validator, the hotkey that sets its weights on that mechanism, and the capture block the delegation was first observed at, at the block the gamma capture last read the map whole. Until that capture has run, observed_block and delegate_count are null over an empty list; after it, an empty list is a measurement. Mirrors GET /api/v1/subnets/{netuid}/weight-delegates.
@@ -3630,12 +3630,20 @@ One subnet's pool, emission, flow and gamma storage as sampled at chain blocks. 
 type SubnetPool {
   schema_version: Int!
   netuid: Int!
+  window: String!
+  resolution: String!
+  captured_from: String
+  captured_to: String
+  point_count: Int!
+
+  """True if any interval is missing. Null without observations."""
+  window_truncated: Boolean
 
   """The newest sample. Null until one is held."""
   latest: PoolSample
 
   """
-  One sample an hour, the newest of each hour, newest first, at most 168 (a week).
+  Newest block per 300 blocks (7d) or UTC day (30d/90d), newest first. Missing intervals are omitted.
   """
   history: [PoolSample!]!
 }
@@ -3792,12 +3800,20 @@ The chain's issuance, stake, block emission, TAO weight, moving alpha and beta b
 """
 type ChainEconomics {
   schema_version: Int!
+  window: String!
+  resolution: String!
+  captured_from: String
+  captured_to: String
+  point_count: Int!
+
+  """True if any interval is missing. Null without observations."""
+  window_truncated: Boolean
 
   """The newest sample. Null until one is held."""
   latest: ChainSample
 
   """
-  One sample an hour, the newest of each hour, newest first, at most 168 (a week).
+  Newest block per 300 blocks (7d) or UTC day (30d/90d), newest first. Missing intervals are omitted.
   """
   history: [ChainSample!]!
 }
