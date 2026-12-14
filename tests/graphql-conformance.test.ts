@@ -8,8 +8,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import { buildSchema, parse, validate } from "graphql";
 import { SDL } from "../generated/graphql/schema.ts";
-import { sharedQuoteBlock } from "../scripts/check-cross-surface-values.ts";
 import {
+  sharedQuoteBlock,
+  sharedTaoWindow,
+} from "../scripts/check-cross-surface-values.ts";
+import {
+  execute,
   numericDivergences,
   planAll,
   planFor,
@@ -26,6 +30,41 @@ import { mirroredRoute } from "../scripts/lib/graphql-mirrors.ts";
 
 const schema = buildSchema(SDL);
 const queryFields = schema.getQueryType()!.getFields();
+
+describe("production GraphQL transport", () => {
+  const query = "{ runtime { current_spec_version } }";
+
+  test("temporary HTML replies are retried before JSON decoding", async () => {
+    const statuses = [429, 502, 503, 504];
+    const answer = { data: { runtime: { current_spec_version: 502 } } };
+    const fetchImpl = async () => {
+      const status = statuses.shift();
+      return status
+        ? new Response("<!DOCTYPE html>", { status })
+        : Response.json(answer);
+    };
+    assert.deepEqual(await execute(query, fetchImpl, 0), answer);
+  });
+
+  test("persistent and unexpected HTML are findings with bounded reads", async () => {
+    for (const status of [503, 200]) {
+      let calls = 0;
+      const response = await execute(
+        query,
+        async () => {
+          calls += 1;
+          return new Response("<html>", { status });
+        },
+        0,
+      );
+      assert.equal(calls, status === 503 ? 5 : 1);
+      assert.equal(
+        response.errors[0].message,
+        `Non-JSON GraphQL reply (HTTP ${status})`,
+      );
+    }
+  });
+});
 
 describe("the GraphQL conformance sweep plans a real query per field", () => {
   test("every Query field is planned, or named as unfixtured", () => {
@@ -153,6 +192,26 @@ describe("the GraphQL conformance sweep plans a real query per field", () => {
     assert.ok(!sharedQuoteBlock([first, next, next]));
     assert.ok(!sharedQuoteBlock([first, first, { block_number: null }]));
     assert.ok(!sharedQuoteBlock([{}, {}, {}]));
+  });
+
+  test("TAO/USD comparisons require the same first and last observations", () => {
+    const plan = planFor(queryFields.tao_usd);
+    assert.ok(plan);
+    assert.deepEqual(validate(schema, parse(plan.query)), []);
+    assert.match(plan.query, /oldest_observed_at/);
+    assert.match(plan.query, /latest \{[^}]*observed_at/);
+    const row = {
+      oldest_observed_at: "2026-12-13T08:05:11Z",
+      latest: { observed_at: "2026-12-14T08:03:59Z" },
+    };
+    const later = "2026-12-14T08:04:59Z";
+    const next = { ...row, latest: { observed_at: later } };
+    const aged = { ...row, oldest_observed_at: "2026-12-13T08:06:11Z" };
+    assert.ok(sharedTaoWindow([row, row, row]));
+    assert.ok(!sharedTaoWindow([row, next, next]));
+    assert.ok(!sharedTaoWindow([row, aged, row]));
+    assert.ok(!sharedTaoWindow([{}, {}, {}]));
+    assert.ok(!sharedTaoWindow([row, row, { ...row, latest: null }]));
   });
 
   test("raw block events use a numeric height in MCP", () => {

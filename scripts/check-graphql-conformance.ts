@@ -89,8 +89,8 @@ const CALL_SPACING_MS = Number(
   process.env.GRAPHQL_CONFORMANCE_SPACING_MS ?? 900,
 );
 const REQUEST_TIMEOUT_MS = 30000;
-const RATE_LIMIT_RETRIES = 4;
-const RATE_LIMIT_BACKOFF_MS = 2000;
+const READ_RETRIES = 4;
+const READ_BACKOFF_MS = 2000;
 
 /**
  * How much of each field's answer to ask for.
@@ -226,6 +226,12 @@ function selectionFor(type: GraphQLNamedType, depth: number): string {
     const nested = selectionFor(named, depth + 1);
     if (nested) branches.push(`${field.name} ${nested}`);
   }
+  // The rolling 24-hour series needs both boundaries to compare its counts.
+  if (type.name === "TaoUsd") {
+    for (const key of ["oldest_observed_at", "point_limit_reached"]) {
+      if (!leaves.includes(key)) leaves.push(key);
+    }
+  }
   const selected = [...leaves, ...branches];
   return selected.length > 0 ? `{ ${selected.join(" ")} }` : "";
 }
@@ -289,32 +295,38 @@ export function planAll(schema: GraphQLSchema): {
   return { plans, unfixtured };
 }
 
-async function execute(query: string): Promise<Row> {
+export async function execute(
+  query: string,
+  fetchImpl = fetch,
+  backoffMs = READ_BACKOFF_MS,
+): Promise<Row> {
   for (let attempt = 0; ; attempt += 1) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-    let body: Row;
-    let status: number;
     try {
-      const res = await fetch(ENDPOINT, {
+      const res = await fetchImpl(ENDPOINT, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ query }),
         signal: controller.signal,
       });
-      status = res.status;
-      body = (await res.json()) as Row;
+      // The gateway can return HTML on a temporary refusal. Check the
+      // status before decoding so a single reply cannot abort the sweep.
+      if ([429, 502, 503, 504].includes(res.status) && attempt < READ_RETRIES) {
+        await res.body?.cancel();
+      } else {
+        try {
+          return (await res.json()) as Row;
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error;
+          const message = `Non-JSON GraphQL reply (HTTP ${res.status})`;
+          return { errors: [{ message }] };
+        }
+      }
     } finally {
       clearTimeout(timer);
     }
-    // A rate-limited call is not a result. Retrying rather than reporting it
-    // keeps "this field is broken" out of the same bucket as "we asked too
-    // fast" -- the one distinction a conformance report must not lose.
-    if (status === 429 && attempt < RATE_LIMIT_RETRIES) {
-      await sleep(RATE_LIMIT_BACKOFF_MS * (attempt + 1));
-      continue;
-    }
-    return body;
+    await sleep(backoffMs * (attempt + 1));
   }
 }
 

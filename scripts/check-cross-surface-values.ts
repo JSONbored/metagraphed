@@ -58,6 +58,14 @@ const CALL_SPACING_MS = Number(process.env.CROSS_SURFACE_SPACING_MS ?? 1600);
 const REQUEST_TIMEOUT_MS = 30000;
 
 const EXTRINSIC_EVENT_TOOL = "get_extrinsic_chain_events";
+const REQUIRED_COMPARISONS = [
+  EXTRINSIC_EVENT_TOOL,
+  "get_block_chain_events",
+  "get_subnet_stake_quote",
+  "get_swap_quote",
+  "get_stake_fee",
+  "get_tao_usd",
+];
 const EXTRINSIC_EVENT_BLOCK = 9696050;
 const EXTRINSIC_EVENT_INDEX = 3;
 const EXTRINSIC_EVENT_INDICES = [171, 170, 169, 168, 167];
@@ -396,6 +404,21 @@ export function sharedQuoteBlock(rows: Row[]): boolean {
   );
 }
 
+// The oldest minute can age out even when no new price has arrived.
+export function sharedTaoWindow(rows: Row[]): boolean {
+  const start = rows[0]?.oldest_observed_at;
+  const end = at(rows[0], "latest", "observed_at");
+  return (
+    isCaptureStamp(start) &&
+    isCaptureStamp(end) &&
+    rows.every(
+      (row) =>
+        row.oldest_observed_at === start &&
+        at(row, "latest", "observed_at") === end,
+    )
+  );
+}
+
 export async function run(): Promise<CrossSurfaceReport> {
   const schema = buildSchema(SDL);
   const { plans } = planAll(schema);
@@ -520,17 +543,20 @@ export async function run(): Promise<CrossSurfaceReport> {
     }
 
     const simulation = tool === "get_swap_quote" || tool === "get_stake_fee";
-    if (simulation && rest && mcp && graphql) {
-      if (!sharedQuoteBlock([rest, mcp, graphql])) {
-        rest = await restBody(`${path}&format=json`);
+    if ((simulation || tool === "get_tao_usd") && rest && mcp && graphql) {
+      const aligned = simulation ? sharedQuoteBlock : sharedTaoWindow;
+      if (!aligned([rest, mcp, graphql])) {
+        const separator = path.includes("?") ? "&" : "?";
+        rest = await restBody(`${path}${separator}format=json`);
         await sleep(CALL_SPACING_MS);
         mcp = await mcpTool(tool, mcpArgs);
         await sleep(CALL_SPACING_MS);
         graphql = await graphqlField(plan);
         await sleep(CALL_SPACING_MS);
       }
-      if (rest && mcp && graphql && !sharedQuoteBlock([rest, mcp, graphql])) {
-        report.declined.push(`${tool}: no common finalized block`);
+      if (rest && mcp && graphql && !aligned([rest, mcp, graphql])) {
+        const scope = simulation ? "finalized block" : "observation window";
+        report.declined.push(`${tool}: no common ${scope}`);
         continue;
       }
     }
@@ -680,10 +706,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (
     report.divergences.length > 0 ||
     report.stale.length > 0 ||
-    report.declined.some((line) =>
-      line.startsWith(`${EXTRINSIC_EVENT_TOOL}:`),
-    ) ||
-    report.unpaired.some((line) => line.startsWith(`${EXTRINSIC_EVENT_TOOL} (`))
+    REQUIRED_COMPARISONS.some(
+      (tool) =>
+        report.declined.some((line) => line.startsWith(`${tool}:`)) ||
+        report.unpaired.some((line) => line.startsWith(`${tool} (`)),
+    )
   ) {
     process.exit(1);
   }
