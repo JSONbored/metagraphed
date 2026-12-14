@@ -525,14 +525,14 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     operation: "subnet-pool",
     returns: "SubnetPool!",
     description:
-      "One subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty. Mirrors GET /api/v1/subnets/{netuid}/pool.",
+      "One subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The 7d default returns up to 168 samples, one per 300 blocks. Use window=30d or 90d for the last sample of each observed UTC day, including the latest partial day. Missing intervals are omitted. With no sample held, latest is null and history empty. Mirrors GET /api/v1/subnets/{netuid}/pool.",
   },
   {
     field: "chain_economics",
     operation: "chain-economics",
     returns: "ChainEconomics!",
     description:
-      "The chain's economics as the gamma capture and the producer's archive walk sample them (market.chain_samples): TotalIssuance, TotalStake, BlockEmission, TaoWeight, SubnetMovingAlpha, BasketTradingEnabled, and the beta baskets' root NAV and index levels from BetaBasketRuntimeApi, each the runtime's integer or exact decimal as a string. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty. Mirrors GET /api/v1/chain/economics.",
+      "The chain's economics as the gamma capture and the producer's archive walk sample them (market.chain_samples): TotalIssuance, TotalStake, BlockEmission, TaoWeight, SubnetMovingAlpha, BasketTradingEnabled, and the beta baskets' root NAV and index levels from BetaBasketRuntimeApi, each the runtime's integer or exact decimal as a string. The 7d default returns up to 168 samples, one per 300 blocks. Use window=30d or 90d for the last sample of each observed UTC day, including the latest partial day. Missing intervals are omitted. With no sample held, latest is null and history empty. Mirrors GET /api/v1/chain/economics.",
   },
   {
     field: "subnet_weight_delegates",

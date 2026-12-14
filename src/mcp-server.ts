@@ -1219,6 +1219,7 @@ import {
   CHAIN_CALL_MODULE_MAX_LENGTH,
   ANALYTICS_WINDOWS,
   DEFAULT_ANALYTICS_WINDOW,
+  TREND_WINDOW_DAYS,
   UPTIME_WINDOWS,
   DEFAULT_UPTIME_WINDOW,
 } from "./route-limits.ts";
@@ -10628,12 +10629,15 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "AlphaAssets' issuance, burn and recycle, and gamma's price and " +
       "pending emission. Amounts are the runtime's integers as decimal " +
       "strings and fixed-point values exact decimals; a value the block did " +
-      "not hold is null. The newest sample and one an hour for a week. " +
+      "not hold is null. The 7d default takes one sample per 300 blocks. " +
+      "Use 30d or 90d for the last sample of each observed UTC day. " +
       "Mirrors GET /api/v1/subnets/{netuid}/pool.",
     inputSchema: inputJsonSchema(GetSubnetPoolInputSchema),
     async handler(args: z.infer<typeof GetSubnetPoolInputSchema>, ctx: McpCtx) {
       const netuid = requireNetuid(args);
-      return buildSubnetPool(await loadSubnetPool(ctx.env, netuid), netuid);
+      const window = requireWindowArgument(args, TREND_WINDOW_DAYS, "7d");
+      const rows = await loadSubnetPool(ctx.env, netuid, window);
+      return buildSubnetPool(rows, netuid, window);
     },
   },
   {
@@ -10643,14 +10647,17 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "Fetch the chain's TotalIssuance, TotalStake, BlockEmission, " +
       "TaoWeight, SubnetMovingAlpha, BasketTradingEnabled and the beta " +
       "baskets' root NAV and index levels, as sampled at chain blocks: the " +
-      "newest sample and one an hour for a week, each value exact as a " +
-      "decimal string. Mirrors GET /api/v1/chain/economics.",
+      "newest sample and exact decimal amounts. The 7d default takes one " +
+      "sample per 300 blocks. Use 30d or 90d for the last sample of each " +
+      "observed UTC day. Mirrors GET /api/v1/chain/economics.",
     inputSchema: inputJsonSchema(GetChainEconomicsInputSchema),
     async handler(
-      _args: z.infer<typeof GetChainEconomicsInputSchema>,
+      args: z.infer<typeof GetChainEconomicsInputSchema>,
       ctx: McpCtx,
     ) {
-      return buildChainEconomics(await loadChainEconomics(ctx.env));
+      const window = requireWindowArgument(args, TREND_WINDOW_DAYS, "7d");
+      const rows = await loadChainEconomics(ctx.env, window);
+      return buildChainEconomics(rows, window);
     },
   },
   {

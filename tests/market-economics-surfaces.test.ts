@@ -95,6 +95,43 @@ describe("the sampled economics REST routes", () => {
     assert.equal((listed.data as Row).delegate_count, 1);
   });
 
+  test("dispatch validates windows and forwards the selected interval", async () => {
+    const asked: string[] = [];
+    const env = {
+      MARKET_ECONOMICS_STORE: {
+        pool: async (id: number, window: string) => {
+          asked.push(`${id}:${window}`);
+          return [];
+        },
+        chain: async (window: string) => {
+          asked.push(window);
+          return [];
+        },
+        weightDelegates() {},
+      },
+    } as unknown as Env;
+    for (const path of ["/api/v1/subnets/7/pool", "/api/v1/chain/economics"]) {
+      for (const window of ["7d", "30d", "90d"]) {
+        const response = await handleRequest(
+          get(`${path}?window=${window}`),
+          env,
+          {},
+        );
+        assert.equal(response.status, 200);
+        const data = (await json(response)).data as Row;
+        assert.equal(data.window, window);
+        assert.equal(
+          data.resolution,
+          window === "7d" ? "300_blocks" : "utc_day",
+        );
+        assert.equal(data.window_truncated, null);
+      }
+      const invalid = await handleRequest(get(path + "?window=all"), env, {});
+      assert.equal(invalid.status, 400);
+    }
+    assert.deepEqual(asked, ["7:7d", "7:30d", "7:90d", "7d", "30d", "90d"]);
+  });
+
   test("the api dispatches all three, which carry no network dimension", async () => {
     for (const [path, field] of [
       ["/api/v1/subnets/19/pool", "latest"],
@@ -115,8 +152,10 @@ describe("the sampled economics GraphQL fields and MCP tools", () => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          query: `{ subnet_pool(netuid: 19) { latest { price } history { block_number } }
-            chain_economics { latest { total_issuance } }
+          query: `{ subnet_pool(netuid: 19) { window latest { price } history { block_number } }
+            chain_economics(window: null) { window latest { total_issuance } }
+            quarter: chain_economics(window: "90d") { window resolution point_count }
+            month: subnet_pool(netuid: 19, window: "30d") { window captured_from window_truncated }
             subnet_weight_delegates(netuid: 3) { delegate_count delegates { mechanism delegate } } }`,
         }),
       }),
@@ -126,10 +165,20 @@ describe("the sampled economics GraphQL fields and MCP tools", () => {
     assert.equal(body.errors, undefined);
     assert.deepEqual(body.data, {
       subnet_pool: {
+        window: "7d",
         latest: { price: "4" },
         history: [{ block_number: 9_000_300 }],
       },
-      chain_economics: { latest: { total_issuance: "11701121716981694" } },
+      chain_economics: {
+        window: "7d",
+        latest: { total_issuance: "11701121716981694" },
+      },
+      quarter: { window: "90d", resolution: "utc_day", point_count: 1 },
+      month: {
+        window: "30d",
+        captured_from: new Date(T).toISOString(),
+        window_truncated: true,
+      },
       subnet_weight_delegates: {
         delegate_count: 1,
         delegates: [{ mechanism: 1, delegate: DELEGATE }],
@@ -161,6 +210,14 @@ describe("the sampled economics GraphQL fields and MCP tools", () => {
       ((await call("get_chain_economics", {})).latest as Row).total_issuance,
       "11701121716981694",
     );
+    const chain = await call("get_chain_economics", { window: "90d" });
+    assert.equal(chain.window, "90d");
+    assert.equal(chain.resolution, "utc_day");
+    assert.equal(chain.point_count, 1);
+    const pool = await call("get_subnet_pool", { netuid: 19, window: "30d" });
+    assert.equal(pool.window, "30d");
+    assert.equal(pool.captured_from, new Date(T).toISOString());
+    assert.equal(pool.window_truncated, true);
     assert.equal(
       (await call("get_subnet_weight_delegates", { netuid: 3 })).delegate_count,
       1,

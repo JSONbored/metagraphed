@@ -13,10 +13,10 @@ export interface WeightDelegatesRead {
 }
 
 export interface MarketEconomicsStore {
-  /** One subnet's samples, the newest of each hour, newest first. */
-  pool(netuid: number): Promise<Row[]>;
-  /** The chain's samples, the newest of each hour, newest first. */
-  chain(): Promise<Row[]>;
+  /** One subnet's samples, the newest of each requested interval, newest first. */
+  pool(netuid: number, window?: string): Promise<Row[]>;
+  /** The chain's samples, the newest of each requested interval, newest first. */
+  chain(window?: string): Promise<Row[]>;
   /** One subnet's current weight delegations. */
   weightDelegates(netuid: number): Promise<WeightDelegatesRead>;
 }

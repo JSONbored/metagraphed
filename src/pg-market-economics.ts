@@ -7,6 +7,7 @@
 
 import type { MarketEconomicsStore } from "./market-economics-store.ts";
 import { POOL_TEXT_COLUMNS } from "../schemas-src/routes/market-economics.ts";
+import { TREND_WINDOW_DAYS } from "./route-limits.ts";
 import { encodeAccountId32 } from "./ss58.ts";
 
 type Row = Record<string, unknown>;
@@ -34,7 +35,34 @@ function hourly(table: string, columns: string, where: string): string {
     `FROM ${table} WHERE ${where} AND block_number > ` +
     `(SELECT max(block_number) FROM ${table} WHERE ${where}) - ${window} ` +
     `ORDER BY block_number / ${HOUR_BLOCKS} DESC, block_number DESC) s ` +
-    `ORDER BY block_number DESC LIMIT ${MARKET_HISTORY_POINTS}`
+    `ORDER BY s.block_number DESC LIMIT ${MARKET_HISTORY_POINTS}`
+  );
+}
+
+// The archive's observed_at is the block time. Use UTC calendar dates ending
+// with the latest sample's day, including that partial day. Twice the nominal
+// 12-second cadence bounds the indexed block scan even with a sparse archive.
+// The date cut, not the block estimate, determines each day's membership.
+function samples(
+  table: string,
+  columns: string,
+  where: string,
+  window: string,
+) {
+  if (window === "7d") return hourly(table, columns, where);
+  if (window !== "30d" && window !== "90d")
+    throw new TypeError("Invalid market history window");
+  const days = TREND_WINDOW_DAYS[window]!;
+  const day = "(observed_at AT TIME ZONE 'UTC')::date";
+  return (
+    `WITH tip AS (SELECT block_number AS head, ${day} AS last_day ` +
+    `FROM ${table} WHERE ${where} ORDER BY block_number DESC LIMIT 1) ` +
+    `SELECT ${columns} FROM (SELECT DISTINCT ON (${day}) t.* ` +
+    `FROM ${table} t CROSS JOIN tip WHERE ${where} ` +
+    `AND block_number BETWEEN head - ${days * HOUR_BLOCKS * 48} AND head ` +
+    `AND ${day} BETWEEN last_day - ${days - 1} AND last_day ` +
+    `ORDER BY ${day} DESC, block_number DESC) s ` +
+    `ORDER BY s.block_number DESC LIMIT ${days}`
   );
 }
 
@@ -90,17 +118,17 @@ export function createPgMarketEconomicsStore(
   state: ReadSource,
 ): MarketEconomicsStore {
   return Object.freeze({
-    async pool(netuid: number) {
+    async pool(netuid: number, window = "7d") {
       if (!Number.isInteger(netuid) || netuid < 0 || netuid > 65535)
         throw new TypeError("Invalid market economics subnet identity");
       return market.read.query<Row>(
-        hourly("pool_samples", POOL_COLUMNS, `netuid = ${netuid}`),
+        samples("pool_samples", POOL_COLUMNS, `netuid = ${netuid}`, window),
       );
     },
 
-    async chain() {
+    async chain(window = "7d") {
       return market.read.query<Row>(
-        hourly("chain_samples", CHAIN_COLUMNS, "TRUE"),
+        samples("chain_samples", CHAIN_COLUMNS, "TRUE", window),
       );
     },
 

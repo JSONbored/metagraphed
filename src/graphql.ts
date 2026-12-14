@@ -3978,15 +3978,19 @@ const rootValue = {
     return buildChainEmissionSplits(await loadChainEmissionSplits(context.env));
   },
 
-  async subnet_pool({ netuid }: { netuid: number }, context: GqlContext) {
+  // Dispatch supplies the published window default for missing or null input.
+  async subnet_pool(
+    { netuid, window }: { netuid: number; window: string },
+    context: GqlContext,
+  ) {
     assertNetuidArgument(netuid);
-    // Same loadSubnetPool -> buildSubnetPool decline contract the REST
-    // handler and the MCP tool share.
-    return buildSubnetPool(await loadSubnetPool(context.env, netuid), netuid);
+    const rows = await loadSubnetPool(context.env, netuid, window);
+    return buildSubnetPool(rows, netuid, window);
   },
 
-  async chain_economics(_args: unknown, context: GqlContext) {
-    return buildChainEconomics(await loadChainEconomics(context.env));
+  async chain_economics({ window }: { window: string }, context: GqlContext) {
+    const rows = await loadChainEconomics(context.env, window);
+    return buildChainEconomics(rows, window);
   },
 
   // The runtime's own answers at the finalized head: the same loaders, cache
