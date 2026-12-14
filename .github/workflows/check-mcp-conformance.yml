@@ -29,7 +29,7 @@ on:
       history_phase:
         description: Production acceptance probe
         type: choice
-        options: [sampled, exact, runtime-502]
+        options: [sampled, exact, runtime-502, treasury]
         required: true
 
 permissions:
@@ -86,6 +86,8 @@ jobs:
           if [[ "$HISTORY_PHASE" == "runtime-502" ]]; then
             env -u MCP_PROBE_TOKEN -u MCP_PROBE_CLIENT_ID -u MCP_PROBE_CLIENT_SECRET \
               node scripts/verify-finney-runtime-502.ts | tee mcp-conformance.log
+          elif [[ "$HISTORY_PHASE" == "treasury" ]]; then
+            node scripts/verify-treasury-live.ts | tee mcp-conformance.log
           else
             node scripts/verify-subnet-history-live.ts "$HISTORY_PHASE" | tee mcp-conformance.log
           fi
