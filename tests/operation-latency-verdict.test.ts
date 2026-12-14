@@ -91,6 +91,16 @@ describe("the fixtures this file rests on", () => {
 });
 
 describe("what the latency sweep rules on", () => {
+  test("the previous transfer timings now fail on all three surfaces", () => {
+    const operation = "/api/v1/accounts/{ss58}/transfers";
+    const previous = [
+      timing({ operation, ms: 6178 }),
+      timing({ surface: "mcp", operation: "get_account_transfers", ms: 6379 }),
+      timing({ surface: "graphql", operation: "account_transfers", ms: 7323 }),
+    ];
+    assert.deepEqual(summariseLatencies(previous).overBudget, previous);
+  });
+
   test("an undeclared operation over budget is reported", () => {
     const report = summarise([timing({ ms: 9000 })]);
     assert.equal(report.overBudget.length, 1);
