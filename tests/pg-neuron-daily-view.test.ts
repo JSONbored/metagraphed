@@ -336,6 +336,22 @@ test("daily routes select each capability and retain empty, invalid-window and f
   const read = (path: string) =>
     worker.fetch(new Request(`https://example.com/api/v1/${path}`), env, ctx);
   for (const path of paths) expect((await read(path)).status).toBe(200);
+  summary.dailyValidators = async () =>
+    ["2026-10-31", "2026-11-01"].flatMap((snapshot_date) =>
+      [7, 8].map((netuid) => ({
+        netuid,
+        snapshot_date,
+        hotkey: `validator-${netuid}`,
+        validator_permit: 1,
+      })),
+    );
+  const second = await read("chain/turnover?limit=1&offset=1");
+  expect(await second.json()).toMatchObject({
+    subnet_count: 2,
+    subnets: [{ netuid: 8 }],
+    network: { validators_end: 2 },
+  });
+  summary.dailyValidators = rows;
   expect((await read("subnets/7/neurons/1")).status).toBe(503);
   for (const state of [
     { startDate: null, endDate: null },

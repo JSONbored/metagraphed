@@ -18098,7 +18098,7 @@ describe("graphql — chain_turnover (#5686, Postgres-tier + cold-store fallback
     });
   });
 
-  test("resolves Postgres-tier data for a valid non-default window/limit, forwarding both as query params", async () => {
+  test("forwards the window, page size and offset to the Postgres tier", async () => {
     let capturedUrl: URL | undefined;
     const env = {
       METAGRAPH_NEURONS_SOURCE: "data-api",
@@ -18149,11 +18149,12 @@ describe("graphql — chain_turnover (#5686, Postgres-tier + cold-store fallback
       },
     };
     const { status, body } = await gql(
-      turnoverQuery('(window: "7d", limit: 5)'),
+      turnoverQuery('(window: "7d", limit: 5, offset: 100)'),
       env as unknown as Env,
     );
     assert.equal(status, 200);
     assert.equal(capturedUrl!.pathname, "/api/v1/chain/turnover");
+    assert.equal(capturedUrl!.searchParams.get("offset"), "100");
     assert.equal(capturedUrl!.searchParams.get("window"), "7d");
     assert.equal(capturedUrl!.searchParams.get("limit"), "5");
     assert.equal(body.data.chain_turnover.window, "7d");
@@ -18191,6 +18192,11 @@ describe("graphql — chain_turnover (#5686, Postgres-tier + cold-store fallback
     assert.equal(status, 200);
     assert.equal(body.data, null);
     assert.match(body.errors[0].message, /99d/);
+    assert.equal(body.errors[0].extensions.code, "BAD_USER_INPUT");
+  });
+
+  test("a negative offset is a GraphQL input error", async () => {
+    const { body } = await gql(turnoverQuery("(offset: -1)"));
     assert.equal(body.errors[0].extensions.code, "BAD_USER_INPUT");
   });
 });
