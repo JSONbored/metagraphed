@@ -6,11 +6,14 @@ import {
   catalogIndex,
   catalogRead,
   compareDirectory,
+  compareSurfaceHistory,
   compareTimeline,
   compareTurnoverPages,
   subnetPageQuery,
+  surfaceHistoryQuery,
   turnoverPageQuery,
 } from "../scripts/lib/finney-catalog.ts";
+import { SURFACE_HISTORY_LIMIT_MAX } from "../src/route-limits.ts";
 
 const root = {
   netuid: 0,
@@ -140,6 +143,48 @@ describe("the whole Finney directory", () => {
         subnets: [{ ...other, title: other.name, surface_count: 0 }],
       })),
       /SN7 surface_count/,
+    );
+  });
+});
+
+describe("the public surface audit trail", () => {
+  const recorded_at = "2026-12-14T17:35:36.364Z";
+  const change = { action: "delete", surface_id: "old", recorded_at };
+  const trail = {
+    netuid: 35,
+    limit: SURFACE_HISTORY_LIMIT_MAX,
+    change_count: 2,
+    surface_count: 2,
+    latest_change_at: recorded_at,
+    changes: [{ ...change, action: "insert", surface_id: "new" }, change],
+  };
+
+  test("the complete query handles tied timestamps", () => {
+    const query = surfaceHistoryQuery(35);
+    assert.deepEqual(validate(buildSchema(SDL), parse(query)), []);
+    assert.match(query, /netuid: 35/);
+    assert.equal(compareSurfaceHistory(35, trail, trail, trail), 2);
+  });
+
+  test("empty or reordered histories and changed actions cannot pass", () => {
+    const compare = (row: typeof trail) =>
+      compareSurfaceHistory(35, row, row, row);
+    assert.throws(() => compare({ ...trail, changes: [] }), /SN35.*empty/);
+    assert.throws(() => compare({ ...trail, change_count: 1 }), /SN35.*count/);
+    const reversed = { ...trail, changes: [...trail.changes].reverse() };
+    assert.throws(
+      () => compareSurfaceHistory(35, trail, reversed, trail),
+      /SN35.*GraphQL/,
+    );
+    const edited = { ...trail, changes: [change, change] };
+    assert.throws(
+      () => compareSurfaceHistory(35, trail, trail, edited),
+      /SN35.*MCP/,
+    );
+    const later = { ...change, recorded_at: "2026-12-15T00:00:00Z" };
+    assert.throws(
+      () => compare({ ...trail, changes: [change, later] }),
+      /SN35.*order/,
     );
   });
 });

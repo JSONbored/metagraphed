@@ -30,12 +30,15 @@ import {
   catalogIndex,
   catalogRead,
   compareDirectory,
+  compareSurfaceHistory,
   compareTimeline,
   compareTurnoverPages,
   readWithRetry,
   subnetPageQuery,
+  surfaceHistoryQuery,
   turnoverPageQuery,
 } from "./lib/finney-catalog.ts";
+import { SURFACE_HISTORY_LIMIT_MAX } from "../src/route-limits.ts";
 import {
   projectionIssue,
   sharedEconomicsBlock,
@@ -967,6 +970,42 @@ async function checkFinneyCatalog() {
   console.log(
     `Matched ${index.size} exact REST and MCP timelines from genesis with ${entries} ordered entries.`,
   );
+
+  // #14025: former registrations and a handover within one registration.
+  // An unchanged directory can hide changes to the separate audit table.
+  for (const netuid of [7, 35, 39, 90]) {
+    const limit = SURFACE_HISTORY_LIMIT_MAX;
+    const path = `/api/v1/subnets/${netuid}/surface-history?limit=${limit}`;
+    const query = surfaceHistoryQuery(netuid);
+    const plan = {
+      field: "subnet_surface_history",
+      query,
+      narrowQuery: query,
+      mirrors: "/api/v1/subnets/{netuid}/surface-history",
+    };
+    await sleep(CALL_SPACING_MS);
+    const rest = await catalogRead(
+      `SN${netuid} REST surface history`,
+      () => restBody(path),
+      sleep,
+    );
+    await sleep(CALL_SPACING_MS);
+    const graphql = await catalogRead(
+      `SN${netuid} GraphQL surface history`,
+      () => graphqlField(plan),
+      sleep,
+    );
+    await sleep(CALL_SPACING_MS);
+    const mcp = await catalogRead(
+      `SN${netuid} MCP surface history`,
+      () => mcpTool("get_subnet_surface_history", { netuid, limit }),
+      sleep,
+    );
+    const count = compareSurfaceHistory(netuid, rest, graphql, mcp);
+    console.log(
+      `Matched SN${netuid} surface history across REST, GraphQL and MCP with ${count} changes through ${rest.latest_change_at}.`,
+    );
+  }
 }
 
 async function main() {
