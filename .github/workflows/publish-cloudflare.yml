@@ -69,6 +69,7 @@ jobs:
     outputs:
       refresh: ${{ steps.trigger.outputs.hourly != 'true' || steps.observe.outputs.changed == 'true' }}
       block: ${{ steps.observe.outputs.block }}
+      hash: ${{ steps.observe.outputs.hash }}
     steps:
       - name: Identify the hourly registration check
         id: trigger
@@ -94,6 +95,32 @@ jobs:
         id: observe
         if: steps.trigger.outputs.hourly == 'true'
         run: node scripts/check-finney-registrations.ts observe
+
+  # A new runtime needs a review even if no registrations changed.
+  # A failed review check must not block a directory refresh.
+  runtime:
+    needs: membership
+    if: needs.membership.outputs.block != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the runtime check
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.23.2
+
+      - name: Check the runtime at the observed finalized block
+        env:
+          OBSERVED_BLOCK: ${{ needs.membership.outputs.block }}
+          OBSERVED_HASH: ${{ needs.membership.outputs.hash }}
+        run: node scripts/check-finney-runtime.ts
 
   refresh:
     needs: membership
