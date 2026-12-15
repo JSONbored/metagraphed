@@ -111,7 +111,7 @@ jobs:
             node scripts/verify-archive-reads.ts "$HISTORY_PHASE" "$RUNNER_TEMP/emission-reader" | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "registration-watch" ]]; then
             unset MCP_PROBE_TOKEN MCP_PROBE_CLIENT_ID MCP_PROBE_CLIENT_SECRET
-            revision=ed00ea88c3d4d85ed20e9f896610b6c79f4b03f7
+            revision=c42d4b606b2341cf672044ff609540c8a385c1fe
             git fetch --no-tags --depth=1 origin "$revision"
             git worktree add --detach "$RUNNER_TEMP/registry-reader" FETCH_HEAD
             cd "$RUNNER_TEMP/registry-reader"
@@ -122,11 +122,20 @@ jobs:
             grep -Fxq 'changed=false' "$GITHUB_OUTPUT"
             export OBSERVED_BLOCK="$(sed -n 's/^block=//p' "$GITHUB_OUTPUT")"
             [[ "$OBSERVED_BLOCK" =~ ^[0-9]+$ ]]
+            export OBSERVED_HASH="$(sed -n 's/^hash=//p' "$GITHUB_OUTPUT")"
+            node scripts/check-finney-runtime.ts
+            node scripts/check-finney-registrations.ts verify
             if node scripts/check-finney-registrations.ts stage > "$RUNNER_TEMP/stale-guard" 2>&1; then
               echo "::error::unexpectedly accepted an older snapshot"
               exit 1
             fi
             grep -F 'Stale snapshot' "$RUNNER_TEMP/stale-guard"
+            # Negative control in the ephemeral checkout only. Exclude one
+            # confirmed high ID from an otherwise valid catalog.
+            catalog=registry/native/finney-subnets.json
+            jq -e 'any(.subnets[]; .netuid == 139)' "$catalog"
+            jq '.subnets |= map(select(.netuid != 139))' "$catalog" > "$RUNNER_TEMP/incomplete.json"
+            mv "$RUNNER_TEMP/incomplete.json" "$catalog"
             if node scripts/check-finney-registrations.ts verify > "$RUNNER_TEMP/stale-live" 2>&1; then
               echo "::error::unexpectedly accepted missing registrations"
               exit 1
