@@ -1011,6 +1011,21 @@ type Query {
   chain_prometheus(window: String, limit: Int, network: Network): ChainPrometheus!
 
   """
+  Pruning order at the captured block. Immune subnets have no rank. The first candidate can change before a registration occurs. Mirrors GET /api/v1/chain/deregistration-ranking.
+  """
+  deregistration_ranking: DeregistrationRanking!
+
+  """
+  Daily pruning rank reconstructed from the entire network at each pinned block. Check registered_at_block for a new registration and repeats_previous_observation for carried readings. A null point_count means unavailable. Mirrors GET /api/v1/subnets/{netuid}/deregistration-ranking/history.
+  """
+  subnet_deregistration_ranking_history(netuid: Int!, window: String): DeregistrationRankingHistory!
+
+  """
+  TAO issuance, reserves, emission and halving thresholds at one block. The earliest halving date assumes the current rate. Mirrors GET /api/v1/chain/tokenomics.
+  """
+  chain_tokenomics: ChainTokenomics!
+
+  """
   Network-wide neuron-deregistration leaderboard over a 7d/30d window (default 7d): subnets ranked by deregistration events with each's distinct-hotkey count and deregistrations-per-hotkey churn intensity, plus a network rollup and the per-subnet intensity spread, DERIVED from UID reuse in the NeuronRegistered stream by a scheduled projection -- NeuronDeregistered has never been emitted by the runtime (#9307). The network-wide, exit-side counterpart of subnet_deregistrations -- where neurons are being pushed out. limit caps the leaderboard (default 20, max 100). A window nothing derived carries a degraded block rather than a confident zero. Mirrors GET /api/v1/chain/deregistrations.
   """
   chain_deregistrations(window: String, limit: Int, network: Network): ChainDeregistrations!
@@ -10933,6 +10948,251 @@ type ChainPrometheusSubnet {
   distinct_exporters: Int!
   announcements: Int!
   announcements_per_exporter: Float
+}
+
+type DeregistrationRanking {
+  schema_version: Int!
+  chain_state: EmissionPipelineChainState!
+  block: Int!
+  network_immunity_period: Int!
+  ranked: [DeregistrationRankEntry!]!
+  immune: [DeregistrationRankEntry!]!
+  next_to_deregister: Int
+  ranked_count: Int!
+  immune_count: Int!
+
+  """
+  Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.
+  """
+  field_sources: JSON!
+}
+
+type DeregistrationRankEntry {
+  netuid: Int!
+  rank: Int
+  comparison_price: Float!
+  moving_price: Float
+  registered_at_block: Int!
+  subnet_mechanism: Int!
+  immune: Boolean!
+  immune_until_block: Int
+  blocks_until_prunable: Int!
+}
+
+type DeregistrationRankingHistory {
+  schema_version: Int!
+  netuid: Int!
+  window: String
+
+  """Points emitted. NOT the number of times the inputs were read."""
+  point_count: Int
+
+  """
+  Independent observations -- the honest denominator for any claim that a rank MOVED. Counts distinct pinned_block values, never ranks compared for equality.
+  """
+  distinct_observations: Int
+  oldest_day: String
+  newest_day: String
+
+  """Earliest UTC day represented by the returned observations."""
+  captured_from: String
+
+  """
+  True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded.
+  """
+  window_truncated: Boolean
+
+  """
+  The first day the daily lane ever wrote, so a short series reads as a start rather than a gap.
+  """
+  first_captured_day: String!
+  points: [DeregistrationHistoryPoint!]!
+
+  """
+  Present ONLY on a decline. An empty series is a measurement -- a subnet registered after the lane began returns one legitimately.
+  """
+  degraded: UnavailableDegraded
+}
+
+type DeregistrationHistoryPoint {
+  day: String!
+
+  """
+  The chain state this point's inputs were read at. A day that cannot say which block it came from is not served.
+  """
+  pinned_block: Int!
+
+  """
+  True when this day carries the previous day's observation rather than a fresh read: NOT an independent sample, so a rank that looks unchanged may simply not have been re-measured.
+  """
+  repeats_previous_observation: Boolean!
+  captured_at: String
+
+  """
+  Position in the pallet's pruning order that day, 1 = next to deregister. NULL while immune: an immune subnet holds no position in the prunable order, and reporting one would invent a standing it does not have. Read \`immune\` to tell that from an unreadable rank.
+  """
+  rank: Int
+
+  """
+  Inside NetworkRegisteredAt + NetworkImmunityPeriod at this block, so it cannot be pruned at all.
+  """
+  immune: Boolean!
+  immune_until_block: Int
+
+  """0 once prunable; how far protection still reaches while immune."""
+  blocks_until_prunable: Int!
+
+  """
+  What get_network_to_prune() actually compares: SubnetMovingPrice, except a Stable (SubnetMechanism 0) subnet substitutes a FLAT 1.0. Published beside moving_price so the substitution is visible rather than inferred.
+  """
+  comparison_price: Float!
+
+  """
+  The raw SubnetMovingPrice read at pinned_block. NULL is not zero -- a subnet with no price is not a subnet priced at zero, though the pallet's ValueQuery makes an ABSENT entry compare as 0.
+  """
+  moving_price: Float
+  registered_at_block: Int!
+  subnet_mechanism: Int!
+  network_immunity_period: Int!
+
+  """
+  How many subnets were prunable that day. A rank means different things in a field of 100 and a field of 128, so the denominator rides with it.
+  """
+  ranked_count: Int!
+  immune_count: Int!
+
+  """Which netuid held rank 1 that day."""
+  next_to_deregister: Int
+
+  """
+  Rank 1's comparison_price that day. Published rather than a pre-computed gap, because the distance that matters depends on the question being asked.
+  """
+  next_to_deregister_comparison_price: Float
+}
+
+"""
+TAO's supply, block emission, halving schedule and the earliest date of the next halving, and where the issued supply is held, all read at one block. Mirrors GET /api/v1/chain/tokenomics.
+"""
+type ChainTokenomics {
+  """The artifact's schema version."""
+  schema_version: Int!
+
+  """The block every chain figure here was read at."""
+  block: Int!
+
+  """When the economics capture was read; null when it carries no time."""
+  captured_at: String
+
+  """
+  The supply the halving curve approaches: the runtime constant 2 x 10,500,000 TAO.
+  """
+  max_supply_tao: Float!
+
+  """
+  SubtensorModule.TotalIssuance at \`block\`: every TAO issued, less what has been recycled or burned.
+  """
+  total_issuance_tao: Float!
+
+  """max_supply_tao less total_issuance_tao."""
+  unissued_tao: Float!
+
+  """total_issuance_tao / max_supply_tao."""
+  issued_fraction: Float!
+
+  """
+  Halvings the chain has passed, derived from total issuance by the runtime's rule (never the stale BlockEmission storage item).
+  """
+  halvings: Int!
+
+  """TAO emitted per block at the current halving."""
+  block_emission_tao: Float!
+
+  """block_emission_tao over a day of 12-second blocks (7,200)."""
+  daily_emission_tao: Float!
+
+  """The next halving and the earliest it can begin."""
+  next_halving: NextHalving!
+
+  """
+  The halving schedule from the start (halving 0) through halving 8, oldest first.
+  """
+  schedule: [ChainTokenomicsHalving!]!
+
+  """
+  Where the issued TAO is held, the three parts summing to total_issuance_tao. Null when a subnet's reserve is missing from the capture or the reserves exceed the issuance: a partial sum would misplace that TAO.
+  """
+  holdings: TokenomicsHoldings
+
+  """
+  TAO staked on root, as the economics summary totals it; reported beside root_reserve_tao, which is the reserve the pallet holds for it. Null when the capture has no summary.
+  """
+  root_stake_tao: Float
+
+  """The capture's TAO/USD price; null when it carries none."""
+  usd_per_tao: Float
+
+  """total_issuance_tao x usd_per_tao; null without a price."""
+  issued_value_usd: Float
+}
+
+"""The next halving and the earliest it can begin."""
+type NextHalving {
+  """The next halving's number."""
+  halving: Int!
+
+  """The total issuance at which it begins."""
+  starts_at_issuance_tao: Float!
+
+  """TAO still to be issued before it begins."""
+  remaining_tao: Float!
+
+  """
+  Blocks until it begins if every block issues the current block emission; null when the emission is zero.
+  """
+  blocks_at_current_rate: Int
+
+  """
+  captured_at plus blocks_at_current_rate 12-second blocks. Recycled and burned TAO leaves the issuance, so the halving comes no earlier than this and usually later. Null when either input is.
+  """
+  earliest_at: String
+}
+
+"""One step of TAO's halving schedule."""
+type ChainTokenomicsHalving {
+  """The halving's number: 0 is the start, before any halving."""
+  halving: Int!
+
+  """
+  The total issuance at which this halving begins: 21,000,000 x (1 - 2^-halving) TAO, the runtime's own rule.
+  """
+  starts_at_issuance_tao: Float!
+
+  """TAO emitted per block from this halving on: 1 / 2^halving."""
+  block_emission_tao: Float!
+
+  """block_emission_tao over a day of 12-second blocks (7,200)."""
+  daily_emission_tao: Float!
+
+  """True when the chain's issuance has reached this halving."""
+  reached: Boolean!
+}
+
+type TokenomicsHoldings {
+  """
+  TAO held in the subnets' pool reserves: SubtensorModule.SubnetTAO summed over every netuid but root, at \`block\`.
+  """
+  subnet_reserves_tao: Float!
+
+  """Root's reserve: SubnetTAO for netuid 0 at \`block\`."""
+  root_reserve_tao: Float!
+
+  """
+  Issued TAO in no reserve: total_issuance_tao less both reserves. Free and reserved balances and all other account-held TAO.
+  """
+  outside_reserves_tao: Float!
+
+  """Subnets summed into subnet_reserves_tao (root excluded)."""
+  subnet_count: Int!
 }
 
 type ChainDeregistrations {
