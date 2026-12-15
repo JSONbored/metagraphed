@@ -150,7 +150,7 @@ describe("buildSubnetConviction — perpetual vs. decaying sub-aggregate combina
     assert.equal(data.count, 0);
   });
 
-  test("a tiny non-zero residual conviction survives even after locked_mass has fully decayed away (genuine formula behavior, not filtered as noise)", () => {
+  test("a score above the dust threshold survives when mass reaches zero", () => {
     // conviction_from_existing = maturityDecay * conviction is independent
     // of locked_mass -- a real prior conviction value keeps decaying on its
     // own terms even once the underlying mass has unwound to 0. This is
@@ -162,20 +162,52 @@ describe("buildSubnetConviction — perpetual vs. decaying sub-aggregate combina
       last_update: 0,
     });
     const data = buildSubnetConviction([row], 1, {
-      now: 100_000_000,
+      now: 100_000,
       unlockRate: 1,
       maturityRate: 100_000, // moderate maturity decay -- existing conviction survives partially
     });
     assert.equal(data.count, 1);
     assert.equal((data.leaderboard as Row[])[0].locked_mass, 0);
     assert.ok(
-      (data.leaderboard as Row[])[0].conviction > 0,
+      (data.leaderboard as Row[])[0].conviction > 100,
       "residual conviction must survive mass hitting 0",
     );
+  });
+
+  test("applies the strict dust cutoff to each rolled aggregate before adding", () => {
+    const row = (mass: number, score: bigint, perpetual = true) =>
+      lockRow({
+        is_perpetual: perpetual,
+        locked_mass: mass,
+        conviction_bits: String(score << 64n),
+      });
+    const dust = [row(99, 99n), row(99, 99n, false)];
+    const data = buildSubnetConviction(dust, 1);
+    assert.equal(data.king, null);
+    for (const boundary of [row(100, 0n), row(0, 100n)]) {
+      assert.equal(buildSubnetConviction([boundary], 1).count, 1);
+    }
   });
 });
 
 describe("buildSubnetConviction — ranking and king", () => {
+  test("breaks score ties in descending AccountId order across both maps", () => {
+    const lower = lockRow({ is_perpetual: false });
+    const higher = lockRow({
+      hotkey: "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+    });
+    for (const rows of [
+      [lower, higher],
+      [higher, lower],
+    ]) {
+      const data = buildSubnetConviction(rows, 1);
+      assert.equal(data.king, higher.hotkey);
+    }
+    const legacy = lockRow({ is_owner: true, is_perpetual: true });
+    const same = lockRow({ conviction_bits: String(12801009134n << 64n) });
+    assert.equal(buildSubnetConviction([legacy, same], 1).king, same.hotkey);
+  });
+
   test("sorts the leaderboard by conviction descending and reports the top hotkey as king", () => {
     // now === last_update for both rows (isolates ranking from decay/growth)
     // -- conviction_bits set directly to distinct values so the sort key
@@ -228,8 +260,42 @@ describe("buildSubnetConviction — the owner hotkey", () => {
     const owner = rows.find((row) => row.hotkey === OWNER)!;
     assert.equal(owner.is_owner, false);
     assert.equal(owner.is_subnet_owner_hotkey, true);
+    assert.equal(owner.conviction, owner.locked_mass);
     const other = rows.find((row) => row.hotkey !== OWNER)!;
     assert.equal(other.is_subnet_owner_hotkey, false);
+    assert.ok(other.conviction < other.locked_mass);
+  });
+
+  test("applies the current owner rule after decay and before ranking", () => {
+    const challenger = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
+    const data = buildSubnetConviction(
+      [
+        lockRow({
+          locked_mass: 1000,
+          is_perpetual: false,
+          conviction_bits: String(2000n << 64n),
+        }),
+        lockRow({ locked_mass: 200, conviction_bits: "0" }),
+        lockRow({
+          hotkey: challenger,
+          locked_mass: 600,
+          conviction_bits: String(600n << 64n),
+        }),
+      ],
+      1,
+      {
+        now: 8639094 + 100_000,
+        unlockRate: 100_000,
+        maturityRate: 100_000,
+        ownerHotkey: OWNER,
+      },
+    );
+    assert.equal(data.king, challenger);
+    const owner = (data.leaderboard as Row[])[1];
+    assert.equal(owner.is_owner, false);
+    assert.equal(owner.is_subnet_owner_hotkey, true);
+    assert.equal(owner.locked_mass, 567);
+    assert.equal(owner.conviction, 567);
   });
 
   test("without an owner hotkey the comparison is null, not false", () => {

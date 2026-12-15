@@ -306,6 +306,24 @@ describe("loadSubnetConvictionChainTier", () => {
     assert.equal(byKey.get(otherSs58)!.is_subnet_owner_hotkey, false);
   });
 
+  test("an owner in DecayingHotkeyLock has exactly the remaining mass in conviction", async () => {
+    const key = dmapKey("DecayingHotkeyLock", "22");
+    const c = chain({
+      keys: { [nk("DecayingHotkeyLock")]: [key] },
+      values: {
+        [key]: LIVE_OWNER_LOCK,
+        [nk("SubnetOwnerHotkey")]: `0x${"22".repeat(32)}`,
+      },
+    });
+    const data = await loadSubnetConvictionChainTier(7, { rpc: c.rpc });
+    assert.ok(data);
+    const [row] = data.leaderboard as Array<Record<string, unknown>>;
+    assert.equal(row!.is_owner, false);
+    assert.equal(row!.is_subnet_owner_hotkey, true);
+    assert.ok(Number(row!.locked_mass) < Number(LIVE_LOCKED_MASS));
+    assert.equal(row!.conviction, row!.locked_mass);
+  });
+
   test("an unread owner hotkey is null on every row, never false", async () => {
     // False would claim the owner holds none of these locks; with no
     // SubnetOwnerHotkey read there is nothing to compare against.
