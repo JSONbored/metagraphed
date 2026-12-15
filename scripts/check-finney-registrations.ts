@@ -17,7 +17,7 @@ if (mode === "observe") {
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(
       process.env.GITHUB_OUTPUT,
-      `changed=${changed.length > 0}\nblock=${chain.blockNumber}\n`,
+      `changed=${changed.length > 0}\nblock=${chain.blockNumber}\nhash=${chain.blockHash}\n`,
     );
   }
 } else {

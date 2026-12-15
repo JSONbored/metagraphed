@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "vitest";
 import { parse } from "yaml";
+import { checkFinneyRuntime } from "../scripts/check-finney-runtime.ts";
 import {
   directoryHeights,
   finneyRegistrations,
@@ -70,6 +71,41 @@ test("a missing or malformed answer cannot become a refresh decision", async () 
   }
 });
 
+test("the runtime check reads the exact observed hash and both versions", async () => {
+  const { blockHash } = pin;
+  const read = (result: unknown) =>
+    checkFinneyRuntime("64", blockHash, async (url, options) => {
+      assert.equal(url, "https://archive.chain.opentensor.ai");
+      assert.equal(options?.method, "POST");
+      assert.deepEqual(JSON.parse(String(options.body)), {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "state_getRuntimeVersion",
+        params: [blockHash],
+      });
+      return Response.json({ jsonrpc: "2.0", id: 1, result });
+    });
+  const reviewed = { specVersion: 506, transactionVersion: 3 };
+  assert.match(await read(reviewed), /Finney 64 .*spec 506, transaction 3/);
+  await assert.rejects(read({ ...reviewed, specVersion: 507 }), /spec 507/);
+  await assert.rejects(
+    read({ ...reviewed, transactionVersion: 4 }),
+    /transaction 4/,
+  );
+  for (const result of [null, {}, { ...reviewed, specVersion: "506" }]) {
+    await assert.rejects(read(result), /unreadable/);
+  }
+});
+
+test("incomplete observations and failed RPCs cannot pass runtime review", async () => {
+  const error = async () => Response.json({ id: 1, error: {} });
+  await assert.rejects(checkFinneyRuntime("0", pin.blockHash, error));
+  await assert.rejects(checkFinneyRuntime("64", "0x12", error), /hash/);
+  await assert.rejects(checkFinneyRuntime("64", pin.blockHash, error), /RPC/);
+  const offline = async () => new Response(null, { status: 503 });
+  await assert.rejects(checkFinneyRuntime("64", pin.blockHash, offline), /503/);
+});
+
 test("only the hourly observation can skip the normal publication path", () => {
   const workflow = parse(
     readFileSync(".github/workflows/publish-cloudflare.yml", "utf8"),
@@ -79,7 +115,20 @@ test("only the hourly observation can skip the normal publication path", () => {
     { cron: "37 * * * *" },
   ]);
   assert.deepEqual(workflow.on.push.branches, ["main"]);
-  const { membership, refresh, publish } = workflow.jobs;
+  const { membership, runtime, refresh, publish } = workflow.jobs;
+  assert.equal(membership.outputs.hash, "${{ steps.observe.outputs.hash }}");
+  assert.equal(runtime.needs, "membership");
+  assert.equal(runtime.if, "needs.membership.outputs.block != ''");
+  assert.deepEqual(runtime.permissions, { contents: "read" });
+  assert.doesNotMatch(JSON.stringify(runtime), /secrets\.|id-token/);
+  assert.deepEqual(runtime.steps.at(-1).env, {
+    OBSERVED_BLOCK: "${{ needs.membership.outputs.block }}",
+    OBSERVED_HASH: "${{ needs.membership.outputs.hash }}",
+  });
+  assert.equal(
+    runtime.steps.at(-1).run,
+    "node scripts/check-finney-runtime.ts",
+  );
   assert.deepEqual(membership.permissions, { contents: "read" });
   assert.doesNotMatch(JSON.stringify(membership), /secrets\.|id-token/);
   assert.match(
