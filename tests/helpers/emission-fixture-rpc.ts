@@ -13,6 +13,8 @@ const values = fixture.values as unknown as Record<string, string | null>;
 const itemHashes = fixture.item_hashes as Record<string, string>;
 export const FIXTURE_PARENT_HASH = "0x" + "ab".repeat(32);
 
+export const MEMBERSHIP_ITEM = "0e30450fc4d507a846032a7fa65d9a43";
+
 export interface RpcCall {
   method: string;
   params: unknown[];
@@ -45,10 +47,20 @@ export function fixtureFetch(
         parentHash: FIXTURE_PARENT_HASH,
       };
     if (method === "chain_getBlockHash") return fixture.block_hash;
+    if (method === "state_getKeysPaged") {
+      const raw = Buffer.from(values.total_networks!.slice(2), "hex");
+      const count = raw.readUInt16LE();
+      return Array.from({ length: count }, (_, id) => {
+        const suffix = Buffer.alloc(2);
+        suffix.writeUInt16LE(id);
+        return String(params[0]) + suffix.toString("hex");
+      });
+    }
     if (method === "state_queryStorageAt") {
       const keys = params[0] as string[];
       const changes = keys.map((key) => {
         const itemHash = key.slice(2 + prefix.length, -4);
+        if (itemHash === MEMBERSHIP_ITEM) return [key, "0x01"];
         const suffix = key.slice(-4);
         const netuid =
           Number.parseInt(suffix.slice(0, 2), 16) +

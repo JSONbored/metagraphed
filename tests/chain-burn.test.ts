@@ -12,7 +12,6 @@ import {
   netuidFromBurnKey,
   CHAIN_BURN_KV_TTL,
   CHAIN_BURN_NEGATIVE_KV_TTL,
-  CHAIN_BURN_MAX_NETUIDS,
 } from "../src/chain-burn.ts";
 import { ChainBurnArtifactSchema } from "../schemas-src/routes/subnet-registration-cost.ts";
 import { handleRequest } from "../workers/api.ts";
@@ -195,54 +194,113 @@ describe("buildChainBurn", () => {
   });
 });
 
-describe("loadChainBurn", () => {
-  function rpcStub(
-    { total, changes }: { total?: string | null; changes?: unknown },
-    calls: Array<{ method: string; params: unknown }> = [],
-  ) {
-    globalThis.fetch = (async (_u: string, init: RequestInit) => {
-      const body = JSON.parse(String(init.body));
-      calls.push({ method: body.method, params: body.params });
-      const result =
-        body.method === "state_getStorage"
-          ? (total ?? null)
-          : [{ changes: changes ?? [] }];
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({ jsonrpc: "2.0", id: 1, result }),
-      } as unknown as Response;
-    }) as unknown as typeof fetch;
-    return calls;
-  }
+const hash = "0x" + "12".repeat(32);
+const membership = PREFIX.slice(0, 34) + "0e30450fc4d507a846032a7fa65d9a43";
 
-  test("reads every subnet in ONE storage call, keys derived from TotalNetworks", async () => {
-    // The whole point: 129 subnets must not be 129 round trips. state_getKeys is
-    // refused by the public endpoint as unsafe, so the keys are derived instead.
+function rpcStub(
+  {
+    total,
+    changes,
+    active = [0, 1],
+    inactive = [],
+    seen = [],
+  }: {
+    total?: string | null;
+    changes?: unknown;
+    active?: number[];
+    inactive?: number[];
+    seen?: string[];
+  },
+  calls: Array<{ method: string; params: unknown }> = [],
+) {
+  const keys = [...active, ...inactive].map(
+    (id) => membership + key(id).slice(-4),
+  );
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    seen.push(String(url));
+    const { method, params, id } = JSON.parse(String(init.body));
+    calls.push({ method, params });
+    function answer() {
+      if (method === "chain_getFinalizedHead") return hash;
+      if (method === "chain_getHeader") return { number: "0x100" };
+      if (method === "state_getStorage") return total ?? null;
+      if (method === "state_getKeysPaged") return keys;
+      if (method === "state_queryStorageAt") {
+        if (params[0][0].startsWith(membership)) {
+          return [
+            {
+              block: hash,
+              changes: keys.map((k, i) => [
+                k,
+                i < active.length ? "0x01" : "0x00",
+              ]),
+            },
+          ];
+        }
+        return [{ block: hash, changes }];
+      }
+      throw new Error(method);
+    }
+    const result = answer();
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ jsonrpc: "2.0", id, result }),
+    } as unknown as Response;
+  }) as unknown as typeof fetch;
+  return calls;
+}
+
+describe("loadChainBurn", () => {
+  test("uses one batched price read pinned to the finalized membership", async () => {
+    const active = Array.from({ length: 140 }, (_, i) => i);
     const calls = rpcStub({
-      total: "0x8100", // 129, little-endian u16
-      changes: [[key(5), rao(500_000n)]],
+      active,
+      total: "0x8c00",
+      changes: [[key(139), rao(500_000n)]],
     });
     const card = await loadChainBurn({} as never);
-    const batched = calls.filter((c) => c.method === "state_queryStorageAt");
-    assert.equal(batched.length, 1, "exactly one batched read");
-    const keys = (batched[0].params as string[][])[0];
-    assert.equal(keys.length, 130, "0..TotalNetworks inclusive");
-    assert.equal(keys[0], key(0));
-    assert.equal(card.subnet_count, 129);
+    assert.equal(calls[0].method, "chain_getFinalizedHead");
+    for (const call of calls.slice(1)) {
+      assert.equal((call.params as unknown[]).at(-1), hash);
+    }
+    const batches = calls.filter((c) => c.method === "state_queryStorageAt");
+    assert.equal(batches.length, 2);
+    assert.deepEqual(batches[1].params, [active.map(key), hash]);
+    assert.equal(card.subnet_count, 140);
+    assert.equal(card.read_count, 1);
+    assert.deepEqual(card.subnets, [{ netuid: 139, burn_tao: 0.0005 }]);
   });
 
-  test("probes one PAST the reported count, so the newest subnet is not dropped", async () => {
-    // TotalNetworks is a count and netuids are 0-indexed with root included, so
-    // stopping at the count would silently omit the highest netuid -- the newest
-    // subnet, which is the one most likely to be cheap and therefore looked for.
-    const calls = rpcStub({ total: "0x0300", changes: [] }); // 3
-    await loadChainBurn({} as never);
-    const keys = (
-      calls.find((c) => c.method === "state_queryStorageAt")!
-        .params as string[][]
-    )[0];
-    assert.deepEqual(keys, [key(0), key(1), key(2), key(3)]);
+  test("omits a retired slot and includes a high sparse ID", async () => {
+    const calls = rpcStub({
+      total: "0x0200",
+      active: [0, 256],
+      inactive: [1],
+      changes: [
+        [key(0), null],
+        [key(256), rao(0n)],
+      ],
+    });
+    const card = await loadChainBurn({} as never);
+    assert.deepEqual(calls.at(-1)?.params, [[key(0), key(256)], hash]);
+    assert.equal(card.subnet_count, 2);
+    assert.deepEqual(card.subnets, [{ netuid: 256, burn_tao: 0 }]);
+  });
+
+  test("unexpected or repeated prices cannot enter the ranking", async () => {
+    for (const other of [1, 2]) {
+      rpcStub({
+        total: "0x0200",
+        changes: [
+          [key(1), rao(1n)],
+          [key(other), rao(2n)],
+        ],
+      });
+      const card = await loadChainBurn({} as never);
+      assert.equal(card.subnet_count, 2);
+      assert.equal(card.read_count, 0);
+    }
   });
 
   test("an RPC failure yields the empty card rather than throwing", async () => {
@@ -334,14 +392,13 @@ describe("loadChainBurn — the edges of the chain read", () => {
     }) as unknown as typeof fetch;
   }
 
-  test("an unreadable TotalNetworks still probes root, rather than nothing", async () => {
-    // A malformed or absent count must not silently produce a zero-key request that
-    // reads as "no subnets exist". Root is always there.
-    for (const total of [null, "0x", "0xzz", "0xdeadbeef00"]) {
-      stub((m) => (m === "state_getStorage" ? total : [{ changes: [] }]));
+  test("an unreadable or impossible count never becomes a range", async () => {
+    for (const total of [null, "0x", "0xzz", "0xdeadbeef00", "0xffff"]) {
+      const calls = rpcStub({ total, changes: [[key(0), rao(1n)]] });
       const card = await loadChainBurn({} as never);
-      assert.equal(card.subnet_count, null, `total ${String(total)}`);
+      assert.equal(card.subnet_count, null);
       assert.equal(card.read_count, 0);
+      assert.ok(calls.length <= 5);
     }
   });
 
@@ -354,25 +411,10 @@ describe("loadChainBurn — the edges of the chain read", () => {
 
   test("a response that is not the expected envelope degrades cleanly", async () => {
     for (const shape of [null, "nonsense", [], [{}], [{ changes: "nope" }]]) {
-      stub((m) => (m === "state_getStorage" ? "0x0200" : shape));
+      rpcStub({ total: "0x0200", changes: shape });
       const card = await loadChainBurn({} as never);
       assert.equal(card.read_count, 0, JSON.stringify(shape));
     }
-  });
-
-  test("an absurd TotalNetworks is capped, not obeyed", async () => {
-    // A chain reporting a nonsense count must not make us build 65,536 keys and send
-    // them in one request. CHAIN_BURN_MAX_NETUIDS is the bound.
-    let sent: string[] = [];
-    stub((m, params) => {
-      if (m === "state_getStorage") return "0xffff"; // 65535
-      sent = (params as string[][])[0];
-      return [{ changes: [] }];
-    });
-    await loadChainBurn({} as never);
-    assert.equal(sent.length, CHAIN_BURN_MAX_NETUIDS);
-    // Still comfortably above SubnetLimit (128), so a real network is never truncated.
-    assert.ok(CHAIN_BURN_MAX_NETUIDS > 128 * 4);
   });
 
   test("equal burns tie-break on netuid, so the order is stable", () => {
@@ -396,26 +438,14 @@ describe("loadChainBurn — the edges of the chain read", () => {
 
 describe("GET /api/v1/chain/burn — through the Worker router", () => {
   function chainStub(seen: string[] = []) {
-    globalThis.fetch = (async (u: string, init: RequestInit) => {
-      seen.push(String(u));
-      const body = JSON.parse(String(init.body));
-      const result =
-        body.method === "state_getStorage"
-          ? "0x0200" // TotalNetworks = 2
-          : [
-              {
-                changes: [
-                  [key(1), rao(500_000n)],
-                  [key(0), rao(0n)],
-                ],
-              },
-            ];
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({ jsonrpc: "2.0", id: 1, result }),
-      } as unknown as Response;
-    }) as unknown as typeof fetch;
+    rpcStub({
+      seen,
+      total: "0x0200",
+      changes: [
+        [key(1), rao(500_000n)],
+        [key(0), rao(0n)],
+      ],
+    });
     return seen;
   }
 
