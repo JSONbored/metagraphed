@@ -620,10 +620,10 @@ export async function refreshLiveEconomics(
         netuids,
       );
     }
-    const values: Record<string, string | null> = {};
-    for (const [name, hash] of Object.entries(ECONOMICS_STORAGE_VALUES)) {
-      values[name] = await storage.readValue(hash, blockHash);
-    }
+    const values = await storage.readValues(
+      ECONOMICS_STORAGE_VALUES,
+      blockHash,
+    );
     const prices = decodeSubnetPrices(
       await storage.callRuntime(ALPHA_PRICE_RUNTIME_CALL, "0x", blockHash),
     );

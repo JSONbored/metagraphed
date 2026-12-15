@@ -85,6 +85,11 @@ export interface SubtensorPinnedStorage {
   ): Promise<Map<number, string>>;
   /** One plain (non-map) storage item at the pinned block. */
   readValue(itemHash: string, blockHash: string): Promise<string | null>;
+  /** Named plain items in one call. An unset key must explicitly return null. */
+  readValues(
+    items: Record<string, string>,
+    blockHash: string,
+  ): Promise<Record<string, string | null>>;
   /**
    * One runtime API call (`state_call`) at the pinned block: the SCALE-encoded
    * answer as hex. A value the runtime computes rather than stores -- the swap
@@ -118,6 +123,20 @@ export function createSubtensorPinnedStorage(
       timeoutMs,
       id: (rpcId += 1),
     })) as T;
+  }
+
+  // An omitted key cannot stand in for an explicit null. A missing flag can
+  // otherwise enable emission, or an unanswered queue can look empty.
+  async function readKeys(keys: string[], blockHash: string) {
+    const result = await call("state_queryStorageAt", [keys, blockHash]);
+    const pending = new Set(keys);
+    const values = new Map<string, string | null>();
+    for (const [key, value] of chainStorageChanges(result, blockHash)) {
+      if (!pending.delete(key)) throw new Error("Unexpected storage key");
+      values.set(key, value);
+    }
+    if (pending.size) throw new Error("Incomplete storage response");
+    return values;
   }
 
   return {
@@ -195,12 +214,9 @@ export function createSubtensorPinnedStorage(
       netuids: number[],
     ): Promise<Map<number, string>> {
       const keys = netuids.map((netuid) => netuidStorageKey(itemHash, netuid));
-      const result = await call<unknown>("state_queryStorageAt", [
-        keys,
-        blockHash,
-      ]);
+      const values = await readKeys(keys, blockHash);
       const out = new Map<number, string>();
-      for (const [key, value] of chainStorageChanges(result, blockHash)) {
+      for (const [key, value] of values) {
         if (value === null) continue;
         out.set(netuidFromStorageKey(key), value);
       }
@@ -211,6 +227,19 @@ export function createSubtensorPinnedStorage(
         `0x${SUBTENSOR_PALLET_PREFIX}${itemHash}`,
         blockHash,
       ]);
+    },
+    async readValues(items, blockHash) {
+      const prefix = `0x${SUBTENSOR_PALLET_PREFIX}`;
+      const keys = Object.entries(items).map(
+        ([name, hash]) => [name, prefix + hash] as const,
+      );
+      const values = await readKeys(
+        keys.map(([, key]) => key),
+        blockHash,
+      );
+      return Object.fromEntries(
+        keys.map(([name, key]) => [name, values.get(key)!]),
+      );
     },
     async callRuntime(
       method: string,

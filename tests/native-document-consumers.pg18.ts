@@ -312,6 +312,16 @@ describe(
         };
         let result: unknown;
         const added = "0e30450fc4d507a846032a7fa65d9a43";
+        const values: Record<string, string> = {
+          "5f3bb7bcd0a076a48abf8c256d221721": "0x0200",
+          a336e39c4086c4d5f43b7e6dff8a04f6: "0xa000",
+          "1b3f4fb9309f90f6e26d5767a2118eca": "0x00",
+          "7317bfa2e1d07976bf90ee457ab92d9c": "0x00",
+        };
+        const stored = (key: string) =>
+          key.includes(added)
+            ? "0x01"
+            : (values[key.slice(-32)] ?? "0x0100000000000000");
         if (request.method === "chain_getFinalizedHead") result = blockHash;
         else if (request.method === "chain_getHeader")
           result = { number: "0x64", parentHash: blockHash };
@@ -323,20 +333,12 @@ describe(
               block: blockHash,
               changes: (request.params[0] as string[]).map((key) => [
                 key,
-                key.includes(added) ? "0x01" : "0x0100000000000000",
+                stored(key),
               ]),
             },
           ];
-        else if (request.method === "state_getStorage") {
-          const item = String(request.params[0]).slice(-32);
-          const values: Record<string, string> = {
-            "5f3bb7bcd0a076a48abf8c256d221721": "0x0200",
-            a336e39c4086c4d5f43b7e6dff8a04f6: "0xa000",
-            "1b3f4fb9309f90f6e26d5767a2118eca": "0x00",
-            "7317bfa2e1d07976bf90ee457ab92d9c": "0x00",
-          };
-          result = values[item] ?? "0x0100000000000000";
-        }
+        else if (request.method === "state_getStorage")
+          result = stored(String(request.params[0]));
         // SwapRuntimeApi_current_alpha_price_all (#13609): one entry, netuid 7
         // at 1 TAO -- compact length 1, u16 netuid, u64 rao.
         else if (request.method === "state_call")

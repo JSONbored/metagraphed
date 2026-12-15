@@ -158,6 +158,54 @@ describe("method-level chain reads", () => {
   });
 });
 
+describe("pinned storage batches", () => {
+  const items = { cap: "11".repeat(16), queue: "22".repeat(16) };
+  const prefix = "0x658faa385070e074c85bf6b568cf0555";
+  const cap = prefix + items.cap;
+  const queue = prefix + items.queue;
+  function reader(changes: [string, string | null][]) {
+    return createSubtensorPinnedStorage({
+      rpcUrl: "https://rpc.test",
+      fetchImpl: (async (_url, init) => {
+        const { method, params } = JSON.parse(String(init?.body));
+        assert.equal(method, "state_queryStorageAt");
+        assert.equal(params[1], HASH);
+        assert.equal(params[0].length, 2);
+        return Response.json({ result: [{ block: HASH, changes }] });
+      }) as typeof fetch,
+    });
+  }
+
+  test("one pinned call preserves explicit nulls and keys out of order", async () => {
+    const storage = reader([
+      [queue, null],
+      [cap, "0xa000"],
+    ]);
+    assert.deepEqual(await storage.readValues(items, HASH), {
+      cap: "0xa000",
+      queue: null,
+    });
+  });
+
+  test("a missing, duplicate or substituted key cannot become a default", async () => {
+    await assert.rejects(
+      reader([[cap, "0xa000"]]).readValues(items, HASH),
+      /Incomplete storage response/,
+    );
+    for (const wrong of [cap, prefix + "33".repeat(16)]) {
+      const storage = reader([
+        [cap, "0xa000"],
+        [wrong, null],
+      ]);
+      await assert.rejects(storage.readValues(items, HASH), /Unexpected/);
+    }
+    await assert.rejects(
+      reader([[cap + "0000", null]]).readNetuidMap(items.cap, HASH, [0, 256]),
+      /Incomplete storage response/,
+    );
+  });
+});
+
 describe("pinned NetworksAdded membership", () => {
   const prefix =
     "0x658faa385070e074c85bf6b568cf05550e30450fc4d507a846032a7fa65d9a43";

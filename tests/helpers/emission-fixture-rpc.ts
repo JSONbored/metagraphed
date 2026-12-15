@@ -100,6 +100,6 @@ export function unsetEmissionMaps(method: string, params: unknown[]) {
     method === "state_queryStorageAt" &&
     !(params[0] as string[])[0].includes(MEMBERSHIP_ITEM)
   )
-    return [{ changes: [] }];
+    return [{ changes: (params[0] as string[]).map((key) => [key, null]) }];
   return undefined;
 }
