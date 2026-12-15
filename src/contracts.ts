@@ -1672,7 +1672,7 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "alpha-pool-history",
     "/metagraph/subnets/{netuid}/alpha-pools/{hotkey}/history.json",
-    "One hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240, about twelve days): the pool's alpha, its shares and alpha per share, which rises only as an epoch's emission enters the pool; an epoch that held no pool for the hotkey carries null amounts. Served live from state.hotkey_alpha_epochs (no static file). Until the producer has observed the hotkey-alpha family epoch_count is null, never 0.",
+    "One hotkey's alpha, shares and alpha per share at every recorded subnet epoch, newest first. Pass next_before as before to continue. Amounts are null at epochs without this pool. An unavailable read has null epoch_count.",
     "AlphaPoolHistoryArtifact",
     COMPUTED_LIVE,
   ),
@@ -4073,7 +4073,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history",
     "/metagraph/subnets/{netuid}/alpha-pools/{hotkey}/history.json",
-    "Fetch one hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240, about twelve days): the pool's alpha, its shares and alpha per share, which rises only as an epoch's emission enters the pool; an epoch that held no pool for the hotkey carries null amounts. Served live from state.hotkey_alpha_epochs (no static file). The hotkey is an SS58 address; a malformed one is a 400. Until the producer has observed the hotkey-alpha family epoch_count is null, never 0.",
+    "Fetch every recorded epoch of one subnet for an SS58 hotkey, newest first. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. An absent pool has null amounts. An unavailable read has null epoch_count.",
     "short",
     ["subnets", "analytics"],
     [],
@@ -7533,7 +7533,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "subnet-hotkey-commitment": "Fetch one hotkey's commitment on a subnet",
   "subnet-alpha-pools": "Fetch a subnet's hotkey alpha pools",
   "alpha-pool-holders": "Fetch each account's share of a hotkey's alpha pool",
-  "alpha-pool-history": "Fetch a hotkey's alpha pool over recent epochs",
+  "alpha-pool-history": "Fetch a hotkey's full recorded alpha pool history",
   "subnet-owner-links":
     "Fetch a subnet owner's keys and its on-chain linked accounts",
   "subnet-timeline": "Fetch a subnet's timeline",

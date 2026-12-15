@@ -13,7 +13,8 @@
 // shares); the ratios beside them are floats, for ranking and display only.
 import {
   selectedAlphaPoolsStore,
-  type AlphaPoolHistoryPoint,
+  type AlphaPoolHistoryQuery,
+  type AlphaPoolHistoryRead,
   type AlphaPoolHoldersRead,
   type AlphaPoolsRead,
 } from "./alpha-pools-store.ts";
@@ -90,11 +91,11 @@ export function buildAlphaPoolHolders(
 }
 
 export function buildAlphaPoolHistory(
-  points: AlphaPoolHistoryPoint[] | null,
+  read: AlphaPoolHistoryRead | null,
   netuid: unknown,
   hotkey: string,
 ): Row {
-  const history = (points ?? []).map((point) => ({
+  const history = (read?.points ?? []).map((point) => ({
     block_number: point.block_number,
     epoch_block: point.epoch_block,
     captured_at: toIso(point.captured_ms),
@@ -102,11 +103,21 @@ export function buildAlphaPoolHistory(
     shares: point.shares,
     alpha_per_share: ratio(point.alpha, point.shares),
   }));
+  const last = history.at(-1);
+  const oldest = read?.oldest_block ?? null;
   return {
     schema_version: 1,
     netuid,
     hotkey,
-    epoch_count: points === null ? null : history.length,
+    limit: read?.limit ?? null,
+    observed_block: read?.observed_block ?? null,
+    oldest_block: oldest,
+    newest_block: read?.newest_block ?? null,
+    next_before:
+      last && oldest !== null && last.block_number > oldest
+        ? last.block_number
+        : null,
+    epoch_count: read === null ? null : history.length,
     captured_at: history[0]?.captured_at ?? null,
     history,
   };
@@ -150,4 +161,5 @@ export const loadAlphaPoolHistory = (
   env: unknown,
   netuid: number,
   hotkey: string,
-) => load(env, "history", (store) => store.history(netuid, hotkey));
+  query: AlphaPoolHistoryQuery,
+) => load(env, "history", (store) => store.history(netuid, hotkey, query));

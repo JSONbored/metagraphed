@@ -165,17 +165,42 @@ export const AlphaPoolHistoryArtifactSchema = z
     schema_version: z.int(),
     netuid: z.int().min(0),
     hotkey: z.string(),
+    limit: z.int().positive().nullable(),
+    observed_block: z
+      .int()
+      .min(0)
+      .nullable()
+      .describe("Last completed finalized hotkey alpha pass."),
+    oldest_block: z
+      .int()
+      .min(0)
+      .nullable()
+      .describe(
+        "Earliest stored observation block for this subnet, including epochs without this hotkey. Storage bounds do not certify continuous coverage.",
+      ),
+    newest_block: z
+      .int()
+      .min(0)
+      .nullable()
+      .describe("Latest stored observation block for this subnet across all pages."),
+    next_before: z
+      .int()
+      .min(0)
+      .nullable()
+      .describe(
+        "Use as before to continue. Null on the last page or an unavailable read.",
+      ),
     epoch_count: z
       .int()
       .min(0)
       .nullable()
       .describe(
-        "The epochs returned (at most 240, about twelve days). Null until the producer has observed the hotkey-alpha family.",
+        "Epochs in this page. Null until the producer has observed the hotkey-alpha family.",
       ),
     captured_at: z.string().nullable(),
     history: z.array(AlphaPoolHistoryPointSchema),
   })
   .strict()
   .describe(
-    "A hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first: its alpha, its shares and alpha per share.",
+    "All recorded subnet epochs for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share.",
   );

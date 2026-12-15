@@ -56,6 +56,7 @@ import { lazySchemaMap } from "./lazy-schema-map.ts";
 // route needs the runtime's answer for each, which is 5/5's work, not a default
 // worth guessing now. The gate compares `properties`, so this does not affect
 // what 3/5 publishes either way.
+import { ALPHA_POOL_HISTORY_CAP } from "../src/alpha-pools-store.ts";
 import { CHANGE_LIMIT, CHANGE_MAX } from "../src/subnet-changes.ts";
 import { TIMELINE_KINDS } from "../src/subnet-timeline.ts";
 import { z } from "zod";
@@ -388,13 +389,9 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // MET-7365: one hotkey's commitment on one subnet -- its current state and
   // its validity ranges, bounded in the store (COMMITMENT_HISTORY_LIMIT).
   "/api/v1/subnets/{netuid}/commitments/{hotkey}",
-  // A subnet's hotkey alpha pools, one pool's holders and one pool's share
-  // history: each bounded in the store (ALPHA_POOL_ROW_CAP,
-  // ALPHA_POOL_HOLDER_CAP, ALPHA_POOL_HISTORY_CAP), not by a query parameter
-  // a caller could widen.
+  // Pool and holder lists are bounded in the store.
   "/api/v1/subnets/{netuid}/alpha-pools",
   "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}",
-  "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history",
   // A subnet owner's keys and linked accounts: every read is bounded in the
   // store (OWNER_LINK_RELATION_CAP, OWNER_LINK_TRANSFER_SPAN_CAP,
   // OWNER_LINK_ACCOUNT_CAP), not by a query parameter a caller could widen.
@@ -600,6 +597,18 @@ const marketHistoryQuery = () =>
   });
 
 export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
+  "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history": () =>
+    z.object({
+      before: z
+        .int()
+        .min(0)
+        .max(2_147_483_647)
+        .describe(
+          "Exclusive observation block. Pass next_before for the next older page.",
+        )
+        .optional(),
+      limit: limitSchema(ALPHA_POOL_HISTORY_CAP, ALPHA_POOL_HISTORY_CAP).optional(),
+    }),
   "/api/v1/subnets/{netuid}/pool": marketHistoryQuery,
   "/api/v1/chain/economics": marketHistoryQuery,
   // #12020: the history's points span the longest fixed window, so every
