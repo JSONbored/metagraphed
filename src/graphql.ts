@@ -133,6 +133,8 @@ import {
   SUBNET_COMMITMENTS_LIMIT_MAX,
 } from "./route-limits.ts";
 import { buildSubnetSwap, loadSubnetSwap } from "./subnet-swap.ts";
+import { buildSubnetOwnerLinks, loadSubnetOwnerLinks } from "./owner-links.ts";
+import { buildSubnetTimeline, loadSubnetTimeline } from "./subnet-timeline.ts";
 import {
   buildAlphaPoolHistory,
   buildAlphaPoolHolders,
@@ -2574,6 +2576,25 @@ const rootValue = {
       limit: safeLimit,
       offset: safeOffset,
     });
+  },
+
+  async subnet_timeline({ netuid }: { netuid: number }, context: GqlContext) {
+    assertNetuidArgument(netuid);
+    return buildSubnetTimeline(
+      await loadSubnetTimeline(context.env, netuid),
+      netuid,
+    );
+  },
+
+  async subnet_owner_links(
+    { netuid }: { netuid: number },
+    context: GqlContext,
+  ) {
+    assertNetuidArgument(netuid);
+    return buildSubnetOwnerLinks(
+      await loadSubnetOwnerLinks(context.env, netuid),
+      netuid,
+    );
   },
 
   async chain_subnet_changes(

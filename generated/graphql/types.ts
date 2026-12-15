@@ -4717,6 +4717,74 @@ export type OpportunityEntry = {
   validator_headroom?: Maybe<Scalars['Int']['output']>;
 };
 
+/** A child key of an owner hotkey on the subnet: stake the owner delegated, which says nothing about who operates the child. */
+export type OwnerChildKey = {
+  __typename?: 'OwnerChildKey';
+  child: Scalars['String']['output'];
+  /** The owner hotkey. */
+  parent: Scalars['String']['output'];
+  /** The share of the parent's stake delegated to the child, a u64 proportion (of 2^64 - 1) as decimal text. */
+  proportion: Scalars['String']['output'];
+  /** The block the current proportion was first observed at. */
+  since_block: Scalars['Int']['output'];
+};
+
+/** One on-chain event linking an account to the owner account. */
+export type OwnerLink = {
+  __typename?: 'OwnerLink';
+  /** The funding path's TAO over every transfer read, in rao as decimal text; null for a key swap, for a stake path (whose transfers may be on different subnets), or when a transfer read carried no amount. */
+  amount_rao?: Maybe<Scalars['String']['output']>;
+  /** The event's block; for a funding or stake path, its first transfer read. */
+  block_number: Scalars['Int']['output'];
+  /** The event's index in its block; null when a funding path's first transfer could not be found in its block. */
+  event_index?: Maybe<Scalars['Int']['output']>;
+  /** A funding or stake path's newest transfer read; null for a key swap. */
+  last_block?: Maybe<Scalars['Int']['output']>;
+  /** The chain event: ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey, Transfer or StakeTransferred. */
+  method: Scalars['String']['output'];
+  /** `successor`: the owner account swapped to this account. `predecessor`: this account swapped to the owner account. `funded-by-owner`: the owner account sent this account TAO. `stake-from-owner`: the owner account transferred stake to this account, on any subnet. */
+  relation: Scalars['String']['output'];
+  /** How many transfers the funding or stake path holds; null for a key swap. */
+  transfers?: Maybe<Scalars['Int']['output']>;
+};
+
+/** One hotkey on the subnet and the UIDs it holds there now. */
+export type OwnerLinkHotkey = {
+  __typename?: 'OwnerLinkHotkey';
+  hotkey: Scalars['String']['output'];
+  /** The UIDs this hotkey holds on the subnet now; may be empty. */
+  uids: Array<Scalars['Int']['output']>;
+};
+
+export type OwnerLinkedAccount = {
+  __typename?: 'OwnerLinkedAccount';
+  coldkey: Scalars['String']['output'];
+  evidence: Array<AttributionEvidence>;
+  /** Whether the account holds stake on the subnet now. */
+  holds_stake: Scalars['Boolean']['output'];
+  holds_uid: Scalars['Boolean']['output'];
+  hotkeys: Array<OwnerLinkHotkey>;
+  /** Its links, newest first. */
+  links: Array<OwnerLink>;
+  verdict: Scalars['String']['output'];
+};
+
+/** The block ranges the link reads are complete over. */
+export type OwnerLinksCoverage = {
+  __typename?: 'OwnerLinksCoverage';
+  /** False while the relation derivation is still filling or retrying, so a key swap may be missing. */
+  relations_derived: Scalars['Boolean']['output'];
+  relations_from?: Maybe<Scalars['Int']['output']>;
+  relations_through?: Maybe<Scalars['Int']['output']>;
+  /** False while relations_derived is, or while stake transfers older than the stake relations (migration 0120) are still being derived, so a stake path may be missing. */
+  stake_transfers_derived: Scalars['Boolean']['output'];
+  /** False while older blocks' transfers are still being folded. */
+  transfers_folded: Scalars['Boolean']['output'];
+  /** The lowest block whose transfers were read: the account-event floor, or above it while older blocks are still being folded. */
+  transfers_from?: Maybe<Scalars['Int']['output']>;
+  transfers_through?: Maybe<Scalars['Int']['output']>;
+};
+
 /** The stored child-key detail beside the live parents graph (#13166): the account's takes and its child-keyed capture history. The pending queue and threshold bookkeeping are parent-keyed state and live on the children surface. */
 export type ParentKeyDetail = {
   __typename?: 'ParentKeyDetail';
@@ -5375,6 +5443,8 @@ export type Query = {
   subnet_overview?: Maybe<Scalars['JSON']['output']>;
   /** How much of one subnet's emission reaches its owner, per day over a 7d/30d/90d window (default 30d), from the neuron_daily rollup joined to the declared `owner_coldkey`. Two CHAIN-VISIBLE layers only: the protocol owner cut (L1, 18% and identical everywhere) and emission landing on owner-held UIDs (L2, which varies enormously). Also lists those UIDs, each validator's take, and the measured fraction of stake behind them that is not the owner's. It is NOT what the owner keeps — the identity of those nominators (L3) and any treasury cut in the subnet's own code (L4) are not observable here, and `blind_spots` states that in the response. Every other stakeholder address reports `unresolved`, which is the honest default and never a finding against them. A subnet with no daily rollup resolves to a schema-stable empty series (point_count 0), never null. Mirrors GET /api/v1/subnets/{netuid}/owner-capture. */
   subnet_owner_capture: SubnetOwnerCapture;
+  /** Current owner keys, child keys and one-hop accounts with on-chain evidence, coverage and limitations. A transfer alone does not establish common ownership. Mirrors GET /api/v1/subnets/{netuid}/owner-links. */
+  subnet_owner_links: SubnetOwnerLinks;
   /** Every automatic ownership transfer one subnet has undergone (#6637, part of the conviction/ownership-contest tracker epic #4302), decoded from the chain_events SubnetOwnerChanged stream -- Bittensor subnet ownership is a permissionless, conviction-weighted contest that transfers automatically once a challenger's conviction overtakes the incumbent owner's, no vote required. A subnet that has never changed hands returns an empty list. Reaches the all-events tier directly (no D1 predecessor) and falls to the R2 lakehouse reader when that tier cannot answer, the same two tiers REST and MCP use; an out-of-range netuid is a GraphQL error, and so is a tier failure the lakehouse cannot cover either -- never a silent empty list. Mirrors GET /api/v1/subnets/{netuid}/ownership-history. */
   subnet_ownership_history: SubnetOwnershipHistory;
   /** Per-subnet reward-distribution and score-spread card over the current neurons snapshot: incentive/dividends concentration plus p10–p90 trust/consensus/validator_trust; a subnet with no neurons resolves to a schema-stable zeroed card (metric blocks null), never null. Mirrors GET /api/v1/subnets/{netuid}/performance. */
@@ -5411,6 +5481,8 @@ export type Query = {
   subnet_surface_history: SubnetSurfaceHistory;
   /** One subnet's current balancer-based Swap state (#13165, runtime v490): the pool's TAO and alpha reservoirs (Swap.BalancerTaoReservoir / Swap.BalancerAlphaReservoir; u64 atomic units as decimal strings) and the raw u16 fee rate (Swap.FeeRate) with their capture stamp. Until the engine's balancer capture lands, the store holds no rows and this resolves to the schema-stable decline -- swap NULL, never a zeroed state, because an absent capture is not a measured empty pool. Mirrors GET /api/v1/subnets/{netuid}/swap. */
   subnet_swap: SubnetSwap;
+  /** Registrations, retirements, owner transfers, token and identity changes for one netuid, oldest first. exact_from and complete_from describe coverage. A null entry_count means unavailable. Mirrors GET /api/v1/subnets/{netuid}/timeline. */
+  subnet_timeline: SubnetTimeline;
   /** One subnet's weekly structural + economics trajectory from the daily snapshots: a chronological series of points (completeness/surface/endpoint counts plus validator/miner counts and economics — stake, alpha price, emission share, pool reserves, volume), and the latest-vs-window-ago deltas for the 7d and 30d windows. A subnet with no snapshots resolves to a schema-stable empty trajectory (point_count 0), never null. Mirrors GET /api/v1/subnets/{netuid}/trajectory. Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
   subnet_trajectory: SubnetTrajectory;
   /** What one subnet's own published source declares it allocates to a treasury, against what the chain shows. A cut disclosed in a public repo is a business model, not a discovery, and agreement between declared and observed is the expected result — published as prominently as any divergence. Three states are kept apart: no reading (nobody looked, and the response claims nothing), `found: false` (read at a commit and found nothing — evidence), and a reviewed share. `declared_matches_observed` is tri-state and null is the normal answer today; null must never render as false. Machine readings publish their read status and withhold their finding until reviewed. Mirrors GET /api/v1/subnets/{netuid}/treasury. */
@@ -6858,6 +6930,11 @@ export type QuerySubnet_Owner_CaptureArgs = {
 };
 
 
+export type QuerySubnet_Owner_LinksArgs = {
+  netuid: Scalars['Int']['input'];
+};
+
+
 export type QuerySubnet_Ownership_HistoryArgs = {
   netuid: Scalars['Int']['input'];
 };
@@ -6954,6 +7031,11 @@ export type QuerySubnet_Surface_HistoryArgs = {
 
 
 export type QuerySubnet_SwapArgs = {
+  netuid: Scalars['Int']['input'];
+};
+
+
+export type QuerySubnet_TimelineArgs = {
   netuid: Scalars['Int']['input'];
 };
 
@@ -9422,6 +9504,35 @@ export type SubnetOwnerCaptureUid = {
   validator_permit?: Maybe<Scalars['Boolean']['output']>;
 };
 
+/** A subnet owner's keys and the accounts one on-chain step from the owner account, each cited to its event. */
+export type SubnetOwnerLinks = {
+  __typename?: 'SubnetOwnerLinks';
+  /** Every linked account, past the returned cap of 500. Null until the producer has observed the families the read rests on. */
+  account_count?: Maybe<Scalars['Int']['output']>;
+  /** The accounts one step from the owner account, the newest link first, each `affiliated` with an evidence entry per link. An account not listed is unresolved, which is not a finding. */
+  accounts: Array<OwnerLinkedAccount>;
+  /** What the reads behind this route do not reach. */
+  cannot_see: Array<Scalars['String']['output']>;
+  captured_at?: Maybe<Scalars['String']['output']>;
+  coverage?: Maybe<OwnerLinksCoverage>;
+  netuid: Scalars['Int']['output'];
+  /** The block of the subnets observation the owner was read at. */
+  observed_block?: Maybe<Scalars['Int']['output']>;
+  /** The owner hotkeys' current child keys on the subnet; null before the child-key family is observed. */
+  owner_child_keys?: Maybe<Array<OwnerChildKey>>;
+  /** SubtensorModule.SubnetOwner; null on the decline. */
+  owner_coldkey?: Maybe<Scalars['String']['output']>;
+  /** SubtensorModule.SubnetOwnerHotkey; null on the decline. */
+  owner_hotkey?: Maybe<Scalars['String']['output']>;
+  /** SubnetOwnerHotkey and every hotkey registered on the subnet under the owner account. */
+  owner_hotkeys: Array<OwnerLinkHotkey>;
+  schema_version: Scalars['Int']['output'];
+  /** True when the owner account's newest 5,000 stake transfers were all read, so older stake paths were not. */
+  stake_transfers_capped?: Maybe<Scalars['Boolean']['output']>;
+  /** True when the owner account's newest 5,000 transfer spans were all read, so older funding paths were not. */
+  transfers_capped?: Maybe<Scalars['Boolean']['output']>;
+};
+
 /** One subnet’s owner changes from registrations, transfers and observed changes of keys. Mirrors GET /api/v1/subnets/{netuid}/ownership-history. */
 export type SubnetOwnershipHistory = {
   __typename?: 'SubnetOwnershipHistory';
@@ -9956,12 +10067,65 @@ export type SubnetSwapState = {
   tao_reservoir?: Maybe<Scalars['String']['output']>;
 };
 
+/** One netuid's registrations, deregistrations, owner, token and identity changes since genesis, oldest first. Mirrors GET /api/v1/subnets/{netuid}/timeline. */
+export type SubnetTimeline = {
+  __typename?: 'SubnetTimeline';
+  captured_at?: Maybe<Scalars['String']['output']>;
+  /** The first block the record is whole from: the history walk's first block once a walk has landed, else the first block the state lanes hold for the netuid. */
+  complete_from?: Maybe<Scalars['Int']['output']>;
+  /** Oldest first; at one block a deregistration comes first. */
+  entries: Array<SubnetTimelineEntry>;
+  /** Every entry, past the returned cap of 2,000. Null until the producer has observed the subnets family. */
+  entry_count?: Maybe<Scalars['Int']['output']>;
+  /** The first block from which the walk read its change blocks from the chain's events, so a change undone within the walk's sampling interval is still listed; null when none are. */
+  exact_from?: Maybe<Scalars['Int']['output']>;
+  netuid: Scalars['Int']['output'];
+  /** The newest block the subnets family was observed at. */
+  observed_block?: Maybe<Scalars['Int']['output']>;
+  schema_version: Scalars['Int']['output'];
+  /** Whether the subnet-history walk has landed for the netuid; null on the decline. */
+  walked?: Maybe<Scalars['Boolean']['output']>;
+};
+
 /** One identity field's value before and after the change. */
 export type SubnetTimelineChange = {
   __typename?: 'SubnetTimelineChange';
   field: Scalars['String']['output'];
   from?: Maybe<Scalars['String']['output']>;
   to?: Maybe<Scalars['String']['output']>;
+};
+
+/** One registration, deregistration, owner, token or identity change. */
+export type SubnetTimelineEntry = {
+  __typename?: 'SubnetTimelineEntry';
+  /** True when the block is the change's own: a registration, a registration pruned by the next, a change the history walk recorded, or a uniquely matched finalized event. False when it is the state lane pass that first saw the change, which the change precedes. */
+  block_exact: Scalars['Boolean']['output'];
+  /** The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended. */
+  block_number: Scalars['Int']['output'];
+  /** For an owner or token change: `registration` when a new registration of the netuid made it, `transfer` within one registration; else null. */
+  cause?: Maybe<Scalars['String']['output']>;
+  /** An identity change's fields, each from and to; empty for every other kind. */
+  changes: Array<SubnetTimelineChange>;
+  event_index?: Maybe<Scalars['Int']['output']>;
+  event_method?: Maybe<Scalars['String']['output']>;
+  /** The state pass that first observed a confirmed change. */
+  first_observed_block?: Maybe<Scalars['Int']['output']>;
+  /** `registered`: the netuid was registered (NetworkRegisteredAt). `deregistered`: that registration ended. `owner_changed`: the owner coldkey or hotkey changed. `token_changed`: the token symbol changed. `identity_changed`: the identity's fields changed, listed in `changes`. */
+  kind: Scalars['String']['output'];
+  /** The block's time; null when no time for it is held. */
+  observed_at?: Maybe<Scalars['String']['output']>;
+  /** The owner coldkey (SubnetOwner) the entry leaves in place. */
+  owner_coldkey?: Maybe<Scalars['String']['output']>;
+  /** The owner hotkey (SubnetOwnerHotkey); null before that storage item existed. */
+  owner_hotkey?: Maybe<Scalars['String']['output']>;
+  /** True when the entry lies before complete_from, so the record before it is not held. */
+  predates_capture: Scalars['Boolean']['output'];
+  previous_owner_coldkey?: Maybe<Scalars['String']['output']>;
+  previous_owner_hotkey?: Maybe<Scalars['String']['output']>;
+  previous_token_symbol?: Maybe<Scalars['String']['output']>;
+  /** The registration the entry belongs to; null for an identity change while the netuid was not registered. */
+  registered_at_block?: Maybe<Scalars['Int']['output']>;
+  token_symbol?: Maybe<Scalars['String']['output']>;
 };
 
 /** One subnet's weekly structural + economics trajectory from the daily snapshots (#5887). Mirrors GET /api/v1/subnets/{netuid}/trajectory's data envelope. The REST envelope's window-keyed deltas map (7d/30d) is exposed here as a list carrying each window label, since those keys are not valid GraphQL field names. */
@@ -11571,6 +11735,11 @@ export type ResolversTypes = ResolversObject<{
   NominatorPosition: ResolverTypeWrapper<NominatorPosition>;
   OpportunityBoards: ResolverTypeWrapper<OpportunityBoards>;
   OpportunityEntry: ResolverTypeWrapper<OpportunityEntry>;
+  OwnerChildKey: ResolverTypeWrapper<OwnerChildKey>;
+  OwnerLink: ResolverTypeWrapper<OwnerLink>;
+  OwnerLinkHotkey: ResolverTypeWrapper<OwnerLinkHotkey>;
+  OwnerLinkedAccount: ResolverTypeWrapper<OwnerLinkedAccount>;
+  OwnerLinksCoverage: ResolverTypeWrapper<OwnerLinksCoverage>;
   ParentKeyDetail: ResolverTypeWrapper<ParentKeyDetail>;
   PendingChildKeyEntry: ResolverTypeWrapper<PendingChildKeyEntry>;
   PendingColdkeySwaps: ResolverTypeWrapper<PendingColdkeySwaps>;
@@ -11734,6 +11903,7 @@ export type ResolversTypes = ResolversObject<{
   SubnetOwnerCapturePoint: ResolverTypeWrapper<SubnetOwnerCapturePoint>;
   SubnetOwnerCaptureStakeholder: ResolverTypeWrapper<SubnetOwnerCaptureStakeholder>;
   SubnetOwnerCaptureUid: ResolverTypeWrapper<SubnetOwnerCaptureUid>;
+  SubnetOwnerLinks: ResolverTypeWrapper<SubnetOwnerLinks>;
   SubnetOwnershipHistory: ResolverTypeWrapper<SubnetOwnershipHistory>;
   SubnetOwnershipHistoryArtifactOwnershipChanges: ResolverTypeWrapper<SubnetOwnershipHistoryArtifactOwnershipChanges>;
   SubnetParticipationEarnings: ResolverTypeWrapper<SubnetParticipationEarnings>;
@@ -11772,7 +11942,9 @@ export type ResolversTypes = ResolversObject<{
   SubnetSurfaceHistory: ResolverTypeWrapper<SubnetSurfaceHistory>;
   SubnetSwap: ResolverTypeWrapper<SubnetSwap>;
   SubnetSwapState: ResolverTypeWrapper<SubnetSwapState>;
+  SubnetTimeline: ResolverTypeWrapper<SubnetTimeline>;
   SubnetTimelineChange: ResolverTypeWrapper<SubnetTimelineChange>;
+  SubnetTimelineEntry: ResolverTypeWrapper<SubnetTimelineEntry>;
   SubnetTrajectory: ResolverTypeWrapper<SubnetTrajectory>;
   SubnetTrajectoryDelta: ResolverTypeWrapper<SubnetTrajectoryDelta>;
   SubnetTrajectoryPoint: ResolverTypeWrapper<SubnetTrajectoryPoint>;
@@ -12182,6 +12354,11 @@ export type ResolversParentTypes = ResolversObject<{
   NominatorPosition: NominatorPosition;
   OpportunityBoards: OpportunityBoards;
   OpportunityEntry: OpportunityEntry;
+  OwnerChildKey: OwnerChildKey;
+  OwnerLink: OwnerLink;
+  OwnerLinkHotkey: OwnerLinkHotkey;
+  OwnerLinkedAccount: OwnerLinkedAccount;
+  OwnerLinksCoverage: OwnerLinksCoverage;
   ParentKeyDetail: ParentKeyDetail;
   PendingChildKeyEntry: PendingChildKeyEntry;
   PendingColdkeySwaps: PendingColdkeySwaps;
@@ -12345,6 +12522,7 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetOwnerCapturePoint: SubnetOwnerCapturePoint;
   SubnetOwnerCaptureStakeholder: SubnetOwnerCaptureStakeholder;
   SubnetOwnerCaptureUid: SubnetOwnerCaptureUid;
+  SubnetOwnerLinks: SubnetOwnerLinks;
   SubnetOwnershipHistory: SubnetOwnershipHistory;
   SubnetOwnershipHistoryArtifactOwnershipChanges: SubnetOwnershipHistoryArtifactOwnershipChanges;
   SubnetParticipationEarnings: SubnetParticipationEarnings;
@@ -12383,7 +12561,9 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetSurfaceHistory: SubnetSurfaceHistory;
   SubnetSwap: SubnetSwap;
   SubnetSwapState: SubnetSwapState;
+  SubnetTimeline: SubnetTimeline;
   SubnetTimelineChange: SubnetTimelineChange;
+  SubnetTimelineEntry: SubnetTimelineEntry;
   SubnetTrajectory: SubnetTrajectory;
   SubnetTrajectoryDelta: SubnetTrajectoryDelta;
   SubnetTrajectoryPoint: SubnetTrajectoryPoint;
@@ -15913,6 +16093,48 @@ export type OpportunityEntryResolvers<ContextType = GqlContext, ParentType exten
   validator_headroom?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
 }>;
 
+export type OwnerChildKeyResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['OwnerChildKey'] = ResolversParentTypes['OwnerChildKey']> = ResolversObject<{
+  child?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  parent?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  proportion?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  since_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type OwnerLinkResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['OwnerLink'] = ResolversParentTypes['OwnerLink']> = ResolversObject<{
+  amount_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  event_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  last_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  method?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  relation?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  transfers?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+}>;
+
+export type OwnerLinkHotkeyResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['OwnerLinkHotkey'] = ResolversParentTypes['OwnerLinkHotkey']> = ResolversObject<{
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  uids?: Resolver<Array<ResolversTypes['Int']>, ParentType, ContextType>;
+}>;
+
+export type OwnerLinkedAccountResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['OwnerLinkedAccount'] = ResolversParentTypes['OwnerLinkedAccount']> = ResolversObject<{
+  coldkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  evidence?: Resolver<Array<ResolversTypes['AttributionEvidence']>, ParentType, ContextType>;
+  holds_stake?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  holds_uid?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  hotkeys?: Resolver<Array<ResolversTypes['OwnerLinkHotkey']>, ParentType, ContextType>;
+  links?: Resolver<Array<ResolversTypes['OwnerLink']>, ParentType, ContextType>;
+  verdict?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type OwnerLinksCoverageResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['OwnerLinksCoverage'] = ResolversParentTypes['OwnerLinksCoverage']> = ResolversObject<{
+  relations_derived?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  relations_from?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  relations_through?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  stake_transfers_derived?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  transfers_folded?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  transfers_from?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  transfers_through?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+}>;
+
 export type ParentKeyDetailResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ParentKeyDetail'] = ResolversParentTypes['ParentKeyDetail']> = ResolversObject<{
   history?: Resolver<Array<ResolversTypes['ChildKeysHistoryEntry']>, ParentType, ContextType>;
   history_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
@@ -16294,6 +16516,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   subnet_ohlc?: Resolver<ResolversTypes['SubnetOhlc'], ParentType, ContextType, RequireFields<QuerySubnet_OhlcArgs, 'netuid'>>;
   subnet_overview?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType, RequireFields<QuerySubnet_OverviewArgs, 'netuid'>>;
   subnet_owner_capture?: Resolver<ResolversTypes['SubnetOwnerCapture'], ParentType, ContextType, RequireFields<QuerySubnet_Owner_CaptureArgs, 'netuid'>>;
+  subnet_owner_links?: Resolver<ResolversTypes['SubnetOwnerLinks'], ParentType, ContextType, RequireFields<QuerySubnet_Owner_LinksArgs, 'netuid'>>;
   subnet_ownership_history?: Resolver<ResolversTypes['SubnetOwnershipHistory'], ParentType, ContextType, RequireFields<QuerySubnet_Ownership_HistoryArgs, 'netuid'>>;
   subnet_performance?: Resolver<ResolversTypes['SubnetPerformance'], ParentType, ContextType, RequireFields<QuerySubnet_PerformanceArgs, 'netuid'>>;
   subnet_performance_history?: Resolver<ResolversTypes['SubnetPerformanceHistory'], ParentType, ContextType, RequireFields<QuerySubnet_Performance_HistoryArgs, 'netuid'>>;
@@ -16312,6 +16535,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   subnet_stake_transfers?: Resolver<ResolversTypes['SubnetStakeTransfers'], ParentType, ContextType, RequireFields<QuerySubnet_Stake_TransfersArgs, 'netuid'>>;
   subnet_surface_history?: Resolver<ResolversTypes['SubnetSurfaceHistory'], ParentType, ContextType, RequireFields<QuerySubnet_Surface_HistoryArgs, 'netuid'>>;
   subnet_swap?: Resolver<ResolversTypes['SubnetSwap'], ParentType, ContextType, RequireFields<QuerySubnet_SwapArgs, 'netuid'>>;
+  subnet_timeline?: Resolver<ResolversTypes['SubnetTimeline'], ParentType, ContextType, RequireFields<QuerySubnet_TimelineArgs, 'netuid'>>;
   subnet_trajectory?: Resolver<ResolversTypes['SubnetTrajectory'], ParentType, ContextType, RequireFields<QuerySubnet_TrajectoryArgs, 'netuid'>>;
   subnet_treasury?: Resolver<ResolversTypes['SubnetTreasury'], ParentType, ContextType, RequireFields<QuerySubnet_TreasuryArgs, 'netuid'>>;
   subnet_turnover?: Resolver<ResolversTypes['SubnetTurnover'], ParentType, ContextType, RequireFields<QuerySubnet_TurnoverArgs, 'netuid'>>;
@@ -17992,6 +18216,23 @@ export type SubnetOwnerCaptureUidResolvers<ContextType = GqlContext, ParentType 
   validator_permit?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
 }>;
 
+export type SubnetOwnerLinksResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetOwnerLinks'] = ResolversParentTypes['SubnetOwnerLinks']> = ResolversObject<{
+  account_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  accounts?: Resolver<Array<ResolversTypes['OwnerLinkedAccount']>, ParentType, ContextType>;
+  cannot_see?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  coverage?: Resolver<Maybe<ResolversTypes['OwnerLinksCoverage']>, ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  owner_child_keys?: Resolver<Maybe<Array<ResolversTypes['OwnerChildKey']>>, ParentType, ContextType>;
+  owner_coldkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  owner_hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  owner_hotkeys?: Resolver<Array<ResolversTypes['OwnerLinkHotkey']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  stake_transfers_capped?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+  transfers_capped?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+}>;
+
 export type SubnetOwnershipHistoryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetOwnershipHistory'] = ResolversParentTypes['SubnetOwnershipHistory']> = ResolversObject<{
   count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   degraded?: Resolver<Maybe<ResolversTypes['DegradedInfo']>, ParentType, ContextType>;
@@ -18424,10 +18665,42 @@ export type SubnetSwapStateResolvers<ContextType = GqlContext, ParentType extend
   tao_reservoir?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
 
+export type SubnetTimelineResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetTimeline'] = ResolversParentTypes['SubnetTimeline']> = ResolversObject<{
+  captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  complete_from?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  entries?: Resolver<Array<ResolversTypes['SubnetTimelineEntry']>, ParentType, ContextType>;
+  entry_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  exact_from?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  walked?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+}>;
+
 export type SubnetTimelineChangeResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetTimelineChange'] = ResolversParentTypes['SubnetTimelineChange']> = ResolversObject<{
   field?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   to?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type SubnetTimelineEntryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetTimelineEntry'] = ResolversParentTypes['SubnetTimelineEntry']> = ResolversObject<{
+  block_exact?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  cause?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  changes?: Resolver<Array<ResolversTypes['SubnetTimelineChange']>, ParentType, ContextType>;
+  event_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  event_method?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  first_observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  owner_coldkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  owner_hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  predates_capture?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  previous_owner_coldkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  previous_owner_hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  previous_token_symbol?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  registered_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  token_symbol?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
 
 export type SubnetTrajectoryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetTrajectory'] = ResolversParentTypes['SubnetTrajectory']> = ResolversObject<{
@@ -19593,6 +19866,11 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   NominatorPosition?: NominatorPositionResolvers<ContextType>;
   OpportunityBoards?: OpportunityBoardsResolvers<ContextType>;
   OpportunityEntry?: OpportunityEntryResolvers<ContextType>;
+  OwnerChildKey?: OwnerChildKeyResolvers<ContextType>;
+  OwnerLink?: OwnerLinkResolvers<ContextType>;
+  OwnerLinkHotkey?: OwnerLinkHotkeyResolvers<ContextType>;
+  OwnerLinkedAccount?: OwnerLinkedAccountResolvers<ContextType>;
+  OwnerLinksCoverage?: OwnerLinksCoverageResolvers<ContextType>;
   ParentKeyDetail?: ParentKeyDetailResolvers<ContextType>;
   PendingChildKeyEntry?: PendingChildKeyEntryResolvers<ContextType>;
   PendingColdkeySwaps?: PendingColdkeySwapsResolvers<ContextType>;
@@ -19755,6 +20033,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetOwnerCapturePoint?: SubnetOwnerCapturePointResolvers<ContextType>;
   SubnetOwnerCaptureStakeholder?: SubnetOwnerCaptureStakeholderResolvers<ContextType>;
   SubnetOwnerCaptureUid?: SubnetOwnerCaptureUidResolvers<ContextType>;
+  SubnetOwnerLinks?: SubnetOwnerLinksResolvers<ContextType>;
   SubnetOwnershipHistory?: SubnetOwnershipHistoryResolvers<ContextType>;
   SubnetOwnershipHistoryArtifactOwnershipChanges?: SubnetOwnershipHistoryArtifactOwnershipChangesResolvers<ContextType>;
   SubnetParticipationEarnings?: SubnetParticipationEarningsResolvers<ContextType>;
@@ -19793,7 +20072,9 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetSurfaceHistory?: SubnetSurfaceHistoryResolvers<ContextType>;
   SubnetSwap?: SubnetSwapResolvers<ContextType>;
   SubnetSwapState?: SubnetSwapStateResolvers<ContextType>;
+  SubnetTimeline?: SubnetTimelineResolvers<ContextType>;
   SubnetTimelineChange?: SubnetTimelineChangeResolvers<ContextType>;
+  SubnetTimelineEntry?: SubnetTimelineEntryResolvers<ContextType>;
   SubnetTrajectory?: SubnetTrajectoryResolvers<ContextType>;
   SubnetTrajectoryDelta?: SubnetTrajectoryDeltaResolvers<ContextType>;
   SubnetTrajectoryPoint?: SubnetTrajectoryPointResolvers<ContextType>;

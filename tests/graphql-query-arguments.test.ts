@@ -128,7 +128,8 @@ describe("checkQueryArguments", () => {
     // more, its `days` derived from the route's own query schema, and
     // subnet_weight_matrix one more, its `setter` argument derived the same way.
     // #14030 adds chain_subnet_changes with the same filters as REST.
-    assert.equal(report.exact, 246);
+    // Both subnet_timeline and subnet_owner_links take the netuid path argument.
+    assert.equal(report.exact, 248);
     assert.equal(report.skipped, 0);
   });
 
