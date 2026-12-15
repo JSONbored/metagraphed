@@ -143,7 +143,10 @@ describe("loadSubnetConvictionChainTier", () => {
       params[0] === prefix("UnlockRate")
         ? undefined
         : chain().rpc(method, params);
-    assert.equal(await loadSubnetConvictionChainTier(7, { rpc: missing }), null);
+    assert.equal(
+      await loadSubnetConvictionChainTier(7, { rpc: missing }),
+      null,
+    );
   });
 
   test("subnet ownership uses one finalized block and the leader alone", async () => {
@@ -202,9 +205,8 @@ describe("loadSubnetConvictionChainTier", () => {
         if (mode === "missing") changes.pop();
         return [{ block, changes }];
       };
-      return (await loadSubnetConvictionChainTier(7, { rpc }))!.ownership as
-        | Record<string, unknown>
-        | null;
+      return (await loadSubnetConvictionChainTier(7, { rpc }))!
+        .ownership as Record<string, unknown> | null;
     }
     const result = await read();
     assert.equal(result!.status, "below_threshold");
@@ -217,7 +219,10 @@ describe("loadSubnetConvictionChainTier", () => {
     assert.equal((await read(exact))!.status, "at_boundary");
     assert.equal((await read({ 2: u64(score) }))!.status, "threshold_exceeded");
     assert.equal((await read({ 2: u64(1n) }))!.status, "no_eligible_alpha");
-    assert.equal((await read({ 0: u64(8_000_000n) }))!.status, "age_restricted");
+    assert.equal(
+      (await read({ 0: u64(8_000_000n) }))!.status,
+      "age_restricted",
+    );
     assert.equal((await read({ 5: id("11") }))!.status, "owner_leads");
     const empty = await read({}, "empty");
     assert.equal(empty!.status, "no_locks");

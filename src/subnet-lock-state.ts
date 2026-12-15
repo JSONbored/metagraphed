@@ -453,7 +453,11 @@ async function readOwnership(
   const owner = netuidKey("SubnetOwner", netuid);
   const out = netuidKey("SubnetAlphaOut", netuid);
   const protocol = netuidKey("SubnetProtocolAlpha", netuid);
-  const burned = twox64ConcatU16StorageKey("AlphaAssets", "AlphaBurned", netuid);
+  const burned = twox64ConcatU16StorageKey(
+    "AlphaAssets",
+    "AlphaBurned",
+    netuid,
+  );
   const keys = [registered, owner, out, protocol, burned];
   const leader = (board.leaderboard as { conviction: number }[])[0];
   const key = decodeSs58(board.king)?.publicKey;
@@ -513,7 +517,8 @@ async function readOwnership(
     burned_alpha_raw: String(destroyed),
     eligible_alpha_raw: String(eligible),
     threshold_percent: THRESHOLD,
-    leader_percent: leader && eligible ? (100 * score) / Number(eligible) : null,
+    leader_percent:
+      leader && eligible ? (100 * score) / Number(eligible) : null,
     gap_alpha: leader && eligible ? gap / 1e9 : null,
     status: status(),
   };

@@ -46,7 +46,9 @@ const OwnershipAssessmentSchema = z
     gap_alpha: z
       .number()
       .nullable()
-      .describe("Threshold minus leading conviction in alpha. Negative above it."),
+      .describe(
+        "Threshold minus leading conviction in alpha. Negative above it.",
+      ),
     status: z.enum([
       "no_locks",
       "owner_leads",
