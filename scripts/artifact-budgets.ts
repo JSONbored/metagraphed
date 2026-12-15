@@ -43,9 +43,9 @@ export const ARTIFACT_SIZE_BUDGETS: ArtifactBudget[] = [
   // real headroom for the route families still to come (testnet indexing, #8700)
   // rather than just enough to clear today, while staying low enough that a
   // runaway spec (a generator bug, not deliberate route growth) still fails.
-  // The account stake breakdown adds 3,558 bytes to the 4,498,786-byte spec.
-  // Allow the deliberate growth and keep a hard ceiling on generated output.
-  budget("openapi.json", 3_000_000, 4_550_000),
+  // The production spec reached 4,545,203 bytes. Keep the old ceiling as
+  // the warning threshold and allow about 20% for additional contracts.
+  budget("openapi.json", 4_550_000, 5_500_000),
   // Per-surface schema snapshots now embed the full upstream OpenAPI document.
   budget("schemas/*.json", 1_500_000, 5_000_000),
   // #8778: 887,631 against a 1,000,000 fail line -- 88.8%, the second
@@ -76,6 +76,9 @@ export const ARTIFACT_SIZE_BUDGETS: ArtifactBudget[] = [
   // keyed the same way rather than naming testnet specifically. Sized from
   // testnet's 471KB, which is the largest today.
   budget("*/subnets.json", 650_000, 1_500_000),
+  // 725 testnet registrations produced 1,004,770 bytes. Only this whole
+  // network snapshot needs more room than the default single file.
+  budget("testnet/economics.json", 1_250_000, 2_000_000),
   budget("api-index.json", 500_000, 1_500_000),
   budget("coverage-depth.json", 550_000, 1_500_000),
   budget("operational-surfaces.json", 600_000, 1_500_000),
