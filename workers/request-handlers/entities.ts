@@ -7728,7 +7728,7 @@ export async function handleSubnetBurnHistory(
     limit,
     series: page?.series,
   });
-  const response = envelopeResponse(
+  const response = await envelopeResponse(
     request,
     {
       data,
