@@ -8462,7 +8462,7 @@ export type SubnetConviction = {
   netuid: Scalars['Int']['output'];
   /** The subnet's SubtensorModule.SubnetOwnerHotkey at queried_at_block, the key each row's is_subnet_owner_hotkey is compared against. Null when it could not be read. */
   owner_hotkey?: Maybe<Scalars['String']['output']>;
-  ownership?: Maybe<SubnetConvictionArtifactOwnership>;
+  ownership?: Maybe<SubnetConvictionOwnership>;
   queried_at_block?: Maybe<Scalars['Int']['output']>;
   schema_version: Scalars['Int']['output'];
   unlock_rate?: Maybe<Scalars['Float']['output']>;
@@ -8480,8 +8480,8 @@ export type SubnetConvictionArtifactLeaderboard = {
 };
 
 /** Finalized snapshot. Raw amounts are billionths of alpha. The leader alone must strictly exceed the threshold. Only a chain event confirms a transfer. */
-export type SubnetConvictionArtifactOwnership = {
-  __typename?: 'SubnetConvictionArtifactOwnership';
+export type SubnetConvictionOwnership = {
+  __typename?: 'SubnetConvictionOwnership';
   alpha_out_raw: Scalars['String']['output'];
   block_hash: Scalars['String']['output'];
   burned_alpha_raw: Scalars['String']['output'];
@@ -11920,7 +11920,7 @@ export type ResolversTypes = ResolversObject<{
   SubnetConcentrationHistoryPoint: ResolverTypeWrapper<SubnetConcentrationHistoryPoint>;
   SubnetConviction: ResolverTypeWrapper<SubnetConviction>;
   SubnetConvictionArtifactLeaderboard: ResolverTypeWrapper<SubnetConvictionArtifactLeaderboard>;
-  SubnetConvictionArtifactOwnership: ResolverTypeWrapper<SubnetConvictionArtifactOwnership>;
+  SubnetConvictionOwnership: ResolverTypeWrapper<SubnetConvictionOwnership>;
   SubnetCostToParticipate: ResolverTypeWrapper<SubnetCostToParticipate>;
   SubnetDeclaredCompute: ResolverTypeWrapper<SubnetDeclaredCompute>;
   SubnetDeclaredComputeSpec: ResolverTypeWrapper<SubnetDeclaredComputeSpec>;
@@ -12542,7 +12542,7 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetConcentrationHistoryPoint: SubnetConcentrationHistoryPoint;
   SubnetConviction: SubnetConviction;
   SubnetConvictionArtifactLeaderboard: SubnetConvictionArtifactLeaderboard;
-  SubnetConvictionArtifactOwnership: SubnetConvictionArtifactOwnership;
+  SubnetConvictionOwnership: SubnetConvictionOwnership;
   SubnetCostToParticipate: SubnetCostToParticipate;
   SubnetDeclaredCompute: SubnetDeclaredCompute;
   SubnetDeclaredComputeSpec: SubnetDeclaredComputeSpec;
@@ -17551,7 +17551,7 @@ export type SubnetConvictionResolvers<ContextType = GqlContext, ParentType exten
   maturity_rate?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   owner_hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-  ownership?: Resolver<Maybe<ResolversTypes['SubnetConvictionArtifactOwnership']>, ParentType, ContextType>;
+  ownership?: Resolver<Maybe<ResolversTypes['SubnetConvictionOwnership']>, ParentType, ContextType>;
   queried_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   unlock_rate?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -17565,7 +17565,7 @@ export type SubnetConvictionArtifactLeaderboardResolvers<ContextType = GqlContex
   locked_mass?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
 
-export type SubnetConvictionArtifactOwnershipResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetConvictionArtifactOwnership'] = ResolversParentTypes['SubnetConvictionArtifactOwnership']> = ResolversObject<{
+export type SubnetConvictionOwnershipResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetConvictionOwnership'] = ResolversParentTypes['SubnetConvictionOwnership']> = ResolversObject<{
   alpha_out_raw?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   block_hash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   burned_alpha_raw?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -20108,7 +20108,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetConcentrationHistoryPoint?: SubnetConcentrationHistoryPointResolvers<ContextType>;
   SubnetConviction?: SubnetConvictionResolvers<ContextType>;
   SubnetConvictionArtifactLeaderboard?: SubnetConvictionArtifactLeaderboardResolvers<ContextType>;
-  SubnetConvictionArtifactOwnership?: SubnetConvictionArtifactOwnershipResolvers<ContextType>;
+  SubnetConvictionOwnership?: SubnetConvictionOwnershipResolvers<ContextType>;
   SubnetCostToParticipate?: SubnetCostToParticipateResolvers<ContextType>;
   SubnetDeclaredCompute?: SubnetDeclaredComputeResolvers<ContextType>;
   SubnetDeclaredComputeSpec?: SubnetDeclaredComputeSpecResolvers<ContextType>;

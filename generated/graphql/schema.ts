@@ -12176,7 +12176,7 @@ type SubnetConviction {
   owner_hotkey: String
   count: Int!
   leaderboard: [SubnetConvictionArtifactLeaderboard!]!
-  ownership: SubnetConvictionArtifactOwnership
+  ownership: SubnetConvictionOwnership
 
   """
   Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.
@@ -12208,7 +12208,7 @@ type SubnetConvictionArtifactLeaderboard {
 """
 Finalized snapshot. Raw amounts are billionths of alpha. The leader alone must strictly exceed the threshold. Only a chain event confirms a transfer.
 """
-type SubnetConvictionArtifactOwnership {
+type SubnetConvictionOwnership {
   block_hash: String!
   spec_version: Int!
   owner_coldkey: String!
