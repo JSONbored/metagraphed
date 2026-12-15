@@ -246,6 +246,7 @@ interface EconomicsBlob {
   chain_state?: {
     block?: unknown;
     network_immunity_period?: unknown;
+    active_subnets?: unknown;
   } | null;
   subnets?: unknown;
 }
@@ -285,6 +286,27 @@ export function projectDeregistrationRanking(economics: unknown):
       subnet_mechanism:
         typeof row.subnet_mechanism === "number" ? row.subnet_mechanism : null,
     });
+  }
+  // Current sweeps count NetworksAdded at the same hash as the prices.
+  // The count excludes root, while the economics rows include it. Reject
+  // a partial cohort before it can be ranked or saved as a complete day.
+  // Older captures predate this count and keep their original projection.
+  const active = chainState.active_subnets;
+  if (active !== undefined) {
+    const ids = new Set(candidates.map((row) => row.netuid));
+    if (
+      active !== ids.size - 1 ||
+      !ids.has(ROOT_NETUID) ||
+      ids.size !== rows.length ||
+      candidates.some(
+        (row) =>
+          row.netuid < 0 ||
+          row.netuid > 65535 ||
+          !Number.isInteger(row.registered_at_block) ||
+          !Number.isInteger(row.subnet_mechanism),
+      )
+    )
+      return null;
   }
   const result = rankDeregistration({
     block: typeof chainState.block === "number" ? chainState.block : null,
