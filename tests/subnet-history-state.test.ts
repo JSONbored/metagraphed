@@ -19,6 +19,10 @@ import {
   loadSubnetBurnHistory,
 } from "../src/subnet-burn-history.ts";
 import { readLatestSubnetBurns } from "../src/subnet-burn-read.ts";
+import {
+  deregistrationDailyBinds,
+  deregistrationDailyInsertSql,
+} from "../src/subnet-deregistration-daily.ts";
 import { loadDeregistrationHistory } from "../src/subnet-deregistration-history.ts";
 import {
   loadChainSubnetLifecycle,
@@ -448,6 +452,65 @@ describe("the deregistration inputs", () => {
     network_immunity_period: immunity,
     pinned_block: pinned,
     captured_at: at(pinned),
+  });
+
+  test("a missing day needs adjacent headers across midnight and unique registrations", async () => {
+    const gap = () =>
+      store.missingDeregistrationClose!("2026-12-01", "2026-12-04");
+    // A partial capture is still evidence. Do not repair over it.
+    await captured("2026-12-03", 1, 15000);
+    await header(14399);
+    await header(14401);
+    await assert.rejects(gap, /block boundary/);
+    await header(14400);
+    await assert.rejects(gap, /registration history/);
+    await subnets(100, [registration(1, 50), registration(2, 60)]);
+    await subnets(14400, [registration(1, 14400)]);
+    assert.deepEqual(await gap(), {
+      day: "2026-12-02",
+      block: 14399,
+      hash: hash(14399),
+      producedAt: at(14399),
+      registrations: new Map([
+        [1, 50],
+        [2, 60],
+      ]),
+    });
+    await db.exec(
+      "UPDATE state.subnets SET valid_from = 14399 " +
+        "WHERE netuid = 1 AND valid_from = 14400",
+    );
+    await assert.rejects(gap, /registration history/);
+  });
+
+  test("a racing observation rejects the whole close and preserves the earlier capture", async () => {
+    const gap = () =>
+      store.missingDeregistrationClose!("2026-12-01", "2026-12-02");
+    await subnets(100, [registration(1, 50), registration(2, 60)]);
+    await header(7199);
+    await header(7200);
+    const target = await gap();
+    assert.equal(target?.day, "2026-12-01");
+    await captured("2026-12-01", 2, 300);
+    await db.exec("SET search_path TO app, state, chain");
+    const rows = [
+      day("2026-12-01", 1, 0, 50, 1, 7199),
+      day("2026-12-01", 2, 1, 60, 0, 7199),
+    ];
+    await assert.rejects(
+      db.query(
+        deregistrationDailyInsertSql(rows.length),
+        deregistrationDailyBinds(rows),
+      ),
+      /duplicate key/,
+    );
+    assert.equal(await gap(), null);
+    assert.deepEqual(
+      await run(db)(
+        "SELECT netuid::int, pinned_block::int, moving_price FROM app.subnet_deregistration_daily",
+      ),
+      [{ netuid: 2, pinned_block: 300, moving_price: 0.125 }],
+    );
   });
 
   test("one market pin covers every registration, even without an epoch that day", async () => {

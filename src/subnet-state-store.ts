@@ -21,6 +21,14 @@ export interface SubnetStatePage {
   before: number | null;
 }
 
+export interface DeregistrationClose {
+  day: string;
+  block: number;
+  hash: string;
+  producedAt: number;
+  registrations: Map<number, number>;
+}
+
 export interface SubnetStateStore {
   /** One subnet's hyperparameters now, as one subnet_hyperparams row (the
    * API's fields in its units, `block_number`, `captured_at`); `row` is null
@@ -86,6 +94,11 @@ export interface SubnetStateStore {
     sinceDay: string,
     beforeDay?: string,
   ): Promise<Row[] | null>;
+  /** Newest missing day, pinned to its last block and the active registrations. */
+  missingDeregistrationClose?(
+    since: string,
+    before: string,
+  ): Promise<DeregistrationClose | null>;
   /** Most recent earlier UTC day with stored network inputs, if any. */
   priorDeregistrationDay?(sinceDay: string): Promise<string | null>;
   /** Every state.subnets and state.subnet_identities row of one netuid,

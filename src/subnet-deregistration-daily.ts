@@ -160,8 +160,8 @@ const COLUMNS = [
   "captured_at",
 ] as const;
 
-/** `INSERT … VALUES ($1,…), ($9,…) … ON CONFLICT …` for `rowCount` rows. */
-export function deregistrationDailyUpsertSql(rowCount: number): string {
+/** Insert the entire network in one statement. A conflict rejects the batch. */
+export function deregistrationDailyInsertSql(rowCount: number): string {
   const groups: string[] = [];
   for (let row = 0; row < rowCount; row += 1) {
     const params = COLUMNS.map(
@@ -171,7 +171,13 @@ export function deregistrationDailyUpsertSql(rowCount: number): string {
   }
   return (
     `INSERT INTO ${SUBNET_DEREGISTRATION_DAILY_TABLE} (${COLUMNS.join(", ")}) ` +
-    `VALUES ${groups.join(", ")}${DEREGISTRATION_DAILY_UPSERT_TAIL}`
+    `VALUES ${groups.join(", ")}`
+  );
+}
+
+export function deregistrationDailyUpsertSql(rowCount: number): string {
+  return (
+    deregistrationDailyInsertSql(rowCount) + DEREGISTRATION_DAILY_UPSERT_TAIL
   );
 }
 
