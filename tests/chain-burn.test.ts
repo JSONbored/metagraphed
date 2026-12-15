@@ -14,6 +14,8 @@ import {
   CHAIN_BURN_NEGATIVE_KV_TTL,
 } from "../src/chain-burn.ts";
 import { ChainBurnArtifactSchema } from "../schemas-src/routes/subnet-registration-cost.ts";
+import { handleGraphQLRequest } from "../src/graphql.ts";
+import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { handleRequest } from "../workers/api.ts";
 import { handleChainBurn } from "../workers/request-handlers/entities.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
@@ -267,6 +269,8 @@ describe("loadChainBurn", () => {
     const batches = calls.filter((c) => c.method === "state_queryStorageAt");
     assert.equal(batches.length, 2);
     assert.deepEqual(batches[1].params, [active.map(key), hash]);
+    assert.equal(card.block_number, 256);
+    assert.equal(card.block_hash, hash);
     assert.equal(card.subnet_count, 140);
     assert.equal(card.read_count, 1);
     assert.deepEqual(card.subnets, [{ netuid: 139, burn_tao: 0.0005 }]);
@@ -310,6 +314,8 @@ describe("loadChainBurn", () => {
     const card = await loadChainBurn({} as never);
     assert.equal(card.read_count, 0);
     assert.equal(card.cheapest_burn_tao, null);
+    assert.equal(card.block_number, null);
+    assert.equal(card.block_hash, null);
     assert.ok(card.field_sources, "provenance is still attached");
   });
 
@@ -350,6 +356,8 @@ describe("loadChainBurn", () => {
     };
     const card = await loadChainBurn(env as never);
     assert.equal(card.read_count, 7);
+    assert.equal(card.block_number, undefined);
+    assert.equal(card.block_hash, undefined);
     assert.equal(calls.length, 0, "no RPC when the cache answers");
     assert.ok(
       card.field_sources,
@@ -463,12 +471,43 @@ describe("GET /api/v1/chain/burn — through the Worker router", () => {
     const { res, body } = await get("/api/v1/chain/burn");
     assert.equal(res.status, 200);
     const data = body.data;
+    assert.equal(data.block_number, 256);
+    assert.equal(data.block_hash, hash);
     assert.equal(data.subnet_count, 2);
     assert.deepEqual(data.subnets, [
       { netuid: 0, burn_tao: 0 },
       { netuid: 1, burn_tao: 0.0005 },
     ]);
     assert.ok(data.field_sources);
+  });
+
+  test("GraphQL and MCP keep the finalized observation on a cached ranking", async () => {
+    const { body } = await get("/api/v1/chain/burn");
+    const env = {
+      ...createLocalArtifactEnv(),
+      METAGRAPH_CONTROL: { get: async () => body.data },
+    };
+    const tool = MCP_TOOLS.find((t) => t.name === "get_chain_burn")!;
+    assert.deepEqual(await tool.handler({}, { env } as never), body.data);
+    const response = await handleGraphQLRequest(
+      new Request("https://api.metagraph.sh/api/v1/graphql", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          query: "{ chain_burn { block_number block_hash queried_at } }",
+        }),
+      }),
+      env as never,
+    );
+    assert.deepEqual(await response.json(), {
+      data: {
+        chain_burn: {
+          block_number: 256,
+          block_hash: hash,
+          queried_at: body.data.queried_at,
+        },
+      },
+    });
   });
 
   test("the /{network}/ prefixed form reaches the same route", async () => {
