@@ -83,6 +83,7 @@ test.describe("account balance pages", () => {
       await gotoThroughRestart(page, route);
       const chart = page.getByRole("region", { name: "Balance by day", exact: true });
       await expect(chart).toContainText("Opening balance carried from 2026-08-15");
+      await expect(chart).toContainText("the chart carries forward the last known balance");
       await expect(chart).toContainText("0 TAO · Free plus reserved at 2026-11-30");
       await chart.locator("summary").press("Enter");
       await expect(chart.getByText("9007199254740993 rao")).toBeVisible();
@@ -109,6 +110,7 @@ test.describe("account balance pages", () => {
       await older.tap();
       await expect(chart).toContainText("2026-05-17 to 2026-08-15 UTC");
       await expect(chart).toContainText("Days before the first stored record are unknown");
+      await expect(chart).not.toContainText("the chart carries forward");
       await expect(chart).not.toContainText("carried from");
       await expect(older).toBeDisabled();
       await chart.getByRole("button", { name: "Newer balances" }).press("Enter");

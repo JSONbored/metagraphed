@@ -472,11 +472,17 @@ describe("balance history", () => {
       balanceStepPoints([day("2026-10-05", 7), day("2026-10-01", 5, true), day("2026-10-06", 9)]),
     ).toEqual([
       { t: ms("2026-10-01"), v: 5 },
+      { t: ms("2026-10-02"), v: 5 },
+      { t: ms("2026-10-03"), v: 5 },
       { t: ms("2026-10-04"), v: 5 },
       { t: ms("2026-10-05"), v: 7 },
       { t: ms("2026-10-06"), v: 9 },
     ]);
     expect(balanceStepPoints([])).toEqual([]);
+    const quarter = balanceStepPoints([day("2026-09-01", 5, true), day("2026-11-30", 0)]);
+    expect(quarter).toHaveLength(91);
+    expect(quarter.slice(0, -1).every(({ v }) => v === 5)).toBe(true);
+    expect(quarter.at(-1)).toEqual({ t: ms("2026-11-30"), v: 0 });
   });
 
   it("says unavailable on a decline and where history begins when empty", () => {

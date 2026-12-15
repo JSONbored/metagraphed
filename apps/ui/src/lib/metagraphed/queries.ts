@@ -11491,6 +11491,7 @@ export function normalizeBalancePage(
     since &&
     through &&
     since <= through &&
+    Date.parse(through) - Date.parse(since) <= Number.parseInt(window, 10) * 86_400_000 &&
     (!before || Date.parse(through) + 86_400_000 === Date.parse(before)) &&
     (d.next_before === null || (next && next <= since && (!before || next < before))) &&
     (first && first < since ? next && next > first : !next) &&

@@ -87,6 +87,9 @@ function BalancePage({ data }: { data: AccountBalanceHistory }) {
         </p>
       ) : null}
       {first?.carried ? <p>Opening balance carried from {first.source_day}</p> : null}
+      {line.length > data.points.length ? (
+        <p>Between recorded changes, the chart carries forward the last known balance.</p>
+      ) : null}
       {last ? (
         <details>
           <summary className="mg-focus-ring min-h-11 cursor-pointer py-2">

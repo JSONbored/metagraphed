@@ -385,7 +385,8 @@ const DAY_MS = 86_400_000;
  * The balance series as line points that hold each value until the next
  * change. The API returns a point only on a day the balance changed, so a
  * straight line between two points would draw a balance that never existed;
- * a point the day before each later change holds the previous level.
+ * the daily chart breaks a line across missing days. Fill between records
+ * only, leaving both ends anchored to the page's actual evidence.
  */
 export function balanceStepPoints(points: readonly AccountBalanceDay[]): LinePoint[] {
   const ordered = points
@@ -395,8 +396,10 @@ export function balanceStepPoints(points: readonly AccountBalanceDay[]): LinePoi
   const out: LinePoint[] = [];
   for (const point of ordered) {
     const previous = out.at(-1);
-    if (previous && point.t - previous.t > DAY_MS) {
-      out.push({ t: point.t - DAY_MS, v: previous.v });
+    if (previous) {
+      for (let t = previous.t + DAY_MS; t < point.t; t += DAY_MS) {
+        out.push({ t, v: previous.v });
+      }
     }
     out.push(point);
   }
