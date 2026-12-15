@@ -338,7 +338,7 @@ export const ALPHA_USD_ROW_OVERLAY = {
     .describe("alpha_fdv_tao converted at the blob's tao_usd reading."),
 } as const;
 
-const MarketWord = z.string().regex(/^(0|[1-9]\d*)$/);
+const MarketWord = z.string().regex(/^(0|[1-9][0-9]*)$/);
 const LendingU32 = z.int().min(0).max(4_294_967_295);
 
 export const SubnetEconomicsSchema = z

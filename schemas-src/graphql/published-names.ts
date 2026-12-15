@@ -104,6 +104,7 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   ChainBurnArtifact: "ChainBurn",
   ChainBurnEntry: "ChainBurnEntry",
   ChainState: "EmissionPipelineChainState",
+  ChainStateLending: "ChainStateLending",
   DegradedInfo: "DegradedInfo",
   DeregistrationDerivation: "DeregistrationDerivation",
   DailyHistoryCoverage: "DailyHistoryCoverage",
