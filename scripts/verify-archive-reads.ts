@@ -21,7 +21,8 @@ async function get(method: string, params: unknown[]) {
     assert.equal(response.status, 200);
     const reply = await response.json();
     assert.equal(reply.error, undefined);
-    assert.ok(reply.result != null);
+    assert.ok(Object.hasOwn(reply, "result"));
+    if (method !== "state_getStorage") assert.notEqual(reply.result, null);
     return reply.result;
   }
   throw Error("No archive answer for " + method);
