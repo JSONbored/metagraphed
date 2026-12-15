@@ -12,6 +12,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { ErrorState } from "@/components/metagraphed/states";
+import { PoolHistory, PoolLookup } from "./pool-history";
 import { isDataTierUnavailable } from "./subnet-detail-logic";
 import type { AlphaPoolRow } from "@/lib/metagraphed/types";
 
@@ -53,9 +54,8 @@ const COLUMNS: DataTableColumn<AlphaPoolRow>[] = [
   },
 ];
 
-/** One pool's largest holders and how its alpha per share moved, read when
- * its row is opened. */
-function AlphaPoolDetail({ netuid, hotkey }: { netuid: number; hotkey: string }) {
+/** The current holders are independent of the selected history page. */
+function PoolHolders({ netuid, hotkey }: { netuid: number; hotkey: string }) {
   const { data, isPending, isError, error, refetch } = useQuery({
     ...alphaPoolDetailQuery(netuid, hotkey),
     retry: 0,
@@ -63,21 +63,19 @@ function AlphaPoolDetail({ netuid, hotkey }: { netuid: number; hotkey: string })
   if (isPending) return <p className="text-11 text-ink-muted">Loading holders…</p>;
   if (isError)
     return <ErrorState error={error} onRetry={() => void refetch()} context="alpha pool holders" />;
-  const { holders, holder_count, history } = data.data;
-  const newest = history.find((point) => point.alpha_per_share !== null);
-  const oldest = [...history].reverse().find((point) => point.alpha_per_share !== null);
+  const { holders, holder_count } = data.data;
   return (
     <div className="flex flex-col gap-2 text-11">
-      {newest && oldest && newest !== oldest ? (
-        <p className="text-ink-muted">
-          Alpha per share {formatDecimal(oldest.alpha_per_share, 4)} at block{" "}
-          {formatNumber(oldest.epoch_block)} → {formatDecimal(newest.alpha_per_share, 4)} at block{" "}
-          {formatNumber(newest.epoch_block)}
-        </p>
-      ) : null}
+      <p className="text-ink-muted">
+        {holder_count === null
+          ? "Current holders unavailable"
+          : holder_count === 0
+            ? "No current holders"
+            : "Largest current holders"}
+      </p>
       <ol className="flex flex-col gap-1">
         {holders.slice(0, HOLDERS_SHOWN).map((holder) => (
-          <li key={holder.account}>
+          <li key={holder.account} className="break-all">
             <Link to="/accounts/$ss58" params={{ ss58: holder.account }}>
               {holder.account}
             </Link>
@@ -142,6 +140,7 @@ export function AlphaPoolsEvidence({
         question="Which hotkeys hold this subnet's stake, and who backs them."
       />
       <div className="mg-section-visual" ref={ref}>
+        {nearViewport ? <PoolLookup key={netuid} netuid={netuid} /> : null}
         {!nearViewport ? null : unformed ? (
           <p className="mg-section-empty">
             SN{netuid} has not started emission, so it has run no epoch and no alpha pool has formed
@@ -160,7 +159,12 @@ export function AlphaPoolsEvidence({
             source={`sn-${netuid}-alpha-pools`}
             loading={loading}
             pageSize={PAGE_SIZE}
-            expand={(row) => <AlphaPoolDetail netuid={netuid} hotkey={row.hotkey} />}
+            expand={(row) => (
+              <div className="grid min-w-0 gap-4 whitespace-normal">
+                <PoolHistory key={row.hotkey} netuid={netuid} hotkey={row.hotkey} />
+                <PoolHolders netuid={netuid} hotkey={row.hotkey} />
+              </div>
+            )}
             storageKey="subnet-alpha-pools-columns"
             mobile="cards"
           />

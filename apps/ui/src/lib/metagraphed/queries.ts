@@ -365,6 +365,7 @@ import type {
   CommitmentState,
   HotkeyCommitmentHistory,
   AlphaPoolDetail,
+  AlphaPoolHistory,
   AlphaPoolHolderRow,
   AlphaPoolRow,
   SubnetAlphaPools,
@@ -10289,23 +10290,17 @@ export const subnetAlphaPoolsQuery = (netuid: number) =>
     staleTime: STALE_MED,
   });
 
-/** One hotkey's alpha pool on one subnet: its holders, the most shares first,
- * and its alpha per share across its newest epochs. */
+/** Keep the current holders available independently of historical reads. */
 export const alphaPoolDetailQuery = (netuid: number, hotkey: string) =>
   queryOptions({
     queryKey: k("alpha-pool-detail", netuid, hotkey),
     queryFn: async ({ signal }) => {
       const key = ss58PathSegment(hotkey);
-      const [holders, history] = await Promise.all([
-        apiFetch<Record<string, unknown>>(`/api/v1/subnets/${netuid}/alpha-pools/${key}`, {
-          signal,
-        }),
-        apiFetch<Record<string, unknown>>(`/api/v1/subnets/${netuid}/alpha-pools/${key}/history`, {
-          signal,
-        }),
-      ]);
+      const holders = await apiFetch<Record<string, unknown>>(
+        `/api/v1/subnets/${netuid}/alpha-pools/${key}`,
+        { signal },
+      );
       const h = isRecord(holders.data) ? holders.data : {};
-      const p = isRecord(history.data) ? history.data : {};
       return {
         data: {
           holder_count: firstFiniteNumber(h.holder_count) ?? null,
@@ -10319,21 +10314,60 @@ export const alphaPoolDetailQuery = (netuid: number, hotkey: string) =>
                 : null;
             })
             .filter((row): row is AlphaPoolHolderRow => row !== null),
-          history: (Array.isArray(p.history) ? p.history : [])
-            .map((raw) => {
-              const epoch = isRecord(raw) ? firstFiniteNumber(raw.epoch_block) : undefined;
-              return epoch === undefined || !isRecord(raw)
-                ? null
-                : {
-                    epoch_block: epoch,
-                    alpha_per_share: firstFiniteNumber(raw.alpha_per_share) ?? null,
-                  };
-            })
-            .filter((point): point is AlphaPoolDetail["history"][number] => point !== null),
         },
         meta: holders.meta,
         url: holders.url,
       } as ApiResult<AlphaPoolDetail>;
+    },
+    staleTime: STALE_MED,
+  });
+
+export const alphaPoolHistoryQuery = (netuid: number, hotkey: string, before: number | null) =>
+  queryOptions({
+    queryKey: k("alpha-pool-history", netuid, hotkey, before),
+    queryFn: async ({ signal }) => {
+      const key = ss58PathSegment(hotkey);
+      const params = new URLSearchParams({ limit: "20" });
+      if (before !== null) params.set("before", String(before));
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/subnets/${netuid}/alpha-pools/${key}/history?${params}`,
+        { signal },
+      );
+      const p = isRecord(res.data) ? res.data : {};
+      const history = (Array.isArray(p.history) ? p.history : []).flatMap((raw) => {
+        if (!isRecord(raw)) return [];
+        const block = firstFiniteNumber(raw.block_number);
+        const epoch = firstFiniteNumber(raw.epoch_block);
+        if (block === undefined || epoch === undefined) return [];
+        return [
+          {
+            block_number: block,
+            epoch_block: epoch,
+            captured_at: coerceString(raw.captured_at) ?? null,
+            alpha: coerceString(raw.alpha) ?? null,
+            shares: coerceString(raw.shares) ?? null,
+            alpha_per_share: firstFiniteNumber(raw.alpha_per_share) ?? null,
+          },
+        ];
+      });
+      const count = firstFiniteNumber(p.epoch_count);
+      const next = firstFiniteNumber(p.next_before);
+      return {
+        data: {
+          epoch_count: count === history.length ? count : null,
+          oldest_block: firstFiniteNumber(p.oldest_block) ?? null,
+          newest_block: firstFiniteNumber(p.newest_block) ?? null,
+          next_before:
+            next !== undefined &&
+            next === history.at(-1)?.block_number &&
+            (before === null || next < before)
+              ? next
+              : null,
+          history,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<AlphaPoolHistory>;
     },
     staleTime: STALE_MED,
   });
