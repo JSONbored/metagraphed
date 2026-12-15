@@ -120,27 +120,32 @@ const READ: OwnerLinksRead = {
 };
 
 test("GraphQL returns owner evidence, exact rao, child keys and coverage", async () => {
-  const query = async (netuid: number, read: OwnerLinksRead | null) => {
+  // Select the coverage separately to keep each request within the public
+  // complexity budget. Together the selections cover the complete answer.
+  const query = async (
+    netuid: number,
+    read: OwnerLinksRead | null,
+    coverageOnly = false,
+  ) => {
+    const fields = coverageOnly
+      ? `coverage {
+          relations_from relations_through relations_derived
+          stake_transfers_derived transfers_from transfers_through transfers_folded
+        } transfers_capped stake_transfers_capped cannot_see`
+      : `schema_version netuid observed_block captured_at owner_coldkey
+         owner_hotkey owner_hotkeys { hotkey uids } account_count
+         accounts {
+           coldkey verdict evidence { kind source_url observed_at }
+           hotkeys { hotkey uids } holds_uid holds_stake
+           links { relation method block_number event_index last_block transfers amount_rao }
+         }
+         owner_child_keys { parent child proportion since_block }`;
     const res = await handleGraphQLRequest(
       new Request("https://api.metagraph.sh/api/v1/graphql", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          query: `{ subnet_owner_links(netuid: ${netuid}) {
-            schema_version netuid observed_block captured_at owner_coldkey
-            owner_hotkey owner_hotkeys { hotkey uids } account_count
-            accounts {
-              coldkey verdict evidence { kind source_url observed_at }
-              hotkeys { hotkey uids } holds_uid holds_stake
-              links { relation method block_number event_index last_block transfers amount_rao }
-            }
-            owner_child_keys { parent child proportion since_block }
-            coverage {
-              relations_from relations_through relations_derived
-              stake_transfers_derived transfers_from transfers_through transfers_folded
-            }
-            transfers_capped stake_transfers_capped cannot_see
-          } }`,
+          query: `{ subnet_owner_links(netuid: ${netuid}) { ${fields} } }`,
         }),
       }),
       {
@@ -152,9 +157,14 @@ test("GraphQL returns owner evidence, exact rao, child keys and coverage", async
   };
   for (const read of [READ, { ...READ, accounts: [] }, null]) {
     const answer = await query(7, read);
+    const coverage = await query(7, read, true);
     assert.equal(answer.errors, undefined);
+    assert.equal(coverage.errors, undefined);
     assert.deepEqual(
-      (answer.data as Row).subnet_owner_links,
+      {
+        ...((answer.data as Row).subnet_owner_links as Row),
+        ...((coverage.data as Row).subnet_owner_links as Row),
+      },
       buildSubnetOwnerLinks(read, 7),
     );
   }
