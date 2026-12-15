@@ -12510,11 +12510,18 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
           "Argument `netuid` must be an integer in the u16 range 0..65535.",
         );
       }
-      const parsed = GetSubnetBurnHistoryInputSchema.safeParse(args);
+      const label = requireWindowArgument(
+        args,
+        BURN_HISTORY_WINDOWS,
+        DEFAULT_BURN_HISTORY_WINDOW,
+      );
+      const parsed = GetSubnetBurnHistoryInputSchema.safeParse({
+        ...args,
+        window: label,
+      });
       if (!parsed.success)
         throw toolError("invalid_params", "Invalid registration cost page.");
-      const { before, series, limit, window } = parsed.data;
-      const label = window ?? DEFAULT_BURN_HISTORY_WINDOW;
+      const { before, series, limit } = parsed.data;
       const take = limit ?? BURN_HISTORY_MAX_POINTS;
       const page = await loadSubnetBurnHistory(
         readStore(ctx.env, SUBNET_BURN_HISTORY_TABLES),

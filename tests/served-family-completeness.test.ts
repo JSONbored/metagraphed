@@ -1277,7 +1277,8 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   },
   // A subnet's metagraph for a UTC day on which its epoch did not run (root
   // runs none): the metagraph family writes the day's first pass, and the
-  // daily neuron, burn and axon reads take it through state.metagraph_history.
+  // neuron and axon reads use the view. Burn history bounds each source
+  // separately before combining the latest, daily and epoch records.
   "0122_metagraph_day_passes.sql": {
     tables: ["state.metagraph_day_passes"],
     anchors: [
@@ -1291,7 +1292,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
       {
         file: "src/db/subnet-history-state.ts",
-        symbol: "FROM metagraph_history",
+        symbol: "FROM metagraph_day_passes",
       },
     ],
   },
