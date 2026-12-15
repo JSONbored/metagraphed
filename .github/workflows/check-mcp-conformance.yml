@@ -93,7 +93,7 @@ jobs:
             node scripts/verify-archive-reads.ts "$HISTORY_PHASE" | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "emission-inputs" ]]; then
             unset MCP_PROBE_TOKEN MCP_PROBE_CLIENT_ID MCP_PROBE_CLIENT_SECRET
-            revision=04fb42780e2d03bab4274406be23ad89fd713c1b
+            revision=0143810fc7cae44dc22dfda13204c8aeacc75e1c
             git fetch --no-tags --depth=1 origin "$revision"
             git worktree add --detach "$RUNNER_TEMP/emission-reader" FETCH_HEAD
             test "$(git -C "$RUNNER_TEMP/emission-reader" rev-parse HEAD)" = "$revision"

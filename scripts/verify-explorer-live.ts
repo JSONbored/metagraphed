@@ -113,7 +113,7 @@ async function control(netuid: number) {
   assert.equal(board.king, board.leaderboard[0].hotkey);
   assert.equal(c.block_hash, await rpc("chain_getBlockHash", [block]));
   assert.equal(c.spec_version, (await rpc("state_getRuntimeVersion", [c.block_hash])).specVersion);
-  assert.equal(c.spec_version, 502);
+  assert.equal(c.spec_version, 506);
   const suffix = Buffer.alloc(2);
   suffix.writeUInt16LE(netuid);
   const key = accountIdFromSs58(board.king)!;
@@ -542,9 +542,18 @@ async function ranks() {
 
 async function activeIds() {
   const emission = await check("chain/emission-pipeline?limit=512","emission_pipeline",{limit:512},`
-    chain_state { block block_hash active_subnets subnet_limit available_slots pruning_required }
+    chain_state { block block_hash active_subnets subnet_limit available_slots pruning_required emission_bar_rank }
     verification { verified checks { name ok } }
-    subnets { netuid emission_enabled ineligible_reason final_share }`);
+    subnets { netuid emission_enabled ineligible_reason emission_share miner_burned weighted_share final_share tao_total }`);
+  assert.ok(emission.chain_state.block >= 9729426);
+  assert.ok(emission.verification.checks.some((v:any)=>v.name==="individual_shares_match_tao_channels" && v.ok));
+  assert.ok(emission.subnets.some((r:any)=>r.miner_burned>0 && r.emission_share>0));
+  const total = emission.subnets.reduce((sum:number,r:any)=>sum+(r.tao_total??0),0);
+  assert.ok(total>0);
+  for (const r of emission.subnets) {
+    assert.equal(r.weighted_share,r.emission_share);
+    assert.ok(Math.abs((r.final_share??0)-(r.tao_total??0)/total)<=0.0002);
+  }
   assert.equal(emission.verification.verified,true);
   assert.ok(emission.verification.checks.length >= 4 && emission.verification.checks.every((v:any)=>v.ok));
   const hash = await rpc("chain_getBlockHash",[emission.chain_state.block]);

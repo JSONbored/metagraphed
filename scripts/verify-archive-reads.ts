@@ -79,11 +79,15 @@ async function closes() {
   console.log(JSON.stringify({finalized, closes: plan, first_live: []}));
 }
 
-async function emission() {
+async function emission(height?: number) {
   const {checkEmissionDrift} = await import(pathToFileURL(join(process.argv[3]!, "src/emission-drift-check.ts")).href);
-  const hash = await get("chain_getFinalizedHead", []);
+  const hash = height ? await get("chain_getBlockHash", [height]) : await get("chain_getFinalizedHead", []);
   const header = await get("chain_getHeader", [hash]);
   const parent = header.parentHash;
+  const runtime = await get("state_getRuntimeVersion",[parent]);
+  const number = Number(header.number);
+  assert.equal(runtime.specVersion, number >= 9729426 ? 506 : 502);
+  if (height) assert.equal(number,height);
   const active = new Set<string>();
   const maps = new Map<string, string>();
   const added = prefix("SubtensorModule", "NetworksAdded");
@@ -116,6 +120,17 @@ async function emission() {
   const {summary,reasons} = await checkEmissionDrift({rpcUrl:url,fetchImpl});
   console.log(JSON.stringify({hash,parent,active:active.size,child:[...maps.values()].filter(h=>h===hash).length,maps:maps.size,summary,reasons}));
   assert.equal(summary.block_number,Number(header.number));
+  assert.equal(summary.rank,48);
+  if (number%360===0) assert.ok(Math.abs(summary.theta-summary.theta_recomputed) < 1e-8);
+  if (!height) {
+    const requested = ["IsShortingEnabled","IsLongingEnabled","IsBuyLongingEnabled","TotalPositions","ShortFunding","ShortYieldPerRootProportion","LongYieldPerRootProportion"];
+    const keys = requested.map(k=>prefix("Lending",k));
+    const [page] = await get("state_queryStorageAt",[keys,hash]);
+    assert.equal(page.block,hash);
+    const values = new Map(page.changes);
+    assert.equal(values.size,keys.length);
+    console.log(JSON.stringify({block:number,hash,lending:Object.fromEntries(requested.map((k,i)=>[k,values.get(keys[i])]))}));
+  }
   assert.equal([...maps.values()].filter(h=>h===hash).length,2);
   assert.equal(maps.size,8);
   assert.ok(active.has("0000") && active.has("8b00"));
@@ -123,5 +138,7 @@ async function emission() {
 }
 
 if (process.argv[2] === "balance-closes") await closes();
-else if (process.argv[2] === "emission-inputs") await emission();
+else if (process.argv[2] === "emission-inputs") {
+  for (const block of [9729425,9729426,9729612,9729720,undefined]) await emission(block);
+}
 else throw Error("unknown archive probe");
