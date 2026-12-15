@@ -234,6 +234,45 @@ async function action(netuid: number, block: number, index: number, kind: string
   for (const k of ["price_at_tx","price_basis","usd_at_tx","usd_basis"]) assert.equal(item[k] ?? null,null);
 }
 
+async function cursors() {
+  // Replay the two production continuations. Anchor the lock interval so a
+  // new lock or a newly indexed prior registration cannot change its bounds.
+  const cases = [
+    { path:"events", field:"subnet_events", key:"events", count:"event_count",
+      args:{kind:"StakeLocked", limit:3, block_start:9568319, block_end:9635632},
+      cursor:"1796223012000.9634912.157",
+      fields:"events { block_number event_index event_kind netuid hotkey coldkey alpha_amount observed_at }",
+      blocks:[9634552,9634192,9633832,9633472,9633112,9632752,9632392,9632032,9631672] },
+    { path:"identity-history", field:"subnet_identity_history", key:"entries", count:"entry_count",
+      args:{limit:2}, cursor:"9588596.7",
+      fields:"entries { block_number observed_at subnet_name identity_hash }",
+      blocks:[9569370,9568341,7825582,5968713,5078510] },
+  ];
+  for (const test of cases) {
+    let cursor = test.cursor;
+    const seen: number[] = [];
+    for (let i=0; i<6; i++) {
+      const filter: Params = { ...test.args, cursor };
+      const page = await check("subnets/7/" + test.path + "?" + params(filter), test.field,
+        {netuid:7,...filter}, "schema_version netuid limit offset next_cursor " + test.count + " " + test.fields);
+      assert.equal(page[test.count],page[test.key].length);
+      const blocks = page[test.key].map((e:any)=>e.block_number);
+      assert.deepEqual(blocks,test.blocks.slice(seen.length,seen.length + test.args.limit));
+      seen.push(...blocks);
+      console.log(JSON.stringify({field:test.field,cursor,blocks,next:page.next_cursor}));
+      if (page.next_cursor == null) {
+        assert.ok(blocks.length < test.args.limit);
+        cursor = "";
+        break;
+      }
+      assert.notEqual(page.next_cursor,cursor);
+      cursor = page.next_cursor;
+    }
+    assert.equal(cursor,"");
+    assert.deepEqual(seen,test.blocks);
+  }
+}
+
 async function balances() {
   const ss58 = "5D9jTyxtJNjKyNFfgaS5BRqQ4medQHA2F77merBjq82xX3Az";
   const path = "accounts/" + ss58 + "/balance/history";
@@ -289,6 +328,8 @@ async function balances() {
 await prepareMcpProbe(endpoint);
 if (phase === "balance-pages") {
   await balances();
+} else if (phase === "cursor") {
+  await cursors();
 } else if (phase === "control") {
   await control(7);
   await control(74);
