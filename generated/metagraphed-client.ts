@@ -1379,8 +1379,10 @@ export const QUERY_ENUM_SUBNETS_MOVERS__SORT = ["stake","emission","validators",
 export const QUERY_ENUM_SUBNETS_MOVERS__WINDOW = ["7d","30d","90d"] as const;
 /** /api/v1/subnets/{netuid}/axon-removals `window`. */
 export const QUERY_ENUM_SUBNETS_BY_NETUID_AXON_REMOVALS__WINDOW = ["7d","30d"] as const;
+/** /api/v1/subnets/{netuid}/burn/history `series`. */
+export const QUERY_ENUM_SUBNETS_BY_NETUID_BURN_HISTORY__SERIES = ["timed","metagraph"] as const;
 /** /api/v1/subnets/{netuid}/burn/history `window`. */
-export const QUERY_ENUM_SUBNETS_BY_NETUID_BURN_HISTORY__WINDOW = ["24h","7d","30d","90d"] as const;
+export const QUERY_ENUM_SUBNETS_BY_NETUID_BURN_HISTORY__WINDOW = ["24h","7d","30d","90d","all"] as const;
 /** /api/v1/subnets/{netuid}/candidates `confidence`. */
 export const QUERY_ENUM_SUBNETS_BY_NETUID_CANDIDATES__CONFIDENCE = ["low","medium","high"] as const;
 /** /api/v1/subnets/{netuid}/candidates `format`. */
@@ -2198,6 +2200,7 @@ export const QUERY_PARAMETER_ENUMS = {
     "window": QUERY_ENUM_SUBNETS_BY_NETUID_AXON_REMOVALS__WINDOW,
   },
   "/api/v1/subnets/{netuid}/burn/history": {
+    "series": QUERY_ENUM_SUBNETS_BY_NETUID_BURN_HISTORY__SERIES,
     "window": QUERY_ENUM_SUBNETS_BY_NETUID_BURN_HISTORY__WINDOW,
   },
   "/api/v1/subnets/{netuid}/candidates": {

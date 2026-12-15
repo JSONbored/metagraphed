@@ -285,7 +285,13 @@ export function createSubnetHistoryReads(
       if (!(await observed("metagraph"))) return null;
       // The newest pass can also be the last epoch. Union on the actual
       // observation, then attach only the registration covering that block.
-      return state.query<Record<string, unknown>>(
+      return state.query<{
+        observed_at: number;
+        burn_tao: number;
+        block_number: number;
+        epoch_block: number;
+        registered_at_block: number | null;
+      }>(
         `WITH bounds AS (
            SELECT ?::integer AS id, to_timestamp(?::float8 / 1000) AS lo,
              to_timestamp(?::float8 / 1000) AS hi
