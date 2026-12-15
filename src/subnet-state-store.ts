@@ -129,7 +129,8 @@ export interface SubnetConfirmation {
 }
 
 /** What one subnet's timeline rests on. `walk` is the subnet-history walk's
- * record for the netuid (migration 0128), null before one lands: the rows
+ * record for the netuid (migration 0128), including a verified empty
+ * prefix for a first allocation after a complete keyspace walk. The rows
  * before a floor are the walk's, the rest the forward lanes'. `times` maps
  * each boundary block the read knows the time of to epoch ms. */
 export interface SubnetTimelineRead {

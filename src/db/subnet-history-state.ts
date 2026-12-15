@@ -20,6 +20,7 @@
 // block; src/subnet-timeline.ts turns them into entries.
 
 import { confirmSubnetChanges } from "./subnet-change-evidence.ts";
+import { walkFirstRegistrations } from "./subnet-first-registration.ts";
 import { encodeAccountId32 } from "../ss58.ts";
 import type { SubnetTimelineRead } from "../subnet-state-store.ts";
 import { SUBNET_IDENTITY_FIELDS } from "./state-sync-sql.ts";
@@ -269,6 +270,8 @@ export function createSubnetHistoryReads(
     for (const [height, time] of await times([...blocks]))
       timesAt[height] = time;
     await confirmSubnetChanges(chain, reads);
+    // An unavailable coverage proof leaves the first observation intact.
+    await walkFirstRegistrations(state, chain, reads).catch(() => undefined);
     return { observed_block: common.block, observed_ms: common.ms, reads };
   }
 
