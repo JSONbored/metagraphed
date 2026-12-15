@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolvePriceAtTx } from "../src/price-at-tx.ts";
+import { resolvePriceAtTx, withUsdAtTx } from "../src/price-at-tx.ts";
 
 const row = (over: Record<string, unknown> = {}) => ({
   netuid: 64,
@@ -9,6 +9,45 @@ const row = (over: Record<string, unknown> = {}) => ({
 });
 
 describe("resolvePriceAtTx (#8369)", () => {
+  it("preserves absent consideration without losing measured zero", () => {
+    for (const amount_tao of [null, undefined, "", "  ", false, []]) {
+      expect(resolvePriceAtTx(row({ amount_tao }))).toEqual({
+        price_at_tx: null,
+        price_basis: null,
+      });
+    }
+    for (const amount_tao of [0, "0"]) {
+      expect(resolvePriceAtTx(row({ amount_tao }))).toEqual({
+        price_at_tx: 0,
+        price_basis: "trade_exact",
+      });
+    }
+  });
+
+  it("never quotes lock actions as trades, even with a USD observation", () => {
+    const observed_at = "2026-12-01T10:00:00.000Z";
+    const rates = new Map([[Date.parse(observed_at), { usd_per_tao: 250 }]]);
+    for (const event_kind of [
+      "StakeLocked",
+      "StakeUnlocked",
+      "LockMoved",
+      "PerpetualLockUpdated",
+    ]) {
+      for (const amount_tao of [null, 0, 1]) {
+        const price = resolvePriceAtTx(row({ event_kind, amount_tao }));
+        expect(withUsdAtTx([{ observed_at, ...price }], rates)).toEqual([
+          {
+            observed_at,
+            price_at_tx: null,
+            price_basis: null,
+            usd_at_tx: null,
+            usd_basis: null,
+          },
+        ]);
+      }
+    }
+  });
+
   it("resolves the trade's own execution price from both legs", () => {
     expect(resolvePriceAtTx(row({ amount_tao: 10, alpha_amount: 4 }))).toEqual({
       price_at_tx: 2.5,

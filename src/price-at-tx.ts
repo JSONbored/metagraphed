@@ -119,6 +119,9 @@ function positiveFinite(value: unknown): number | null {
 // arithmetically safe to carry, so only non-finite values are rejected —
 // same guard as subnet-ohlc.ts's finiteAmount.
 function finiteAmount(value: unknown): number | null {
+  // Number(null), Number(false) and Number(" ") would invent a zero leg.
+  if (typeof value !== "number" && (typeof value !== "string" || !value.trim()))
+    return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
 }
@@ -156,6 +159,14 @@ export function resolvePriceAtTx(
     }
   }
 
+  // A lock changes conviction support. It never executes a pool trade.
+  switch (row.event_kind) {
+    case "StakeLocked":
+    case "StakeUnlocked":
+    case "LockMoved":
+    case "PerpetualLockUpdated":
+      return { price_at_tx: null, price_basis: null };
+  }
   const alpha = positiveFinite(row.alpha_amount);
   const tao = finiteAmount(row.amount_tao);
   if (alpha === null || tao === null)

@@ -98,6 +98,7 @@ const ACCOUNT_KEYS = new Set([
   "old_coldkey",
   "origin_coldkey",
   "destination_coldkey",
+  "origin_hotkey",
   "destination_hotkey",
 ]);
 
