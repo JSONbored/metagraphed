@@ -2601,12 +2601,12 @@ export type ChainStakeTransfersSubnet = {
 export type ChainStateLending = {
   __typename?: 'ChainStateLending';
   buy_longing_enabled: Scalars['Boolean']['output'];
-  long_yield_multiplier: Scalars['Int']['output'];
+  long_yield_multiplier: Scalars['Float']['output'];
   longing_enabled: Scalars['Boolean']['output'];
   short_funding: Scalars['String']['output'];
-  short_yield_multiplier: Scalars['Int']['output'];
+  short_yield_multiplier: Scalars['Float']['output'];
   shorting_enabled: Scalars['Boolean']['output'];
-  total_positions: Scalars['Int']['output'];
+  total_positions: Scalars['Float']['output'];
 };
 
 export type ChainSubnetChange = {
@@ -3607,6 +3607,7 @@ export type DomainSummary = {
 
 export type EconomicsList = {
   __typename?: 'EconomicsList';
+  chain_state?: Maybe<EmissionPipelineChainState>;
   next_cursor?: Maybe<Scalars['String']['output']>;
   subnets: Array<SubnetEconomics>;
   summary?: Maybe<EconomicsSummary>;
@@ -14966,12 +14967,12 @@ export type ChainStakeTransfersSubnetResolvers<ContextType = GqlContext, ParentT
 
 export type ChainStateLendingResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainStateLending'] = ResolversParentTypes['ChainStateLending']> = ResolversObject<{
   buy_longing_enabled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
-  long_yield_multiplier?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  long_yield_multiplier?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   longing_enabled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   short_funding?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  short_yield_multiplier?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  short_yield_multiplier?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   shorting_enabled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
-  total_positions?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  total_positions?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 }>;
 
 export type ChainSubnetChangeResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainSubnetChange'] = ResolversParentTypes['ChainSubnetChange']> = ResolversObject<{
@@ -15710,6 +15711,7 @@ export type DomainSummaryResolvers<ContextType = GqlContext, ParentType extends 
 }>;
 
 export type EconomicsListResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['EconomicsList'] = ResolversParentTypes['EconomicsList']> = ResolversObject<{
+  chain_state?: Resolver<Maybe<ResolversTypes['EmissionPipelineChainState']>, ParentType, ContextType>;
   next_cursor?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   subnets?: Resolver<Array<ResolversTypes['SubnetEconomics']>, ParentType, ContextType>;
   summary?: Resolver<Maybe<ResolversTypes['EconomicsSummary']>, ParentType, ContextType>;

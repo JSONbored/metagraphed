@@ -10266,13 +10266,13 @@ export interface components {
             /** @description Finalized Lending settings and total open positions across subnets. Yield multipliers apply to the root proportion, not annualized returns. Missing on older captures. */
             lending?: {
                 buy_longing_enabled: boolean;
-                long_yield_multiplier: number;
+                long_yield_multiplier: components["schemas"]["ChainU32"];
                 longing_enabled: boolean;
                 /** @enum {string} */
                 short_funding: "lift" | "mint";
-                short_yield_multiplier: number;
+                short_yield_multiplier: components["schemas"]["ChainU32"];
                 shorting_enabled: boolean;
-                total_positions: number;
+                total_positions: components["schemas"]["ChainU32"];
             };
             /** @description SubtensorModule.NetworkImmunityPeriod -- how many blocks after registration a subnet cannot be deregistered. Null on a blob captured before this read existed. */
             network_immunity_period?: number | null;
@@ -10551,6 +10551,7 @@ export interface components {
             /** @description True when covered_days is short of requested_days because the store does not reach back that far. It matters in ONE direction: turnover compares the window's endpoints, so a shortened span reports LOWER churn and HIGHER stability -- a network that replaced its whole validator set over a quarter reads as a calm month. NULL when the bounds could not be resolved at all, never false, which would assert a window nobody measured was complete. */
             window_truncated: boolean | null;
         };
+        ChainU32: number;
         /** @description An unsigned 64-bit integer read from chain storage. Published as Float in GraphQL: the runtime's range exceeds that of GraphQL's Int. */
         ChainU64: number;
         /** @description Network-wide validator weight-setting activity over a lookback window, summed live from the account_events WeightsSet stream. Mirrors GET /api/v1/chain/weights. */

@@ -36191,11 +36191,7 @@
               "buy_longing_enabled": {
                 "type": "boolean"
               },
-              "long_yield_multiplier": {
-                "maximum": 4294967295,
-                "minimum": 0,
-                "type": "integer"
-              },
+              "long_yield_multiplier": { "$ref": "#/components/schemas/ChainU32" },
               "longing_enabled": {
                 "type": "boolean"
               },
@@ -36206,19 +36202,11 @@
                 ],
                 "type": "string"
               },
-              "short_yield_multiplier": {
-                "maximum": 4294967295,
-                "minimum": 0,
-                "type": "integer"
-              },
+              "short_yield_multiplier": { "$ref": "#/components/schemas/ChainU32" },
               "shorting_enabled": {
                 "type": "boolean"
               },
-              "total_positions": {
-                "maximum": 4294967295,
-                "minimum": 0,
-                "type": "integer"
-              }
+              "total_positions": { "$ref": "#/components/schemas/ChainU32" }
             },
             "required": [
               "shorting_enabled",
@@ -37562,6 +37550,11 @@
           "subnets"
         ],
         "type": "object"
+      },
+      "ChainU32": {
+        "maximum": 4294967295,
+        "minimum": 0,
+        "type": "integer"
       },
       "ChainU64": {
         "description": "An unsigned 64-bit integer read from chain storage. Published as Float in GraphQL: the runtime's range exceeds that of GraphQL's Int.",

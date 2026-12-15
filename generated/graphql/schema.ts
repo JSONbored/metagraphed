@@ -7139,10 +7139,83 @@ type AdapterArtifactSnapshot {
 }
 
 type EconomicsList {
+  chain_state: EmissionPipelineChainState
   subnets: [SubnetEconomics!]!
   summary: EconomicsSummary
   total: Int!
   next_cursor: String
+}
+
+"""
+The chain state the decomposition's inputs were pinned to. theta/q/h are read AS STORED at this block -- the runtime gates with the stored bar between its 360-block recomputes, so a live read is the wrong number for 359 blocks out of 360.
+"""
+type EmissionPipelineChainState {
+  block: Int!
+
+  """
+  The block hash, so the pinning is exact -- a height alone is ambiguous across a reorg.
+  """
+  block_hash: String!
+  total_issuance_tao: Float!
+
+  """theta. Null when the bar is unset, which disables the gate outright."""
+  emission_gate_bar: Float
+  emission_bar_quantile: Float
+
+  """
+  A positive rank selects the Nth largest positive share for the gate bar. Zero selects cumulative mass. Older captures may omit this setting.
+  """
+  emission_bar_rank: Int
+
+  """
+  Finalized Lending settings and total open positions across subnets. Yield multipliers apply to the root proportion, not annualized returns. Missing on older captures.
+  """
+  lending: ChainStateLending
+
+  """
+  h. Null means the runtime default 3, NOT zero -- h = 0 makes the Hill gate a constant 0.5 for every subnet.
+  """
+  emission_gate_exponent: Int
+
+  """Active NetworksAdded entries excluding root at this finalized block."""
+  active_subnets: Int
+
+  """Stored SubnetLimit for non-root registrations. Null when unset."""
+  subnet_limit: Int
+
+  """Dissolved registrations whose slots remain occupied during cleanup."""
+  subnets_in_cleanup: Int
+
+  """Registrations waiting in NetworkRegistrationQueue at this block."""
+  queued_registrations: Int
+
+  """
+  Unused capacity before pending registrations. Excludes slots in cleanup.
+  """
+  available_slots: Int
+
+  """
+  Whether a new eligible registration would require a pruning candidate at this block. This does not predict a registration or guarantee a removal.
+  """
+  pruning_required: Boolean
+
+  """
+  SubtensorModule.NetworkImmunityPeriod -- how many blocks after registration a subnet cannot be deregistered. Null on a blob captured before this read existed.
+  """
+  network_immunity_period: Int
+}
+
+"""
+Finalized Lending settings and total open positions across subnets. Yield multipliers apply to the root proportion, not annualized returns. Missing on older captures.
+"""
+type ChainStateLending {
+  shorting_enabled: Boolean!
+  longing_enabled: Boolean!
+  buy_longing_enabled: Boolean!
+  short_funding: String!
+  total_positions: Float!
+  short_yield_multiplier: Float!
+  long_yield_multiplier: Float!
 }
 
 type EconomicsSummary {
@@ -10544,78 +10617,6 @@ type EmissionPipeline {
   Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.
   """
   field_sources: JSON!
-}
-
-"""
-The chain state the decomposition's inputs were pinned to. theta/q/h are read AS STORED at this block -- the runtime gates with the stored bar between its 360-block recomputes, so a live read is the wrong number for 359 blocks out of 360.
-"""
-type EmissionPipelineChainState {
-  block: Int!
-
-  """
-  The block hash, so the pinning is exact -- a height alone is ambiguous across a reorg.
-  """
-  block_hash: String!
-  total_issuance_tao: Float!
-
-  """theta. Null when the bar is unset, which disables the gate outright."""
-  emission_gate_bar: Float
-  emission_bar_quantile: Float
-
-  """
-  A positive rank selects the Nth largest positive share for the gate bar. Zero selects cumulative mass. Older captures may omit this setting.
-  """
-  emission_bar_rank: Int
-
-  """
-  Finalized Lending settings and total open positions across subnets. Yield multipliers apply to the root proportion, not annualized returns. Missing on older captures.
-  """
-  lending: ChainStateLending
-
-  """
-  h. Null means the runtime default 3, NOT zero -- h = 0 makes the Hill gate a constant 0.5 for every subnet.
-  """
-  emission_gate_exponent: Int
-
-  """Active NetworksAdded entries excluding root at this finalized block."""
-  active_subnets: Int
-
-  """Stored SubnetLimit for non-root registrations. Null when unset."""
-  subnet_limit: Int
-
-  """Dissolved registrations whose slots remain occupied during cleanup."""
-  subnets_in_cleanup: Int
-
-  """Registrations waiting in NetworkRegistrationQueue at this block."""
-  queued_registrations: Int
-
-  """
-  Unused capacity before pending registrations. Excludes slots in cleanup.
-  """
-  available_slots: Int
-
-  """
-  Whether a new eligible registration would require a pruning candidate at this block. This does not predict a registration or guarantee a removal.
-  """
-  pruning_required: Boolean
-
-  """
-  SubtensorModule.NetworkImmunityPeriod -- how many blocks after registration a subnet cannot be deregistered. Null on a blob captured before this read existed.
-  """
-  network_immunity_period: Int
-}
-
-"""
-Finalized Lending settings and total open positions across subnets. Yield multipliers apply to the root proportion, not annualized returns. Missing on older captures.
-"""
-type ChainStateLending {
-  shorting_enabled: Boolean!
-  longing_enabled: Boolean!
-  buy_longing_enabled: Boolean!
-  short_funding: String!
-  total_positions: Int!
-  short_yield_multiplier: Int!
-  long_yield_multiplier: Int!
 }
 
 """
