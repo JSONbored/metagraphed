@@ -27,6 +27,7 @@ test.describe("Subnet detail secondary query states", () => {
       "Market & stake",
       "Participants",
       "Activity",
+      "Ownership",
       "Build & API",
     ]);
     const anchors = await page
@@ -40,6 +41,7 @@ test.describe("Subnet detail secondary query states", () => {
       "validators",
       "participation",
       "activity",
+      "ownership",
       "timeline",
       "surfaces",
     ]);

@@ -44,7 +44,7 @@ export function ChangeKind({
   );
 }
 
-function Account({ ss58 }: { ss58: string }) {
+export function Account({ ss58 }: { ss58: string }) {
   return (
     <Link className="break-all underline underline-offset-2" to="/accounts/$ss58" params={{ ss58 }}>
       {ss58}
@@ -52,7 +52,7 @@ function Account({ ss58 }: { ss58: string }) {
   );
 }
 
-function Block({ height }: { height: number }) {
+export function Block({ height }: { height: number }) {
   return (
     <Link
       className="underline underline-offset-2"
@@ -89,7 +89,9 @@ function ChangeBody({ entry }: { entry: SubnetTimelineEntry }) {
               ? "Owner at registration"
               : entry.event_method === "ColdkeySwapped"
                 ? "Owner coldkey swapped"
-                : "Owner keys changed"}
+                : entry.event_method === "SubnetOwnerChanged"
+                  ? "Subnet ownership transferred"
+                  : "Owner keys changed"}
           </p>
           {[
             ["Coldkey", entry.previous_owner_coldkey, entry.owner_coldkey],

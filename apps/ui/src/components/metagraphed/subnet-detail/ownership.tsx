@@ -1,0 +1,195 @@
+import { FactStrip, SectionHead, type FactCells } from "@jsonbored/ui-kit";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useNearViewport } from "@/hooks/use-near-viewport";
+import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
+import { formatNumber } from "@/lib/metagraphed/format";
+import { subnetConvictionQuery } from "@/lib/metagraphed/queries";
+import type { SubnetControl, SubnetConviction } from "@/lib/metagraphed/types";
+import { shortKey } from "@/lib/metagraphed/validator-operators";
+import { ErrorState } from "../states";
+import { Account, Block } from "../subnet-change";
+import { LockActions } from "./lock-actions";
+
+const statusLabel = {
+  no_locks: "No active locks",
+  owner_leads: "The current owner leads",
+  age_restricted: "Registration too recent for a transfer",
+  no_eligible_alpha: "No eligible alpha",
+  below_threshold: "Challenger below the threshold",
+  at_boundary: "Too close to the threshold to call",
+  threshold_exceeded: "Threshold exceeded · transfer unconfirmed",
+} satisfies Record<SubnetControl["status"], string>;
+
+function exactAlpha(raw: string) {
+  const digits = raw.padStart(10, "0");
+  return `${digits.slice(0, -9)}.${digits.slice(-9)} α`;
+}
+
+function Wallet({ label, address }: { label: string; address: string }) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-2">
+      <dt className="text-ink-muted">{label}</dt>
+      <dd>
+        <Link
+          to="/accounts/$ss58"
+          params={{ ss58: address }}
+          className="mg-focus-ring inline-block min-h-11 py-2 font-mono underline underline-offset-2"
+          aria-label={`${label} ${address}`}
+        >
+          {shortKey(address)}
+        </Link>
+      </dd>
+    </div>
+  );
+}
+
+function Standing({ board, control }: { board: SubnetConviction; control: SubnetControl }) {
+  const leader = board.leaderboard[0];
+  const challenger = control.leader_coldkey && control.leader_coldkey !== control.owner_coldkey;
+  const gap = control.gap_alpha;
+  const ageMet = board.queried_at_block! >= control.eligible_at;
+  const cells: FactCells = [
+    {
+      label: "Locked for leader",
+      value: leader ? `${formatNumber(leader.locked_mass / 1e9)} α` : "—",
+    },
+    {
+      label: "Matured conviction",
+      value: leader ? `${formatNumber(leader.conviction / 1e9)} α` : "—",
+    },
+    {
+      label: "Share of eligible supply",
+      value: control.leader_percent == null ? "—" : `${formatNumber(control.leader_percent)}%`,
+    },
+    { label: "Required share", value: `> ${formatNumber(control.threshold_percent)}%` },
+  ];
+  return (
+    <div className="grid min-w-0 gap-3">
+      <div>
+        <h3 className="font-medium">{statusLabel[control.status]}</h3>
+        <dl className="flex flex-wrap gap-x-6">
+          <Wallet label="Registered owner" address={control.owner_coldkey} />
+          {challenger ? (
+            <Wallet label="Challenger" address={control.leader_coldkey!} />
+          ) : null}
+        </dl>
+      </div>
+      {leader ? <FactStrip cells={cells} variant="grid" /> : null}
+      <p>
+        {challenger && gap != null && control.status !== "at_boundary" ? (
+          <>
+            The leader is {formatNumber(Math.abs(gap))} α of conviction{" "}
+            {gap > 0 ? "below" : "above"} the threshold.{" "}
+          </>
+        ) : null}
+        {ageMet ? (
+          "This registration meets the age requirement."
+        ) : (
+          <>The age requirement first clears at block {formatNumber(control.eligible_at)}.</>
+        )}
+      </p>
+      <p className="text-ink-muted">
+        Holders lock alpha behind a hotkey. A challenger’s support matures over time. The owner’s
+        hotkey gets full credit for its remaining locks. A change requires one hotkey to exceed the
+        threshold at a successful epoch. Scores are calculated from the locks and rates at the
+        finalized block.
+      </p>
+      <details>
+        <summary className="mg-focus-ring min-h-11 cursor-pointer py-2">
+          Keys, supply and lock evidence
+        </summary>
+        <div className="grid min-w-0 gap-2 break-words">
+          <p>
+            Owner coldkey · <Account ss58={control.owner_coldkey} />
+          </p>
+          <p>
+            Owner hotkey · <Account ss58={board.owner_hotkey!} />
+          </p>
+          {challenger ? (
+            <p>
+              Leading coldkey · <Account ss58={control.leader_coldkey!} />
+            </p>
+          ) : null}
+          <p>
+            Registered at <Block height={control.registered_at} />
+          </p>
+          <dl className="grid gap-1">
+            {[
+              ["Outstanding", control.alpha_out_raw],
+              ["Less protocol holdings", control.protocol_alpha_raw],
+              ["Less burned", control.burned_alpha_raw],
+              ["Eligible supply", control.eligible_alpha_raw],
+            ].map(([label, amount]) => (
+              <div key={label} className="flex flex-wrap justify-between gap-x-2">
+                <dt className="text-ink-muted">{label}</dt>
+                <dd className="tabular-nums">{exactAlpha(amount!)}</dd>
+              </div>
+            ))}
+          </dl>
+          {leader ? (
+            <ol>
+              {board.leaderboard.map((row, i) => (
+                <li key={row.hotkey} className="border-t border-rule py-2">
+                  {i === 0 ? "Leading hotkey" : `Hotkey ${i + 1}`} · <Account ss58={row.hotkey} />
+                  <p className="tabular-nums">
+                    Locked {(row.locked_mass / 1e9).toFixed(9)} α · Estimated conviction{" "}
+                    {(row.conviction / 1e9).toFixed(9)} α
+                  </p>
+                </li>
+              ))}
+            </ol>
+          ) : null}
+          <p className="break-all font-mono text-11">
+            Finney {control.spec_version} · {control.block_hash}
+          </p>
+        </div>
+      </details>
+      <p className="mg-section-note">
+        Finalized · <Block height={board.queried_at_block!} /> ·{" "}
+        <a href="#timeline" className="underline underline-offset-2">
+          See recorded ownership changes
+        </a>
+      </p>
+    </div>
+  );
+}
+
+export function OwnershipSection({ netuid }: { netuid: number }) {
+  const { ref, nearViewport } = useNearViewport<HTMLDivElement>();
+  useRegisterApiSource(nearViewport ? [`/api/v1/subnets/${netuid}/conviction`] : []);
+  const query = useQuery({
+    ...subnetConvictionQuery(netuid),
+    enabled: nearViewport,
+    retry: 0,
+  });
+  const board = query.data?.data;
+  const control = board?.ownership;
+  return (
+    <section id="ownership" className="mg-section-evidence" aria-labelledby="ownership-heading">
+      <SectionHead
+        id="ownership-heading"
+        name="Ownership"
+        question="Who controls the subnet and how close is a change?"
+      />
+      <div className="mg-section-visual" ref={ref}>
+        {!nearViewport || query.isPending ? (
+          <p role="status">Reading finalized ownership…</p>
+        ) : query.isError ? (
+          <ErrorState
+            error={query.error}
+            onRetry={() => void query.refetch()}
+            context="ownership"
+          />
+        ) : board && control && Object.hasOwn(statusLabel, control.status) ? (
+          <Standing board={board} control={control} />
+        ) : (
+          <p className="mg-section-empty">
+            Ownership evidence is incomplete. Check the timeline for recorded changes.
+          </p>
+        )}
+        <LockActions netuid={netuid} registeredAt={control?.registered_at} />
+      </div>
+    </section>
+  );
+}
