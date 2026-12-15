@@ -402,6 +402,69 @@ async function lending() {
   }
 }
 
+async function pricePages() {
+  const netuid = 74;
+  const path = "subnets/"+netuid+"/burn/history?";
+  const fields = "schema_version netuid window series point_count next_before captured_from captured_to window_truncated current_burn_tao change_tao change_pct points { observed_at block_number epoch_block registered_at_block burn_tao }";
+  const hashKey = "0x"+Buffer.concat([storageMapPrefix("SubtensorModule","Burn"),Buffer.from([netuid,0])]).toString("hex");
+  for (const series of ["metagraph","timed"]) {
+    const upper = new Date(Date.now()-3600000).toISOString();
+    const page = async (before:string, limit:number, parity:boolean) => {
+      const query = {window:"all",series,before,limit};
+      const route = path+params(query);
+      const data = parity ? await check(route,"subnet_burn_history",{netuid,...query},fields) : await read(route);
+      assert.equal(data.series,series);
+      assert.equal(data.point_count,data.points.length);
+      assert.ok(data.points.length<=limit);
+      let cursor=before;
+      for (const p of data.points) {
+        assert.ok(p.observed_at < cursor && new Date(p.observed_at).toISOString()===p.observed_at);
+        cursor=p.observed_at;
+        assert.ok(Number.isFinite(p.burn_tao) && p.burn_tao>=0);
+        if (series==="timed") {
+          assert.deepEqual([p.block_number,p.epoch_block,p.registered_at_block],[null,null,null]);
+        } else {
+          assert.ok(p.block_number > 0 && p.epoch_block <= p.block_number);
+          assert.ok(p.registered_at_block===null || p.registered_at_block<=p.block_number);
+        }
+      }
+      assert.equal(data.captured_to,data.points[0]?.observed_at??null);
+      assert.equal(data.captured_from,data.points.at(-1)?.observed_at??null);
+      if (data.next_before) {
+        assert.equal(data.point_count,limit);
+        assert.equal(data.next_before,cursor);
+        assert.equal(data.window_truncated,true);
+      }
+      return data;
+    };
+    const rows:any[]=[];
+    let cursor = upper;
+    for (let i=0;i<64 && cursor;i++) {
+      const item=await page(cursor,1000,false);
+      rows.push(...item.points);
+      cursor=item.next_before;
+    }
+    assert.equal(cursor,null);
+    assert.ok(rows.length>10);
+    assert.equal(new Set(rows.map(p=>p.observed_at)).size,rows.length);
+    for(const start of [0,Math.floor(rows.length/2),Math.max(0,rows.length-5),rows.length]) {
+      const probe = await page(start ? rows[start-1].observed_at : upper,9,true);
+      assert.deepEqual(probe.points,rows.slice(start,start+9));
+      assert.equal(probe.next_before,start+9<rows.length ? rows[start+8].observed_at : null);
+      if(series==="metagraph" && probe.points.length) {
+        const p=probe.points[0];
+        const hash=await rpc("chain_getBlockHash",[p.block_number]);
+        const price=await rpc("state_getStorage",[hashKey,hash]);
+        assert.match(price,/^0x[0-9a-f]{16}$/);
+        assert.equal(Number(Buffer.from(price.slice(2),"hex").readBigUInt64LE())/1e9,p.burn_tao);
+        console.log(JSON.stringify({block:p.block_number,hash,price_verified:true}));
+      }
+    }
+    console.log(JSON.stringify({netuid,series,observations:rows.length,newest:rows[0].observed_at,
+      earliest:rows.at(-1).observed_at,exhausted:true,parity:true}));
+  }
+}
+
 async function balances() {
   const owner = "5CzMcP1mkTSbQezt3XzWcqseWcyNCkXZNnchrTE2d72KviEX";
   const hotkey = "5D9jTyxtJNjKyNFfgaS5BRqQ4medQHA2F77merBjq82xX3Az";
@@ -833,7 +896,9 @@ async function newSubnet() {
 }
 
 await prepareMcpProbe(endpoint);
-if (phase === "lending") {
+if (phase === "price-pages") {
+  await pricePages();
+} else if (phase === "lending") {
   await lending();
 } else if (phase === "active-ids") {
   await activeIds();
