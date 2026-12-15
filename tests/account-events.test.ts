@@ -153,6 +153,26 @@ test("INGESTED_EVENT_KINDS accepts the lock and identity kinds", () => {
   }
 });
 
+test("Lending holder filters keep policy and transfer totals separate", () => {
+  const kinds = INGESTED_EVENT_KINDS.filter(
+    (kind) => EVENT_KIND_CATEGORIES[kind] === "lending",
+  );
+  assert.equal(new Set(kinds).size, 23);
+  assert.ok(kinds.includes("PositionClosed"));
+  assert.ok(kinds.includes("LongOpened"));
+  assert.ok(kinds.includes("BuyLongDefaulted"));
+  assert.ok(!INGESTED_EVENT_KINDS.includes("ShortFundingSet"));
+  const out = buildSubnetEventSummary(
+    kinds.map((event_kind) => ({ event_kind, event_count: 1 })),
+    [],
+    77,
+  );
+  assert.equal(out.categories.length, 1);
+  assert.equal(out.categories[0].category, "lending");
+  assert.equal(out.categories[0].event_count, 23);
+  assert.equal(out.categories[0].amount_tao, 0);
+});
+
 test("INGESTED_EVENT_KINDS accepts spec 499's HotkeyDisassociated", () => {
   // disassociate_hotkey's one event names the coldkey and the hotkey it
   // released; the poller decodes both, so ?kind= must accept it and file it
