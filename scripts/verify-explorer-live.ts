@@ -340,7 +340,9 @@ async function lending() {
       return BigInt("0x"+Buffer.from(value.slice(2),"hex").reverse().toString("hex"));
     };
     for(let i=0;i<4;i++) assert.ok(word(i)<=1n);
-    assert.deepEqual(state.lending,{
+    const {terms, ...settings} = state.lending;
+    if (terms !== undefined) assert.ok(terms && typeof terms === "object");
+    assert.deepEqual(settings,{
       shorting_enabled:word(0)===1n, longing_enabled:word(1)===1n, buy_longing_enabled:word(2)===1n,
       short_funding:word(3)===1n?"mint":"lift", total_positions:Number(word(4)),
       short_yield_multiplier:Number(word(5,2n)),long_yield_multiplier:Number(word(6,2n)),
@@ -382,11 +384,17 @@ async function lending() {
       const filter={kind:e.method,block_start:block,block_end:block,limit:10};
       const subnet=await check("subnets/"+netuid+"/events?"+params(filter),"subnet_events",{netuid,...filter},"netuid "+indexed);
       const byHolder=await check("accounts/"+e.args.who+"/events?"+params({netuid,...filter}),"account_events",
-        {ss58:e.args.who,netuid,...filter},"ss58 "+indexed);
+        {ss58:e.args.who,netuid,...filter},"ss58 "+indexed.replace("extrinsic_index","extrinsic_index usd_at_tx usd_basis"));
       const hit=(r:any)=>r.events.filter((v:any)=>v.block_number===block && v.event_index===e.event_index);
       const items=hit(subnet);
       assert.equal(items.length,1);
-      assert.deepEqual(items,hit(byHolder));
+      const holderItems=hit(byHolder);
+      assert.equal(holderItems.length,1);
+      // The account route alone attaches USD display fields. A lending
+      // projection carries no TAO payment, so neither field may be populated.
+      const {usd_at_tx,usd_basis,...shared}=holderItems[0];
+      assert.deepEqual([usd_at_tx,usd_basis],[null,null]);
+      assert.deepEqual(items,[shared]);
       const item=items[0];
       assert.deepEqual([item.event_kind,item.netuid,item.coldkey,item.extrinsic_index],[e.method,netuid,e.args.who,x]);
       assert.equal(item.amount_tao,null);
@@ -415,11 +423,18 @@ async function lendingTerms() {
   const keys=names.map(name=>"0x"+Buffer.from(storageMapPrefix("Lending",name)).toString("hex"));
   const [values]=await rpc("state_queryStorageAt",[keys,hash]);
   assert.equal(values.block,hash);
-  const words=new Map<string,string>(values.changes);
+  const version=await rpc("state_getRuntimeVersion",[hash]);
+  assert.deepEqual([version.specName,version.specVersion,version.transactionVersion],["node-subtensor",506,3]);
+  // Explicit absence applies the 506 v15 metadata defaults. A missing
+  // key in the response is a read error and never takes the default.
+  const defaults=["0x409c000064000000e0c40000","0x1027000064000000e0c4000008070000204e0000",
+    "0x00e40b540200000008070000f4010000204e000008070000"];
+  const words=new Map<string,string|null>(values.changes);
   assert.equal(words.size,3);
   assert.equal(values.changes.length,3);
   const [shorts,longs,shared]=keys.map((k,i)=>{
-    const word=words.get(k);
+    assert.ok(words.has(k),names[i]);
+    const word=words.get(k) ?? defaults[i];
     assert.ok(word && /^0x([0-9a-f]{2})+$/.test(word),names[i]);
     const raw=Buffer.from(word.slice(2),"hex");
     assert.equal(raw.length,[12,20,24][i]);
@@ -429,7 +444,15 @@ async function lendingTerms() {
     ...Array.from({length:5},(_,i)=>longs.readUInt32LE(4*i)),String(shared.readBigUInt64LE(0)),
     ...Array.from({length:4},(_,i)=>shared.readUInt32LE(8+4*i))];
   assert.deepEqual(fields.map(k=>lending.terms[k]),sequence);
-  console.log(JSON.stringify({block,hash,checked_terms:fields.length}));
+  console.log(JSON.stringify({block,hash,checked_terms:fields.length,
+    metadata_defaults:names.filter((_,i)=>words.get(keys[i]!)===null)}));
+  const feed=await check("chain/emission-pipeline?limit=1","emission_pipeline",{limit:1},
+    "chain_state { block block_hash lending { shorting_enabled longing_enabled buy_longing_enabled short_funding total_positions terms { "+fields.join(" ")+" } } }");
+  assert.ok(feed.verification.verified && feed.verification.checks.every((v:any)=>v.ok));
+  assert.equal(feed.chain_state.block_hash,hash);
+  assert.deepEqual(feed.chain_state.lending,lending);
+  await surface("/chain","chain.index-",["Which positions can open on Finney?",
+    "Short funding for new positions","Rates, borrowing limits and duration","Base APR setting"]);
 }
 
 async function runtimeHealth() {
@@ -573,7 +596,14 @@ async function balances() {
     assert.ok(first && !first.carried && first.source_day === "2026-09-27");
     assert.equal(first.block_number,9162586);
     checks.push({p:first, ss58:seedAccount});
+    assert.ok(current.captured_from <= "2026-08-26");
+    const august = await days({window:"30d",before:"2026-08-27"},seedAccount);
+    const augustSeed = august.points.at(-1);
+    assert.ok(augustSeed && !augustSeed.carried && augustSeed.source_day==="2026-08-26");
+    assert.equal(augustSeed.block_number,8932668);
+    checks.push({p:augustSeed, ss58:seedAccount});
     const range = await days({window:"90d",before:"2026-10-30"},seedAccount);
+    assert.deepEqual(range.points.filter((v:any)=>v.day === "2026-08-26"),[augustSeed]);
     assert.deepEqual(range.points.filter((v:any)=>v.day === "2026-09-27"),[first]);
     assert.deepEqual(range.points.filter((v:any)=>v.day === "2026-10-29"),[seed]);
     for (const [day,n] of [["2026-11-29",9616060],["2026-11-30",9623260],
@@ -594,6 +624,10 @@ async function balances() {
     };
     assert.equal(await readDay(close.block_number),"2026-11-30");
     assert.equal(await readDay(close.block_number+1),"2026-12-01");
+    assert.equal(await readDay(8932668),"2026-08-26");
+    assert.equal(await readDay(8932669),"2026-08-27");
+    assert.equal(await readDay(9155387),"2026-09-26");
+    assert.equal(await readDay(9155388),"2026-09-27");
     assert.equal(await readDay(9162586),"2026-09-27");
     assert.equal(await readDay(9162587),"2026-09-28");
     assert.equal(await readDay(9385700),"2026-10-28");
@@ -827,15 +861,30 @@ async function activeIds() {
   same(emission.subnets);
   same((await read("subnets")).subnets);
   const burn = await check("chain/burn","chain_burn",{},`
-    schema_version queried_at subnet_count read_count subnets { netuid burn_tao }`);
+    schema_version queried_at block_number block_hash subnet_count read_count subnets { netuid burn_tao }`);
   same(burn.subnets);
   assert.equal(burn.subnet_count,ids.length);
   assert.equal(burn.read_count,ids.length);
-  // The network burn surface publishes a UTC sample time. Use a separate
-  // finalized observation and compare the latest registration costs directly.
-  const burnHash = await rpc("chain_getFinalizedHead",[]);
+  const burnHash = burn.block_hash;
+  assert.match(burnHash,/^0x[0-9a-f]{64}$/);
+  assert.ok(Number.isInteger(burn.block_number) && burn.block_number>=9729425);
+  assert.equal(await rpc("chain_getBlockHash",[burn.block_number]),burnHash);
   const recent = [137,138,139];
-  const costKeys = recent.map(id=>{
+  const burnIds = burn.subnets.map((s:any)=>s.netuid);
+  const memberKeys = burnIds.map((id:number)=>{
+    const suffix=Buffer.alloc(2);
+    suffix.writeUInt16LE(id);
+    return prefix("NetworksAdded")+suffix.toString("hex");
+  });
+  const [present]=await rpc("state_queryStorageAt",[
+    [...memberKeys,prefix("TotalNetworks")],burnHash]);
+  assert.equal(present.block,burnHash);
+  const members=new Map<string,string>(present.changes);
+  assert.equal(members.size,memberKeys.length+1);
+  assert.equal(present.changes.length,members.size);
+  assert.ok(memberKeys.every((k:string)=>members.get(k)==="0x01"));
+  assert.equal(Buffer.from(members.get(prefix("TotalNetworks"))!.slice(2),"hex").readUInt16LE(),burnIds.length);
+  const costKeys = burnIds.map((id:number)=>{
     const suffix=Buffer.alloc(2);
     suffix.writeUInt16LE(id);
     return prefix("Burn")+suffix.toString("hex");
@@ -843,7 +892,9 @@ async function activeIds() {
   const [prices] = await rpc("state_queryStorageAt",[costKeys,burnHash]);
   assert.equal(prices.block,burnHash);
   const amounts = new Map<string,string>(prices.changes);
-  for (const [i,id] of recent.entries()) {
+  assert.equal(amounts.size,costKeys.length);
+  assert.equal(prices.changes.length,costKeys.length);
+  for (const [i,id] of burnIds.entries()) {
     const value = amounts.get(costKeys[i]!);
     assert.match(value!,/^0x[0-9a-f]{16}$/);
     assert.equal(burn.subnets.find((s:any)=>s.netuid===id).burn_tao,
@@ -854,7 +905,8 @@ async function activeIds() {
   const coverage = lane("neurons-staleness");
   const lifecycle = lane("subnet-lifecycle");
   console.log(JSON.stringify({emission_block:emission.chain_state.block,hash,active:ids.length,
-    emission_checks:emission.verification.checks.length,verified_burn:recent,burnHash,coverage,lifecycle}));
+    emission_checks:emission.verification.checks.length,verified_burn:recent,
+    prices_checked:amounts.size,burn_block:burn.block_number,burnHash,coverage,lifecycle}));
   assert.equal(coverage.verdict,"ok");
   assert.equal(coverage.detail,`covered=${ids.length}, total=${ids.length}, floor=${Math.round(ids.length*0.8)}`);
   assert.equal(lifecycle.verdict,"ok");
