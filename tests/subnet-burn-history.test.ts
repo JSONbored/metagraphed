@@ -494,7 +494,13 @@ test("the three readers agree on an exclusive finalized page", async () => {
   } as unknown as Env;
   const url = "https://api.metagraph.sh/api/v1/";
   const path = url + "subnets/7/burn/history";
-  const args = { netuid: 7, series: "metagraph", window: "all", limit: 1, before };
+  const args = {
+    netuid: 7,
+    series: "metagraph",
+    window: "all",
+    limit: 1,
+    before,
+  };
   const page = await handleRequest(
     new Request(path + "?window=all&limit=1&series=metagraph&before=" + before),
     env,

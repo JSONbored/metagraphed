@@ -7728,7 +7728,7 @@ export async function handleSubnetBurnHistory(
     limit,
     series: page?.series,
   });
-  return envelopeResponse(
+  const response = envelopeResponse(
     request,
     {
       data,
@@ -7741,6 +7741,7 @@ export async function handleSubnetBurnHistory(
     },
     "short",
   );
+  return page === null ? markDataApiTierFallbackResponse(response) : response;
 }
 
 // GET /api/v1/subnets/{netuid}/holders (#9557): who owns this subnet's alpha.

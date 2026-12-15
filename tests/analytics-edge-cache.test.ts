@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import { archiveEnv, chainCoreStakeFlowEnv } from "./helpers/cold-tier-env.ts";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 
 // The analytics store is Postgres now (#10179), reached through
 // `new Client(...)` inside src/read-store.ts. A route test cannot inject into
@@ -1167,6 +1168,49 @@ describe("analytics edge cache", () => {
       ),
     ]);
     assert.equal(cache.store.size, 1);
+  });
+
+  test("registration prices isolate cursors and never cache a failed read", async () => {
+    originalCaches = globalWithCaches.caches;
+    const cache = mockCaches();
+    cache.install();
+    let allowed = true;
+    let reads = 0;
+    const env = {
+      ...analyticsEnv([]),
+      DATA_RATE_LIMITER: { limit: async () => ({ success: allowed }) },
+      SUBNET_STATE_STORE: subnetStateStub({
+        burnHistory: async () => {
+          reads++;
+          if (reads === 3) throw new Error("unavailable");
+          return [];
+        },
+      }),
+    } as unknown as Env;
+    const path = "https://api.metagraph.sh/api/v1/subnets/7/burn/history";
+    const read = (suffix = "") =>
+      handleRequest(
+        new Request(path + "?window=all&series=metagraph" + suffix, {
+          headers: { "cf-connecting-ip": "203.0.113.9" },
+        }),
+        env,
+        ctx,
+      );
+    assert.equal((await read()).status, 200);
+    assert.equal((await read()).status, 200);
+    assert.equal(reads, 1);
+    allowed = false;
+    assert.equal((await read()).status, 429);
+    assert.equal(reads, 1);
+    allowed = true;
+    assert.equal((await read("&before=2026-10-01T00:00:00.001Z")).status, 200);
+    assert.equal(reads, 2);
+    const cursor = "&before=2026-10-01T00:00:00.000Z";
+    assert.ok((await read(cursor)).headers.has(DEGRADED_HEADER));
+    assert.equal(cache.store.size, 2);
+    assert.equal((await read(cursor)).status, 200);
+    assert.equal(reads, 4);
+    assert.equal(cache.store.size, 3);
   });
 
   test("subnet deregistrations routes through the worker and caches at the default window", async () => {

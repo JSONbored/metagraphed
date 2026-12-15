@@ -8073,11 +8073,25 @@ async function dispatchRequest(
       resolved.url.pathname,
     );
     if (burnHistoryMatch) {
-      return handleSubnetBurnHistory(
+      const limited = await dataRouteRateLimit(
         request,
         env,
-        Number(burnHistoryMatch[1]),
-        resolved.url,
+        ctx,
+        "subnet-burn-history",
+      );
+      if (limited) return limited;
+      return withEdgeCache(
+        request,
+        ctx,
+        env,
+        "subnet-burn-history",
+        (cacheRequest) =>
+          handleSubnetBurnHistory(
+            cacheRequest,
+            env,
+            Number(burnHistoryMatch[1]),
+            resolved.url,
+          ),
       );
     }
     // #9557: the per-subnet holder leaderboard. Mainnet-only for the same reason

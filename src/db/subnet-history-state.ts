@@ -283,8 +283,10 @@ export function createSubnetHistoryReads(
       beforeMs = 253_402_300_800_000,
     ) {
       if (!(await observed("metagraph"))) return null;
-      // The newest pass can also be the last epoch. Union on the actual
-      // observation, then attach only the registration covering that block.
+      // Both histories have (netuid, block_time DESC) indexes. Stop each
+      // at one page including lookahead, even when the lower bound is zero.
+      // The current row can also be the newest historical observation.
+      const bounds = [netuid, sinceMs, beforeMs];
       return state.query<{
         observed_at: number;
         burn_tao: number;
@@ -292,17 +294,20 @@ export function createSubnetHistoryReads(
         epoch_block: number;
         registered_at_block: number | null;
       }>(
-        `WITH bounds AS (
-           SELECT ?::integer AS id, to_timestamp(?::float8 / 1000) AS lo,
-             to_timestamp(?::float8 / 1000) AS hi
-         ), page AS (
-           SELECT block_number, block_time, epoch_block, burn
-           FROM metagraph_history, bounds
-           WHERE netuid = id AND block_time >= lo AND block_time < hi
+        `WITH page AS (
+           (SELECT block_number, block_time, epoch_block, burn FROM metagraph_epochs
+            WHERE netuid = ? AND block_time >= to_timestamp(?::float8 / 1000)
+              AND block_time < to_timestamp(?::float8 / 1000)
+            ORDER BY block_time DESC LIMIT ?)
            UNION
-           SELECT block_number, block_time, epoch_block, burn
-           FROM metagraph_current, bounds
-           WHERE netuid = id AND block_time >= lo AND block_time < hi
+           (SELECT block_number, block_time, epoch_block, burn FROM metagraph_day_passes
+            WHERE netuid = ? AND block_time >= to_timestamp(?::float8 / 1000)
+              AND block_time < to_timestamp(?::float8 / 1000)
+            ORDER BY block_time DESC LIMIT ?)
+           UNION
+           (SELECT block_number, block_time, epoch_block, burn FROM metagraph_current
+            WHERE netuid = ? AND block_time >= to_timestamp(?::float8 / 1000)
+              AND block_time < to_timestamp(?::float8 / 1000) LIMIT 1)
            ORDER BY block_time DESC, block_number DESC LIMIT ?
          )
          SELECT ${ms("p.block_time")}::float8 AS observed_at,
@@ -313,7 +318,7 @@ export function createSubnetHistoryReads(
               AND (s.valid_to IS NULL OR s.valid_to > p.block_number)
             ORDER BY s.valid_from DESC LIMIT 1) AS registered_at_block
          FROM page p ORDER BY p.block_time DESC, p.block_number DESC`,
-        [netuid, sinceMs, beforeMs, limit, netuid],
+        [...bounds, limit, ...bounds, limit, ...bounds, limit, netuid],
       );
     },
 
