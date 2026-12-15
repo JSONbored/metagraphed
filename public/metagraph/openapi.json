@@ -2720,7 +2720,12 @@
               }
             ],
             "hotkey": "example",
+            "limit": 1,
             "netuid": 7,
+            "newest_block": 5000000,
+            "next_before": 1,
+            "observed_block": 5000000,
+            "oldest_block": 5000000,
             "schema_version": 1
           },
           "meta": {
@@ -26620,7 +26625,7 @@
       },
       "AlphaPoolHistoryArtifact": {
         "additionalProperties": false,
-        "description": "A hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first: its alpha, its shares and alpha per share.",
+        "description": "All recorded subnet epochs for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share.",
         "properties": {
           "captured_at": {
             "type": [
@@ -26639,7 +26644,7 @@
                 "type": "null"
               }
             ],
-            "description": "The epochs returned (at most 240, about twelve days). Null until the producer has observed the hotkey-alpha family."
+            "description": "Epochs in this page. Null until the producer has observed the hotkey-alpha family."
           },
           "history": {
             "items": {
@@ -26650,10 +26655,74 @@
           "hotkey": {
             "type": "string"
           },
+          "limit": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "netuid": {
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
+          },
+          "newest_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest stored observation block for this subnet across all pages."
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Use as before to continue. Null on the last page or an unavailable read."
+          },
+          "observed_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last completed finalized hotkey alpha pass."
+          },
+          "oldest_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Earliest stored observation block for this subnet, including epochs without this hotkey. Storage bounds do not certify continuous coverage."
           },
           "schema_version": {
             "maximum": 9007199254740991,
@@ -26665,6 +26734,11 @@
           "schema_version",
           "netuid",
           "hotkey",
+          "limit",
+          "observed_block",
+          "oldest_block",
+          "newest_block",
+          "next_before",
           "epoch_count",
           "captured_at",
           "history"
@@ -116226,7 +116300,7 @@
     },
     "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history": {
       "get": {
-        "description": "Fetch one hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240, about twelve days): the pool's alpha, its shares and alpha per share, which rises only as an epoch's emission enters the pool; an epoch that held no pool for the hotkey carries null amounts. Served live from state.hotkey_alpha_epochs (no static file). The hotkey is an SS58 address; a malformed one is a 400. Until the producer has observed the hotkey-alpha family epoch_count is null, never 0.",
+        "description": "Fetch every recorded epoch of one subnet for an SS58 hotkey, newest first. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. An absent pool has null amounts. An unavailable read has null epoch_count.",
         "operationId": "alphaPoolHistory",
         "parameters": [
           {
@@ -116248,6 +116322,30 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "Exclusive observation block. Pass next_before for the next older page.",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Maximum number of rows to return in one page (at most 240). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 240.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 240,
+              "maximum": 240,
+              "minimum": 1,
+              "type": "integer",
+              "x-serving-bound": true
             }
           }
         ],
@@ -116334,7 +116432,7 @@
             "description": "Unexpected backend error."
           }
         },
-        "summary": "Fetch a hotkey's alpha pool over recent epochs",
+        "summary": "Fetch a hotkey's full recorded alpha pool history",
         "tags": [
           "subnets",
           "analytics"

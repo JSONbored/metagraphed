@@ -4298,15 +4298,18 @@ export async function handleAlphaPoolHolders(
   return read === null ? markDataApiTierFallbackResponse(response) : response;
 }
 
-// GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history: one pool at each
-// of its subnet's newest epochs. Same decline: epoch_count null.
+// One page of recorded epochs. Same decline: epoch_count null.
 export async function handleAlphaPoolHistory(
   request: Request,
   env: Env,
   netuid: number,
   hotkey: string,
 ) {
-  const read = await loadAlphaPoolHistory(env, netuid, hotkey);
+  const url = new URL(request.url);
+  const read = await loadAlphaPoolHistory(env, netuid, hotkey, {
+    before: routeInt(url, "before"),
+    limit: pageLimit(url),
+  });
   const data = buildAlphaPoolHistory(read, netuid, hotkey);
   const response = await envelopeResponse(
     request,

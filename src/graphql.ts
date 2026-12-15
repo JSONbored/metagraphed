@@ -1029,6 +1029,7 @@ import type {
   QuerySubnet_Health_TrendsArgs,
   QuerySubnet_HistoryArgs,
   QuerySubnet_HyperparametersArgs,
+  QueryAlpha_Pool_HistoryArgs,
   QueryChain_Subnet_ChangesArgs,
   QueryChain_Subnet_LifecycleArgs,
   QuerySubnet_LifecycleArgs,
@@ -4116,7 +4117,7 @@ const rootValue = {
   },
 
   async alpha_pool_history(
-    { netuid, hotkey }: { netuid: number; hotkey: string },
+    { netuid, hotkey, before, limit }: QueryAlpha_Pool_HistoryArgs,
     context: GqlContext,
   ) {
     assertNetuidArgument(netuid);
@@ -4126,7 +4127,10 @@ const rootValue = {
       });
     }
     return buildAlphaPoolHistory(
-      await loadAlphaPoolHistory(context.env, netuid, hotkey),
+      await loadAlphaPoolHistory(context.env, netuid, hotkey, {
+        before,
+        limit,
+      }),
       netuid,
       hotkey,
     );

@@ -321,9 +321,9 @@ type Query {
   alpha_pool_holders(netuid: Int!, hotkey: String!): AlphaPoolHolders!
 
   """
-  One hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240): its alpha, its shares and alpha per share. Until the producer has observed the hotkey-alpha family epoch_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.
+  All recorded subnet epochs for one hotkey, newest first. Pass next_before as before to continue. Storage bounds cover all pages. An unavailable read has null epoch_count. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.
   """
-  alpha_pool_history(netuid: Int!, hotkey: String!): AlphaPoolHistory!
+  alpha_pool_history(netuid: Int!, hotkey: String!, before: Int, limit: Int): AlphaPoolHistory!
 
   """
   One subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The 7d default returns up to 168 samples, one per 300 blocks. Use window=30d or 90d for the last sample of each observed UTC day, including the latest partial day. Missing intervals are omitted. With no sample held, latest is null and history empty. Mirrors GET /api/v1/subnets/{netuid}/pool.
@@ -3686,15 +3686,32 @@ type AlphaPoolHolder {
 }
 
 """
-A hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first: its alpha, its shares and alpha per share.
+All recorded subnet epochs for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share.
 """
 type AlphaPoolHistory {
   schema_version: Int!
   netuid: Int!
   hotkey: String!
+  limit: Int
+
+  """Last completed finalized hotkey alpha pass."""
+  observed_block: Int
 
   """
-  The epochs returned (at most 240, about twelve days). Null until the producer has observed the hotkey-alpha family.
+  Earliest stored observation block for this subnet, including epochs without this hotkey. Storage bounds do not certify continuous coverage.
+  """
+  oldest_block: Int
+
+  """Latest stored observation block for this subnet across all pages."""
+  newest_block: Int
+
+  """
+  Use as before to continue. Null on the last page or an unavailable read.
+  """
+  next_before: Int
+
+  """
+  Epochs in this page. Null until the producer has observed the hotkey-alpha family.
   """
   epoch_count: Int
   captured_at: String

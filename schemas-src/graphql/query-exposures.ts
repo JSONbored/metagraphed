@@ -518,7 +518,7 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     operation: "alpha-pool-history",
     returns: "AlphaPoolHistory!",
     description:
-      "One hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240): its alpha, its shares and alpha per share. Until the producer has observed the hotkey-alpha family epoch_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.",
+      "All recorded subnet epochs for one hotkey, newest first. Pass next_before as before to continue. Storage bounds cover all pages. An unavailable read has null epoch_count. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.",
   },
   {
     field: "subnet_pool",

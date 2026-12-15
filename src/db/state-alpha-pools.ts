@@ -20,6 +20,7 @@ import {
   ALPHA_POOL_HISTORY_CAP,
   ALPHA_POOL_HOLDER_CAP,
   ALPHA_POOL_ROW_CAP,
+  type AlphaPoolHistoryQuery,
   type AlphaPoolsStore,
 } from "../alpha-pools-store.ts";
 
@@ -99,15 +100,33 @@ const HOLDERS_SQL =
   "WHERE s.hotkey = decode(?, 'hex') AND s.netuid = ? AND s.valid_to IS NULL " +
   `ORDER BY s.shares DESC, s.coldkey LIMIT ${ALPHA_POOL_HOLDER_CAP}`;
 
-/** (hotkey hex, netuid): the pool's reading at each of its subnet's newest
- * epoch rows. */
+// Two index seeks per subnet, independent of page depth. The last completed
+// pass fences both the stored bounds and the page against partial writes.
+const BOUNDS_SQL =
+  "SELECT o.block_number::text AS observed, " +
+  "(SELECT block_number::text FROM hotkey_alpha_epochs e " +
+  "WHERE e.netuid = ? AND e.block_number <= o.block_number " +
+  "ORDER BY e.block_number ASC LIMIT 1) AS oldest, " +
+  "(SELECT block_number::text FROM hotkey_alpha_epochs e " +
+  "WHERE e.netuid = ? AND e.block_number <= o.block_number " +
+  "ORDER BY e.block_number DESC LIMIT 1) AS newest " +
+  "FROM observations o WHERE o.family = 'hotkey_alpha'";
+
+type Bounds = {
+  observed: string;
+  oldest: string | null;
+  newest: string | null;
+};
+
+/** (hotkey hex, netuid, inclusive upper bound, page size). */
 const HISTORY_SQL =
   "SELECT x.block_number::text AS block, x.epoch_block::text AS epoch, " +
   `${ms("x.block_time")} AS captured, ` +
   "x.total_alpha[x.i]::text AS alpha, x.total_shares[x.i]::text AS shares FROM (" +
   "SELECT block_number, epoch_block, block_time, total_alpha, total_shares, " +
   "array_position(hotkeys, decode(?, 'hex')) AS i FROM hotkey_alpha_epochs " +
-  `WHERE netuid = ? ORDER BY block_number DESC LIMIT ${ALPHA_POOL_HISTORY_CAP}) x ` +
+  "WHERE netuid = ? AND block_number <= ?::bigint " +
+  "ORDER BY block_number DESC LIMIT ?) x " +
   "ORDER BY x.block_number DESC";
 
 type PoolRow = {
@@ -204,18 +223,46 @@ export function createStateAlphaPoolsStore(state: Query): AlphaPoolsStore {
       };
     },
 
-    async history(netuid: number, hotkey: string) {
+    async history(
+      netuid: number,
+      hotkey: string,
+      query: AlphaPoolHistoryQuery = {},
+    ) {
       checkNetuid(netuid);
       const hex = hotkeyHex(hotkey);
-      if (!(await observed(state, ["hotkey_alpha"]))) return null;
-      const rows = await state.query<HistoryRow>(HISTORY_SQL, [hex, netuid]);
-      return rows.map((row) => ({
-        block_number: Number(row.block),
-        epoch_block: Number(row.epoch),
-        captured_ms: Number(row.captured),
-        alpha: row.alpha,
-        shares: row.shares,
-      }));
+      const limit = query.limit ?? ALPHA_POOL_HISTORY_CAP;
+      const before = query.before;
+      if (
+        !Number.isInteger(limit) ||
+        limit < 1 ||
+        limit > ALPHA_POOL_HISTORY_CAP
+      )
+        throw new TypeError("Invalid alpha pool history limit");
+      if (before != null && (!Number.isSafeInteger(before) || before < 0))
+        throw new TypeError("Invalid alpha pool history block");
+      const [bounds] = await state.query<Bounds>(BOUNDS_SQL, [netuid, netuid]);
+      if (!bounds) return null;
+      const observed = Number(bounds.observed);
+      const end = before == null ? observed : Math.min(observed, before - 1);
+      const rows = await state.query<HistoryRow>(HISTORY_SQL, [
+        hex,
+        netuid,
+        end,
+        limit,
+      ]);
+      return {
+        limit,
+        observed_block: observed,
+        oldest_block: bounds.oldest === null ? null : Number(bounds.oldest),
+        newest_block: bounds.newest === null ? null : Number(bounds.newest),
+        points: rows.map((row) => ({
+          block_number: Number(row.block),
+          epoch_block: Number(row.epoch),
+          captured_ms: Number(row.captured),
+          alpha: row.alpha,
+          shares: row.shares,
+        })),
+      };
     },
   });
 }

@@ -9626,7 +9626,7 @@
     {
       "artifact_path": "/metagraph/subnets/{netuid}/alpha-pools/{hotkey}/history.json",
       "cache": "short",
-      "description": "Fetch one hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240, about twelve days): the pool's alpha, its shares and alpha per share, which rises only as an epoch's emission enters the pool; an epoch that held no pool for the hotkey carries null amounts. Served live from state.hotkey_alpha_epochs (no static file). The hotkey is an SS58 address; a malformed one is a 400. Until the producer has observed the hotkey-alpha family epoch_count is null, never 0.",
+      "description": "Fetch every recorded epoch of one subnet for an SS58 hotkey, newest first. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. An absent pool has null amounts. An unavailable read has null epoch_count.",
       "id": "alpha-pool-history",
       "mainnet_only": true,
       "method": "GET",
@@ -9637,7 +9637,27 @@
       "public": true,
       "query_collection": null,
       "query_filter_names": [],
-      "query_parameters": []
+      "query_parameters": [
+        {
+          "description": "Exclusive observation block. Pass next_before for the next older page.",
+          "name": "before",
+          "schema": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        {
+          "name": "limit",
+          "schema": {
+            "default": 240,
+            "maximum": 240,
+            "minimum": 1,
+            "type": "integer",
+            "x-serving-bound": true
+          }
+        }
+      ]
     },
     {
       "artifact_path": "/metagraph/subnets/{netuid}/owner-links.json",

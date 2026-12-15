@@ -1114,15 +1114,24 @@ export type AdminActions = {
   schema_version: Scalars['Int']['output'];
 };
 
-/** A hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first: its alpha, its shares and alpha per share. */
+/** All recorded subnet epochs for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share. */
 export type AlphaPoolHistory = {
   __typename?: 'AlphaPoolHistory';
   captured_at?: Maybe<Scalars['String']['output']>;
-  /** The epochs returned (at most 240, about twelve days). Null until the producer has observed the hotkey-alpha family. */
+  /** Epochs in this page. Null until the producer has observed the hotkey-alpha family. */
   epoch_count?: Maybe<Scalars['Int']['output']>;
   history: Array<AlphaPoolHistoryPoint>;
   hotkey: Scalars['String']['output'];
+  limit?: Maybe<Scalars['Int']['output']>;
   netuid: Scalars['Int']['output'];
+  /** Latest stored observation block for this subnet across all pages. */
+  newest_block?: Maybe<Scalars['Int']['output']>;
+  /** Use as before to continue. Null on the last page or an unavailable read. */
+  next_before?: Maybe<Scalars['Int']['output']>;
+  /** Last completed finalized hotkey alpha pass. */
+  observed_block?: Maybe<Scalars['Int']['output']>;
+  /** Earliest stored observation block for this subnet, including epochs without this hotkey. Storage bounds do not certify continuous coverage. */
+  oldest_block?: Maybe<Scalars['Int']['output']>;
   schema_version: Scalars['Int']['output'];
 };
 
@@ -4995,7 +5004,7 @@ export type Query = {
   agent_catalog?: Maybe<Scalars['JSON']['output']>;
   /** The machine-readable AI-resources index: the copyable agent prompt (/agent.md), MCP server install metadata and tool listing, the Bittensor skill, llms.txt, OpenAPI, and links to the agent-facing APIs. Use it to bootstrap an agent integration before calling the catalog/search fields. Null when the index has not been baked in this environment (rather than a GraphQL error). Opaque JSON passed through verbatim, matching the get_agent_resources MCP/REST shape. Mirrors GET /api/v1/agent-resources. */
   agent_resources?: Maybe<Scalars['JSON']['output']>;
-  /** One hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240): its alpha, its shares and alpha per share. Until the producer has observed the hotkey-alpha family epoch_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history. */
+  /** All recorded subnet epochs for one hotkey, newest first. Pass next_before as before to continue. Storage bounds cover all pages. An unavailable read has null epoch_count. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history. */
   alpha_pool_history: AlphaPoolHistory;
   /** Each account's share of one hotkey's alpha pool on a subnet: its AlphaV2 shares, the alpha they are worth at the newest epoch and their fraction of the pool, the most shares first (at most 1,000), beside the pool itself. Until the producer has observed the stake families holder_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}. */
   alpha_pool_holders: AlphaPoolHolders;
@@ -5649,7 +5658,9 @@ export type QueryAgent_CatalogArgs = {
 
 
 export type QueryAlpha_Pool_HistoryArgs = {
+  before?: InputMaybe<Scalars['Int']['input']>;
   hotkey: Scalars['String']['input'];
+  limit?: InputMaybe<Scalars['Int']['input']>;
   netuid: Scalars['Int']['input'];
 };
 
@@ -13212,7 +13223,12 @@ export type AlphaPoolHistoryResolvers<ContextType = GqlContext, ParentType exten
   epoch_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   history?: Resolver<Array<ResolversTypes['AlphaPoolHistoryPoint']>, ParentType, ContextType>;
   hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  limit?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  newest_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  next_before?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  oldest_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 

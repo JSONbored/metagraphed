@@ -5,6 +5,7 @@
 // Each output schema IS the route's ArtifactSchema, so a field rename is a
 // compile error here rather than silent drift between the two surfaces.
 import { z } from "zod";
+import { ROUTE_QUERY_SCHEMAS } from "../route-queries.ts";
 import { accountKeySchema, netuidSchema } from "./shared.ts";
 import {
   AlphaPoolHistoryArtifactSchema,
@@ -33,6 +34,9 @@ export const GetAlphaPoolHistoryInputSchema = z
   .object({
     netuid: netuidSchema(),
     hotkey: accountKeySchema("hotkey"),
+    ...ROUTE_QUERY_SCHEMAS[
+      "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history"
+    ].shape,
   })
   .strict();
 

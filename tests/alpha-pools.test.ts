@@ -72,22 +72,33 @@ function store(overrides: Partial<AlphaPoolsStore> = {}): AlphaPoolsStore {
   return {
     pools: async () => POOLS,
     holders: async () => HOLDERS,
-    history: async () => [
-      {
-        block_number: 7_200_100,
-        epoch_block: 7_200_000,
-        captured_ms: CAPTURED_MS,
-        alpha: "3000",
-        shares: "1500",
-      },
-      {
-        block_number: 7_199_740,
-        epoch_block: 7_199_640,
-        captured_ms: CAPTURED_MS - 4_320_000,
-        alpha: null,
-        shares: null,
-      },
-    ],
+    history: async (_, __, query) => {
+      const limit = query?.limit ?? ALPHA_POOL_HISTORY_CAP;
+      return {
+        limit,
+        observed_block: 7_200_120,
+        oldest_block: 7_199_740,
+        newest_block: 7_200_100,
+        points: [
+          {
+            block_number: 7_200_100,
+            epoch_block: 7_200_000,
+            captured_ms: CAPTURED_MS,
+            alpha: "3000",
+            shares: "1500",
+          },
+          {
+            block_number: 7_199_740,
+            epoch_block: 7_199_640,
+            captured_ms: CAPTURED_MS - 4_320_000,
+            alpha: null,
+            shares: null,
+          },
+        ]
+          .filter((point) => point.block_number < (query?.before ?? Infinity))
+          .slice(0, limit),
+      };
+    },
     ...overrides,
   };
 }
@@ -211,7 +222,19 @@ describe("the alpha-pool builders", () => {
   });
 
   test("an observed history with no epoch rows is a measured zero", () => {
-    assert.equal(buildAlphaPoolHistory([], 7, HOTKEY).epoch_count, 0);
+    const empty = buildAlphaPoolHistory(
+      {
+        observed_block: 42,
+        oldest_block: null,
+        newest_block: null,
+        points: [],
+        limit: 1,
+      },
+      7,
+      HOTKEY,
+    );
+    assert.equal(empty.epoch_count, 0);
+    assert.equal(empty.next_before, null);
   });
 });
 
@@ -258,6 +281,10 @@ describe("createStateAlphaPoolsStore", () => {
       calls,
       query: async <T>(text: string, values?: unknown[]) => {
         calls.push({ text, values });
+        if (text.includes("FROM observations o"))
+          return families.includes("hotkey_alpha")
+            ? ([{ observed: "7200120", oldest: null, newest: null }] as T[])
+            : [];
         if (text.includes("FROM observations"))
           return families
             .filter((family) => (values![0] as string[]).includes(family))
@@ -274,7 +301,7 @@ describe("createStateAlphaPoolsStore", () => {
     assert.equal(await pools.pools(7), null);
     assert.equal(await pools.holders(7, HOTKEY), null);
     // History rests on the hotkey-alpha family alone.
-    assert.deepEqual(await pools.history(7, HOTKEY), []);
+    assert.deepEqual((await pools.history(7, HOTKEY))?.points, []);
     assert.ok(state.calls.every((call) => !/stake_shares s/.test(call.text)));
   });
 
@@ -394,7 +421,10 @@ describe("createStateAlphaPoolsStore", () => {
         shares: "1500",
       },
     ]);
-    const points = await createStateAlphaPoolsStore(state).history(7, HOTKEY);
+    const { points } = (await createStateAlphaPoolsStore(state).history(
+      7,
+      HOTKEY,
+    ))!;
     assert.deepEqual(points, [
       {
         block_number: 7_200_100,
@@ -405,9 +435,14 @@ describe("createStateAlphaPoolsStore", () => {
       },
     ]);
     const select = state.calls[1]!;
-    assert.deepEqual(select.values, [HOTKEY_HEX, 7]);
+    assert.deepEqual(select.values, [
+      HOTKEY_HEX,
+      7,
+      7_200_120,
+      ALPHA_POOL_HISTORY_CAP,
+    ]);
     assert.match(select.text, /array_position\(hotkeys, decode\(\?, 'hex'\)\)/);
-    assert.match(select.text, new RegExp(`LIMIT ${ALPHA_POOL_HISTORY_CAP}\\)`));
+    assert.match(select.text, /block_number <= \?::bigint .*LIMIT \?\)/);
   });
 
   test("a hotkey with no pool row is null, and history waits on the hotkey-alpha family", async () => {
@@ -433,6 +468,10 @@ describe("createStateAlphaPoolsStore", () => {
       pools.history(7, "not-an-address"),
       /Invalid native alpha pool hotkey/,
     );
+    for (const limit of [0, -1, 1.5, ALPHA_POOL_HISTORY_CAP + 1])
+      await assert.rejects(pools.history(7, HOTKEY, { limit }), /limit/);
+    for (const before of [-1, 1.5, Infinity])
+      await assert.rejects(pools.history(7, HOTKEY, { before }), /block/);
     assert.equal(state.calls.length, 0);
   });
 });
@@ -490,6 +529,16 @@ describe("the REST handlers and router", () => {
       `/api/v1/subnets/7/alpha-pools/${HOTKEY}/history`,
     );
     assert.equal((history.body.data as Row).epoch_count, 2);
+    const path = `/api/v1/subnets/7/alpha-pools/${HOTKEY}/history`;
+    const first = (await get(`${path}?limit=1`)).body.data as Row;
+    assert.equal(first.epoch_count, 1);
+    assert.equal(first.next_before, 7_200_100);
+    const last = (await get(`${path}?before=${first.next_before}`)).body
+      .data as Row;
+    assert.equal(last.epoch_count, 1);
+    assert.equal(last.next_before, null);
+    for (const param of ["limit=241", "limit=0", "before=-1", "before=x"])
+      assert.equal((await get(`${path}?${param}`)).status, 400);
   });
 
   test("a hotkey with a bad checksum is a 400, not an empty pool", async () => {
@@ -515,7 +564,7 @@ describe("the REST handlers and router", () => {
     assert.equal(res.status, 404);
   });
 
-  test("rejects a query parameter: the routes take none", async () => {
+  test("the leaderboard still rejects query parameters", async () => {
     const res = await handleRequest(
       new Request(
         "https://api.metagraph.sh/api/v1/subnets/7/alpha-pools?limit=5",
@@ -589,6 +638,16 @@ describe("the GraphQL and MCP mirrors", () => {
         { epoch_block: 7_199_640, alpha_per_share: null },
       ],
     });
+    const paged = await run(
+      `{ alpha_pool_history(netuid: 7, hotkey: "${HOTKEY}", limit: 1, before: 7200100) { oldest_block newest_block observed_block next_before history { block_number } } }`,
+    );
+    assert.deepEqual((paged.data as Row).alpha_pool_history, {
+      oldest_block: 7_199_740,
+      newest_block: 7_200_100,
+      observed_block: 7_200_120,
+      next_before: null,
+      history: [{ block_number: 7_199_740 }],
+    });
     for (const field of ["alpha_pool_holders", "alpha_pool_history"]) {
       const refused = await run(
         `{ ${field}(netuid: 7, hotkey: "not-an-address") { __typename } }`,
@@ -609,7 +668,7 @@ describe("the GraphQL and MCP mirrors", () => {
           method: "tools/call",
           params: {
             name: "get_alpha_pool_history",
-            arguments: { netuid: 7, hotkey: HOTKEY },
+            arguments: { netuid: 7, hotkey: HOTKEY, limit: 1, before: 7200120 },
           },
         }),
       }),
@@ -618,7 +677,8 @@ describe("the GraphQL and MCP mirrors", () => {
     );
     const body = (await res.json()) as Row;
     const data = (body.result as Row).structuredContent as Row;
-    assert.equal(data.epoch_count, 2);
+    assert.equal(data.epoch_count, 1);
+    assert.equal(data.next_before, 7_200_100);
     assert.equal((data.history as Row[])[0].alpha_per_share, 2);
   });
 });

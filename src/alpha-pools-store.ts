@@ -73,15 +73,28 @@ export interface AlphaPoolHistoryPoint {
   shares: string | null;
 }
 
+export interface AlphaPoolHistoryQuery {
+  /** Exclusive observation block, independent of the subnet's epoch clock. */
+  before?: number | null;
+  limit?: number | null;
+}
+
+export interface AlphaPoolHistoryRead {
+  limit: number;
+  observed_block: number;
+  /** Stored subnet bounds, including epochs at which the pool was absent. */
+  oldest_block: number | null;
+  newest_block: number | null;
+  points: AlphaPoolHistoryPoint[];
+}
+
 /** The most pools one leaderboard returns. The busiest subnet holds a few
  * hundred pools; `pool_count` still counts every one. */
 export const ALPHA_POOL_ROW_CAP = 1024;
 /** The most holders one pool's page returns; `holder_count` counts every
  * one. */
 export const ALPHA_POOL_HOLDER_CAP = 1000;
-/** The most epoch rows one history returns: about twelve days at a 360-block
- * tempo. Each row's arrays are read whole, so the bound is on the bytes the
- * read moves, not only on the response. */
+/** Page size only. Each epoch's arrays are read whole. */
 export const ALPHA_POOL_HISTORY_CAP = 240;
 
 export interface AlphaPoolsStore {
@@ -90,12 +103,12 @@ export interface AlphaPoolsStore {
   pools(netuid: number): Promise<AlphaPoolsRead | null>;
   /** One pool's current holders, or null as `pools` is. */
   holders(netuid: number, hotkey: string): Promise<AlphaPoolHoldersRead | null>;
-  /** One pool's epoch rows, newest first, or null before the producer has
-   * observed the hotkey-alpha family. */
+  /** One page of a pool's epoch rows or null before a completed pass. */
   history(
     netuid: number,
     hotkey: string,
-  ): Promise<AlphaPoolHistoryPoint[] | null>;
+    query?: AlphaPoolHistoryQuery,
+  ): Promise<AlphaPoolHistoryRead | null>;
 }
 
 const METHODS = ["pools", "holders", "history"] as const;

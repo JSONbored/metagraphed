@@ -10877,12 +10877,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   },
   {
     name: "get_alpha_pool_history",
-    title: "Get a hotkey's alpha pool over recent epochs",
+    title: "Get a hotkey's full alpha pool history",
     description:
-      "Fetch one hotkey's alpha pool on a subnet at each of the subnet's " +
-      "newest epochs, newest first (at most 240, about twelve days): its " +
-      "alpha, its shares and alpha per share, which rises only as an " +
-      "epoch's emission enters the pool. Until the producer has observed " +
+      "Read one hotkey's alpha, shares and alpha per share for all recorded " +
+      "subnet epochs, newest first. Pass next_before as before to continue. " +
+      "The storage bounds cover all pages. Until the producer has observed " +
       "the hotkey-alpha family epoch_count is NULL, never 0. Mirrors GET " +
       "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.",
     inputSchema: inputJsonSchema(GetAlphaPoolHistoryInputSchema),
@@ -10893,7 +10892,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       const netuid = requireNetuid(args);
       const hotkey = requireHotkey(args);
       return buildAlphaPoolHistory(
-        await loadAlphaPoolHistory(ctx.env, netuid, hotkey),
+        await loadAlphaPoolHistory(ctx.env, netuid, hotkey, args),
         netuid,
         hotkey,
       );
