@@ -456,6 +456,15 @@ async function balances() {
     assert.ok(seed && !seed.carried && seed.source_day === "2026-10-29");
     assert.equal(seed.block_number,9392900);
     checks.push({ p:seed, ss58:seedAccount });
+    assert.ok(current.captured_from <= "2026-09-27");
+    const september = await days({window:"30d",before:"2026-09-28"},seedAccount);
+    const first = september.points.at(-1);
+    assert.ok(first && !first.carried && first.source_day === "2026-09-27");
+    assert.equal(first.block_number,9162586);
+    checks.push({p:first, ss58:seedAccount});
+    const range = await days({window:"90d",before:"2026-10-30"},seedAccount);
+    assert.deepEqual(range.points.filter((v:any)=>v.day === "2026-09-27"),[first]);
+    assert.deepEqual(range.points.filter((v:any)=>v.day === "2026-10-29"),[seed]);
     for (const [day,n] of [["2026-11-29",9616060],["2026-11-30",9623260],
         ["2026-12-02",9636321],["2026-12-14",9723730]] as const) {
       const row = current.points.find((p: any) => p.block_number === n);
@@ -474,6 +483,10 @@ async function balances() {
     };
     assert.equal(await readDay(close.block_number),"2026-11-30");
     assert.equal(await readDay(close.block_number+1),"2026-12-01");
+    assert.equal(await readDay(9162586),"2026-09-27");
+    assert.equal(await readDay(9162587),"2026-09-28");
+    assert.equal(await readDay(9385700),"2026-10-28");
+    assert.equal(await readDay(9385701),"2026-10-29");
   }
   for (const {p,ss58} of new Map(checks.map(entry => [entry.ss58 + "/" + entry.p.block_number,entry])).values()) {
     const id = accountIdFromSs58(ss58)!;
