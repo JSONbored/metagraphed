@@ -1509,7 +1509,7 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     operation: "subnet-deregistration-ranking-history",
     returns: "DeregistrationRankingHistory!",
     description:
-      "Daily pruning rank reconstructed from the entire network at each pinned block. Check registered_at_block for a new registration and repeats_previous_observation for carried readings. A null point_count means unavailable. Mirrors GET /api/v1/subnets/{netuid}/deregistration-ranking/history.",
+      "Daily pruning rank reconstructed from the network at each pinned block. Use next_before as before to page back across registrations. Check registered_at_block for a new registration and repeats_previous_observation for carried readings. A null point_count means unavailable. Mirrors GET /api/v1/subnets/{netuid}/deregistration-ranking/history.",
   },
   {
     field: "chain_tokenomics",

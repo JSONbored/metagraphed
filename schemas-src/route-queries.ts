@@ -252,6 +252,7 @@ import {
   feedInstantSchema,
   querySchema,
   balanceHistoryBeforeSchema,
+  rankingHistoryBeforeSchema,
   relationsCursorSchema,
   sectionsSchema,
   SERVING_BOUND,
@@ -1605,6 +1606,7 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
     }),
   "/api/v1/subnets/{netuid}/deregistration-ranking/history": () =>
     z.object({
+      before: rankingHistoryBeforeSchema.optional(),
       window: windowSchema(
         DEREGISTRATION_HISTORY_WINDOWS as [string, ...string[]],
         "30d",

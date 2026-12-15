@@ -2039,9 +2039,8 @@ import {
   PIPELINE_HISTORY_WINDOWS,
 } from "./emission-pipeline-history.ts";
 import {
-  buildDeregistrationHistory,
-  declineDeregistrationHistory,
-  loadDeregistrationHistory,
+  deregistrationPage,
+  loadDeregistrationPage,
   DEREGISTRATION_HISTORY_WINDOWS,
 } from "./subnet-deregistration-history.ts";
 import {
@@ -12921,7 +12920,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "day's observation, flagged per point as repeats_previous_observation, " +
       "and treating it as an independent sample reports a rank as STEADY when " +
       "it was simply not re-measured. window is 7d, 30d (default), 90d or " +
-      "180d. An empty series is a measurement -- a subnet registered after the " +
+      "180d. Pass next_before as before for earlier UTC dates, including " +
+      "previous registrations. An empty series is a measurement -- a subnet registered after the " +
       "lane began returns one legitimately. Mainnet only. Mirrors GET " +
       "/api/v1/subnets/{netuid}/deregistration-ranking/history.",
     inputSchema: inputJsonSchema(GetDeregistrationHistoryInputSchema),
@@ -12932,14 +12932,17 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         DEFAULT_DEREGISTRATION_HISTORY_WINDOW;
       // NOT filtered to `netuid`: rank is relative, so each day is loaded whole
       // and narrowed in the builder -- see the loader's own header.
-      const rows = await loadDeregistrationHistory(
+      const before = GetDeregistrationHistoryInputSchema.shape.before.safeParse(
+        args.before,
+      );
+      if (!before.success)
+        throw toolError("invalid_params", "Invalid UTC date for before.");
+      const page = await loadDeregistrationPage(
         readStore(ctx.env, SUBNET_DEREGISTRATION_DAILY_TABLES),
-        { window },
+        { window, before: before.data },
         ctx.env,
       );
-      return rows === null
-        ? declineDeregistrationHistory("unavailable", netuid, { window })
-        : buildDeregistrationHistory(rows, netuid, { window });
+      return deregistrationPage(page, netuid, window);
     },
   },
   {

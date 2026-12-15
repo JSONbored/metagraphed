@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { DeregistrationHistoryArtifactSchema } from "../routes/subnet-deregistration-history.ts";
 import { netuidSchema } from "./shared.ts";
+import { rankingHistoryBeforeSchema } from "../query-params.ts";
 import {
   DEFAULT_DEREGISTRATION_HISTORY_WINDOW,
   DEREGISTRATION_HISTORY_WINDOWS,
@@ -12,11 +13,12 @@ import {
 export const GetDeregistrationHistoryInputSchema = z
   .object({
     netuid: netuidSchema(),
+    before: rankingHistoryBeforeSchema.optional(),
     window: z
       .enum(DEREGISTRATION_HISTORY_WINDOWS as [string, ...string[]])
       .optional()
       .describe(
-        "Trailing time window to aggregate over, ending at the latest data point rather than a calendar boundary. Options are per-tool; see this parameter's enum.",
+        "UTC lookback ending today or on the day before the cursor.",
       )
       // The route publishes which window an omitted one resolves to (#10060).
       .meta({

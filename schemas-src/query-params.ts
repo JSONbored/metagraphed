@@ -267,6 +267,12 @@ export const balanceHistoryBeforeSchema = z.iso
   )
   .meta({ examples: ["2025-01-01"] });
 
+export const rankingHistoryBeforeSchema = balanceHistoryBeforeSchema
+  .describe(
+    "Exclusive UTC date (YYYY-MM-DD). Omit to end today. Pass next_before to reach earlier network observations.",
+  )
+  .meta({ examples: ["2026-09-10"] });
+
 /**
  * A trailing aggregation window. Says the two things the enum cannot: that it
  * is trailing and ends now, not a calendar period, and that the option set is
