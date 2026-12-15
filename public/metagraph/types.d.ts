@@ -2013,7 +2013,7 @@ export interface paths {
         };
         /**
          * List every subnet's live registration cost
-         * @description Fetch every subnet's live registration/burn cost in one response, ranked cheapest-first (#9399). Every subnet's live registration/burn cost in ONE response, ranked cheapest-first (#9399). The cross-subnet companion to /subnets/{netuid}/burn, which answers the same question one subnet at a time — 129 requests to compare them all. Served from a single chain read: Burn is an Identity-hashed map, so every key is derivable from its netuid and state_queryStorageAt returns them together. 120s KV cache, matching the per-subnet route (burn moves within minutes during registration bursts). REGISTRATION ECONOMICS, NOT A TEAM BURN (#10482): this is what it costs to register a UID, and nothing here measures a team destroying tokens it said it would destroy. That separate concept is named `token_burn` and is carried by the entity `burn` role (schemas/entity.schema.json), which requires an `unspendable_proof`. The two share a word and nothing else. A subnet whose burn is a genuine 0 is included, not dropped. subnet_count is what the chain reports exists (TotalNetworks) and read_count is how many were actually read — a gap between them means the read was partial. NOTE: there is no separate validator-permit price; permits are granted by the StakeThreshold, not purchased.
+         * @description Fetch registration prices for active subnets at one finalized block, ranked cheapest first. The burn is the TAO cost to register a UID. A team's token burns and validator permits are separate concepts. Membership comes from NetworksAdded, checked against TotalNetworks. All prices use SubtensorModule.Burn at block_number and block_hash. Read queried_at for the UTC request time. The 120-second cache keeps the original block. Older cache entries may omit both block fields. A failed RPC yields an empty ranking with a null pin. Measured zeroes are included. A read_count below subnet_count signals a partial observation. Use /subnets/{netuid}/burn for one subnet.
          */
         get: operations["chainBurn"];
         put?: never;
@@ -9431,6 +9431,10 @@ export interface components {
             window: ("7d" | "30d") | null;
         };
         ChainBurnArtifact: {
+            /** @description Finalized hash at block_number. Use this hash to compare Burn values, which can change between blocks. */
+            block_hash?: string | null;
+            /** @description Finalized height shared by the membership and registration price reads. Null on read failure. Older cached observations may omit it. */
+            block_number?: number | null;
             cheapest_burn_tao: number | null;
             dearest_burn_tao: number | null;
             /** @description Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
@@ -20705,6 +20709,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "block_number": 5000000,
                      *         "cheapest_burn_tao": 0.5,
                      *         "dearest_burn_tao": 0.5,
                      *         "field_sources": {
@@ -34569,6 +34575,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "block_number": 5000000,
                      *         "cheapest_burn_tao": 0.5,
                      *         "dearest_burn_tao": 0.5,
                      *         "field_sources": {

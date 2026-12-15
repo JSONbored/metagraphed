@@ -13063,14 +13063,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     name: "get_chain_burn",
     title: "Get every subnet's live registration cost, ranked",
     description:
-      "Fetch EVERY subnet's live registration/burn cost in one call, ranked " +
-      "cheapest-first (#9399) -- the cross-subnet companion to get_subnet_burn, " +
-      "which answers the same question one subnet at a time. Use this to find " +
-      "where registration is currently cheapest. A subnet whose burn is a genuine " +
-      "0 is included, not dropped. subnet_count is what the chain reports exists " +
-      "and read_count is how many were read; a gap means the read was partial. " +
-      "NOTE: there is no separate validator-permit price -- permits are granted " +
-      "by the stake threshold, not bought. Mirrors GET /api/v1/chain/burn.",
+      "Fetch live UID registration costs for active subnets, ranked cheapest first. " +
+      "Compare prices at block_number and block_hash, the original finalized state. " +
+      "queried_at is the UTC request time. Measured zeroes are included. " +
+      "A read_count below subnet_count indicates partial coverage. " +
+      "Validator permits depend on stake. Mirrors GET /api/v1/chain/burn.",
     inputSchema: inputJsonSchema(GetChainBurnInputSchema),
     async handler(args: z.infer<typeof GetChainBurnInputSchema>, ctx: McpCtx) {
       if (ctx.env.RPC_RATE_LIMITER?.limit) {

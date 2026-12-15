@@ -1829,6 +1829,10 @@ export type ChainAxonRemovalsSubnet = {
 
 export type ChainBurn = {
   __typename?: 'ChainBurn';
+  /** Finalized hash at block_number. Use this hash to compare Burn values, which can change between blocks. */
+  block_hash?: Maybe<Scalars['String']['output']>;
+  /** Finalized height shared by the membership and registration price reads. Null on read failure. Older cached observations may omit it. */
+  block_number?: Maybe<Scalars['Int']['output']>;
   cheapest_burn_tao?: Maybe<Scalars['Float']['output']>;
   dearest_burn_tao?: Maybe<Scalars['Float']['output']>;
   /** Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
@@ -5507,7 +5511,7 @@ export type Query = {
   chain_alpha_volume: ChainAlphaVolume;
   /** Network-wide axon-removal (teardown) leaderboard over a 7d/30d window (default 7d): subnets ranked by AxonInfoRemoved events with each's distinct-remover count and removals-per-remover teardown intensity, plus a network rollup and the per-subnet intensity spread, summed live from the account_events stream. The teardown counterpart of chain_serving's announcements -- where neurons are tearing endpoints down. limit caps the leaderboard (default 20, max 100). A cold store yields a schema-stable zeroed card, never a GraphQL error. Mirrors GET /api/v1/chain/axon-removals. */
   chain_axon_removals: ChainAxonRemovals;
-  /** Every subnet's live registration/burn cost in one response, ranked cheapest-first -- the cross-subnet companion to subnet_burn, which answers the same question one subnet at a time. Served from a single chain read, so an RPC failure resolves the card with nulls rather than a GraphQL error. Mirrors GET /api/v1/chain/burn. */
+  /** Live UID registration costs for active subnets, ranked cheapest first. block_number and block_hash identify the finalized state behind the prices. queried_at is the original UTC request time. A failed read yields an empty ranking with a null pin. Mirrors GET /api/v1/chain/burn. */
   chain_burn?: Maybe<ChainBurn>;
   /** Extrinsic call-mix breakdown over a 7d/30d window (default 7d): the extrinsic count and share per call_module, or per call_module+call_function when group_by is module_function (default module), optionally scoped to a single call_module, ranked by count (limit default 50, max 100). Computed live from the extrinsics tier; a cold store yields a schema-stable empty breakdown, never a GraphQL error. Mirrors GET /api/v1/chain/calls. */
   chain_calls: ChainCalls;
@@ -14457,6 +14461,8 @@ export type ChainAxonRemovalsSubnetResolvers<ContextType = GqlContext, ParentTyp
 }>;
 
 export type ChainBurnResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainBurn'] = ResolversParentTypes['ChainBurn']> = ResolversObject<{
+  block_hash?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   cheapest_burn_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   dearest_burn_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   field_sources?: Resolver<ResolversTypes['JSON'], ParentType, ContextType>;

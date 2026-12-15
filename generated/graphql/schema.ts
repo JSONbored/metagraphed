@@ -1136,7 +1136,7 @@ type Query {
   subnet_burn(netuid: Int!, network: Network): SubnetBurn
 
   """
-  Every subnet's live registration/burn cost in one response, ranked cheapest-first -- the cross-subnet companion to subnet_burn, which answers the same question one subnet at a time. Served from a single chain read, so an RPC failure resolves the card with nulls rather than a GraphQL error. Mirrors GET /api/v1/chain/burn.
+  Live UID registration costs for active subnets, ranked cheapest first. block_number and block_hash identify the finalized state behind the prices. queried_at is the original UTC request time. A failed read yields an empty ranking with a null pin. Mirrors GET /api/v1/chain/burn.
   """
   chain_burn(network: Network): ChainBurn
 
@@ -12451,6 +12451,16 @@ type SubnetBurn {
 type ChainBurn {
   schema_version: Int!
   queried_at: String
+
+  """
+  Finalized height shared by the membership and registration price reads. Null on read failure. Older cached observations may omit it.
+  """
+  block_number: Int
+
+  """
+  Finalized hash at block_number. Use this hash to compare Burn values, which can change between blocks.
+  """
+  block_hash: String
   subnet_count: Int
   read_count: Int!
   cheapest_burn_tao: Float

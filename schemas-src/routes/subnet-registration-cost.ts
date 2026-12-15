@@ -86,6 +86,23 @@ export const ChainBurnArtifactSchema = z
   .object({
     schema_version: z.int(),
     queried_at: z.iso.datetime().nullable(),
+    // Older cache entries carry only their original sampling time.
+    block_number: z
+      .int()
+      .min(0)
+      .nullable()
+      .optional()
+      .describe(
+        "Finalized height shared by the membership and registration price reads. Null on read failure. Older cached observations may omit it.",
+      ),
+    block_hash: z
+      .string()
+      .regex(/^0x[0-9a-fA-F]{64}$/)
+      .nullable()
+      .optional()
+      .describe(
+        "Finalized hash at block_number. Use this hash to compare Burn values, which can change between blocks.",
+      ),
     // What the CHAIN reports exists (SubtensorModule.TotalNetworks), kept separate
     // from how many entries were actually read. A gap between the two is the signal
     // that a read was partial; collapsing them into one number would hide it.

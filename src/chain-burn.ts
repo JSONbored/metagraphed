@@ -63,6 +63,8 @@ function decodeLeU64(hex: unknown): bigint | null {
 
 export const CHAIN_BURN_FIELD_SOURCES = {
   burn_tao: { kind: "measured", storage: "SubtensorModule.Burn" },
+  block_number: { kind: "measured", storage: "System.Number" },
+  block_hash: { kind: "measured", storage: "System.BlockHash" },
   subnet_count: { kind: "measured", storage: "SubtensorModule.TotalNetworks" },
 } as const satisfies FieldSources;
 
@@ -77,7 +79,13 @@ export const CHAIN_BURN_FIELD_SOURCES = {
 export function buildChainBurn(
   changes: unknown,
   subnetCount: number | null,
-  { queriedAt }: { queriedAt: string },
+  {
+    queriedAt,
+    pin,
+  }: {
+    queriedAt: string;
+    pin?: { blockNumber: number; blockHash: string };
+  },
 ): Row {
   const rows: Array<{ netuid: number; burn_tao: number }> = [];
   if (Array.isArray(changes)) {
@@ -97,6 +105,8 @@ export function buildChainBurn(
   return {
     schema_version: 1,
     queried_at: queriedAt,
+    block_number: pin?.blockNumber ?? null,
+    block_hash: pin?.blockHash ?? null,
     // What the CHAIN says exists, kept separate from how many we could read: a gap
     // between the two is the signal that a read was partial, and collapsing them would
     // hide it.
@@ -137,7 +147,8 @@ async function loadChainBurnSnapshot(
       rpcUrl: url,
       timeoutMs: CHAIN_BURN_RPC_TIMEOUT_MS,
     });
-    const { blockHash } = await storage.pinHead(true);
+    const pin = await storage.pinHead(true);
+    const { blockHash } = pin;
     const active = await storage.activeNetuids(blockHash);
     total = active.length;
     const keys = active.map(
@@ -154,7 +165,7 @@ async function loadChainBurnSnapshot(
     for (const [key] of changes) {
       if (!pending.delete(key)) throw new Error("Unexpected Burn key");
     }
-    payload = buildChainBurn(changes, total, { queriedAt });
+    payload = buildChainBurn(changes, total, { queriedAt, pin });
     // Only a read that produced at least one subnet is worth the full TTL; an empty
     // list is indistinguishable from a failed call and must not be cached as an answer.
     rpcOk = (payload.read_count as number) > 0;
