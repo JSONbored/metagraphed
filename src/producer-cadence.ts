@@ -85,6 +85,7 @@ export const PRODUCER_CADENCE_SECS = {
    * gets that birth alarm; a declared floor is what removes it.
    */
   top_holders_staleness_watchdog: 1_800,
+  finney_runtime_watchdog: 900,
   /**
    * The STORE-backed half of that same artifact, republished three-hourly by
    * TOP_HOLDERS_HOLDINGS_REFRESH_CRON (#9632).
@@ -186,6 +187,7 @@ export const WORKER_REGISTRY_LANES: Readonly<
   Partial<Record<ProducerLane, string>>
 > = {
   top_holders_staleness_watchdog: "top-holders-flow-staleness",
+  finney_runtime_watchdog: "finney-runtime",
 } as const;
 
 /**
@@ -292,6 +294,7 @@ export const LANE_PRODUCER: Readonly<Record<string, ProducerLane>> = {
   // lane had a STALENESS floor and no SILENCE floor, which is the asymmetry
   // `tests/lane-silence-cadence.test.ts` now forbids.
   neurons: "metagraph",
+  "finney-runtime": "finney_runtime_watchdog",
   "account-identity": "account_identity",
   "neon:account-identity": "account_identity",
   "subnet-hyperparams": "subnet_hyperparams",
