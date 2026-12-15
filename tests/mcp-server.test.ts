@@ -19273,6 +19273,9 @@ describe("MCP parity tools — subnet history / events (store-backed)", () => {
 
     const events = await callTool("get_subnet_events", { netuid: 1 });
     assert.equal(events.body.result.structuredContent.event_count, 0);
+    assert.deepEqual(events.body.result.structuredContent.degraded, {
+      reason: "unavailable",
+    });
     assert.equal(events.body.result.structuredContent.next_cursor, null);
   });
 

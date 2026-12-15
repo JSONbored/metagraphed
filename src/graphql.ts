@@ -4425,7 +4425,8 @@ const rootValue = {
       limit: data.limit ?? safeLimit,
       offset: data.offset ?? safeOffset,
       next_cursor: data.next_cursor ?? null,
-      events: data.events ?? [],
+      events: data.events,
+      degraded: data.degraded ?? null,
     };
   },
 

@@ -7332,27 +7332,29 @@ export async function handleSubnetEvents(
     blockStart,
     blockEnd,
   });
-  if (csvRequested(url, request)) {
-    return csvResponse(
-      data.events as unknown[],
-      "subnet-events",
-      "short",
-      request,
-      EVENTS_CSV_COLUMNS,
-    );
-  }
-  return envelopeResponse(
-    request,
-    {
-      data,
-      meta: await accountMeta(
-        env,
-        `/metagraph/subnets/${netuid}/events.json`,
-        recordsOrEmpty(data.events)[0]?.observed_at ?? null,
-      ),
-    },
-    "short",
-  );
+  const response = csvRequested(url, request)
+    ? await csvResponse(
+        data.events,
+        "subnet-events",
+        "short",
+        request,
+        EVENTS_CSV_COLUMNS,
+      )
+    : await envelopeResponse(
+        request,
+        {
+          data,
+          meta: await accountMeta(
+            env,
+            `/metagraph/subnets/${netuid}/events.json`,
+            recordsOrEmpty(data.events)[0]?.observed_at ?? null,
+          ),
+        },
+        "short",
+      );
+  if (!data.degraded) return response;
+  response.headers.set("cache-control", "no-store");
+  return markDataApiTierFallbackResponse(response);
 }
 
 // GET /api/v1/subnets/{netuid}/event-summary: compact windowed account_events

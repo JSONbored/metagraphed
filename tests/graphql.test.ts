@@ -14794,12 +14794,14 @@ describe("graphql — subnet idle-stake/stake-flow/events/history/prometheus (#7
     const { status, body } = await gql(
       `{ subnet_events(netuid: 5) {
           schema_version netuid event_count limit offset next_cursor events { event_kind }
+          degraded { reason }
         } }`,
     );
     assert.equal(status, 200);
     assert.equal(body.errors, undefined);
     const f = body.data.subnet_events;
     assert.equal(f.schema_version, 1);
+    assert.deepEqual(f.degraded, { reason: "unavailable" });
     assert.equal(f.event_count, 0);
     assert.deepEqual(f.events, []);
     assert.equal(f.limit, 100);
