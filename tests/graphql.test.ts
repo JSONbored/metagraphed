@@ -5,6 +5,7 @@ import { nativeOwnershipEnv } from "./helpers/native-ownership-env.ts";
 import { nativeRuntimeEnv } from "./helpers/native-runtime-env.ts";
 import { nativeDetailReaders } from "./helpers/native-detail-readers.ts";
 import { nativeAccountRow } from "./helpers/native-account-row.ts";
+import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import * as accountFeeds from "../src/indexed-account-feeds.ts";
 import assert from "node:assert/strict";
 import { resetSurfacesMemo } from "../src/revenue-load.ts";
@@ -7640,6 +7641,52 @@ describe("graphql — subnet_trajectory (#5887, Postgres-tier + D1-live fallback
   });
 });
 
+test("subnet identity pages seek before the returned revision block", async () => {
+  const pages: unknown[] = [];
+  const env = {
+    SUBNET_STATE_STORE: subnetStateStub({
+      identityHistory: async (netuid, query) => {
+        pages.push(query);
+        const { before } = query;
+        return [300, 200]
+          .filter((block) => before == null || block < before)
+          .slice(0, query.limit)
+          .map((block) => ({
+            netuid,
+            block_number: block,
+            observed_at: 1_786_000_000_000,
+            subnet_name: "Example",
+            identity_hash: String(block),
+          }));
+      },
+    }),
+  };
+  for (const [cursor, expected, next] of [
+    [null, [300], "300.7"],
+    ["300.7", [200], "200.7"],
+    ["200.7", [], null],
+  ] as const) {
+    const { body } = await gql(
+      `{ subnet_identity_history(netuid: 7, limit: 1, cursor: ${JSON.stringify(cursor)}) {
+        next_cursor entries { block_number }
+      } }`,
+      env,
+    );
+    assert.equal(body.errors, undefined);
+    const page = body.data.subnet_identity_history;
+    assert.equal(page.next_cursor, next);
+    assert.deepEqual(
+      page.entries,
+      expected.map((block_number) => ({ block_number })),
+    );
+  }
+  assert.deepEqual(pages, [
+    { limit: 1, offset: 0, before: null },
+    { limit: 1, offset: 0, before: 300 },
+    { limit: 1, offset: 0, before: 200 },
+  ]);
+});
+
 describe("graphql — subnet_identity_history (#5721, Postgres-tier + empty timeline fallback)", () => {
   function dataApi(response: Row) {
     return { fetch: async () => response };
@@ -14702,6 +14749,45 @@ describe("graphql — subnet idle-stake/stake-flow/events/history/prometheus (#7
     );
     assert.ok(bad2.body.errors?.length);
     assert.ok(/direction/i.test(bad2.body.errors[0].message));
+  });
+
+  test("subnet events continue within a block and end without repeating a row", async () => {
+    const observed = 1_700_000_000_000;
+    const read = vi.spyOn(accountFeeds, "loadIndexedAccountFeedPage");
+    try {
+      for (const index of [2, 1, 0]) {
+        const cursor = index === 2 ? null : `${observed}.100.${index + 1}`;
+        read.mockResolvedValueOnce(
+          index
+            ? [
+                nativeAccountRow({
+                  event_kind: "StakeLocked",
+                  event_index: index,
+                  netuid: 7,
+                }),
+              ]
+            : [],
+        );
+        const { body } = await gql(
+          `{ subnet_events(netuid: 7, kind: "StakeLocked", limit: 1, cursor: ${JSON.stringify(cursor)}) {
+            next_cursor events { event_index }
+          } }`,
+        );
+        assert.equal(body.errors, undefined);
+        assert.deepEqual(
+          read.mock.lastCall?.[1]?.[0]?.cursor,
+          index === 2 ? null : [observed, 100, index + 1],
+        );
+        const page = body.data.subnet_events;
+        assert.equal(
+          page.next_cursor,
+          index ? `${observed}.100.${index}` : null,
+        );
+        assert.deepEqual(page.events, index ? [{ event_index: index }] : []);
+      }
+    } finally {
+      read.mockRestore();
+    }
   });
 
   test("subnet_events cold store returns a schema-stable empty feed", async () => {
