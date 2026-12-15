@@ -71,14 +71,8 @@ export const SUBJECTS: Readonly<
   netuid: 64,
   uid: 0,
   ref: "4200000",
-  // A provider that EXISTS. `opentensor-foundation` -- the subject both sweeps
-  // carried before this file -- is not a provider id, and
-  // `/api/v1/providers/opentensor-foundation` 404s with `artifact_not_found`.
-  // The cross-surface sweep had been declining that route and its endpoints
-  // sibling for that reason, reported as "did not answer". A provider's
-  // identifier is its `id` (`academia`, `allways`, `404-gen`), not a separate
-  // slug field, which is what made the wrong guess look plausible.
-  slug: "academia",
+  // A provider with a populated endpoint catalog. Adapters use subnet slugs.
+  slug: "opentensor",
   date: "2026-08-01",
   crowdloan_id: 0,
   query: "inference",
@@ -133,6 +127,7 @@ export const READ_QUERIES: Record<string, Record<string, string | number>> = {
 
 export const BLOCK_EVENTS_ROUTE = "/api/v1/blocks/{ref}/chain-events";
 export const BLOCK_EVENTS_HEIGHT = 9_695_241;
+export const ADAPTER_SUBJECT = { route: "/api/v1/adapters/{slug}", slug: "gm" };
 
 // A finalized Ethereum.Executed transaction witnessed by all three APIs.
 export const EVM_TRANSACTION_SUBJECT = {
@@ -141,6 +136,7 @@ export const EVM_TRANSACTION_SUBJECT = {
 } as const;
 
 function subjectForRoute(template: string, name: string) {
+  if (template === ADAPTER_SUBJECT.route) return ADAPTER_SUBJECT.slug;
   if (template === BLOCK_EVENTS_ROUTE) return BLOCK_EVENTS_HEIGHT;
   if (template === EVM_TRANSACTION_SUBJECT.route && name === "hash") {
     return EVM_TRANSACTION_SUBJECT.hash;
@@ -192,6 +188,12 @@ export function toolArguments(template: string): Row {
   const args: Row = { context: SWEEP_CONTEXT, ...READ_QUERIES[template] };
   if (template === BLOCK_EVENTS_ROUTE) {
     return { ...args, block_number: BLOCK_EVENTS_HEIGHT };
+  }
+  if (template === "/api/v1/domains/{tag}/summary") {
+    return { ...args, domain: SUBJECTS.tag };
+  }
+  if (template === "/api/v1/extrinsics/{hash}") {
+    return { ...args, ref: SUBJECTS.hash };
   }
   const comparison = COMPARISON_PARAMETERS.get(template);
   if (comparison) args[comparison] = SUBJECTS[comparison];

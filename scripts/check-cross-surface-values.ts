@@ -78,6 +78,32 @@ const CALL_SPACING_MS = Number(process.env.CROSS_SURFACE_SPACING_MS ?? 1600);
 const REQUEST_TIMEOUT_MS = 30000;
 
 const EXTRINSIC_EVENT_TOOL = "get_extrinsic_chain_events";
+// Some mirrors nest the identifier or name it differently. Match the
+// requested subject even when every reader returns the same wrong answer.
+type Subjects = [rest: Row, mcp: Row, graphql: Row];
+type SubjectCheck = (args: Row, rows: Subjects) => boolean;
+const SUBJECT_CHECKS: Record<string, SubjectCheck> = {
+  get_domain_summary: ({ domain }, rows) =>
+    rows.every((row) => row.domain === domain),
+  get_evm_address_mapping: ({ h160 }, rows) =>
+    rows.every((row) => row.h160 === h160),
+  get_adapter: ({ slug }, rows) => rows.every((row) => row.slug === slug),
+  get_provider_detail: ({ slug }, [rest, mcp, graphql]) =>
+    at(rest, "provider", "id") === slug &&
+    at(mcp, "provider", "id") === slug &&
+    graphql.id === slug,
+  list_provider_endpoints: ({ slug }, [rest, mcp, graphql]) =>
+    at(rest, "provider", "id") === slug &&
+    mcp.slug === slug &&
+    graphql.slug === slug,
+  get_extrinsic: ({ ref }, rows) =>
+    rows.every((row) => at(row, "extrinsic", "extrinsic_hash") === ref),
+};
+
+export function matchesSubject(tool: string, args: Row, rows: Subjects) {
+  return SUBJECT_CHECKS[tool]?.(args, rows) ?? true;
+}
+
 const TURNOVER = new Set(["get_chain_turnover", "get_subnet_turnover"]);
 const SUBNET_READS = new Set([
   ...TURNOVER,
@@ -90,6 +116,7 @@ const SUBNET_READS = new Set([
 ]);
 const REQUIRED_COMPARISONS = [
   ...SUBNET_READS,
+  ...Object.keys(SUBJECT_CHECKS),
   EXTRINSIC_EVENT_TOOL,
   "list_evm_transactions",
   "get_block_chain_events",
@@ -819,6 +846,14 @@ export async function run(
       continue;
     }
     report.compared += 1;
+    if (!matchesSubject(tool, mcpArgs, [rest!, mcp!, graphql!])) {
+      report.divergences.push({
+        tool,
+        route: template,
+        key: "subject",
+        detail: "a reader did not return the requested record",
+      });
+    }
 
     if (days !== null) {
       if (sameTurnoverWindow(days, [rest!, mcp!, graphql!])) {
@@ -983,6 +1018,10 @@ export function formatReport(report: CrossSurfaceReport): string {
     );
     for (const key of report.stale) lines.push(`    - ${key}`);
   }
+  if (report.unpaired.length > 0) {
+    lines.push(`\nUnpaired (${report.unpaired.length}):`);
+    for (const line of report.unpaired) lines.push(`  - ${line}`);
+  }
   return lines.join("\n");
 }
 
@@ -1114,10 +1153,6 @@ async function main() {
   if (report.declined.length > 0) {
     console.log("\nIncomplete triples (a surface declined):");
     for (const line of report.declined) console.log(`  - ${line}`);
-  }
-  if (report.unpaired.length > 0) {
-    console.log(`\nUnpaired (${report.unpaired.length}):`);
-    for (const line of report.unpaired.slice(0, 20)) console.log(`  - ${line}`);
   }
   if (
     (subnetReadsOnly &&
