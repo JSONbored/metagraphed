@@ -310,8 +310,8 @@ export async function loadSubnetConvictionChainTier(
   });
   const version = (runtime as { specVersion?: unknown } | null)?.specVersion;
   const ownership =
-    netuid > 0 && version === 502 && ownerHotkey
-      ? await readOwnership(pinned, hash, netuid, now, board)
+    netuid > 0 && (version === 502 || version === 506) && ownerHotkey
+      ? await readOwnership(pinned, hash, netuid, now, board, version)
       : null;
   return await remember(kv, cacheKey, { ...board, ownership });
 }
@@ -437,7 +437,7 @@ const changesAt = z.tuple([
   }),
 ]);
 
-// Finney 502, pallets/subtensor/src/staking/lock.rs. Only the leading
+// Finney 502 and 506, pallets/subtensor/src/staking/lock.rs. Only the leading
 // hotkey's score counts. The epoch can still fail to register a winner.
 const AGE_BLOCKS = 7200 * 365 + 1800;
 const THRESHOLD = 18;
@@ -448,6 +448,7 @@ async function readOwnership(
   netuid: number,
   now: number,
   board: Record<string, unknown>,
+  version: 502 | 506,
 ): Promise<OwnershipAssessment | null> {
   const registered = netuidKey("NetworkRegisteredAt", netuid);
   const owner = netuidKey("SubnetOwner", netuid);
@@ -507,7 +508,7 @@ async function readOwnership(
   }
   return {
     block_hash: hash,
-    spec_version: 502,
+    spec_version: version,
     owner_coldkey: ownerColdkey,
     leader_coldkey: leaderColdkey,
     registered_at: Number(at),
