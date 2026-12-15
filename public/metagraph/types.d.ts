@@ -10249,6 +10249,10 @@ export interface components {
         };
         /** @description The chain state the decomposition's inputs were pinned to. theta/q/h are read AS STORED at this block -- the runtime gates with the stored bar between its 360-block recomputes, so a live read is the wrong number for 359 blocks out of 360. */
         ChainState: {
+            /** @description Active NetworksAdded entries excluding root at this finalized block. */
+            active_subnets?: number;
+            /** @description Unused capacity before pending registrations. Excludes slots in cleanup. */
+            available_slots?: number | null;
             block: number;
             /** @description The block hash, so the pinning is exact -- a height alone is ambiguous across a reorg. */
             block_hash: string;
@@ -10259,6 +10263,14 @@ export interface components {
             emission_gate_exponent: number | null;
             /** @description SubtensorModule.NetworkImmunityPeriod -- how many blocks after registration a subnet cannot be deregistered. Null on a blob captured before this read existed. */
             network_immunity_period?: number | null;
+            /** @description Whether a new eligible registration would require a pruning candidate at this block. This does not predict a registration or guarantee a removal. */
+            pruning_required?: boolean | null;
+            /** @description Registrations waiting in NetworkRegistrationQueue at this block. */
+            queued_registrations?: number;
+            /** @description Stored SubnetLimit for non-root registrations. Null when unset. */
+            subnet_limit?: number | null;
+            /** @description Dissolved registrations whose slots remain occupied during cleanup. */
+            subnets_in_cleanup?: number;
             total_issuance_tao: number;
         };
         /** @description Finney subnet activity, newest first. For a shared block, subnets ascend and each timeline runs in reverse. Observed changes without proof have block_exact=false. */
@@ -15475,6 +15487,7 @@ export interface components {
             }[];
             immune_count: number;
             network_immunity_period: number;
+            /** @description First conditional pruning candidate, or null if none. Check chain_state.pruning_required before interpreting this as registration pressure. */
             next_to_deregister: number | null;
             ranked: {
                 blocks_until_prunable: number;
@@ -23319,12 +23332,18 @@ export interface operations {
                      *       "data": {
                      *         "captured_at": "2026-06-01T00:00:00.000Z",
                      *         "chain_state": {
+                     *           "active_subnets": 1,
+                     *           "available_slots": 1,
                      *           "block": 5000000,
                      *           "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
                      *           "emission_bar_quantile": 0.5,
                      *           "emission_gate_bar": 0.5,
                      *           "emission_gate_exponent": 1,
                      *           "network_immunity_period": 1,
+                     *           "pruning_required": true,
+                     *           "queued_registrations": 1,
+                     *           "subnet_limit": 1,
+                     *           "subnets_in_cleanup": 1,
                      *           "total_issuance_tao": 0.5
                      *         },
                      *         "contract_version": "2026-06-29.1",
@@ -35243,12 +35262,18 @@ export interface operations {
                      *       "data": {
                      *         "block": 5000000,
                      *         "chain_state": {
+                     *           "active_subnets": 1,
+                     *           "available_slots": 1,
                      *           "block": 5000000,
                      *           "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
                      *           "emission_bar_quantile": 0.5,
                      *           "emission_gate_bar": 0.5,
                      *           "emission_gate_exponent": 1,
                      *           "network_immunity_period": 1,
+                     *           "pruning_required": true,
+                     *           "queued_registrations": 1,
+                     *           "subnet_limit": 1,
+                     *           "subnets_in_cleanup": 1,
                      *           "total_issuance_tao": 0.5
                      *         },
                      *         "field_sources": {
@@ -35744,12 +35769,18 @@ export interface operations {
                      *         "block_emission_halvings": 5000000,
                      *         "block_emission_tao": 5000000,
                      *         "chain_state": {
+                     *           "active_subnets": 1,
+                     *           "available_slots": 1,
                      *           "block": 5000000,
                      *           "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
                      *           "emission_bar_quantile": 0.5,
                      *           "emission_gate_bar": 0.5,
                      *           "emission_gate_exponent": 1,
                      *           "network_immunity_period": 1,
+                     *           "pruning_required": true,
+                     *           "queued_registrations": 1,
+                     *           "subnet_limit": 1,
+                     *           "subnets_in_cleanup": 1,
                      *           "total_issuance_tao": 0.5
                      *         },
                      *         "field_sources": {
@@ -41805,12 +41836,18 @@ export interface operations {
                      *       "data": {
                      *         "captured_at": "2026-06-01T00:00:00.000Z",
                      *         "chain_state": {
+                     *           "active_subnets": 1,
+                     *           "available_slots": 1,
                      *           "block": 5000000,
                      *           "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
                      *           "emission_bar_quantile": 0.5,
                      *           "emission_gate_bar": 0.5,
                      *           "emission_gate_exponent": 1,
                      *           "network_immunity_period": 1,
+                     *           "pruning_required": true,
+                     *           "queued_registrations": 1,
+                     *           "subnet_limit": 1,
+                     *           "subnets_in_cleanup": 1,
                      *           "total_issuance_tao": 0.5
                      *         },
                      *         "contract_version": "2026-06-29.1",
