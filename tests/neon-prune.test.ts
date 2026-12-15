@@ -19,7 +19,6 @@ import {
   runNeonPrune,
 } from "../src/neon-prune.ts";
 import { HISTORY_RETENTION_MS } from "../src/health-prober.ts";
-import { BURN_HISTORY_RETENTION_MS } from "../src/subnet-burn-history.ts";
 import { scheduledCrons } from "./helpers/native-schedule.ts";
 import type { LaneHealthRecord } from "../src/lane-health.ts";
 
@@ -74,10 +73,7 @@ describe("NEON_PRUNE_PLANS", () => {
       NEON_PRUNE_PLANS.surface_checks!.retentionMs,
       HISTORY_RETENTION_MS,
     );
-    assert.equal(
-      NEON_PRUNE_PLANS.subnet_burn_history!.retentionMs,
-      BURN_HISTORY_RETENTION_MS,
-    );
+    assert.ok(!Object.hasOwn(NEON_PRUNE_PLANS, "subnet_burn_history"));
   });
 
   test("the module restates no retention literal of its own", () => {
@@ -211,9 +207,8 @@ describe("runNeonPrune", () => {
       laneHealthDb: lane.db,
       now: () => NOW,
     });
-    // Both planned tables prune now (#10051): the ownership filter that used
-    // to narrow the pass to flag-named tables is gone with the flag.
-    assert.equal(pg.deletes().length, 2);
+    assert.equal(pg.deletes().length, 1);
+    assert.ok(!JSON.stringify(pg.calls).includes("subnet_burn_history"));
     assert.equal(lane.written[0]!.lane, NEON_PRUNE_LANE);
     assert.equal(lane.written[0]!.verdict, "ok");
     assert.match(String(lane.written[0]!.detail), /surface_checks -7/);
@@ -232,7 +227,7 @@ describe("runNeonPrune", () => {
       laneHealthDb: lane.db,
       now: () => NOW,
     });
-    assert.equal(pg.deletes().length, 2, "both owned windows must be pruned");
+    assert.equal(pg.deletes().length, 1);
   });
 
   // "does not prune a table Neon does not own" retired with the flag

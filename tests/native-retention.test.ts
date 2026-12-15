@@ -160,7 +160,7 @@ test("retention needs complete writable app and ops ownership and safe identifie
   for (const [app, ops] of [
     [{ ...f.app, schema: "jobs" }, f.ops],
     [{ ...f.app, access: "read" as const }, f.ops],
-    [{ ...f.app, relations: ["surface_checks"] }, f.ops],
+    [{ ...f.app, relations: ["subnet_burn_history"] }, f.ops],
     [f.app, { ...f.ops, schema: "app" }],
     [f.app, { ...f.ops, relations: ["lane_verdicts", "retention_windows"] }],
   ] as const)
@@ -189,27 +189,22 @@ test("each window prunes at the cutoff its declared window sets, and records whe
   const native = createPgRetentionStore(f.app, f.ops);
   assert.deepEqual(await native.prune(NOW), [
     { table: "surface_checks", deleted: 2 },
-    { table: "subnet_burn_history", deleted: 2 },
     { table: "lane_verdicts", deleted: 3 },
   ]);
   assert.match(f.calls[0]!.text, /FROM ops\.retention_windows/);
-  for (const [index, owner, keep] of [
-    [0, NEON_PRUNE_PLANS.surface_checks!, 30 * DAY],
-    [1, NEON_PRUNE_PLANS.subnet_burn_history!, 90 * DAY],
-  ] as const) {
-    const [lock, count, deletion] = f.calls.slice(1 + index * 3, 4 + index * 3);
-    assert.equal(
-      lock!.text,
-      `LOCK TABLE app.${owner.table} IN SHARE ROW EXCLUSIVE MODE`,
-    );
-    assert(count!.text.includes(`${owner.column}<$1`));
-    assert.deepEqual(count!.values, [NOW - keep]);
-    assert.equal(
-      deletion!.text,
-      `DELETE FROM app.${owner.table} WHERE ${owner.column}<$1`,
-    );
-    assert.deepEqual(deletion!.values, count!.values);
-  }
+  assert.ok(!JSON.stringify(f.calls).includes("subnet_burn_history"));
+  const [lock, count, deletion] = f.calls.slice(1, 4);
+  assert.equal(
+    lock!.text,
+    "LOCK TABLE app.surface_checks IN SHARE ROW EXCLUSIVE MODE",
+  );
+  assert(count!.text.includes("checked_at<$1"));
+  assert.deepEqual(count!.values, [NOW - 30 * DAY]);
+  assert.equal(
+    deletion!.text,
+    "DELETE FROM app.surface_checks WHERE checked_at<$1",
+  );
+  assert.deepEqual(deletion!.values, count!.values);
   const verdicts = f.calls.at(-1)!;
   assert.match(verdicts.text, /DELETE FROM ops\.lane_verdicts/);
   // Never a lane's newest tick.
@@ -217,7 +212,6 @@ test("each window prunes at the cutoff its declared window sets, and records whe
   assert.deepEqual(verdicts.values, [NOW - 90 * DAY, LANE_VERDICT_PRUNE_BATCH]);
   assert.deepEqual(f.state, [
     ["app.surface_checks", NOW, NOW - 30 * DAY, 2, "pruned", null],
-    ["app.subnet_burn_history", NOW, NOW - 90 * DAY, 2, "pruned", null],
     ["ops.lane_verdicts", NOW, NOW - 90 * DAY, 3, "pruned", null],
   ]);
   for (const now of [-1, 0.5, Infinity, NaN])
@@ -237,7 +231,6 @@ test("a window that is not declared, or not readable, or under its floor is neve
       deleted: 0,
       skipped: "declared window is below its safe floor",
     },
-    { table: "subnet_burn_history", deleted: 0, skipped: "no declared window" },
     {
       table: "lane_verdicts",
       deleted: 0,
@@ -258,7 +251,7 @@ test("a window that is not declared, or not readable, or under its floor is neve
 test("retention refuses unreadable or all-stale impacts and counts actual deletion", async () => {
   const f = fixture();
   const native = createPgRetentionStore(f.app, f.ops);
-  const app = async () => (await native.prune(NOW)).slice(0, 2);
+  const app = async () => (await native.prune(NOW)).slice(0, 1);
   for (const impact of [
     null,
     { doomed: "bad", survivors: "1" },
@@ -338,11 +331,6 @@ test("a lane verdict prune that fails or miscounts is reported, and a state that
   assert.deepEqual(await native.prune(NOW), [
     {
       table: "surface_checks",
-      deleted: 2,
-      skipped: "state not recorded: state rejected",
-    },
-    {
-      table: "subnet_burn_history",
       deleted: 2,
       skipped: "state not recorded: state rejected",
     },

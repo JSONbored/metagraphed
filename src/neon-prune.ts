@@ -1,44 +1,10 @@
-// Neon-side retention for the rolling-window tables (#9891).
-//
-// ## Why this has to exist BEFORE those tables get a mirror
-//
-// `surface_checks`, `subnet_burn_history` and `chain_detail_*` are not
-// archives -- each is a window that D1 prunes on a cron. Mirror the writes
-// without mirroring the prune and Neon grows without bound; the two stores
-// then differ by the entire pruned tail, permanently and by design. The
-// reconciler reads that as a deficit in the wrong direction and can never
-// close it, and `neon-parity` reports a persistent gap forever -- which is
-// exactly the "watchdog nobody reads" failure #9881 was.
-//
-// So the ordering is: prune lane first, mirror second. A mirror landing first
-// starts accumulating a tail immediately, and the first parity verdict after
-// that is a false alarm to be explained rather than a fault to be fixed.
-//
-// ## Per-store and INDEPENDENT, which is the shape the repo already chose
-//
-// src/health-prober.ts on its dual rollup:
-//
-//   each prune below is likewise per-store, and blocking the prune on a dead
-//   Postgres (or vice versa) would freeze the surviving store's retention
-//
-// This does not replay the store's delete list and does not care whether the store's prune
-// ran. It applies the SAME cutoff to Neon independently. Two stores computing
-// the same boundary from the same constant stay aligned; one waiting on the
-// other stops pruning the moment the other breaks.
-//
-// ## The retention constants are IMPORTED, never restated
-//
-// A copied `30 * 24 * 60 * 60 * 1000` here would be a second source of truth
-// for the same window, and the failure when they drift is silent: the stores
-// keep different amounts of history and parity reports a gap nobody can
-// explain. Every plan below points at the constant its D1 prune already uses.
-
+// Only rolling windows belong here. The native worker uses this same list,
+// so a historical declaration alone cannot expire registration costs.
 import { laneHealthStore } from "./lane-health-store.ts";
 import { assertIdentifier, type PgUnsafe } from "./neon-write.ts";
 import type { WaitUntilLike } from "./pg-sql.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import { HISTORY_RETENTION_MS } from "./health-prober.ts";
-import { BURN_HISTORY_RETENTION_MS } from "./subnet-burn-history-retention.ts";
 import type { NeonWriteEnv } from "./neon-write.ts";
 import { selectedNativeRetentionStore } from "./native-retention-store.ts";
 
@@ -81,11 +47,6 @@ export const NEON_PRUNE_PLANS: Readonly<Record<string, NeonPrunePlan>> = {
     table: "surface_checks",
     column: "checked_at",
     retentionMs: HISTORY_RETENTION_MS,
-  },
-  subnet_burn_history: {
-    table: "subnet_burn_history",
-    column: "observed_at",
-    retentionMs: BURN_HISTORY_RETENTION_MS,
   },
 };
 
