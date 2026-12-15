@@ -44,7 +44,7 @@ test("decodes a sparse market across pages without losing a single rao", async (
   const ids = [...Array.from({ length: 33 }, (_, i) => i), 256];
   const market = await readFinneyMarkets(storage, block, hash, ids);
   assert(market);
-  assert.deepEqual(storage.batches, [7, 384, 12]);
+  assert.deepEqual(storage.batches, [10, 384, 12]);
   assert.deepEqual(market.lending, {
     shorting_enabled: true,
     longing_enabled: false,
@@ -53,6 +53,21 @@ test("decodes a sparse market across pages without losing a single rao", async (
     total_positions: 258,
     short_yield_multiplier: 0,
     long_yield_multiplier: 2,
+    terms: {
+      short_cover_bps: 40_000,
+      max_short_share_bps: 100,
+      max_short_duration_blocks: 50_400,
+      long_dump_cover_bps: 10_000,
+      max_long_share_bps: 100,
+      max_long_duration_blocks: 50_400,
+      long_apr_bps: 1_800,
+      long_rate_cap_bps: 20_000,
+      min_notional_rao: "10000000000",
+      short_apr_bps: 1_800,
+      deprecated_yield_margin_bps: 500,
+      short_rate_cap_bps: 20_000,
+      charge_interval_blocks: 1_800,
+    },
   });
   assert.equal(market.rows.has(0), false);
   assert.equal(market.rows.get(32)!.short_outstanding_alpha_rao, "0");
@@ -63,11 +78,44 @@ test("decodes a sparse market across pages without losing a single rao", async (
   assert.equal(row.basket_sell_rate_u64f64, "18446744073709551617");
 });
 
+test("stored terms supersede the entire default group at the same pin", async () => {
+  const storage = fixture(
+    new Map([
+      [key("ShortParamsStore"), "0x0100000002000000ffffffff"],
+      [key("LongParamsStore"), "0x0000000004000000050000000600000007000000"],
+      [
+        key("LendingParamsStore"),
+        "0xffffffffffffffff08000000090000000a0000000b000000",
+      ],
+    ]),
+  );
+  const result = await readFinneyMarkets(storage, block, hash, []);
+  assert.deepEqual(result?.lending.terms, {
+    short_cover_bps: 1,
+    max_short_share_bps: 2,
+    max_short_duration_blocks: 4_294_967_295,
+    long_dump_cover_bps: 0,
+    max_long_share_bps: 4,
+    max_long_duration_blocks: 5,
+    long_apr_bps: 6,
+    long_rate_cap_bps: 7,
+    min_notional_rao: "18446744073709551615",
+    short_apr_bps: 8,
+    deprecated_yield_margin_bps: 9,
+    short_rate_cap_bps: 10,
+    charge_interval_blocks: 11,
+  });
+  assert.deepEqual(storage.batches, [10]);
+});
+
 test("rejects malformed lending state instead of reporting an empty market", async () => {
   for (const [item, value] of [
     [key("IsBuyLongingEnabled"), "0x02"],
     [key("ShortFunding"), "0x02"],
     [key("TotalPositions"), "0x00"],
+    [key("ShortParamsStore"), "0x00"],
+    [key("LongParamsStore"), "0x" + "00".repeat(21)],
+    [key("LendingParamsStore"), "0x" + "ff".repeat(23)],
     [key("LongLiftTotal", "0700"), "0xzz00000000000000"],
   ]) {
     const storage = fixture(new Map([[item, value]]));

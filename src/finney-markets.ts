@@ -17,6 +17,9 @@ const SETTINGS = {
   total_positions: "TotalPositions",
   short_yield_multiplier: "ShortYieldPerRootProportion",
   long_yield_multiplier: "LongYieldPerRootProportion",
+  short_params: "ShortParamsStore",
+  long_params: "LongParamsStore",
+  lending_params: "LendingParamsStore",
 } as const;
 
 function unsigned(raw: string, width: number) {
@@ -36,6 +39,42 @@ function flag(raw: string | null) {
   if (raw === null || raw === "0x00") return false;
   if (raw === "0x01") return true;
   throw new Error("Invalid Lending flag or funding variant");
+}
+
+// SCALE encodes the three fixed-size groups in field order. The fallback
+// bytes are the v506 ValueQuery defaults. A stored group replaces all of
+// them, including any explicit zeros.
+function lendingTerms(
+  short: string | null,
+  long: string | null,
+  common: string | null,
+) {
+  const shorts = unsigned(short ?? "0x409c000064000000e0c40000", 12);
+  const longs = unsigned(
+    long ?? "0x1027000064000000e0c4000008070000204e0000",
+    20,
+  );
+  const shared = unsigned(
+    common ?? "0x00e40b540200000008070000f4010000204e000008070000",
+    24,
+  );
+  const u32 = (group: bigint, index: number) =>
+    Number((group >> BigInt(index * 32)) & 0xffff_ffffn);
+  return {
+    short_cover_bps: u32(shorts, 0),
+    max_short_share_bps: u32(shorts, 1),
+    max_short_duration_blocks: u32(shorts, 2),
+    long_dump_cover_bps: u32(longs, 0),
+    max_long_share_bps: u32(longs, 1),
+    max_long_duration_blocks: u32(longs, 2),
+    long_apr_bps: u32(longs, 3),
+    long_rate_cap_bps: u32(longs, 4),
+    min_notional_rao: (shared & 0xffff_ffff_ffff_ffffn).toString(),
+    short_apr_bps: u32(shared, 2),
+    deprecated_yield_margin_bps: u32(shared, 3),
+    short_rate_cap_bps: u32(shared, 4),
+    charge_interval_blocks: u32(shared, 5),
+  };
 }
 
 async function lendingSettings(
@@ -60,6 +99,11 @@ async function lendingSettings(
     total_positions: count("total_positions", 0),
     short_yield_multiplier: count("short_yield_multiplier", 2),
     long_yield_multiplier: count("long_yield_multiplier", 2),
+    terms: lendingTerms(
+      get("short_params"),
+      get("long_params"),
+      get("lending_params"),
+    ),
   };
 }
 
