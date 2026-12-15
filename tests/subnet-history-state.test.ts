@@ -129,14 +129,17 @@ beforeEach(async () => {
     "0061_subnet_commitments.sql",
     "0070_state_subnets_and_stake.sql",
     "0073_state_chain_census.sql",
-    "0074_market.sql",
     "0089_state_param_scopes.sql",
     "0117_mechanism_neurons.sql",
     "0122_metagraph_day_passes.sql",
     "0128_state_subnet_history.sql",
   ])
     await db.exec(migration(name));
-  await db.exec("SET search_path TO state, chain");
+  const poolDays = migration("0080_market_pool_days.sql").match(
+    /CREATE TABLE market\.pool_days \([\s\S]*?CREATE INDEX pool_days_day[^;]*;/,
+  )![0];
+  await db.exec(`CREATE SCHEMA market; ${poolDays}
+    SET search_path TO state, chain;`);
   store = createPgSubnetStateStore({ query: run(db) }, { query: run(db) });
 });
 
@@ -340,8 +343,11 @@ describe("the deregistration inputs", () => {
   async function market(block: number, prices: (number | null)[]) {
     for (const [netuid, price] of prices.entries()) {
       await db.query(
-        "INSERT INTO market.pool_samples (netuid, block_number, observed_at, moving_price) " +
-          "VALUES ($1, $2, to_timestamp($3::double precision / 1000), $4)",
+        "INSERT INTO market.pool_days (netuid, block_number, day, sampled, observed_at, alpha_price) " +
+          "VALUES ($1, $2, (to_timestamp($3::double precision / 1000) AT TIME ZONE 'UTC')::date, " +
+          "true, to_timestamp($3::double precision / 1000), $4) " +
+          "ON CONFLICT (netuid, day) DO UPDATE SET block_number = EXCLUDED.block_number, " +
+          "observed_at = EXCLUDED.observed_at, alpha_price = EXCLUDED.alpha_price",
         [netuid, block, at(block), price],
       );
     }
@@ -435,6 +441,10 @@ describe("the deregistration inputs", () => {
     await mechanisms(150, 140);
     await params(150, "1000");
     await market(200, [0, 0.25]);
+    await db.query(
+      "INSERT INTO market.pool_days (netuid, block_number, day, sampled, observed_at, alpha_price) " +
+        "VALUES (2, 200, '2026-12-01', false, now(), 0.125)",
+    );
     await subnets(7300, [registration(1, 7280), registration(2, 60)]);
     await market(7400, [0, 0.25, 0.5]);
     assert.deepEqual(await store.deregistrationDays("2026-12-01"), []);

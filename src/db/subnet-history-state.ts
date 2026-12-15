@@ -66,38 +66,39 @@ WITH bounds AS (
     AND min(captured_at) = max(captured_at)
     AND bool_and(pinned_block IS NOT NULL AND network_immunity_period IS NOT NULL
       AND registered_at_block IS NOT NULL AND subnet_mechanism IS NOT NULL)
+), pool AS MATERIALIZED (
+  -- pool_days_day (day, netuid) bounds the read. Only sampled rows
+  -- have the pinned moving price in alpha_price (migration 0080).
+  SELECT to_char(p.day, 'YYYY-MM-DD') AS day, p.block_number AS pin,
+    p.netuid, p.alpha_price, p.observed_at
+  FROM market.pool_days p, bounds b
+  WHERE p.day >= b.lo AND p.day < b.hi AND p.sampled
 ), market_days AS (
-  SELECT DISTINCT ON ((observed_at AT TIME ZONE 'UTC')::date)
-    to_char(observed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
-    block_number AS pin, (extract(epoch FROM observed_at) * 1000)::bigint AS stamp
-  FROM market.pool_samples p, bounds b
-  WHERE p.netuid = 0 AND observed_at >= b.lo::timestamp AT TIME ZONE 'UTC'
-    AND observed_at < b.hi::timestamp AT TIME ZONE 'UTC'
-  ORDER BY (observed_at AT TIME ZONE 'UTC')::date, block_number DESC
+  SELECT day, pin, (extract(epoch FROM max(observed_at)) * 1000)::bigint AS stamp,
+    count(*) FILTER (WHERE netuid <> 0) AS expected
+  FROM pool GROUP BY day, pin HAVING bool_or(netuid = 0)
 ), sources AS (
   SELECT day, pin, stamp, immunity, expected, true AS captured FROM captures
   UNION ALL
-  SELECT m.day, m.pin, m.stamp, h.value,
-    (SELECT count(*) FROM market.pool_samples x WHERE x.block_number = m.pin AND x.netuid <> 0),
-    false
+  SELECT m.day, m.pin, m.stamp, h.value, m.expected, false
   FROM market_days m JOIN chain_params h ON h.param = (
     SELECT id FROM hyperparams WHERE scope = 'storage' AND name = 'network_immunity_period'
   ) AND h.valid_from <= m.pin AND (h.valid_to IS NULL OR h.valid_to > m.pin)
 ), candidates AS MATERIALIZED (
   SELECT d.*, s.netuid, s.registered_at_block,
-    CASE WHEN d.captured THEN a.moving_price ELSE p.moving_price::float8 END AS price,
+    CASE WHEN d.captured THEN a.moving_price ELSE p.alpha_price END AS price,
     CASE WHEN d.captured THEN a.subnet_mechanism ELSE (
       SELECT (x."values"->>'subnet_mechanism')::integer FROM subnet_value_epochs x
       WHERE x.netuid = s.netuid AND x.block_number <= d.pin
         AND x.block_number >= s.registered_at_block
       ORDER BY x.block_number DESC LIMIT 1
     ) END AS mechanism,
-    CASE WHEN d.captured THEN a.netuid IS NOT NULL ELSE p.moving_price IS NOT NULL END AS measured
+    CASE WHEN d.captured THEN a.netuid IS NOT NULL ELSE p.alpha_price IS NOT NULL END AS measured
   FROM sources d JOIN subnets s ON s.netuid <> 0 AND s.valid_from <= d.pin
     AND (s.valid_to IS NULL OR s.valid_to > d.pin)
   LEFT JOIN daily a ON d.captured AND a.snapshot_date = d.day AND a.netuid = s.netuid
     AND a.registered_at_block = s.registered_at_block
-  LEFT JOIN market.pool_samples p ON NOT d.captured AND p.block_number = d.pin
+  LEFT JOIN pool p ON NOT d.captured AND p.day = d.day AND p.pin = d.pin
     AND p.netuid = s.netuid
 ), chosen AS (
   SELECT DISTINCT ON (day) day, captured FROM candidates GROUP BY day, captured
