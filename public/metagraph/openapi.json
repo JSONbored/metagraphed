@@ -2726,6 +2726,48 @@
             "next_before": 1,
             "observed_block": 5000000,
             "oldest_block": 5000000,
+            "performance": {
+              "registered_at_block": 5000000,
+              "samples": [
+                {
+                  "alpha": "1250000000000",
+                  "block_number": 5000000,
+                  "captured_at": "2026-06-01T00:00:00.000Z",
+                  "days_ago": 1,
+                  "epoch_block": 5000000,
+                  "eth_block": 5000000,
+                  "generation": "example",
+                  "rao_per_alpha": "example",
+                  "shares": "1187500000000.5",
+                  "spot_at": "2026-06-01T00:00:00.000Z",
+                  "spot_block": 5000000,
+                  "usd_at": "2026-06-01T00:00:00.000Z",
+                  "usd_per_tao": "example"
+                }
+              ],
+              "windows": [
+                {
+                  "alpha_price_return": 0.5,
+                  "alpha_return": 0.5,
+                  "daily_tao_risk": {
+                    "downside_deviation": 0.5,
+                    "max_drawdown": 0.5,
+                    "volatility": 0.5
+                  },
+                  "days": 1,
+                  "end_block": 5000000,
+                  "excess_usd_return": 0.5,
+                  "reasons": [
+                    "example"
+                  ],
+                  "samples_observed": 1,
+                  "start_block": 5000000,
+                  "tao_return": 0.5,
+                  "tao_usd_return": 0.5,
+                  "usd_return": 0.5
+                }
+              ]
+            },
             "schema_version": 1
           },
           "meta": {
@@ -26724,6 +26766,17 @@
             ],
             "description": "Earliest stored observation block for this subnet, including epochs without this hotkey. Storage bounds do not certify continuous coverage."
           },
+          "performance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PoolPerformance"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null unless requested and available."
+          },
           "schema_version": {
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
@@ -26741,7 +26794,8 @@
           "next_before",
           "epoch_count",
           "captured_at",
-          "history"
+          "history",
+          "performance"
         ],
         "type": "object"
       },
@@ -51765,6 +51819,283 @@
           "miner_burned_fraction",
           "emission_enabled",
           "first_emission_block"
+        ],
+        "type": "object"
+      },
+      "PoolDailyRisk": {
+        "additionalProperties": false,
+        "description": "Sampled constant-share TAO value. Maximum peak-to-trough loss as a nonpositive fraction, population standard deviation of daily simple returns and root mean square of their negative parts. No annualization. Requires all daily marks and at least two returns.",
+        "properties": {
+          "downside_deviation": {
+            "type": "number"
+          },
+          "max_drawdown": {
+            "type": "number"
+          },
+          "volatility": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "max_drawdown",
+          "volatility",
+          "downside_deviation"
+        ],
+        "type": "object"
+      },
+      "PoolPerformance": {
+        "additionalProperties": false,
+        "description": "Optional constant-share spot performance through the newest row on this page. Validator take is reflected in the observed share price. Excludes exit fees, slippage and wallet cash flows. These figures cannot establish realized gains.",
+        "properties": {
+          "registered_at_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/PoolPerformanceSample"
+            },
+            "type": "array"
+          },
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/PoolReturnWindow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "registered_at_block",
+          "samples",
+          "windows"
+        ],
+        "type": "object"
+      },
+      "PoolPerformanceSample": {
+        "additionalProperties": false,
+        "description": "Finalized observation at or up to eight hours before a daily target. Marks are at or before that observation and at most two hours old. An index reading without quorum has no USD price.",
+        "properties": {
+          "alpha": {
+            "anyOf": [
+              {
+                "description": "Total alpha, u64 alpha atomic units (rao) as decimal text.",
+                "pattern": "^(0|[1-9][0-9]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "block_number": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "captured_at": {
+            "type": "string"
+          },
+          "days_ago": {
+            "maximum": 90,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "epoch_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "eth_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "generation": {
+            "description": "AlphaSharePoolEpoch at this block. Null without census evidence.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rao_per_alpha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shares": {
+            "anyOf": [
+              {
+                "description": "Total shares: an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).",
+                "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "spot_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "spot_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "usd_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "usd_per_tao": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "days_ago",
+          "block_number",
+          "epoch_block",
+          "captured_at",
+          "alpha",
+          "shares",
+          "generation",
+          "spot_block",
+          "spot_at",
+          "rao_per_alpha",
+          "eth_block",
+          "usd_at",
+          "usd_per_tao"
+        ],
+        "type": "object"
+      },
+      "PoolReturnWindow": {
+        "additionalProperties": false,
+        "description": "Fractional changes (0.01 means 1%). Alpha per share compounds with the alpha spot price in TAO and then USD per TAO. Match the start and end blocks to samples for actual UTC times.",
+        "properties": {
+          "alpha_price_return": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "alpha_return": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "daily_tao_risk": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PoolDailyRisk"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "days": {
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "type": "integer"
+          },
+          "end_block": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "excess_usd_return": {
+            "description": "USD return less the USD return from holding TAO.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "samples_observed": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "start_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tao_return": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "tao_usd_return": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "usd_return": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "days",
+          "samples_observed",
+          "start_block",
+          "end_block",
+          "alpha_return",
+          "alpha_price_return",
+          "tao_return",
+          "tao_usd_return",
+          "usd_return",
+          "excess_usd_return",
+          "daily_tao_risk",
+          "reasons"
         ],
         "type": "object"
       },
@@ -116300,7 +116631,7 @@
     },
     "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history": {
       "get": {
-        "description": "Fetch every recorded epoch of one subnet for an SS58 hotkey, newest first. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. An absent pool has null amounts. An unavailable read has null epoch_count.",
+        "description": "Fetch every recorded epoch of one subnet for an SS58 hotkey, newest first. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. Set include_performance=true for constant-share returns through this page's first observation. An absent pool has null amounts. An unavailable read has null epoch_count.",
         "operationId": "alphaPoolHistory",
         "parameters": [
           {
@@ -116322,6 +116653,15 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "Measure constant-share returns as of this page's first observation.",
+            "in": "query",
+            "name": "include_performance",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {

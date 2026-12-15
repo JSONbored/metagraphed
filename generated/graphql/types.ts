@@ -1132,6 +1132,8 @@ export type AlphaPoolHistory = {
   observed_block?: Maybe<Scalars['Int']['output']>;
   /** Earliest stored observation block for this subnet, including epochs without this hotkey. Storage bounds do not certify continuous coverage. */
   oldest_block?: Maybe<Scalars['Int']['output']>;
+  /** Null unless requested and available. */
+  performance?: Maybe<PoolPerformance>;
   schema_version: Scalars['Int']['output'];
 };
 
@@ -4777,6 +4779,14 @@ export type PipelineHistoryPoint = {
   tao_in_pool_tao?: Maybe<Scalars['Float']['output']>;
 };
 
+/** Sampled constant-share TAO value. Maximum peak-to-trough loss as a nonpositive fraction, population standard deviation of daily simple returns and root mean square of their negative parts. No annualization. Requires all daily marks and at least two returns. */
+export type PoolDailyRisk = {
+  __typename?: 'PoolDailyRisk';
+  downside_deviation: Scalars['Float']['output'];
+  max_drawdown: Scalars['Float']['output'];
+  volatility: Scalars['Float']['output'];
+};
+
 /** RPC pool scores (#6570): same pools[] row shape, filter/sort/page surface, and pagination metadata as EndpointPoolList, plus operational_observed_at -- real here and only here, since the RPC pools are the ones carrying a live 15-minute cron eligibility overlay. */
 export type PoolList = {
   __typename?: 'PoolList';
@@ -4794,6 +4804,51 @@ export type PoolList = {
   sort?: Maybe<Scalars['String']['output']>;
   source?: Maybe<Scalars['String']['output']>;
   total: Scalars['Int']['output'];
+};
+
+/** Optional constant-share spot performance through the newest row on this page. Validator take is reflected in the observed share price. Excludes exit fees, slippage and wallet cash flows. These figures cannot establish realized gains. */
+export type PoolPerformance = {
+  __typename?: 'PoolPerformance';
+  registered_at_block?: Maybe<Scalars['Int']['output']>;
+  samples: Array<PoolPerformanceSample>;
+  windows: Array<PoolReturnWindow>;
+};
+
+/** Finalized observation at or up to eight hours before a daily target. Marks are at or before that observation and at most two hours old. An index reading without quorum has no USD price. */
+export type PoolPerformanceSample = {
+  __typename?: 'PoolPerformanceSample';
+  alpha?: Maybe<Scalars['String']['output']>;
+  block_number: Scalars['Int']['output'];
+  captured_at: Scalars['String']['output'];
+  days_ago: Scalars['Int']['output'];
+  epoch_block: Scalars['Int']['output'];
+  eth_block?: Maybe<Scalars['Int']['output']>;
+  /** AlphaSharePoolEpoch at this block. Null without census evidence. */
+  generation?: Maybe<Scalars['String']['output']>;
+  rao_per_alpha?: Maybe<Scalars['String']['output']>;
+  shares?: Maybe<Scalars['String']['output']>;
+  spot_at?: Maybe<Scalars['String']['output']>;
+  spot_block?: Maybe<Scalars['Int']['output']>;
+  usd_at?: Maybe<Scalars['String']['output']>;
+  usd_per_tao?: Maybe<Scalars['String']['output']>;
+};
+
+/** Fractional changes (0.01 means 1%). Alpha per share compounds with the alpha spot price in TAO and then USD per TAO. Match the start and end blocks to samples for actual UTC times. */
+export type PoolReturnWindow = {
+  __typename?: 'PoolReturnWindow';
+  alpha_price_return?: Maybe<Scalars['Float']['output']>;
+  alpha_return?: Maybe<Scalars['Float']['output']>;
+  daily_tao_risk?: Maybe<PoolDailyRisk>;
+  days: Scalars['Int']['output'];
+  end_block: Scalars['Int']['output'];
+  /** USD return less the USD return from holding TAO. */
+  excess_usd_return?: Maybe<Scalars['Float']['output']>;
+  reasons: Array<Scalars['String']['output']>;
+  samples_observed: Scalars['Int']['output'];
+  start_block?: Maybe<Scalars['Int']['output']>;
+  tao_return?: Maybe<Scalars['Float']['output']>;
+  tao_usd_return?: Maybe<Scalars['Float']['output']>;
+  usd_return?: Maybe<Scalars['Float']['output']>;
 };
 
 /** One subnet's pool and emission storage at one block. */
@@ -5004,7 +5059,7 @@ export type Query = {
   agent_catalog?: Maybe<Scalars['JSON']['output']>;
   /** The machine-readable AI-resources index: the copyable agent prompt (/agent.md), MCP server install metadata and tool listing, the Bittensor skill, llms.txt, OpenAPI, and links to the agent-facing APIs. Use it to bootstrap an agent integration before calling the catalog/search fields. Null when the index has not been baked in this environment (rather than a GraphQL error). Opaque JSON passed through verbatim, matching the get_agent_resources MCP/REST shape. Mirrors GET /api/v1/agent-resources. */
   agent_resources?: Maybe<Scalars['JSON']['output']>;
-  /** All recorded subnet epochs for one hotkey, newest first. Pass next_before as before to continue. Storage bounds cover all pages. An unavailable read has null epoch_count. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history. */
+  /** All recorded subnet epochs for one hotkey, newest first. Pass next_before as before to continue. Storage bounds cover all pages. Set include_performance to measure constant-share returns through this page's first row. An unavailable read has null epoch_count. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history. */
   alpha_pool_history: AlphaPoolHistory;
   /** Each account's share of one hotkey's alpha pool on a subnet: its AlphaV2 shares, the alpha they are worth at the newest epoch and their fraction of the pool, the most shares first (at most 1,000), beside the pool itself. Until the producer has observed the stake families holder_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}. */
   alpha_pool_holders: AlphaPoolHolders;
@@ -5660,6 +5715,7 @@ export type QueryAgent_CatalogArgs = {
 export type QueryAlpha_Pool_HistoryArgs = {
   before?: InputMaybe<Scalars['Int']['input']>;
   hotkey: Scalars['String']['input'];
+  include_performance?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   netuid: Scalars['Int']['input'];
 };
@@ -11519,7 +11575,11 @@ export type ResolversTypes = ResolversObject<{
   PendingChildKeyEntry: ResolverTypeWrapper<PendingChildKeyEntry>;
   PendingColdkeySwaps: ResolverTypeWrapper<PendingColdkeySwaps>;
   PipelineHistoryPoint: ResolverTypeWrapper<PipelineHistoryPoint>;
+  PoolDailyRisk: ResolverTypeWrapper<PoolDailyRisk>;
   PoolList: ResolverTypeWrapper<PoolList>;
+  PoolPerformance: ResolverTypeWrapper<PoolPerformance>;
+  PoolPerformanceSample: ResolverTypeWrapper<PoolPerformanceSample>;
+  PoolReturnWindow: ResolverTypeWrapper<PoolReturnWindow>;
   PoolSample: ResolverTypeWrapper<PoolSample>;
   ProfileList: ResolverTypeWrapper<ProfileList>;
   Provider: ResolverTypeWrapper<Provider>;
@@ -12126,7 +12186,11 @@ export type ResolversParentTypes = ResolversObject<{
   PendingChildKeyEntry: PendingChildKeyEntry;
   PendingColdkeySwaps: PendingColdkeySwaps;
   PipelineHistoryPoint: PipelineHistoryPoint;
+  PoolDailyRisk: PoolDailyRisk;
   PoolList: PoolList;
+  PoolPerformance: PoolPerformance;
+  PoolPerformanceSample: PoolPerformanceSample;
+  PoolReturnWindow: PoolReturnWindow;
   PoolSample: PoolSample;
   ProfileList: ProfileList;
   Provider: Provider;
@@ -13229,6 +13293,7 @@ export type AlphaPoolHistoryResolvers<ContextType = GqlContext, ParentType exten
   next_before?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   oldest_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  performance?: Resolver<Maybe<ResolversTypes['PoolPerformance']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
@@ -15890,6 +15955,12 @@ export type PipelineHistoryPointResolvers<ContextType = GqlContext, ParentType e
   tao_in_pool_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
 
+export type PoolDailyRiskResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['PoolDailyRisk'] = ResolversParentTypes['PoolDailyRisk']> = ResolversObject<{
+  downside_deviation?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  max_drawdown?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  volatility?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
 export type PoolListResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['PoolList'] = ResolversParentTypes['PoolList']> = ResolversObject<{
   cursor?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   generated_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -15903,6 +15974,43 @@ export type PoolListResolvers<ContextType = GqlContext, ParentType extends Resol
   sort?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   source?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   total?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type PoolPerformanceResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['PoolPerformance'] = ResolversParentTypes['PoolPerformance']> = ResolversObject<{
+  registered_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  samples?: Resolver<Array<ResolversTypes['PoolPerformanceSample']>, ParentType, ContextType>;
+  windows?: Resolver<Array<ResolversTypes['PoolReturnWindow']>, ParentType, ContextType>;
+}>;
+
+export type PoolPerformanceSampleResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['PoolPerformanceSample'] = ResolversParentTypes['PoolPerformanceSample']> = ResolversObject<{
+  alpha?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  captured_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  days_ago?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  epoch_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  eth_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  generation?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  rao_per_alpha?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  shares?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  spot_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  spot_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  usd_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  usd_per_tao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type PoolReturnWindowResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['PoolReturnWindow'] = ResolversParentTypes['PoolReturnWindow']> = ResolversObject<{
+  alpha_price_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  alpha_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  daily_tao_risk?: Resolver<Maybe<ResolversTypes['PoolDailyRisk']>, ParentType, ContextType>;
+  days?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  end_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  excess_usd_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  reasons?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  samples_observed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  start_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  tao_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  tao_usd_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  usd_return?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
 
 export type PoolSampleResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['PoolSample'] = ResolversParentTypes['PoolSample']> = ResolversObject<{
@@ -19489,7 +19597,11 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   PendingChildKeyEntry?: PendingChildKeyEntryResolvers<ContextType>;
   PendingColdkeySwaps?: PendingColdkeySwapsResolvers<ContextType>;
   PipelineHistoryPoint?: PipelineHistoryPointResolvers<ContextType>;
+  PoolDailyRisk?: PoolDailyRiskResolvers<ContextType>;
   PoolList?: PoolListResolvers<ContextType>;
+  PoolPerformance?: PoolPerformanceResolvers<ContextType>;
+  PoolPerformanceSample?: PoolPerformanceSampleResolvers<ContextType>;
+  PoolReturnWindow?: PoolReturnWindowResolvers<ContextType>;
   PoolSample?: PoolSampleResolvers<ContextType>;
   ProfileList?: ProfileListResolvers<ContextType>;
   Provider?: ProviderResolvers<ContextType>;

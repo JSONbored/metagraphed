@@ -4957,7 +4957,7 @@ export interface paths {
         };
         /**
          * Fetch a hotkey's full recorded alpha pool history
-         * @description Fetch every recorded epoch of one subnet for an SS58 hotkey, newest first. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. An absent pool has null amounts. An unavailable read has null epoch_count.
+         * @description Fetch every recorded epoch of one subnet for an SS58 hotkey, newest first. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. Set include_performance=true for constant-share returns through this page's first observation. An absent pool has null amounts. An unavailable read has null epoch_count.
          */
         get: operations["alphaPoolHistory"];
         put?: never;
@@ -8422,6 +8422,8 @@ export interface components {
             observed_block: number | null;
             /** @description Earliest stored observation block for this subnet, including epochs without this hotkey. Storage bounds do not certify continuous coverage. */
             oldest_block: number | null;
+            /** @description Null unless requested and available. */
+            performance: components["schemas"]["PoolPerformance"] | null;
             schema_version: number;
         };
         /** @description One epoch's reading of a hotkey's alpha pool; null amounts when that epoch held no pool for the hotkey. */
@@ -13443,6 +13445,51 @@ export interface components {
             /** @description Pool liquidity injection. */
             tao_in_emission_tao: number | null;
             tao_in_pool_tao: number | null;
+        };
+        /** @description Sampled constant-share TAO value. Maximum peak-to-trough loss as a nonpositive fraction, population standard deviation of daily simple returns and root mean square of their negative parts. No annualization. Requires all daily marks and at least two returns. */
+        PoolDailyRisk: {
+            downside_deviation: number;
+            max_drawdown: number;
+            volatility: number;
+        };
+        /** @description Optional constant-share spot performance through the newest row on this page. Validator take is reflected in the observed share price. Excludes exit fees, slippage and wallet cash flows. These figures cannot establish realized gains. */
+        PoolPerformance: {
+            registered_at_block: number | null;
+            samples: components["schemas"]["PoolPerformanceSample"][];
+            windows: components["schemas"]["PoolReturnWindow"][];
+        };
+        /** @description Finalized observation at or up to eight hours before a daily target. Marks are at or before that observation and at most two hours old. An index reading without quorum has no USD price. */
+        PoolPerformanceSample: {
+            alpha: string | null;
+            block_number: number;
+            captured_at: string;
+            days_ago: number;
+            epoch_block: number;
+            eth_block: number | null;
+            /** @description AlphaSharePoolEpoch at this block. Null without census evidence. */
+            generation: string | null;
+            rao_per_alpha: string | null;
+            shares: string | null;
+            spot_at: string | null;
+            spot_block: number | null;
+            usd_at: string | null;
+            usd_per_tao: string | null;
+        };
+        /** @description Fractional changes (0.01 means 1%). Alpha per share compounds with the alpha spot price in TAO and then USD per TAO. Match the start and end blocks to samples for actual UTC times. */
+        PoolReturnWindow: {
+            alpha_price_return: number | null;
+            alpha_return: number | null;
+            daily_tao_risk: components["schemas"]["PoolDailyRisk"] | null;
+            days: number;
+            end_block: number;
+            /** @description USD return less the USD return from holding TAO. */
+            excess_usd_return: number | null;
+            reasons: string[];
+            samples_observed: number;
+            start_block: number | null;
+            tao_return: number | null;
+            tao_usd_return: number | null;
+            usd_return: number | null;
         };
         /** @description One subnet's pool and emission storage at one block. */
         PoolSample: {
@@ -52738,6 +52785,8 @@ export interface operations {
     alphaPoolHistory: {
         parameters: {
             query?: {
+                /** @description Measure constant-share returns as of this page's first observation. */
+                include_performance?: boolean;
                 /** @description Exclusive observation block. Pass next_before for the next older page. */
                 before?: number;
                 /** @description Maximum number of rows to return in one page (at most 240). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 240. */
@@ -52791,6 +52840,48 @@ export interface operations {
                      *         "next_before": 1,
                      *         "observed_block": 5000000,
                      *         "oldest_block": 5000000,
+                     *         "performance": {
+                     *           "registered_at_block": 5000000,
+                     *           "samples": [
+                     *             {
+                     *               "alpha": "1250000000000",
+                     *               "block_number": 5000000,
+                     *               "captured_at": "2026-06-01T00:00:00.000Z",
+                     *               "days_ago": 1,
+                     *               "epoch_block": 5000000,
+                     *               "eth_block": 5000000,
+                     *               "generation": "example",
+                     *               "rao_per_alpha": "example",
+                     *               "shares": "1187500000000.5",
+                     *               "spot_at": "2026-06-01T00:00:00.000Z",
+                     *               "spot_block": 5000000,
+                     *               "usd_at": "2026-06-01T00:00:00.000Z",
+                     *               "usd_per_tao": "example"
+                     *             }
+                     *           ],
+                     *           "windows": [
+                     *             {
+                     *               "alpha_price_return": 0.5,
+                     *               "alpha_return": 0.5,
+                     *               "daily_tao_risk": {
+                     *                 "downside_deviation": 0.5,
+                     *                 "max_drawdown": 0.5,
+                     *                 "volatility": 0.5
+                     *               },
+                     *               "days": 1,
+                     *               "end_block": 5000000,
+                     *               "excess_usd_return": 0.5,
+                     *               "reasons": [
+                     *                 "example"
+                     *               ],
+                     *               "samples_observed": 1,
+                     *               "start_block": 5000000,
+                     *               "tao_return": 0.5,
+                     *               "tao_usd_return": 0.5,
+                     *               "usd_return": 0.5
+                     *             }
+                     *           ]
+                     *         },
                      *         "schema_version": 1
                      *       },
                      *       "meta": {
