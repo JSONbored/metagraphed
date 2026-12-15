@@ -1247,7 +1247,7 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "One hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240, about twelve days): the pool's alpha, its shares and alpha per share, which rises only as an epoch's emission enters the pool; an epoch that held no pool for the hotkey carries null amounts. Served live from state.hotkey_alpha_epochs (no static file). Until the producer has observed the hotkey-alpha family epoch_count is null, never 0.",
+      "description": "One hotkey's alpha, shares and alpha per share at every recorded subnet epoch, newest first. Pass next_before as before to continue. Amounts are null at epochs without this pool. An unavailable read has null epoch_count.",
       "id": "alpha-pool-history",
       "path": "/metagraph/subnets/{netuid}/alpha-pools/{hotkey}/history.json",
       "retirement": null,

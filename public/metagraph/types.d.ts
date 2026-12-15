@@ -4956,8 +4956,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Fetch a hotkey's alpha pool over recent epochs
-         * @description Fetch one hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240, about twelve days): the pool's alpha, its shares and alpha per share, which rises only as an epoch's emission enters the pool; an epoch that held no pool for the hotkey carries null amounts. Served live from state.hotkey_alpha_epochs (no static file). The hotkey is an SS58 address; a malformed one is a 400. Until the producer has observed the hotkey-alpha family epoch_count is null, never 0.
+         * Fetch a hotkey's full recorded alpha pool history
+         * @description Fetch every recorded epoch of one subnet for an SS58 hotkey, newest first. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. An absent pool has null amounts. An unavailable read has null epoch_count.
          */
         get: operations["alphaPoolHistory"];
         put?: never;
@@ -8405,14 +8405,23 @@ export interface components {
             table_filter?: string | null;
             updated_at?: string | null;
         };
-        /** @description A hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first: its alpha, its shares and alpha per share. */
+        /** @description All recorded subnet epochs for one hotkey, paged newest first. Each row reports alpha, shares and alpha per share. */
         AlphaPoolHistoryArtifact: {
             captured_at: string | null;
-            /** @description The epochs returned (at most 240, about twelve days). Null until the producer has observed the hotkey-alpha family. */
+            /** @description Epochs in this page. Null until the producer has observed the hotkey-alpha family. */
             epoch_count: number | null;
             history: components["schemas"]["AlphaPoolHistoryPoint"][];
             hotkey: string;
+            limit: number | null;
             netuid: number;
+            /** @description Latest stored observation block for this subnet across all pages. */
+            newest_block: number | null;
+            /** @description Use as before to continue. Null on the last page or an unavailable read. */
+            next_before: number | null;
+            /** @description Last completed finalized hotkey alpha pass. */
+            observed_block: number | null;
+            /** @description Earliest stored observation block for this subnet, including epochs without this hotkey. Storage bounds do not certify continuous coverage. */
+            oldest_block: number | null;
             schema_version: number;
         };
         /** @description One epoch's reading of a hotkey's alpha pool; null amounts when that epoch held no pool for the hotkey. */
@@ -52728,7 +52737,12 @@ export interface operations {
     };
     alphaPoolHistory: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Exclusive observation block. Pass next_before for the next older page. */
+                before?: number;
+                /** @description Maximum number of rows to return in one page (at most 240). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 240. */
+                limit?: number;
+            };
             header?: never;
             path: {
                 /**
@@ -52771,7 +52785,12 @@ export interface operations {
                      *           }
                      *         ],
                      *         "hotkey": "example",
+                     *         "limit": 1,
                      *         "netuid": 7,
+                     *         "newest_block": 5000000,
+                     *         "next_before": 1,
+                     *         "observed_block": 5000000,
+                     *         "oldest_block": 5000000,
                      *         "schema_version": 1
                      *       },
                      *       "meta": {
