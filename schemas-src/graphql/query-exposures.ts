@@ -1736,6 +1736,13 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "Recorded UTC balance changes in TAO and exact rao. Pass next_before as before for earlier observations. A carried value retains its original source_day and block. The table start does not certify continuous coverage. Mirrors GET /api/v1/accounts/{ss58}/balance/history.",
   },
   {
+    field: "account_funding",
+    operation: "account-funding",
+    returns: "AccountFunding!",
+    description:
+      "Earliest indexed Finney evidence, first native TAO funders and recent recipients. Amounts are decimal rao strings. Coverage marks incomplete history. Account links do not establish identity. Mirrors GET /api/v1/accounts/{ss58}/funding.",
+  },
+  {
     field: "account_root_claim",
     operation: "account-root-claim",
     returns: "AccountRootClaim",

@@ -590,6 +590,10 @@ import {
 import { loadSubnetLease } from "./subnet-lease.ts";
 import { loadAccountBalance, isFinneySs58Address } from "./account-balance.ts";
 import {
+  buildAccountFunding,
+  loadAccountFunding,
+} from "./chain-core-account-funding.ts";
+import {
   buildAccountBalanceHistory,
   declineAccountBalanceHistory,
   loadAccountBalanceHistory,
@@ -10041,6 +10045,14 @@ const rootValue = {
     return read === null
       ? declineAccountBalanceHistory(ss58, { window })
       : buildAccountBalanceHistory(read, ss58, { window });
+  },
+
+  async account_funding({ ss58 }: { ss58: string }, context: GqlContext) {
+    assertBalanceAccount(ss58);
+    return buildAccountFunding(
+      await loadAccountFunding(context.env, ss58),
+      ss58,
+    );
   },
 
   async account_root_claim(

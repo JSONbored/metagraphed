@@ -195,6 +195,7 @@ export const FIELD_COMPLEXITY = {
   // #13163: one bounded read of a handful of state.stake_locks rows.
   account_locks: RELATIONSHIP_FIELD_COMPLEXITY,
   account_balance_history: RELATIONSHIP_FIELD_COMPLEXITY,
+  account_funding: RELATIONSHIP_FIELD_COMPLEXITY,
   // One bounded read each of state.hotkey_alpha_epochs and state.stake_shares
   // (store-capped).
   subnet_alpha_pools: RELATIONSHIP_FIELD_COMPLEXITY,

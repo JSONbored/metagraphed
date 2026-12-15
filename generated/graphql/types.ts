@@ -389,6 +389,73 @@ export type AccountExtrinsics = {
   ss58: Scalars['String']['output'];
 };
 
+/** One of the first accounts to send this account TAO. */
+export type AccountFirstFunder = {
+  __typename?: 'AccountFirstFunder';
+  address: Scalars['String']['output'];
+  /** TAO over every transfer read, in rao as decimal text; null when a transfer read carried no amount. */
+  amount_rao?: Maybe<Scalars['String']['output']>;
+  /** The first transfer's index in its block; null when it could not be found there. */
+  event_index?: Maybe<Scalars['Int']['output']>;
+  /** The block of its first transfer read. */
+  first_block: Scalars['Int']['output'];
+  /** The newest transfer of the first span read from this sender. */
+  last_block: Scalars['Int']['output'];
+  /** The first transfer's block time; null when the block is not held. */
+  observed_at?: Maybe<Scalars['String']['output']>;
+  /** The first transfer's explorer page, or its block's when the event was not found. */
+  source_url: Scalars['String']['output'];
+  /** Transfers in that first span. */
+  transfers: Scalars['Int']['output'];
+};
+
+/** Who first funded one account and how widely it funds others, from the chain core's transfer spans. */
+export type AccountFunding = {
+  __typename?: 'AccountFunding';
+  address: Scalars['String']['output'];
+  /** What the reads behind this route do not reach. */
+  cannot_see: Array<Scalars['String']['output']>;
+  coverage?: Maybe<AccountFundingCoverage>;
+  /** True when the account may predate what the spans hold (its first block is at or below coverage.transfers_from, or unknown), so an earlier funder may exist. Null on the decline. */
+  coverage_limited?: Maybe<Scalars['Boolean']['output']>;
+  /** The first five distinct senders, oldest first. */
+  first_funders: Array<AccountFirstFunder>;
+  /** Earliest Finney block observed for this account in indexed events, transfers, signatures, block authorship or its original Finney record. Null when no evidence is available. This does not establish when the account was created. */
+  first_seen_block?: Maybe<Scalars['Int']['output']>;
+  /** True when recipient_count is 25 or more: the attribution method does not follow a funding path through such an account. Describes fan-out only. */
+  hub?: Maybe<Scalars['Boolean']['output']>;
+  /** Distinct accounts this account sent TAO to in the window; a floor when recipients_capped. Null on the decline. */
+  recipient_count?: Maybe<Scalars['Int']['output']>;
+  /** The recipients, the newest transfer first (at most 100). */
+  recipients: Array<AccountFundingRecipient>;
+  recipients_capped?: Maybe<Scalars['Boolean']['output']>;
+  schema_version: Scalars['Int']['output'];
+  /** The outbound window: 216,000 blocks, about 30 days. */
+  window_blocks: Scalars['Int']['output'];
+  window_from_block?: Maybe<Scalars['Int']['output']>;
+};
+
+/** The block range the transfer reads are complete over. */
+export type AccountFundingCoverage = {
+  __typename?: 'AccountFundingCoverage';
+  /** False while older blocks' transfers are still being folded. */
+  transfers_folded: Scalars['Boolean']['output'];
+  /** The lowest block whose transfers the spans hold: the account-event floor, or above it while older blocks are still being folded. */
+  transfers_from: Scalars['Int']['output'];
+  transfers_through: Scalars['Int']['output'];
+};
+
+/** One account this account sent TAO to in the window. */
+export type AccountFundingRecipient = {
+  __typename?: 'AccountFundingRecipient';
+  address: Scalars['String']['output'];
+  /** TAO over every transfer read, in rao as decimal text; null when a transfer read carried no amount. */
+  amount_rao?: Maybe<Scalars['String']['output']>;
+  first_block: Scalars['Int']['output'];
+  last_block: Scalars['Int']['output'];
+  transfers: Scalars['Int']['output'];
+};
+
 /** One account's gamma: the deposits it owns or is the hotkey of, the spend totals it made or received, and its balances held at no hotkey. Mirrors GET /api/v1/accounts/{ss58}/gamma. */
 export type AccountGamma = {
   __typename?: 'AccountGamma';
@@ -5299,6 +5366,8 @@ export type Query = {
   account_events: AccountEvents;
   /** One account's signed-extrinsic feed, newest first -- the extrinsics whose signer is this address (matched by signer only, not the hotkey/coldkey union account_events uses), each carrying its block/index, hash, call_module/call_function, decoded call_args, success flag, fee and tip. block_start/block_end bound the block-height range; page with limit/offset or cursor (opaque keyset from a prior response's next_cursor). extrinsic_count is the page count, not a grand total. An address that signed nothing resolves to a schema-stable empty feed, never null. Mirrors GET /api/v1/accounts/{ss58}/extrinsics. */
   account_extrinsics: AccountExtrinsics;
+  /** Earliest indexed Finney evidence, first native TAO funders and recent recipients. Amounts are decimal rao strings. Coverage marks incomplete history. Account links do not establish identity. Mirrors GET /api/v1/accounts/{ss58}/funding. */
+  account_funding: AccountFunding;
   /** One account's gamma: the deposits it owns (as coldkey) or is the hotkey of (SubtensorModule.GammaDeposits), with balance and daily cap, and the spend totals it made as a hotkey or received as a service (GammaSpent), with the exact sums deposited, spent and received, each in u64 atomic units (10^9 gamma to the US dollar) as decimal strings. Each list is empty and its sums null until the gamma capture has observed its map; after that an empty list is a measurement. The GammaMinted, GammaMoved, GammaSpent and GammaDepositClosed events themselves are the account's events route's (?kind=). Mirrors GET /api/v1/accounts/{ss58}/gamma. */
   account_gamma: AccountGamma;
   /** One account's durable per-day activity series from the hotkey-keyed account_events_daily rollup, newest day first -- each day's netuid, event_count, event_kinds, and first/last block. netuid filters to one subnet; from/to are YYYY-MM-DD bounds; page with limit/offset or cursor (opaque keyset from a prior response's next_cursor). day_count is the page count, not a grand total. Note: the rollup is hotkey-attributed only -- a coldkey-only address returns zero days even when account_events shows activity. An address with no matching days resolves to a schema-stable empty series, never null. Mirrors GET /api/v1/accounts/{ss58}/history. */
@@ -5855,6 +5924,11 @@ export type QueryAccount_ExtrinsicsArgs = {
   cursor?: InputMaybe<Scalars['String']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
+  ss58: Scalars['String']['input'];
+};
+
+
+export type QueryAccount_FundingArgs = {
   ss58: Scalars['String']['input'];
 };
 
@@ -11708,6 +11782,10 @@ export type ResolversTypes = ResolversObject<{
   AccountEventKind: ResolverTypeWrapper<AccountEventKind>;
   AccountEvents: ResolverTypeWrapper<AccountEvents>;
   AccountExtrinsics: ResolverTypeWrapper<AccountExtrinsics>;
+  AccountFirstFunder: ResolverTypeWrapper<AccountFirstFunder>;
+  AccountFunding: ResolverTypeWrapper<AccountFunding>;
+  AccountFundingCoverage: ResolverTypeWrapper<AccountFundingCoverage>;
+  AccountFundingRecipient: ResolverTypeWrapper<AccountFundingRecipient>;
   AccountGamma: ResolverTypeWrapper<AccountGamma>;
   AccountGammaBalance: ResolverTypeWrapper<AccountGammaBalance>;
   AccountGammaDeposit: ResolverTypeWrapper<AccountGammaDeposit>;
@@ -12340,6 +12418,10 @@ export type ResolversParentTypes = ResolversObject<{
   AccountEventKind: AccountEventKind;
   AccountEvents: AccountEvents;
   AccountExtrinsics: AccountExtrinsics;
+  AccountFirstFunder: AccountFirstFunder;
+  AccountFunding: AccountFunding;
+  AccountFundingCoverage: AccountFundingCoverage;
+  AccountFundingRecipient: AccountFundingRecipient;
   AccountGamma: AccountGamma;
   AccountGammaBalance: AccountGammaBalance;
   AccountGammaDeposit: AccountGammaDeposit;
@@ -13224,6 +13306,47 @@ export type AccountExtrinsicsResolvers<ContextType = GqlContext, ParentType exte
   offset?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   ss58?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type AccountFirstFunderResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountFirstFunder'] = ResolversParentTypes['AccountFirstFunder']> = ResolversObject<{
+  address?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  amount_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  event_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  first_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  last_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  source_url?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  transfers?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type AccountFundingResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountFunding'] = ResolversParentTypes['AccountFunding']> = ResolversObject<{
+  address?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  cannot_see?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  coverage?: Resolver<Maybe<ResolversTypes['AccountFundingCoverage']>, ParentType, ContextType>;
+  coverage_limited?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+  first_funders?: Resolver<Array<ResolversTypes['AccountFirstFunder']>, ParentType, ContextType>;
+  first_seen_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  hub?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+  recipient_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  recipients?: Resolver<Array<ResolversTypes['AccountFundingRecipient']>, ParentType, ContextType>;
+  recipients_capped?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  window_blocks?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  window_from_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+}>;
+
+export type AccountFundingCoverageResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountFundingCoverage'] = ResolversParentTypes['AccountFundingCoverage']> = ResolversObject<{
+  transfers_folded?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  transfers_from?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  transfers_through?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type AccountFundingRecipientResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountFundingRecipient'] = ResolversParentTypes['AccountFundingRecipient']> = ResolversObject<{
+  address?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  amount_rao?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  first_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  last_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  transfers?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type AccountGammaResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountGamma'] = ResolversParentTypes['AccountGamma']> = ResolversObject<{
@@ -16773,6 +16896,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   account_entities?: Resolver<ResolversTypes['AccountEntities'], ParentType, ContextType, RequireFields<QueryAccount_EntitiesArgs, 'ss58'>>;
   account_events?: Resolver<ResolversTypes['AccountEvents'], ParentType, ContextType, RequireFields<QueryAccount_EventsArgs, 'ss58'>>;
   account_extrinsics?: Resolver<ResolversTypes['AccountExtrinsics'], ParentType, ContextType, RequireFields<QueryAccount_ExtrinsicsArgs, 'ss58'>>;
+  account_funding?: Resolver<ResolversTypes['AccountFunding'], ParentType, ContextType, RequireFields<QueryAccount_FundingArgs, 'ss58'>>;
   account_gamma?: Resolver<ResolversTypes['AccountGamma'], ParentType, ContextType, RequireFields<QueryAccount_GammaArgs, 'ss58'>>;
   account_history?: Resolver<ResolversTypes['AccountHistory'], ParentType, ContextType, RequireFields<QueryAccount_HistoryArgs, 'ss58'>>;
   account_identity?: Resolver<ResolversTypes['AccountIdentity'], ParentType, ContextType, RequireFields<QueryAccount_IdentityArgs, 'ss58'>>;
@@ -20035,6 +20159,10 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AccountEventKind?: AccountEventKindResolvers<ContextType>;
   AccountEvents?: AccountEventsResolvers<ContextType>;
   AccountExtrinsics?: AccountExtrinsicsResolvers<ContextType>;
+  AccountFirstFunder?: AccountFirstFunderResolvers<ContextType>;
+  AccountFunding?: AccountFundingResolvers<ContextType>;
+  AccountFundingCoverage?: AccountFundingCoverageResolvers<ContextType>;
+  AccountFundingRecipient?: AccountFundingRecipientResolvers<ContextType>;
   AccountGamma?: AccountGammaResolvers<ContextType>;
   AccountGammaBalance?: AccountGammaBalanceResolvers<ContextType>;
   AccountGammaDeposit?: AccountGammaDepositResolvers<ContextType>;

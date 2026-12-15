@@ -1181,6 +1181,11 @@ type Query {
   account_balance_history(ss58: String!, before: String, window: String): AccountBalanceHistory!
 
   """
+  Earliest indexed Finney evidence, first native TAO funders and recent recipients. Amounts are decimal rao strings. Coverage marks incomplete history. Account links do not establish identity. Mirrors GET /api/v1/accounts/{ss58}/funding.
+  """
+  account_funding(ss58: String!): AccountFunding!
+
+  """
   One account's Root-claim currency across both eras. The legacy block: deprecated per-subnet state with explicit runtime compatibility -- only audited node-subtensor v440 is supported; v441+ reports unsupported, other runtimes or failed reads unavailable, with claim_type/hotkeys null; runtime and legacy storage are pinned to a finalized block, checked before the 120s KV cache. The current era (#13163): basket_claims carries the newest BasketClaimed / BasketClaimDustSkipped events from the ingested event stream with the store's coverage floor -- claims flow through Basket* events since Root Reborn (v441), and basket state lives on validator_baskets. Read-only; never submits a claim. Mirrors GET /api/v1/accounts/{ss58}/root-claim.
   """
   account_root_claim(ss58: String!, network: Network): AccountRootClaim
@@ -12721,6 +12726,106 @@ type AccountBalanceHistoryPoint {
   True only on the first point when it is the newest row from before the window, placed at the window's first day; every other point is false.
   """
   carried: Boolean!
+}
+
+"""
+Who first funded one account and how widely it funds others, from the chain core's transfer spans.
+"""
+type AccountFunding {
+  schema_version: Int!
+  address: String!
+
+  """
+  Earliest Finney block observed for this account in indexed events, transfers, signatures, block authorship or its original Finney record. Null when no evidence is available. This does not establish when the account was created.
+  """
+  first_seen_block: Int
+  coverage: AccountFundingCoverage
+
+  """
+  True when the account may predate what the spans hold (its first block is at or below coverage.transfers_from, or unknown), so an earlier funder may exist. Null on the decline.
+  """
+  coverage_limited: Boolean
+
+  """The first five distinct senders, oldest first."""
+  first_funders: [AccountFirstFunder!]!
+
+  """The outbound window: 216,000 blocks, about 30 days."""
+  window_blocks: Int!
+  window_from_block: Int
+
+  """
+  Distinct accounts this account sent TAO to in the window; a floor when recipients_capped. Null on the decline.
+  """
+  recipient_count: Int
+  recipients_capped: Boolean
+
+  """
+  True when recipient_count is 25 or more: the attribution method does not follow a funding path through such an account. Describes fan-out only.
+  """
+  hub: Boolean
+
+  """The recipients, the newest transfer first (at most 100)."""
+  recipients: [AccountFundingRecipient!]!
+
+  """What the reads behind this route do not reach."""
+  cannot_see: [String!]!
+}
+
+"""The block range the transfer reads are complete over."""
+type AccountFundingCoverage {
+  """
+  The lowest block whose transfers the spans hold: the account-event floor, or above it while older blocks are still being folded.
+  """
+  transfers_from: Int!
+  transfers_through: Int!
+
+  """False while older blocks' transfers are still being folded."""
+  transfers_folded: Boolean!
+}
+
+"""One of the first accounts to send this account TAO."""
+type AccountFirstFunder {
+  address: String!
+
+  """The block of its first transfer read."""
+  first_block: Int!
+
+  """
+  The first transfer's index in its block; null when it could not be found there.
+  """
+  event_index: Int
+
+  """
+  The first transfer's explorer page, or its block's when the event was not found.
+  """
+  source_url: String!
+
+  """The first transfer's block time; null when the block is not held."""
+  observed_at: String
+
+  """The newest transfer of the first span read from this sender."""
+  last_block: Int!
+
+  """Transfers in that first span."""
+  transfers: Int!
+
+  """
+  TAO over every transfer read, in rao as decimal text; null when a transfer read carried no amount.
+  """
+  amount_rao: String
+}
+
+"""One account this account sent TAO to in the window."""
+type AccountFundingRecipient {
+  address: String!
+  first_block: Int!
+  last_block: Int!
+  transfers: Int!
+
+  """
+  TAO over every transfer read, in rao as decimal text; null when a transfer read carried no amount.
+  """
+  amount_rao: String
 }
 
 """
