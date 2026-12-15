@@ -22,6 +22,7 @@ import {
   NO_NATIVE_WRITERS,
   pgMockEnv,
 } from "./helpers/pg-mock.ts";
+import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import {
   SUBNET_LIFECYCLE_LANE,
   diffSubnetSets,
@@ -181,6 +182,74 @@ describe("the lane tick", () => {
     ...pgMockEnv(["subnet_lifecycle", "lane_health"]),
     ...mockNativeProducer(["subnet_lifecycle"]),
     NEURON_SUMMARY_STORE: summaryStore(),
+  });
+
+  const active = Array.from({ length: 140 }, (_, i) => (i === 7 ? 256 : i));
+  const withMembership = (ids: number[] | null) => ({
+    ...env(),
+    SUBNET_STATE_STORE: subnetStateStub({
+      owners: async () =>
+        ids && {
+          rows: ids.map((netuid) => ({ netuid, owner_coldkey: "" })),
+          captured_at: "2026-12-15T12:00:00Z",
+        },
+    }),
+  });
+
+  test("a missing or substituted ID above the floor cannot become a departure", async () => {
+    const known: [number, string][] = active.map((id) => [id, "registered"]);
+    const swapped = active.map((n) => (n === 256 ? 7 : n));
+    for (const ids of [active.slice(0, -1), swapped]) {
+      answer(ids, known);
+      const result = await runSubnetLifecycleLane(withMembership(active));
+      assert.equal(result.reason, "partial");
+      assert.equal(inserts().length, 0);
+      assert.equal(verdict().verdict, "stale");
+      assert.match(String(verdict().detail), /registration IDs disagree/);
+    }
+  });
+
+  test("a sparse departure waits for both sources, then records only the confirmed ID", async () => {
+    const known: [number, string][] = active.map((id) => [id, "registered"]);
+    const live = active.filter((id) => id !== 42);
+    answer(live, known);
+    observedRows[0]!.netuid = "0";
+    const pending = await runSubnetLifecycleLane(withMembership(active));
+    assert.equal(pending.alerted, true);
+    assert.equal(inserts().length, 0);
+    pg.control.queries.length = 0;
+    const result = await runSubnetLifecycleLane(withMembership(live));
+    assert.equal(result.alerted, false);
+    assert.deepEqual(
+      inserts().map((row) => row.values.slice(0, 2)),
+      [[42, "deregistered"]],
+    );
+    assert.equal(verdict().verdict, "ok");
+  });
+
+  test("unavailable or malformed registration sets cannot seed the append-only table", async () => {
+    answer(active);
+    for (const ids of [null, [], active.slice(1), [...active, 0]]) {
+      const result = await runSubnetLifecycleLane(withMembership(ids));
+      assert.equal(result.reason, "partial");
+    }
+    const failed = withMembership(active);
+    failed.SUBNET_STATE_STORE.owners = async () => {
+      throw new Error("unavailable");
+    };
+    assert.equal((await runSubnetLifecycleLane(failed)).reason, "partial");
+    assert.equal(inserts().length, 0);
+  });
+
+  test("a malformed metagraph ID cannot impersonate root or disappear from the set", async () => {
+    answer(active);
+    for (const bad of [null, "", " ", 1.5, -1, 65536]) {
+      observedRows[0]!.netuid = bad;
+      const result = await runSubnetLifecycleLane(withMembership(active));
+      assert.equal(result.reason, "partial");
+    }
+    assert.match(String(verdict().detail), /invalid metagraph ID/);
+    assert.equal(inserts().length, 0);
   });
 
   test("A SHORT PASS WRITES NOTHING — the assertion that matters", async () => {
