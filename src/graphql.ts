@@ -9800,7 +9800,13 @@ const rootValue = {
 
   async subnet_burn_history(
     // Dispatch applies the published limit for both missing and null inputs.
-    { netuid, window, before, series, limit }: QuerySubnet_Burn_HistoryArgs & {
+    {
+      netuid,
+      window,
+      before,
+      series,
+      limit,
+    }: QuerySubnet_Burn_HistoryArgs & {
       limit: number;
     },
     context: GqlContext,
