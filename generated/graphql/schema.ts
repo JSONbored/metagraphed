@@ -1016,9 +1016,9 @@ type Query {
   deregistration_ranking: DeregistrationRanking!
 
   """
-  Daily pruning rank reconstructed from the entire network at each pinned block. Check registered_at_block for a new registration and repeats_previous_observation for carried readings. A null point_count means unavailable. Mirrors GET /api/v1/subnets/{netuid}/deregistration-ranking/history.
+  Daily pruning rank reconstructed from the network at each pinned block. Use next_before as before to page back across registrations. Check registered_at_block for a new registration and repeats_previous_observation for carried readings. A null point_count means unavailable. Mirrors GET /api/v1/subnets/{netuid}/deregistration-ranking/history.
   """
-  subnet_deregistration_ranking_history(netuid: Int!, window: String): DeregistrationRankingHistory!
+  subnet_deregistration_ranking_history(netuid: Int!, before: String, window: String): DeregistrationRankingHistory!
 
   """
   TAO issuance, reserves, emission and halving thresholds at one block. The earliest halving date assumes the current rate. Mirrors GET /api/v1/chain/tokenomics.
@@ -11012,6 +11012,22 @@ type DeregistrationRankingHistory {
   Present ONLY on a decline. An empty series is a measurement -- a subnet registered after the lane began returns one legitimately.
   """
   degraded: UnavailableDegraded
+
+  """Inclusive UTC start of this page."""
+  since: String
+
+  """Inclusive UTC end of this page."""
+  through: String
+
+  """
+  Exclusive UTC cursor for older network inputs, even when this subnet had no rank on the page. Null on exhaustion or an unavailable read.
+  """
+  next_before: String
+
+  """
+  Days with a usable network ranking, including days when this registration did not exist. Repeated observations still count as days.
+  """
+  network_day_count: Int
 }
 
 type DeregistrationHistoryPoint {

@@ -7246,7 +7246,9 @@
             "distinct_observations": 1,
             "first_captured_day": "2026-06-01T00:00:00.000Z",
             "netuid": 7,
+            "network_day_count": 1,
             "newest_day": "2026-06-01",
+            "next_before": "2026-06-01",
             "oldest_day": "2026-06-01",
             "point_count": 1,
             "points": [
@@ -7271,6 +7273,8 @@
               }
             ],
             "schema_version": 1,
+            "since": "2026-06-01",
+            "through": "2026-06-01",
             "window": "30d",
             "window_truncated": true
           },
@@ -41064,11 +41068,37 @@
             "minimum": 0,
             "type": "integer"
           },
+          "network_day_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Days with a usable network ranking, including days when this registration did not exist. Repeated observations still count as days."
+          },
           "newest_day": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exclusive UTC cursor for older network inputs, even when this subnet had no rank on the page. Null on exhaustion or an unavailable read."
           },
           "oldest_day": {
             "type": [
@@ -41098,6 +41128,32 @@
             "minimum": -9007199254740991,
             "type": "integer"
           },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Inclusive UTC start of this page."
+          },
+          "through": {
+            "anyOf": [
+              {
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Inclusive UTC end of this page."
+          },
           "window": {
             "type": [
               "string",
@@ -41121,7 +41177,11 @@
           "oldest_day",
           "newest_day",
           "first_captured_day",
-          "points"
+          "points",
+          "since",
+          "through",
+          "next_before",
+          "network_day_count"
         ],
         "type": "object"
       },
@@ -112313,6 +112373,17 @@
               "maximum": 65535,
               "minimum": 0,
               "type": "integer"
+            }
+          },
+          {
+            "description": "Exclusive UTC date (YYYY-MM-DD). Omit to end today. Pass next_before to reach earlier network observations.",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "type": "string"
             }
           },
           {
