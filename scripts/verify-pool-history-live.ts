@@ -299,4 +299,14 @@ if (phase === "pool-inventory") {
       }
     }
   }
+  if (phase === "pool-recovery") {
+    const netuid = 74;
+    const hotkey = "5GTWwu3NCbYmVFzwfrXa1sx8y4UNLR3padWfVZwjNnDmySXP";
+    const data = await page({ netuid, hotkey, before: 9704100, limit: 15 }, true);
+    for (const epoch of [9701313,9703473]) {
+      const row = data.history.find((p: Point) => p.epoch_block === epoch);
+      assert.ok(row && row.alpha && row.shares, "missing SN74 pool at " + epoch);
+      await verify(netuid, hotkey, row);
+    }
+  }
 }

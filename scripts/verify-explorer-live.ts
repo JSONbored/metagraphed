@@ -386,18 +386,65 @@ async function rankInputs(netuid: number, block: number, row: any, immunity: num
     day:row.day,rank:row.rank,immunity,archive:true}));
 }
 
+async function compareCapacity(ranking: any, rows: any[]) {
+  const state = ranking.chain_state;
+  const hash = await rpc("chain_getBlockHash",[ranking.block]);
+  assert.equal(hash,state.block_hash);
+  const key = (name: string) => "0x"+Buffer.from(storageMapPrefix("SubtensorModule",name)).toString("hex");
+  const added = key("NetworksAdded");
+  const keys: string[] = [];
+  for (;;) {
+    const page = await rpc("state_getKeysPaged",[added,256,keys.at(-1) ?? null,hash]);
+    assert.ok(page.length <= 256 && keys.length < 4096);
+    keys.push(...page);
+    if (page.length < 256) break;
+  }
+  assert.equal(keys.length,new Set(keys).size);
+  const scalars = ["TotalNetworks","SubnetLimit","DissolveCleanupQueue","NetworkRegistrationQueue"].map(key);
+  const [values] = await rpc("state_queryStorageAt",[[...keys,...scalars],hash]);
+  assert.equal(values.block,hash);
+  const raw = new Map<string,string>(values.changes);
+  assert.equal(raw.size,keys.length+scalars.length);
+  const u16 = (v: string) => Buffer.from(v.slice(2),"hex").readUInt16LE();
+  const ids = keys.filter(k=>{
+    assert.ok(k.startsWith(added) && k.length === added.length+4);
+    const flag = raw.get(k);
+    assert.ok(flag === "0x00" || flag === "0x01");
+    return flag === "0x01";
+  }).map(k=>u16("0x"+k.slice(-4)));
+  assert.ok(ids.includes(0));
+  assert.equal(ids.length,u16(raw.get(scalars[0]!)!));
+  assert.deepEqual(new Set(rows.map(r=>r.netuid)),new Set(ids.filter(id=>id!==0)));
+  assert.equal(state.active_subnets,ids.length-1);
+  assert.equal(state.subnet_limit,u16(raw.get(scalars[1]!)!));
+  const count = (k: string) => {
+    const buf = Buffer.from((raw.get(k) ?? "0x00").slice(2),"hex");
+    const mode = buf[0]! & 3;
+    assert.ok(mode<3);
+    return buf.readUIntLE(0,1<<mode)>>>2;
+  };
+  assert.equal(state.subnets_in_cleanup,count(scalars[2]!));
+  assert.equal(state.queued_registrations,count(scalars[3]!));
+  assert.equal(state.available_slots,Math.max(0,state.subnet_limit-state.active_subnets-state.subnets_in_cleanup));
+  assert.equal(state.pruning_required,state.available_slots===0 && state.queued_registrations>=state.subnets_in_cleanup);
+  assert.equal(rows.find(r=>r.netuid===139)?.registered_at_block,9728335);
+  console.log(JSON.stringify({finalized_networks:ids.length,verified_capacity:state}));
+}
+
 async function economics() {
   const entry = "netuid rank comparison_price moving_price registered_at_block subnet_mechanism immune immune_until_block blocks_until_prunable";
   const ranking = await check("chain/deregistration-ranking","deregistration_ranking",{},`
     schema_version block network_immunity_period ranked_count immune_count
-    chain_state { block total_issuance_tao network_immunity_period }
-    ranked { ${entry} } immune { ${entry} } next_to_deregister field_sources`);
+    chain_state { block block_hash total_issuance_tao network_immunity_period active_subnets
+      subnet_limit subnets_in_cleanup queued_registrations available_slots pruning_required }
+    next_to_deregister field_sources | block ranked { ${entry} } | block immune { ${entry} }`);
   assert.equal(ranking.block, ranking.chain_state.block);
   assert.equal(ranking.ranked.length,ranking.ranked_count);
   assert.equal(ranking.immune.length,ranking.immune_count);
   const all = [...ranking.ranked,...ranking.immune];
   assert.ok(all.length > 100 && !all.some(r => !r.netuid));
   assert.equal(new Set(all.map(r => r.netuid)).size,all.length);
+  await compareCapacity(ranking,all);
   assert.equal(ranking.ranked[0].netuid,ranking.next_to_deregister);
   ranking.ranked.forEach((v: any,i: number) => {
     assert.equal(v.rank,i+1);
