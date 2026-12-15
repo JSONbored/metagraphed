@@ -66,6 +66,7 @@ import {
   stableStringify,
   subnetSurfaceKey,
   writeJson,
+  writeOpenApiJson,
   writeRepositoryJson,
   resolveWithinRoot,
 } from "../scripts/lib.ts";
@@ -274,6 +275,27 @@ describe("script utility contracts", () => {
         await listJsonFilesRecursive(path.join(dir, "missing")),
         [],
       );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("the OpenAPI writer compacts only standalone references", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "metagraphed-test-"));
+    try {
+      const file = path.join(dir, "openapi.json");
+      const ref = { $ref: "#/components/schemas/PoolPerformance" };
+      const document = {
+        schema: ref,
+        sibling: { ...ref, description: "Preserve the sibling" },
+        example: stableStringify(ref),
+      };
+      await writeOpenApiJson(file, document);
+      const text = await readFile(file, "utf8");
+      assert.deepEqual(JSON.parse(text), document);
+      assert.ok(text.includes(`"schema": { "$ref": "${ref.$ref}" }`));
+      assert.ok(text.includes('"sibling": {\n'));
+      assert.ok(text.length < stableStringify(document).length);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

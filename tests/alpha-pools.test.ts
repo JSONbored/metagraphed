@@ -519,6 +519,45 @@ describe("the REST handlers and router", () => {
     );
   });
 
+  test("pool history spends the data budget before any store reads", async () => {
+    let allow = false;
+    let reads = 0;
+    const keys: string[] = [];
+    const env = {
+      ALPHA_POOLS_STORE: store({
+        history: async (_netuid, _key, query) => {
+          reads++;
+          assert.equal(query?.include_performance, true);
+          return null;
+        },
+      }),
+      DATA_RATE_LIMITER: {
+        async limit({ key }: { key: string }) {
+          keys.push(key);
+          return { success: allow };
+        },
+      },
+    };
+    const request = () =>
+      handleRequest(
+        new Request(
+          `https://api.metagraph.sh/api/v1/subnets/7/alpha-pools/${HOTKEY}/history?include_performance=true`,
+          { headers: { "cf-connecting-ip": "203.0.113.9" } },
+        ),
+        env as unknown as Env,
+        ctx,
+      );
+    const refused = await request();
+    assert.equal(refused.status, 429);
+    const body = (await refused.json()) as Row;
+    assert.equal((body.error as Row).code, "data_rate_limited");
+    assert.equal(reads, 0);
+    allow = true;
+    assert.equal((await request()).status, 200);
+    assert.equal(reads, 1);
+    assert.deepEqual(keys, ["data:203.0.113.9", "data:203.0.113.9"]);
+  });
+
   test("a bound store serves the history", async () => {
     const res = await handleAlphaPoolHistory(
       new Request(

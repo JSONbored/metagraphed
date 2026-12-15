@@ -478,6 +478,20 @@ export async function writeJson(
   await atomicWriteFile(filePath, `${stableStringify(value)}\n`);
 }
 
+// Keep the published spec readable within its size budget. Only a sole
+// local reference can collapse onto one line. The input is already sorted
+// and serialized, so literal newlines cannot occur inside a JSON string.
+export async function writeOpenApiJson(
+  filePath: string,
+  value: unknown,
+): Promise<void> {
+  const text = stableStringify(value).replace(
+    /\{\n +("\$ref": "#\/components\/[A-Za-z0-9_./-]+")\n +\}/g,
+    "{ $1 }",
+  );
+  await atomicWriteFile(filePath, `${text}\n`);
+}
+
 export { stripJsonComments } from "./lib/jsonc.ts";
 
 export async function formatRepositoryJson(value: unknown): Promise<string> {

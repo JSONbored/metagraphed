@@ -1,6 +1,6 @@
 import path from "node:path";
 import { buildCanonicalOpenApiArtifact } from "./openapi-components.ts";
-import { repoRoot, stableStringify, writeJson } from "./lib.ts";
+import { repoRoot, stableStringify, writeOpenApiJson } from "./lib.ts";
 
 type Row = Record<string, unknown>;
 
@@ -10,7 +10,7 @@ const openapi: Row = await buildCanonicalOpenApiArtifact();
 const outputPath = path.join(repoRoot, "public/metagraph/openapi.json");
 
 if (shouldWrite) {
-  await writeJson(outputPath, openapi);
+  await writeOpenApiJson(outputPath, openapi);
 }
 
 console.log(
