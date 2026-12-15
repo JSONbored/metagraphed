@@ -3018,6 +3018,229 @@
     },
     {
       "generated_at": "1970-01-01T00:00:00.000Z",
+      "netuid": 130,
+      "schema_version": 1,
+      "sentences": [
+        {
+          "citations": [
+            "chain:sn130:hyperparam:9685618:min_burn_tao",
+            "chain:sn130:hyperparam:9685193:max_burn_tao",
+            "chain:sn130:hyperparam:9678091:min_burn_tao"
+          ],
+          "text": "Subnet 130 recorded three hyperparameter changes between 8 December and 9 December."
+        }
+      ],
+      "slug": "2026-w50",
+      "sources": [
+        {
+          "id": "chain:sn130:hyperparam:9685618:min_burn_tao",
+          "summary": "Minimum burn changed from 0.7 to 1 at block #9685618.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn130"
+          ],
+          "timestamp": "2026-12-09T15:53:48.000Z",
+          "title": "Subnet 130: Minimum burn 0.7 → 1",
+          "url": "https://metagraph.sh/blocks/9685618"
+        },
+        {
+          "id": "chain:sn130:hyperparam:9685193:max_burn_tao",
+          "summary": "Maximum burn changed from 100 to 1 at block #9685193.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn130"
+          ],
+          "timestamp": "2026-12-09T14:28:48.000Z",
+          "title": "Subnet 130: Maximum burn 100 → 1",
+          "url": "https://metagraph.sh/blocks/9685193"
+        },
+        {
+          "id": "chain:sn130:hyperparam:9678091:min_burn_tao",
+          "summary": "Minimum burn changed from 0.0005 to 0.7 at block #9678091.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn130"
+          ],
+          "timestamp": "2026-12-08T14:48:24.000Z",
+          "title": "Subnet 130: Minimum burn 0.0005 → 0.7",
+          "url": "https://metagraph.sh/blocks/9678091"
+        }
+      ],
+      "substantive_count": 3,
+      "week": 50,
+      "year": 2026
+    },
+    {
+      "generated_at": "1970-01-01T00:00:00.000Z",
+      "netuid": 135,
+      "schema_version": 1,
+      "sentences": [
+        {
+          "citations": [
+            "chain:sn135:hyperparam:9674465:subnet_is_active",
+            "chain:sn135:hyperparam:9673315:min_burn_tao",
+            "chain:sn135:hyperparam:9673315:max_validators",
+            "chain:sn135:hyperparam:9673315:commit_reveal_enabled"
+          ],
+          "text": "Subnet 135 recorded four hyperparameter changes between 7 December and 8 December."
+        }
+      ],
+      "slug": "2026-w50",
+      "sources": [
+        {
+          "id": "chain:sn135:hyperparam:9674465:subnet_is_active",
+          "summary": "Subnet active changed from disabled to enabled at block #9674465.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn135"
+          ],
+          "timestamp": "2026-12-08T02:43:12.000Z",
+          "title": "Subnet 135: Subnet active disabled → enabled",
+          "url": "https://metagraph.sh/blocks/9674465"
+        },
+        {
+          "id": "chain:sn135:hyperparam:9673315:min_burn_tao",
+          "summary": "Minimum burn changed from 0.0005 to 1 at block #9673315.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn135"
+          ],
+          "timestamp": "2026-12-07T22:53:12.000Z",
+          "title": "Subnet 135: Minimum burn 0.0005 → 1",
+          "url": "https://metagraph.sh/blocks/9673315"
+        },
+        {
+          "id": "chain:sn135:hyperparam:9673315:max_validators",
+          "summary": "Max validators changed from 64 to 1 at block #9673315.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn135"
+          ],
+          "timestamp": "2026-12-07T22:53:12.000Z",
+          "title": "Subnet 135: Max validators 64 → 1",
+          "url": "https://metagraph.sh/blocks/9673315"
+        },
+        {
+          "id": "chain:sn135:hyperparam:9673315:commit_reveal_enabled",
+          "summary": "Commit-reveal changed from enabled to disabled at block #9673315.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn135"
+          ],
+          "timestamp": "2026-12-07T22:53:12.000Z",
+          "title": "Subnet 135: Commit-reveal enabled → disabled",
+          "url": "https://metagraph.sh/blocks/9673315"
+        }
+      ],
+      "substantive_count": 4,
+      "week": 50,
+      "year": 2026
+    },
+    {
+      "generated_at": "1970-01-01T00:00:00.000Z",
+      "netuid": 136,
+      "schema_version": 1,
+      "sentences": [
+        {
+          "citations": [
+            "chain:sn136:hyperparam:9704909:min_burn_tao",
+            "chain:sn136:hyperparam:9704909:max_burn_tao",
+            "chain:sn136:hyperparam:9691521:min_burn_tao",
+            "chain:sn136:hyperparam:9691521:max_burn_tao",
+            "chain:sn136:hyperparam:9690368:activity_cutoff",
+            "chain:sn136:hyperparam:9690342:subnet_is_active"
+          ],
+          "text": "Subnet 136 recorded six hyperparameter changes between 10 December and 12 December."
+        }
+      ],
+      "slug": "2026-w50",
+      "sources": [
+        {
+          "id": "chain:sn136:hyperparam:9704909:min_burn_tao",
+          "summary": "Minimum burn changed from 0.999 to 0.1 at block #9704909.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn136"
+          ],
+          "timestamp": "2026-12-12T08:12:48.000Z",
+          "title": "Subnet 136: Minimum burn 0.999 → 0.1",
+          "url": "https://metagraph.sh/blocks/9704909"
+        },
+        {
+          "id": "chain:sn136:hyperparam:9704909:max_burn_tao",
+          "summary": "Maximum burn changed from 1000 to 100 at block #9704909.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn136"
+          ],
+          "timestamp": "2026-12-12T08:12:48.000Z",
+          "title": "Subnet 136: Maximum burn 1000 → 100",
+          "url": "https://metagraph.sh/blocks/9704909"
+        },
+        {
+          "id": "chain:sn136:hyperparam:9691521:min_burn_tao",
+          "summary": "Minimum burn changed from 0.0005 to 0.999 at block #9691521.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn136"
+          ],
+          "timestamp": "2026-12-10T11:34:24.000Z",
+          "title": "Subnet 136: Minimum burn 0.0005 → 0.999",
+          "url": "https://metagraph.sh/blocks/9691521"
+        },
+        {
+          "id": "chain:sn136:hyperparam:9691521:max_burn_tao",
+          "summary": "Maximum burn changed from 100 to 1000 at block #9691521.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn136"
+          ],
+          "timestamp": "2026-12-10T11:34:24.000Z",
+          "title": "Subnet 136: Maximum burn 100 → 1000",
+          "url": "https://metagraph.sh/blocks/9691521"
+        },
+        {
+          "id": "chain:sn136:hyperparam:9690368:activity_cutoff",
+          "summary": "Activity cutoff changed from 5000 to 360 at block #9690368.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn136"
+          ],
+          "timestamp": "2026-12-10T07:43:48.000Z",
+          "title": "Subnet 136: Activity cutoff 5000 → 360",
+          "url": "https://metagraph.sh/blocks/9690368"
+        },
+        {
+          "id": "chain:sn136:hyperparam:9690342:subnet_is_active",
+          "summary": "Subnet active changed from disabled to enabled at block #9690342.",
+          "tags": [
+            "chain",
+            "hyperparam",
+            "sn136"
+          ],
+          "timestamp": "2026-12-10T07:38:36.000Z",
+          "title": "Subnet 136: Subnet active disabled → enabled",
+          "url": "https://metagraph.sh/blocks/9690342"
+        }
+      ],
+      "substantive_count": 6,
+      "week": 50,
+      "year": 2026
+    },
+    {
+      "generated_at": "1970-01-01T00:00:00.000Z",
       "netuid": 14,
       "schema_version": 1,
       "sentences": [
