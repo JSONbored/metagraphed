@@ -3,6 +3,7 @@
 // own.
 import { z } from "zod";
 import { ss58Schema } from "./shared.ts";
+import { balanceHistoryBeforeSchema } from "../query-params.ts";
 import { AccountBalanceHistoryArtifactSchema } from "../routes/account-balance-history.ts";
 import {
   BALANCE_HISTORY_WINDOWS,
@@ -12,10 +13,11 @@ import {
 export const GetAccountBalanceHistoryInputSchema = z
   .object({
     ss58: ss58Schema(),
+    before: balanceHistoryBeforeSchema.optional(),
     window: z
       .enum(BALANCE_HISTORY_WINDOWS as [string, ...string[]])
       .optional()
-      .describe("Trailing window of UTC days, ending today.")
+      .describe("UTC lookback ending today or on the day before the cursor.")
       .meta({
         default: DEFAULT_BALANCE_HISTORY_WINDOW,
         examples: [DEFAULT_BALANCE_HISTORY_WINDOW],

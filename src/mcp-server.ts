@@ -10084,16 +10084,13 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     name: "get_account_balance_history",
     title: "Get an account's balance by day",
     description:
-      "Fetch one account's free, reserved and frozen TAO by UTC day, one " +
-      "point per day the balance changed: the balance on a day without a " +
-      "point is the newest point before it. The newest row from before the " +
-      "window rides first at the window's first day with carried true, so " +
-      "a chart starts at the right level. total_tao is free plus reserved. " +
-      "captured_from is when the series begins: a day before it is " +
-      "unmeasured, not a zero balance. window is 30d, 90d (default), 180d " +
-      "or 365d, ending today UTC. An account with no rows is an empty " +
-      "series, a measurement; degraded marks a read that could not be " +
-      "made. Mainnet only. Mirrors GET " +
+      "Fetch recorded daily changes in free, reserved and frozen TAO with " +
+      "exact rao strings. Choose 30d, 90d (default), 180d or 365d. Pass " +
+      "next_before as before to page back from today UTC. source_day dates " +
+      "the observation even when carried into the page. total_tao is free " +
+      "plus reserved. captured_from gives the first stored day across all " +
+      "accounts. Earlier balances are unknown. An empty series has no " +
+      "points and degraded marks a failed read. Mainnet only. Mirrors GET " +
       "/api/v1/accounts/{ss58}/balance/history.",
     inputSchema: inputJsonSchema(GetAccountBalanceHistoryInputSchema),
     async handler(
@@ -10105,7 +10102,15 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       const window =
         optionalEnum(args, "window", [...BALANCE_HISTORY_WINDOWS]) ??
         DEFAULT_BALANCE_HISTORY_WINDOW;
-      const read = await loadAccountBalanceHistory(ctx.env, ss58, { window });
+      const before = GetAccountBalanceHistoryInputSchema.shape.before.safeParse(
+        args.before,
+      );
+      if (!before.success)
+        throw toolError("invalid_params", "Invalid UTC date for before.");
+      const read = await loadAccountBalanceHistory(ctx.env, ss58, {
+        window,
+        before: before.data,
+      });
       return read === null
         ? declineAccountBalanceHistory(ss58, { window })
         : buildAccountBalanceHistory(read, ss58, { window });

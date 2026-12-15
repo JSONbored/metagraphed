@@ -13,11 +13,20 @@ const tao = (what: string) =>
   z
     .number()
     .min(0)
-    .describe(`${what} balance in TAO (rao / 1e9), at rao precision.`);
+    .describe(`${what} balance in TAO. Use the rao string for exact amounts.`);
+
+const rao = z.string().regex(/^\d+$/);
 
 export const AccountBalanceHistoryPointSchema = z
   .object({
     day: z.string().describe("The UTC day, YYYY-MM-DD."),
+    source_day: z
+      .string()
+      .describe("UTC day the balance was recorded, including for a carry."),
+    free_rao: rao,
+    reserved_rao: rao,
+    frozen_rao: rao,
+    total_rao: rao.describe("Exact free plus reserved balance in rao."),
     free_tao: tao("Free"),
     reserved_tao: tao("Reserved"),
     frozen_tao: tao("Frozen"),
@@ -44,11 +53,27 @@ export const AccountBalanceHistoryArtifactSchema = z
     schema_version: z.int(),
     ss58: z.string(),
     window: z.string().nullable(),
+    since: z.string().nullable().describe("Inclusive UTC page start."),
+    through: z.string().nullable().describe("Inclusive UTC page end."),
+    next_before: z
+      .string()
+      .nullable()
+      .describe(
+        "Pass as before for earlier records. Skips days with no changes. Null at the oldest page or on a declined read.",
+      ),
+    account_first_day: z
+      .string()
+      .nullable()
+      .describe("Earliest stored change for this account, across all pages."),
+    account_last_day: z
+      .string()
+      .nullable()
+      .describe("Latest stored change for this account, across all pages."),
     captured_from: z
       .string()
       .nullable()
       .describe(
-        "The earliest UTC day the balance table holds for any account: when the series begins. A day before it is unmeasured, not a zero balance; null when the table holds no rows or the read declined.",
+        "The earliest UTC day stored for any account. Earlier days are unmeasured. This does not certify continuous coverage. Null if empty or unavailable.",
       ),
     window_truncated: z
       .boolean()

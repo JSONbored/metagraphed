@@ -43,16 +43,18 @@ export interface AccountBalanceHistoryRead extends BalanceHistoryRead {
 const DAY_MS = 86_400_000;
 
 /** The window's first and last UTC day: `days` days before today, through
- * today. Null for a window the route does not publish. */
+ * today by default. A validated cursor ends the page the day before it. */
 export function balanceHistoryWindow(
   window: string,
   nowMs: number = Date.now(),
+  before?: string | null,
 ): { since: string; through: string } | null {
   const days = BALANCE_HISTORY_WINDOW_DAYS[window];
-  if (days === undefined) return null;
+  if (!Number.isInteger(days)) return null;
+  const end = before == null ? nowMs : Date.parse(before) - DAY_MS;
   return {
-    since: new Date(nowMs - days * DAY_MS).toISOString().slice(0, 10),
-    through: new Date(nowMs).toISOString().slice(0, 10),
+    since: new Date(end - days * DAY_MS).toISOString().slice(0, 10),
+    through: new Date(end).toISOString().slice(0, 10),
   };
 }
 
@@ -70,9 +72,10 @@ export async function loadAccountBalanceHistory(
   {
     window = "90d",
     nowMs = Date.now(),
-  }: { window?: string; nowMs?: number } = {},
+    before,
+  }: { window?: string; nowMs?: number; before?: string | null } = {},
 ): Promise<AccountBalanceHistoryRead | null> {
-  const span = balanceHistoryWindow(window, nowMs);
+  const span = balanceHistoryWindow(window, nowMs, before);
   if (span === null) return null;
   const store = selectedBalanceHistoryStore(env);
   if (!store) return null;
@@ -110,6 +113,11 @@ function point(row: BalanceDayRow, day: string, carried: boolean) {
     return null;
   return {
     day,
+    source_day: row.day,
+    free_rao: String(free),
+    reserved_rao: String(reserved),
+    frozen_rao: String(frozen),
+    total_rao: String(free + reserved),
     free_tao: raoBigToTao(free),
     reserved_tao: raoBigToTao(reserved),
     frozen_tao: raoBigToTao(frozen),
@@ -156,6 +164,15 @@ export function buildAccountBalanceHistory(
     schema_version: 1,
     ss58,
     window: window ?? null,
+    since: read.since,
+    through: read.through,
+    account_first_day: read.account_first_day ?? null,
+    account_last_day: read.account_last_day ?? null,
+    // Even if a change on the first day suppressed the carry, its source
+    // is still the next older change. Include it once as a real point.
+    next_before: before
+      ? new Date(Date.parse(before.day) + DAY_MS).toISOString().slice(0, 10)
+      : null,
     captured_from: capturedFrom,
     window_truncated:
       capturedFrom !== null && capturedFrom > read.since ? true : null,
@@ -175,6 +192,11 @@ export function declineAccountBalanceHistory(
     schema_version: 1,
     ss58,
     window: window ?? null,
+    since: null,
+    through: null,
+    next_before: null,
+    account_first_day: null,
+    account_last_day: null,
     captured_from: null,
     window_truncated: null,
     point_count: null,

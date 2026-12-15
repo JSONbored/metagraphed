@@ -21,6 +21,8 @@ import { rpcUrlForNetwork } from "./chain-network.ts";
 // dt=0 -> 1 (no time has passed, nothing decayed); tau=0 -> 0 (an
 // instantaneous/zero-width decay window, i.e. maximally decayed already).
 const EXP_MIN_EXPONENT = -40;
+// Finney lock.rs, LockState::is_zero. Both values are in raw units.
+const LOCK_STATE_ZERO_THRESHOLD = 100;
 
 function expDecay(dt: number, tau: number): number {
   if (dt === 0) return 1;
@@ -76,15 +78,13 @@ function decayMassAndConviction(
 }
 
 // Replicates roll_forward_lock (lock.rs): rolls one row forward to `now`,
-// then applies the owner special-case (conviction := locked_mass exactly --
-// verified live 2026-07-18: a real OwnerLock row's conviction.bits / 2**64
-// matched its own locked_mass almost exactly, modulo the sub-block rounding
-// the pallet's own roll-forward introduces between reads).
+// then applies the current owner's full conviction and per-lock dust rules.
 function rollForwardLock(
   row: Row,
   now: number,
   unlockRate: number,
   maturityRate: number,
+  ownerHotkey: string | null,
 ): { lockedMass: number; conviction: number } {
   const lastUpdate = (row.last_update as number) ?? now;
   let lockedMass = row.locked_mass as number;
@@ -104,11 +104,16 @@ function rollForwardLock(
     conviction = rolled.conviction;
   }
 
-  if (row.is_owner) {
+  // Finney stores the owner's aggregates in the same maps as challengers.
+  // Only legacy rows without a measured owner need the old map flag.
+  if (ownerHotkey == null ? row.is_owner : row.hotkey === ownerHotkey) {
     conviction = lockedMass;
   }
 
-  if (lockedMass <= 0 && conviction <= 0) {
+  if (
+    lockedMass < LOCK_STATE_ZERO_THRESHOLD &&
+    conviction < LOCK_STATE_ZERO_THRESHOLD
+  ) {
     lockedMass = 0;
     conviction = 0;
   }
@@ -153,6 +158,7 @@ function combineSubAggregates(
   now: number,
   unlockRate: number,
   maturityRate: number,
+  ownerHotkey: string | null,
 ): Row[] {
   const byIdentity = new Map<
     string,
@@ -174,7 +180,13 @@ function combineSubAggregates(
     byIdentity
       .get(key)!
       .rolled.push(
-        rollForwardLock(toNumbers(row), now, unlockRate, maturityRate),
+        rollForwardLock(
+          toNumbers(row),
+          now,
+          unlockRate,
+          maturityRate,
+          ownerHotkey,
+        ),
       );
   }
   return [...byIdentity.values()].map((entry) => {
@@ -247,12 +259,21 @@ export function buildSubnetConviction(
     now ?? 0,
     unlockRate ?? 0,
     maturityRate ?? 0,
+    ownerHotkey ?? null,
   )
     .filter(
       (entry) =>
         (entry.locked_mass as number) > 0 || (entry.conviction as number) > 0,
     )
-    .sort((a, b) => (b.conviction as number) - (a.conviction as number))
+    .sort((a, b) => {
+      const gap = (b.conviction as number) - (a.conviction as number);
+      if (gap !== 0) return gap;
+      // BTreeMap::into_iter().max_by returns the greatest AccountId on
+      // ties. Fixed-width prefix-42 SS58 strings preserve that byte order.
+      const left = String(a.hotkey);
+      const right = String(b.hotkey);
+      return left === right ? 0 : left < right ? 1 : -1;
+    })
     // `is_owner` says which MAP a lock is held in (OwnerLock or
     // DecayingOwnerLock), not whose key holds it: an owner hotkey that locks
     // through HotkeyLock reads `is_owner: false`. This is the key question,

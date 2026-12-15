@@ -84,6 +84,59 @@ export type AccountBalance = {
   ss58: Scalars['String']['output'];
 };
 
+/** An account's free, reserved and frozen TAO by UTC day, one point per day the balance changed, with the balance carried in from before the window. */
+export type AccountBalanceHistory = {
+  __typename?: 'AccountBalanceHistory';
+  /** Earliest stored change for this account, across all pages. */
+  account_first_day?: Maybe<Scalars['String']['output']>;
+  /** Latest stored change for this account, across all pages. */
+  account_last_day?: Maybe<Scalars['String']['output']>;
+  /** The earliest UTC day stored for any account. Earlier days are unmeasured. This does not certify continuous coverage. Null if empty or unavailable. */
+  captured_from?: Maybe<Scalars['String']['output']>;
+  degraded?: Maybe<UnavailableDegraded>;
+  newest_day?: Maybe<Scalars['String']['output']>;
+  /** Pass as before for earlier records. Skips days with no changes. Null at the oldest page or on a declined read. */
+  next_before?: Maybe<Scalars['String']['output']>;
+  oldest_day?: Maybe<Scalars['String']['output']>;
+  /** Points returned, the carried point included; null on a decline. */
+  point_count?: Maybe<Scalars['Int']['output']>;
+  points: Array<AccountBalanceHistoryPoint>;
+  schema_version: Scalars['Int']['output'];
+  /** Inclusive UTC page start. */
+  since?: Maybe<Scalars['String']['output']>;
+  ss58: Scalars['String']['output'];
+  /** Inclusive UTC page end. */
+  through?: Maybe<Scalars['String']['output']>;
+  window?: Maybe<Scalars['String']['output']>;
+  /** True when the balance table's earliest day is later than the requested window start. Null when this read cannot determine whether the whole window was observed. */
+  window_truncated?: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type AccountBalanceHistoryPoint = {
+  __typename?: 'AccountBalanceHistoryPoint';
+  /** The block the day's balance was observed at. */
+  block_number: Scalars['Int']['output'];
+  /** True only on the first point when it is the newest row from before the window, placed at the window's first day; every other point is false. */
+  carried: Scalars['Boolean']['output'];
+  /** The UTC day, YYYY-MM-DD. */
+  day: Scalars['String']['output'];
+  free_rao: Scalars['String']['output'];
+  /** Free balance in TAO. Use the rao string for exact amounts. */
+  free_tao: Scalars['Float']['output'];
+  frozen_rao: Scalars['String']['output'];
+  /** Frozen balance in TAO. Use the rao string for exact amounts. */
+  frozen_tao: Scalars['Float']['output'];
+  reserved_rao: Scalars['String']['output'];
+  /** Reserved balance in TAO. Use the rao string for exact amounts. */
+  reserved_tao: Scalars['Float']['output'];
+  /** UTC day the balance was recorded, including for a carry. */
+  source_day: Scalars['String']['output'];
+  /** Exact free plus reserved balance in rao. */
+  total_rao: Scalars['String']['output'];
+  /** free_tao plus reserved_tao, summed in rao: the figure GET /api/v1/accounts/{ss58}/balance reports as balance_tao. */
+  total_tao: Scalars['Float']['output'];
+};
+
 /** One account's Root basket and beta positions, what it is owed and what claiming would do, from BetaBasketRuntimeApi at the finalized head (runtime spec 497). Read-only. Mainnet only. */
 export type AccountBaskets = {
   __typename?: 'AccountBaskets';
@@ -5059,6 +5112,8 @@ export type Query = {
   account_axon_removals: AccountAxonRemovals;
   /** Live free+reserved balance in TAO for one Finney ss58 account, read directly from chain via RPC (KV-cached, not the Postgres tier). balance_tao is null on RPC failure, schema-stable, never a GraphQL error. Mirrors GET /api/v1/accounts/{ss58}/balance. */
   account_balance?: Maybe<AccountBalance>;
+  /** Recorded UTC balance changes in TAO and exact rao. Pass next_before as before for earlier observations. A carried value retains its original source_day and block. The table start does not certify continuous coverage. Mirrors GET /api/v1/accounts/{ss58}/balance/history. */
+  account_balance_history: AccountBalanceHistory;
   /** One account's Root basket and beta positions at the finalized head, live from BetaBasketRuntimeApi: its portfolio, beta portfolio, claim previews and what the baskets owe it. All four calls answer at one block or none is served. Mirrors GET /api/v1/accounts/{ss58}/baskets. */
   account_baskets: AccountBaskets;
   /** Live child-hotkey delegation graph (#6723) for one Finney ss58 account -- every child hotkey it currently delegates stake-weight to, per subnet, with the proportion charged -- read directly from chain via RPC (KV-cached, not the Postgres tier). subnets is null on RPC failure, distinct from a confirmed-empty [] (the account genuinely has no children on any subnet). Companion to account_parents. Mirrors GET /api/v1/accounts/{ss58}/children. */
@@ -5563,6 +5618,13 @@ export type QueryAccount_Axon_RemovalsArgs = {
 export type QueryAccount_BalanceArgs = {
   network?: InputMaybe<Network>;
   ss58: Scalars['String']['input'];
+};
+
+
+export type QueryAccount_Balance_HistoryArgs = {
+  before?: InputMaybe<Scalars['String']['input']>;
+  ss58: Scalars['String']['input'];
+  window?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -11429,6 +11491,8 @@ export type ResolversTypes = ResolversObject<{
   AccountAxonRemovalSubnet: ResolverTypeWrapper<AccountAxonRemovalSubnet>;
   AccountAxonRemovals: ResolverTypeWrapper<AccountAxonRemovals>;
   AccountBalance: ResolverTypeWrapper<AccountBalance>;
+  AccountBalanceHistory: ResolverTypeWrapper<AccountBalanceHistory>;
+  AccountBalanceHistoryPoint: ResolverTypeWrapper<AccountBalanceHistoryPoint>;
   AccountBaskets: ResolverTypeWrapper<AccountBaskets>;
   AccountChildEntry: ResolverTypeWrapper<AccountChildEntry>;
   AccountChildSubnet: ResolverTypeWrapper<AccountChildSubnet>;
@@ -12051,6 +12115,8 @@ export type ResolversParentTypes = ResolversObject<{
   AccountAxonRemovalSubnet: AccountAxonRemovalSubnet;
   AccountAxonRemovals: AccountAxonRemovals;
   AccountBalance: AccountBalance;
+  AccountBalanceHistory: AccountBalanceHistory;
+  AccountBalanceHistoryPoint: AccountBalanceHistoryPoint;
   AccountBaskets: AccountBaskets;
   AccountChildEntry: AccountChildEntry;
   AccountChildSubnet: AccountChildSubnet;
@@ -12715,6 +12781,39 @@ export type AccountBalanceResolvers<ContextType = GqlContext, ParentType extends
   reserved_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   ss58?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type AccountBalanceHistoryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountBalanceHistory'] = ResolversParentTypes['AccountBalanceHistory']> = ResolversObject<{
+  account_first_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  account_last_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  captured_from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  degraded?: Resolver<Maybe<ResolversTypes['UnavailableDegraded']>, ParentType, ContextType>;
+  newest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  next_before?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  oldest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  point_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  points?: Resolver<Array<ResolversTypes['AccountBalanceHistoryPoint']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  since?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  ss58?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  through?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  window?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  window_truncated?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+}>;
+
+export type AccountBalanceHistoryPointResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountBalanceHistoryPoint'] = ResolversParentTypes['AccountBalanceHistoryPoint']> = ResolversObject<{
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  carried?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  day?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  free_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  free_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  frozen_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  frozen_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  reserved_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  reserved_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  source_day?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  total_rao?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  total_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 }>;
 
 export type AccountBasketsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountBaskets'] = ResolversParentTypes['AccountBaskets']> = ResolversObject<{
@@ -16348,6 +16447,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   account_autostake?: Resolver<ResolversTypes['AccountAutostake'], ParentType, ContextType, RequireFields<QueryAccount_AutostakeArgs, 'ss58'>>;
   account_axon_removals?: Resolver<ResolversTypes['AccountAxonRemovals'], ParentType, ContextType, RequireFields<QueryAccount_Axon_RemovalsArgs, 'ss58'>>;
   account_balance?: Resolver<Maybe<ResolversTypes['AccountBalance']>, ParentType, ContextType, RequireFields<QueryAccount_BalanceArgs, 'ss58'>>;
+  account_balance_history?: Resolver<ResolversTypes['AccountBalanceHistory'], ParentType, ContextType, RequireFields<QueryAccount_Balance_HistoryArgs, 'ss58'>>;
   account_baskets?: Resolver<ResolversTypes['AccountBaskets'], ParentType, ContextType, RequireFields<QueryAccount_BasketsArgs, 'ss58'>>;
   account_children?: Resolver<Maybe<ResolversTypes['AccountChildren']>, ParentType, ContextType, RequireFields<QueryAccount_ChildrenArgs, 'ss58'>>;
   account_coldkey_swap?: Resolver<ResolversTypes['AccountColdkeySwap'], ParentType, ContextType, RequireFields<QueryAccount_Coldkey_SwapArgs, 'ss58'>>;
@@ -19585,6 +19685,8 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AccountAxonRemovalSubnet?: AccountAxonRemovalSubnetResolvers<ContextType>;
   AccountAxonRemovals?: AccountAxonRemovalsResolvers<ContextType>;
   AccountBalance?: AccountBalanceResolvers<ContextType>;
+  AccountBalanceHistory?: AccountBalanceHistoryResolvers<ContextType>;
+  AccountBalanceHistoryPoint?: AccountBalanceHistoryPointResolvers<ContextType>;
   AccountBaskets?: AccountBasketsResolvers<ContextType>;
   AccountChildEntry?: AccountChildEntryResolvers<ContextType>;
   AccountChildSubnet?: AccountChildSubnetResolvers<ContextType>;
