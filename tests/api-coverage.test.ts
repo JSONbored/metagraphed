@@ -3558,11 +3558,10 @@ describe("handleScheduled EMISSION_DRIFT_CHECK_CRON", () => {
   test("a divergence throws, so the scheduled-run scaffolding records it", async () => {
     // Valid unset storage is a real divergence shape (observed emission sums
     // to zero); the throw is the whole signal.
-    const { fixtureFetch } = await import("./helpers/emission-fixture-rpc.ts");
+    const { fixtureFetch, unsetEmissionMaps } =
+      await import("./helpers/emission-fixture-rpc.ts");
     const realFetch = globalThis.fetch;
-    globalThis.fetch = fixtureFetch((m) =>
-      m === "state_queryStorageAt" ? [{ changes: [] }] : undefined,
-    ).impl;
+    globalThis.fetch = fixtureFetch(unsetEmissionMaps).impl;
     try {
       await assert.rejects(
         () =>
