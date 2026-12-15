@@ -450,7 +450,8 @@ describe("paginated views", () => {
     //
     // 195 -> 196 (MET-7458): EconomicsList.tao_usd_age_seconds, the same
     // overlay's age of a refused reading, dropped for the same reason.
-    assert.equal(report.droppedFields, 196);
+    // 196 -> 195 (#14087): Subnet now exposes registered_at_block.
+    assert.equal(report.droppedFields, 195);
   });
 
   test("it FAILS when a component field is neither published nor declared dropped", () => {
