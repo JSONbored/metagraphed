@@ -3455,6 +3455,7 @@ export type DeregistrationRanking = {
   immune: Array<DeregistrationRankEntry>;
   immune_count: Scalars['Int']['output'];
   network_immunity_period: Scalars['Int']['output'];
+  /** First conditional pruning candidate, or null if none. Check chain_state.pruning_required before interpreting this as registration pressure. */
   next_to_deregister?: Maybe<Scalars['Int']['output']>;
   ranked: Array<DeregistrationRankEntry>;
   ranked_count: Scalars['Int']['output'];
@@ -3661,6 +3662,10 @@ export type EmissionPipelineAggregate = {
 /** The chain state the decomposition's inputs were pinned to. theta/q/h are read AS STORED at this block -- the runtime gates with the stored bar between its 360-block recomputes, so a live read is the wrong number for 359 blocks out of 360. */
 export type EmissionPipelineChainState = {
   __typename?: 'EmissionPipelineChainState';
+  /** Active NetworksAdded entries excluding root at this finalized block. */
+  active_subnets?: Maybe<Scalars['Int']['output']>;
+  /** Unused capacity before pending registrations. Excludes slots in cleanup. */
+  available_slots?: Maybe<Scalars['Int']['output']>;
   block: Scalars['Int']['output'];
   /** The block hash, so the pinning is exact -- a height alone is ambiguous across a reorg. */
   block_hash: Scalars['String']['output'];
@@ -3671,6 +3676,14 @@ export type EmissionPipelineChainState = {
   emission_gate_exponent?: Maybe<Scalars['Int']['output']>;
   /** SubtensorModule.NetworkImmunityPeriod -- how many blocks after registration a subnet cannot be deregistered. Null on a blob captured before this read existed. */
   network_immunity_period?: Maybe<Scalars['Int']['output']>;
+  /** Whether a new eligible registration would require a pruning candidate at this block. This does not predict a registration or guarantee a removal. */
+  pruning_required?: Maybe<Scalars['Boolean']['output']>;
+  /** Registrations waiting in NetworkRegistrationQueue at this block. */
+  queued_registrations?: Maybe<Scalars['Int']['output']>;
+  /** Stored SubnetLimit for non-root registrations. Null when unset. */
+  subnet_limit?: Maybe<Scalars['Int']['output']>;
+  /** Dissolved registrations whose slots remain occupied during cleanup. */
+  subnets_in_cleanup?: Maybe<Scalars['Int']['output']>;
   total_issuance_tao: Scalars['Float']['output'];
 };
 
@@ -8338,6 +8351,7 @@ export type Subnet = {
   netuid: Scalars['Int']['output'];
   official_surface_count?: Maybe<Scalars['Int']['output']>;
   probed_surface_count?: Maybe<Scalars['Int']['output']>;
+  registered_at_block?: Maybe<Scalars['Int']['output']>;
   slug: Scalars['String']['output'];
   status: Scalars['String']['output'];
   subnet_type: Scalars['String']['output'];
@@ -15597,12 +15611,18 @@ export type EmissionPipelineAggregateResolvers<ContextType = GqlContext, ParentT
 }>;
 
 export type EmissionPipelineChainStateResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['EmissionPipelineChainState'] = ResolversParentTypes['EmissionPipelineChainState']> = ResolversObject<{
+  active_subnets?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  available_slots?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   block_hash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   emission_bar_quantile?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   emission_gate_bar?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   emission_gate_exponent?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   network_immunity_period?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  pruning_required?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+  queued_registrations?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  subnet_limit?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  subnets_in_cleanup?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   total_issuance_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 }>;
 
@@ -17672,6 +17692,7 @@ export type SubnetResolvers<ContextType = GqlContext, ParentType extends Resolve
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   official_surface_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   probed_surface_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  registered_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   slug?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   subnet_type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;

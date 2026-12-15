@@ -311,21 +311,32 @@ describe(
           params: unknown[];
         };
         let result: unknown;
-        if (request.method === "chain_getBlockHash") result = blockHash;
+        const added = "0e30450fc4d507a846032a7fa65d9a43";
+        if (request.method === "chain_getFinalizedHead") result = blockHash;
         else if (request.method === "chain_getHeader")
           result = { number: "0x64", parentHash: blockHash };
+        else if (request.method === "state_getKeysPaged")
+          result = [`${request.params[0]}0000`, `${request.params[0]}0700`];
         else if (request.method === "state_queryStorageAt")
           result = [
             {
               block: blockHash,
               changes: (request.params[0] as string[]).map((key) => [
                 key,
-                "0x0100000000000000",
+                key.includes(added) ? "0x01" : "0x0100000000000000",
               ]),
             },
           ];
-        else if (request.method === "state_getStorage")
-          result = "0x0100000000000000";
+        else if (request.method === "state_getStorage") {
+          const item = String(request.params[0]).slice(-32);
+          const values: Record<string, string> = {
+            "5f3bb7bcd0a076a48abf8c256d221721": "0x0200",
+            a336e39c4086c4d5f43b7e6dff8a04f6: "0xa000",
+            "1b3f4fb9309f90f6e26d5767a2118eca": "0x00",
+            "7317bfa2e1d07976bf90ee457ab92d9c": "0x00",
+          };
+          result = values[item] ?? "0x0100000000000000";
+        }
         // SwapRuntimeApi_current_alpha_price_all (#13609): one entry, netuid 7
         // at 1 TAO -- compact length 1, u16 netuid, u64 rao.
         else if (request.method === "state_call")
@@ -362,8 +373,13 @@ describe(
       );
       assert.equal(result.ok, true);
       assert.equal(writes.length, 1);
-      assert.equal(JSON.parse(writes[0]!).subnets[0].total_stake_alpha, 5000);
-      assert.equal(JSON.parse(writes[0]!).subnets[0].alpha_price_tao, 1);
+      const capture = JSON.parse(writes[0]!);
+      assert.equal(capture.chain_state.available_slots, 159);
+      const subnet = capture.subnets.find(
+        (s: { netuid: number }) => s.netuid === 7,
+      );
+      assert.equal(subnet.total_stake_alpha, 5000);
+      assert.equal(subnet.alpha_price_tao, 1);
     });
   },
 );

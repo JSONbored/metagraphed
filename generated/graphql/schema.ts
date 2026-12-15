@@ -1319,6 +1319,7 @@ type Subnet {
   netuid: Int!
   official_surface_count: Int
   probed_surface_count: Int
+  registered_at_block: Int
   slug: String!
   status: String!
   subnet_type: String!
@@ -10469,6 +10470,28 @@ type EmissionPipelineChainState {
   """
   emission_gate_exponent: Int
 
+  """Active NetworksAdded entries excluding root at this finalized block."""
+  active_subnets: Int
+
+  """Stored SubnetLimit for non-root registrations. Null when unset."""
+  subnet_limit: Int
+
+  """Dissolved registrations whose slots remain occupied during cleanup."""
+  subnets_in_cleanup: Int
+
+  """Registrations waiting in NetworkRegistrationQueue at this block."""
+  queued_registrations: Int
+
+  """
+  Unused capacity before pending registrations. Excludes slots in cleanup.
+  """
+  available_slots: Int
+
+  """
+  Whether a new eligible registration would require a pruning candidate at this block. This does not predict a registration or guarantee a removal.
+  """
+  pruning_required: Boolean
+
   """
   SubtensorModule.NetworkImmunityPeriod -- how many blocks after registration a subnet cannot be deregistered. Null on a blob captured before this read existed.
   """
@@ -10957,6 +10980,10 @@ type DeregistrationRanking {
   network_immunity_period: Int!
   ranked: [DeregistrationRankEntry!]!
   immune: [DeregistrationRankEntry!]!
+
+  """
+  First conditional pruning candidate, or null if none. Check chain_state.pruning_required before interpreting this as registration pressure.
+  """
   next_to_deregister: Int
   ranked_count: Int!
   immune_count: Int!

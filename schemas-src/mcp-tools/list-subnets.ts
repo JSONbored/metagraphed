@@ -289,6 +289,7 @@ export type ListSubnetsInput = z.infer<typeof ListSubnetsInputSchema>;
 const ListSubnetsRowSchema = z
   .object({
     netuid: netuidSchema().optional(),
+    registered_at_block: z.int().nonnegative().nullable().optional(),
     slug: z.string().nullable().optional(),
     title: z.string().nullable().optional(),
     subnet_type: z.string().nullable().optional(),

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
+import { decodeLeU64 } from "../../src/network-parameters.ts";
 import { TIMELINE_ENTRY_CAP } from "../../src/subnet-timeline.ts";
 import {
   CHAIN_TURNOVER_LIMIT_DEFAULT,
@@ -37,6 +38,7 @@ export async function catalogRead(
 const fields = [
   "slug",
   "name",
+  "registered_at_block",
   "subnet_type",
   "status",
   "integration_readiness",
@@ -168,6 +170,31 @@ export function catalogIndex(data: Row | null): Map<number, Row> {
     index.set(id, row);
   }
   return index;
+}
+
+// A stale directory can agree perfectly with every one of its mirrors.
+// Check both membership and the registration that occupies each slot.
+export function compareRegistrations(
+  index: Map<number, Row>,
+  active: readonly number[],
+  registrations: ReadonlyMap<number, string>,
+) {
+  const expected = new Set(active);
+  for (const id of expected) {
+    const row = index.get(id);
+    assert(row, `Missing active registration SN${id}`);
+    const raw = registrations.get(id);
+    const block = raw === undefined && id === 0 ? 0n : decodeLeU64(raw);
+    assert(block !== null, `Invalid NetworkRegisteredAt SN${id}`);
+    assert.equal(
+      row.registered_at_block,
+      Number(block),
+      `Stale registration SN${id}`,
+    );
+  }
+  for (const id of index.keys()) {
+    assert(expected.has(id), `Unexpected directory registration SN${id}`);
+  }
 }
 
 // GraphQL uses an opaque string, MCP a numeric offset. Walk each cursor to

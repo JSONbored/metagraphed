@@ -51,8 +51,13 @@ export const DEREGISTRATION_RANKING_BODY = {
   // order in which they JOIN `ranked`. Ordering them by price would imply a
   // pruning position they do not have.
   immune: z.array(DeregistrationRankEntrySchema),
-  /** Rank 1's netuid, or null when nothing is prunable. */
-  next_to_deregister: z.int().min(0).nullable(),
+  next_to_deregister: z
+    .int()
+    .min(0)
+    .nullable()
+    .describe(
+      "First conditional pruning candidate, or null if none. Check chain_state.pruning_required before interpreting this as registration pressure.",
+    ),
   ranked_count: z.int().min(0),
   immune_count: z.int().min(0),
   field_sources: FieldSourcesSchema,

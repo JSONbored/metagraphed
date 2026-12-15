@@ -6,6 +6,7 @@ import {
   catalogIndex,
   catalogRead,
   compareDirectory,
+  compareRegistrations,
   compareSurfaceHistory,
   compareTimeline,
   compareTurnoverPages,
@@ -17,6 +18,7 @@ import { SURFACE_HISTORY_LIMIT_MAX } from "../src/route-limits.ts";
 
 const root = {
   netuid: 0,
+  registered_at_block: 0,
   slug: "root",
   name: "root",
   status: "active",
@@ -24,7 +26,13 @@ const root = {
   integration_readiness: 12,
   surface_count: 7,
 };
-const other = { ...root, netuid: 7, slug: "sn-7", name: "Tensorader" };
+const other = {
+  ...root,
+  netuid: 7,
+  slug: "sn-7",
+  name: "Tensorader",
+  registered_at_block: 7_200,
+};
 const index = catalogIndex({ subnets: [root, other] });
 
 describe("the complete turnover ranking", () => {
@@ -73,6 +81,28 @@ describe("the complete turnover ranking", () => {
 });
 
 describe("the whole Finney directory", () => {
+  test("detects a stale set even when all readers agree on it", () => {
+    const registered = new Map([[7, "0x201c000000000000"]]);
+    compareRegistrations(index, [0, 7], registered);
+    assert.throws(
+      () => compareRegistrations(index, [0, 7, 139], registered),
+      /Missing active registration SN139/,
+    );
+    assert.throws(
+      () => compareRegistrations(index, [0], registered),
+      /Unexpected directory registration SN7/,
+    );
+    assert.throws(
+      () => compareRegistrations(index, [0, 7], new Map()),
+      /Invalid NetworkRegisteredAt SN7/,
+    );
+    registered.set(7, "0x211c000000000000");
+    assert.throws(
+      () => compareRegistrations(index, [0, 7], registered),
+      /Stale registration SN7/,
+    );
+  });
+
   test("one missing answer can recover, two are reported", async () => {
     const pauses: number[] = [];
     const pause = async (ms: number) => pauses.push(ms);

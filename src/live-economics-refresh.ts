@@ -29,7 +29,8 @@
 // computed price, read with one `state_call` of
 // SwapRuntimeApi_current_alpha_price_all at the same pinned block.
 //
-// That makes the whole sweep ~28 RPC calls plus two store queries, and it makes
+// The sweep reads active NetworksAdded flags at the same finalized hash.
+// It uses the registry only to enrich matching registrations. This makes
 // registration_allowed PINNED where the SDK path read it off the bulk call at
 // its own height. The `registration_allowed_pinned` companion field (#8744)
 // stays in the row regardless: it is half of a published pair whose whole
@@ -76,10 +77,7 @@ import { raoBigToTao } from "./lib/rao.ts";
 
 type Row = Record<string, unknown>;
 
-/** The published registry index the subnet list (netuid/slug/name/block) comes
- * from -- the same artifact src/github-signals-sync.ts resolves its repo list
- * from, read through the same internal reader. Never the repo filesystem: a
- * Worker has none. */
+/** The registry supplies display names for matching registrations only. */
 export const LIVE_ECONOMICS_SUBNETS_ARTIFACT_PATH = "/metagraph/subnets.json";
 
 /** Public archive endpoint, the default every other chain-reading lane here
@@ -183,6 +181,9 @@ export const ECONOMICS_STORAGE_VALUES = {
    * 1,296,000, so this is read rather than constant-folded.
    */
   network_immunity_period: "be4bea261cfe8a2b911e689c943bbd43",
+  subnet_limit: "a336e39c4086c4d5f43b7e6dff8a04f6",
+  cleanup_queue: "1b3f4fb9309f90f6e26d5767a2118eca",
+  registration_queue: "7317bfa2e1d07976bf90ee457ab92d9c",
 } as const;
 
 type MapName = keyof typeof ECONOMICS_STORAGE_MAPS;
@@ -283,7 +284,10 @@ export const ALPHA_PRICE_RUNTIME_CALL =
 
 /** A SCALE compact length prefix: the count and the bytes it took. Modes 0-2
  * only -- a 2^30-entry vector is not a list of subnets. */
-function decodeCompactLength(bytes: Uint8Array): [number, number] {
+function decodeCompactLength(
+  bytes: Uint8Array,
+  source = "current_alpha_price_all",
+): [number, number] {
   const mode = bytes[0]! & 3;
   if (mode === 0) return [bytes[0]! >> 2, 1];
   if (mode === 1 && bytes.length >= 2)
@@ -294,7 +298,68 @@ function decodeCompactLength(bytes: Uint8Array): [number, number] {
         2,
       4,
     ];
-  throw new Error("current_alpha_price_all: unsupported length prefix");
+  throw new Error(`${source}: unsupported length prefix`);
+}
+
+// Both queues are SCALE Vecs with an empty ValueQuery default. Only the
+// counts participate in do_register_network. A cleanup still holds a slot.
+function queueCount(raw: string | null, cleanup: boolean): number {
+  if (raw === null) return 0;
+  if (!/^0x(?:[0-9a-f]{2})+$/i.test(raw))
+    throw new Error("Invalid subnet queue");
+  const bytes = Uint8Array.from(raw.slice(2).match(/../g)!, (pair) =>
+    Number.parseInt(pair, 16),
+  );
+  const [count, offset] = decodeCompactLength(bytes, "subnet queue");
+  let end = offset;
+  if (cleanup) {
+    end += count * 2;
+  } else {
+    // Finney 502 NetworkRegistrationInfo. Skip two AccountId32s and
+    // mechid, an optional SubnetIdentityV3 (eight byte vectors), then
+    // the lock balance, median price, registration block and lock ID.
+    for (let i = 0; i < count; i++) {
+      end += 66;
+      const identity = bytes[end++];
+      if (identity === 1) {
+        for (let field = 0; field < 8; field++) {
+          const [size, prefix] = decodeCompactLength(
+            bytes.subarray(end),
+            "subnet identity",
+          );
+          end += prefix + size;
+        }
+      } else if (identity !== 0) {
+        throw new Error("Invalid queued registration");
+      }
+      end += 8 + 16 + 8 + 4;
+    }
+  }
+  if (bytes.length !== end) throw new Error("Invalid subnet queue length");
+  return count;
+}
+
+export function registrationCapacity(
+  active: number,
+  limit: string | null,
+  cleanup: string | null,
+  pending: string | null,
+) {
+  const cap =
+    limit && /^0x[0-9a-f]{4}$/i.test(limit)
+      ? decodeLeUintNumber(limit, 2)
+      : null;
+  const cleaning = queueCount(cleanup, true);
+  const waiting = queueCount(pending, false);
+  return {
+    active_subnets: active,
+    subnet_limit: cap,
+    subnets_in_cleanup: cleaning,
+    queued_registrations: waiting,
+    available_slots: cap === null ? null : Math.max(0, cap - active - cleaning),
+    pruning_required:
+      cap === null ? null : active + cleaning >= cap && cleaning <= waiting,
+  };
 }
 
 /**
@@ -521,7 +586,7 @@ export async function refreshLiveEconomics(
       // Publishing from it would write an empty blob over a good KV value.
       return { ok: false, reason: "no_subnets_in_index" };
     }
-    const netuids = subnets.map((row) => row.netuid as number);
+    const directory = new Map(subnets.map((row) => [row.netuid, row]));
 
     const storage = createSubtensorPinnedStorage({
       rpcUrl:
@@ -531,7 +596,8 @@ export async function refreshLiveEconomics(
       fetchImpl: deps.fetchImpl,
       timeoutMs: deps.timeoutMs,
     });
-    const { blockNumber, blockHash } = await storage.pinHead();
+    const { blockNumber, blockHash } = await storage.pinHead(true);
+    const netuids = await storage.activeNetuids(blockHash);
 
     // `block` is the instant ECONOMICS_FIELD_SOURCES calls `read_at: "capture"`
     // -- the height the row's values were read at. On this lane that is the
@@ -546,11 +612,6 @@ export async function refreshLiveEconomics(
     // skew. Inheriting it stamps every row with a height none of its values
     // were read at, which is worse than no height because it looks like
     // provenance.
-    const pinnedSubnets = subnets.map((row) => ({
-      ...row,
-      block: blockNumber,
-    }));
-
     const maps = {} as StorageMaps;
     for (const [name, hash] of Object.entries(ECONOMICS_STORAGE_MAPS)) {
       maps[name as MapName] = await storage.readNetuidMap(
@@ -581,14 +642,36 @@ export async function refreshLiveEconomics(
     );
 
     const economicsByNetuid = new Map<number, Row>();
+    const pinnedSubnets: Row[] = [];
     for (const netuid of netuids) {
       if (!subnetHasChainData(netuid, maps)) continue;
-      economicsByNetuid.set(
+      const row = directory.get(netuid);
+      const economics = buildSubnetEconomics(
         netuid,
-        buildSubnetEconomics(netuid, maps, neurons.get(netuid), prices),
+        maps,
+        neurons.get(netuid),
+        prices,
       );
+      economicsByNetuid.set(netuid, economics);
+      if (
+        row &&
+        (netuid === 0 ||
+          row.registered_at_block === economics.registered_at_block)
+      ) {
+        pinnedSubnets.push({ ...row, block: blockNumber });
+        continue;
+      }
+      // Until the directory catches up, keep the current registration.
+      // Never carry its predecessor's name or price comparisons into it.
+      priceHistoryByNetuid.delete(netuid);
+      priceHourByNetuid.delete(netuid);
+      pinnedSubnets.push({
+        netuid,
+        name: `Subnet ${netuid}`,
+        slug: `sn-${netuid}`,
+        block: blockNumber,
+      });
     }
-
     const stampedAt = new Date(now()).toISOString();
     const totalIssuance = decodeLeU64(values.total_issuance);
     const gateBar = decodeLeU128(values.emission_gate_bar);
@@ -636,6 +719,12 @@ export async function refreshLiveEconomics(
               // wrong window silently moves subnets between "prunable" and
               // "immune", and the ordering would still look plausible.
               network_immunity_period: immunityPeriod,
+              ...registrationCapacity(
+                netuids.length - 1,
+                values.subnet_limit,
+                values.cleanup_queue,
+                values.registration_queue,
+              ),
             },
     });
     // Match build-artifacts + refresh-economics: resolveLiveEconomics rejects
@@ -652,7 +741,7 @@ export async function refreshLiveEconomics(
         with_economics_count: withEconomicsCount,
         captured_at: economics.captured_at,
       },
-      subnets.length,
+      netuids.length,
     );
     if (!floor.publish) {
       // The content floor, shared verbatim with the script fallback: never
@@ -662,17 +751,20 @@ export async function refreshLiveEconomics(
         written: false,
         reason: `content_floor:${floor.reason}`,
         block: blockNumber,
-        subnet_count: subnets.length,
+        subnet_count: netuids.length,
         with_economics_count: withEconomicsCount,
       };
     }
 
+    if (withEconomicsCount !== netuids.length) {
+      throw new Error("Incomplete economics membership");
+    }
     await kv.put(KV_ECONOMICS_CURRENT, JSON.stringify(economics));
     return {
       ok: true,
       written: true,
       block: blockNumber,
-      subnet_count: subnets.length,
+      subnet_count: netuids.length,
       with_economics_count: withEconomicsCount,
       captured_at: stampedAt,
     };

@@ -408,11 +408,17 @@ describe("search + list filter/fallback branches", () => {
             integration_readiness: "high",
             surface_count: "many",
           },
+          { netuid: 301, registered_at_block: 8_755_518 },
         ],
       },
     });
     const res = await callTool("list_subnets", {}, { deps });
     const sub = res.body.result.structuredContent.subnets[0];
+    assert.equal(sub.registered_at_block, null);
+    assert.equal(
+      res.body.result.structuredContent.subnets[1].registered_at_block,
+      8_755_518,
+    );
     assert.equal(sub.slug, null);
     assert.equal(sub.title, null);
     assert.equal(sub.integration_readiness, null);
