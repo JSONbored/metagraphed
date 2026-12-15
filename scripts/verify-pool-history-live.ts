@@ -1,0 +1,283 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { blake2b } from "@noble/hashes/blake2.js";
+import { accountIdFromSs58 } from "../src/finney-ss58.ts";
+import { encodeAccountId32 } from "../src/ss58.ts";
+import { storageMapPrefix } from "../src/twox-storage-key.ts";
+import { mcpRpc } from "./mcp-catalog.ts";
+import { prepareMcpProbe } from "./mcp-probe-request.ts";
+
+const api = "https://api.metagraph.sh";
+const mcp = api + "/mcp";
+const phase = process.argv[2];
+const subjects = [
+  {
+    "netuid": 7,
+    "hotkey": "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u",
+    "epochs": [
+      9698272,
+      9701152,
+      9703672,
+      9712312
+    ]
+  },
+  {
+    "netuid": 18,
+    "hotkey": "5DCSySUE9aubXTpnnwu5hxBUaMJM7G1L2c5yjuSNaTNwoWyG",
+    "epochs": [
+      9628413
+    ]
+  },
+  {
+    "netuid": 72,
+    "hotkey": "5GEveqsFY36ZQDAQ9Gx21Q5q7s69TPyNcu2aNZvhkhTZyVXc",
+    "epochs": [
+      9701315,
+      9703475,
+      9717875
+    ]
+  }
+];
+const empty = encodeAccountId32(new Uint8Array(32))!;
+type Point = {
+  block_number: number;
+  epoch_block: number;
+  captured_at: string;
+  alpha: string | null;
+  shares: string | null;
+  alpha_per_share: number | null;
+};
+type Args = { netuid: number; hotkey: string; limit: number; before?: number; include_performance?: boolean };
+const fields = `schema_version netuid hotkey limit observed_block oldest_block newest_block
+  next_before epoch_count captured_at
+  history { block_number epoch_block captured_at alpha shares alpha_per_share }`;
+const metrics = `performance {
+  registered_at_block
+  samples { days_ago block_number epoch_block captured_at alpha shares generation
+    spot_block spot_at rao_per_alpha eth_block usd_at usd_per_tao }
+  windows { days samples_observed start_block end_block alpha_return alpha_price_return
+    tao_return tao_usd_return usd_return excess_usd_return reasons
+    daily_tao_risk { max_drawdown volatility downside_deviation } }
+}`;
+
+async function request(path: string, query?: string) {
+  await delay(1650);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const start = performance.now();
+    const res = await fetch(api + "/api/v1/" + path, {
+      signal: AbortSignal.timeout(20000),
+      ...(query ? { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ query }) } : {}),
+    });
+    if (res.status === 429 || res.status === 503) {
+      await delay(1000 * Math.min(Number(res.headers.get("retry-after")) || 30, 60));
+      continue;
+    }
+    assert.ok(res.ok, path + " HTTP " + res.status);
+    assert.equal(res.headers.get("x-metagraph-degraded"), null);
+    const json = await res.json();
+    assert.ok(!json.errors && json.data, JSON.stringify(json.errors ?? json.error));
+    return { data: json.data, ms: Math.round(performance.now() - start) };
+  }
+  throw Error(path + " unavailable after bounded retries");
+}
+
+async function page(args: Args, compare = false) {
+  const { netuid, hotkey, ...params } = args;
+  const search = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
+  const { data, ms } = await request(`subnets/${netuid}/alpha-pools/${hotkey}/history?${search}`);
+  assert.equal(data.netuid, netuid);
+  assert.equal(data.hotkey, hotkey);
+  assert.equal(data.limit, args.limit);
+  assert.equal(data.epoch_count, data.history.length);
+  assert.ok(data.epoch_count <= args.limit);
+  const last = data.history.at(-1);
+  assert.equal(data.next_before, last && last.block_number > data.oldest_block ? last.block_number : null);
+  if (!compare) return data;
+  const gqlArgs = Object.entries(args).map(([key, value]) => key + ": " + JSON.stringify(value)).join(", ");
+  const gql = await request("graphql", `{ alpha_pool_history(${gqlArgs}) {
+    ${fields} ${args.include_performance ? metrics : ""}
+  } }`);
+  await delay(1650);
+  const start = performance.now();
+  const reply = await mcpRpc(mcp, "mcp-conformance", "tools/call", {
+    name: "invoke_read_tool",
+    arguments: { name: "get_alpha_pool_history", arguments: args,
+      context: "Check pool history pagination, raw amounts and finalized coverage" },
+  });
+  assert.ok(!reply.error && !reply.result?.isError);
+  const elapsed = Math.round(performance.now() - start);
+  const selected = (row: Record<string, unknown>) => {
+    const { performance, ...history } = row;
+    return args.include_performance ? row : history;
+  };
+  assert.deepEqual(gql.data.alpha_pool_history, selected(data));
+  assert.deepEqual(selected(reply.result.structuredContent), selected(data));
+  console.log(JSON.stringify({ netuid, before: args.before, count: data.epoch_count,
+    next: data.next_before, rest_graphql_mcp_ms: [ms, gql.ms, elapsed] }));
+  return data;
+}
+
+// Inspect the exact public storage at the observation hash. Never assume
+// every subnet runs the same clock, or every observed block is an epoch.
+async function rpc(method: string, params: unknown[]) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await delay(300 * attempt);
+    const res = await fetch("https://archive.chain.opentensor.ai", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      signal: AbortSignal.timeout(18000),
+    });
+    if ([429, 502, 503, 504].includes(res.status)) continue;
+    assert.ok(res.ok, method + " HTTP " + res.status);
+    const json = await res.json();
+    assert.ok(!json.error, JSON.stringify(json.error));
+    return json.result;
+  }
+  throw Error(method + " unavailable after retries");
+}
+
+async function verify(netuid: number, hotkey: string, point: Point) {
+  const hash = await rpc("chain_getBlockHash", [point.block_number]);
+  assert.match(hash, /^0x[0-9a-f]{64}$/);
+  const key = accountIdFromSs58(hotkey)!;
+  const suffix = Buffer.alloc(2);
+  suffix.writeUInt16LE(netuid);
+  async function read(item: string, address = true) {
+    const prefix = storageMapPrefix("SubtensorModule", item);
+    const parts = address ? [prefix, blake2b(key, { dkLen: 16 }), key, suffix] : [prefix, suffix];
+    const raw = await rpc("state_getStorage", ["0x" + Buffer.concat(parts).toString("hex"), hash]);
+    return raw === null ? null : Buffer.from(raw.slice(2), "hex");
+  }
+  const clock = await read("LastMechansimStepBlock", false);
+  assert.equal(Number(clock!.readBigUInt64LE()), point.epoch_block);
+  const alpha = await read("TotalHotkeyAlpha");
+  const shares = await read("TotalHotkeySharesV2");
+  const value = alpha?.readBigUInt64LE() ?? 0n;
+  const mantissa = shares ? shares.readBigUInt64LE() + (shares.readBigUInt64LE(8) << 64n) : 0n;
+  const exponent = shares?.readBigInt64LE(16) ?? 0n;
+  if (value === 0n && mantissa === 0n) {
+    assert.equal(point.alpha, null);
+    assert.equal(point.shares, null);
+  } else {
+    assert.equal(point.alpha, value.toString());
+    const [whole, fraction = ""] = point.shares!.split(".");
+    const power = BigInt(fraction.length) + exponent;
+    assert.equal(BigInt(whole + fraction) * 10n ** (power < 0n ? -power : 0n),
+      mantissa * 10n ** (power > 0n ? power : 0n));
+  }
+  console.log(JSON.stringify({ netuid, block: point.block_number, hash,
+    epoch: point.epoch_block, amounts_match: true, pool_present: point.alpha !== null }));
+}
+
+// Traversal must reproduce the same ordered list at a second page size.
+// Repeated requests use an exclusive block bound, even if the head moves.
+async function walk(netuid: number, hotkey: string, before: number, limit: number, compare: boolean) {
+  const rows: Point[] = [];
+  let pages = 0;
+  let oldest: number | null = null;
+  while (true) {
+    assert.ok(++pages <= 125, "page safety limit");
+    const result = await page({ netuid, hotkey, before, limit }, compare && pages <= 2);
+    oldest ??= result.oldest_block;
+    assert.equal(result.oldest_block, oldest);
+    for (const point of result.history) {
+      assert.ok(point.block_number < before && point.epoch_block <= point.block_number);
+      if (rows.length) assert.ok(rows.at(-1)!.epoch_block > point.epoch_block);
+      if (point.alpha === null) assert.equal(point.shares, null);
+      else {
+        assert.match(point.alpha, /^\d+$/);
+        assert.match(point.shares, /^\d+(\.\d+)?$/);
+      }
+      before = point.block_number;
+      rows.push(point);
+    }
+    if (result.next_before === null) break;
+    assert.equal(result.history.length, limit);
+    assert.equal(result.next_before, before);
+  }
+  assert.ok(oldest && rows.at(-1)?.block_number === oldest);
+  assert.equal(new Set(rows.map((p) => p.block_number)).size, rows.length);
+  console.log(JSON.stringify({ netuid, pages, limit, oldest, count: rows.length, newest: rows[0]!.block_number,
+    sha256: createHash("sha256").update(JSON.stringify(rows)).digest("hex") }));
+  return rows;
+}
+
+if (phase === "pool-inventory") {
+  const list = (await request("subnets")).data.subnets.map((s: { netuid: number }) => s.netuid);
+  const netuids = [...new Set<number>([...list, ...Array.from({ length: 139 }, (_, n) => n)])].sort((a,b) => a-b);
+  assert.ok(netuids.length > 130 && netuids.length <= 256);
+  for (const netuid of netuids) {
+    const history = await page({ netuid, hotkey: empty, limit: 240 });
+    const steps: Record<string, number> = {};
+    for (let i = 1; i < history.history.length; i++) {
+      const delta = history.history[i-1].epoch_block - history.history[i].epoch_block;
+      assert.ok(delta > 0);
+      steps[delta] = (steps[delta] ?? 0) + 1;
+    }
+    console.log(JSON.stringify({ netuid, oldest: history.oldest_block, newest: history.newest_block,
+      observed: history.observed_block, recent: history.epoch_count, next: history.next_before, steps }));
+  }
+  console.log(JSON.stringify({ inventoried_subnets: netuids.length }));
+} else {
+  assert.ok(["pool-pages", "pool-recovery", "pool-performance"].includes(phase));
+  await prepareMcpProbe(mcp);
+  for (const { netuid, hotkey, epochs } of subjects) {
+    const first = await page({ netuid, hotkey, limit: 1 }, true);
+    assert.ok(first.newest_block <= first.observed_block);
+    assert.equal(first.history[0].block_number, first.newest_block);
+    const before = first.newest_block + 1;
+    if (phase === "pool-performance") {
+      const result = await page({ netuid, hotkey, before, limit: 1, include_performance: true }, true);
+      const { samples, windows } = result.performance;
+      const end = samples[0];
+      assert.equal(end.block_number, first.newest_block);
+      assert.equal(end.days_ago, 0);
+      assert.equal(end.alpha, first.history[0].alpha);
+      assert.equal(end.shares, first.history[0].shares);
+      const week = windows.find((w: { days: number }) => w.days === 7);
+      const start = samples.find((s: { days_ago: number }) => s.days_ago === 7);
+      assert.ok(start && end && week.alpha_return !== null && week.tao_return !== null);
+      assert.equal(start.generation, end.generation);
+      assert.ok(start.generation !== null);
+      for (const sample of [start, end]) {
+        await verify(netuid, hotkey, sample);
+        assert.ok(sample.spot_block <= sample.block_number);
+        assert.ok(Date.parse(sample.spot_at) <= Date.parse(sample.captured_at));
+        if (sample.usd_at) assert.ok(Date.parse(sample.usd_at) <= Date.parse(sample.captured_at));
+      }
+      const growth = (Number(end.alpha) / Number(end.shares)) / (Number(start.alpha) / Number(start.shares));
+      assert.ok(Math.abs(growth - 1 - week.alpha_return) < 1e-12);
+      const tao = growth * Number(end.rao_per_alpha) / Number(start.rao_per_alpha);
+      assert.ok(Math.abs(tao - 1 - week.tao_return) < 1e-12);
+      if (end.usd_per_tao && start.usd_per_tao) {
+        const usd = tao * Number(end.usd_per_tao) / Number(start.usd_per_tao);
+        assert.ok(week.usd_return !== null && Math.abs(usd - 1 - week.usd_return) < 1e-12);
+      } else assert.equal(week.usd_return, null);
+      console.log(JSON.stringify({ netuid, windows }));
+      continue;
+    }
+    const records = await walk(netuid, hotkey, before, 113, true);
+    const repeated = await walk(netuid, hotkey, before, 240, false);
+    assert.deepEqual(records, repeated);
+    const oldest = records.at(-1)!;
+    const final = await page({ netuid, hotkey, before: oldest.block_number + 1, limit: 1 }, true);
+    assert.deepEqual(final.history, [oldest]);
+    const exhausted = await page({ netuid, hotkey, before: oldest.block_number, limit: 1 }, true);
+    assert.equal(exhausted.epoch_count, 0);
+    const absent = await page({ netuid, hotkey: empty, before, limit: 1 }, true);
+    assert.equal(absent.history[0].alpha, null);
+    assert.equal(absent.history[0].shares, null);
+    await verify(netuid, hotkey, records[0]!);
+    await verify(netuid, hotkey, oldest);
+    for (const epoch of epochs) {
+      const recovered = records.find((p) => p.epoch_block === epoch);
+      console.log(JSON.stringify({ netuid, epoch, observed_at: recovered?.block_number ?? null }));
+      if (phase === "pool-recovery") {
+        assert.ok(recovered, "missing expected epoch " + epoch);
+        await verify(netuid, hotkey, recovered);
+      }
+    }
+  }
+}
