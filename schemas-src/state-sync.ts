@@ -399,6 +399,8 @@ export const HotkeyAlphaSyncSchema = z.strictObject({
 
 export const BalancesSyncSchema = z.strictObject({
   family: z.literal("balances"),
+  /** Independent daily changes. Missing accounts never imply deletion. */
+  historical: z.literal(true).optional(),
   ...Read,
   range: KeyRange,
   rows: list(

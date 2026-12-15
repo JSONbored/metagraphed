@@ -606,6 +606,59 @@ async function writeHotkeyAlpha(
   return add(NONE, { written: countOf(written) });
 }
 
+// A historical batch is a set of explicit daily changes, never an account
+// census. Restore newest to oldest. A positive point needs a later anchor so
+// it cannot make a reaped account appear funded forever. Only an explicit
+// zero can close an account missing from the first forward pass.
+async function writeBalanceClose(
+  tx: StateSyncQuery,
+  body: z.infer<typeof BalancesSyncSchema>,
+): Promise<Applied> {
+  if (body.chunk.count !== 1 || !body.rows.length)
+    fail(STATE_SYNC_INVALID, "expected one nonempty balance history batch");
+  const inRange = keyIn(body.range);
+  distinct(
+    body.family,
+    body.rows.map((row) => row.account),
+    (index) => inRange(body.rows[index].account),
+  );
+  const incoming =
+    `SELECT ${key("account")} AS account, ?::date AS day, ` +
+    "r.free::bigint, r.reserved::bigint, r.frozen::bigint, ?::bigint AS block_number " +
+    "FROM jsonb_to_recordset(?::jsonb) AS r(account text, free text, reserved text, frozen text)";
+  const values = [
+    new Date(body.block_time).toISOString().slice(0, 10),
+    body.block_number,
+    JSON.stringify(body.rows),
+  ];
+  // The balances lock covers this check and the insert. An exact retry is
+  // safe even after older days have arrived. Never replace a live sample
+  // or put a new point inside an existing account's recorded interval.
+  const [conflict] = await tx.query(
+    `WITH incoming AS (${incoming}) SELECT 1 FROM incoming i ` +
+      "LEFT JOIN balance_days d USING (account, day) " +
+      "WHERE NOT EXISTS (SELECT 1 FROM observations o WHERE o.family = 'balances' " +
+      "AND o.block_number > i.block_number AND (o.observed_at AT TIME ZONE 'UTC')::date > i.day) " +
+      "OR CASE WHEN d.account IS NOT NULL THEN " +
+      "ROW(d.free, d.reserved, d.frozen, d.block_number) IS DISTINCT FROM " +
+      "ROW(i.free, i.reserved, i.frozen, i.block_number) ELSE " +
+      "EXISTS (SELECT 1 FROM balance_days p WHERE p.account = i.account AND p.day < i.day) " +
+      "OR ((i.free <> 0 OR i.reserved <> 0 OR i.frozen <> 0) AND NOT EXISTS " +
+      "(SELECT 1 FROM balance_days n WHERE n.account = i.account AND n.day > i.day " +
+      "AND n.block_number > i.block_number)) END LIMIT 1",
+    values,
+  );
+  if (conflict)
+    fail(STATE_SYNC_CONFLICT, "inconsistent or unbounded balance close");
+  const rows = await tx.query<Counted>(
+    "WITH written AS (INSERT INTO balance_days " +
+      `(account, day, free, reserved, frozen, block_number) ${incoming} ` +
+      "ON CONFLICT DO NOTHING RETURNING 1) SELECT count(*)::integer AS n FROM written",
+    values,
+  );
+  return add(NONE, { written: countOf(rows) });
+}
+
 async function writeBalances(
   tx: StateSyncQuery,
   body: z.infer<typeof BalancesSyncSchema>,
@@ -849,6 +902,10 @@ async function writeChunk(
     ...applied,
   });
   await tx.query("SELECT pg_advisory_xact_lock(?::bigint)", [family.lock]);
+  if (body.family === "balances" && body.historical) {
+    const applied = await writeBalanceClose(tx, body);
+    return receipt(applied, true, applied.written > 0);
+  }
   // A replay contains whole per-subnet arrays. Serialize with the live
   // writer but never create, complete or rewind its walk or watermark.
   if (body.family === "hotkey-alpha" && body.historical) {
@@ -940,11 +997,21 @@ async function checkBlock(chain: StateSyncQuery, body: StateSync) {
       `block ${body.block_number} is ${row.block_hash} in the chain core`,
     );
   if (
-    body.family === "hotkey-alpha" &&
+    (body.family === "hotkey-alpha" || body.family === "balances") &&
     body.historical &&
     Number(row?.produced_ms) !== body.block_time
   )
     fail(STATE_SYNC_CONFLICT, "historical block time is unverified");
+  if (body.family === "balances" && body.historical) {
+    const [next] = await chain.query<{ produced_ms: string | null }>(
+      "SELECT (extract(epoch FROM produced_at) * 1000)::bigint::text AS produced_ms " +
+        "FROM blocks WHERE network_id = 'finney' AND block_number = ?",
+      [body.block_number + 1],
+    );
+    const day = (ms: number) => Math.floor(ms / 86_400_000);
+    if (day(Number(next?.produced_ms)) !== day(body.block_time) + 1)
+      fail(STATE_SYNC_CONFLICT, "unverified UTC day close");
+  }
 }
 
 // Forward-only checkpoints. A partially posted pair can leave one family

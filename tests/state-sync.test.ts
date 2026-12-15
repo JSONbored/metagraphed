@@ -192,12 +192,17 @@ function subnet(netuid: number, uids: number, epoch = 9) {
 describe("the writer lands passes in the state schema", () => {
   let db: PGlite;
   let chainRows: { block_hash: string; produced_ms?: string | null }[];
+  let nextBlock: { block: number; time: number } | undefined;
   const run =
     (runner: PGlite | { query: PGlite["query"] }) =>
     async <T>(text: string, values: unknown[] = []) =>
       (await runner.query(toPositionalPlaceholders(text), values)).rows as T[];
   const chain: StateSyncQuery = {
-    query: async <T>() => chainRows as T[],
+    query: async <T>(_sql: string, values: unknown[] = []) => {
+      if (nextBlock && values[0] === nextBlock.block)
+        return [{ produced_ms: String(nextBlock.time) }] as T[];
+      return chainRows as T[];
+    },
   };
   let store: StateSyncStore;
   const sql = <T = Record<string, unknown>>(text: string) => run(db)<T>(text);
@@ -218,6 +223,7 @@ describe("the writer lands passes in the state schema", () => {
     await db.exec(migration("0122_metagraph_day_passes.sql"));
     await db.exec("SET search_path TO state");
     chainRows = [];
+    nextBlock = undefined;
     store = createPgStateSyncStore(
       {
         read: { query: run(db) },
@@ -1223,6 +1229,117 @@ describe("the writer lands passes in the state schema", () => {
       subnets: [],
     });
     assert.equal(done.complete, true);
+  });
+
+  test("only finalized UTC closes can fill older balance changes", async () => {
+    const balance = (id: number, free: string) => ({
+      account: k(id),
+      free,
+      reserved: "0",
+      frozen: "0",
+    });
+    const batch = (block: number, time: number, rows: unknown[]) => ({
+      family: "balances",
+      ...read(block, time),
+      range: whole,
+      rows,
+    });
+    const close = (block: number, time: number, rows: unknown[]) => {
+      chainRows = [{ block_hash: HASH.slice(2), produced_ms: String(time) }];
+      nextBlock = { block: block + 1, time: time + 12_000 };
+      return { ...batch(block, time, rows), historical: true };
+    };
+    const end = T0 + 3_600_000 - 12_000;
+    const change = balance(1, "9007199254740993");
+    const archived = close(200, end, [change]);
+    await assert.rejects(write(archived), /unbounded balance/);
+    await write(batch(500, T0 + 2 * DAY, [balance(1, "22")]));
+    await write({
+      ...batch(600, T0 + 3 * DAY, [balance(1, "33")]),
+      chunk: { count: 2, index: 0 },
+    });
+    const progress = () =>
+      sql(
+        "SELECT w.block_number::text AS pass, w.received, o.block_number::text AS observed, " +
+          "b.free::text AS free FROM walks w JOIN observations o USING (family) " +
+          "CROSS JOIN balances b",
+      );
+    const before = await progress();
+    assert.deepEqual(before, [
+      { pass: "600", received: [0], observed: "500", free: "33" },
+    ]);
+    await assert.rejects(
+      write({ ...archived, chunk: { count: 2, index: 0 } }),
+      /nonempty balance history/,
+    );
+    await assert.rejects(
+      write({ ...archived, rows: [] }),
+      /nonempty balance history/,
+    );
+    await assert.rejects(
+      write({ ...archived, rows: [change, change] }),
+      /twice/,
+    );
+    await assert.rejects(
+      write({ ...archived, block_hash: OTHER_HASH }),
+      /STATE_SYNC_CONFLICT: block 200/,
+    );
+    await assert.rejects(
+      write({ ...archived, block_time: end - 1 }),
+      /block time is unverified/,
+    );
+    nextBlock = undefined;
+    chainRows = [];
+    await assert.rejects(write(archived), /block time is unverified/);
+    chainRows = [{ block_hash: HASH.slice(2), produced_ms: String(end) }];
+    await assert.rejects(write(archived), /unverified UTC day close/);
+    nextBlock = { block: 201, time: end + 2 * DAY };
+    await assert.rejects(write(archived), /unverified UTC day close/);
+    nextBlock = { block: 201, time: end + 12_000 };
+    await assert.rejects(
+      write({ ...archived, rows: [change, balance(2, "4")] }),
+      /unbounded balance/,
+    );
+    assert.equal((await write(archived)).written, 1);
+    assert.equal((await write(archived)).applied, false);
+    await assert.rejects(
+      write({ ...archived, rows: [{ ...change, frozen: "1" }] }),
+      /inconsistent/,
+    );
+    await assert.rejects(
+      write(close(300, end + DAY, [balance(1, "99")])),
+      /inconsistent/,
+    );
+    await assert.rejects(
+      write(close(510, end + 2 * DAY, [balance(1, "55")])),
+      /unbounded balance/,
+    );
+    // Account 2 was reaped before live capture. A missing row on its own
+    // cannot close it. Post the explicit zero first, then its prior value.
+    const reaped = close(200, end, [balance(2, "0")]);
+    assert.equal((await write(reaped)).written, 1);
+    assert.equal(
+      (await write(close(100, end - DAY, [balance(2, "4")]))).written,
+      1,
+    );
+    assert.equal(
+      (await write(close(200, end, [balance(2, "0")]))).applied,
+      false,
+    );
+    assert.deepEqual(await progress(), before);
+    assert.deepEqual(
+      await sql(
+        "SELECT block_number::text AS b, free::text AS free FROM balance_days " +
+          "ORDER BY account, day",
+      ),
+      [
+        { b: "200", free: "9007199254740993" },
+        { b: "500", free: "22" },
+        { b: "600", free: "33" },
+        { b: "100", free: "4" },
+        { b: "200", free: "0" },
+      ],
+    );
   });
 
   test("balances update in place and close one row per changed day", async () => {
