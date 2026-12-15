@@ -606,6 +606,7 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         .describe(
           "Exclusive observation block. Pass next_before for the next older page.",
         )
+        .meta({ examples: [9712312] })
         .optional(),
       limit: limitSchema(
         ALPHA_POOL_HISTORY_CAP,
