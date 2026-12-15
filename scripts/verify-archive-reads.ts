@@ -33,7 +33,7 @@ async function closes() {
   const finalized = Number((await get("chain_getHeader", [head])).number);
   const timestamps = new Map<number, {hash: string; ms: number}>();
   async function timestamp(block: number) {
-    assert.ok(block >= 9350000 && block <= 9616061 && block <= finalized);
+    assert.ok(block >= 9130000 && block <= 9385701 && block <= finalized);
     const cached = timestamps.get(block);
     if (cached) return cached;
     const hash = await get("chain_getBlockHash", [block]);
@@ -46,10 +46,10 @@ async function closes() {
     return {hash, ms};
   }
   const plan: number[] = [];
-  let guess = 9616060;
+  let guess = 9385700;
   for (let day = 0; day < 33; day++) {
-    const midnight = Date.UTC(2026, 11, 1) - (day + 1) * 86400000;
-    let lo = guess - 1500, hi = Math.min(guess + 1500, 9616061);
+    const midnight = Date.UTC(2026, 9, 30) - (day + 1) * 86400000;
+    let lo = guess - 1500, hi = Math.min(guess + 1500, 9385701);
     let found = false;
     for (let i = 0; i < 16; i++) {
       const current = await timestamp(guess);
@@ -59,7 +59,7 @@ async function closes() {
         const next = await timestamp(guess + 1);
         if (next.ms >= midnight) {
           assert.ok(current.ms >= midnight - 86400000 && next.ms < midnight + 86400000);
-          assert.ok(!day ? guess === 9616060 : guess < plan[0]!);
+          assert.ok(!day ? guess === 9385700 : guess < plan[0]!);
           console.log(JSON.stringify({block: guess, hash: current.hash,
             close: new Date(current.ms).toISOString(), next: new Date(next.ms).toISOString(), next_hash: next.hash}));
           plan.unshift(guess);
