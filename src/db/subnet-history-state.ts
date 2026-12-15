@@ -402,6 +402,58 @@ export function createSubnetHistoryReads(
       return state.query(DAILY_RANK_INPUTS, [sinceDay, beforeDay ?? null]);
     },
 
+    async missingDeregistrationClose(since: string, before: string) {
+      // Only a wholly absent day can be inserted. Never rewrite a partial
+      // or repeated observation, even if a more recent block exists.
+      const [gap] = await state.query<{ day: string }>(
+        `SELECT to_char(?::date - n, 'YYYY-MM-DD') AS day
+         FROM generate_series(1, ?::date - ?::date) AS n
+         WHERE NOT EXISTS (
+           SELECT 1 FROM app.subnet_deregistration_daily
+           WHERE snapshot_date = to_char(?::date - n, 'YYYY-MM-DD')
+         ) ORDER BY n LIMIT 1`,
+        [before, before, since, before],
+      );
+      if (!gap) return null;
+      const { day } = gap;
+      // Seek the UTC close on blocks_produced_at. A gap at midnight
+      // must not turn an earlier observation into a claimed close.
+      const [pin] = await chain.query<{
+        block: number;
+        hash: string;
+        producedAt: number;
+      }>(
+        `WITH boundary AS (SELECT (?::date + 1)::timestamp AT TIME ZONE 'UTC' AS midnight),
+          last_block AS (
+            SELECT block_number, block_hash, produced_at, midnight
+            FROM blocks, boundary
+            WHERE network_id = 'finney'
+              AND produced_at >= midnight - interval '24 hours'
+              AND produced_at < midnight
+            ORDER BY produced_at DESC LIMIT 1
+          )
+         SELECT l.block_number::float8 AS block,
+                '0x' || encode(l.block_hash, 'hex') AS hash,
+                (extract(epoch FROM l.produced_at) * 1000)::float8 AS "producedAt"
+         FROM last_block l JOIN blocks following_block ON
+           following_block.network_id = 'finney'
+           AND following_block.block_number = l.block_number + 1
+           AND following_block.produced_at >= l.midnight`,
+        [day],
+      );
+      if (!pin) throw new Error("Unproved daily block boundary");
+      const rows = await state.query<{ id: number; start: number }>(
+        `SELECT netuid::int AS id, registered_at_block::float8 AS start
+         FROM subnets WHERE netuid <> 0 AND valid_from <= ?
+           AND (valid_to IS NULL OR valid_to > ?)`,
+        [pin.block, pin.block],
+      );
+      const registrations = new Map(rows.map((r) => [r.id, r.start]));
+      if (!rows.length || rows.length !== registrations.size)
+        throw new Error("Incomplete daily registration history");
+      return { day, ...pin, registrations };
+    },
+
     async priorDeregistrationDay(sinceDay: string) {
       // Seek by date on the daily lane and on root's (netuid, day) key.
       // Earlier market rows without an immunity reading cannot be ranked.

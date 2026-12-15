@@ -741,6 +741,7 @@ import { runAxonAnnouncementWatchdog } from "../src/axon-announcement-watchdog.t
 import { runDegenerateOutputWatchdog } from "../src/degenerate-output-watchdog.ts";
 import { runSubnetLifecycleLane } from "../src/subnet-lifecycle.ts";
 import { runSubnetDeregistrationDailyLane } from "../src/subnet-deregistration-daily.ts";
+import { recoverDeregistrationClose } from "../src/subnet-deregistration-recovery.ts";
 import { runSubnetInsiderDailyLane } from "../src/insider-daily.ts";
 import { resolveEmissionPipelineEconomics } from "../src/emission-pipeline-surface.ts";
 import { runTopHoldersStalenessWatchdog } from "../src/top-holders-staleness-watchdog.ts";
@@ -3056,6 +3057,15 @@ export const STALENESS_WATCHDOGS: ReadonlyArray<
     run: ({ env }) =>
       runFinneyRuntimeWatchdog(
         laneHealthStore(env),
+        emissionRpcUrls(env.EMISSION_DRIFT_RPC_URL),
+      ),
+  },
+  {
+    name: "subnet-deregistration-recovery",
+    everyMinutes: 15,
+    run: ({ env }) =>
+      recoverDeregistrationClose(
+        env,
         emissionRpcUrls(env.EMISSION_DRIFT_RPC_URL),
       ),
   },
