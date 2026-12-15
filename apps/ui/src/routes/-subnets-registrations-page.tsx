@@ -20,6 +20,7 @@ import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
 import { WINDOW_OPTIONS } from "@/components/metagraphed/subnet-detail/subnet-detail-logic";
 import {
+  costCursor,
   costThrough,
   medianTenure,
   newestObservedAt,
@@ -183,7 +184,7 @@ const PRICE_COLUMNS: DataTableColumn<SubnetBurnHistoryPoint>[] = [
 
 export function PriceRecords({ series }: { series: "metagraph" | "timed" }) {
   const { netuid } = Route.useParams();
-  const { before } = Route.useSearch();
+  const before = costCursor.parse(Route.useSearch().before);
   const navigate = Route.useNavigate();
   const page = useQuery({
     ...subnetBurnHistoryQuery(netuid, "all", { series, before: before || undefined, limit: 25 }),
@@ -274,7 +275,8 @@ export function PriceRecords({ series }: { series: "metagraph" | "timed" }) {
 
 export function SubnetRegistrationsPage() {
   const { netuid } = Route.useParams();
-  const { window, prices, before } = Route.useSearch();
+  const { window, prices, before: cursor } = Route.useSearch();
+  const before = costCursor.parse(cursor);
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
 
