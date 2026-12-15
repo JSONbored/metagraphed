@@ -129,7 +129,6 @@ import {
   loadSubnetCommitments,
 } from "./subnet-commitments.ts";
 import {
-  BALANCE_HISTORY_WINDOWS,
   DEFAULT_BALANCE_HISTORY_WINDOW,
   SUBNET_COMMITMENTS_LIMIT_DEFAULT,
   SUBNET_COMMITMENTS_LIMIT_MAX,
@@ -586,7 +585,6 @@ import {
   declineAccountBalanceHistory,
   loadAccountBalanceHistory,
 } from "./account-balance-history.ts";
-import { balanceHistoryBeforeSchema } from "../schemas-src/query-params.ts";
 import { loadAccountRootClaim } from "./account-root-claim.ts";
 // #6976: GraphQL parity for the children/parents/weight-setters/entities account
 // relationship routes, reusing the same loaders/builders REST + MCP already call.
@@ -1408,6 +1406,13 @@ function assertRouteArgs(routePath: string, args: Record<string, unknown>) {
 
 function routeInputError(message: string) {
   return new GraphQLError(message, { extensions: { code: "BAD_USER_INPUT" } });
+}
+
+// The route parser validates the query. The account path also needs its
+// Finney network and checksum verified before either balance read.
+function assertBalanceAccount(ss58: string) {
+  if (!isFinneySs58Address(ss58))
+    throw routeInputError("ss58 must be a valid Finney ss58 address.");
 }
 
 // --- Pagination ---
@@ -9995,11 +10000,7 @@ const rootValue = {
     { ss58, network }: QueryAccount_BalanceArgs,
     context: GqlContext,
   ) {
-    if (!isFinneySs58Address(ss58)) {
-      throw new GraphQLError("ss58 must be a valid Finney ss58 address.", {
-        extensions: { code: "BAD_USER_INPUT" },
-      });
-    }
+    assertBalanceAccount(ss58);
     // The same loader as REST's handleAccountBalance: typed state on mainnet,
     // the KV-cached chain read on testnet. balance_tao stays null when no
     // value can be read (schema-stable), never a GraphQL error.
@@ -10018,18 +10019,7 @@ const rootValue = {
   ) {
     const { ss58, before } = args;
     const window = args.window ?? DEFAULT_BALANCE_HISTORY_WINDOW;
-    if (
-      !isFinneySs58Address(ss58) ||
-      !BALANCE_HISTORY_WINDOWS.includes(window) ||
-      (before != null && !balanceHistoryBeforeSchema.safeParse(before).success)
-    ) {
-      throw new GraphQLError(
-        "Invalid account, window or UTC date for before.",
-        {
-          extensions: { code: "BAD_USER_INPUT" },
-        },
-      );
-    }
+    assertBalanceAccount(ss58);
     const read = await loadAccountBalanceHistory(context.env, ss58, {
       window,
       before,
