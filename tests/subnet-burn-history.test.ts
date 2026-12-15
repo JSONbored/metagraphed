@@ -355,6 +355,21 @@ describe("buildSubnetBurnHistory", () => {
     );
   });
 
+  test("an unreadable price cannot strand the next page", () => {
+    const rows = [
+      { observed_at: NOW, burn_tao: null },
+      { observed_at: NOW - 1, burn_tao: 0 },
+    ];
+    const page = buildSubnetBurnHistory(rows, 7, { limit: 1 });
+    assert.equal(page.point_count, 0);
+    assert.equal(page.captured_from, null);
+    assert.equal(page.next_before, new Date(NOW).toISOString());
+    const unreadable = buildSubnetBurnHistory([null as never, ...rows], 7, {
+      limit: 1,
+    });
+    assert.equal(unreadable.next_before, null);
+  });
+
   test("an extra read row proves truncation without changing the points", () => {
     const rows = Array.from(
       { length: BURN_HISTORY_MAX_POINTS + 1 },
@@ -547,6 +562,20 @@ test("the three readers agree on an exclusive finalized page", async () => {
   const fallback = await tool.handler({ netuid: 7 }, { env } as never);
   assert.equal((fallback as Row).window, "7d");
   assert.equal((fallback as Row).point_count, 2);
+  const defaults = await handleGraphQLRequest(
+    new Request(url + "graphql", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        query: "{ subnet_burn_history(netuid:7) { window point_count } }",
+      }),
+    }),
+    env,
+  );
+  assert.deepEqual(await defaults.json(), {
+    data: { subnet_burn_history: { window: "7d", point_count: 2 } },
+  });
+  assert.equal(inputs.at(-1)?.[2], BURN_HISTORY_MAX_POINTS + 1);
 });
 
 describe("loadSubnetBurnHistory", () => {

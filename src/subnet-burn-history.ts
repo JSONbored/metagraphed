@@ -198,8 +198,12 @@ export function buildSubnetBurnHistory(
     netuid,
     window: window ?? null,
     series: rows == null ? null : series,
+    // A row with a timestamp but no usable price still advances the scan.
+    // Using only visible prices here can hide every earlier page.
     next_before:
-      readRows.length > limit ? (points.at(-1)?.observed_at ?? null) : null,
+      readRows.length > limit
+        ? toIsoOrNull(readRows[limit - 1]?.observed_at)
+        : null,
     point_count: points.length,
     captured_from: points.at(-1)?.observed_at ?? null,
     captured_to: points[0]?.observed_at ?? null,
