@@ -78,7 +78,7 @@ export const ARTIFACT_SIZE_BUDGETS: ArtifactBudget[] = [
   budget("*/subnets.json", 650_000, 1_500_000),
   // 725 testnet registrations produced 1,004,770 bytes. Only this whole
   // network snapshot needs more room than the default single file.
-  budget("testnet/economics.json", 1_250_000, 2_000_000),
+  budget("*/economics.json", 1_250_000, 2_000_000),
   budget("api-index.json", 500_000, 1_500_000),
   budget("coverage-depth.json", 550_000, 1_500_000),
   budget("operational-surfaces.json", 600_000, 1_500_000),

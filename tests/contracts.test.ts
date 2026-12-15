@@ -551,6 +551,7 @@ describe("public contract registry", () => {
     assert.equal(status("testnet/economics.json", 1_250_000), "warn");
     assert.equal(status("testnet/economics.json", 2_000_000), "fail");
     assert.equal(status("economics.json", 1_000_000), "fail");
+    assert.equal(status("testnet/sn/economics.json", 1_000_000), "fail");
     assert.equal(status("testnet/other.json", 1_000_000), "fail");
     assert.equal(status("openapi.json", 4_545_203), "ok");
     assert.equal(status("openapi.json", 4_550_000), "warn");
