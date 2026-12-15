@@ -334,10 +334,7 @@ describe("the GraphQL conformance sweep plans a real query per field", () => {
     assert.equal(restFixturePath(route), concrete);
     assert.equal(concreteRoute(route), concrete);
     assert.equal(toolArguments(route).hash, hash);
-    assert.equal(
-      toolArguments("/api/v1/extrinsics/{hash}").ref,
-      SUBJECTS.hash,
-    );
+    assert.equal(toolArguments("/api/v1/extrinsics/{hash}").ref, SUBJECTS.hash);
   });
 
   test("comparison reads use the same subnet IDs and validator hotkeys", () => {
