@@ -29,7 +29,7 @@ on:
       history_phase:
         description: Production acceptance probe
         type: choice
-        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-performance, control, links, balance-pages, lock-recovery, cursor, economics, ranks, new-subnet, balance-recovery, short-epochs]
+        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-performance, control, links, balance-pages, lock-recovery, cursor, economics, ranks, new-subnet, balance-recovery, short-epochs, registration-watch]
         required: true
       source_revision:
         description: Merged public revision for native source qualification
@@ -88,7 +88,30 @@ jobs:
           HISTORY_PHASE: ${{ inputs.history_phase }}
           SOURCE_REVISION: ${{ inputs.source_revision }}
         run: |
-          if [[ "$HISTORY_PHASE" == "runtime-502" ]]; then
+          if [[ "$HISTORY_PHASE" == "registration-watch" ]]; then
+            unset MCP_PROBE_TOKEN MCP_PROBE_CLIENT_ID MCP_PROBE_CLIENT_SECRET
+            revision=ed00ea88c3d4d85ed20e9f896610b6c79f4b03f7
+            git fetch --no-tags --depth=1 origin "$revision"
+            git worktree add --detach "$RUNNER_TEMP/registry-reader" FETCH_HEAD
+            cd "$RUNNER_TEMP/registry-reader"
+            npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+            export GITHUB_OUTPUT="$RUNNER_TEMP/registry-result"
+            node scripts/check-finney-registrations.ts observe | tee "$GITHUB_WORKSPACE/mcp-conformance.log"
+            cat "$GITHUB_OUTPUT"
+            grep -Fxq 'changed=false' "$GITHUB_OUTPUT"
+            export OBSERVED_BLOCK="$(sed -n 's/^block=//p' "$GITHUB_OUTPUT")"
+            [[ "$OBSERVED_BLOCK" =~ ^[0-9]+$ ]]
+            if node scripts/check-finney-registrations.ts stage > "$RUNNER_TEMP/stale-guard" 2>&1; then
+              echo "::error::unexpectedly accepted an older snapshot"
+              exit 1
+            fi
+            grep -F 'Stale snapshot' "$RUNNER_TEMP/stale-guard"
+            if node scripts/check-finney-registrations.ts verify > "$RUNNER_TEMP/stale-live" 2>&1; then
+              echo "::error::unexpectedly accepted missing registrations"
+              exit 1
+            fi
+            grep -F 'Stale live registrations' "$RUNNER_TEMP/stale-live"
+          elif [[ "$HISTORY_PHASE" == "runtime-502" ]]; then
             env -u MCP_PROBE_TOKEN -u MCP_PROBE_CLIENT_ID -u MCP_PROBE_CLIENT_SECRET \
               node scripts/verify-finney-runtime-502.ts | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "treasury" ]]; then
