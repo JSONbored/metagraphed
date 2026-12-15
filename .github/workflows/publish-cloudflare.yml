@@ -40,6 +40,8 @@ on:
     # Daily floor (07:17 UTC). Volatile data is live (health 15m, economics 3h);
     # this only catches slow chain/registry drift no event trigger covered.
     - cron: "17 7 * * *"
+    # Between full refreshes, only republish changed Finney registrations.
+    - cron: "37 * * * *"
   workflow_dispatch:
     inputs:
       publish_mode:
@@ -59,7 +61,43 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  membership:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      refresh: ${{ steps.trigger.outputs.hourly != 'true' || steps.observe.outputs.changed == 'true' }}
+      block: ${{ steps.observe.outputs.block }}
+    steps:
+      - name: Identify the hourly registration check
+        id: trigger
+        run: echo "hourly=${{ github.event_name == 'schedule' && github.event.schedule == '37 * * * *' }}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout for read-only observation
+        if: steps.trigger.outputs.hourly == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node for observation
+        if: steps.trigger.outputs.hourly == 'true'
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.23.2
+
+      - name: Install runtime dependencies
+        if: steps.trigger.outputs.hourly == 'true'
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Compare live registrations with finalized Finney
+        id: observe
+        if: steps.trigger.outputs.hourly == 'true'
+        run: node scripts/check-finney-registrations.ts observe
+
   refresh:
+    needs: membership
+    if: needs.membership.outputs.refresh == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45 # full production build: chain snapshot + live probes + adapter re-snapshot
     permissions:
@@ -173,9 +211,14 @@ jobs:
           # a silently-degrading step is invisible without it.
           POSTHOG_PROJECT_TOKEN: ${{ secrets.POSTHOG_PROJECT_TOKEN }}
 
-      # Belt-and-suspenders for Finding 1: the build just re-snapshotted adapters
-      # from live GitHub metadata. Refuse to publish if any degraded to broken
-      # auth / all-HTML-fallback (strict via METAGRAPH_PRODUCTION_BUILD).
+      - name: Refuse a stale registration refresh
+        if: needs.membership.outputs.block != ''
+        env:
+          OBSERVED_BLOCK: ${{ needs.membership.outputs.block }}
+        run: node scripts/check-finney-registrations.ts stage
+
+      # Refuse to publish if the adapter refresh degraded to broken auth
+      # or all-HTML fallback (strict via METAGRAPH_PRODUCTION_BUILD).
       - name: Validate adapter data quality
         run: npm run validate:adapters
 
@@ -476,3 +519,14 @@ jobs:
           # asserts the designed anonymous contract: the OAuth sign-in
           # challenge (#12592/#11563).
           METAGRAPH_SMOKE_MCP_KEY: ${{ secrets.METAGRAPH_SMOKE_MCP_KEY }}
+
+      - name: Check published Finney registrations after cache revalidation
+        if: steps.cloudflare-secrets.outputs.publish == 'true' && steps.cloudflare-secrets.outputs.dry_run != 'true'
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if node scripts/check-finney-registrations.ts verify; then exit 0; fi
+            if [ "$attempt" != 5 ]; then sleep 90; fi
+          done
+          echo "::error::The live Finney directory does not match the published registrations."
+          exit 1
