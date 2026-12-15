@@ -599,6 +599,13 @@ const marketHistoryQuery = () =>
 export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
   "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history": () =>
     z.object({
+      include_performance: z
+        .boolean()
+        .describe(
+          "Measure constant-share returns as of this page's first observation.",
+        )
+        .meta({ examples: [true] })
+        .optional(),
       before: z
         .int()
         .min(0)

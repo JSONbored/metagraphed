@@ -16,6 +16,7 @@
 
 import { accountIdFromSs58, isFinneySs58Address } from "../finney-ss58.ts";
 import { encodeAccountId32 } from "../ss58.ts";
+import { readPoolPerformance } from "./alpha-pool-performance.ts";
 import {
   ALPHA_POOL_HISTORY_CAP,
   ALPHA_POOL_HOLDER_CAP,
@@ -158,7 +159,10 @@ type HistoryRow = {
   shares: string | null;
 };
 
-export function createStateAlphaPoolsStore(state: Query): AlphaPoolsStore {
+export function createStateAlphaPoolsStore(
+  state: Query,
+  market?: Query,
+): AlphaPoolsStore {
   return Object.freeze({
     async pools(netuid: number) {
       checkNetuid(netuid);
@@ -251,6 +255,16 @@ export function createStateAlphaPoolsStore(state: Query): AlphaPoolsStore {
         limit,
       ]);
       return {
+        performance:
+          query.include_performance && market && rows.length
+            ? await readPoolPerformance(
+                state,
+                market,
+                netuid,
+                hex,
+                Number(rows[0]!.block),
+              )
+            : null,
         limit,
         observed_block: observed,
         oldest_block: bounds.oldest === null ? null : Number(bounds.oldest),

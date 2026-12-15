@@ -79,6 +79,7 @@ import {
   subnetLifecycle,
   surfaceFixtureReference,
   writeJson,
+  writeOpenApiJson,
   loadSurfaceProbeEvidence,
 } from "./lib.ts";
 import { deadLinkUrls, loadLinkStatusRecords } from "./link-status.ts";
@@ -2718,7 +2719,7 @@ await writeJson(
   artifactFile("api-index.json"),
   buildApiIndexArtifact(generatedAt, contracts),
 );
-await writeJson(artifactFile("openapi.json"), openApi);
+await writeOpenApiJson(artifactFile("openapi.json"), openApi);
 const searchIndexArtifact = buildSearchIndex(
   mergedSubnets,
   surfaces,

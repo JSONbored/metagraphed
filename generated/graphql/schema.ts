@@ -321,9 +321,9 @@ type Query {
   alpha_pool_holders(netuid: Int!, hotkey: String!): AlphaPoolHolders!
 
   """
-  All recorded subnet epochs for one hotkey, newest first. Pass next_before as before to continue. Storage bounds cover all pages. An unavailable read has null epoch_count. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.
+  All recorded subnet epochs for one hotkey, newest first. Pass next_before as before to continue. Storage bounds cover all pages. Set include_performance to measure constant-share returns through this page's first row. An unavailable read has null epoch_count. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.
   """
-  alpha_pool_history(netuid: Int!, hotkey: String!, before: Int, limit: Int): AlphaPoolHistory!
+  alpha_pool_history(netuid: Int!, hotkey: String!, include_performance: Boolean, before: Int, limit: Int): AlphaPoolHistory!
 
   """
   One subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The 7d default returns up to 168 samples, one per 300 blocks. Use window=30d or 90d for the last sample of each observed UTC day, including the latest partial day. Missing intervals are omitted. With no sample held, latest is null and history empty. Mirrors GET /api/v1/subnets/{netuid}/pool.
@@ -3716,6 +3716,9 @@ type AlphaPoolHistory {
   epoch_count: Int
   captured_at: String
   history: [AlphaPoolHistoryPoint!]!
+
+  """Null unless requested and available."""
+  performance: PoolPerformance
 }
 
 """
@@ -3732,6 +3735,65 @@ type AlphaPoolHistoryPoint {
   The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares.
   """
   alpha_per_share: Float
+}
+
+"""
+Optional constant-share spot performance through the newest row on this page. Validator take is reflected in the observed share price. Excludes exit fees, slippage and wallet cash flows. These figures cannot establish realized gains.
+"""
+type PoolPerformance {
+  registered_at_block: Int
+  samples: [PoolPerformanceSample!]!
+  windows: [PoolReturnWindow!]!
+}
+
+"""
+Finalized observation at or up to eight hours before a daily target. Marks are at or before that observation and at most two hours old. An index reading without quorum has no USD price.
+"""
+type PoolPerformanceSample {
+  days_ago: Int!
+  block_number: Int!
+  epoch_block: Int!
+  captured_at: String!
+  alpha: String
+  shares: String
+
+  """AlphaSharePoolEpoch at this block. Null without census evidence."""
+  generation: String
+  spot_block: Int
+  spot_at: String
+  rao_per_alpha: String
+  eth_block: Int
+  usd_at: String
+  usd_per_tao: String
+}
+
+"""
+Fractional changes (0.01 means 1%). Alpha per share compounds with the alpha spot price in TAO and then USD per TAO. Match the start and end blocks to samples for actual UTC times.
+"""
+type PoolReturnWindow {
+  days: Int!
+  samples_observed: Int!
+  start_block: Int
+  end_block: Int!
+  alpha_return: Float
+  alpha_price_return: Float
+  tao_return: Float
+  tao_usd_return: Float
+  usd_return: Float
+
+  """USD return less the USD return from holding TAO."""
+  excess_usd_return: Float
+  daily_tao_risk: PoolDailyRisk
+  reasons: [String!]!
+}
+
+"""
+Sampled constant-share TAO value. Maximum peak-to-trough loss as a nonpositive fraction, population standard deviation of daily simple returns and root mean square of their negative parts. No annualization. Requires all daily marks and at least two returns.
+"""
+type PoolDailyRisk {
+  max_drawdown: Float!
+  volatility: Float!
+  downside_deviation: Float!
 }
 
 """

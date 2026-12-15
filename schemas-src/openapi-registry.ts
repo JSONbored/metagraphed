@@ -421,6 +421,10 @@ import {
   AlphaPoolHolderSchema,
   AlphaPoolHoldersArtifactSchema,
   AlphaPoolSummarySchema,
+  PoolDailyRiskSchema,
+  PoolPerformanceSampleSchema,
+  PoolPerformanceSchema,
+  PoolReturnWindowSchema,
   SubnetAlphaPoolSchema,
   SubnetAlphaPoolsArtifactSchema,
 } from "./routes/subnet-alpha-pools.ts";
@@ -1191,6 +1195,10 @@ register(AlphaPoolSummarySchema, "AlphaPoolSummary");
 register(AlphaPoolHolderSchema, "AlphaPoolHolder");
 register(AlphaPoolHoldersArtifactSchema, "AlphaPoolHoldersArtifact");
 register(AlphaPoolHistoryPointSchema, "AlphaPoolHistoryPoint");
+register(PoolPerformanceSampleSchema, "PoolPerformanceSample");
+register(PoolDailyRiskSchema, "PoolDailyRisk");
+register(PoolReturnWindowSchema, "PoolReturnWindow");
+register(PoolPerformanceSchema, "PoolPerformance");
 register(AlphaPoolHistoryArtifactSchema, "AlphaPoolHistoryArtifact");
 register(OwnerLinkHotkeySchema, "OwnerLinkHotkey");
 register(OwnerLinkSchema, "OwnerLink");

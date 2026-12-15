@@ -160,6 +160,77 @@ export const AlphaPoolHistoryPointSchema = z
     "One epoch's reading of a hotkey's alpha pool; null amounts when that epoch held no pool for the hotkey.",
   );
 
+export const PoolPerformanceSampleSchema = z
+  .object({
+    days_ago: z.int().min(0).max(90),
+    block_number: z.int().min(0),
+    epoch_block: z.int().min(0),
+    captured_at: z.string(),
+    alpha: u64Text("Total alpha").nullable(),
+    shares: sharesText("Total shares").nullable(),
+    generation: z
+      .string()
+      .nullable()
+      .describe(
+        "AlphaSharePoolEpoch at this block. Null without census evidence.",
+      ),
+    spot_block: z.int().min(0).nullable(),
+    spot_at: z.string().nullable(),
+    rao_per_alpha: z.string().nullable(),
+    eth_block: z.int().min(0).nullable(),
+    usd_at: z.string().nullable(),
+    usd_per_tao: z.string().nullable(),
+  })
+  .strict()
+  .describe(
+    "Finalized observation at or up to eight hours before a daily target. Marks are at or before that observation and at most two hours old. An index reading without quorum has no USD price.",
+  );
+
+export const PoolDailyRiskSchema = z
+  .object({
+    max_drawdown: z.number(),
+    volatility: z.number(),
+    downside_deviation: z.number(),
+  })
+  .strict()
+  .describe(
+    "Sampled constant-share TAO value. Maximum peak-to-trough loss as a nonpositive fraction, population standard deviation of daily simple returns and root mean square of their negative parts. No annualization. Requires all daily marks and at least two returns.",
+  );
+
+export const PoolReturnWindowSchema = z
+  .object({
+    days: z.int().positive(),
+    samples_observed: z.int().min(1),
+    start_block: z.int().min(0).nullable(),
+    end_block: z.int().min(0),
+    alpha_return: z.number().nullable(),
+    alpha_price_return: z.number().nullable(),
+    tao_return: z.number().nullable(),
+    tao_usd_return: z.number().nullable(),
+    usd_return: z.number().nullable(),
+    excess_usd_return: z
+      .number()
+      .nullable()
+      .describe("USD return less the USD return from holding TAO."),
+    daily_tao_risk: PoolDailyRiskSchema.nullable(),
+    reasons: z.array(z.string()),
+  })
+  .strict()
+  .describe(
+    "Fractional changes (0.01 means 1%). Alpha per share compounds with the alpha spot price in TAO and then USD per TAO. Match the start and end blocks to samples for actual UTC times.",
+  );
+
+export const PoolPerformanceSchema = z
+  .object({
+    registered_at_block: z.int().min(0).nullable(),
+    samples: z.array(PoolPerformanceSampleSchema),
+    windows: z.array(PoolReturnWindowSchema),
+  })
+  .strict()
+  .describe(
+    "Optional constant-share spot performance through the newest row on this page. Validator take is reflected in the observed share price. Excludes exit fees, slippage and wallet cash flows. These figures cannot establish realized gains.",
+  );
+
 export const AlphaPoolHistoryArtifactSchema = z
   .object({
     schema_version: z.int(),
@@ -201,6 +272,9 @@ export const AlphaPoolHistoryArtifactSchema = z
       ),
     captured_at: z.string().nullable(),
     history: z.array(AlphaPoolHistoryPointSchema),
+    performance: PoolPerformanceSchema.nullable().describe(
+      "Null unless requested and available.",
+    ),
   })
   .strict()
   .describe(

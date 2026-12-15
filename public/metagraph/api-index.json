@@ -9626,7 +9626,7 @@
     {
       "artifact_path": "/metagraph/subnets/{netuid}/alpha-pools/{hotkey}/history.json",
       "cache": "short",
-      "description": "Fetch every recorded epoch of one subnet for an SS58 hotkey, newest first. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. An absent pool has null amounts. An unavailable read has null epoch_count.",
+      "description": "Fetch every recorded epoch of one subnet for an SS58 hotkey, newest first. Pass next_before as before to continue. Oldest and newest blocks describe stored observations across all pages. Set include_performance=true for constant-share returns through this page's first observation. An absent pool has null amounts. An unavailable read has null epoch_count.",
       "id": "alpha-pool-history",
       "mainnet_only": true,
       "method": "GET",
@@ -9638,6 +9638,13 @@
       "query_collection": null,
       "query_filter_names": [],
       "query_parameters": [
+        {
+          "description": "Measure constant-share returns as of this page's first observation.",
+          "name": "include_performance",
+          "schema": {
+            "type": "boolean"
+          }
+        },
         {
           "description": "Exclusive observation block. Pass next_before for the next older page.",
           "name": "before",

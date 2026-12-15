@@ -7716,10 +7716,22 @@ async function dispatchRequest(
           "hotkey must be a valid finney SS58 account address.",
           400,
         );
-      const handler = resolved.url.pathname.endsWith("/history")
-        ? handleAlphaPoolHistory
-        : handleAlphaPoolHolders;
-      return handler(
+      if (resolved.url.pathname.endsWith("/history")) {
+        const limited = await dataRouteRateLimit(
+          request,
+          env,
+          ctx,
+          "alpha-pool-history",
+        );
+        if (limited) return limited;
+        return handleAlphaPoolHistory(
+          request,
+          env,
+          Number(alphaPoolMatch[1]),
+          alphaPoolMatch[2],
+        );
+      }
+      return handleAlphaPoolHolders(
         request,
         env,
         Number(alphaPoolMatch[1]),

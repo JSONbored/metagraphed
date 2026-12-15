@@ -4117,7 +4117,13 @@ const rootValue = {
   },
 
   async alpha_pool_history(
-    { netuid, hotkey, before, limit }: QueryAlpha_Pool_HistoryArgs,
+    {
+      netuid,
+      hotkey,
+      before,
+      limit,
+      include_performance,
+    }: QueryAlpha_Pool_HistoryArgs,
     context: GqlContext,
   ) {
     assertNetuidArgument(netuid);
@@ -4128,6 +4134,7 @@ const rootValue = {
     }
     return buildAlphaPoolHistory(
       await loadAlphaPoolHistory(context.env, netuid, hotkey, {
+        include_performance,
         before,
         limit,
       }),
