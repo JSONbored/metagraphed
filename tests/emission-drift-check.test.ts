@@ -22,6 +22,7 @@ import {
   fixtureFetch,
   FIXTURE_PARENT_HASH,
   MEMBERSHIP_ITEM,
+  membershipKeys,
   unsetEmissionMaps,
 } from "./helpers/emission-fixture-rpc.ts";
 
@@ -320,13 +321,12 @@ describe("active emission inputs", () => {
     const { impl, calls } = fixtureFetch((method, params) => {
       if (method === "state_getKeysPaged") {
         assert.equal(params[3], FIXTURE_PARENT_HASH);
-        return ["0000", "0001", "0100"].map((id) => String(params[0]) + id);
+        const prefix = String(params[0]);
+        return [
+          ...membershipKeys(prefix, fixture.values.total_networks),
+          prefix + "0001",
+        ].sort();
       }
-      if (
-        method === "state_getStorage" &&
-        String(params[0]).endsWith(fixture.item_hashes.total_networks)
-      )
-        return "0x0200";
       if (method === "state_queryStorageAt") {
         const keys = params[0] as string[];
         if (keys[0].includes(MEMBERSHIP_ITEM)) {
@@ -336,20 +336,34 @@ describe("active emission inputs", () => {
           ]);
           return [{ changes }];
         }
+        // Move every captured value for SN1 to SN256 and preserve the
+        // original total. A range-based lookup loses its emission share.
+        const hash = keys[0].slice(34, -4);
+        const item = Object.entries(fixture.item_hashes).find(
+          ([, value]) => value === hash,
+        )![0];
+        const changes = keys.map((key) => {
+          const id = Buffer.from(key.slice(-4), "hex").readUInt16LE();
+          return [key, maps[item][String(id === 256 ? 1 : id)] ?? null];
+        });
+        return [{ changes }];
       }
       return undefined;
     });
-    await checkEmissionDrift({ rpcUrl: "https://rpc.test", fetchImpl: impl });
+    const result = await checkEmissionDrift({
+      rpcUrl: "https://rpc.test",
+      fetchImpl: impl,
+    });
+    assert.deepEqual(result.reasons, []);
     const queried = calls
       .filter((c) => c.method === "state_queryStorageAt")
       .map((c) => c.params[0] as string[])
       .filter((keys) => !keys[0].includes(MEMBERSHIP_ITEM));
     assert.equal(queried.length, 8);
     for (const keys of queried) {
-      assert.deepEqual(
-        keys.map((key) => key.slice(-4)),
-        ["0000", "0001"],
-      );
+      assert.equal(keys.length, 128);
+      assert.equal(keys.at(-1)?.slice(-4), "0001");
+      assert.ok(!keys.some((key) => key.endsWith("0100")));
     }
   });
 

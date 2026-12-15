@@ -15,6 +15,15 @@ export const FIXTURE_PARENT_HASH = "0x" + "ab".repeat(32);
 
 export const MEMBERSHIP_ITEM = "0e30450fc4d507a846032a7fa65d9a43";
 
+export function membershipKeys(prefix: string, total: string) {
+  const count = Buffer.from(total.slice(2), "hex").readUInt16LE();
+  return Array.from({ length: count }, (_, id) => {
+    const suffix = Buffer.alloc(2);
+    suffix.writeUInt16LE(id);
+    return prefix + suffix.toString("hex");
+  });
+}
+
 export interface RpcCall {
   method: string;
   params: unknown[];
@@ -48,13 +57,7 @@ export function fixtureFetch(
       };
     if (method === "chain_getBlockHash") return fixture.block_hash;
     if (method === "state_getKeysPaged") {
-      const raw = Buffer.from(values.total_networks!.slice(2), "hex");
-      const count = raw.readUInt16LE();
-      return Array.from({ length: count }, (_, id) => {
-        const suffix = Buffer.alloc(2);
-        suffix.writeUInt16LE(id);
-        return String(params[0]) + suffix.toString("hex");
-      });
+      return membershipKeys(String(params[0]), values.total_networks!);
     }
     if (method === "state_queryStorageAt") {
       const keys = params[0] as string[];

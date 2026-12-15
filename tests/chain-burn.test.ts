@@ -527,21 +527,7 @@ describe("the live-read rate limit", () => {
   });
 
   test("REST serves normally when the limiter allows it", async () => {
-    globalThis.fetch = (async (_u: string, init: RequestInit) => {
-      const body = JSON.parse(String(init.body));
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({
-          jsonrpc: "2.0",
-          id: 1,
-          result:
-            body.method === "state_getStorage"
-              ? "0x0200"
-              : [{ changes: [[key(1), rao(500_000n)]] }],
-        }),
-      } as unknown as Response;
-    }) as unknown as typeof fetch;
+    rpcStub({ total: "0x0200", changes: [[key(1), rao(500_000n)]] });
     const res = await handleChainBurn(
       new Request("https://api.metagraph.sh/api/v1/chain/burn"),
       limiter(true) as never,

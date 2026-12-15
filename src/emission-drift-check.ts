@@ -186,9 +186,9 @@ export async function checkEmissionDrift(
     };
   });
 
-  const observed = netuids.map((netuid) => ({
+  const observed = inputs.map(({ netuid, emission_enabled }) => ({
     netuid,
-    emission_enabled: inputs[netuid].emission_enabled,
+    emission_enabled,
     tao_in_emission_rao: decodeLeU64(maps.tao_in_emission.get(netuid)) ?? 0n,
     excess_tao_rao: decodeLeU64(maps.excess_tao.get(netuid)) ?? 0n,
   }));
@@ -214,9 +214,10 @@ export async function checkEmissionDrift(
   let errorSum = 0;
   let counted = 0;
   if (totalObserved > 0n) {
+    const byId = new Map(observed.map((row) => [row.netuid, row]));
     for (const row of reconstruction.subnets) {
       if (row.ineligible_reason !== null) continue;
-      const o = observed[row.netuid];
+      const o = byId.get(row.netuid)!;
       const share =
         Number(o.tao_in_emission_rao + o.excess_tao_rao) /
         Number(totalObserved);

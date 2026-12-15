@@ -3,6 +3,10 @@ import { describe, test } from "vitest";
 import fixture from "./fixtures/emission-block-timing.json" with { type: "json" };
 import pipeline from "./fixtures/emission-pipeline.json" with { type: "json" };
 import { checkEmissionDrift } from "../src/emission-drift-check.ts";
+import {
+  membershipKeys,
+  MEMBERSHIP_ITEM,
+} from "./helpers/emission-fixture-rpc.ts";
 
 type CapturedBlock = (typeof fixture.blocks)[number];
 
@@ -28,6 +32,16 @@ function capturedFetch(
         number: `0x${block.block_number.toString(16)}`,
         parentHash: block.parent_hash,
       };
+    } else if (method === "state_getKeysPaged") {
+      assert.equal(params[3], block.parent_hash);
+      result = membershipKeys(String(params[0]), block.values.total_networks);
+    } else if (
+      method === "state_queryStorageAt" &&
+      (params[0] as string[])[0].includes(MEMBERSHIP_ITEM)
+    ) {
+      assert.equal(params[1], block.parent_hash);
+      const changes = (params[0] as string[]).map((key) => [key, "0x01"]);
+      result = [{ changes }];
     } else {
       const keys =
         method === "state_getStorage"
