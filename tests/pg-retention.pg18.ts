@@ -118,32 +118,48 @@ describe("native rolling-window retention", { concurrency: false }, () => {
   });
 
   async function seed(staleOnly = false) {
-    for (const plan of Object.values(NEON_PRUNE_PLANS)) {
-      const cutoff = now - plan.retentionMs;
-      const times = staleOnly
-        ? [Math.floor(cutoff / 1000)]
-        : [cutoff - 2, cutoff - 1, cutoff, cutoff + 1];
-      for (const at of times) {
-        if (plan.table === "surface_checks") {
-          await control.query(
-            "INSERT INTO app.surface_checks(surface_id,checked_at) VALUES('fixture',$1)",
-            [at],
-          );
-        } else {
-          await control.query(
-            "INSERT INTO app.subnet_burn_history(netuid,observed_at,burn_tao) VALUES(7,$1,1)",
-            [at],
-          );
-        }
-      }
+    const cutoff = now - NEON_PRUNE_PLANS.surface_checks!.retentionMs;
+    const times = staleOnly
+      ? [Math.floor(cutoff / 1000)]
+      : [cutoff - 2, cutoff - 1, cutoff, cutoff + 1];
+    for (const at of times) {
+      await control.query(
+        "INSERT INTO app.surface_checks(surface_id,checked_at) VALUES('fixture',$1)",
+        [at],
+      );
     }
   }
+
+  it("preserves historical costs despite a legacy window declaration", async () => {
+    const relation = "app.subnet_burn_history";
+    assert.equal(
+      (
+        await control.query(
+          "SELECT 1 FROM ops.retention_windows WHERE relation=$1",
+          [relation],
+        )
+      ).rowCount,
+      1,
+    );
+    await control.query(
+      "INSERT INTO app.subnet_burn_history(netuid,observed_at,burn_tao) VALUES (7,1,0),(7,2,1),(7,$1,2)",
+      [now],
+    );
+    await native.prune(now);
+    assert.deepEqual(
+      (
+        await control.query(
+          "SELECT burn_tao::float8 AS cost FROM app.subnet_burn_history ORDER BY observed_at",
+        )
+      ).rows,
+      [{ cost: 0 }, { cost: 1 }, { cost: 2 }],
+    );
+  });
 
   it("keeps exact cutoff rows with the existing D1 millisecond boundary", async () => {
     await seed();
     assert.deepEqual(await native.prune(now), [
       { table: "surface_checks", deleted: 2 },
-      { table: "subnet_burn_history", deleted: 2 },
       { table: "lane_verdicts", deleted: 0 },
     ]);
     // The declared windows are the ones the code's own plans name, and each
@@ -156,12 +172,6 @@ describe("native rolling-window retention", { concurrency: false }, () => {
         )
       ).rows,
       [
-        {
-          relation: "app.subnet_burn_history",
-          cutoff: now - NEON_PRUNE_PLANS.subnet_burn_history!.retentionMs,
-          deleted: 2,
-          outcome: "pruned",
-        },
         {
           relation: "app.surface_checks",
           cutoff: now - NEON_PRUNE_PLANS.surface_checks!.retentionMs,
@@ -198,7 +208,7 @@ describe("native rolling-window retention", { concurrency: false }, () => {
     await seed(true);
     assert(
       (await native.prune(now))
-        .slice(0, 2)
+        .slice(0, 1)
         .every((outcome) => outcome.skipped?.startsWith("refused:")),
     );
     assert.deepEqual(
@@ -228,10 +238,7 @@ describe("native rolling-window retention", { concurrency: false }, () => {
         outcomes[0]!.skipped!,
         /delete not acknowledged: fixture delete rejected/,
       );
-      assert.deepEqual(outcomes[1], {
-        table: "subnet_burn_history",
-        deleted: 2,
-      });
+      assert.deepEqual(outcomes[1], { table: "lane_verdicts", deleted: 0 });
       assert.equal(
         (await control.query("SELECT count(*)::int n FROM app.surface_checks"))
           .rows[0].n,
@@ -256,10 +263,7 @@ describe("native rolling-window retention", { concurrency: false }, () => {
         /delete not acknowledged: fixture commit rejected/,
       );
       assert.equal(outcomes[0]!.deleted, 0);
-      assert.deepEqual(outcomes[1], {
-        table: "subnet_burn_history",
-        deleted: 2,
-      });
+      assert.deepEqual(outcomes[1], { table: "lane_verdicts", deleted: 0 });
       assert.equal(
         (await control.query("SELECT count(*)::int n FROM app.surface_checks"))
           .rows[0].n,
@@ -332,9 +336,7 @@ describe("native rolling-window retention", { concurrency: false }, () => {
       }
       assert(waiting, "concurrent writer waits for the retention table lock");
       release();
-      assert(
-        (await pruning).slice(0, 2).every((outcome) => outcome.deleted === 2),
-      );
+      assert.equal((await pruning)[0]!.deleted, 2);
       await writing;
       assert.equal(
         (

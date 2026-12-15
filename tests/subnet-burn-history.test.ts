@@ -9,18 +9,14 @@ import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
   BURN_HISTORY_MAX_POINTS,
-  BURN_HISTORY_PRUNE_MAX_ROWS,
-  BURN_HISTORY_RETENTION_MS,
   BURN_HISTORY_WINDOWS,
   DEFAULT_BURN_HISTORY_WINDOW,
-  SUBNET_BURN_HISTORY_TABLE,
   buildSubnetBurnHistory,
   burnHistoryGeneratedAt,
   captureSubnetBurnHistory,
   loadSubnetBurnHistory,
   type BurnHistoryDb,
 } from "../src/subnet-burn-history.ts";
-import { BURN_HISTORY_RETENTION_MS as leafBurnRetentionMs } from "../src/subnet-burn-history-retention.ts";
 import { SubnetBurnHistoryArtifactSchema } from "../schemas-src/routes/subnet-registration-cost.ts";
 
 type Row = Record<string, unknown>;
@@ -28,14 +24,11 @@ type Row = Record<string, unknown>;
 const NOW = 1_785_800_000_000;
 
 /** A store double recording every statement and its bound values. */
-function fakeDb({ failBatch = false, failSweep = false } = {}) {
+function fakeDb({ failBatch = false } = {}) {
   const calls: { sql: string; values: unknown[] }[] = [];
   const db = {
     async run(sql: string, values: unknown[] = []) {
       calls.push({ sql, values });
-      if (failSweep && sql.startsWith("DELETE")) {
-        throw new Error("store: busy");
-      }
       return { changes: 1 };
     },
     async query<T>(sql: string, values: unknown[] = []) {
@@ -57,11 +50,6 @@ function card(subnets: Array<{ netuid: number; burn_tao: number }>) {
   return async () => ({ schema_version: 1, subnets }) as Row;
 }
 
-test("capture and pruning share the unchanged 90-day retention policy", () => {
-  assert.equal(BURN_HISTORY_RETENTION_MS, leafBurnRetentionMs);
-  assert.equal(leafBurnRetentionMs, 90 * 24 * 60 * 60 * 1000);
-});
-
 describe("captureSubnetBurnHistory", () => {
   test("writes one row per subnet, all sharing the tick's stamp", async () => {
     // One observed_at for the whole batch: every price came from the same block, so
@@ -76,7 +64,7 @@ describe("captureSubnetBurnHistory", () => {
         { netuid: 76, burn_tao: 0 },
       ]) as never,
     });
-    assert.deepEqual(result, { ok: true, captured: 2, pruned: true });
+    assert.deepEqual(result, { ok: true, captured: 2, pruned: false });
     const inserts = calls.filter((c) => c.sql.startsWith("INSERT"));
     assert.equal(inserts.length, 2);
     assert.deepEqual(inserts[0].values, [0, NOW, 0.0005]);
@@ -180,25 +168,9 @@ describe("captureSubnetBurnHistory", () => {
     );
   });
 
-  test("expired rows are swept, bounded by the retention horizon", async () => {
-    const { db, calls } = fakeDb();
-    await captureSubnetBurnHistory({} as never, {
-      db,
-      now: () => NOW,
-      load: card([{ netuid: 1, burn_tao: 1 }]) as never,
-    });
-    const sweep = calls.find((c) => c.sql.startsWith("DELETE"))!;
-    assert.match(sweep.sql, new RegExp(`FROM ${SUBNET_BURN_HISTORY_TABLE}`));
-    assert.deepEqual(sweep.values, [
-      NOW - BURN_HISTORY_RETENTION_MS,
-      BURN_HISTORY_PRUNE_MAX_ROWS,
-    ]);
-    assert.match(sweep.sql, /ORDER BY observed_at LIMIT \?/);
-  });
-
-  test("a failed capture still sweeps once without replaying or claiming capture", async () => {
-    for (const failSweep of [false, true]) {
-      const { db, calls } = fakeDb({ failBatch: true, failSweep });
+  test("failed and successful captures never delete or replay", async () => {
+    for (const failBatch of [true, false]) {
+      const { db, calls } = fakeDb({ failBatch });
       let attempts = 0;
       const transaction = db.transaction;
       db.transaction = async (statements) => {
@@ -211,11 +183,11 @@ describe("captureSubnetBurnHistory", () => {
         load: card([{ netuid: 1, burn_tao: 1 }]) as never,
       });
       assert.equal(attempts, 1);
-      assert.equal(result.ok, false);
-      assert.equal(result.captured, 0);
-      assert.equal(result.pruned, !failSweep);
-      assert.match(result.reason!, /^write_failed:/);
-      assert.equal(calls.filter((c) => c.sql.startsWith("DELETE")).length, 1);
+      assert.equal(result.ok, !failBatch);
+      assert.equal(result.captured, failBatch ? 0 : 1);
+      assert.equal(result.pruned, false);
+      if (failBatch) assert.match(result.reason!, /^write_failed:/);
+      assert.ok(calls.every((c) => c.sql.startsWith("INSERT")));
     }
   });
 
@@ -238,18 +210,14 @@ describe("captureSubnetBurnHistory", () => {
     }
   });
 
-  test("a failed sweep does not report the capture as failed", async () => {
-    // The prices are already committed by then. Reporting failure would send an
-    // operator looking for a data gap that does not exist.
-    const { db } = fakeDb({ failSweep: true });
+  test("a transaction alone can capture a measured zero", async () => {
+    const { db } = fakeDb();
     const result = await captureSubnetBurnHistory({} as never, {
-      db,
+      db: { transaction: db.transaction },
       now: () => NOW,
-      load: card([{ netuid: 1, burn_tao: 1 }]) as never,
+      load: card([{ netuid: 1, burn_tao: 0 }]) as never,
     });
-    assert.equal(result.ok, true);
-    assert.equal(result.captured, 1);
-    assert.equal(result.pruned, false, "and it says the sweep did not run");
+    assert.deepEqual(result, { ok: true, captured: 1, pruned: false });
   });
 
   test("a non-Error throw still produces a readable reason", async () => {
