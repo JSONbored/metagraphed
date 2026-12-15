@@ -254,8 +254,8 @@ export const HUB_COPY = {
           body: "A block is a batch of state transitions. An extrinsic is a call submitted to the chain — a transfer, a registration, a weight update. Events are what the runtime emitted while executing them, which is where the outcome of a call actually shows up. Most questions about what happened are event questions.",
         },
         {
-          heading: "Published share is not paid share",
-          body: "A subnet's emission share is what it would receive; the gate decides what it does receive. Between the two sit a weighting and the gate itself, and a subnet reaches zero by three separate routes: never eligible to emit, eligible with emission switched off, or eligible and enabled but weighted to nothing before the gate ever sees it. Ranking by the published figure puts a subnet that is paid nothing above one that is paid, which is the gate stated backwards.",
+          heading: "How the emission gate changes a subnet’s share",
+          body: "The gate compares each eligible subnet’s share of moving prices with a threshold. Since Finney 506, miner burn affects miner rewards only. Earlier blocks also used it to adjust the share entering the gate. The chart ranks subnets by their final share after the chain excludes those with emission switched off.",
         },
         {
           heading: "Depth and freshness",

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RESIDUAL_KEY } from "@jsonbored/ui-kit";
+import { normalizeEmissionPipeline } from "@/lib/metagraphed/queries";
 import type {
   ChainCallEntry,
   ChainFeeDay,
@@ -29,6 +30,8 @@ import {
   transferPoints,
   pipelineRails,
   pipelineTally,
+  gateLabel,
+  verifiedPipeline,
   flowRails,
   fmtCount,
   fmtShare,
@@ -358,6 +361,33 @@ const pipeline = [
 ];
 
 const pipelineName = (netuid: number) => `SN${netuid}`;
+
+describe("verified emission samples", () => {
+  const match = { name: "individual_shares_match_tao_channels", ok: true };
+  const sample = (block: number, rank: number | null, checks = [match]) =>
+    normalizeEmissionPipeline({
+      chain_state: { block, emission_bar_rank: rank, emission_bar_quantile: 0.75 },
+      verification: { verified: true, checks },
+    });
+
+  it("withholds missing, failed and aggregate-only post-upgrade samples", () => {
+    expect(verifiedPipeline(undefined)).toBeNull();
+    expect(verifiedPipeline(normalizeEmissionPipeline({}))).toBeNull();
+    expect(verifiedPipeline(sample(9_729_426, 48, []))).toBeNull();
+    const failed = sample(9_729_426, 48, [{ ...match, ok: false }]);
+    expect(verifiedPipeline(failed)).toBeNull();
+    const legacy = sample(9_729_425, null, []);
+    expect(verifiedPipeline(legacy)).toBe(legacy);
+    const current = sample(9_729_426, 48);
+    expect(verifiedPipeline(current)).toBe(current);
+  });
+
+  it("distinguishes an active rank, a measured zero and a missing rank", () => {
+    expect(gateLabel(sample(9_729_426, 48))).toBe("Gate rank 48");
+    expect(gateLabel(sample(9_729_426, 0))).toContain("Cumulative share 75");
+    expect(gateLabel(sample(9_729_426, null))).toBe("Gate rule unavailable");
+  });
+});
 
 describe("pipelineRails", () => {
   it("ranks by the share a subnet is PAID, not the one it publishes", () => {
