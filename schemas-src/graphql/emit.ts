@@ -121,6 +121,8 @@ const SCALAR_COMPONENTS: Readonly<Record<string, GraphQLScalarType>> = {
   // `TaoUsd.age_ms` is bounded only by the requested window -- whose
   // vocabulary includes `30d`, 1.21x the ceiling. See `DurationMillisSchema`.
   DurationMillis: GraphQLFloat,
+  // All unsigned 32-bit words fit exactly in Float, including the upper half.
+  ChainU32: GraphQLFloat,
   // Decoded from chain storage with `Number(value)` and no range guard.
   ChainU64: GraphQLFloat,
 };

@@ -4766,6 +4766,7 @@ const rootValue = {
       total: page.total as number,
       next_cursor: (page.next_cursor as string | number | null) ?? null,
       summary: data?.summary ?? null,
+      chain_state: data?.chain_state ?? null,
     };
   },
 
