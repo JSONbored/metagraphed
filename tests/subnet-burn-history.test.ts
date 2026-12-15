@@ -354,6 +354,34 @@ describe("buildSubnetBurnHistory", () => {
     assert.equal(c.change_pct, 400);
   });
 
+  test("timed history carries a cursor and never invents a block", () => {
+    const card = buildSubnetBurnHistory(POINTS, 7, { limit: 2, window: "all" });
+    assert.equal(card.series, "timed");
+    assert.equal(card.next_before, new Date(NOW - 3_600_000).toISOString());
+    assert.equal((card.points as Row[])[0].block_number, null);
+    assert.equal(buildSubnetBurnHistory(null, 7).series, null);
+    assert.equal(buildSubnetBurnHistory([], 7).next_before, null);
+  });
+
+  test("only compare metagraph passes from one known registration", () => {
+    const costs = (older: number | null) =>
+      buildSubnetBurnHistory(
+        [
+          { ...POINTS[0], registered_at_block: 700 },
+          { ...POINTS[1], registered_at_block: older },
+        ],
+        7,
+        { series: "metagraph" },
+      );
+    assert.equal(costs(700).change_tao, 0.25);
+    assert.equal(costs(70).change_tao, null);
+    assert.equal(costs(null).change_pct, null);
+    assert.equal(
+      buildSubnetBurnHistory(POINTS, 7, { series: "metagraph" }).change_tao,
+      null,
+    );
+  });
+
   test("an extra read row proves truncation without changing the points", () => {
     const rows = Array.from(
       { length: BURN_HISTORY_MAX_POINTS + 1 },
@@ -479,8 +507,23 @@ describe("loadSubnetBurnHistory", () => {
     await loadSubnetBurnHistory(db, 7, { windowDays: 7, now: () => NOW });
     const read = calls[0];
     assert.match(read.sql, /ORDER BY observed_at DESC/);
-    assert.match(read.sql, new RegExp(`LIMIT ${BURN_HISTORY_MAX_POINTS + 1}$`));
-    assert.deepEqual(read.values, [7, NOW - 7 * 24 * 60 * 60 * 1000]);
+    assert.match(read.sql, /observed_at < \?.*LIMIT \?$/);
+    assert.deepEqual(read.values, [
+      7,
+      NOW - 7 * 24 * 60 * 60 * 1000,
+      NOW + 1,
+      BURN_HISTORY_MAX_POINTS + 1,
+    ]);
+  });
+
+  test("the exclusive cursor applies before the page limit", async () => {
+    const { db, calls } = fakeDb();
+    await loadSubnetBurnHistory(db, 7, {
+      windowDays: null,
+      limit: 2,
+      before: new Date(NOW).toISOString(),
+    });
+    assert.deepEqual(calls[0].values, [7, 0, NOW, 3]);
   });
 
   test("a missing binding or failed read is null, not an empty series", async () => {
@@ -517,7 +560,7 @@ describe("loadSubnetBurnHistory", () => {
         windowDays: 7,
         now: () => NOW,
       }),
-      [],
+      { series: "timed", rows: [] },
     );
   });
 
@@ -539,7 +582,8 @@ describe("loadSubnetBurnHistory", () => {
     // The route rejects anything outside this map, so a window here with no days
     // would 400 a documented value.
     for (const [label, days] of Object.entries(BURN_HISTORY_WINDOWS)) {
-      assert.ok(Number.isFinite(days) && days > 0, label);
+      if (label === "all") assert.equal(days, null);
+      else assert.ok(days != null && Number.isFinite(days) && days > 0, label);
     }
     assert.ok(BURN_HISTORY_WINDOWS[DEFAULT_BURN_HISTORY_WINDOW]);
   });

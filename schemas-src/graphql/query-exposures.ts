@@ -1684,7 +1684,7 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     operation: "subnet-burn-history",
     returns: "SubnetBurnHistory!",
     description:
-      "One subnet's registration-cost series: how the burn has moved, captured every 15 minutes. The live cards answer what it costs; this answers whether it is getting more expensive. window is 24h|7d|30d|90d. A subnet with no captured points resolves to an empty series, never null. Mirrors GET /api/v1/subnets/{netuid}/burn/history.",
+      "Registration cost in TAO, newest first. Choose series=metagraph for finalized epoch, daily and latest passes or series=timed for independently sampled prices without a block pin. The default prefers metagraph while available. Use window=all and pass next_before as before with the same series to read older pages. A null series signals unavailable storage. Changes compare returned prices only and are suppressed across distinct or unknown metagraph registrations. Mirrors GET /api/v1/subnets/{netuid}/burn/history.",
   },
   {
     field: "subnet_turnover",

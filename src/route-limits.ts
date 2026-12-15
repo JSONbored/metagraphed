@@ -357,6 +357,16 @@ export const DEREGISTRATION_HISTORY_WINDOWS = Object.keys(
 );
 export const DEFAULT_DEREGISTRATION_HISTORY_WINDOW = "30d";
 
+export const BURN_HISTORY_MAX_POINTS = 2000;
+export const BURN_HISTORY_WINDOWS: Record<string, number | null> = {
+  "24h": 1,
+  "7d": 7,
+  "30d": 30,
+  "90d": 90,
+  all: null,
+};
+export const DEFAULT_BURN_HISTORY_WINDOW = "7d";
+
 /**
  * `/api/v1/subnets/{netuid}/insider-score/history` -- one subnet's insider
  * score by day. The source is a daily lane, so the windows are whole days

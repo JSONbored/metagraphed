@@ -15,6 +15,7 @@ import { loadChainBurn } from "./chain-burn.ts";
 import { BURN_HISTORY_RETENTION_MS } from "./subnet-burn-history-retention.ts";
 export { BURN_HISTORY_RETENTION_MS } from "./subnet-burn-history-retention.ts";
 import type { ChainNetworkId } from "./chain-network.ts";
+import { BURN_HISTORY_MAX_POINTS } from "./route-limits.ts";
 import { round9 } from "./lib/rao.ts";
 import { selectedSubnetStateStore } from "./subnet-state-store.ts";
 
@@ -35,24 +36,11 @@ export const SUBNET_BURN_HISTORY_TABLE = "subnet_burn_history";
 // This bounds direct work, not a guarantee of capacity at any subnet count.
 export const BURN_HISTORY_PRUNE_MAX_ROWS = 2000;
 
-/** Windows the serving route accepts, and the default. */
-export const BURN_HISTORY_WINDOWS: Record<string, number> = {
-  "24h": 1,
-  "7d": 7,
-  "30d": 30,
-  "90d": 90,
-};
-export const DEFAULT_BURN_HISTORY_WINDOW = "7d";
-
-/**
- * Points returned per request.
- *
- * A 90-day window at a 15-minute cadence is ~8,600 points, which is more than any
- * caller charts and a large response to build. Newest-first with a cap means a client
- * asking for "90d" gets the most recent slice rather than a truncated-from-the-wrong-
- * end series. One extra read row establishes whether the cap cut the window.
- */
-export const BURN_HISTORY_MAX_POINTS = 2000;
+export {
+  BURN_HISTORY_MAX_POINTS,
+  BURN_HISTORY_WINDOWS,
+  DEFAULT_BURN_HISTORY_WINDOW,
+} from "./route-limits.ts";
 
 /**
  * Persist one tick's prices, and drop what has aged out.
@@ -206,31 +194,46 @@ export async function captureSubnetBurnHistory(
 export function buildSubnetBurnHistory(
   rows: Row[] | null | undefined,
   netuid: unknown,
-  { window }: { window?: unknown } = {},
+  {
+    window,
+    limit = BURN_HISTORY_MAX_POINTS,
+    series = "timed",
+  }: { window?: unknown; limit?: number; series?: string | null } = {},
 ): Row {
   const readRows = Array.isArray(rows) ? rows : [];
   const points = readRows
-    .slice(0, BURN_HISTORY_MAX_POINTS)
+    .slice(0, limit)
     .map((r) => ({
       observed_at: toIsoOrNull(r?.observed_at),
       burn_tao: toFiniteOrNull(r?.burn_tao),
+      block_number: toFiniteOrNull(r?.block_number),
+      epoch_block: toFiniteOrNull(r?.epoch_block),
+      registered_at_block: toFiniteOrNull(r?.registered_at_block),
     }))
     .filter((p) => p.observed_at !== null && p.burn_tao !== null);
 
   const newest = points[0]?.burn_tao ?? null;
   const oldest = points.length ? points[points.length - 1].burn_tao : null;
+  const registration = points[0]?.registered_at_block;
+  const comparable =
+    series === "timed" ||
+    (registration != null &&
+      points.every((p) => p.registered_at_block === registration));
   const changeTao =
-    newest === null || oldest === null || points.length < 2
+    newest === null || oldest === null || points.length < 2 || !comparable
       ? null
       : round9(newest - oldest);
   return {
     schema_version: 1,
     netuid,
     window: window ?? null,
+    series: rows == null ? null : series,
+    next_before:
+      readRows.length > limit ? (points.at(-1)?.observed_at ?? null) : null,
     point_count: points.length,
     captured_from: points.at(-1)?.observed_at ?? null,
     captured_to: points[0]?.observed_at ?? null,
-    window_truncated: readRows.length > BURN_HISTORY_MAX_POINTS ? true : null,
+    window_truncated: readRows.length > limit ? true : null,
     current_burn_tao: newest,
     // Across the RETURNED window, so it always describes the series in hand rather
     // than a span the caller did not receive.
@@ -258,34 +261,44 @@ export function burnHistoryGeneratedAt(history: Row): string | null {
   return typeof at === "string" ? at : null;
 }
 
-/** One subnet's series, newest first: the state schema's metagraph once the
- * producer has observed it (ADR 0029 phase 2), the app table until then.
- * The builder uses the lookahead row to detect truncation. Null when the
- * read fails. */
+/** Never mix the timed samples and the block-pinned metagraph passes. */
 export async function loadSubnetBurnHistory(
   db: BurnHistoryDb | null | undefined,
   netuid: number,
-  { windowDays, now = Date.now }: { windowDays: number; now?: () => number },
+  {
+    windowDays,
+    now = Date.now,
+    series,
+    before,
+    limit = BURN_HISTORY_MAX_POINTS,
+  }: {
+    windowDays: number | null;
+    now?: () => number;
+    series?: string | null;
+    before?: string | null;
+    limit?: number;
+  },
   env?: unknown,
-): Promise<Row[] | null> {
-  const cutoff = now() - windowDays * 24 * 60 * 60 * 1000;
-  const limit = BURN_HISTORY_MAX_POINTS + 1;
+): Promise<{ series: string; rows: Row[] } | null> {
+  const anchor = before ? Date.parse(before) : now();
+  const end = before ? anchor : anchor + 1;
+  const cutoff = windowDays === null ? 0 : anchor - windowDays * 86_400_000;
+  const take = limit + 1;
   try {
-    const state = selectedSubnetStateStore(env);
-    const held = await state?.burnHistory(netuid, cutoff, limit);
-    // The state's failure is this route's, not a reason to read the table.
-    if (held) return held;
-  } catch {
-    return null;
-  }
-  if (!db?.query) return null;
-  try {
-    return await db.query<Row>(
+    if (series !== "timed") {
+      const state = selectedSubnetStateStore(env);
+      const rows = await state?.burnHistory(netuid, cutoff, take, end);
+      if (rows) return { series: "metagraph", rows };
+      if (series === "metagraph") return null;
+    }
+    if (!db?.query) return null;
+    const rows = await db.query<Row>(
       `SELECT observed_at, burn_tao FROM ${SUBNET_BURN_HISTORY_TABLE}` +
-        ` WHERE netuid = ? AND observed_at >= ?` +
-        ` ORDER BY observed_at DESC LIMIT ${limit}`,
-      [netuid, cutoff],
+        " WHERE netuid = ? AND observed_at >= ? AND observed_at < ?" +
+        " ORDER BY observed_at DESC LIMIT ?",
+      [netuid, cutoff, end, take],
     );
+    return { series: "timed", rows };
   } catch {
     return null;
   }

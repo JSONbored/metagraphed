@@ -105,6 +105,27 @@ export type ChainBurnArtifact = z.infer<typeof ChainBurnArtifactSchema>;
 export const SubnetBurnHistoryPointSchema = z
   .object({
     observed_at: z.iso.datetime(),
+    block_number: z
+      .int()
+      .nonnegative()
+      .nullable()
+      .describe(
+        "Finalized observation block. Timed price samples have no block pin.",
+      ),
+    epoch_block: z
+      .int()
+      .nonnegative()
+      .nullable()
+      .describe(
+        "Last epoch at observation. Daily and current passes can share an epoch.",
+      ),
+    registered_at_block: z
+      .int()
+      .nonnegative()
+      .nullable()
+      .describe(
+        "Registration active at the observation block, when independently known.",
+      ),
     // A genuine 0 is a real price, so this is bounded below at 0 rather than
     // required positive -- netuid 76 reads a true zero.
     burn_tao: z.number().min(0),
@@ -117,6 +138,18 @@ export const SubnetBurnHistoryArtifactSchema = z
     netuid: z.int().min(0).max(65535),
     window: z.string().nullable(),
     point_count: z.int().min(0),
+    series: z
+      .enum(["timed", "metagraph"])
+      .nullable()
+      .describe(
+        "Timed registration samples or finalized metagraph observations. Null on a failed or unavailable read.",
+      ),
+    next_before: z.iso
+      .datetime()
+      .nullable()
+      .describe(
+        "Exclusive UTC cursor for older observations. Use window=all and the same series to traverse retained history.",
+      ),
     captured_from: z.iso
       .datetime()
       .nullable()
@@ -134,7 +167,7 @@ export const SubnetBurnHistoryArtifactSchema = z
       .nullable()
       .optional()
       .describe(
-        "True when the 2,000-row cap omits older records in the requested window. Null when this read cannot determine whether the whole window was observed.",
+        "True when the page limit omits older records in the requested window. Null when this read cannot determine whether the whole window was observed.",
       ),
     current_burn_tao: z.number().min(0).nullable(),
     // Across the RETURNED window, so they always describe the series in hand.

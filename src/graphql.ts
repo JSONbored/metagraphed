@@ -576,6 +576,7 @@ import { loadSubnetRecycled, isU16Netuid } from "./subnet-recycled.ts";
 import { loadSubnetBurn } from "./subnet-burn.ts";
 import { loadChainBurn } from "./chain-burn.ts";
 import {
+  BURN_HISTORY_MAX_POINTS,
   BURN_HISTORY_WINDOWS,
   DEFAULT_BURN_HISTORY_WINDOW,
   buildSubnetBurnHistory,
@@ -9798,7 +9799,7 @@ const rootValue = {
   },
 
   async subnet_burn_history(
-    { netuid, window }: QuerySubnet_Burn_HistoryArgs,
+    { netuid, window, before, series, limit }: QuerySubnet_Burn_HistoryArgs,
     context: GqlContext,
   ) {
     if (!isU16Netuid(netuid)) {
@@ -9807,19 +9808,18 @@ const rootValue = {
       });
     }
     const label = window ?? DEFAULT_BURN_HISTORY_WINDOW;
-    // Non-null by dispatch (#10993): a label outside BURN_HISTORY_WINDOWS was
-    // rejected against the route's published enum before this resolver ran.
-    const windowDays = BURN_HISTORY_WINDOWS[label]!;
-    // A cold or unwritten table is an EMPTY series, never an error: "we have not
-    // been recording this subnet" is a real state, and the same convention the
-    // sibling history fields already follow.
-    const rows = await loadSubnetBurnHistory(
+    const take = limit ?? BURN_HISTORY_MAX_POINTS;
+    const page = await loadSubnetBurnHistory(
       readStore(context.env, SUBNET_BURN_HISTORY_TABLES),
       netuid,
-      { windowDays },
+      { windowDays: BURN_HISTORY_WINDOWS[label], before, series, limit: take },
       context.env,
     );
-    return buildSubnetBurnHistory(rows, netuid, { window: label });
+    return buildSubnetBurnHistory(page?.rows, netuid, {
+      window: label,
+      limit: take,
+      series: page?.series,
+    });
   },
 
   async chain_burn({ network }: QueryChain_BurnArgs, context: GqlContext) {
