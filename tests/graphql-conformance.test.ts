@@ -9,12 +9,14 @@ import { describe, test } from "vitest";
 import { buildSchema, parse, validate } from "graphql";
 import { SDL } from "../generated/graphql/schema.ts";
 import {
+  compareTopLevel,
   feedQuery,
   sameEvmPage,
   sameTurnoverWindow,
   serviceBindings,
   sharedQuoteBlock,
   sharedTaoWindow,
+  withinMetagraphBlock,
 } from "../scripts/check-cross-surface-values.ts";
 import {
   execute,
@@ -34,6 +36,61 @@ import { mirroredRoute } from "../scripts/lib/graphql-mirrors.ts";
 
 const schema = buildSchema(SDL);
 const queryFields = schema.getQueryType()!.getFields();
+
+describe("validator economics at a shared metagraph block", () => {
+  const start = { netuid: 64, block_number: 9_724_377 };
+  const end = { ...start, block_number: 9_724_402 };
+
+  test("a measured advance repeats all three reads once", async () => {
+    const stamps = [start, end, end];
+    let calls = 0;
+    const held = await withinMetagraphBlock(
+      64,
+      async () => stamps.shift() ?? null,
+      async () => ++calls,
+    );
+    assert.deepEqual(held, { block: end.block_number, answers: 2 });
+    assert.equal(calls, 2);
+  });
+
+  test("a stable disagreement still fails the exact comparison", async () => {
+    const first = { earning_floor_units: 2325.150017944 };
+    const next = { earning_floor_units: 2325.1548742 };
+    let calls = 0;
+    const held = await withinMetagraphBlock(
+      64,
+      async () => start,
+      async () => {
+        calls++;
+        return { rest: first, mcp: next };
+      },
+    );
+    assert.ok(held);
+    assert.equal(calls, 1);
+    const { rest, mcp } = held.answers;
+    assert.equal(compareTopLevel(rest, mcp, "rest", "mcp").length, 1);
+  });
+
+  test("declines missing, wrong, reversed and repeatedly moving blocks", async () => {
+    for (const stamps of [
+      [null],
+      [start, null],
+      [start, { ...start, netuid: 7 }],
+      [start, { ...start, block_number: 1.5 }],
+      [end, start],
+      [start, end, { ...end, block_number: end.block_number + 25 }],
+    ]) {
+      let calls = 0;
+      const held = await withinMetagraphBlock(
+        64,
+        async () => stamps.shift() ?? null,
+        async () => ++calls,
+      );
+      assert.equal(held, null);
+      assert.ok(calls <= 2);
+    }
+  });
+});
 
 describe("finalized feed comparisons", () => {
   test("turnover coverage must agree with the snapshot dates on every surface", () => {

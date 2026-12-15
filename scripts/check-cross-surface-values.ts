@@ -85,6 +85,7 @@ const SUBNET_READS = new Set([
   "get_subnet_deregistrations",
   "get_subnet_lease_history",
   "get_subnet_services",
+  "get_subnet_validator_economics",
 ]);
 const REQUIRED_COMPARISONS = [
   ...SUBNET_READS,
@@ -523,6 +524,36 @@ export function sharedTaoWindow(rows: Row[]): boolean {
   );
 }
 
+// The validator earning floor reads live neuron weights. The economics
+// artifact timestamp describes reserves, so it cannot date those weights.
+// Read the same subnet's metagraph block on both sides of the comparison.
+export async function withinMetagraphBlock<T>(
+  netuid: unknown,
+  observe: () => Promise<Row | null>,
+  read: () => Promise<T>,
+): Promise<{ block: number; answers: T } | null> {
+  const block = async () => {
+    const row = await observe();
+    const height = row?.block_number;
+    return row?.netuid === netuid &&
+      typeof height === "number" &&
+      Number.isSafeInteger(height) &&
+      height >= 0
+      ? height
+      : null;
+  };
+  let before = await block();
+  if (before === null) return null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const answers = await read();
+    const after = await block();
+    if (after === null || after < before) return null;
+    if (after === before) return { block: before, answers };
+    before = after;
+  }
+  return null;
+}
+
 export async function run(
   subnetReadsOnly = false,
 ): Promise<CrossSurfaceReport> {
@@ -623,29 +654,61 @@ export async function run(
 
     const read = (surface: string, request: () => Promise<Row | null>) =>
       readWithRetry(`${tool} ${surface}`, request, sleep);
-    let rest = await read("REST", () => restBody(path));
-    await sleep(CALL_SPACING_MS);
-    if (projection) {
-      const args = rest && projection.args(rest);
-      if (!args) {
-        report.declined.push(`${tool}: no REST subject to compare`);
-        continue;
-      }
-      Object.assign(mcpArgs, args);
-    }
-    if (isExtrinsicEventFeed) {
-      mcpArgs.ref = `${EXTRINSIC_EVENT_BLOCK}-${EXTRINSIC_EVENT_INDEX}`;
-    }
-    let mcp = await read("MCP", () => mcpTool(tool, mcpArgs));
-    await sleep(CALL_SPACING_MS);
     const requestPlan = isExtrinsicEventFeed
       ? {
           ...plan,
           query: `{ chain_events(block: ${EXTRINSIC_EVENT_BLOCK}, extrinsic: ${EXTRINSIC_EVENT_INDEX}) { count events { ${EXTRINSIC_EVENT_FIELDS.join(" ")} } } }`,
         }
       : plan;
-    let graphql = await read("GraphQL", () => graphqlField(requestPlan));
-    await sleep(CALL_SPACING_MS);
+    const readAnswers = async () => {
+      const rest = await read("REST", () => restBody(path));
+      await sleep(CALL_SPACING_MS);
+      if (projection) {
+        const args = rest && projection.args(rest);
+        if (!args) return null;
+        Object.assign(mcpArgs, args);
+      }
+      if (isExtrinsicEventFeed) {
+        mcpArgs.ref = `${EXTRINSIC_EVENT_BLOCK}-${EXTRINSIC_EVENT_INDEX}`;
+      }
+      const mcp = await read("MCP", () => mcpTool(tool, mcpArgs));
+      await sleep(CALL_SPACING_MS);
+      const graphql = await read("GraphQL", () => graphqlField(requestPlan));
+      await sleep(CALL_SPACING_MS);
+      return { rest, mcp, graphql };
+    };
+
+    let answers;
+    if (tool === "get_subnet_validator_economics") {
+      const { netuid } = mcpArgs;
+      const query = `{ neuron(netuid: ${netuid}, uid: 0) { netuid block_number } }`;
+      const observe = async () => {
+        const row = await read("metagraph block", () =>
+          graphqlField({
+            field: "neuron",
+            query,
+            narrowQuery: query,
+            mirrors: null,
+          }),
+        );
+        await sleep(CALL_SPACING_MS);
+        return row;
+      };
+      const held = await withinMetagraphBlock(netuid, observe, readAnswers);
+      if (!held) {
+        report.declined.push(`${tool}: no stable metagraph block`);
+        continue;
+      }
+      console.log(`Compared SN${netuid} validator economics at ${held.block}.`);
+      answers = held.answers;
+    } else {
+      answers = await readAnswers();
+    }
+    if (!answers) {
+      report.declined.push(`${tool}: no REST subject to compare`);
+      continue;
+    }
+    let { rest, mcp, graphql } = answers;
 
     // A snapshot can change between the three serial requests. Repeat this
     // comparison once after a witnessed change and use a shared capture only.
