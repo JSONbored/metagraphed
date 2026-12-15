@@ -3270,10 +3270,8 @@ export interface SubnetConcentrationHistory {
  *
  * The operator question is "is this subnet getting more or less expensive",
  * which the single live `registration_cost_tao` on /economics cannot answer.
- * `change_tao`/`change_pct` are the ROUTE's movement across the window, so no
- * caller re-derives them from the points it received -- the route caps at 2,000
- * newest-first, and a client-side first-vs-last would measure the page rather
- * than the window.
+ * `change_tao` and `change_pct` describe comparable prices on this page.
+ * Keep the server's null when a registration boundary prevents comparison.
  */
 export type SubnetBurnHistoryPoint = ApiSchema<"SubnetBurnHistoryPoint">;
 export type SubnetBurnHistory = ApiSchema<"SubnetBurnHistoryArtifact">;

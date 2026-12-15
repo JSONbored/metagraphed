@@ -12519,7 +12519,12 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       const page = await loadSubnetBurnHistory(
         readStore(ctx.env, SUBNET_BURN_HISTORY_TABLES),
         netuid,
-        { windowDays: BURN_HISTORY_WINDOWS[label], before, series, limit: take },
+        {
+          windowDays: BURN_HISTORY_WINDOWS[label],
+          before,
+          series,
+          limit: take,
+        },
         ctx.env,
       );
       return buildSubnetBurnHistory(page?.rows, netuid, {

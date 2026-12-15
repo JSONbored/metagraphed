@@ -15,6 +15,7 @@ import { createPgSubnetStateStore } from "../src/db/subnet-state.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import {
   BURN_HISTORY_MAX_POINTS,
+  buildSubnetBurnHistory,
   loadSubnetBurnHistory,
 } from "../src/subnet-burn-history.ts";
 import { readLatestSubnetBurns } from "../src/subnet-burn-read.ts";
@@ -173,6 +174,45 @@ function burnPoint(
 }
 
 describe("the registration cost", () => {
+  test("the timed cursor keeps adjacent milliseconds and the last measured zero", async () => {
+    await db.exec("SET search_path TO app");
+    await db.query(
+      "INSERT INTO subnet_burn_history(netuid,observed_at,burn_tao) " +
+        "VALUES (7,$1,0),(7,$2,1),(7,$3,2),(74,$2,9)",
+      [T0, T0 + 1, T0 + 2],
+    );
+    const read = async (before?: string) => {
+      const page = await loadSubnetBurnHistory({ query: run(db) }, 7, {
+        windowDays: null,
+        series: "timed",
+        now: () => T0 + 200 * 86_400_000,
+        limit: 2,
+        before,
+      });
+      assert.equal(page?.series, "timed");
+      return buildSubnetBurnHistory(page?.rows, 7, {
+        window: "all",
+        series: page?.series,
+        limit: 2,
+      });
+    };
+    const first = await read();
+    assert.equal(first.point_count, 2);
+    assert.equal(first.current_burn_tao, 2);
+    assert.equal(first.next_before, new Date(T0 + 1).toISOString());
+    const last = await read(String(first.next_before));
+    assert.deepEqual(last.points, [
+      {
+        observed_at: new Date(T0).toISOString(),
+        burn_tao: 0,
+        block_number: null,
+        epoch_block: null,
+        registered_at_block: null,
+      },
+    ]);
+    assert.equal(last.next_before, null);
+  });
+
   test("pages across a reused netuid without borrowing the newer registration", async () => {
     await subnets(90, [registration(1, 50)]);
     await metagraph(100, [subnet(1, 90, "0")]);
