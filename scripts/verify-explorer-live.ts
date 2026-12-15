@@ -48,15 +48,13 @@ function compare(selected: unknown, wire: any, path: string) {
 
 async function check(path: string, field: string, args: Params, fields: string, tool = "get_" + field) {
   const values = Object.entries(args).map(([k,v]) => k + ": " + JSON.stringify(v)).join(", ");
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < (field === "subnet_owner_links" ? 6 : 3); attempt++) {
     const rest = await read(path);
     const argumentsText = values ? "(" + values + ")" : "";
     // Keep every selection within the public query budget. Compare both
     // parts with the very same REST and MCP answer, including the pin.
-    const parts = [];
-    for (const selection of fields.split("|")) {
-      parts.push((await read("graphql", "{ " + field + argumentsText + " { " + selection + " } }"))[field]);
-    }
+    const parts = await Promise.all(fields.split("|").map(async selection =>
+      (await read("graphql", "{ " + field + argumentsText + " { " + selection + " } }"))[field]));
     await delay(1650);
     const reply = await mcpRpc(endpoint, "mcp-conformance", "tools/call", {
       name: "invoke_read_tool", arguments: { name: tool, arguments: args,
@@ -67,8 +65,12 @@ async function check(path: string, field: string, args: Params, fields: string, 
     assert.ok(mcp && !mcp.degraded && parts.every(p => p && !p.degraded));
     const pin = (v: any) => v.queried_at_block ?? v.observed_block ?? (phase === "economics" ? v.block : undefined);
     const block = pin(rest);
-    if (block != null && [...parts,mcp].some(d => pin(d) !== block)) {
-      console.log(JSON.stringify({ field, changed_block: block, attempt }));
+    const changed = [...parts,mcp].some(d => pin(d) !== block ||
+      d.coverage?.relations_through !== rest.coverage?.relations_through ||
+      d.coverage?.transfers_through !== rest.coverage?.transfers_through);
+    if (changed) {
+      console.log(JSON.stringify({ field, changed_block: block, coverage:rest.coverage, attempt }));
+      await delay(1200 * (attempt + 1));
       continue;
     }
     for (const gql of parts) {
@@ -193,14 +195,15 @@ async function changes(netuid: number, kind: string, heights: number[]) {
   const links = await check("subnets/" + netuid + "/owner-links", "subnet_owner_links", { netuid }, `
     schema_version netuid observed_block captured_at owner_coldkey owner_hotkey
     owner_hotkeys { hotkey uids } account_count
-    accounts { coldkey verdict evidence { kind source_url extrinsic_hash observed_at }
-      hotkeys { hotkey uids } holds_uid holds_stake
-      links { relation method block_number event_index last_block transfers amount_rao } }
+    accounts { coldkey verdict hotkeys { hotkey uids } holds_uid holds_stake }
     owner_child_keys { parent child proportion since_block }
-    | netuid observed_block
     coverage { relations_from relations_through relations_derived stake_transfers_derived
       transfers_from transfers_through transfers_folded }
-    transfers_capped stake_transfers_capped cannot_see`);
+    transfers_capped stake_transfers_capped cannot_see
+    | netuid observed_block account_count
+    accounts { coldkey verdict evidence { kind source_url extrinsic_hash observed_at }
+      links { relation method block_number event_index last_block transfers amount_rao } }
+    coverage { relations_through transfers_through }`);
   assert.ok(links.owner_coldkey && links.coverage && links.account_count >= links.accounts.length);
   const last = timeline.entries.findLast((e: any) => ["registered","owner_changed"].includes(e.kind));
   assert.equal(links.owner_coldkey,last.owner_coldkey);
