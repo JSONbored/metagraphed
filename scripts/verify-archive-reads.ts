@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { setTimeout as wait } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
+import { join } from "node:path";
+import { storageMapPrefix } from "../src/twox-storage-key.ts";
+
+const url = "https://archive.chain.opentensor.ai";
+const prefix = (pallet: string, item: string) =>
+  "0x" + Buffer.from(storageMapPrefix(pallet, item)).toString("hex");
+
+async function get(method: string, params: unknown[]) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await wait(450 * 3 ** attempt);
+    const response = await fetch(url, {
+      method: "POST",
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      headers: { "content-type": "application/json" },
+      signal: AbortSignal.timeout(20000),
+    });
+    if ([429, 502, 503, 504].includes(response.status)) continue;
+    assert.equal(response.status, 200);
+    const reply = await response.json();
+    assert.equal(reply.error, undefined);
+    assert.ok(reply.result != null);
+    return reply.result;
+  }
+  throw Error("No archive answer for " + method);
+}
+
+async function closes() {
+  const head = await get("chain_getFinalizedHead", []);
+  const finalized = Number((await get("chain_getHeader", [head])).number);
+  const timestamps = new Map<number, {hash: string; ms: number}>();
+  async function timestamp(block: number) {
+    assert.ok(block >= 9350000 && block <= 9616061 && block <= finalized);
+    const cached = timestamps.get(block);
+    if (cached) return cached;
+    const hash = await get("chain_getBlockHash", [block]);
+    assert.match(hash, /^0x[0-9a-f]{64}$/);
+    const value = await get("state_getStorage", [prefix("Timestamp","Now"), hash]);
+    assert.match(value, /^0x[0-9a-f]{16}$/);
+    const ms = Number(Buffer.from(value.slice(2), "hex").readBigUInt64LE());
+    assert.ok(Number.isSafeInteger(ms));
+    timestamps.set(block, {hash, ms});
+    return {hash, ms};
+  }
+  const plan: number[] = [];
+  let guess = 9616060;
+  for (let day = 0; day < 33; day++) {
+    const midnight = Date.UTC(2026, 11, 1) - (day + 1) * 86400000;
+    let lo = guess - 1500, hi = Math.min(guess + 1500, 9616061);
+    let found = false;
+    for (let i = 0; i < 16; i++) {
+      const current = await timestamp(guess);
+      if (current.ms >= midnight) {
+        hi = guess;
+      } else {
+        const next = await timestamp(guess + 1);
+        if (next.ms >= midnight) {
+          assert.ok(current.ms >= midnight - 86400000 && next.ms < midnight + 86400000);
+          assert.ok(!day ? guess === 9616060 : guess < plan[0]!);
+          console.log(JSON.stringify({block: guess, hash: current.hash,
+            close: new Date(current.ms).toISOString(), next: new Date(next.ms).toISOString(), next_hash: next.hash}));
+          plan.unshift(guess);
+          guess -= 7200;
+          found = true;
+          break;
+        }
+        lo = guess + 1;
+      }
+      assert.ok(lo < hi);
+      const estimate = guess + Math.floor((midnight - current.ms - 1) / 12000);
+      guess = estimate >= lo && estimate < hi && i < 4 ? estimate : Math.floor((lo + hi) / 2);
+    }
+    assert.ok(found, "no consecutive blocks proved for " + new Date(midnight).toISOString());
+  }
+  assert.equal(new Set(plan).size,33);
+  console.log(JSON.stringify({finalized, closes: plan, first_live: []}));
+}
+
+async function emission() {
+  const {checkEmissionDrift} = await import(pathToFileURL(join(process.argv[3]!, "src/emission-drift-check.ts")).href);
+  const hash = await get("chain_getFinalizedHead", []);
+  const header = await get("chain_getHeader", [hash]);
+  const parent = header.parentHash;
+  const active = new Set<string>();
+  const maps = new Map<string, string>();
+  const added = prefix("SubtensorModule", "NetworksAdded");
+  const childMaps = new Set(["SubnetTaoInEmission", "SubnetExcessTao"].map(item => prefix("SubtensorModule",item)));
+  const fetchImpl: typeof fetch = async (input, init) => {
+    assert.equal(String(input),url);
+    const {method, params, id} = JSON.parse(String(init?.body));
+    // Fix the sample to an already finalized block, retaining all original storage reads.
+    const result = method === "chain_getBlockHash" && !params.length ? hash : await get(method, params);
+    if (method === "state_queryStorageAt") {
+      const [keys, pin] = params;
+      assert.equal(result.length,1);
+      assert.equal(result[0].block,pin);
+      assert.equal(result[0].changes.length,keys.length);
+      const name = keys[0].slice(0,-4);
+      if (name === added) {
+        assert.equal(pin,parent);
+        for (const [k,v] of result[0].changes) if (v === "0x01") active.add(k.slice(-4));
+      } else {
+        assert.ok(!maps.has(name));
+        maps.set(name,pin);
+        assert.equal(keys.length,active.size);
+        assert.deepEqual(new Set(keys.map((k:string) => k.slice(-4))),active);
+        assert.ok(keys.every((k:string) => k.slice(0,-4)===name));
+        assert.equal(pin,childMaps.has(name) ? hash : parent);
+      }
+    }
+    return Response.json({jsonrpc:"2.0",id,result});
+  };
+  const {summary,reasons} = await checkEmissionDrift({rpcUrl:url,fetchImpl});
+  console.log(JSON.stringify({hash,parent,active:active.size,child:[...maps.values()].filter(h=>h===hash).length,maps:maps.size,summary,reasons}));
+  assert.equal(summary.block_number,Number(header.number));
+  assert.equal([...maps.values()].filter(h=>h===hash).length,2);
+  assert.equal(maps.size,8);
+  assert.ok(active.has("0000") && active.has("8b00"));
+  assert.deepEqual(reasons,[]);
+}
+
+if (process.argv[2] === "balance-closes") await closes();
+else if (process.argv[2] === "emission-inputs") await emission();
+else throw Error("unknown archive probe");

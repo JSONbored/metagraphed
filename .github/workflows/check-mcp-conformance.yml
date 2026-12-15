@@ -29,7 +29,7 @@ on:
       history_phase:
         description: Production acceptance probe
         type: choice
-        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-performance, control, links, balance-pages, lock-recovery, cursor, economics, ranks, new-subnet, balance-recovery, short-epochs, registration-watch, active-ids, funding]
+        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-performance, control, links, balance-pages, lock-recovery, cursor, economics, ranks, new-subnet, balance-recovery, short-epochs, registration-watch, active-ids, funding, balance-closes, emission-inputs]
         required: true
       source_revision:
         description: Merged public revision for native source qualification
@@ -88,7 +88,19 @@ jobs:
           HISTORY_PHASE: ${{ inputs.history_phase }}
           SOURCE_REVISION: ${{ inputs.source_revision }}
         run: |
-          if [[ "$HISTORY_PHASE" == "registration-watch" ]]; then
+          if [[ "$HISTORY_PHASE" == "balance-closes" ]]; then
+            unset MCP_PROBE_TOKEN MCP_PROBE_CLIENT_ID MCP_PROBE_CLIENT_SECRET
+            node scripts/verify-archive-reads.ts "$HISTORY_PHASE" | tee mcp-conformance.log
+          elif [[ "$HISTORY_PHASE" == "emission-inputs" ]]; then
+            unset MCP_PROBE_TOKEN MCP_PROBE_CLIENT_ID MCP_PROBE_CLIENT_SECRET
+            revision=04fb42780e2d03bab4274406be23ad89fd713c1b
+            git fetch --no-tags --depth=1 origin "$revision"
+            git worktree add --detach "$RUNNER_TEMP/emission-reader" FETCH_HEAD
+            test "$(git -C "$RUNNER_TEMP/emission-reader" rev-parse HEAD)" = "$revision"
+            cmp package-lock.json "$RUNNER_TEMP/emission-reader/package-lock.json"
+            ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/emission-reader/node_modules"
+            node scripts/verify-archive-reads.ts "$HISTORY_PHASE" "$RUNNER_TEMP/emission-reader" | tee mcp-conformance.log
+          elif [[ "$HISTORY_PHASE" == "registration-watch" ]]; then
             unset MCP_PROBE_TOKEN MCP_PROBE_CLIENT_ID MCP_PROBE_CLIENT_SECRET
             revision=ed00ea88c3d4d85ed20e9f896610b6c79f4b03f7
             git fetch --no-tags --depth=1 origin "$revision"
