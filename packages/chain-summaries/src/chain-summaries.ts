@@ -199,9 +199,7 @@ function lendingRequest(action: string): CallTemplate {
 
 function lendingSubnet(value: unknown): string | null {
   const id = unwrapScalar(value);
-  return typeof id === "number" && Number.isInteger(id) && id > 0 && id <= 65535
-    ? `SN${id}`
-    : null;
+  return typeof id === "number" && Number.isInteger(id) && id > 0 && id <= 65535 ? `SN${id}` : null;
 }
 
 const CALL_TEMPLATES: Record<string, CallTemplate> = {
