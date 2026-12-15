@@ -259,6 +259,12 @@ describe("one GraphQL economics capture", () => {
         block: 7_250_000,
         network_immunity_period: 864_000,
         total_issuance_tao: 11_800_000,
+        active_subnets: 2,
+        subnet_limit: 160,
+        subnets_in_cleanup: 0,
+        queued_registrations: 0,
+        available_slots: 158,
+        pruning_required: false,
       },
       subnets: [
         {
@@ -275,7 +281,11 @@ describe("one GraphQL economics capture", () => {
     const result = await query(
       `deregistration_ranking {
         schema_version block network_immunity_period ranked_count immune_count
-        chain_state { block total_issuance_tao network_immunity_period }
+        chain_state {
+          block total_issuance_tao network_immunity_period active_subnets
+          subnet_limit subnets_in_cleanup queued_registrations
+          available_slots pruning_required
+        }
         ranked { ${entry} } immune { ${entry} } next_to_deregister field_sources
       }`,
       data,

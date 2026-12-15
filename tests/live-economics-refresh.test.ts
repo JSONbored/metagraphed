@@ -43,6 +43,7 @@ import {
   ALPHA_PRICE_RUNTIME_CALL,
   decodeRaoTao,
   indexNeuronAggregates,
+  registrationCapacity,
   refreshLiveEconomics,
   subnetHasChainData,
 } from "../src/live-economics-refresh.ts";
@@ -63,6 +64,8 @@ type Row = Record<string, unknown>;
 type MapName = keyof typeof ECONOMICS_STORAGE_MAPS;
 
 const PREFIX = "658faa385070e074c85bf6b568cf0555";
+const ADDED = "0e30450fc4d507a846032a7fa65d9a43";
+const TOTAL = "5f3bb7bcd0a076a48abf8c256d221721";
 const BLOCK_NUMBER = 8_755_519;
 const BLOCK_HASH =
   "0x8f20593270a781885ff658dcfd7de24eb0642363128b4d9204cba1bca02af3c7";
@@ -139,6 +142,8 @@ const NETUID_64: Partial<Record<MapName, string>> = {
 const NETUID_9: Partial<Record<MapName, string>> = { tao_in_pool: u64(7n) };
 
 interface ChainState {
+  members?: Record<number, string>;
+  total?: string | null;
   maps: Partial<Record<MapName, Record<number, string>>>;
   values: Partial<Record<keyof typeof ECONOMICS_STORAGE_VALUES, string | null>>;
   header?: unknown;
@@ -154,6 +159,7 @@ function defaultChain(): ChainState {
     if (NETUID_9[name] !== undefined) entries[9] = NETUID_9[name]!;
     maps[name] = entries;
   }
+  maps.tao_in_pool![0] = u64(1n);
   return {
     maps,
     values: {
@@ -165,6 +171,9 @@ function defaultChain(): ChainState {
       // The real mainnet value (#10285), so the deregistration inputs travel
       // the same decode path in the test that they do in production.
       network_immunity_period: u64(864_000n),
+      subnet_limit: u16(160),
+      cleanup_queue: "0x00",
+      registration_queue: "0x00",
     },
     prices: subnetPrices([
       [0, 1_000_000_000n],
@@ -184,6 +193,10 @@ function chainFetch(chain: ChainState): {
   calls: RpcCall[];
 } {
   const calls: RpcCall[] = [];
+  const members = chain.members ?? { 0: "0x01", 9: "0x01", 64: "0x01" };
+  const membershipKeys = Object.keys(members)
+    .map((id) => "0x" + PREFIX + ADDED + u16(Number(id)).slice(2))
+    .sort();
   const mapByHash = new Map<string, Record<number, string>>(
     (Object.keys(ECONOMICS_STORAGE_MAPS) as MapName[]).map((name) => [
       ECONOMICS_STORAGE_MAPS[name],
@@ -196,14 +209,26 @@ function chainFetch(chain: ChainState): {
       chain.values[name as keyof typeof ECONOMICS_STORAGE_VALUES] ?? null,
     ]),
   );
+  mapByHash.set(ADDED, members);
+  valueByHash.set(
+    TOTAL,
+    chain.total === undefined
+      ? u16(Object.values(members).filter((v) => v === "0x01").length)
+      : chain.total,
+  );
   const impl = (async (_url: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body)) as RpcCall;
     calls.push({ method: body.method, params: body.params });
     let result: unknown;
     if (body.method === "chain_getHeader") {
       result = chain.header ?? { number: `0x${BLOCK_NUMBER.toString(16)}` };
-    } else if (body.method === "chain_getBlockHash") {
+    } else if (body.method === "chain_getFinalizedHead") {
       result = BLOCK_HASH;
+    } else if (body.method === "state_getKeysPaged") {
+      assert.equal(body.params[0], "0x" + PREFIX + ADDED);
+      const after = body.params[2] as string | null;
+      const start = after ? membershipKeys.indexOf(after) + 1 : 0;
+      result = membershipKeys.slice(start, start + Number(body.params[1]));
     } else if (body.method === "state_queryStorageAt") {
       const keys = body.params[0] as string[];
       result = [
@@ -245,9 +270,17 @@ const INDEX_STALE_BLOCK = BLOCK_NUMBER - 7_206;
 const SUBNETS_INDEX = {
   network: "finney",
   subnets: [
-    { netuid: 64, slug: "sn-64", name: "Chutes", block: INDEX_STALE_BLOCK },
+    { netuid: 0, slug: "root", name: "Root", block: INDEX_STALE_BLOCK },
+    {
+      netuid: 64,
+      slug: "sn-64",
+      name: "Chutes",
+      block: INDEX_STALE_BLOCK,
+      registered_at_block: 0,
+    },
     {
       netuid: 9,
+      registered_at_block: 0,
       slug: "sn-9",
       name: "Pretraining",
       block: INDEX_STALE_BLOCK,
@@ -585,7 +618,126 @@ describe("live-economics decoders", () => {
   });
 });
 
+describe("finalized registration capacity", () => {
+  const cap = u16(160);
+  const cleanup = "0x040700";
+  const keys = "00".repeat(66);
+  const tail = "00".repeat(36);
+  const pending = `0x04${keys}00${tail}`;
+
+  test("excludes root and counts occupied cleanup slots", () => {
+    assert.deepEqual(registrationCapacity(139, cap, "0x00", "0x00"), {
+      active_subnets: 139,
+      subnet_limit: 160,
+      subnets_in_cleanup: 0,
+      queued_registrations: 0,
+      available_slots: 21,
+      pruning_required: false,
+    });
+    const full = registrationCapacity(160, cap, null, null);
+    assert.equal(full.pruning_required, true);
+    assert.equal(full.available_slots, 0);
+    const wait = registrationCapacity(159, cap, cleanup, null);
+    assert.equal(wait.subnets_in_cleanup, 1);
+    assert.equal(wait.available_slots, 0);
+    assert.equal(wait.pruning_required, false);
+    const taken = registrationCapacity(159, cap, cleanup, pending);
+    assert.equal(taken.queued_registrations, 1);
+    assert.equal(taken.pruning_required, true);
+    // Two entries, the first with an identity and the second without.
+    const identity = "010461" + "00".repeat(7);
+    const both = "0x08" + keys + identity + tail + keys + "00" + tail;
+    assert.equal(registrationCapacity(160, cap, null, both).queued_registrations, 2);
+  });
+
+  test("never infers a limit or accepts broken queues", () => {
+    for (const raw of [null, "0x01", "0xzzzz"]) {
+      const state = registrationCapacity(139, raw, null, null);
+      assert.equal(state.subnet_limit, null);
+      assert.equal(state.available_slots, null);
+      assert.equal(state.pruning_required, null);
+    }
+    for (const raw of ["0x", "0x01", "0x04", "0x04ff", "0x0000"]) {
+      assert.throws(() => registrationCapacity(139, cap, raw, null));
+    }
+    for (const raw of [
+      `0x04${keys}02${tail}`,
+      `0x04${keys}0103`,
+      pending.slice(0, -2),
+      pending + "00",
+    ]) {
+      assert.throws(() => registrationCapacity(139, cap, null, raw));
+    }
+  });
+});
+
 describe("refreshLiveEconomics", () => {
+  test("discovers sparse registrations and never gives a reused ID its old profile", async () => {
+    const chain = defaultChain();
+    chain.members = { 0: "0x01", 9: "0x00", 64: "0x01", 301: "0x01" };
+    chain.maps.network_registered_at = {
+      64: u64(8_750_000n),
+      301: u64(8_755_518n),
+    };
+    const { env, readArtifact, puts } = harness();
+    const { impl } = chainFetch(chain);
+    await refreshLiveEconomics(env, { readArtifact, fetchImpl: impl, now: NOW });
+    const blob = JSON.parse(puts[0]!.value);
+    assert.equal(blob.chain_state.active_subnets, 2);
+    const rows = new Map<number, Row>(
+      blob.subnets.map((row: Row) => [row.netuid, row]),
+    );
+    assert.deepEqual([...rows.keys()].sort((a, b) => a - b), [0, 64, 301]);
+    assert.equal(rows.get(0)!.name, "Root");
+    assert.equal(rows.get(301)!.slug, "sn-301");
+    assert.equal(rows.get(301)!.registered_at_block, 8_755_518);
+    assert.equal(rows.get(64)!.name, "Subnet 64");
+    assert.equal(rows.get(64)!.alpha_price_change_1d, null);
+    assert.equal(rows.get(64)!.alpha_price_change_1h, null);
+  });
+
+  test("publishes 256 non-root subnets across two membership pages", async () => {
+    const chain = defaultChain();
+    chain.members = {};
+    for (let id = 0; id <= 256; id++) {
+      chain.members[id] = "0x01";
+      chain.maps.tao_in_pool![id] = u64(1n);
+    }
+    chain.values.subnet_limit = u16(256);
+    const { env, readArtifact, puts } = harness();
+    const { impl, calls } = chainFetch(chain);
+    await refreshLiveEconomics(env, { readArtifact, fetchImpl: impl, now: NOW });
+    const blob = JSON.parse(puts[0]!.value);
+    assert.equal(blob.subnets.length, 257);
+    assert.equal(blob.chain_state.active_subnets, 256);
+    assert.equal(blob.chain_state.pruning_required, true);
+    const pages = calls.filter((c) => c.method === "state_getKeysPaged");
+    assert.equal(pages.length, 2);
+    assert.equal(pages[1]!.params.at(-1), BLOCK_HASH);
+  });
+
+  test("incomplete or inconsistent membership preserves the live capture", async () => {
+    for (const overrides of [
+      { total: null },
+      { total: "0x01" },
+      { total: u16(4) },
+      { members: { 64: "0x01" } },
+      { members: { 0: "0x01", 64: "0x02" } },
+      // The usual content floor would still accept three rows out of four.
+      { members: { 0: "0x01", 9: "0x01", 64: "0x01", 139: "0x01" } },
+    ] as Partial<ChainState>[]) {
+      const { env, readArtifact, puts } = harness();
+      const { impl } = chainFetch({ ...defaultChain(), ...overrides });
+      const result = await refreshLiveEconomics(env, {
+        readArtifact,
+        fetchImpl: impl,
+        now: NOW,
+      });
+      assert.equal(result.ok, false);
+      assert.equal(puts.length, 0);
+    }
+  });
+
   test("publishes a blob whose shape matches the R2 builder and the contract", async () => {
     const { env, readArtifact, puts, queries, bound } = harness();
     const { impl, calls } = chainFetch(defaultChain());
@@ -600,8 +752,8 @@ describe("refreshLiveEconomics", () => {
       ok: true,
       written: true,
       block: BLOCK_NUMBER,
-      subnet_count: 2,
-      with_economics_count: 2,
+      subnet_count: 3,
+      with_economics_count: 3,
       captured_at: "2026-08-03T07:35:48.000Z",
     });
     assert.equal(puts.length, 1);
@@ -713,15 +865,21 @@ describe("refreshLiveEconomics", () => {
       emission_bar_quantile: 0.75,
       emission_gate_exponent: null,
       network_immunity_period: 864_000,
+      active_subnets: 2,
+      subnet_limit: 160,
+      subnets_in_cleanup: 0,
+      queued_registrations: 0,
+      available_slots: 158,
+      pruning_required: false,
     });
 
     // EVERY state read is pinned to the one block hash: the values move every
     // block and theta recomputes on a 360-block boundary, so an unpinned sweep
     // would publish a mix of states that never coexisted.
     const reads = calls.filter((call) => call.method.startsWith("state_"));
-    // 23 before #10285 added two netuid maps and one plain value; 27 with the
-    // runtime's price call.
-    assert.equal(reads.length, 27);
+    // The total, one membership page and its values, capacity and two queues.
+    assert.equal(reads.length, 33);
+    assert.equal(calls[0]!.method, "chain_getFinalizedHead");
     for (const call of reads) assert.equal(call.params.at(-1), BLOCK_HASH);
     assert.deepEqual(
       calls.filter((call) => call.method === "state_call"),
@@ -835,7 +993,7 @@ describe("refreshLiveEconomics", () => {
       written: false,
       reason: "content_floor:no-economics-rows",
       block: BLOCK_NUMBER,
-      subnet_count: 2,
+      subnet_count: 3,
       with_economics_count: 0,
     });
     assert.equal(puts.length, 0);
@@ -844,6 +1002,7 @@ describe("refreshLiveEconomics", () => {
   test("a half-answered sweep SKIPS the write -- below the floor ratio", async () => {
     const chain = defaultChain();
     for (const name of Object.keys(chain.maps) as MapName[]) {
+      delete chain.maps[name]![0];
       delete chain.maps[name]![64];
       delete chain.maps[name]![9];
     }
@@ -965,7 +1124,7 @@ describe("refreshLiveEconomics", () => {
       fetchImpl: impl,
       now: NOW,
     });
-    assert.equal(result.subnet_count, 2);
+    assert.equal(result.subnet_count, 3);
     const blob = JSON.parse(puts[0].value) as Row;
     assert.equal(blob.network, null);
   });

@@ -24,6 +24,7 @@ import {
   chainBlockHash,
   chainHeaderNumber,
   chainStorageChanges,
+  chainStorageKeys,
 } from "./chain-rpc-read.ts";
 
 /** twox128("SubtensorModule") -- the pallet half of every key here. */
@@ -73,7 +74,9 @@ export interface PinnedBlock {
 
 export interface SubtensorPinnedStorage {
   /** Chain tip, resolved to the hash every subsequent read pins to. */
-  pinHead(): Promise<PinnedBlock>;
+  pinHead(finalized?: boolean): Promise<PinnedBlock>;
+  /** Active NetworksAdded keys at this hash, including root. */
+  activeNetuids(blockHash: string): Promise<number[]>;
   /** One storage item across `netuids`, keyed by netuid. Absent keys are omitted. */
   readNetuidMap(
     itemHash: string,
@@ -118,17 +121,68 @@ export function createSubtensorPinnedStorage(
   }
 
   return {
-    async pinHead(): Promise<PinnedBlock> {
-      const blockHash = chainBlockHash(
-        await call<unknown>("chain_getBlockHash", []),
-        "chain_getBlockHash",
-      );
+    async pinHead(finalized = false): Promise<PinnedBlock> {
+      const method = finalized ? "chain_getFinalizedHead" : "chain_getBlockHash";
+      const blockHash = chainBlockHash(await call<unknown>(method, []), method);
       const header = await call<{ number: string; parentHash: string }>(
         "chain_getHeader",
         [blockHash],
       );
       const blockNumber = chainHeaderNumber(header);
       return { blockNumber, blockHash, parentHash: header.parentHash };
+    },
+    async activeNetuids(blockHash: string): Promise<number[]> {
+      // TotalNetworks counts registrations. It is not the largest ID.
+      // Only accept a fully enumerated, internally consistent membership.
+      const prefix = `0x${SUBTENSOR_PALLET_PREFIX}0e30450fc4d507a846032a7fa65d9a43`;
+      const count = await this.readValue(
+        "5f3bb7bcd0a076a48abf8c256d221721",
+        blockHash,
+      );
+      if (!count || !/^0x[0-9a-f]{4}$/i.test(count)) {
+        throw new Error("Missing TotalNetworks");
+      }
+      const total = netuidFromStorageKey(count);
+      const active = new Set<number>();
+      const seen = new Set<string>();
+      let after: string | null = null;
+      // Bound the walk independently of the subnet limit. A full last
+      // page without exhaustion cannot replace the last valid snapshot.
+      for (let page = 0; page < 5; page++) {
+        const keys = chainStorageKeys(
+          await call("state_getKeysPaged", [prefix, 256, after, blockHash]),
+        );
+        if (keys.length > 256) throw new Error("Oversized NetworksAdded page");
+        for (const key of keys) {
+          if (
+            !key.startsWith(prefix) ||
+            !/^[0-9a-f]{4}$/.test(key.slice(prefix.length)) ||
+            seen.has(key)
+          ) {
+            throw new Error("Invalid NetworksAdded key");
+          }
+          seen.add(key);
+        }
+        const pending = new Set(keys);
+        if (keys.length) {
+          const result = await call("state_queryStorageAt", [keys, blockHash]);
+          for (const [key, value] of chainStorageChanges(result, blockHash)) {
+            if (!pending.delete(key) || (value !== "0x00" && value !== "0x01")) {
+              throw new Error("Invalid NetworksAdded response");
+            }
+            if (value === "0x01") active.add(netuidFromStorageKey(key));
+          }
+        }
+        if (pending.size) throw new Error("Incomplete NetworksAdded page");
+        if (keys.length < 256) {
+          if (!active.has(0) || active.size !== total) {
+            throw new Error("NetworksAdded disagrees with TotalNetworks");
+          }
+          return [...active].sort((a, b) => a - b);
+        }
+        after = keys.at(-1)!;
+      }
+      throw new Error("NetworksAdded walk exceeded its bound");
     },
     async readNetuidMap(
       itemHash: string,

@@ -7883,8 +7883,10 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     description:
       "Fetch the order in which the chain would deregister subnets to make " +
       "room for a new registration -- 'how close is this subnet to being " +
-      "pruned', answered with the pallet's own rule. The network sits at " +
-      "SubnetLimit, so every new subnet registration evicts one. " +
+      "pruned', answered with the pallet's own rule. Check chain_state " +
+      "for active_subnets, subnet_limit, subnets_in_cleanup, queued_registrations, " +
+      "available_slots and pruning_required. Missing capacity means unknown. " +
+      "When there is room, a new registration does not require eviction. " +
       "DO NOT ANSWER THIS BY SORTING moving_price. " +
       "`Subtensor::get_network_to_prune()` skips root, skips every subnet " +
       "still inside NetworkRegisteredAt + NetworkImmunityPeriod, compares " +
@@ -7895,8 +7897,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "price of exactly 0 but is inside its immunity window and CANNOT BE " +
       "PRUNED AT ALL, while the chain's answer is netuid 70; 16 of 128 " +
       "subnets were immune. " +
-      "`ranked` holds prunable subnets only, rank 1 first -- that is the one " +
-      "the chain takes next. `immune` holds the protected ones, ordered by " +
+      "`ranked` holds prunable subnets only. Rank 1 is a conditional " +
+      "candidate. `immune` holds the protected ones, ordered by " +
       "how soon protection lapses (the order in which they JOIN the ranking), " +
       "each with `immune_until_block` and `blocks_until_prunable`; their " +
       "`rank` is null because 'cannot be pruned' is not 'pruned last'. Every " +

@@ -158,6 +158,76 @@ describe("method-level chain reads", () => {
   });
 });
 
+describe("pinned NetworksAdded membership", () => {
+  const prefix =
+    "0x658faa385070e074c85bf6b568cf05550e30450fc4d507a846032a7fa65d9a43";
+  const root = prefix + "0000";
+  const other = prefix + "2c01";
+
+  function membership(
+    pages: string[][],
+    changes?: [string, string | null][],
+  ) {
+    const storage = createSubtensorPinnedStorage({
+      rpcUrl: "https://rpc.test",
+      fetchImpl: (async (_url, init) => {
+        const { method, params } = JSON.parse(String(init?.body));
+        assert.equal(params.at(-1), HASH);
+        let result;
+        if (method === "state_getStorage") result = "0x0100";
+        else if (method === "state_getKeysPaged") result = pages.shift();
+        else {
+          assert.equal(method, "state_queryStorageAt");
+          result = [
+            {
+              block: HASH,
+              changes:
+                changes ??
+                params[0].map((k: string) => [k, k === root ? "0x01" : "0x00"]),
+            },
+          ];
+        }
+        return new Response(JSON.stringify({ result }));
+      }) as typeof fetch,
+    });
+    return storage.activeNetuids(HASH);
+  }
+
+  test("requires unique keys and a complete set of boolean flags", async () => {
+    for (const keys of [
+      [root, root],
+      [root.slice(0, -1)],
+      ["0x" + "00".repeat(34)],
+      Array(257).fill(root),
+    ]) {
+      await assert.rejects(membership([keys]), /NetworksAdded/);
+    }
+    for (const flags of [
+      [[root, null]],
+      [[root, "0x0100"]],
+      [[other, "0x01"]],
+      [
+        [root, "0x01"],
+        [root, "0x01"],
+      ],
+      [],
+    ] as [string, string | null][][]) {
+      await assert.rejects(membership([[root]], flags), /NetworksAdded/);
+    }
+    await assert.rejects(membership([[]]), /TotalNetworks/);
+  });
+
+  test("a full page needs exhaustion, even after enough active keys", async () => {
+    const pages = Array.from({ length: 5 }, (_, page) =>
+      Array.from({ length: 256 }, (_, i) =>
+        prefix + (page * 256 + i).toString(16).padStart(4, "0"),
+      ),
+    );
+    assert.deepEqual(await membership([pages[0]!, []]), [0]);
+    await assert.rejects(membership(pages), /exceeded its bound/);
+  });
+});
+
 describe("bounded complete-sample consistency recovery", () => {
   test("the second unavailable endpoint may recover when the first remains unavailable", async () => {
     const calls: string[] = [];
