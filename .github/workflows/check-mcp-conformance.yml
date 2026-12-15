@@ -29,7 +29,7 @@ on:
       history_phase:
         description: Production acceptance probe
         type: choice
-        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-performance, control, links, balance-pages, lock-recovery, cursor, economics, ranks, new-subnet, balance-recovery, short-epochs, runtime-506, registration-watch, active-ids, funding, balance-closes, emission-inputs, market-inputs, runtime-507, runtime-508, lending, price-pages]
+        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-performance, control, links, balance-pages, lock-recovery, cursor, economics, ranks, new-subnet, balance-recovery, short-epochs, runtime-506, registration-watch, active-ids, funding, balance-closes, emission-inputs, market-inputs, runtime-507, runtime-508, lending, price-pages, release-506]
         required: true
       source_revision:
         description: Merged public revision for native source qualification
@@ -136,6 +136,21 @@ jobs:
           elif [[ "$HISTORY_PHASE" =~ ^runtime-(502|506|507|508)$ ]]; then
             env -u MCP_PROBE_TOKEN -u MCP_PROBE_CLIENT_ID -u MCP_PROBE_CLIENT_SECRET \
               node scripts/verify-finney-runtime-502.ts "$HISTORY_PHASE" | tee mcp-conformance.log
+          elif [[ "$HISTORY_PHASE" == "release-506" ]]; then
+            # Keep each phase independently repeatable. A failing surface
+            # should not hide results for other parts of the same release.
+            failed=0
+            for phase in control lending active-ids economics funding new-subnet links; do
+              echo "::group::Production acceptance $phase"
+              if node scripts/verify-explorer-live.ts "$phase" | tee -a mcp-conformance.log; then
+                echo "Accepted $phase" | tee -a mcp-conformance.log
+              else
+                echo "::error::Failed $phase"
+                failed=1
+              fi
+              echo "::endgroup::"
+            done
+            exit "$failed"
           elif [[ "$HISTORY_PHASE" == "treasury" ]]; then
             node scripts/verify-treasury-live.ts | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "account-latency" ]]; then

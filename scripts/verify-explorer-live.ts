@@ -895,6 +895,30 @@ async function newSubnet() {
     snapshot_block:item.block,rest:true,graphql:true,mcp:true,search:true,website:html.status}));
 }
 
+// Check only the delivered documents and the route assets they actually
+// preload. Viewport activation and interactions belong to hosted UI tests.
+async function surface(path: string, prefix: string, markers: string[]) {
+  const document = new URL(path,"https://metagraph.sh");
+  const source = async (url:URL,content:RegExp) => {
+    assert.equal(url.origin,document.origin);
+    const r=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(15000)});
+    assert.equal(r.status,200);
+    assert.match(r.headers.get("content-type")??"",content);
+    const body=await r.text();
+    assert.ok(body.length > 0 && body.length < 3000000);
+    return body;
+  };
+  const page = await source(document,/text\/html/);
+  if (prefix==="subnets._netuid-") assert.ok(page.includes('id="ownership"'));
+  const scripts = [...new Set([...page.matchAll(/href="(\/assets\/[a-zA-Z0-9._-]+\.js)"/g)]
+    .map(m=>m[1]).filter(x=>x.startsWith("/assets/"+prefix)))];
+  assert.ok(scripts.length && scripts.length<=4);
+  let body="";
+  for (const asset of scripts) body+=await source(new URL(asset,document),/javascript/);
+  for (const marker of markers) assert.ok(body.includes(marker),marker);
+  console.log(JSON.stringify({path,scripts,markers}));
+}
+
 await prepareMcpProbe(endpoint);
 if (phase === "price-pages") {
   await pricePages();
@@ -902,6 +926,8 @@ if (phase === "price-pages") {
   await lending();
 } else if (phase === "active-ids") {
   await activeIds();
+  await surface("/chain","chain.index-",["No verified emission shares to display",
+    "Rankings are withheld","Gate rank ","Cumulative share "]);
 } else if (phase === "funding") {
   await funding();
 } else if (phase === "new-subnet") {
@@ -917,9 +943,11 @@ if (phase === "price-pages") {
 } else if (phase === "control") {
   await control(7);
   await control(74);
+  for (const id of [7,74]) await surface("/subnets/"+id,"subnets._netuid-",[
+    "Challenger below the threshold","Matured conviction","See recorded ownership changes","/conviction"]);
   await action(7,9635632,157,"StakeLocked",true);
   await action(74,9665407,216,"PerpetualLockUpdated",true);
-  await action(74,9433907,199,"LockMoved",false);
+  await action(74,9433907,199,"LockMoved",true);
 } else if (phase === "links") {
   await changes(139,"registered",[9728335]);
   await changes(7,"registered",[1470064,2627691,9568319]);
