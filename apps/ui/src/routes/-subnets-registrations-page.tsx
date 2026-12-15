@@ -35,7 +35,7 @@ import {
   subnetHyperparametersQuery,
   subnetRegistrationsQuery,
 } from "@/lib/metagraphed/queries";
-import { formatNumber, formatTao } from "@/lib/metagraphed/format";
+import { formatDecimal, formatNumber, formatTao } from "@/lib/metagraphed/format";
 import { API_BASE } from "@/lib/metagraphed/config";
 import type {
   AccountEvent,
@@ -167,7 +167,7 @@ const PRICE_COLUMNS: DataTableColumn<SubnetBurnHistoryPoint>[] = [
     label: "Cost (TAO)",
     kind: "number",
     value: (row) => row.burn_tao,
-    format: (_, row) => row.burn_tao.toFixed(9),
+    format: (_, row) => formatDecimal(row.burn_tao, 9),
   },
   ...(["block_number", "epoch_block", "registered_at_block"] as const).map(
     (field, index): DataTableColumn<SubnetBurnHistoryPoint> => ({
