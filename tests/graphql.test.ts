@@ -6809,6 +6809,22 @@ describe("graphql — subnet_ownership_history / subnet_conviction / subnet_leas
           // The object this used to be was a shape no producer can reach --
           // invisible while the field was JSON, which accepts anything (#10404).
           king: "5HHBZRFX9UiyG77qU1pn1qMceRYKeg2a4yGBwPCHCyDocX4i",
+          ownership: {
+            block_hash: `0x${"ef".repeat(32)}`,
+            spec_version: 502,
+            owner_coldkey: "owner",
+            leader_coldkey: "leader",
+            registered_at: 1,
+            eligible_at: 2629801,
+            alpha_out_raw: "110000000000",
+            protocol_alpha_raw: "9000000000",
+            burned_alpha_raw: "1000000000",
+            eligible_alpha_raw: "100000000000",
+            threshold_percent: 18,
+            leader_percent: 0.000001,
+            gap_alpha: 17.999999,
+            status: "below_threshold",
+          },
           count: 1,
           leaderboard: [
             {
@@ -6820,7 +6836,7 @@ describe("graphql — subnet_ownership_history / subnet_conviction / subnet_leas
       ),
     };
     const { status, body } = await gql(
-      "{ subnet_conviction(netuid: 7) { schema_version netuid queried_at_block unlock_rate maturity_rate king count leaderboard { hotkey is_owner locked_mass conviction } } }",
+      "{ subnet_conviction(netuid: 7) { schema_version netuid queried_at_block unlock_rate maturity_rate king count ownership { eligible_alpha_raw status leader_percent } leaderboard { hotkey is_owner locked_mass conviction } } }",
       env as unknown as Env,
     );
     assert.equal(status, 200);
@@ -6829,6 +6845,9 @@ describe("graphql — subnet_ownership_history / subnet_conviction / subnet_leas
     assert.equal(r.netuid, 7);
     assert.equal(r.unlock_rate, 0.001);
     assert.equal(r.king, "5HHBZRFX9UiyG77qU1pn1qMceRYKeg2a4yGBwPCHCyDocX4i");
+    assert.equal(r.ownership.eligible_alpha_raw, "100000000000");
+    assert.equal(r.ownership.leader_percent, 0.000001);
+    assert.equal(r.ownership.status, "below_threshold");
     assert.equal(r.leaderboard[0].conviction, 1000);
   });
 
@@ -7136,9 +7155,11 @@ describe("graphql — subnet_ownership_history / subnet_conviction / subnet_leas
       const result =
         body.method === "chain_getHeader"
           ? { number: "0x85d1db" }
-          : body.method === "state_getKeysPaged"
-            ? []
-            : null;
+          : body.method === "chain_getFinalizedHead"
+            ? `0x${"ab".repeat(32)}`
+            : body.method === "state_getKeysPaged"
+              ? []
+              : null;
       return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }));
     }) as unknown as typeof fetch;
     try {

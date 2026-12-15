@@ -9912,6 +9912,7 @@ const rootValue = {
       maturity_rate: data?.maturity_rate ?? null,
       king: data?.king ?? null,
       owner_hotkey: data?.owner_hotkey ?? null,
+      ownership: data?.ownership ?? null,
       count: data?.count ?? 0,
       leaderboard: Array.isArray(data?.leaderboard) ? data.leaderboard : [],
       degraded: data?.degraded ?? null,

@@ -63,10 +63,14 @@
 // U64F64's INTEGER part equalled `locked_mass` exactly with a zero fraction,
 // which only holds if both are being read from the right offsets.
 import { readLiveRpcCache, writeLiveRpcCache } from "./live-rpc-cache.ts";
-import { encodeAccountId32 } from "./ss58.ts";
+import { blake2b } from "@noble/hashes/blake2.js";
+import { z } from "zod";
+import type { OwnershipAssessment } from "../schemas-src/routes/subnet-conviction.ts";
+import { decodeSs58, encodeAccountId32 } from "./ss58.ts";
 import { buildSubnetConviction } from "./subnet-conviction.ts";
 import {
   storageMapPrefix,
+  twox64ConcatU16StorageKey,
   u16LeBytes,
   bytesToHex,
 } from "./twox-storage-key.ts";
@@ -82,7 +86,7 @@ export const LOCK_STATE_KV_TTL = 60;
  * long enough that a throttled endpoint is not retried on every request. */
 // Logical retry seconds; physical KV expiration is at least 60 seconds.
 export const LOCK_STATE_NEGATIVE_KV_TTL = 10;
-const LOCK_STATE_KV_PREFIX = "subnet-conviction:v1";
+const LOCK_STATE_KV_PREFIX = "subnet-conviction:v2";
 
 /**
  * `UnlockRate`'s on-chain default, applied when the StorageValue is absent.
@@ -201,7 +205,7 @@ function hotkeyFromLockKey(key: unknown): string | null {
 
 /** A StorageValue<u64> rate, or its declared default when unset. */
 function rateOrDefault(raw: unknown): number | null {
-  if (raw == null) return LOCK_RATE_DEFAULT;
+  if (raw === null) return LOCK_RATE_DEFAULT;
   const bytes = hexToBytes(raw);
   if (bytes === null || bytes.length !== 8) return null;
   return Number(readUIntLE(bytes, 0, 8));
@@ -248,16 +252,23 @@ export async function loadSubnetConvictionChainTier(
     }
   }
 
-  const [header, unlockRaw, maturityRaw, ownerHotkeyRaw] = await Promise.all([
-    rpc("chain_getHeader", []),
-    rpc("state_getStorage", [
-      bytesToHex(storageMapPrefix("SubtensorModule", "UnlockRate")),
-    ]),
-    rpc("state_getStorage", [
-      bytesToHex(storageMapPrefix("SubtensorModule", "MaturityRate")),
-    ]),
-    rpc("state_getStorage", [netuidKey("SubnetOwnerHotkey", netuid)]),
-  ]);
+  const hash = await rpc("chain_getFinalizedHead", []);
+  if (typeof hash !== "string" || !/^0x[\da-f]{64}$/i.test(hash))
+    return await remember(kv, cacheKey, null);
+  // Every read, including pagination and rate defaults, belongs to one hash.
+  const pinned: ChainRpc = (method, params) => rpc(method, [...params, hash]);
+  const [header, unlockRaw, maturityRaw, ownerHotkeyRaw, runtime] =
+    await Promise.all([
+      pinned("chain_getHeader", []),
+      pinned("state_getStorage", [
+        bytesToHex(storageMapPrefix("SubtensorModule", "UnlockRate")),
+      ]),
+      pinned("state_getStorage", [
+        bytesToHex(storageMapPrefix("SubtensorModule", "MaturityRate")),
+      ]),
+      pinned("state_getStorage", [netuidKey("SubnetOwnerHotkey", netuid)]),
+      pinned("state_getRuntimeVersion", []),
+    ]);
 
   // `now` is the head block: the roll-forward's whole input is
   // (now - last_update), so a missing head makes every row's decay unknowable.
@@ -274,14 +285,13 @@ export async function loadSubnetConvictionChainTier(
   if (unlockRate === null || maturityRate === null)
     return await remember(kv, cacheKey, null);
 
-  const ownerHotkey =
-    ownerHotkeyRaw == null ? null : hotkeyFromLockKey(ownerHotkeyRaw);
+  const ownerHotkey = account(ownerHotkeyRaw);
 
   const rows: LockRow[] = [];
   for (const map of LOCK_MAPS) {
     const collected = map.isOwner
-      ? await readOwnerLock(rpc, map.item, netuid, ownerHotkey)
-      : await readHotkeyLocks(rpc, map.item, netuid);
+      ? await readOwnerLock(pinned, map.item, netuid, ownerHotkey)
+      : await readHotkeyLocks(pinned, map.item, netuid);
     if (collected === null) return await remember(kv, cacheKey, null);
     for (const row of collected) {
       rows.push({
@@ -292,16 +302,18 @@ export async function loadSubnetConvictionChainTier(
     }
   }
 
-  return await remember(
-    kv,
-    cacheKey,
-    buildSubnetConviction(rows, netuid, {
-      now,
-      unlockRate,
-      maturityRate,
-      ownerHotkey,
-    }),
-  );
+  const board = buildSubnetConviction(rows, netuid, {
+    now,
+    unlockRate,
+    maturityRate,
+    ownerHotkey,
+  });
+  const version = (runtime as { specVersion?: unknown } | null)?.specVersion;
+  const ownership =
+    netuid > 0 && version === 502 && ownerHotkey
+      ? await readOwnership(pinned, hash, netuid, now, board)
+      : null;
+  return await remember(kv, cacheKey, { ...board, ownership });
 }
 
 /** The minimal KV surface this module needs -- structural, so tests can hand a
@@ -384,11 +396,12 @@ async function readHotkeyLocks(
   const keys = await rpc("state_getKeysPaged", [
     netuidKey(item, netuid),
     MAX_HOTKEY_LOCK_KEYS,
+    null,
   ]);
   // An RPC miss and an empty prefix are different answers: undefined means the
   // call failed, [] means this subnet has no locks of this kind.
   if (keys === undefined) return null;
-  if (!Array.isArray(keys)) return null;
+  if (!Array.isArray(keys) || keys.length >= MAX_HOTKEY_LOCK_KEYS) return null;
 
   const values = await Promise.all(
     keys.map((key) => rpc("state_getStorage", [key])),
@@ -409,4 +422,99 @@ async function readHotkeyLocks(
     });
   }
   return rows;
+}
+
+function account(raw: unknown): string | null {
+  const bytes = hexToBytes(raw);
+  if (bytes?.length !== 32 || !bytes.some(Boolean)) return null;
+  return encodeAccountId32(bytes);
+}
+
+const changesAt = z.tuple([
+  z.object({
+    block: z.string(),
+    changes: z.array(z.tuple([z.string(), z.string().nullable()])),
+  }),
+]);
+
+// Finney 502, pallets/subtensor/src/staking/lock.rs. Only the leading
+// hotkey's score counts. The epoch can still fail to register a winner.
+const AGE_BLOCKS = 7200 * 365 + 1800;
+const THRESHOLD = 18;
+
+async function readOwnership(
+  rpc: ChainRpc,
+  hash: string,
+  netuid: number,
+  now: number,
+  board: Record<string, unknown>,
+): Promise<OwnershipAssessment | null> {
+  const registered = netuidKey("NetworkRegisteredAt", netuid);
+  const owner = netuidKey("SubnetOwner", netuid);
+  const out = netuidKey("SubnetAlphaOut", netuid);
+  const protocol = netuidKey("SubnetProtocolAlpha", netuid);
+  const burned = twox64ConcatU16StorageKey("AlphaAssets", "AlphaBurned", netuid);
+  const keys = [registered, owner, out, protocol, burned];
+  const leader = (board.leaderboard as { conviction: number }[])[0];
+  const key = decodeSs58(board.king)?.publicKey;
+  if (key) {
+    keys.push(
+      bytesToHex(storageMapPrefix("SubtensorModule", "Owner")) +
+        bytesToHex(blake2b(key, { dkLen: 16 })).slice(2) +
+        bytesToHex(key).slice(2),
+    );
+  }
+  const read = changesAt.safeParse(await rpc("state_queryStorageAt", [keys]));
+  if (!read.success || read.data[0].block !== hash) return null;
+  const values = new Map(read.data[0].changes);
+  if (keys.some((name) => !values.has(name))) return null;
+  const ownerColdkey = account(values.get(owner));
+  const leaderColdkey = key ? account(values.get(keys[5]!)) : null;
+  if (!ownerColdkey || (leader && !leaderColdkey)) return null;
+  const amounts = [registered, out, protocol, burned].map((name) => {
+    const raw = values.get(name);
+    // Both exclusion terms default to zero on an explicitly absent value.
+    if (raw === null && (name === protocol || name === burned)) return 0n;
+    const bytes = hexToBytes(raw);
+    return bytes?.length === 8 ? readUIntLE(bytes, 0, 8) : null;
+  });
+  if (amounts.includes(null)) return null;
+  const [at, issued, held, destroyed] = amounts as [
+    bigint,
+    bigint,
+    bigint,
+    bigint,
+  ];
+  if (at > BigInt(now)) return null;
+  const eligibleAt = Number(at) + AGE_BLOCKS;
+  const eligible = issued > held + destroyed ? issued - held - destroyed : 0n;
+  const score = leader?.conviction ?? 0;
+  const gap = Number(eligible * BigInt(THRESHOLD)) / 100 - score;
+  function status(): OwnershipAssessment["status"] {
+    if (!leader) return "no_locks";
+    if (ownerColdkey === leaderColdkey) return "owner_leads";
+    if (now < eligibleAt) return "age_restricted";
+    if (eligible === 0n) return "no_eligible_alpha";
+    // The leaderboard uses floating point. Never decide a fixed-point
+    // comparison within a raw unit or the precision of the larger input.
+    if (Math.abs(gap) <= Math.max(1, Number(eligible) * Number.EPSILON))
+      return "at_boundary";
+    return gap > 0 ? "below_threshold" : "threshold_exceeded";
+  }
+  return {
+    block_hash: hash,
+    spec_version: 502,
+    owner_coldkey: ownerColdkey,
+    leader_coldkey: leaderColdkey,
+    registered_at: Number(at),
+    eligible_at: eligibleAt,
+    alpha_out_raw: String(issued),
+    protocol_alpha_raw: String(held),
+    burned_alpha_raw: String(destroyed),
+    eligible_alpha_raw: String(eligible),
+    threshold_percent: THRESHOLD,
+    leader_percent: leader && eligible ? (100 * score) / Number(eligible) : null,
+    gap_alpha: leader && eligible ? gap / 1e9 : null,
+    status: status(),
+  };
 }

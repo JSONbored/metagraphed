@@ -35,6 +35,7 @@ const LIVE_LOCKED_MASS = 192_824_591_394_465n;
 const LIVE_LAST_UPDATE = 8_734_168;
 
 const HEAD = { number: "0x85d1db" }; // 8,770,011
+const FINAL = `0x${"ab".repeat(32)}`;
 
 describe("decodeLockState", () => {
   test("reads locked_mass, conviction and last_update at the right offsets", () => {
@@ -103,6 +104,9 @@ describe("loadSubnetConvictionChainTier", () => {
     const rpc = async (method: string, params: unknown[]) => {
       const key = String(params[0] ?? "");
       seen.push([method, key]);
+      if (method === "chain_getFinalizedHead") return FINAL;
+      assert.equal(params.at(-1), FINAL);
+      if (method === "state_getKeysPaged") assert.equal(params[2], null);
       // `"header" in over` rather than `over.header ?? HEAD`: the decline
       // cases override it to undefined/null, and `??` would swallow both and
       // silently answer with a healthy head.
@@ -126,6 +130,106 @@ describe("loadSubnetConvictionChainTier", () => {
       );
       assert.equal(c.seen.length, 0, "must not reach the chain");
     }
+  });
+
+  test("refuses an unpinned board, a missing rate response or a full key page", async () => {
+    for (const hash of [undefined, "0x12"]) {
+      const rpc = async () => hash;
+      assert.equal(await loadSubnetConvictionChainTier(7, { rpc }), null);
+    }
+    const c = chain({ keys: { [nk("HotkeyLock")]: Array(512).fill("a") } });
+    assert.equal(await loadSubnetConvictionChainTier(7, { rpc: c.rpc }), null);
+    const missing = async (method: string, params: unknown[]) =>
+      params[0] === prefix("UnlockRate")
+        ? undefined
+        : chain().rpc(method, params);
+    assert.equal(await loadSubnetConvictionChainTier(7, { rpc: missing }), null);
+  });
+
+  test("subnet ownership uses one finalized block and the leader alone", async () => {
+    const id = (byte: string) => `0x${byte.repeat(32)}`;
+    const u64 = (value: bigint) => {
+      const bytes = Buffer.alloc(8);
+      bytes.writeBigUInt64LE(value);
+      return "0x" + bytes.toString("hex");
+    };
+    const unit = 1_000_000_000n;
+    const score = LIVE_LOCKED_MASS;
+    const boundary = (score * 100n) / 18n;
+    const active = dmapKey("HotkeyLock", "33");
+    const other = dmapKey("HotkeyLock", "44");
+    const base = [
+      u64(1n),
+      id("11"),
+      u64(boundary + 13n * unit),
+      u64(2n * unit),
+      u64(unit),
+      id("66"),
+    ];
+    async function read(
+      overrides: Record<number, string | null> = {},
+      mode = "live",
+    ) {
+      const c = chain({
+        values: {
+          [nk("SubnetOwnerHotkey")]: id("11"),
+          [active]: LIVE_OWNER_LOCK,
+          [other]: LIVE_OWNER_LOCK,
+        },
+        keys: { [nk("HotkeyLock")]: mode === "empty" ? [] : [active, other] },
+      });
+      const rpc = async (method: string, params: unknown[]) => {
+        if (method === "state_getRuntimeVersion")
+          return { specVersion: mode === "future" ? 503 : 502 };
+        if (method !== "state_queryStorageAt") return c.rpc(method, params);
+        assert.equal(params[1], FINAL);
+        const keys = params[0] as string[];
+        assert.deepEqual(keys.slice(0, 4), [
+          nk("NetworkRegisteredAt"),
+          nk("SubnetOwner"),
+          nk("SubnetAlphaOut"),
+          nk("SubnetProtocolAlpha"),
+        ]);
+        assert.ok(keys[4]!.endsWith("0700"));
+        assert.equal(keys[4]!.length, 86);
+        if (keys[5]) assert.ok(keys[5].startsWith(prefix("Owner")));
+        if (mode === "failed") return undefined;
+        const block = mode === "changed" ? id("ff") : FINAL;
+        const changes = keys.map((k, i) => [
+          k,
+          i in overrides ? overrides[i] : base[i],
+        ]);
+        if (mode === "missing") changes.pop();
+        return [{ block, changes }];
+      };
+      return (await loadSubnetConvictionChainTier(7, { rpc }))!.ownership as
+        | Record<string, unknown>
+        | null;
+    }
+    const result = await read();
+    assert.equal(result!.status, "below_threshold");
+    assert.equal(result!.block_hash, FINAL);
+    assert.equal(result!.eligible_at, 2_629_801);
+    assert.equal(result!.eligible_alpha_raw, String(boundary + 10n * unit));
+    assert.ok(Math.abs(Number(result!.gap_alpha) - 1.8) < 1e-8);
+    assert.ok(Number(result!.leader_percent) < 18);
+    const exact = { 2: u64(boundary), 3: null, 4: null };
+    assert.equal((await read(exact))!.status, "at_boundary");
+    assert.equal((await read({ 2: u64(score) }))!.status, "threshold_exceeded");
+    assert.equal((await read({ 2: u64(1n) }))!.status, "no_eligible_alpha");
+    assert.equal((await read({ 0: u64(8_000_000n) }))!.status, "age_restricted");
+    assert.equal((await read({ 5: id("11") }))!.status, "owner_leads");
+    const empty = await read({}, "empty");
+    assert.equal(empty!.status, "no_locks");
+    assert.equal(empty!.leader_coldkey, null);
+    assert.equal(empty!.gap_alpha, null);
+    for (const mode of ["missing", "failed", "changed", "future"])
+      assert.equal(await read({}, mode), null);
+    assert.equal(await read({ 1: null }), null);
+    assert.equal(await read({ 5: id("00") }), null);
+    assert.equal(await read({ 0: u64(9_000_000n) }), null);
+    assert.equal(await read({ 2: null }), null);
+    assert.equal(await read({ 3: "0xf0" }), null);
   });
 
   test("declines when the head block cannot be read", async () => {
@@ -392,6 +496,7 @@ describe("the KV cache in front of the chain reads (#9335)", () => {
     let calls = 0;
     const rpc = async (method: string) => {
       calls += 1;
+      if (method === "chain_getFinalizedHead") return FINAL;
       if (method === "chain_getHeader") return HEAD;
       if (method === "state_getKeysPaged") return [];
       return null;
