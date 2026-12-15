@@ -15843,8 +15843,9 @@ export interface components {
             slug?: string;
             summary: components["schemas"]["EndpointSummary"];
         };
-        /** @description One subnet's paginated first-party chain-event feed (#7172), newest first, offset-paginated. event_count is the page count, not a grand total. Each item is an AccountEvent. Empty feed on a cold/absent store. Mirrors GET /api/v1/subnets/{netuid}/events' data envelope. */
+        /** @description Indexed events for one subnet, newest first. Follow next_cursor for earlier pages. event_count counts this page only. A degraded page means the index could not answer. An empty measured page means no indexed matches in this selection. */
         SubnetEventsArtifact: {
+            degraded?: components["schemas"]["DegradedInfo"] | null;
             event_count: number;
             events: components["schemas"]["AccountEvent"][];
             limit?: number;
@@ -55864,6 +55865,10 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "degraded": {
+                     *           "detail": "example",
+                     *           "reason": "example"
+                     *         },
                      *         "event_count": 1,
                      *         "events": [
                      *           {

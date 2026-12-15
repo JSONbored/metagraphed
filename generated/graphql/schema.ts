@@ -4935,7 +4935,7 @@ type SubnetStakeFlow {
 }
 
 """
-One subnet's paginated first-party chain-event feed (#7172), newest first, offset-paginated. event_count is the page count, not a grand total. Each item is an AccountEvent. Empty feed on a cold/absent store. Mirrors GET /api/v1/subnets/{netuid}/events' data envelope.
+Indexed events for one subnet, newest first. Follow next_cursor for earlier pages. event_count counts this page only. A degraded page means the index could not answer. An empty measured page means no indexed matches in this selection.
 """
 type SubnetEvents {
   schema_version: Int!
@@ -4945,6 +4945,7 @@ type SubnetEvents {
   offset: Int
   next_cursor: String
   events: [AccountEvent!]!
+  degraded: DegradedInfo
 }
 
 """

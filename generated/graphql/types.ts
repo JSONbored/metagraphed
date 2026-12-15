@@ -8898,9 +8898,10 @@ export type SubnetEventSummaryArtifactEventKinds = {
   last_observed_at?: Maybe<Scalars['String']['output']>;
 };
 
-/** One subnet's paginated first-party chain-event feed (#7172), newest first, offset-paginated. event_count is the page count, not a grand total. Each item is an AccountEvent. Empty feed on a cold/absent store. Mirrors GET /api/v1/subnets/{netuid}/events' data envelope. */
+/** Indexed events for one subnet, newest first. Follow next_cursor for earlier pages. event_count counts this page only. A degraded page means the index could not answer. An empty measured page means no indexed matches in this selection. */
 export type SubnetEvents = {
   __typename?: 'SubnetEvents';
+  degraded?: Maybe<DegradedInfo>;
   event_count: Scalars['Int']['output'];
   events: Array<AccountEvent>;
   limit?: Maybe<Scalars['Int']['output']>;
@@ -17855,6 +17856,7 @@ export type SubnetEventSummaryArtifactEventKindsResolvers<ContextType = GqlConte
 }>;
 
 export type SubnetEventsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetEvents'] = ResolversParentTypes['SubnetEvents']> = ResolversObject<{
+  degraded?: Resolver<Maybe<ResolversTypes['DegradedInfo']>, ParentType, ContextType>;
   event_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   events?: Resolver<Array<ResolversTypes['AccountEvent']>, ParentType, ContextType>;
   limit?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
