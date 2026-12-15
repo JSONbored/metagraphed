@@ -96,8 +96,9 @@ describe("readAccountFunding", () => {
   });
 
   test("transfer evidence and an unknown first block stay consistent", async () => {
-    const from = (seen: string | null) =>
-      [windowRow({ first_seen: seen, first_span: "500" })];
+    const from = (seen: string | null) => [
+      windowRow({ first_seen: seen, first_span: "500" }),
+    ];
     const read = await readAccountFunding(
       chain([
         [WINDOW, () => from("5000")],

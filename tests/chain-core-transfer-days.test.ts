@@ -317,7 +317,9 @@ describe("transfers per UTC day over the transfer spans", () => {
           const value = await loadAccountFunding(env, address);
           assert.ok(value);
           assert.equal(value.first_seen_block, BASE);
-          assert.ok(value.first_funders.every((row) => row.first_block >= BASE));
+          assert.ok(
+            value.first_funders.every((row) => row.first_block >= BASE),
+          );
         }
       } finally {
         await db.query(
