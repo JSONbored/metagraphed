@@ -11,6 +11,8 @@ import { SDL } from "../generated/graphql/schema.ts";
 import {
   compareTopLevel,
   feedQuery,
+  formatReport,
+  matchesSubject,
   sameEvmPage,
   sameTurnoverWindow,
   serviceBindings,
@@ -36,6 +38,66 @@ import { mirroredRoute } from "../scripts/lib/graphql-mirrors.ts";
 
 const schema = buildSchema(SDL);
 const queryFields = schema.getQueryType()!.getFields();
+
+describe("production comparison subjects", () => {
+  test("REST paths, GraphQL queries and MCP inputs agree", () => {
+    for (const [field, argument, value] of [
+      ["domain_summary", "domain", SUBJECTS.tag],
+      ["evm_address", "h160", SUBJECTS.h160],
+      ["adapter", "slug", "gm"],
+      ["provider", "slug", SUBJECTS.slug],
+      ["provider_endpoints", "slug", SUBJECTS.slug],
+      ["extrinsic", "ref", SUBJECTS.hash],
+    ] as const) {
+      const plan = planFor(queryFields[field]);
+      assert.ok(plan?.mirrors);
+      const path = concreteRoute(plan.mirrors);
+      assert.ok(path?.split("/").includes(String(value)));
+      assert.equal(restFixturePath(plan.mirrors), path);
+      assert.ok(plan.query.includes(JSON.stringify(value)), field);
+      assert.deepEqual(toolArguments(plan.mirrors), {
+        context: SUBJECTS.context,
+        [argument]: value,
+      });
+    }
+  });
+
+  test("an empty or unrelated provider, domain or extrinsic fails", () => {
+    const slug = "opentensor";
+    const provider = { id: slug };
+    const detail = { provider };
+    const args = { slug };
+    const tool = "get_provider_detail";
+    assert.ok(matchesSubject(tool, args, [detail, detail, provider]));
+    assert.ok(!matchesSubject(tool, args, [detail, detail, {}]));
+    const endpoints = "list_provider_endpoints";
+    assert.ok(matchesSubject(endpoints, args, [detail, args, args]));
+    assert.ok(!matchesSubject(endpoints, args, [detail, {}, args]));
+    const domain = { domain: "agents" };
+    const rows = [domain, { domain: "inference" }, domain] as const;
+    assert.ok(!matchesSubject("get_domain_summary", domain, [...rows]));
+    const ref = { ref: SUBJECTS.hash };
+    const hit = { extrinsic: { extrinsic_hash: ref.ref } };
+    assert.ok(matchesSubject("get_extrinsic", ref, [hit, hit, hit]));
+    assert.ok(!matchesSubject("get_extrinsic", ref, [hit, hit, ref]));
+  });
+
+  test("the report names every unpaired operation beyond the first 20", () => {
+    const unpaired = Array.from({ length: 37 }, (_, i) => `read_${i}`);
+    const report = formatReport({
+      triples: 0,
+      compared: 0,
+      declined: [],
+      unpaired,
+      divergences: [],
+      stale: [],
+    });
+    assert.deepEqual(
+      report.split("\n").filter((line) => line.startsWith("  - ")),
+      unpaired.map((line) => `  - ${line}`),
+    );
+  });
+});
 
 describe("neuron and validator reads at a shared metagraph block", () => {
   const start = { netuid: 64, block_number: 9_724_377 };
@@ -273,7 +335,7 @@ describe("the GraphQL conformance sweep plans a real query per field", () => {
     assert.equal(concreteRoute(route), concrete);
     assert.equal(toolArguments(route).hash, hash);
     assert.equal(
-      toolArguments("/api/v1/extrinsics/{hash}").hash,
+      toolArguments("/api/v1/extrinsics/{hash}").ref,
       SUBJECTS.hash,
     );
   });
@@ -301,7 +363,7 @@ describe("the GraphQL conformance sweep plans a real query per field", () => {
   test("REST fixture paths preserve other subjects and reject unknown placeholders", () => {
     assert.equal(
       restFixturePath("/api/v1/providers/{slug}"),
-      "/api/v1/providers/opentensor-foundation",
+      "/api/v1/providers/opentensor",
     );
     assert.equal(restFixturePath("/api/v1/example/{unknown}"), null);
   });

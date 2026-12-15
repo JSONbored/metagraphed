@@ -62,8 +62,8 @@ import type {
 } from "graphql";
 import { SDL } from "../generated/graphql/schema.ts";
 import {
+  ADAPTER_SUBJECT,
   BLOCK_EVENTS_HEIGHT,
-  BLOCK_EVENTS_ROUTE,
   concreteRoute,
   EVM_TRANSACTION_SUBJECT,
   READ_QUERIES,
@@ -121,16 +121,16 @@ const ARGUMENT_FIXTURES: Record<string, unknown> = {
   coldkey: "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3",
   address: "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3",
   ref: "4200000",
-  slug: "opentensor-foundation",
-  provider: "opentensor-foundation",
+  slug: SUBJECTS.slug,
+  provider: SUBJECTS.slug,
   id: "sn-64-docs",
   date: "2026-08-01",
-  tag: "inference",
+  tag: SUBJECTS.tag,
   q: "inference",
   query: "inference",
-  hash: `0x${"a".repeat(64)}`,
-  h160: `0x${"a".repeat(40)}`,
-  surface_id: "sn-64-docs",
+  hash: SUBJECTS.hash,
+  h160: SUBJECTS.h160,
+  surface_id: SUBJECTS.surface_id,
   crowdloan_id: 0,
   netuids: SUBJECTS.netuids,
   hotkeys: SUBJECTS.hotkeys,
@@ -148,11 +148,9 @@ const ARGUMENT_FIXTURES: Record<string, unknown> = {
  */
 const FIELD_ARGUMENT_FIXTURES: Record<string, Record<string, unknown>> = {
   saved_query: { id: "subnet-leaderboard" },
-  fixture: { surface_id: "allways-api-health" },
-  adapter: { slug: "gm" },
-  provider: { id: "academia" },
-  provider_endpoints: { slug: "opentensor" },
-  provider_detail: { slug: "opentensor" },
+  adapter: { slug: ADAPTER_SUBJECT.slug },
+  provider: { id: SUBJECTS.slug },
+  extrinsic: { ref: SUBJECTS.hash },
   evm_transaction: { hash: EVM_TRANSACTION_SUBJECT.hash },
   block_chain_events: { block_number: BLOCK_EVENTS_HEIGHT },
 };
@@ -332,15 +330,9 @@ export async function execute(
 
 export function restFixturePath(path: string): string | null {
   const concrete = concreteRoute(path);
-  if (concrete && concrete.includes("?")) return concrete;
-  if (path === EVM_TRANSACTION_SUBJECT.route || path === BLOCK_EVENTS_ROUTE)
-    return concrete;
+  if (concrete) return concrete;
   let resolved = path;
-  const fixtures =
-    path === "/api/v1/adapters/{slug}"
-      ? FIELD_ARGUMENT_FIXTURES.adapter
-      : ARGUMENT_FIXTURES;
-  for (const [name, value] of Object.entries(fixtures)) {
+  for (const [name, value] of Object.entries(ARGUMENT_FIXTURES)) {
     resolved = resolved.split(`{${name}}`).join(String(value));
   }
   return /\{[a-z_0-9]+\}/.test(resolved) ? null : resolved;
