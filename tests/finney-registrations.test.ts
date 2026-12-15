@@ -125,7 +125,10 @@ test("only the hourly observation can skip the normal publication path", () => {
     OBSERVED_BLOCK: "${{ needs.membership.outputs.block }}",
     OBSERVED_HASH: "${{ needs.membership.outputs.hash }}",
   });
-  assert.equal(runtime.steps.at(-1).run, "node scripts/check-finney-runtime.ts");
+  assert.equal(
+    runtime.steps.at(-1).run,
+    "node scripts/check-finney-runtime.ts",
+  );
   assert.deepEqual(membership.permissions, { contents: "read" });
   assert.doesNotMatch(JSON.stringify(membership), /secrets\.|id-token/);
   assert.match(
