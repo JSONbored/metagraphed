@@ -227,6 +227,7 @@ export const SUBNET_CONVICTION_FIELD_SOURCES = {
   leaderboard: { kind: "reconstructed", storage: null },
   // The top of that leaderboard, so it inherits the extrapolation.
   king: { kind: "reconstructed", storage: null },
+  ownership: { kind: "reconstructed", storage: null },
   count: { kind: "reconstructed", storage: null },
   // Read at `queried_at_block` beside the locks, and what each row's
   // `is_subnet_owner_hotkey` is compared against.

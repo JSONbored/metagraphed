@@ -5430,7 +5430,7 @@ export type Query = {
   subnet_concentration: SubnetConcentration;
   /** Per-subnet per-day stake and emission concentration trend from the neuron_daily rollup over a 7d/30d/90d window (default 30d): each day's stake/emission Gini, Nakamoto coefficient, and top-10% share, newest first; a subnet with no daily rollup resolves to a schema-stable empty series (point_count 0), never null. Mirrors GET /api/v1/subnets/{netuid}/concentration/history. */
   subnet_concentration_history: SubnetConcentrationHistory;
-  /** Live per-subnet conviction leaderboard (#6638, part of the conviction/ownership-contest tracker epic #4302) -- who currently holds the most rolled conviction, i.e. how close the subnet is to an automatic ownership flip. Companion to subnet_ownership_history (that's the event log of past flips; this is the current standings). A subnet with no active challengers/owner lock returns an empty leaderboard. Reaches the Postgres-only all-events tier directly; an out-of-range netuid or an unavailable tier is a GraphQL error, never a silent empty leaderboard. Mirrors GET /api/v1/subnets/{netuid}/conviction. */
+  /** Finalized conviction leaderboard, controlling wallets and eligibility for a change of subnet owner. A leading hotkey alone does not confirm a transfer. Mirrors GET /api/v1/subnets/{netuid}/conviction. */
   subnet_conviction: SubnetConviction;
   /** What one subnet says it takes to participate, and what the chain charges to enter. Three kinds of number that are not interchangeable: `entry_cost` is measured on chain and exact (the registration burn and the validator permit/earning floors, re-served from the routes that already compute them); `declared_compute` is what the subnet's own min_compute file SAYS, from a template that is filled in inconsistently; `earnings` is what miners there actually earned, projected from miner-fairness so a floor-to-run never appears without it. NO COST PER DAY IS PUBLISHED — of the 18 registered declarations 5 ask for a GPU, so crossing the fleet with a rental rate priced hardware most subnets never asked for. The GPU answer is four-valued: required, not-required, declared-inconsistently (a `required: False` beside a non-zero minimum VRAM, never coerced to either boolean) and null (no declaration read at all, which is the state most subnets are in). Mirrors GET /api/v1/subnets/{netuid}/cost-to-participate. */
   subnet_cost_to_participate: SubnetCostToParticipate;
@@ -5500,7 +5500,7 @@ export type Query = {
   subnet_owner_capture: SubnetOwnerCapture;
   /** Current owner keys, child keys and one-hop accounts with on-chain evidence, coverage and limitations. A transfer alone does not establish common ownership. Mirrors GET /api/v1/subnets/{netuid}/owner-links. */
   subnet_owner_links: SubnetOwnerLinks;
-  /** Every automatic ownership transfer one subnet has undergone (#6637, part of the conviction/ownership-contest tracker epic #4302), decoded from the chain_events SubnetOwnerChanged stream -- Bittensor subnet ownership is a permissionless, conviction-weighted contest that transfers automatically once a challenger's conviction overtakes the incumbent owner's, no vote required. A subnet that has never changed hands returns an empty list. Reaches the all-events tier directly (no D1 predecessor) and falls to the R2 lakehouse reader when that tier cannot answer, the same two tiers REST and MCP use; an out-of-range netuid is a GraphQL error, and so is a tier failure the lakehouse cannot cover either -- never a silent empty list. Mirrors GET /api/v1/subnets/{netuid}/ownership-history. */
+  /** Recorded subnet ownership changes with their evidence sources. See subnet_conviction for current support and eligibility. Mirrors GET /api/v1/subnets/{netuid}/ownership-history. */
   subnet_ownership_history: SubnetOwnershipHistory;
   /** Per-subnet reward-distribution and score-spread card over the current neurons snapshot: incentive/dividends concentration plus p10–p90 trust/consensus/validator_trust; a subnet with no neurons resolves to a schema-stable zeroed card (metric blocks null), never null. Mirrors GET /api/v1/subnets/{netuid}/performance. */
   subnet_performance: SubnetPerformance;
@@ -8448,7 +8448,7 @@ export type SubnetConcentrationHistoryPoint = {
   stake_top_10pct_share?: Maybe<Scalars['Float']['output']>;
 };
 
-/** Live per-subnet conviction leaderboard -- who currently holds the most rolled conviction, rolled forward from a periodically-captured snapshot using the current live-queried unlock_rate/maturity_rate. Mirrors GET /api/v1/subnets/{netuid}/conviction. */
+/** Conviction at a finalized block. Ownership is null when runtime rules or required inputs cannot be verified. Locked mass and conviction use raw alpha units. */
 export type SubnetConviction = {
   __typename?: 'SubnetConviction';
   count: Scalars['Int']['output'];
@@ -8462,6 +8462,7 @@ export type SubnetConviction = {
   netuid: Scalars['Int']['output'];
   /** The subnet's SubtensorModule.SubnetOwnerHotkey at queried_at_block, the key each row's is_subnet_owner_hotkey is compared against. Null when it could not be read. */
   owner_hotkey?: Maybe<Scalars['String']['output']>;
+  ownership?: Maybe<SubnetConvictionOwnership>;
   queried_at_block?: Maybe<Scalars['Int']['output']>;
   schema_version: Scalars['Int']['output'];
   unlock_rate?: Maybe<Scalars['Float']['output']>;
@@ -8476,6 +8477,27 @@ export type SubnetConvictionArtifactLeaderboard = {
   /** True when this hotkey is the subnet's SubtensorModule.SubnetOwnerHotkey at queried_at_block, whichever map holds its lock. Null when the owner hotkey could not be read, never false for an unknown owner. */
   is_subnet_owner_hotkey?: Maybe<Scalars['Boolean']['output']>;
   locked_mass?: Maybe<Scalars['Float']['output']>;
+};
+
+/** Finalized snapshot. Raw amounts are billionths of alpha. The leader alone must strictly exceed the threshold. Only a chain event confirms a transfer. */
+export type SubnetConvictionOwnership = {
+  __typename?: 'SubnetConvictionOwnership';
+  alpha_out_raw: Scalars['String']['output'];
+  block_hash: Scalars['String']['output'];
+  burned_alpha_raw: Scalars['String']['output'];
+  eligible_alpha_raw: Scalars['String']['output'];
+  /** First block meeting the subnet age rule. */
+  eligible_at: Scalars['Int']['output'];
+  /** Threshold minus leading conviction in alpha. Negative above it. */
+  gap_alpha?: Maybe<Scalars['Float']['output']>;
+  leader_coldkey?: Maybe<Scalars['String']['output']>;
+  leader_percent?: Maybe<Scalars['Float']['output']>;
+  owner_coldkey: Scalars['String']['output'];
+  protocol_alpha_raw: Scalars['String']['output'];
+  registered_at: Scalars['Int']['output'];
+  spec_version: Scalars['Int']['output'];
+  status: Scalars['String']['output'];
+  threshold_percent: Scalars['Float']['output'];
 };
 
 /** What one subnet says it takes to participate, and what the chain charges to enter. Three kinds of number, not interchangeable: `entry_cost` is measured on chain and exact; `declared_compute` is what the subnet's own min_compute file SAYS, from a template that is filled in inconsistently; `earnings` is what miners there actually earned. NO COST PER DAY IS PUBLISHED — of the 18 registered declarations 5 ask for a GPU, so crossing the fleet with a rental rate priced hardware most subnets never asked for. A declared minimum is the floor to RUN, not the spec to EARN. Mirrors GET /api/v1/subnets/{netuid}/cost-to-participate. */
@@ -11898,6 +11920,7 @@ export type ResolversTypes = ResolversObject<{
   SubnetConcentrationHistoryPoint: ResolverTypeWrapper<SubnetConcentrationHistoryPoint>;
   SubnetConviction: ResolverTypeWrapper<SubnetConviction>;
   SubnetConvictionArtifactLeaderboard: ResolverTypeWrapper<SubnetConvictionArtifactLeaderboard>;
+  SubnetConvictionOwnership: ResolverTypeWrapper<SubnetConvictionOwnership>;
   SubnetCostToParticipate: ResolverTypeWrapper<SubnetCostToParticipate>;
   SubnetDeclaredCompute: ResolverTypeWrapper<SubnetDeclaredCompute>;
   SubnetDeclaredComputeSpec: ResolverTypeWrapper<SubnetDeclaredComputeSpec>;
@@ -12519,6 +12542,7 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetConcentrationHistoryPoint: SubnetConcentrationHistoryPoint;
   SubnetConviction: SubnetConviction;
   SubnetConvictionArtifactLeaderboard: SubnetConvictionArtifactLeaderboard;
+  SubnetConvictionOwnership: SubnetConvictionOwnership;
   SubnetCostToParticipate: SubnetCostToParticipate;
   SubnetDeclaredCompute: SubnetDeclaredCompute;
   SubnetDeclaredComputeSpec: SubnetDeclaredComputeSpec;
@@ -17527,6 +17551,7 @@ export type SubnetConvictionResolvers<ContextType = GqlContext, ParentType exten
   maturity_rate?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   owner_hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  ownership?: Resolver<Maybe<ResolversTypes['SubnetConvictionOwnership']>, ParentType, ContextType>;
   queried_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   unlock_rate?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -17538,6 +17563,23 @@ export type SubnetConvictionArtifactLeaderboardResolvers<ContextType = GqlContex
   is_owner?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   is_subnet_owner_hotkey?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   locked_mass?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
+export type SubnetConvictionOwnershipResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetConvictionOwnership'] = ResolversParentTypes['SubnetConvictionOwnership']> = ResolversObject<{
+  alpha_out_raw?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  block_hash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  burned_alpha_raw?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  eligible_alpha_raw?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  eligible_at?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  gap_alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  leader_coldkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  leader_percent?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  owner_coldkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  protocol_alpha_raw?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  registered_at?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  spec_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  threshold_percent?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 }>;
 
 export type SubnetCostToParticipateResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetCostToParticipate'] = ResolversParentTypes['SubnetCostToParticipate']> = ResolversObject<{
@@ -20066,6 +20108,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetConcentrationHistoryPoint?: SubnetConcentrationHistoryPointResolvers<ContextType>;
   SubnetConviction?: SubnetConvictionResolvers<ContextType>;
   SubnetConvictionArtifactLeaderboard?: SubnetConvictionArtifactLeaderboardResolvers<ContextType>;
+  SubnetConvictionOwnership?: SubnetConvictionOwnershipResolvers<ContextType>;
   SubnetCostToParticipate?: SubnetCostToParticipateResolvers<ContextType>;
   SubnetDeclaredCompute?: SubnetDeclaredComputeResolvers<ContextType>;
   SubnetDeclaredComputeSpec?: SubnetDeclaredComputeSpecResolvers<ContextType>;

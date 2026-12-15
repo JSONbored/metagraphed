@@ -29,6 +29,43 @@ const SubnetConvictionEntrySchema = z
   })
   .strict();
 
+const OwnershipAssessmentSchema = z
+  .object({
+    block_hash: z.string(),
+    spec_version: z.int(),
+    owner_coldkey: z.string(),
+    leader_coldkey: z.string().nullable(),
+    registered_at: z.int(),
+    eligible_at: z.int().describe("First block meeting the subnet age rule."),
+    alpha_out_raw: z.string(),
+    protocol_alpha_raw: z.string(),
+    burned_alpha_raw: z.string(),
+    eligible_alpha_raw: z.string(),
+    threshold_percent: z.number(),
+    leader_percent: z.number().nullable(),
+    gap_alpha: z
+      .number()
+      .nullable()
+      .describe(
+        "Threshold minus leading conviction in alpha. Negative above it.",
+      ),
+    status: z.enum([
+      "no_locks",
+      "owner_leads",
+      "age_restricted",
+      "no_eligible_alpha",
+      "below_threshold",
+      "at_boundary",
+      "threshold_exceeded",
+    ]),
+  })
+  .strict()
+  .describe(
+    "Finalized snapshot. Raw amounts are billionths of alpha. The leader alone must strictly exceed the threshold. Only a chain event confirms a transfer.",
+  );
+
+export type OwnershipAssessment = z.infer<typeof OwnershipAssessmentSchema>;
+
 export const SubnetConvictionArtifactSchema = z
   .object({
     schema_version: z.int(),
@@ -46,6 +83,7 @@ export const SubnetConvictionArtifactSchema = z
       ),
     count: z.int().min(0),
     leaderboard: z.array(SubnetConvictionEntrySchema),
+    ownership: OwnershipAssessmentSchema.nullable().optional(),
     // #9108. Every leaderboard row is an extrapolation to `queried_at_block`,
     // not a reading at it -- this is where the response says so.
     field_sources: FieldSourcesSchema,
@@ -57,7 +95,7 @@ export const SubnetConvictionArtifactSchema = z
   })
   .strict()
   .describe(
-    "Live per-subnet conviction leaderboard -- who currently holds the most rolled conviction, rolled forward from a periodically-captured snapshot using the current live-queried unlock_rate/maturity_rate. Mirrors GET /api/v1/subnets/{netuid}/conviction.",
+    "Conviction at a finalized block. Ownership is null when runtime rules or required inputs cannot be verified. Locked mass and conviction use raw alpha units.",
   );
 export type SubnetConvictionArtifact = z.infer<
   typeof SubnetConvictionArtifactSchema

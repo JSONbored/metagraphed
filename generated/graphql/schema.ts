@@ -1136,12 +1136,12 @@ type Query {
   subnet_turnover(netuid: Int!, window: String, changes: Boolean): SubnetTurnover!
 
   """
-  Every automatic ownership transfer one subnet has undergone (#6637, part of the conviction/ownership-contest tracker epic #4302), decoded from the chain_events SubnetOwnerChanged stream -- Bittensor subnet ownership is a permissionless, conviction-weighted contest that transfers automatically once a challenger's conviction overtakes the incumbent owner's, no vote required. A subnet that has never changed hands returns an empty list. Reaches the all-events tier directly (no D1 predecessor) and falls to the R2 lakehouse reader when that tier cannot answer, the same two tiers REST and MCP use; an out-of-range netuid is a GraphQL error, and so is a tier failure the lakehouse cannot cover either -- never a silent empty list. Mirrors GET /api/v1/subnets/{netuid}/ownership-history.
+  Recorded subnet ownership changes with their evidence sources. See subnet_conviction for current support and eligibility. Mirrors GET /api/v1/subnets/{netuid}/ownership-history.
   """
   subnet_ownership_history(netuid: Int!): SubnetOwnershipHistory!
 
   """
-  Live per-subnet conviction leaderboard (#6638, part of the conviction/ownership-contest tracker epic #4302) -- who currently holds the most rolled conviction, i.e. how close the subnet is to an automatic ownership flip. Companion to subnet_ownership_history (that's the event log of past flips; this is the current standings). A subnet with no active challengers/owner lock returns an empty leaderboard. Reaches the Postgres-only all-events tier directly; an out-of-range netuid or an unavailable tier is a GraphQL error, never a silent empty leaderboard. Mirrors GET /api/v1/subnets/{netuid}/conviction.
+  Finalized conviction leaderboard, controlling wallets and eligibility for a change of subnet owner. A leading hotkey alone does not confirm a transfer. Mirrors GET /api/v1/subnets/{netuid}/conviction.
   """
   subnet_conviction(netuid: Int!): SubnetConviction!
 
@@ -12160,7 +12160,7 @@ type SubnetOwnershipHistoryArtifactOwnershipChanges {
 }
 
 """
-Live per-subnet conviction leaderboard -- who currently holds the most rolled conviction, rolled forward from a periodically-captured snapshot using the current live-queried unlock_rate/maturity_rate. Mirrors GET /api/v1/subnets/{netuid}/conviction.
+Conviction at a finalized block. Ownership is null when runtime rules or required inputs cannot be verified. Locked mass and conviction use raw alpha units.
 """
 type SubnetConviction {
   schema_version: Int!
@@ -12176,6 +12176,7 @@ type SubnetConviction {
   owner_hotkey: String
   count: Int!
   leaderboard: [SubnetConvictionArtifactLeaderboard!]!
+  ownership: SubnetConvictionOwnership
 
   """
   Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.
@@ -12202,6 +12203,30 @@ type SubnetConvictionArtifactLeaderboard {
   is_subnet_owner_hotkey: Boolean
   locked_mass: Float
   conviction: Float
+}
+
+"""
+Finalized snapshot. Raw amounts are billionths of alpha. The leader alone must strictly exceed the threshold. Only a chain event confirms a transfer.
+"""
+type SubnetConvictionOwnership {
+  block_hash: String!
+  spec_version: Int!
+  owner_coldkey: String!
+  leader_coldkey: String
+  registered_at: Int!
+
+  """First block meeting the subnet age rule."""
+  eligible_at: Int!
+  alpha_out_raw: String!
+  protocol_alpha_raw: String!
+  burned_alpha_raw: String!
+  eligible_alpha_raw: String!
+  threshold_percent: Float!
+  leader_percent: Float
+
+  """Threshold minus leading conviction in alpha. Negative above it."""
+  gap_alpha: Float
+  status: String!
 }
 
 """

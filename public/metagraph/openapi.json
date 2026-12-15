@@ -12463,6 +12463,22 @@
             "maturity_rate": 1,
             "netuid": 7,
             "owner_hotkey": "example",
+            "ownership": {
+              "alpha_out_raw": "example",
+              "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "burned_alpha_raw": "example",
+              "eligible_alpha_raw": "example",
+              "eligible_at": 1,
+              "gap_alpha": 0.5,
+              "leader_coldkey": "example",
+              "leader_percent": 0.5,
+              "owner_coldkey": "example",
+              "protocol_alpha_raw": "example",
+              "registered_at": 1,
+              "spec_version": 1,
+              "status": "no_locks",
+              "threshold_percent": 0.5
+            },
             "queried_at_block": 5000000,
             "schema_version": 1,
             "unlock_rate": 1
@@ -59167,7 +59183,7 @@
       },
       "SubnetConvictionArtifact": {
         "additionalProperties": false,
-        "description": "Live per-subnet conviction leaderboard -- who currently holds the most rolled conviction, rolled forward from a periodically-captured snapshot using the current live-queried unlock_rate/maturity_rate. Mirrors GET /api/v1/subnets/{netuid}/conviction.",
+        "description": "Conviction at a finalized block. Ownership is null when runtime rules or required inputs cannot be verified. Locked mass and conviction use raw alpha units.",
         "properties": {
           "count": {
             "maximum": 9007199254740991,
@@ -59273,6 +59289,104 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "ownership": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "description": "Finalized snapshot. Raw amounts are billionths of alpha. The leader alone must strictly exceed the threshold. Only a chain event confirms a transfer.",
+                "properties": {
+                  "alpha_out_raw": {
+                    "type": "string"
+                  },
+                  "block_hash": {
+                    "type": "string"
+                  },
+                  "burned_alpha_raw": {
+                    "type": "string"
+                  },
+                  "eligible_alpha_raw": {
+                    "type": "string"
+                  },
+                  "eligible_at": {
+                    "description": "First block meeting the subnet age rule.",
+                    "maximum": 9007199254740991,
+                    "minimum": -9007199254740991,
+                    "type": "integer"
+                  },
+                  "gap_alpha": {
+                    "description": "Threshold minus leading conviction in alpha. Negative above it.",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "leader_coldkey": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "leader_percent": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "owner_coldkey": {
+                    "type": "string"
+                  },
+                  "protocol_alpha_raw": {
+                    "type": "string"
+                  },
+                  "registered_at": {
+                    "maximum": 9007199254740991,
+                    "minimum": -9007199254740991,
+                    "type": "integer"
+                  },
+                  "spec_version": {
+                    "maximum": 9007199254740991,
+                    "minimum": -9007199254740991,
+                    "type": "integer"
+                  },
+                  "status": {
+                    "enum": [
+                      "no_locks",
+                      "owner_leads",
+                      "age_restricted",
+                      "no_eligible_alpha",
+                      "below_threshold",
+                      "at_boundary",
+                      "threshold_exceeded"
+                    ],
+                    "type": "string"
+                  },
+                  "threshold_percent": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "block_hash",
+                  "spec_version",
+                  "owner_coldkey",
+                  "leader_coldkey",
+                  "registered_at",
+                  "eligible_at",
+                  "alpha_out_raw",
+                  "protocol_alpha_raw",
+                  "burned_alpha_raw",
+                  "eligible_alpha_raw",
+                  "threshold_percent",
+                  "leader_percent",
+                  "gap_alpha",
+                  "status"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "queried_at_block": {

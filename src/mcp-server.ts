@@ -4001,6 +4001,7 @@ function narrowConviction(data: Row | null, netuid: number) {
     maturity_rate: data?.maturity_rate ?? null,
     king: data?.king ?? null,
     owner_hotkey: data?.owner_hotkey ?? null,
+    ownership: data?.ownership ?? null,
     count: data?.count ?? 0,
     leaderboard: Array.isArray(data?.leaderboard) ? data.leaderboard : [],
     // #9794. This narrowing dropped it, so the MCP tool served LESS than REST
@@ -12106,16 +12107,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     name: "get_subnet_ownership_history",
     title: "Get a subnet's ownership-change history",
     description:
-      "Fetch every automatic ownership transfer one subnet has undergone " +
-      "(#6637, part of the conviction/ownership-contest tracker epic #4302), " +
-      "decoded from the chain_events SubnetOwnerChanged stream. Bittensor " +
-      "subnet ownership is a permissionless, conviction-weighted contest " +
-      "that runs continuously — any account can lock alpha to a hotkey to " +
-      "build conviction, and once a challenger's conviction overtakes the " +
-      "incumbent owner's, ownership transfers automatically (no vote, no " +
-      "owner cooperation required). A subnet that has never changed hands " +
-      "returns an empty list, not an error. Mirrors GET " +
-      "/api/v1/subnets/{netuid}/ownership-history.",
+      "Read recorded ownership changes and their sources, including re-registrations and coldkey swaps. See get_subnet_conviction for current eligibility. Mirrors GET /api/v1/subnets/{netuid}/ownership-history.",
     inputSchema: inputJsonSchema(GetSubnetOwnershipHistoryInputSchema),
     async handler(
       args: z.infer<typeof GetSubnetOwnershipHistoryInputSchema>,
@@ -12129,17 +12121,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     name: "get_subnet_conviction",
     title: "Get a subnet's live conviction leaderboard",
     description:
-      "Fetch the live per-subnet conviction leaderboard (#6638, part of " +
-      "the conviction/ownership-contest tracker epic #4302) — who " +
-      "currently holds the most rolled conviction, i.e. how close the " +
-      "subnet is to an automatic ownership flip. Companion to " +
-      "get_subnet_ownership_history (that's the event log of past flips; " +
-      "this is the current standings). Rolled forward from a periodically-" +
-      "captured snapshot using the CURRENT live-queried unlock_rate/" +
-      "maturity_rate — never a hardcoded figure, both are independently " +
-      "governance-adjustable. A subnet with no active challengers/owner " +
-      "lock returns an empty leaderboard, not an error. Mirrors GET " +
-      "/api/v1/subnets/{netuid}/conviction.",
+      "Read the finalized conviction leaderboard, controlling wallets, subnet age, eligible alpha and distance to the strict ownership threshold. Unknown ownership evidence returns null. A lead does not confirm a transfer. See get_subnet_ownership_history for recorded changes. Mirrors GET /api/v1/subnets/{netuid}/conviction.",
     inputSchema: inputJsonSchema(GetSubnetConvictionInputSchema),
     async handler(
       args: z.infer<typeof GetSubnetConvictionInputSchema>,

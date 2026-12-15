@@ -15130,7 +15130,7 @@ export interface components {
             /** @description True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded. */
             window_truncated?: boolean | null;
         };
-        /** @description Live per-subnet conviction leaderboard -- who currently holds the most rolled conviction, rolled forward from a periodically-captured snapshot using the current live-queried unlock_rate/maturity_rate. Mirrors GET /api/v1/subnets/{netuid}/conviction. */
+        /** @description Conviction at a finalized block. Ownership is null when runtime rules or required inputs cannot be verified. Locked mass and conviction use raw alpha units. */
         SubnetConvictionArtifact: {
             count: number;
             /** @description Present ONLY when the tier could not answer. All three surfaces publish the SAME marked empty for this route (#11423); an empty result WITHOUT it is a measurement. */
@@ -15159,6 +15159,25 @@ export interface components {
             netuid: number;
             /** @description The subnet's SubtensorModule.SubnetOwnerHotkey at queried_at_block, the key each row's is_subnet_owner_hotkey is compared against. Null when it could not be read. */
             owner_hotkey?: string | null;
+            ownership?: {
+                alpha_out_raw: string;
+                block_hash: string;
+                burned_alpha_raw: string;
+                eligible_alpha_raw: string;
+                /** @description First block meeting the subnet age rule. */
+                eligible_at: number;
+                /** @description Threshold minus leading conviction in alpha. Negative above it. */
+                gap_alpha: number | null;
+                leader_coldkey: string | null;
+                leader_percent: number | null;
+                owner_coldkey: string;
+                protocol_alpha_raw: string;
+                registered_at: number;
+                spec_version: number;
+                /** @enum {string} */
+                status: "no_locks" | "owner_leads" | "age_restricted" | "no_eligible_alpha" | "below_threshold" | "at_boundary" | "threshold_exceeded";
+                threshold_percent: number;
+            } | null;
             queried_at_block?: number | null;
             schema_version: number;
             unlock_rate?: components["schemas"]["ChainU64"] | null;
@@ -54355,6 +54374,22 @@ export interface operations {
                      *         "maturity_rate": 1,
                      *         "netuid": 7,
                      *         "owner_hotkey": "example",
+                     *         "ownership": {
+                     *           "alpha_out_raw": "example",
+                     *           "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "burned_alpha_raw": "example",
+                     *           "eligible_alpha_raw": "example",
+                     *           "eligible_at": 1,
+                     *           "gap_alpha": 0.5,
+                     *           "leader_coldkey": "example",
+                     *           "leader_percent": 0.5,
+                     *           "owner_coldkey": "example",
+                     *           "protocol_alpha_raw": "example",
+                     *           "registered_at": 1,
+                     *           "spec_version": 1,
+                     *           "status": "no_locks",
+                     *           "threshold_percent": 0.5
+                     *         },
                      *         "queried_at_block": 5000000,
                      *         "schema_version": 1,
                      *         "unlock_rate": 1

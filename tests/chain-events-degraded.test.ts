@@ -224,9 +224,11 @@ describe("coldTierChainEventsPayload", () => {
       const result =
         body.method === "chain_getHeader"
           ? { number: "0x85d1db" }
-          : body.method === "state_getKeysPaged"
-            ? []
-            : null;
+          : body.method === "chain_getFinalizedHead"
+            ? `0x${"ab".repeat(32)}`
+            : body.method === "state_getKeysPaged"
+              ? []
+              : null;
       return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }));
     }) as unknown as typeof fetch;
     try {
@@ -550,9 +552,11 @@ describe("branches with no network-aware reader decline off mainnet", () => {
       const result =
         body.method === "chain_getHeader"
           ? { number: "0x85d1db" }
-          : body.method === "state_getKeysPaged"
-            ? []
-            : null;
+          : body.method === "chain_getFinalizedHead"
+            ? `0x${"ab".repeat(32)}`
+            : body.method === "state_getKeysPaged"
+              ? []
+              : null;
       return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }));
     }) as unknown as typeof fetch;
     const url = new URL("https://api.metagraph.sh/api/v1/subnets/7/conviction");

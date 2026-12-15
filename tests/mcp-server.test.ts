@@ -5735,9 +5735,11 @@ describe("MCP get_subnet_conviction falls back to the live chain tier (#9319)", 
       const result =
         body.method === "chain_getHeader"
           ? { number: "0x85d1db" }
-          : body.method === "state_getKeysPaged"
-            ? []
-            : null;
+          : body.method === "chain_getFinalizedHead"
+            ? `0x${"ab".repeat(32)}`
+            : body.method === "state_getKeysPaged"
+              ? []
+              : null;
       return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }));
     }) as unknown as typeof fetch;
     try {
@@ -5793,6 +5795,22 @@ describe("MCP get_subnet_conviction (DATA_API binding)", () => {
         unlock_rate: 934866,
         maturity_rate: 311622,
         king: "5CsvRJXuR955WojnGMdok1hbhffZyB4N5ocrv82f3p5A2zVp",
+        ownership: {
+          block_hash: `0x${"ef".repeat(32)}`,
+          spec_version: 502,
+          owner_coldkey: "owner",
+          leader_coldkey: "leader",
+          registered_at: 1,
+          eligible_at: 2629801,
+          alpha_out_raw: "110000000000",
+          protocol_alpha_raw: "9000000000",
+          burned_alpha_raw: "1000000000",
+          eligible_alpha_raw: "100000000000",
+          threshold_percent: 18,
+          leader_percent: 5.76894849763,
+          gap_alpha: 12.23105150237,
+          status: "below_threshold",
+        },
         count: 1,
         leaderboard: [
           {
@@ -5814,6 +5832,8 @@ describe("MCP get_subnet_conviction (DATA_API binding)", () => {
     assert.equal(out.netuid, 1);
     assert.equal(out.unlock_rate, 934866);
     assert.equal(out.king, "5CsvRJXuR955WojnGMdok1hbhffZyB4N5ocrv82f3p5A2zVp");
+    assert.equal(out.ownership.eligible_alpha_raw, "100000000000");
+    assert.equal(out.ownership.status, "below_threshold");
     // A payload from before the owner-hotkey field narrows to a null, never
     // to a missing key the published outputSchema would have to tolerate.
     assert.equal(out.owner_hotkey, null);
