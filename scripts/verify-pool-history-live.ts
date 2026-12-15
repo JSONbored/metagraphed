@@ -39,7 +39,9 @@ const subjects = [
     ]
   }
 ];
-const empty = encodeAccountId32(new Uint8Array(32))!;
+// The all-zero AccountId has real observations on some subnets.
+const zeroKey = encodeAccountId32(new Uint8Array(32))!;
+const empty = encodeAccountId32(createHash("sha256").update("absent-pool-probe-v1").digest())!;
 type Point = {
   block_number: number;
   epoch_block: number;
@@ -269,6 +271,13 @@ if (phase === "pool-inventory") {
     const absent = await page({ netuid, hotkey: empty, before, limit: 1 }, true);
     assert.equal(absent.history[0].alpha, null);
     assert.equal(absent.history[0].shares, null);
+    await verify(netuid, empty, absent.history[0]);
+    if (netuid === 18) {
+      const observed = await page({ netuid, hotkey: zeroKey, before: 9725807, limit: 1 }, true);
+      assert.equal(observed.history[0].block_number, 9725806);
+      assert.equal(observed.history[0].alpha, "294212376907");
+      await verify(netuid, zeroKey, observed.history[0]);
+    }
     await verify(netuid, hotkey, records[0]!);
     await verify(netuid, hotkey, oldest);
     for (const epoch of epochs) {
