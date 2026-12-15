@@ -101,6 +101,25 @@ export const DEREGISTRATION_HISTORY_TABLE = SUBNET_DEREGISTRATION_DAILY_TABLE;
  */
 export const DEREGISTRATION_HISTORY_FIRST_DAY = "2026-08-10";
 
+const DAY_MS = 86_400_000;
+
+interface PageArgs {
+  window?: string;
+  before?: string | null;
+  nowMs?: number;
+}
+
+function bounds({ window = "30d", before, nowMs = Date.now() }: PageArgs) {
+  const days = DEREGISTRATION_HISTORY_WINDOW_DAYS[window];
+  if (!Number.isInteger(days)) return null;
+  const end = before == null ? nowMs : Date.parse(before) - DAY_MS;
+  return {
+    since: utcDay(end - days * DAY_MS),
+    through: utcDay(end),
+    exclusive: utcDay(end + DAY_MS),
+  };
+}
+
 /**
  * Every subnet's stored inputs for the days in the window, oldest first.
  *
@@ -110,19 +129,15 @@ export const DEREGISTRATION_HISTORY_FIRST_DAY = "2026-08-10";
  */
 export async function loadDeregistrationHistory(
   db: DeregistrationHistoryDb | null | undefined,
-  {
-    window = "30d",
-    nowMs = Date.now(),
-  }: { window?: string; nowMs?: number } = {},
+  args: PageArgs = {},
   env?: unknown,
 ): Promise<Row[] | null> {
-  const days = DEREGISTRATION_HISTORY_WINDOW_DAYS[window];
-  if (days === undefined) return null;
-  // The state schema's metagraph once the producer has observed it (ADR 0029
-  // phase 2); its failure is this route's, not a reason to read the table.
+  const span = bounds(args);
+  if (!span) return null;
   try {
     const held = await selectedSubnetStateStore(env)?.deregistrationDays(
-      utcDay(nowMs - days * 86_400_000),
+      span.since,
+      span.exclusive,
     );
     if (held) return held;
   } catch {
@@ -134,13 +149,63 @@ export async function loadDeregistrationHistory(
       `SELECT snapshot_date, netuid, moving_price, registered_at_block,` +
         ` subnet_mechanism, network_immunity_period, pinned_block, captured_at` +
         ` FROM ${DEREGISTRATION_HISTORY_TABLE}` +
-        ` WHERE snapshot_date >= ?` +
+        ` WHERE snapshot_date >= ? AND snapshot_date < ?` +
         ` ORDER BY snapshot_date ASC, netuid ASC`,
-      [utcDay(nowMs - days * 86_400_000)],
+      [span.since, span.exclusive],
     );
   } catch {
     return null;
   }
+}
+
+interface Page {
+  rows: Row[];
+  since: string;
+  through: string;
+  next_before: string | null;
+}
+
+// Probe the network, including registrations that predate a reused netuid.
+// An empty page for one subnet is not evidence that older data is absent.
+export async function loadDeregistrationPage(
+  db: DeregistrationHistoryDb | null | undefined,
+  args: PageArgs,
+  env?: unknown,
+): Promise<Page | null> {
+  const request = { nowMs: Date.now(), ...args };
+  const span = bounds(request);
+  if (!span) return null;
+  const rows = await loadDeregistrationHistory(db, request, env);
+  if (!rows) return null;
+  const { since, through } = span;
+  try {
+    const state = selectedSubnetStateStore(env);
+    let prior: string | null = null;
+    if (state?.priorDeregistrationDay) {
+      prior = await state.priorDeregistrationDay(since);
+    } else if (db?.query) {
+      const [row] = await db.query<{ prior: string | null }>(
+        `SELECT max(snapshot_date) AS prior FROM ${DEREGISTRATION_HISTORY_TABLE} WHERE snapshot_date < ?`,
+        [since],
+      );
+      prior = row?.prior ?? null;
+    }
+    const next = prior == null ? null : utcDay(Date.parse(prior) + DAY_MS);
+    return { rows, since, through, next_before: next };
+  } catch {
+    return null;
+  }
+}
+
+export function deregistrationPage(
+  page: Page | null,
+  netuid: number,
+  window: string,
+) {
+  if (!page)
+    return declineDeregistrationHistory("unavailable", netuid, { window });
+  const { rows, ...dates } = page;
+  return { ...buildDeregistrationHistory(rows, netuid, { window }), ...dates };
 }
 
 /** One day's rows, in load order, keyed by day and kept in that order. */
@@ -174,6 +239,7 @@ export function buildDeregistrationHistory(
   const points: DeregistrationHistoryPoint[] = [];
   let previousBlock: number | null = null;
   let distinct = 0;
+  let networkDays = 0;
 
   for (const [day, dayRows] of byDay(Array.isArray(rows) ? rows : [])) {
     // Both are per-day facts written identically onto every row of that day, so
@@ -199,6 +265,7 @@ export function buildDeregistrationHistory(
     // trajectory, and both would read as "this subnet had no rank that day",
     // which is a different and false statement.
     if (!replayed.ok) continue;
+    networkDays += 1;
     const { ranking } = replayed;
 
     const ranked = ranking.ranked.find((entry) => entry.netuid === netuid);
@@ -260,6 +327,10 @@ export function buildDeregistrationHistory(
     window: window ?? null,
     // Points emitted. NOT the number of times the inputs were read.
     point_count: points.length,
+    since: null,
+    through: null,
+    next_before: null,
+    network_day_count: networkDays,
     // How many of those are independent observations. Any claim that a rank
     // MOVED rests on this, not on point_count.
     distinct_observations: distinct,
@@ -287,6 +358,10 @@ export function declineDeregistrationHistory(
     // NULL, not zero: nothing is known about how many days exist, and a zero
     // would assert this subnet has never been ranked.
     point_count: null,
+    since: null,
+    through: null,
+    next_before: null,
+    network_day_count: null,
     distinct_observations: null,
     oldest_day: null,
     newest_day: null,

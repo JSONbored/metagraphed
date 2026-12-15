@@ -11261,12 +11261,20 @@ export interface components {
             /** @description The first day the daily lane ever wrote, so a short series reads as a start rather than a gap. */
             first_captured_day: string;
             netuid: number;
+            /** @description Days with a usable network ranking, including days when this registration did not exist. Repeated observations still count as days. */
+            network_day_count: number | null;
             newest_day: string | null;
+            /** @description Exclusive UTC cursor for older network inputs, even when this subnet had no rank on the page. Null on exhaustion or an unavailable read. */
+            next_before: string | null;
             oldest_day: string | null;
             /** @description Points emitted. NOT the number of times the inputs were read. */
             point_count: number | null;
             points: components["schemas"]["DeregistrationHistoryPoint"][];
             schema_version: number;
+            /** @description Inclusive UTC start of this page. */
+            since: string | null;
+            /** @description Inclusive UTC end of this page. */
+            through: string | null;
             window: string | null;
             /** @description True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded. */
             window_truncated?: boolean | null;
@@ -54716,6 +54724,8 @@ export interface operations {
     subnetDeregistrationRankingHistory: {
         parameters: {
             query?: {
+                /** @description Exclusive UTC date (YYYY-MM-DD). Omit to end today. Pass next_before to reach earlier network observations. */
+                before?: string;
                 /** @description Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `7d`, `30d`, `90d`, `180d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed. */
                 window?: "7d" | "30d" | "90d" | "180d";
             };
@@ -54747,7 +54757,9 @@ export interface operations {
                      *         "distinct_observations": 1,
                      *         "first_captured_day": "2026-06-01T00:00:00.000Z",
                      *         "netuid": 7,
+                     *         "network_day_count": 1,
                      *         "newest_day": "2026-06-01",
+                     *         "next_before": "2026-06-01",
                      *         "oldest_day": "2026-06-01",
                      *         "point_count": 1,
                      *         "points": [
@@ -54772,6 +54784,8 @@ export interface operations {
                      *           }
                      *         ],
                      *         "schema_version": 1,
+                     *         "since": "2026-06-01",
+                     *         "through": "2026-06-01",
                      *         "window": "30d",
                      *         "window_truncated": true
                      *       },

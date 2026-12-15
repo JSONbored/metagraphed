@@ -85,6 +85,8 @@ export interface SubnetStateStore {
     sinceDay: string,
     beforeDay?: string,
   ): Promise<Row[] | null>;
+  /** Most recent earlier UTC day with stored network inputs, if any. */
+  priorDeregistrationDay?(sinceDay: string): Promise<string | null>;
   /** Every state.subnets and state.subnet_identities row of one netuid,
    * oldest first, with the history walk's completeness and each boundary
    * block's time (src/subnet-timeline.ts builds the entries). Optional, so

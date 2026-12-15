@@ -491,9 +491,8 @@ import {
 } from "./subnet-price-share-composition.ts";
 import { DEFAULT_PIPELINE_HISTORY_WINDOW } from "./route-limits.ts";
 import {
-  buildDeregistrationHistory,
-  declineDeregistrationHistory,
-  loadDeregistrationHistory,
+  deregistrationPage,
+  loadDeregistrationPage,
 } from "./subnet-deregistration-history.ts";
 import {
   DEREGISTRATION_UNAVAILABLE_CODE,
@@ -3388,26 +3387,25 @@ const rootValue = {
   },
 
   async subnet_deregistration_ranking_history(
-    { netuid, window }: { netuid: number; window: string },
+    args: { netuid: number; window: string; before?: string | null },
     context: GqlContext,
   ) {
+    const { netuid, window, before } = args;
     if (!isU16Netuid(netuid)) {
       throw routeInputError("netuid must be a u16 subnet id (0-65535).");
     }
-    // Dispatch validates the window and applies the route's default.
-    const args = { window };
-    // A rank needs every subnet at the same pin. Aliases for the same
-    // window can reuse that read even when they request different subnets.
-    const rows = await once(context, `deregistration-days:${window}`, () =>
-      loadDeregistrationHistory(
-        readStore(context.env, SUBNET_DEREGISTRATION_DAILY_TABLES),
-        args,
-        context.env,
-      ),
+    // Aliases share a network read only for the same validated page.
+    const page = await once(
+      context,
+      `deregistration-days:${window}:${before ?? ""}`,
+      () =>
+        loadDeregistrationPage(
+          readStore(context.env, SUBNET_DEREGISTRATION_DAILY_TABLES),
+          { window, before },
+          context.env,
+        ),
     );
-    return rows === null
-      ? declineDeregistrationHistory("unavailable", netuid, args)
-      : buildDeregistrationHistory(rows, netuid, args);
+    return deregistrationPage(page, netuid, window);
   },
 
   async subnet_emission_pipeline_history(

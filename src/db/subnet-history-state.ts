@@ -371,5 +371,24 @@ export function createSubnetHistoryReads(
         return null;
       return state.query(DAILY_RANK_INPUTS, [sinceDay, beforeDay ?? null]);
     },
+
+    async priorDeregistrationDay(sinceDay: string) {
+      // Seek by date on the daily lane and on root's (netuid, day) key.
+      // Earlier market rows without an immunity reading cannot be ranked.
+      const [row] = await state.query<{ prior: string | null }>(
+        `SELECT greatest(
+          (SELECT max(snapshot_date) FROM app.subnet_deregistration_daily
+            WHERE snapshot_date < ?),
+          (SELECT to_char(p.day, 'YYYY-MM-DD') FROM market.pool_days p
+            WHERE p.netuid = 0 AND p.day < ?::date AND p.sampled
+              AND p.block_number >= (SELECT min(valid_from) FROM chain_params
+                WHERE param = (SELECT id FROM hyperparams
+                  WHERE scope = 'storage' AND name = 'network_immunity_period'))
+            ORDER BY p.day DESC LIMIT 1)
+        ) AS prior`,
+        [sinceDay, sinceDay],
+      );
+      return row.prior;
+    },
   };
 }

@@ -281,9 +281,8 @@ import { buildAccountsList } from "../../src/accounts-list.ts";
 
 import { buildTopHoldersList } from "../../src/top-holders.ts";
 import {
-  buildDeregistrationHistory,
-  declineDeregistrationHistory,
-  loadDeregistrationHistory,
+  deregistrationPage,
+  loadDeregistrationPage,
 } from "../../src/subnet-deregistration-history.ts";
 import {
   buildAttributionCandidatesReview,
@@ -8142,17 +8141,12 @@ export async function handleSubnetDeregistrationHistory(
   const window = routeValue<string>(url, "window");
   // NOT filtered to `netuid`: rank is relative and does not exist in one
   // subnet's row, so each day is loaded whole and narrowed in the builder.
-  const rows = await loadDeregistrationHistory(
+  const page = await loadDeregistrationPage(
     readStore(env, SUBNET_DEREGISTRATION_DAILY_TABLES),
-    { window },
+    { window, before: routeText(url, "before") },
     env,
   );
-  // An empty series is a MEASUREMENT -- a subnet registered after the lane
-  // began returns one legitimately -- so only a failed read declines.
-  const data =
-    rows === null
-      ? declineDeregistrationHistory("unavailable", netuid, { window })
-      : buildDeregistrationHistory(rows, netuid, { window });
+  const data = deregistrationPage(page, netuid, window);
   return envelopeResponse(
     request,
     { data, meta: { contract_version: contractVersion(env) } },

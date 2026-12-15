@@ -3472,12 +3472,20 @@ export type DeregistrationRankingHistory = {
   /** The first day the daily lane ever wrote, so a short series reads as a start rather than a gap. */
   first_captured_day: Scalars['String']['output'];
   netuid: Scalars['Int']['output'];
+  /** Days with a usable network ranking, including days when this registration did not exist. Repeated observations still count as days. */
+  network_day_count?: Maybe<Scalars['Int']['output']>;
   newest_day?: Maybe<Scalars['String']['output']>;
+  /** Exclusive UTC cursor for older network inputs, even when this subnet had no rank on the page. Null on exhaustion or an unavailable read. */
+  next_before?: Maybe<Scalars['String']['output']>;
   oldest_day?: Maybe<Scalars['String']['output']>;
   /** Points emitted. NOT the number of times the inputs were read. */
   point_count?: Maybe<Scalars['Int']['output']>;
   points: Array<DeregistrationHistoryPoint>;
   schema_version: Scalars['Int']['output'];
+  /** Inclusive UTC start of this page. */
+  since?: Maybe<Scalars['String']['output']>;
+  /** Inclusive UTC end of this page. */
+  through?: Maybe<Scalars['String']['output']>;
   window?: Maybe<Scalars['String']['output']>;
   /** True when fewer distinct UTC days were observed than requested or a read cap discarded a day. Null when there is no usable coverage evidence or the window is unbounded. */
   window_truncated?: Maybe<Scalars['Boolean']['output']>;
@@ -5586,7 +5594,7 @@ export type Query = {
   subnet_conviction: SubnetConviction;
   /** What one subnet says it takes to participate, and what the chain charges to enter. Three kinds of number that are not interchangeable: `entry_cost` is measured on chain and exact (the registration burn and the validator permit/earning floors, re-served from the routes that already compute them); `declared_compute` is what the subnet's own min_compute file SAYS, from a template that is filled in inconsistently; `earnings` is what miners there actually earned, projected from miner-fairness so a floor-to-run never appears without it. NO COST PER DAY IS PUBLISHED — of the 18 registered declarations 5 ask for a GPU, so crossing the fleet with a rental rate priced hardware most subnets never asked for. The GPU answer is four-valued: required, not-required, declared-inconsistently (a `required: False` beside a non-zero minimum VRAM, never coerced to either boolean) and null (no declaration read at all, which is the state most subnets are in). Mirrors GET /api/v1/subnets/{netuid}/cost-to-participate. */
   subnet_cost_to_participate: SubnetCostToParticipate;
-  /** Daily pruning rank reconstructed from the entire network at each pinned block. Check registered_at_block for a new registration and repeats_previous_observation for carried readings. A null point_count means unavailable. Mirrors GET /api/v1/subnets/{netuid}/deregistration-ranking/history. */
+  /** Daily pruning rank reconstructed from the network at each pinned block. Use next_before as before to page back across registrations. Check registered_at_block for a new registration and repeats_previous_observation for carried readings. A null point_count means unavailable. Mirrors GET /api/v1/subnets/{netuid}/deregistration-ranking/history. */
   subnet_deregistration_ranking_history: DeregistrationRankingHistory;
   /** Per-subnet neuron-deregistration activity over a 7d/30d window (distinct deregistered hotkeys, deregistration count, and deregistrations per hotkey), DERIVED from UID reuse in the NeuronRegistered stream -- NeuronDeregistered has never been emitted by the runtime (#9307). A subnet with no slot turnover in the window resolves to a schema-stable zeroed card, never null; when nothing derived the window the card carries a degraded block instead of a confident zero. Mirrors GET /api/v1/subnets/{netuid}/deregistrations. */
   subnet_deregistrations: SubnetDeregistrations;
@@ -6911,6 +6919,7 @@ export type QuerySubnet_Cost_To_ParticipateArgs = {
 
 
 export type QuerySubnet_Deregistration_Ranking_HistoryArgs = {
+  before?: InputMaybe<Scalars['String']['input']>;
   netuid: Scalars['Int']['input'];
   window?: InputMaybe<Scalars['String']['input']>;
 };
@@ -15447,11 +15456,15 @@ export type DeregistrationRankingHistoryResolvers<ContextType = GqlContext, Pare
   distinct_observations?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   first_captured_day?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  network_day_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   newest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  next_before?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   oldest_day?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   point_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   points?: Resolver<Array<ResolversTypes['DeregistrationHistoryPoint']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  since?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  through?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   window?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   window_truncated?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
 }>;

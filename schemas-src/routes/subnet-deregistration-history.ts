@@ -96,7 +96,23 @@ export const DeregistrationHistoryArtifactSchema = dailySubnetSeriesArtifact(
     degraded:
       "Present ONLY on a decline. An empty series is a measurement -- a subnet registered after the lane began returns one legitimately.",
   },
-);
+).extend({
+  since: z.iso.date().nullable().describe("Inclusive UTC start of this page."),
+  through: z.iso.date().nullable().describe("Inclusive UTC end of this page."),
+  next_before: z.iso
+    .date()
+    .nullable()
+    .describe(
+      "Exclusive UTC cursor for older network inputs, even when this subnet had no rank on the page. Null on exhaustion or an unavailable read.",
+    ),
+  network_day_count: z
+    .int()
+    .min(0)
+    .nullable()
+    .describe(
+      "Days with a usable network ranking, including days when this registration did not exist. Repeated observations still count as days.",
+    ),
+});
 export type DeregistrationHistoryArtifact = z.infer<
   typeof DeregistrationHistoryArtifactSchema
 >;

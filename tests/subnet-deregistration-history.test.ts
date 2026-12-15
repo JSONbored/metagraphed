@@ -35,6 +35,8 @@ vi.mock("pg", () => pg.module);
 import {
   buildDeregistrationHistory,
   declineDeregistrationHistory,
+  deregistrationPage,
+  loadDeregistrationPage,
   loadDeregistrationHistory,
   DEREGISTRATION_HISTORY_FIRST_DAY,
   DEREGISTRATION_HISTORY_TABLE,
@@ -440,14 +442,14 @@ describe("loadDeregistrationHistory", () => {
     // no rank can be computed -- rank is relative.
     assert.doesNotMatch(capture.sql!, /netuid = \?/);
     assert.match(capture.sql!, /ORDER BY snapshot_date ASC, netuid ASC/);
-    assert.deepEqual(capture.values, ["2026-08-08"]);
+    assert.deepEqual(capture.values, ["2026-08-08", "2026-08-16"]);
   });
 
   test("the window sets the cutoff, and an unknown one is a decline", async () => {
     const capture: { sql?: string; values?: unknown[] } = {};
     const nowMs = Date.parse("2026-08-15T12:00:00.000Z");
     await loadDeregistrationHistory(db(capture), { window: "180d", nowMs });
-    assert.deepEqual(capture.values, ["2026-02-16"]);
+    assert.deepEqual(capture.values, ["2026-02-16", "2026-08-16"]);
     // A window the route never declared must not silently become the default.
     assert.equal(
       await loadDeregistrationHistory(db(capture), { window: "1y", nowMs }),
@@ -502,9 +504,92 @@ describe("wiring", () => {
   });
 });
 
+describe("older UTC ranking pages", () => {
+  test("finds earlier network inputs even through empty registration pages", async () => {
+    const all = rows();
+    const state = {
+      SUBNET_STATE_STORE: subnetStateStub({
+        deregistrationDays: async (start, end) =>
+          all.filter(
+            (r) =>
+              String(r.snapshot_date) >= start &&
+              String(r.snapshot_date) < end!,
+          ),
+        priorDeregistrationDay: async (start) =>
+          DAYS.filter((day) => day < start).at(-1) ?? null,
+      }),
+    };
+    const first = await loadDeregistrationPage(
+      null,
+      { window: "7d", before: "2026-12-01" },
+      state,
+    );
+    assert.deepEqual(first, {
+      rows: [],
+      since: "2026-11-23",
+      through: "2026-11-30",
+      next_before: "2026-08-16",
+    });
+    const last = await loadDeregistrationPage(
+      null,
+      { window: "7d", before: first!.next_before },
+      state,
+    );
+    assert.equal(last!.next_before, null);
+    assert.equal(last!.through, "2026-08-15");
+    const absent = deregistrationPage(last, 500, "7d");
+    assert.equal(absent.network_day_count, 6);
+    assert.equal(absent.point_count, 0);
+    assert.equal(deregistrationPage(last, 70, "7d").point_count, 6);
+  });
+
+  test("adjacent pages neither repeat nor omit a date", async () => {
+    const read = vi.fn(async () => []);
+    const env = {
+      SUBNET_STATE_STORE: subnetStateStub({
+        deregistrationDays: read,
+        priorDeregistrationDay: async () => "2026-08-14",
+      }),
+    };
+    const a = await loadDeregistrationPage(
+      null,
+      { window: "7d", before: "2026-08-23" },
+      env,
+    );
+    const b = await loadDeregistrationPage(
+      null,
+      { window: "7d", before: a!.next_before },
+      env,
+    );
+    assert.equal(a!.since, "2026-08-15");
+    assert.equal(b!.through, "2026-08-14");
+    assert.deepEqual(read.mock.calls, [
+      ["2026-08-15", "2026-08-23"],
+      ["2026-08-07", "2026-08-15"],
+    ]);
+  });
+
+  test("a failed prior-day read cannot claim exhaustion", async () => {
+    const env = {
+      SUBNET_STATE_STORE: subnetStateStub({
+        deregistrationDays: async () => [],
+        priorDeregistrationDay: async () => {
+          throw new Error("offline");
+        },
+      }),
+    };
+    assert.equal(await loadDeregistrationPage(null, {}, env), null);
+    assert.equal(
+      await loadDeregistrationPage(null, { window: "constructor" }, env),
+      null,
+    );
+  });
+});
+
 describe("GraphQL daily network ranking", () => {
   const field = "subnet_deregistration_ranking_history";
   const select = `schema_version netuid window point_count distinct_observations
+    since through next_before network_day_count
     oldest_day newest_day first_captured_day captured_from window_truncated
     degraded { reason } points {
       day pinned_block repeats_previous_observation captured_at rank immune
@@ -539,27 +624,40 @@ describe("GraphQL daily network ranking", () => {
     }
     const read = vi.fn(async () => held);
     const result = await query(
-      `a: ${field}(netuid: 70) { ${select} }
-       b: ${field}(netuid: 86, window: "30d") { netuid points { rank immune } }`,
+      `a: ${field}(netuid: 70, before: "2026-08-16") { ${select} }
+       b: ${field}(netuid: 86, window: "30d", before: "2026-08-16") { netuid }`,
       read,
     );
     assert.equal(result.errors, undefined);
     assert.equal(read.mock.calls.length, 1);
     assert.deepEqual(result.data?.a, {
       ...buildDeregistrationHistory(held, 70, { window: "30d" }),
+      since: "2026-07-16",
+      through: "2026-08-15",
       degraded: null,
     });
-    assert.deepEqual(result.data?.b, {
-      netuid: 86,
-      points: DAYS.map(() => ({ rank: null, immune: true })),
-    });
+    assert.deepEqual(result.data?.b, { netuid: 86 });
+  });
+
+  test("different page boundaries never share a network read", async () => {
+    const read = vi.fn(async () => []);
+    const result = await query(
+      `a: ${field}(netuid: 70) { through }
+       b: ${field}(netuid: 70, before: "2026-08-16") { through }`,
+      read,
+    );
+    assert.equal(result.errors, undefined);
+    assert.equal(read.mock.calls.length, 2);
+    assert.equal(result.data?.b.through, "2026-08-15");
   });
 
   test("an empty week and an unavailable week are distinct", async () => {
-    const fields = `${field}(netuid: 36, window: "7d") { ${select} }`;
+    const fields = `${field}(netuid: 36, window: "7d", before: "2026-08-16") { ${select} }`;
     const empty = await query(fields, async () => []);
     assert.deepEqual(empty.data?.[field], {
       ...buildDeregistrationHistory([], 36, { window: "7d" }),
+      since: "2026-08-08",
+      through: "2026-08-15",
       degraded: null,
     });
     const failed = await query(fields, async () => {
@@ -573,7 +671,11 @@ describe("GraphQL daily network ranking", () => {
 
   test("invalid inputs do not query the network", async () => {
     const read = vi.fn(async () => []);
-    for (const args of ['netuid: 1, window: "4d"', "netuid: 65536"]) {
+    for (const args of [
+      'netuid: 1, window: "4d"',
+      'netuid: 1, before: "2026-02-30"',
+      "netuid: 65536",
+    ]) {
       const result = await query(`${field}(${args}) { point_count }`, read);
       assert.equal(result.errors?.[0]?.extensions.code, "BAD_USER_INPUT");
     }
@@ -597,6 +699,32 @@ describe("REST and MCP daily network ranking", () => {
     assert.ok(tool, "the tool must be registered");
     return tool;
   }
+
+  test("REST and MCP share the same cursor across a gap", async () => {
+    pg.control.answers = [
+      { match: "max(snapshot_date)", rows: [{ prior: "2026-08-15" }] },
+      { match: DEREGISTRATION_HISTORY_TABLE, rows: [] },
+    ];
+    const args = { netuid: 74, window: "7d", before: "2026-09-10" };
+    const response = await handleRequest(
+      new Request(
+        `https://api.metagraph.sh${PATH}?window=7d&before=2026-09-10`,
+      ),
+      pgMockEnv() as never,
+      {} as never,
+    );
+    assert.equal(response.status, 200);
+    const rest = (await response.json()) as { data: Point };
+    const tool = await mcpTool().handler(args, { env: pgMockEnv() } as never);
+    assert.deepEqual(tool, rest.data);
+    assert.equal(rest.data.next_before, "2026-08-16");
+    assert.equal(rest.data.through, "2026-09-09");
+    await assert.rejects(
+      async () =>
+        mcpTool().handler({ ...args, before: "invalid" }, {} as never),
+      /Invalid UTC date/,
+    );
+  });
 
   test("the route serves the replayed series", async () => {
     answerWith(rows(["2026-08-14", "2026-08-15"]));
