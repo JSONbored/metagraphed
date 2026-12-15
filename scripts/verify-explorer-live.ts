@@ -293,6 +293,115 @@ async function cursors() {
   }
 }
 
+async function lending() {
+  const marketFields = {
+    cumulative_tao_emission_rao:"SubtensorModule.SubnetCumulativeTaoEmission",
+    basket_live_alpha_rao:"SubtensorModule.SubnetBasketLiveAlpha",
+    basket_sell_rate_u64f64:"SubtensorModule.SubnetBasketSellRate",
+    historical_auto_burn_parts:"SubtensorModule.MinerBurnedAutoBurn",
+    historical_auto_recycle_parts:"SubtensorModule.MinerBurnedAutoRecycle",
+    short_outstanding_alpha_rao:"Lending.SyntheticOutstanding",
+    residual_alpha_rao:"Lending.ResidualAlpha",
+    short_proceeds_rao:"Lending.ShortProceedsTotal",
+    short_cap_principal_rao:"Lending.ShortCapPrincipalTotal",
+    short_lift_rao:"Lending.ShortLiftTotal",
+    long_lift_rao:"Lending.LongLiftTotal",
+    long_collateral_alpha_rao:"Lending.LongCollateralTotal",
+  };
+  const globals = ["IsShortingEnabled","IsLongingEnabled","IsBuyLongingEnabled","ShortFunding",
+    "TotalPositions","ShortYieldPerRootProportion","LongYieldPerRootProportion"];
+  const prefix = (name:string) => {
+    const [p,i] = name.split(".");
+    return "0x"+Buffer.from(storageMapPrefix(p!,i!)).toString("hex");
+  };
+  for (const netuid of [28,77]) {
+    const data = await check("economics?netuid="+netuid,"economics",{netuid},
+      "chain_state { block block_hash emission_bar_rank lending { shorting_enabled longing_enabled buy_longing_enabled short_funding total_positions short_yield_multiplier long_yield_multiplier } } subnets { netuid block "+Object.keys(marketFields).join(" ")+" }");
+    const state = data.chain_state;
+    assert.ok(state.lending && state.block >= 9729425);
+    assert.equal(state.block_hash,await rpc("chain_getBlockHash",[state.block]));
+    assert.equal((await rpc("state_getRuntimeVersion",[state.block_hash])).specVersion,506);
+    assert.equal(data.subnets.length,1);
+    const row = data.subnets[0];
+    assert.equal(row.netuid,netuid);
+    assert.equal(row.block,state.block);
+    const suffix=Buffer.alloc(2);
+    suffix.writeUInt16LE(netuid);
+    const keys = [...globals.map(n=>prefix("Lending."+n)),
+      ...Object.values(marketFields).map(n=>prefix(n)+suffix.toString("hex"))];
+    const [page] = await rpc("state_queryStorageAt",[keys,state.block_hash]);
+    assert.equal(page.block,state.block_hash);
+    const m = new Map<string,string|null>(page.changes);
+    assert.equal(m.size,keys.length);
+    const word = (i:number, fallback = 0n) => {
+      const value=m.get(keys[i]!);
+      if (value===null) return fallback;
+      assert.ok(value && /^0x([0-9a-f]{2})+$/.test(value));
+      return BigInt("0x"+Buffer.from(value.slice(2),"hex").reverse().toString("hex"));
+    };
+    for(let i=0;i<4;i++) assert.ok(word(i)<=1n);
+    assert.deepEqual(state.lending,{
+      shorting_enabled:word(0)===1n, longing_enabled:word(1)===1n, buy_longing_enabled:word(2)===1n,
+      short_funding:word(3)===1n?"mint":"lift", total_positions:Number(word(4)),
+      short_yield_multiplier:Number(word(5,2n)),long_yield_multiplier:Number(word(6,2n)),
+    });
+    Object.keys(marketFields).forEach((field,i)=>assert.equal(row[field],String(word(i+globals.length)),field));
+    console.log(JSON.stringify({block:state.block,hash:state.block_hash,netuid,positions:state.lending.total_positions,words:keys.length}));
+  }
+  const rawSelection="block_number event_index pallet method args phase extrinsic_index observed_at summary";
+  const indexed="event_count events { block_number event_index event_kind hotkey coldkey netuid uid amount_tao alpha_amount extrinsic_index }";
+  for (const [block, x, netuid, call, witnesses] of [
+    [9729686,4,0,"as_multi",[[193,"IsShortingEnabledSet"],[195,"ShortParamsSet"]]],
+    [9729849,5,28,"open_short",[[202,"ShortLifted"],[203,"PositionOpened"]]],
+    [9729868,6,77,"close_short",[[204,"InterestCharged"],[210,"ShortLiftReturned"],[212,"ShortSqueezeBurned"],[213,"PositionClosed"]]],
+    [9729871,21,77,"open_short",[[246,"ShortLifted"],[247,"PositionOpened"]]],
+  ] as const) {
+    const ref=block+"-"+x;
+    const detail=await check("extrinsics/"+ref,"extrinsic",{ref},
+      "ref extrinsic { block_number extrinsic_index signer call_module call_function success summary } chain_events_truncated chain_events { "+rawSelection+" }");
+    const ext=detail.extrinsic;
+    assert.equal(ext.call_function,call);
+    assert.ok(ext.success && !detail.chain_events_truncated);
+    if(netuid) {
+      assert.equal(ext.call_module,"Lending");
+      assert.ok(ext.summary.includes("requested to "+(call==="close_short"?"close":"open")+" a short on SN"+netuid+"."));
+    }
+    const args={pallet:"Lending",block,limit:20};
+    const raw=await check("chain-events?"+params(args),"chain_events",args,"events { "+rawSelection+" }","list_chain_events");
+    const selected=detail.chain_events.filter((e:any)=>e.pallet==="Lending");
+    assert.deepEqual(selected.map((e:any)=>[e.event_index,e.method]),witnesses);
+    for(const e of selected) {
+      assert.equal(e.block_number,block);
+      assert.equal(e.extrinsic_index,x);
+      assert.ok(e.summary);
+      const event=raw.events.find((r:any)=>r.event_index===e.event_index);
+      assert.deepEqual(event,e);
+      if(!netuid) continue;
+      assert.equal(e.args.netuid[0],netuid);
+      assert.ok(e.summary.includes("SN"+netuid+".") && accountIdFromSs58(e.args.who));
+      const filter={kind:e.method,block_start:block,block_end:block,limit:10};
+      const subnet=await check("subnets/"+netuid+"/events?"+params(filter),"subnet_events",{netuid,...filter},"netuid "+indexed);
+      const byHolder=await check("accounts/"+e.args.who+"/events?"+params({netuid,...filter}),"account_events",
+        {ss58:e.args.who,netuid,...filter},"ss58 "+indexed);
+      const hit=(r:any)=>r.events.filter((v:any)=>v.block_number===block && v.event_index===e.event_index);
+      const items=hit(subnet);
+      assert.equal(items.length,1);
+      assert.deepEqual(items,hit(byHolder));
+      const item=items[0];
+      assert.deepEqual([item.event_kind,item.netuid,item.coldkey,item.extrinsic_index],[e.method,netuid,e.args.who,x]);
+      assert.equal(item.amount_tao,null);
+      assert.equal(item.alpha_amount,null);
+    }
+    if (netuid) {
+      const response=await fetch("https://metagraph.sh/extrinsics/"+ref,{signal:AbortSignal.timeout(20000)});
+      assert.equal(response.status,200);
+      const html=await response.text();
+      assert.ok(html.includes("Lending."+call) && html.includes("requested to ") && html.includes("SN"+netuid));
+    }
+    console.log(JSON.stringify({ref,netuid,call,witnesses,parity:true}));
+  }
+}
+
 async function balances() {
   const owner = "5CzMcP1mkTSbQezt3XzWcqseWcyNCkXZNnchrTE2d72KviEX";
   const hotkey = "5D9jTyxtJNjKyNFfgaS5BRqQ4medQHA2F77merBjq82xX3Az";
@@ -711,7 +820,9 @@ async function newSubnet() {
 }
 
 await prepareMcpProbe(endpoint);
-if (phase === "active-ids") {
+if (phase === "lending") {
+  await lending();
+} else if (phase === "active-ids") {
   await activeIds();
 } else if (phase === "funding") {
   await funding();
