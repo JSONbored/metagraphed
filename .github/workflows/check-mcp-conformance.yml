@@ -111,6 +111,7 @@ jobs:
               exit 1
             fi
             grep -F 'Stale live registrations' "$RUNNER_TEMP/stale-live"
+            cd "$GITHUB_WORKSPACE"
           elif [[ "$HISTORY_PHASE" == "runtime-502" ]]; then
             env -u MCP_PROBE_TOKEN -u MCP_PROBE_CLIENT_ID -u MCP_PROBE_CLIENT_SECRET \
               node scripts/verify-finney-runtime-502.ts | tee mcp-conformance.log
