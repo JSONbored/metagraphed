@@ -172,6 +172,7 @@ describe("loadSubnetConvictionChainTier", () => {
     async function read(
       overrides: Record<number, string | null> = {},
       mode = "live",
+      specVersion = 502,
     ) {
       const c = chain({
         values: {
@@ -182,8 +183,7 @@ describe("loadSubnetConvictionChainTier", () => {
         keys: { [nk("HotkeyLock")]: mode === "empty" ? [] : [active, other] },
       });
       const rpc = async (method: string, params: unknown[]) => {
-        if (method === "state_getRuntimeVersion")
-          return { specVersion: mode === "future" ? 503 : 502 };
+        if (method === "state_getRuntimeVersion") return { specVersion };
         if (method !== "state_queryStorageAt") return c.rpc(method, params);
         assert.equal(params[1], FINAL);
         const keys = params[0] as string[];
@@ -209,6 +209,11 @@ describe("loadSubnetConvictionChainTier", () => {
         .ownership as Record<string, unknown> | null;
     }
     const result = await read();
+    assert.equal(result!.spec_version, 502);
+    assert.deepEqual(await read({}, "live", 506), {
+      ...result,
+      spec_version: 506,
+    });
     assert.equal(result!.status, "below_threshold");
     assert.equal(result!.block_hash, FINAL);
     assert.equal(result!.eligible_at, 2_629_801);
@@ -228,7 +233,10 @@ describe("loadSubnetConvictionChainTier", () => {
     assert.equal(empty!.status, "no_locks");
     assert.equal(empty!.leader_coldkey, null);
     assert.equal(empty!.gap_alpha, null);
-    for (const mode of ["missing", "failed", "changed", "future"])
+    for (const spec of [503, 507]) {
+      assert.equal(await read({}, "live", spec), null);
+    }
+    for (const mode of ["missing", "failed", "changed"])
       assert.equal(await read({}, mode), null);
     assert.equal(await read({ 1: null }), null);
     assert.equal(await read({ 5: id("00") }), null);
