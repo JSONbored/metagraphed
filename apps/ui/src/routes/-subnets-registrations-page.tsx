@@ -491,7 +491,14 @@ export function SubnetRegistrationsPage() {
                 context="registration cost series"
               />
             ) : !burn.data?.data.series ? (
-              <p role="alert">Registration prices are unavailable.</p>
+              points.length ? (
+                <p className="mg-section-empty">
+                  Latest recorded price {formatDecimal(points[0]!.v, 9)} τ at{" "}
+                  {new Date(points[0]!.t).toISOString()}. The source and block are unknown.
+                </p>
+              ) : (
+                <p role="alert">Registration prices are unavailable.</p>
+              )
             ) : points.length > 1 ? (
               <LineWithWindow
                 id={`sn-${netuid}-burn`}

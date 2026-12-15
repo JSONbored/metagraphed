@@ -4,7 +4,10 @@ import type { SubnetBurnHistory, SubnetDeregistrationEvent } from "@/lib/metagra
 /** Do not draw a line through a reused ID or an unknown registration. */
 export function priceTrend(history: SubnetBurnHistory | undefined) {
   const points = history?.points ?? [];
-  if (history?.series !== "metagraph") return points;
+  // Older responses contain real observations without identifying a source.
+  // Show the newest price without connecting observations of unknown origin.
+  if (!history?.series) return points.slice(0, 1);
+  if (history.series === "timed") return points;
   const registration = points[0]?.registered_at_block;
   if (registration == null) return points.slice(0, 1);
   const end = points.findIndex((p) => p.registered_at_block !== registration);

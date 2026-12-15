@@ -34,6 +34,9 @@ describe("registration price history links", () => {
     expect(priceTrend(history)).toEqual(points.slice(0, 2));
     expect(priceTrend({ ...history, points: points.slice(2) })).toEqual([points[2]]);
     expect(priceTrend({ ...history, points: points.slice(3) })).toEqual([points[3]]);
+    expect(priceTrend({ ...history, series: "timed" })).toEqual(points);
+    expect(priceTrend({ ...history, series: null })).toEqual([points[0]]);
+    expect(priceTrend({ ...history, series: null, points: [] })).toEqual([]);
     expect(priceTrend(undefined)).toEqual([]);
     expect(history.points).toHaveLength(4);
   });
