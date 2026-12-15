@@ -1,6 +1,58 @@
 import { describe, expect, it } from "vitest";
 import type { SubnetDeregistrationEvent } from "@/lib/metagraphed/types";
-import { medianTenure, newestObservedAt, shortTenureCount, tenureDays } from "./registration-logic";
+import {
+  costCursor,
+  costThrough,
+  medianTenure,
+  newestObservedAt,
+  priceTrend,
+  shortTenureCount,
+  tenureDays,
+} from "./registration-logic";
+
+describe("registration price history links", () => {
+  it("breaks the trend at the most recent registration without discarding history", () => {
+    const points = [200, 200, null, 50].map((registered_at_block, i) => ({
+      observed_at: new Date(1700000000000 - 12000 * i).toISOString(),
+      registered_at_block,
+      block_number: 300 - i,
+      epoch_block: 275,
+      burn_tao: i,
+    }));
+    const history = {
+      series: "metagraph" as const,
+      netuid: 7,
+      window: "30d",
+      schema_version: 1,
+      point_count: points.length,
+      next_before: null,
+      current_burn_tao: 0,
+      change_tao: null,
+      change_pct: null,
+      points,
+    };
+    expect(priceTrend(history)).toEqual(points.slice(0, 2));
+    expect(priceTrend({ ...history, points: points.slice(2) })).toEqual([points[2]]);
+    expect(priceTrend({ ...history, points: points.slice(3) })).toEqual([points[3]]);
+    expect(priceTrend(undefined)).toEqual([]);
+    expect(history.points).toHaveLength(4);
+  });
+
+  it("preserves the exact UTC cursor and rejects ambiguous or invalid dates", () => {
+    const exact = "2026-09-10T00:00:00.001Z";
+    expect(costCursor.parse(exact)).toBe(exact);
+    for (const bad of [null, 1, [], "today", "2026-02-29T00:00:00.000Z", exact.slice(0, -1)]) {
+      expect(costCursor.parse(bad)).toBe("");
+    }
+  });
+
+  it("includes the chosen UTC day through its last millisecond", () => {
+    expect(costThrough("2024-02-29")).toBe("2024-03-01T00:00:00.000Z");
+    expect(costThrough("2026-12-31")).toBe("2027-01-01T00:00:00.000Z");
+    expect(costThrough("2026-02-29")).toBe("");
+    expect(costThrough("")).toBe("");
+  });
+});
 
 const event = (tenure_blocks: number | null): SubnetDeregistrationEvent => ({
   uid: 1,

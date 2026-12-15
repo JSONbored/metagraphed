@@ -9,11 +9,14 @@ import {
 import { AppShell } from "@/components/metagraphed/app-shell";
 import { EmptyState, PageHeading } from "@/components/metagraphed/states";
 import { entityNotFoundMeta, isNotFoundMatch } from "@/lib/metagraphed/entity-not-found-meta";
+import { costCursor } from "@/components/metagraphed/subnet-metagraph/registration-logic";
 import { SubnetRegistrationsPage } from "./-subnets-registrations-page";
 
-/** One control, the window, shared by the cost series and both counts. */
+/** Historical prices have their own source and cursor, independent of the recent totals. */
 export const subnetRegistrationsSearchSchema = defineSearchSchema({
   window: enumSearch(TRAILING_WINDOWS, "30d"),
+  prices: enumSearch(["chart", "metagraph", "timed"], "chart"),
+  before: costCursor,
 });
 
 export type SubnetRegistrationsSearch = SearchOutput<typeof subnetRegistrationsSearchSchema>;
