@@ -18,7 +18,10 @@ import {
 } from "../src/db/subnet-state.ts";
 import { createPgStateSyncStore } from "../src/db/state-sync.ts";
 import { buildSubnetOwnershipHistory } from "../src/subnet-ownership-history.ts";
-import { timelineEntries } from "../src/subnet-timeline.ts";
+import {
+  buildSubnetTimeline,
+  timelineEntries,
+} from "../src/subnet-timeline.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import { SUBNET_HYPERPARAMS_INSERT_COLUMNS } from "../src/subnet-hyperparams.ts";
@@ -439,6 +442,125 @@ describe("identities", () => {
       ],
     );
   });
+});
+
+test("the full archive walk plus a verified empty interval covers a new ID", async () => {
+  const root = subnetRow(0, 10);
+  const old = subnetRow(138, 30);
+  const fresh = { ...subnetRow(139, 40), registered_at_block: 150 };
+  await write({
+    family: "subnet-history",
+    block_number: 100,
+    range: whole,
+    complete_from: 0,
+    exact_from: 0,
+    block_times: [],
+    identities: [],
+    subnets: [root, old].map((s) => ({
+      ...s,
+      valid_from: 3,
+      valid_to: null,
+    })),
+  });
+  await write({
+    family: "subnets",
+    block_number: 150,
+    range: whole,
+    rows: [
+      root,
+      old,
+      fresh,
+      { ...fresh, netuid: 7 },
+      { ...fresh, netuid: 140, registered_at_block: 149 },
+      { ...fresh, netuid: 141 },
+    ],
+  });
+  const proof = async (id = 139) => (await store.timeline!(id))!.walk;
+  assert.equal(await proof(), null, "identity lane has not observed it");
+  await write({
+    family: "subnet-identities",
+    block_number: 140,
+    range: whole,
+    rows: [identity(141, "earlier")],
+  });
+  await write({
+    family: "subnet-identities",
+    block_number: 150,
+    range: whole,
+    rows: [identity(139, "first")],
+  });
+  await db.exec(`
+    SELECT chain.ensure_partitions('finney', 1, 202);
+    INSERT INTO chain.coverage VALUES ('finney', 'events', 102, 150);
+    INSERT INTO chain.event_kinds (pallet, name)
+    SELECT 'SubtensorModule', unnest(ARRAY['NetworkAdded','NetworkRemoved',
+      'SubnetIdentitySet','SubnetIdentityRemoved']);
+    INSERT INTO chain.events VALUES
+      ('finney', 150, 1, 1, 0, NULL, '[[139],1]'),
+      ('finney', 150, 2, 1, 0, NULL, '[7,1]'),
+      ('finney', 150, 3, 3, 0, NULL, '[[139]]'),
+      ('finney', 150, 4, 1, 0, NULL, '[[141],1]'),
+      ('finney', 150, 5, 1, 0, NULL, '[[140],1]')`);
+  assert.equal(await proof(), null, "unobserved block between sources");
+  await db.exec("UPDATE chain.coverage SET complete_from = 87");
+  const expected = {
+    complete_from: 0,
+    exact_from: 0,
+    subnets_floor: 150,
+    identities_floor: 150,
+  };
+  assert.deepEqual(await proof(), expected);
+  assert.equal(await proof(7), null, "not above the previous range");
+  assert.equal(await proof(140), null, "first state was late");
+  assert.equal(await proof(141), null, "earlier identity");
+  const all = (await store.timelines!())!;
+  assert.deepEqual(all.reads.get(139)!.walk, expected);
+  assert.equal(all.reads.get(138)!.walk!.subnets_floor, 100);
+  const read = all.reads.get(139)!;
+  assert.equal(buildSubnetTimeline(read, 139).walked, true);
+  assert.deepEqual(
+    timelineEntries(read).map((e) => [e.kind, e.block_exact]),
+    [
+      ["registered", true],
+      ["identity_changed", true],
+    ],
+  );
+  // The earlier completion receipt and the forward rows are unchanged.
+  const stored = await db.query("SELECT netuid FROM subnet_history ORDER BY 1");
+  assert.deepEqual(stored.rows, [{ netuid: 0 }, { netuid: 138 }]);
+  for (const [height, kind, args] of [
+    [140, 1, "[[139],1]"],
+    [150, 1, "[[139],1]"],
+    [150, 2, "[[139]]"],
+    [150, 1, "null"],
+    [150, 1, "[-1]"],
+    [150, 1, "[65536]"],
+  ]) {
+    await db.query(
+      "INSERT INTO chain.events VALUES ('finney', $1, 6, $2, 0, NULL, $3::jsonb)",
+      [height, kind, args],
+    );
+    assert.equal(await proof(), null);
+    await db.exec("DELETE FROM chain.events WHERE event_index = 6");
+  }
+  await db.exec("DELETE FROM chain.events WHERE event_index = 1");
+  assert.equal(await proof(), null, "missing addition");
+  await db.exec(`
+    INSERT INTO chain.events VALUES ('finney', 150, 1, 1, 0, NULL, '[[139],1]');
+    UPDATE subnet_history SET exact_from = NULL WHERE netuid = 0`);
+  assert.equal(await proof(), null, "sampled archive");
+  await db.exec(`
+    UPDATE subnet_history SET exact_from = 0;
+    UPDATE walks SET received = '{}' WHERE family = 'subnet_history'`);
+  assert.equal(await proof(), null, "incomplete walk");
+  await db.exec(`
+    UPDATE walks SET received = '{0}' WHERE family = 'subnet_history';
+    INSERT INTO chain.events
+      SELECT 'finney', 150, n, 3, 0, NULL, '[[138]]'
+      FROM generate_series(10, 4106) n`);
+  assert.equal(await proof(), null, "bounded read did not exhaust events");
+  await db.exec("DROP TABLE walks");
+  assert.equal(await proof(), null, "unavailable walk leaves facts visible");
 });
 
 describe("confirmed subnet changes", () => {
