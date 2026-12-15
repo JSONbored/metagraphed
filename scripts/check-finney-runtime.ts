@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-
-// The finalized version is independent of release tags and candidates.
-// A new activation needs its own review, even for a spec-only upgrade.
-const reviewedSpec = 506;
-const reviewedTransaction = 3;
+import {
+  finneyRuntimeVersions,
+  reviewedSpec,
+  reviewedTransaction,
+} from "../src/finney-runtime.ts";
 
 export async function checkFinneyRuntime(
   block: string,
@@ -39,23 +39,12 @@ export async function checkFinneyRuntime(
       "result" in body,
     `${pin} invalid runtime RPC response`,
   );
-  const result = body.result;
-  assert(
-    result &&
-      typeof result === "object" &&
-      "specVersion" in result &&
-      "transactionVersion" in result,
-    `${pin} unreadable runtime versions`,
-  );
-  const { specVersion, transactionVersion } = result;
-  assert(
-    Number.isSafeInteger(specVersion) &&
-      Number.isSafeInteger(transactionVersion),
-    `${pin} unreadable runtime versions`,
+  const { specVersion, transactionVersion, reviewed } = finneyRuntimeVersions(
+    body.result,
   );
   const observed = `${pin} spec ${specVersion}, transaction ${transactionVersion}`;
   assert(
-    specVersion === reviewedSpec && transactionVersion === reviewedTransaction,
+    reviewed,
     `${observed}. Review changes since spec ${reviewedSpec}, transaction ${reviewedTransaction}.`,
   );
   return observed;

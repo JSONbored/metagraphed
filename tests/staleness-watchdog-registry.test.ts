@@ -92,6 +92,7 @@ describe("the staleness watchdog registry", () => {
         "projection-staleness": 30,
         // was 22,52
         "top-holders-flow-staleness": 30,
+        "finney-runtime": 15,
       },
     );
   });
@@ -154,6 +155,7 @@ describe("the staleness watchdog registry", () => {
     // `container-lanes`, which joined the heartbeat rather than claiming a
     // cron minute, retired with the decode container whose five status
     // objects it read.
-    assert.equal(STALENESS_WATCHDOGS.length, 4);
+    // Runtime review joined the shared schedule after those retirements.
+    assert.equal(STALENESS_WATCHDOGS.length, 5);
   });
 });

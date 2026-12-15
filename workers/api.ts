@@ -720,6 +720,7 @@ import { maskRouteParams } from "../src/route-label.ts";
 import { sampleEmissionGateWithFailover } from "../src/emission-gate-sampler.ts";
 import { checkEmissionDriftWithFailover } from "../src/emission-drift-check.ts";
 import { emissionRpcUrls } from "../src/emission-rpc.ts";
+import { runFinneyRuntimeWatchdog } from "../src/finney-runtime-watchdog.ts";
 import { refreshLiveEconomics } from "../src/live-economics-refresh.ts";
 import { runNeuronsStalenessWatchdog } from "../src/neurons-staleness-watchdog.ts";
 import { runLaneAlarm } from "../src/lane-alarm.ts";
@@ -3048,6 +3049,15 @@ export const STALENESS_WATCHDOGS: ReadonlyArray<
     name: "top-holders-flow-staleness",
     everyMinutes: 30,
     run: ({ env }) => runTopHoldersStalenessWatchdog(env),
+  },
+  {
+    name: "finney-runtime",
+    everyMinutes: 15,
+    run: ({ env }) =>
+      runFinneyRuntimeWatchdog(
+        laneHealthStore(env),
+        emissionRpcUrls(env.EMISSION_DRIFT_RPC_URL),
+      ),
   },
 ];
 

@@ -85,7 +85,11 @@ test("the runtime check reads the exact observed hash and both versions", async 
       });
       return Response.json({ jsonrpc: "2.0", id: 1, result });
     });
-  const reviewed = { specVersion: 506, transactionVersion: 3 };
+  const reviewed = {
+    specName: "node-subtensor",
+    specVersion: 506,
+    transactionVersion: 3,
+  };
   assert.match(await read(reviewed), /Finney 64 .*spec 506, transaction 3/);
   await assert.rejects(read({ ...reviewed, specVersion: 507 }), /spec 507/);
   await assert.rejects(
@@ -93,7 +97,7 @@ test("the runtime check reads the exact observed hash and both versions", async 
     /transaction 4/,
   );
   for (const result of [null, {}, { ...reviewed, specVersion: "506" }]) {
-    await assert.rejects(read(result), /unreadable/);
+    await assert.rejects(read(result), /unreadable/i);
   }
 });
 
