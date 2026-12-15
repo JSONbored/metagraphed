@@ -9,6 +9,7 @@ import {
   loadNativeSnapshot,
   readJson,
   repoRoot,
+  stripUrls,
   subnetLifecycle,
 } from "../scripts/lib.ts";
 import { parseJsonBody, type Row } from "./row-type.ts";
@@ -113,10 +114,22 @@ describe("search corpus invariants", () => {
     }
   });
 
-  test("no subnet search tokens are URL fragments", () => {
-    // Unambiguously-structural URL debris (the logo/website-URL shredding bug).
-    // Short tokens like "io"/"com" are excluded — they legitimately occur in
-    // product names (e.g. subnet 51 is literally named "lium.io").
+  function textTokens(...fields: unknown[]) {
+    return new Set(
+      fields.map(stripUrls).join(" ").toLowerCase().split(/[^a-z0-9]+/),
+    );
+  }
+
+  test("a product term can also occur in a logo host", () => {
+    const logo = "https://avatars.githubusercontent.com/u/123";
+    assert.equal(textTokens(logo).has("avatars"), false);
+    assert.equal(textTokens("Real-time avatars", logo).has("avatars"), true);
+    assert.equal(textTokens("Avatars", logo).has("githubusercontent"), false);
+  });
+
+  test("no subnet search tokens come exclusively from URLs", () => {
+    // A suspect word must also appear in the visible, URL-free text.
+    // Short tokens like "io"/"com" can be part of a name such as "lium.io".
     const urlJunk = new Set([
       "https",
       "http",
@@ -127,9 +140,10 @@ describe("search corpus invariants", () => {
       "avatars",
     ]);
     for (const doc of subnetDocs) {
+      const words = textTokens(doc.title, doc.subtitle);
       for (const token of doc.tokens) {
         assert.ok(
-          !urlJunk.has(token),
+          !urlJunk.has(token) || words.has(token),
           `subnet ${doc.netuid} token corpus contains URL fragment "${token}"`,
         );
       }
