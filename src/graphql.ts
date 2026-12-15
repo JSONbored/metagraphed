@@ -10023,9 +10023,12 @@ const rootValue = {
       !BALANCE_HISTORY_WINDOWS.includes(window) ||
       (before != null && !balanceHistoryBeforeSchema.safeParse(before).success)
     ) {
-      throw new GraphQLError("Invalid account, window or UTC date for before.", {
-        extensions: { code: "BAD_USER_INPUT" },
-      });
+      throw new GraphQLError(
+        "Invalid account, window or UTC date for before.",
+        {
+          extensions: { code: "BAD_USER_INPUT" },
+        },
+      );
     }
     const read = await loadAccountBalanceHistory(context.env, ss58, {
       window,

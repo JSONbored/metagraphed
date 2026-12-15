@@ -258,7 +258,8 @@ export const orderSchema = (fallback?: "asc" | "desc") =>
 export const balanceHistoryBeforeSchema = z.iso
   .date()
   .refine(
-    (day) => day >= "1970-01-01" && day <= new Date().toISOString().slice(0, 10),
+    (day) =>
+      day >= "1970-01-01" && day <= new Date().toISOString().slice(0, 10),
     "Use a UTC date from 1970-01-01 through today.",
   )
   .describe(

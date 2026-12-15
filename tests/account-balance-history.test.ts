@@ -848,7 +848,10 @@ describe("the route and MCP tool", () => {
       boundEnv(),
     );
     const rest = await get(path(ACCOUNT, "?window=30d&before=2024-03-01"));
-    assert.deepEqual(older.structuredContent, ((await rest.json()) as Row).data);
+    assert.deepEqual(
+      older.structuredContent,
+      ((await rest.json()) as Row).data,
+    );
     const invalid = await call({ ss58: ACCOUNT, before: "bad" }, boundEnv());
     assert.equal(invalid.isError, true);
     assert.deepEqual(
