@@ -3395,7 +3395,9 @@ const rootValue = {
     { netuid, window }: { netuid: number; window?: string | null },
     context: GqlContext,
   ) {
-    assertNetuidArgument(netuid);
+    if (!isU16Netuid(netuid)) {
+      throw routeInputError("netuid must be a u16 subnet id (0-65535).");
+    }
     const period = window ?? DEFAULT_DEREGISTRATION_HISTORY_WINDOW;
     if (!Object.hasOwn(DEREGISTRATION_HISTORY_WINDOW_DAYS, period)) {
       throw routeInputError(

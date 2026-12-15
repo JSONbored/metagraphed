@@ -540,20 +540,19 @@ describe("GraphQL daily network ranking", () => {
     const read = vi.fn(async () => held);
     const result = await query(
       `a: ${field}(netuid: 70) { ${select} }
-       b: ${field}(netuid: 86, window: "30d") { ${select} }`,
+       b: ${field}(netuid: 86, window: "30d") { netuid points { rank immune } }`,
       read,
     );
     assert.equal(result.errors, undefined);
     assert.equal(read.mock.calls.length, 1);
-    for (const [alias, netuid] of [
-      ["a", 70],
-      ["b", 86],
-    ] as const) {
-      assert.deepEqual(result.data?.[alias], {
-        ...buildDeregistrationHistory(held, netuid, { window: "30d" }),
-        degraded: null,
-      });
-    }
+    assert.deepEqual(result.data?.a, {
+      ...buildDeregistrationHistory(held, 70, { window: "30d" }),
+      degraded: null,
+    });
+    assert.deepEqual(result.data?.b, {
+      netuid: 86,
+      points: DAYS.map(() => ({ rank: null, immune: true })),
+    });
   });
 
   test("an empty week and an unavailable week are distinct", async () => {

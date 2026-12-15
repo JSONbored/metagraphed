@@ -277,8 +277,15 @@ describe("one GraphQL economics capture", () => {
         schema_version block network_immunity_period ranked_count immune_count
         chain_state { block total_issuance_tao network_immunity_period }
         ranked { ${entry} } immune { ${entry} } next_to_deregister field_sources
-      }
-      chain_tokenomics {
+      }`,
+      data,
+    );
+    assert.equal(result.errors, undefined);
+    assert.deepEqual(result.data, {
+      deregistration_ranking: projectDeregistrationRanking(data),
+    });
+    const supply = await query(
+      `chain_tokenomics {
         schema_version block captured_at max_supply_tao total_issuance_tao
         unissued_tao issued_fraction halvings block_emission_tao daily_emission_tao
         next_halving { halving starts_at_issuance_tao remaining_tao
@@ -291,9 +298,8 @@ describe("one GraphQL economics capture", () => {
       }`,
       data,
     );
-    assert.equal(result.errors, undefined);
-    assert.deepEqual(result.data, {
-      deregistration_ranking: projectDeregistrationRanking(data),
+    assert.equal(supply.errors, undefined);
+    assert.deepEqual(supply.data, {
       chain_tokenomics: buildChainTokenomics(data),
     });
   });
