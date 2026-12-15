@@ -20,6 +20,11 @@ async function get(method: string, params: unknown[]) {
     if ([429, 502, 503, 504].includes(response.status)) continue;
     assert.equal(response.status, 200);
     const reply = await response.json();
+    if(reply.error?.code===-32004 && attempt<3) {
+      console.log(JSON.stringify({method,attempt,archive_throttle:true}));
+      await wait(30000);
+      continue;
+    }
     assert.equal(reply.error, undefined);
     assert.ok(Object.hasOwn(reply, "result"));
     if (method !== "state_getStorage") assert.notEqual(reply.result, null);
@@ -31,7 +36,8 @@ async function get(method: string, params: unknown[]) {
 async function rankSamples() {
   const sub = (name:string) => prefix("SubtensorModule",name);
   const added=sub("NetworksAdded");
-  for(const block of [4922000,5300000,6800000,7800000,8466102,8702316,8932668,9155387,9385700,9623200,9724027]) {
+  const { Metadata, TypeRegistry } = await import("@polkadot/types");
+  for(const block of [9385700,9623200,9724027,9155387,8466102,6800000,5300000,4922000]) {
     const hash=await get("chain_getBlockHash",[block]);
     const v=await get("state_getRuntimeVersion",[hash]);
     const fields=["SubnetMovingPrice","NetworkRegisteredAt","SubnetMechanism"];
@@ -64,9 +70,17 @@ async function rankSamples() {
       rows[field]={absent:values.filter(x=>x===null).length,widths:[...new Set(values.filter(Boolean).map(x=>(x!.length-2)/2))],
         sn74:records.get(sub(field)+"4a00")};
     }
+    const reg=new TypeRegistry();
+    const meta=new Metadata(reg,await get("state_getMetadata",[hash]));
+    reg.setMetadata(meta);
+    const submodule=meta.asLatest.pallets.find(p=>p.name.toString()==="SubtensorModule")!;
+    const defaults=Object.fromEntries(submodule.storage.unwrap().items.filter(item=>
+      [...fields,"NetworkImmunityPeriod","TotalNetworks","NetworksAdded"].includes(item.name.toString()))
+      .map(item=>[item.name.toString(),[item.modifier.toString(),item.fallback.toHex(),
+        item.type.isMap?item.type.asMap.hashers.map(String):"plain"]]));
     const res=await fetch("https://api.metagraph.sh/api/v1/blocks/"+block,{signal:AbortSignal.timeout(20000)});
     const b=res.ok?(await res.json()).data.block:null;
-    console.log(JSON.stringify({block,hash,spec:v.specVersion,date,ids:ids.length,root:ids.includes("0000"),total,immunity,rows,
+    console.log(JSON.stringify({block,hash,spec:v.specVersion,date,ids:ids.length,root:ids.includes("0000"),total,immunity,rows,defaults,
       core_status:res.status,core_matches:b?.block_hash===hash && b?.observed_at===date}));
   }
 }
