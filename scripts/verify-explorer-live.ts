@@ -51,7 +51,12 @@ async function check(path: string, field: string, args: Params, fields: string, 
   for (let attempt = 0; attempt < 3; attempt++) {
     const rest = await read(path);
     const argumentsText = values ? "(" + values + ")" : "";
-    const gql = (await read("graphql", "{ " + field + argumentsText + " { " + fields + " } }"))[field];
+    // Keep every selection within the public query budget. Compare both
+    // parts with the very same REST and MCP answer, including the pin.
+    const parts = [];
+    for (const selection of fields.split("|")) {
+      parts.push((await read("graphql", "{ " + field + argumentsText + " { " + selection + " } }"))[field]);
+    }
     await delay(1650);
     const reply = await mcpRpc(endpoint, "mcp-conformance", "tools/call", {
       name: "invoke_read_tool", arguments: { name: tool, arguments: args,
@@ -59,15 +64,17 @@ async function check(path: string, field: string, args: Params, fields: string, 
     });
     assert.ok(!reply.error && !reply.result?.isError, tool);
     const mcp = reply.result.structuredContent;
-    assert.ok(mcp && gql && !mcp.degraded && !gql.degraded);
+    assert.ok(mcp && !mcp.degraded && parts.every(p => p && !p.degraded));
     const pin = (v: any) => v.queried_at_block ?? v.observed_block ?? (phase === "economics" ? v.block : undefined);
     const block = pin(rest);
-    if (block != null && [gql,mcp].some(d => pin(d) !== block)) {
+    if (block != null && [...parts,mcp].some(d => pin(d) !== block)) {
       console.log(JSON.stringify({ field, changed_block: block, attempt }));
       continue;
     }
-    compare(gql, rest, field + ".rest");
-    compare(gql, mcp, field + ".mcp");
+    for (const gql of parts) {
+      compare(gql, rest, field + ".rest");
+      compare(gql, mcp, field + ".mcp");
+    }
     console.log(JSON.stringify({ field, netuid: args.netuid, block, parity: true }));
     return rest;
   }
@@ -190,6 +197,7 @@ async function changes(netuid: number, kind: string, heights: number[]) {
       hotkeys { hotkey uids } holds_uid holds_stake
       links { relation method block_number event_index last_block transfers amount_rao } }
     owner_child_keys { parent child proportion since_block }
+    | netuid observed_block
     coverage { relations_from relations_through relations_derived stake_transfers_derived
       transfers_from transfers_through transfers_folded }
     transfers_capped stake_transfers_capped cannot_see`);
@@ -283,9 +291,10 @@ async function cursors() {
 }
 
 async function balances() {
-  const ss58 = "5D9jTyxtJNjKyNFfgaS5BRqQ4medQHA2F77merBjq82xX3Az";
-  const path = "accounts/" + ss58 + "/balance/history";
-  async function days(filter: Params) {
+  const owner = "5CzMcP1mkTSbQezt3XzWcqseWcyNCkXZNnchrTE2d72KviEX";
+  const hotkey = "5D9jTyxtJNjKyNFfgaS5BRqQ4medQHA2F77merBjq82xX3Az";
+  async function days(filter: Params, ss58 = owner) {
+    const path = "accounts/" + ss58 + "/balance/history";
     const data = await check(path + "?" + params(filter), "account_balance_history", { ss58, ...filter }, `
       schema_version ss58 window since through next_before account_first_day account_last_day captured_from
       window_truncated point_count oldest_day newest_day points { day source_day free_rao reserved_rao
@@ -317,8 +326,21 @@ async function balances() {
       next:data.next_before, oldest:data.account_first_day, captured_from:data.captured_from, truncated:data.window_truncated }));
     return data;
   }
+  const absent = await days({window:"30d",before:"2026-12-15"},hotkey);
+  assert.equal(absent.point_count,0);
+  assert.equal(absent.account_first_day,null);
   const current = await days({});
   assert.ok(current.point_count && current.captured_from);
+  const id = accountIdFromSs58(owner)!;
+  const storage = "0x"+Buffer.concat([storageMapPrefix("System","Account"),blake2b(id,{dkLen:16}),id]).toString("hex");
+  for (const p of [current.points[0],current.points.at(-1)]) {
+    const hash = await rpc("chain_getBlockHash",[p.block_number]);
+    const v = await rpc("state_getStorage",[storage,hash]);
+    assert.ok(v && v.length === 114);
+    const raw = Buffer.from(v.slice(2),"hex");
+    assert.deepEqual([16,24,32].map(i => String(raw.readBigUInt64LE(i))), [p.free_rao,p.reserved_rao,p.frozen_rao]);
+    console.log(JSON.stringify({block:p.block_number,hash,day:p.source_day,account_balance_verified:true}));
+  }
   const page = await days({window:"30d"});
   await days({window:"180d"});
   await days({window:"365d"});

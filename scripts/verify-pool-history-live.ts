@@ -99,8 +99,18 @@ async function page(args: Args, compare = false) {
   if (!compare) return data;
   const gqlArgs = Object.entries(args).map(([key, value]) => key + ": " + JSON.stringify(value)).join(", ");
   const gql = await request("graphql", `{ alpha_pool_history(${gqlArgs}) {
-    ${fields} ${args.include_performance ? metrics : ""}
+    ${fields}
   } }`);
+  if (args.include_performance) {
+    // Check both parts at the same observed block within the query budget.
+    const analytics = await request("graphql", `{ alpha_pool_history(${gqlArgs}) {
+      observed_block ${metrics}
+    } }`);
+    const extra = analytics.data.alpha_pool_history;
+    assert.equal(extra.observed_block, gql.data.alpha_pool_history.observed_block);
+    gql.data.alpha_pool_history.performance = extra.performance;
+    gql.ms += analytics.ms;
+  }
   await delay(1650);
   const start = performance.now();
   const reply = await mcpRpc(mcp, "mcp-conformance", "tools/call", {
