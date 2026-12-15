@@ -9,6 +9,7 @@
 // always sets every key -- AccountEvent is reused by many untouched routes
 // beyond this batch's two, so this batch makes no behavior change to it.
 import { z } from "zod";
+import { EventStreamDegradedSchema } from "./event-stream-honesty.ts";
 
 export const AccountEventSchema = z
   .object({
@@ -63,19 +64,18 @@ export const SubnetEventsArtifactSchema = z
     offset: z.int().optional(),
     next_cursor: z.string().nullable().optional(),
     events: z.array(AccountEventSchema),
+    degraded: EventStreamDegradedSchema.nullable().optional(),
   })
   .strict()
   .describe(
-    "One subnet's paginated first-party chain-event feed (#7172), newest first, offset-paginated. event_count is the page count, not a grand total. Each item is an AccountEvent. Empty feed on a cold/absent store. Mirrors GET /api/v1/subnets/{netuid}/events' data envelope.",
+    "Indexed events for one subnet, newest first. Follow next_cursor for earlier pages. event_count counts this page only. A degraded page means the index could not answer. An empty measured page means no indexed matches in this selection.",
   );
 /**
  * The same feed as a READ path must take it.
  *
- * Partial + catchall at both levels, the contract every lakehouse row schema
- * carries and the one the identity timelines took for the same reason: this
- * feed is assembled from tiers, and rejecting a tier's whole answer over one
- * absent key would fall through to the empty builder and publish "this subnet
- * has no events". The strict schema above stays the RESPONSE contract, where
+ * A measured page must have an events array, even when it is empty.
+ * Allow missing metadata and partial event rows from older readers.
+ * The strict schema above stays the RESPONSE contract, where
  * an undeclared key is real drift (#11339).
  *
  * What survives is the half that catches a defect: the TYPE of any declared
@@ -85,6 +85,7 @@ export const SubnetEventsReadSchema = SubnetEventsArtifactSchema.extend({
   events: z.array(AccountEventSchema.partial().catchall(z.unknown())),
 })
   .partial()
+  .required({ events: true })
   .catchall(z.unknown());
 export type SubnetEventsRead = z.infer<typeof SubnetEventsReadSchema>;
 

@@ -96,6 +96,7 @@ export async function answerSubnetEvents(
         offset: query.offset,
         next_cursor: null,
         events: [],
+        degraded: { reason: "unavailable" },
       }
   );
 }
