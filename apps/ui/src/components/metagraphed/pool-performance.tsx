@@ -3,7 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { poolPerformanceQuery, subnetSwapQuoteQuery } from "@/lib/metagraphed/queries";
 import type { ApiSchema } from "@/lib/metagraphed/types";
 import { alphaToRawAlpha, asRao, parseUnsignedDecimal, raoToTao } from "@/lib/metagraphed/units";
-import { formatAbsoluteTime, formatNumber, formatSignedPct } from "@/lib/metagraphed/format";
+import {
+  formatAbsoluteTime,
+  formatDecimal,
+  formatNumber,
+  formatSignedPct,
+} from "@/lib/metagraphed/format";
 
 type Sample = ApiSchema<"PoolPerformanceSample">;
 type Performance = ApiSchema<"PoolPerformance">;
@@ -96,7 +101,7 @@ function Breakdown({ data }: { data: Performance }) {
             <dd className="font-medium tabular-nums">
               {period.excess_usd_return == null
                 ? "Unavailable"
-                : `${(period.excess_usd_return * 100).toFixed(3)} pp`}
+                : `${formatDecimal(period.excess_usd_return * 100, 3)} pp`}
             </dd>
           </div>
         </dl>
@@ -125,10 +130,10 @@ function Breakdown({ data }: { data: Performance }) {
         </div>
         <p className="text-11 text-ink-muted">
           A constant pool share reflects rewards after validator take. We compound its change with
-          spot prices in TAO and USD. The difference from holding TAO is in percentage points.
-          Daily observations may precede their target by up to eight hours. Prices can be up to two
-          hours older. TAO risk uses the largest sampled decline from a peak, the standard deviation
-          of daily returns and the root mean square of their negative parts.
+          spot prices in TAO and USD. The difference from holding TAO is in percentage points. Daily
+          observations may precede their target by up to eight hours. Prices can be up to two hours
+          older. TAO risk uses the largest sampled decline from a peak, the standard deviation of
+          daily returns and the root mean square of their negative parts.
         </p>
       </details>
     </div>
@@ -194,9 +199,7 @@ function CurrentExit({ netuid }: { netuid: number }) {
             "No current runtime quote. Try again."
           ) : (
             <>
-              <p>
-                Estimated output {raoToTao(asRao(BigInt(quote.tao_amount)))} TAO
-              </p>
+              <p>Estimated output {raoToTao(asRao(BigInt(quote.tao_amount)))} TAO</p>
               <p>
                 {quote.tao_amount} rao · Block {formatNumber(result.block_number)}
               </p>
