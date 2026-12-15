@@ -575,15 +575,18 @@ async function writeHotkeyAlpha(
   const values = [body.block_number, body.block_time, JSON.stringify(subnets)];
   if (body.historical) {
     // A snapshot may fill a hole, never change a subnet's newest reading.
-    // Another block in an already observed epoch may legitimately differ.
+    // A long epoch may have been stored before the replay block and still
+    // be current at the completed observation. Its unique (netuid, epoch)
+    // row makes this a no-op. A new epoch still needs a later stored row.
     // Two accounts of the same block must agree on every aligned element.
     const [conflict] = await tx.query<{ netuid: number }>(
       `WITH incoming AS (${rows}) SELECT i.netuid FROM incoming i ` +
         "LEFT JOIN hotkey_alpha_epochs h ON h.netuid = i.netuid " +
         "AND h.block_number = i.block_number " +
-        "WHERE NOT EXISTS (SELECT 1 FROM hotkey_alpha_epochs later " +
-        "WHERE later.netuid = i.netuid AND later.block_number > i.block_number " +
-        "AND later.epoch_block >= i.epoch_block AND later.block_number <= " +
+        "WHERE NOT EXISTS (SELECT 1 FROM hotkey_alpha_epochs held " +
+        "WHERE held.netuid = i.netuid AND held.epoch_block >= i.epoch_block " +
+        "AND (held.epoch_block = i.epoch_block OR held.block_number > i.block_number) " +
+        "AND GREATEST(held.block_number, i.block_number) <= " +
         "(SELECT block_number FROM observations WHERE family = 'hotkey_alpha')) " +
         "OR (h.netuid IS NOT NULL AND " +
         "ROW(h.epoch_block,h.block_time,h.hotkeys,h.total_alpha,h.total_shares) " +

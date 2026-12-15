@@ -1131,6 +1131,60 @@ describe("the writer lands passes in the state schema", () => {
     );
   });
 
+  test("a held long epoch does not block a different subnet's missing epoch", async () => {
+    const pool = (netuid: number, epoch_block: number, amount: string) => ({
+      netuid,
+      epoch_block,
+      hotkeys: [k(1)],
+      total_alpha: [amount],
+      total_shares: ["123.00000000000000001"],
+    });
+    const pass = (block: number, ...subnets: ReturnType<typeof pool>[]) => ({
+      family: "hotkey-alpha",
+      ...read(block),
+      range: whole,
+      subnets,
+    });
+    chainRows = [{ block_hash: HASH.slice(2), produced_ms: String(T0) }];
+    const held = pool(19, 110, "10");
+    const changed = pool(19, 110, "20");
+    await write(pass(120, held));
+    await write(pass(350, changed, pool(7, 340, "3")));
+    const replay = {
+      ...pass(300, changed, pool(7, 290, "2")),
+      historical: true,
+    };
+    // A newer epoch without a later row still refuses the entire group.
+    await assert.rejects(
+      write({
+        ...replay,
+        subnets: [pool(19, 210, "20"), pool(7, 290, "2")],
+      }),
+      /unbounded historical epoch/,
+    );
+    await assert.rejects(
+      write({ ...pass(360, changed), historical: true }),
+      /unbounded historical epoch/,
+    );
+    await assert.rejects(
+      write({ ...pass(120, changed), historical: true }),
+      /inconsistent/,
+    );
+    assert.equal((await write(replay)).written, 1);
+    assert.equal((await write(replay)).written, 0);
+    assert.deepEqual(
+      await sql(
+        "SELECT netuid, block_number::text AS b, total_alpha[1]::text AS a " +
+          "FROM hotkey_alpha_epochs ORDER BY block_number",
+      ),
+      [
+        { netuid: 19, b: "120", a: "10" },
+        { netuid: 7, b: "300", a: "2" },
+        { netuid: 7, b: "350", a: "3" },
+      ],
+    );
+  });
+
   test("historical alpha fills holes without touching a live pass", async () => {
     const snapshot = (block: number, epoch = block) => ({
       family: "hotkey-alpha",
