@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-13T20:44:35.525Z",
+      "captured_at": "2026-12-15T18:29:18.811Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:35.525Z",
+          "captured_at": "2026-12-15T18:29:18.811Z",
           "content_type": "application/json; charset=utf-8",
           "hash": "739b50806c38a6124a809703621acfde7411306b205b5ebe7a6f8acac2c412ff",
-          "latency_ms": 12,
+          "latency_ms": 187,
           "name": "RedTeam Device Fingerprinter Gate OpenAPI spec",
           "provider": "redteam",
           "schema_url": "https://cdn.jsdelivr.net/gh/RedTeamSubnet/rest-dfp-proxy@main/docs/pages/api-docs/openapi.json",
@@ -56,7 +56,7 @@
       "total_path_count": 9
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-13T20:44:35.525Z",
+      "captured_at": "2026-12-15T18:29:18.811Z",
       "status": "captured",
       "surface_count": 2,
       "surfaces": [
@@ -83,7 +83,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-13T20:34:59.148Z",
+  "generated_at": "2026-12-15T18:19:22.450Z",
   "netuid": 61,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

@@ -3,32 +3,33 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-13T20:44:36.512Z",
+      "captured_at": "2026-12-15T18:29:19.500Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:36.512Z",
+          "captured_at": "2026-12-15T18:29:19.500Z",
           "content_type": "application/json",
-          "hash": "ff53c881dbbab04e84438d94c3df11506cae89b028804e7c015c0c7883b6a43a",
-          "latency_ms": 237,
+          "hash": "2cc5929db4739cb73a0a3fa7121876df22ffd7a73b3898a29da452a51b8de1de",
+          "latency_ms": 32,
           "name": "Fugal OpenAPI JSON",
           "provider": "opentensor",
           "schema_url": "https://www.fugalai.com/openapi.json",
           "shape": {
-            "component_schema_count": 13,
+            "component_schema_count": 15,
             "has_global_security": true,
             "method_counts": {
-              "get": 3,
+              "get": 4,
               "post": 3
             },
             "openapi_version": "3.1.0",
-            "operation_count": 6,
-            "path_count": 6,
+            "operation_count": 7,
+            "path_count": 7,
             "sample_paths": [
               "/health",
               "/v1/chat/completions",
+              "/v1/key",
               "/v1/messages",
               "/v1/models",
               "/v1/prices",
@@ -38,7 +39,7 @@
             "server_count": 2,
             "tag_count": 2,
             "title": "Fugal API",
-            "version": "2026-12-08"
+            "version": "2026-12-15"
           },
           "status": "captured",
           "status_code": 200,
@@ -47,11 +48,11 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 6,
-      "total_path_count": 6
+      "total_operation_count": 7,
+      "total_path_count": 7
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-13T20:44:36.512Z",
+      "captured_at": "2026-12-15T18:29:19.500Z",
       "status": "captured",
       "surface_count": 2,
       "surfaces": [
@@ -78,7 +79,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-13T20:34:59.148Z",
+  "generated_at": "2026-12-15T18:19:22.450Z",
   "netuid": 70,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

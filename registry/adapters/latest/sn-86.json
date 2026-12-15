@@ -1,0 +1,84 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-15T18:29:20.363Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-15T18:29:20.363Z",
+          "content_type": "application/json",
+          "hash": "56bdb5160c1974197b3bde18bdd28f84dfd3387cdd024d0173c42f69a72fae23",
+          "latency_ms": 334,
+          "name": "RacksDock OpenAPI schema",
+          "provider": "opentensor",
+          "schema_url": "https://api.racksdock.com/openapi.json",
+          "shape": {
+            "component_schema_count": 31,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 30,
+              "post": 31
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 61,
+            "path_count": 60,
+            "sample_paths": [
+              "/v1/account",
+              "/v1/account/login",
+              "/v1/account/signup",
+              "/v1/billing/credits/purchase",
+              "/v1/billing/deposits",
+              "/v1/billing/deposits/{deposit_id}",
+              "/v1/billing/deposits/{deposit_id}/cancel",
+              "/v1/billing/methods",
+              "/v1/billing/usage",
+              "/v1/catalog",
+              "/v1/evidence",
+              "/v1/evidence/{content_hash}",
+              "/v1/instances",
+              "/v1/instances/create",
+              "/v1/instances/types",
+              "/v1/instances/{instance_id}/delete",
+              "/v1/instances/{instance_id}/info",
+              "/v1/instances/{instance_id}/restart",
+              "/v1/instances/{instance_id}/update",
+              "/v1/leases"
+            ],
+            "security_scheme_count": 0,
+            "server_count": 0,
+            "tag_count": 0,
+            "title": "racksdock marketplace",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-86-openapi-probe-api-racksdock-com",
+          "url": "https://api.racksdock.com/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 61,
+      "total_path_count": 60
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-15T18:29:20.363Z",
+      "status": "captured",
+      "surface_count": 0,
+      "surfaces": []
+    }
+  },
+  "generated_at": "2026-12-15T18:19:22.450Z",
+  "netuid": 86,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-86",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

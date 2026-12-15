@@ -3,30 +3,30 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-10T11:56:50.790Z",
+      "captured_at": "2026-12-15T18:29:22.681Z",
       "captured_count": 2,
       "schema_count": 2,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T11:56:50.790Z",
+          "captured_at": "2026-12-15T18:29:22.681Z",
           "content_type": "application/json",
-          "hash": "391999b3cdcbebc3b6a100c589bdc7f2c401c6be3e539c2f05bcb15bd1176a00",
-          "latency_ms": 860,
+          "hash": "bbffb240f167d001e2d5dafde3935817a57d2f47d34450ae0b8b5484d36a8378",
+          "latency_ms": 544,
           "name": "Claims OpenAPI schema",
           "provider": "oneoneone",
           "schema_url": "https://api.claims111.ai/openapi.json",
           "shape": {
-            "component_schema_count": 99,
+            "component_schema_count": 101,
             "has_global_security": false,
             "method_counts": {
-              "get": 154,
-              "post": 101,
+              "get": 155,
+              "post": 102,
               "put": 1
             },
             "openapi_version": "3.1.0",
-            "operation_count": 256,
-            "path_count": 239,
+            "operation_count": 258,
+            "path_count": 241,
             "sample_paths": [
               "/admin/batches",
               "/admin/batches/{batch_id}",
@@ -62,10 +62,10 @@
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-10T11:56:50.136Z",
+          "captured_at": "2026-12-15T18:29:22.294Z",
           "content_type": "application/json",
           "hash": "2b46aff6796d4c972fcdfc3a8f519c980a40b50934b1ac11bb5f7086dd8cc71c",
-          "latency_ms": 191,
+          "latency_ms": 117,
           "name": "Claims OpenAPI schema",
           "provider": "oneoneone",
           "schema_url": "https://artifacts.claims111.ai/openapi.json",
@@ -107,11 +107,11 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 269,
-      "total_path_count": 252
+      "total_operation_count": 271,
+      "total_path_count": 254
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-10T11:56:50.790Z",
+      "captured_at": "2026-12-15T18:29:22.681Z",
       "status": "captured",
       "surface_count": 4,
       "surfaces": [
@@ -158,7 +158,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-10T11:45:50.179Z",
+  "generated_at": "2026-12-15T18:19:22.450Z",
   "netuid": 111,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

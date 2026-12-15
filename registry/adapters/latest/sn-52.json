@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-13T20:44:35.129Z",
+      "captured_at": "2026-12-15T18:29:18.250Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:35.129Z",
+          "captured_at": "2026-12-15T18:29:18.250Z",
           "content_type": "application/json; charset=utf-8",
           "hash": "5781f6f8a021f8096392065d0636fdfe53ac0860e2b431980f6e02168d91f0ff",
-          "latency_ms": 33,
+          "latency_ms": 30,
           "name": "Dojo Worker API OpenAPI spec",
           "provider": "tensorplex",
           "schema_url": "https://cdn.jsdelivr.net/gh/tensorplex-labs/dojo-worker-api@main/docs/swagger.json",
@@ -64,7 +64,7 @@
       "total_path_count": 20
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-13T20:44:35.129Z",
+      "captured_at": "2026-12-15T18:29:18.250Z",
       "status": "captured",
       "surface_count": 3,
       "surfaces": [
@@ -101,7 +101,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-13T20:34:59.148Z",
+  "generated_at": "2026-12-15T18:19:22.450Z",
   "netuid": 52,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

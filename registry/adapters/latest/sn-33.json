@@ -3,59 +3,31 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-13T20:44:34.032Z",
-      "captured_count": 1,
+      "captured_at": "2026-12-15T18:29:17.520Z",
+      "captured_count": 0,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:34.032Z",
-          "content_type": "application/json",
-          "hash": "728a2b9ccdf5ef81dfd02effde240e72eed8bff1abfb52f4509f10dee2245ba3",
-          "latency_ms": 130,
+          "captured_at": "2026-12-15T18:29:17.520Z",
+          "content_type": "text/html",
+          "error": "HTTP 503",
+          "latency_ms": 197,
           "name": "ReadyAI community openapi",
           "provider": "readyai",
           "schema_url": "https://api.readyai.ai/openapi.json",
-          "shape": {
-            "component_schema_count": 17,
-            "has_global_security": false,
-            "method_counts": {
-              "delete": 1,
-              "get": 7,
-              "post": 2,
-              "put": 5
-            },
-            "openapi_version": "3.1.0",
-            "operation_count": 15,
-            "path_count": 10,
-            "sample_paths": [
-              "/api/v1/admin/task/weights",
-              "/api/v1/analytics/task-records",
-              "/api/v1/conversation/record/{c_guid}",
-              "/api/v1/conversation/reserve",
-              "/api/v1/priorityqueue/request",
-              "/api/v1/priorityqueue/reserve",
-              "/health",
-              "/metrics"
-            ],
-            "security_scheme_count": 1,
-            "server_count": 0,
-            "tag_count": 0,
-            "title": "sn33api",
-            "version": "0.1.0"
-          },
-          "status": "captured",
-          "status_code": 200,
+          "status": "transient",
+          "status_code": 503,
           "surface_id": "sn-33-readyai-openapi",
           "url": "https://api.readyai.ai/openapi.json"
         }
       ],
-      "status": "captured",
-      "total_operation_count": 15,
-      "total_path_count": 10
+      "status": "failed",
+      "total_operation_count": 0,
+      "total_path_count": 0
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-13T20:44:34.032Z",
+      "captured_at": "2026-12-15T18:29:17.520Z",
       "status": "captured",
       "surface_count": 13,
       "surfaces": [
@@ -192,7 +164,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-13T20:34:59.148Z",
+  "generated_at": "2026-12-15T18:19:22.450Z",
   "netuid": 33,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
@@ -201,5 +173,5 @@
   "schema_version": 1,
   "slug": "sn-33",
   "source": "adapter-snapshot",
-  "status": "captured"
+  "status": "degraded"
 }

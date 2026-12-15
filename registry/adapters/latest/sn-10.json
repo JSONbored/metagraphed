@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-13T20:44:32.576Z",
+      "captured_at": "2026-12-15T18:29:15.208Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:32.576Z",
+          "captured_at": "2026-12-15T18:29:15.208Z",
           "content_type": "text/yaml; charset=utf-8",
           "hash": "875fa4fa146b1a69a020a91829716942f9b1fa3b8e77f1766602d303c93e6e96",
-          "latency_ms": 66,
+          "latency_ms": 53,
           "name": "TaoFi API OpenAPI schema",
           "provider": "taofi",
           "schema_url": "https://taofi-doc.web.app/openapi.yaml",
@@ -52,7 +52,7 @@
       "total_path_count": 8
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-13T20:44:32.576Z",
+      "captured_at": "2026-12-15T18:29:15.208Z",
       "status": "captured",
       "surface_count": 2,
       "surfaces": [
@@ -79,7 +79,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-13T20:34:59.148Z",
+  "generated_at": "2026-12-15T18:19:22.450Z",
   "netuid": 10,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

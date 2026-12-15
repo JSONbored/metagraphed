@@ -3,29 +3,29 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-13T20:44:33.979Z",
+      "captured_at": "2026-12-15T18:29:17.478Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:33.979Z",
+          "captured_at": "2026-12-15T18:29:17.478Z",
           "content_type": "application/json; charset=UTF-8",
-          "hash": "786417ed3f784b43cbaab78d0a492f1393b812c608ec69c3c58f3d1a39b57bd0",
-          "latency_ms": 526,
+          "hash": "c07f107c2bc04ef03d0fce6f6ac7972936f3df7e279f9603ef442edc659e65a2",
+          "latency_ms": 547,
           "name": "gm Gateway API OpenAPI spec",
           "provider": "gm",
           "schema_url": "https://saygm.com/openapi.json",
           "shape": {
-            "component_schema_count": 56,
+            "component_schema_count": 61,
             "has_global_security": true,
             "method_counts": {
               "get": 7,
-              "post": 8
+              "post": 9
             },
             "openapi_version": "3.1.0",
-            "operation_count": 15,
-            "path_count": 14,
+            "operation_count": 16,
+            "path_count": 15,
             "sample_paths": [
               "/attestation/info",
               "/chat/completions",
@@ -36,6 +36,7 @@
               "/models",
               "/models/{model}",
               "/responses",
+              "/v1beta/interactions",
               "/v1beta/models/{modelAndAction}",
               "/videos",
               "/videos/{id}",
@@ -54,11 +55,11 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 15,
-      "total_path_count": 14
+      "total_operation_count": 16,
+      "total_path_count": 15
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-13T20:44:33.979Z",
+      "captured_at": "2026-12-15T18:29:17.478Z",
       "status": "captured",
       "surface_count": 8,
       "surfaces": [
@@ -145,7 +146,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-13T20:34:59.148Z",
+  "generated_at": "2026-12-15T18:19:22.450Z",
   "netuid": 28,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

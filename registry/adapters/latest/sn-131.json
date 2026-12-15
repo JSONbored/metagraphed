@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-13T20:44:39.226Z",
+      "captured_at": "2026-12-15T18:29:22.906Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:39.226Z",
+          "captured_at": "2026-12-15T18:29:22.906Z",
           "content_type": "application/json",
-          "hash": "42b90b3f33a9a09c888c69a6fba633e3e1617308dc7cf74d9ff3c3f0c168998a",
-          "latency_ms": 522,
+          "hash": "5aa8cd0e39fbf5a186b7f5bbee52e9e64b9d26c7bec8e6f9a59c85083c311753",
+          "latency_ms": 95,
           "name": "Unidroid API OpenAPI spec",
           "provider": "unidroid",
           "schema_url": "https://api.unidroid.ai/openapi.json",
@@ -68,7 +68,7 @@
       "total_path_count": 157
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-13T20:44:39.226Z",
+      "captured_at": "2026-12-15T18:29:22.906Z",
       "status": "captured",
       "surface_count": 2,
       "surfaces": [
@@ -95,7 +95,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-13T20:34:59.148Z",
+  "generated_at": "2026-12-15T18:19:22.450Z",
   "netuid": 131,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

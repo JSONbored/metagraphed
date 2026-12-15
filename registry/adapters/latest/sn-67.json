@@ -1,0 +1,90 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-15T18:29:19.894Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-15T18:29:19.894Z",
+          "content_type": "application/json; charset=utf-8",
+          "hash": "2f469c53816dbac7699754ce7ea2a9bded377ae4ef412eab5cbe39434e1e4112",
+          "latency_ms": 900,
+          "name": "Harnyx OpenAPI surface",
+          "provider": "harnyx",
+          "schema_url": "https://harnyx.ai/api/research.openapi.json",
+          "shape": {
+            "component_schema_count": 27,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 4,
+              "post": 2
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 6,
+            "path_count": 5,
+            "sample_paths": [
+              "/v1/research/champions",
+              "/v1/research/tasks",
+              "/v1/research/tasks/input-uploads",
+              "/v1/research/tasks/{task_id}",
+              "/v1/research/wsdm/bonuses"
+            ],
+            "security_scheme_count": 1,
+            "server_count": 1,
+            "tag_count": 0,
+            "title": "Harnyx Research API",
+            "version": "0.1.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-67-github-readme-harnyx-harnyx-openapi-4",
+          "url": "https://harnyx.ai/api/research.openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 6,
+      "total_path_count": 5
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-15T18:29:19.894Z",
+      "status": "captured",
+      "surface_count": 2,
+      "surfaces": [
+        {
+          "auth_required": false,
+          "id": "sn-67-harnyx-data-artifact",
+          "kind": "data-artifact",
+          "name": "Harnyx WebWalkerQA miner-task benchmark",
+          "probe_enabled": true,
+          "provider": "harnyx",
+          "schema_url": null,
+          "url": "https://raw.githubusercontent.com/harnyx/harnyx/41771ae6b74fc8b2f14b365745c1292782ed9d3a/packages/commons/src/harnyx_commons/miner_task_benchmark/webwalkerqa/data/versions/2026-05-14-webwalkerqa-test-single-source-easy__correctness-v1/test.json"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-67-harnyx-healthz-api",
+          "kind": "subnet-api",
+          "name": "Harnyx healthz API",
+          "probe_enabled": true,
+          "provider": "harnyx",
+          "schema_url": null,
+          "url": "https://harnyx.ai/healthz"
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-12-15T18:19:22.450Z",
+  "netuid": 67,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-67",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}
