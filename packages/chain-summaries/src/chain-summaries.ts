@@ -189,7 +189,35 @@ function describeInner(call: DecodedCall | null, ctx: SummaryContext): string {
   return summary ?? `${call.call_module}.${call.call_function}`;
 }
 
+// Describe the request separately from its outcome. A signed call may fail.
+function lendingRequest(action: string): CallTemplate {
+  return (args, ctx) => {
+    const subnet = lendingSubnet(callArgValue(args, "netuid"));
+    return subnet ? `${addressLabel(ctx.signer)} requested to ${action} on ${subnet}.` : null;
+  };
+}
+
+function lendingSubnet(value: unknown): string | null {
+  const id = unwrapScalar(value);
+  return typeof id === "number" && Number.isInteger(id) && id > 0 && id <= 65535 ? `SN${id}` : null;
+}
+
 const CALL_TEMPLATES: Record<string, CallTemplate> = {
+  "Lending.open_short": lendingRequest("open a short"),
+  "Lending.close_short": lendingRequest("close a short"),
+  "Lending.open_long": lendingRequest("open a long"),
+  "Lending.close_long": lendingRequest("close a long"),
+  "Lending.open_buy_long": lendingRequest("open a buy long"),
+  "Lending.close_buy_long": lendingRequest("close a buy long"),
+  "Lending.set_is_shorting_enabled": () => "Requested a change to short availability.",
+  "Lending.set_is_longing_enabled": () => "Requested a change to long availability.",
+  "Lending.set_is_buy_longing_enabled": () => "Requested a change to buy long availability.",
+  "Lending.set_short_params": () => "Requested new short parameters.",
+  "Lending.set_long_params": () => "Requested new long parameters.",
+  "Lending.set_lending_params": () => "Requested new lending parameters.",
+  "Lending.set_short_funding": () => "Requested a change to short funding.",
+  "Lending.set_short_yield_per_root_proportion": () => "Requested a new short yield multiplier.",
+  "Lending.set_long_yield_per_root_proportion": () => "Requested a new long yield multiplier.",
   "SubtensorModule.commit_timelocked_mechanism_weights": timelockedWeightsTemplate(),
   "SubtensorModule.commit_timelocked_weights": timelockedWeightsTemplate(),
   "SubtensorModule.commit_mechanism_weights": (callArgs, ctx) => {
@@ -389,7 +417,56 @@ function positionalStakeEvent(verb: string): EventTemplate {
   };
 }
 
+// No single transfer amount represents a loan. The raw payload retains
+// principal, collateral, refund, interest and their respective units.
+function lendingEvent(action: string): EventTemplate {
+  return (args) => {
+    const subnet = lendingSubnet((args as { netuid?: unknown } | null)?.netuid);
+    return subnet ? `${action} on ${subnet}.` : null;
+  };
+}
+
+function lendingSwitch(mode: string): EventTemplate {
+  return (args) => {
+    const value = (args as { enabled?: unknown } | null)?.enabled;
+    if (typeof value !== "boolean") return null;
+    return `${mode} ${value ? "enabled" : "disabled"}.`;
+  };
+}
+
 const EVENT_TEMPLATES: Record<string, EventTemplate> = {
+  "Lending.IsShortingEnabledSet": lendingSwitch("Shorts"),
+  "Lending.IsLongingEnabledSet": lendingSwitch("Longs"),
+  "Lending.IsBuyLongingEnabledSet": lendingSwitch("Buy longs"),
+  "Lending.ShortParamsSet": () => "Short parameters updated.",
+  "Lending.LongParamsSet": () => "Long parameters updated.",
+  "Lending.LendingParamsSet": () => "Lending parameters updated.",
+  "Lending.ShortFundingSet": () => "Short funding mode updated.",
+  "Lending.ShortYieldPerRootProportionSet": () => "Short yield multiplier updated.",
+  "Lending.LongYieldPerRootProportionSet": () => "Long yield multiplier updated.",
+  "Lending.PositionOpened": lendingEvent("Short opened"),
+  "Lending.PositionClosed": lendingEvent("Short closed"),
+  "Lending.InterestCharged": lendingEvent("Short interest charged"),
+  "Lending.ShortDefaulted": lendingEvent("Short defaulted"),
+  "Lending.ShortExpired": lendingEvent("Short expired"),
+  "Lending.ShortOverdue": lendingEvent("Short overdue"),
+  "Lending.ShortSettledOnDissolution": lendingEvent("Short settled at dissolution"),
+  "Lending.PositionRekeyed": lendingEvent("Position moved to a new coldkey"),
+  "Lending.BuyLongOpened": lendingEvent("Buy long opened"),
+  "Lending.BuyLongClosed": lendingEvent("Buy long closed"),
+  "Lending.BuyLongDefaulted": lendingEvent("Buy long defaulted"),
+  "Lending.BuyLongExpired": lendingEvent("Buy long expired"),
+  "Lending.ShortLifted": lendingEvent("Pool liquidity lifted for a short"),
+  "Lending.ShortLiftReturned": lendingEvent("Short liquidity returned to the pool"),
+  "Lending.CollateralReturnedToOwnerHotkey": lendingEvent("Collateral returned via owner hotkey"),
+  "Lending.CollateralReturnRefused": lendingEvent("Collateral return refused"),
+  "Lending.LongOpened": lendingEvent("Long opened"),
+  "Lending.LongClosed": lendingEvent("Long closed"),
+  "Lending.LongInterestCharged": lendingEvent("Long interest charged"),
+  "Lending.LongDefaulted": lendingEvent("Long defaulted"),
+  "Lending.LongExpired": lendingEvent("Long expired"),
+  "Lending.LongSettledOnDissolution": lendingEvent("Long settled at dissolution"),
+  "Lending.ShortSqueezeBurned": lendingEvent("TAO burned during a short squeeze"),
   "Balances.Transfer": (args) => {
     const s = summarizeChainEvent(args);
     const amount = s.amountTao == null ? null : formatTao(s.amountTao);
