@@ -100,6 +100,62 @@ async function rpc(method: string, params: unknown[]) {
   throw Error("No archive answer for " + method);
 }
 
+async function decodedUpgrade() {
+  const { Metadata, TypeRegistry } = await import("@polkadot/types");
+  const { hexToU8a } = await import("@polkadot/util");
+  const metadata = new Map<number,InstanceType<typeof TypeRegistry>>();
+  const eventKey="0x"+Buffer.from(storageMapPrefix("System","Events")).toString("hex");
+  const normalized=(v:string)=>v.replaceAll("_","").toLowerCase();
+  for(const height of [9730746,9730747,9730748,9730808]) {
+    const ref=String(height);
+    const hash=await rpc("chain_getBlockHash",[height]);
+    const {block}=await rpc("chain_getBlock",[hash]);
+    const parent=block.header.parentHash;
+    const before=await rpc("state_getRuntimeVersion",[parent]);
+    const after=await rpc("state_getRuntimeVersion",[hash]);
+    assert.deepEqual([before.specVersion,after.specVersion,before.transactionVersion,after.transactionVersion],
+      [height<9730748?506:507,height<9730747?506:507,3,3]);
+    const detail=await check("blocks/"+ref,"block",{ref},
+      "block { block_number block_hash parent_hash spec_version decode_status extrinsic_count event_count }");
+    const b=detail.block;
+    assert.deepEqual([b.block_number,b.block_hash,b.parent_hash,b.spec_version,b.decode_status],
+      [height,hash,parent,after.specVersion,"complete"]);
+    assert.equal(b.extrinsic_count,block.extrinsics.length);
+    // Decode records with the runtime which executed them, including the upgrade block.
+    if(!metadata.has(before.specVersion)){
+      const reg=new TypeRegistry();
+      reg.setMetadata(new Metadata(reg,await rpc("state_getMetadata",[parent])));
+      metadata.set(before.specVersion,reg);
+    }
+    const reg=metadata.get(before.specVersion)!;
+    const records=reg.createType("Vec<EventRecord>",await rpc("state_getStorage",[eventKey,hash]));
+    assert.equal(records.length,b.event_count);
+    const calls=await check("blocks/"+ref+"/extrinsics?limit=50","block_extrinsics",{ref,limit:50},
+      "block_number extrinsic_count extrinsics { extrinsic_index extrinsic_hash call_module call_function success }","list_block_extrinsics");
+    assert.equal(calls.extrinsics.length,b.extrinsic_count);
+    for(const [index,bytes] of block.extrinsics.entries()) {
+      const ext=calls.extrinsics.find((row:any)=>row.extrinsic_index===index);
+      const raw=hexToU8a(bytes);
+      assert.equal(ext.extrinsic_hash,"0x"+Buffer.from(blake2b(raw,{dkLen:32})).toString("hex"));
+      const tx=reg.createType("Extrinsic",raw);
+      assert.equal(normalized(ext.call_module),normalized(tx.method.section));
+      assert.equal(normalized(ext.call_function),normalized(tx.method.method));
+    }
+    const events=await check("blocks/"+ref+"/chain-events","block_chain_events",{block_number:height},
+      "block_number events { event_index pallet method phase extrinsic_index }");
+    assert.equal(events.count,b.event_count);
+    assert.equal(events.events.length,b.event_count);
+    for(const [i,record] of records.entries()) {
+      const e=events.events[i];
+      assert.deepEqual([e.event_index,normalized(e.pallet),normalized(e.method),e.phase,e.extrinsic_index],
+        [i,normalized(record.event.section),normalized(record.event.method),record.phase.type,
+        record.phase.isApplyExtrinsic?record.phase.asApplyExtrinsic.toNumber():null]);
+    }
+    console.log(JSON.stringify({height,hash,executed_by:before.specVersion,spec:after.specVersion,
+      calls:b.extrinsic_count,events:b.event_count,archive:true,parity:true}));
+  }
+}
+
 async function liveRuntime(block:number, hash:string) {
   assert.ok(Number.isInteger(block) && block >= 9730747);
   const v=await rpc("state_getRuntimeVersion",[hash]);
@@ -1025,7 +1081,9 @@ async function surface(path: string, prefix: string, markers: string[]) {
 }
 
 await prepareMcpProbe(endpoint);
-if (phase === "lending-terms") {
+if (phase === "decode-507") {
+  await decodedUpgrade();
+} else if (phase === "lending-terms") {
   await lendingTerms();
 } else if (phase === "runtime-health") {
   await runtimeHealth();
