@@ -493,7 +493,7 @@ export function SubnetRegistrationsPage() {
             ) : !burn.data?.data.series ? (
               points.length ? (
                 <p className="mg-section-empty">
-                  Latest recorded price {formatDecimal(points[0]!.v, 9)} τ at{" "}
+                  Latest recorded price {formatDecimal(points[0]!.v, 9)}τ at{" "}
                   {new Date(points[0]!.t).toISOString()}. The source and block are unknown.
                 </p>
               ) : (
