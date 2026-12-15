@@ -69,6 +69,7 @@ export interface SubnetStateStore {
     netuid: number,
     sinceMs: number,
     limit: number,
+    beforeMs?: number,
   ): Promise<Row[] | null>;
   /** Every subnet's registration cost now: `{netuid, burn_tao}`. */
   latestBurns(): Promise<Row[] | null>;

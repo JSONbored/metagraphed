@@ -109,6 +109,9 @@ import {
   MOVERS_LIMIT_MAX,
   ATTRIBUTION_CANDIDATES_LIMIT_DEFAULT,
   ATTRIBUTION_CANDIDATES_LIMIT_MAX,
+  BURN_HISTORY_MAX_POINTS,
+  BURN_HISTORY_WINDOWS,
+  DEFAULT_BURN_HISTORY_WINDOW,
   DEREGISTRATION_HISTORY_WINDOWS,
   PIPELINE_HISTORY_WINDOWS,
   INSIDER_SCORE_HISTORY_WINDOWS,
@@ -1504,8 +1507,27 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
   "/api/v1/subnets/{netuid}/burn/history": () =>
     z.object({
       window: windowSchema(
-        ["24h", "7d", "30d", "90d"] as const,
-        "7d",
+        Object.keys(BURN_HISTORY_WINDOWS) as [string, ...string[]],
+        DEFAULT_BURN_HISTORY_WINDOW,
+      ).optional(),
+      series: z
+        .enum(["timed", "metagraph"])
+        .describe(
+          "Choose timed samples or finalized metagraph observations. Omit to prefer the metagraph, falling back only before its first capture.",
+        )
+        .meta({ examples: ["timed"] })
+        .optional(),
+      before: z.iso
+        .datetime({ precision: 3 })
+        .refine((value) => Date.parse(value) >= 0)
+        .describe(
+          "Exclusive UTC timestamp with milliseconds. For all older prices pass next_before, window=all and the same series.",
+        )
+        .meta({ examples: ["2026-09-10T00:00:00.000Z"] })
+        .optional(),
+      limit: limitSchema(
+        BURN_HISTORY_MAX_POINTS,
+        BURN_HISTORY_MAX_POINTS,
       ).optional(),
     }),
   "/api/v1/subnets/{netuid}/holders": () =>

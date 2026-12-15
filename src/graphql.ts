@@ -9799,7 +9799,16 @@ const rootValue = {
   },
 
   async subnet_burn_history(
-    { netuid, window }: QuerySubnet_Burn_HistoryArgs,
+    // Dispatch applies the published limit for both missing and null inputs.
+    {
+      netuid,
+      window,
+      before,
+      series,
+      limit,
+    }: QuerySubnet_Burn_HistoryArgs & {
+      limit: number;
+    },
     context: GqlContext,
   ) {
     if (!isU16Netuid(netuid)) {
@@ -9808,19 +9817,17 @@ const rootValue = {
       });
     }
     const label = window ?? DEFAULT_BURN_HISTORY_WINDOW;
-    // Non-null by dispatch (#10993): a label outside BURN_HISTORY_WINDOWS was
-    // rejected against the route's published enum before this resolver ran.
-    const windowDays = BURN_HISTORY_WINDOWS[label]!;
-    // A cold or unwritten table is an EMPTY series, never an error: "we have not
-    // been recording this subnet" is a real state, and the same convention the
-    // sibling history fields already follow.
-    const rows = await loadSubnetBurnHistory(
+    const page = await loadSubnetBurnHistory(
       readStore(context.env, SUBNET_BURN_HISTORY_TABLES),
       netuid,
-      { windowDays },
+      { windowDays: BURN_HISTORY_WINDOWS[label], before, series, limit },
       context.env,
     );
-    return buildSubnetBurnHistory(rows, netuid, { window: label });
+    return buildSubnetBurnHistory(page?.rows, netuid, {
+      window: label,
+      limit,
+      series: page?.series,
+    });
   },
 
   async chain_burn({ network }: QueryChain_BurnArgs, context: GqlContext) {

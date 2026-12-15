@@ -7,6 +7,11 @@
 // fails loudly at the wrong moment costs more than a gap in a chart.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
+import { createLocalArtifactEnv } from "../scripts/lib.ts";
+import { handleGraphQLRequest } from "../src/graphql.ts";
+import { MCP_TOOLS } from "../src/mcp-server.ts";
+import { handleRequest } from "../workers/api.ts";
+import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import {
   BURN_HISTORY_MAX_POINTS,
   BURN_HISTORY_WINDOWS,
@@ -322,6 +327,49 @@ describe("buildSubnetBurnHistory", () => {
     assert.equal(c.change_pct, 400);
   });
 
+  test("timed history carries a cursor and never invents a block", () => {
+    const card = buildSubnetBurnHistory(POINTS, 7, { limit: 2, window: "all" });
+    assert.equal(card.series, "timed");
+    assert.equal(card.next_before, new Date(NOW - 3_600_000).toISOString());
+    assert.equal((card.points as Row[])[0].block_number, null);
+    assert.equal(buildSubnetBurnHistory(null, 7).series, null);
+    assert.equal(buildSubnetBurnHistory([], 7).next_before, null);
+  });
+
+  test("only compare metagraph passes from one known registration", () => {
+    const costs = (older: number | null) =>
+      buildSubnetBurnHistory(
+        [
+          { ...POINTS[0], registered_at_block: 700 },
+          { ...POINTS[1], registered_at_block: older },
+        ],
+        7,
+        { series: "metagraph" },
+      );
+    assert.equal(costs(700).change_tao, 0.25);
+    assert.equal(costs(70).change_tao, null);
+    assert.equal(costs(null).change_pct, null);
+    assert.equal(
+      buildSubnetBurnHistory(POINTS, 7, { series: "metagraph" }).change_tao,
+      null,
+    );
+  });
+
+  test("an unreadable price cannot strand the next page", () => {
+    const rows = [
+      { observed_at: NOW, burn_tao: null },
+      { observed_at: NOW - 1, burn_tao: 0 },
+    ];
+    const page = buildSubnetBurnHistory(rows, 7, { limit: 1 });
+    assert.equal(page.point_count, 0);
+    assert.equal(page.captured_from, null);
+    assert.equal(page.next_before, new Date(NOW).toISOString());
+    const unreadable = buildSubnetBurnHistory([null as never, ...rows], 7, {
+      limit: 1,
+    });
+    assert.equal(unreadable.next_before, null);
+  });
+
   test("an extra read row proves truncation without changing the points", () => {
     const rows = Array.from(
       { length: BURN_HISTORY_MAX_POINTS + 1 },
@@ -441,14 +489,124 @@ describe("buildSubnetBurnHistory", () => {
   });
 });
 
+test("the three readers agree on an exclusive finalized page", async () => {
+  const before = new Date(NOW + 1).toISOString();
+  const inputs: unknown[][] = [];
+  const env = {
+    ...createLocalArtifactEnv(),
+    SUBNET_STATE_STORE: subnetStateStub({
+      burnHistory: async (...args) => {
+        inputs.push(args);
+        return [0, 1].map((i) => ({
+          observed_at: NOW - i * 12000,
+          block_number: 9000 - i,
+          epoch_block: 8900,
+          registered_at_block: 7,
+          burn_tao: i,
+        }));
+      },
+    }),
+  } as unknown as Env;
+  const url = "https://api.metagraph.sh/api/v1/";
+  const path = url + "subnets/7/burn/history";
+  const args = {
+    netuid: 7,
+    series: "metagraph",
+    window: "all",
+    limit: 1,
+    before,
+  };
+  const page = await handleRequest(
+    new Request(path + "?window=all&limit=1&series=metagraph&before=" + before),
+    env,
+    {},
+  );
+  assert.equal(page.status, 200);
+  const rest = SubnetBurnHistoryArtifactSchema.parse(
+    ((await page.json()) as Row).data,
+  );
+  assert.equal(rest.series, "metagraph");
+  assert.equal(rest.current_burn_tao, 0);
+  assert.equal(rest.points[0]?.block_number, 9000);
+  assert.equal(rest.next_before, new Date(NOW).toISOString());
+  const tool = MCP_TOOLS.find((t) => t.name === "get_subnet_burn_history")!;
+  assert.deepEqual(await tool.handler(args, { env } as never), rest);
+  const response = await handleGraphQLRequest(
+    new Request(url + "graphql", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        query: `{ subnet_burn_history(netuid:7,window:"all",limit:1,
+          series:"metagraph",before:"${before}") {
+          schema_version netuid window point_count series next_before
+          captured_from captured_to window_truncated current_burn_tao
+          change_tao change_pct points { observed_at block_number
+          epoch_block registered_at_block burn_tao }
+        } }`,
+      }),
+    }),
+    env,
+  );
+  assert.deepEqual(await response.json(), {
+    data: { subnet_burn_history: rest },
+  });
+  assert.deepEqual(inputs, Array(3).fill([7, 0, 2, NOW + 1]));
+  await assert.rejects(
+    async () => tool.handler({ ...args, before: "invalid" }, { env } as never),
+    /Invalid registration cost page/,
+  );
+  assert.equal(
+    (await handleRequest(new Request(path + "?limit=2001"), env, {})).status,
+    400,
+  );
+  const fallback = await tool.handler({ netuid: 7 }, { env } as never);
+  assert.equal((fallback as Row).window, "7d");
+  assert.equal((fallback as Row).point_count, 2);
+  const defaults = await handleGraphQLRequest(
+    new Request(url + "graphql", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        query: `{
+          omitted: subnet_burn_history(netuid:7) { window point_count }
+          explicit: subnet_burn_history(netuid:7,limit:null) { window point_count }
+        }`,
+      }),
+    }),
+    env,
+  );
+  assert.deepEqual(await defaults.json(), {
+    data: {
+      omitted: { window: "7d", point_count: 2 },
+      explicit: { window: "7d", point_count: 2 },
+    },
+  });
+  assert.equal(inputs.at(-1)?.[2], BURN_HISTORY_MAX_POINTS + 1);
+});
+
 describe("loadSubnetBurnHistory", () => {
   test("reads newest-first, windowed, and bounded", async () => {
     const { db, calls } = fakeDb();
     await loadSubnetBurnHistory(db, 7, { windowDays: 7, now: () => NOW });
     const read = calls[0];
     assert.match(read.sql, /ORDER BY observed_at DESC/);
-    assert.match(read.sql, new RegExp(`LIMIT ${BURN_HISTORY_MAX_POINTS + 1}$`));
-    assert.deepEqual(read.values, [7, NOW - 7 * 24 * 60 * 60 * 1000]);
+    assert.match(read.sql, /observed_at < \?.*LIMIT \?$/);
+    assert.deepEqual(read.values, [
+      7,
+      NOW - 7 * 24 * 60 * 60 * 1000,
+      NOW + 1,
+      BURN_HISTORY_MAX_POINTS + 1,
+    ]);
+  });
+
+  test("the exclusive cursor applies before the page limit", async () => {
+    const { db, calls } = fakeDb();
+    await loadSubnetBurnHistory(db, 7, {
+      windowDays: null,
+      limit: 2,
+      before: new Date(NOW).toISOString(),
+    });
+    assert.deepEqual(calls[0].values, [7, 0, NOW, 3]);
   });
 
   test("a missing binding or failed read is null, not an empty series", async () => {
@@ -485,7 +643,7 @@ describe("loadSubnetBurnHistory", () => {
         windowDays: 7,
         now: () => NOW,
       }),
-      [],
+      { series: "timed", rows: [] },
     );
   });
 
@@ -507,7 +665,8 @@ describe("loadSubnetBurnHistory", () => {
     // The route rejects anything outside this map, so a window here with no days
     // would 400 a documented value.
     for (const [label, days] of Object.entries(BURN_HISTORY_WINDOWS)) {
-      assert.ok(Number.isFinite(days) && days > 0, label);
+      if (label === "all") assert.equal(days, null);
+      else assert.ok(days != null && Number.isFinite(days) && days > 0, label);
     }
     assert.ok(BURN_HISTORY_WINDOWS[DEFAULT_BURN_HISTORY_WINDOW]);
   });

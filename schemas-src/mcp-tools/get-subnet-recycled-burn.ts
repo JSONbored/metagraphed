@@ -76,7 +76,7 @@ export type GetChainBurnOutput = z.infer<typeof GetChainBurnOutputSchema>;
 export const GetSubnetBurnHistoryInputSchema = z
   .object({
     netuid: netuidSchema(),
-    window: RouteQuery_subnets_netuid_burn_history.shape.window,
+    ...RouteQuery_subnets_netuid_burn_history.shape,
   })
   .strict();
 export type GetSubnetBurnHistoryInput = z.infer<

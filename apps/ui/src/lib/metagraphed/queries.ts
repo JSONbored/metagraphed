@@ -9160,20 +9160,34 @@ function normalizeSubnetConcentrationHistory(
 export function normalizeSubnetBurnHistory(netuid: number, raw: unknown): SubnetBurnHistory {
   const d = isRecord(raw) ? raw : {};
   const points = Array.isArray(d.points)
-    ? d.points.slice(-MAX_HISTORY_POINTS).flatMap((point) => {
+    ? d.points.slice(0, 2_000).flatMap((point) => {
         const p = isRecord(point) ? point : null;
         const burn = p ? coerceFiniteNumber(p.burn_tao) : null;
         const at = p ? coerceString(p.observed_at) : undefined;
         // A point with no price is not a zero-cost registration -- 0 is a real
         // burn (netuid 76 reads a true zero), so an unreadable sample is
         // dropped rather than charted as the cheapest point in the series.
-        return burn != null && at ? [{ burn_tao: burn, observed_at: at }] : [];
+        if (!p || burn == null || !at) return [];
+        return [
+          {
+            burn_tao: burn,
+            observed_at: at,
+            block_number: coerceFiniteNumber(p.block_number) ?? null,
+            epoch_block: coerceFiniteNumber(p.epoch_block) ?? null,
+            registered_at_block: coerceFiniteNumber(p.registered_at_block) ?? null,
+          },
+        ];
       })
     : [];
   return {
     schema_version: coerceFiniteNumber(d.schema_version) ?? 1,
     netuid: coerceFiniteNumber(d.netuid) ?? netuid,
     window: coerceString(d.window) ?? null,
+    series: d.series === "timed" || d.series === "metagraph" ? d.series : null,
+    next_before: coerceString(d.next_before) ?? null,
+    captured_from: coerceString(d.captured_from) ?? null,
+    captured_to: coerceString(d.captured_to) ?? null,
+    window_truncated: typeof d.window_truncated === "boolean" ? d.window_truncated : null,
     point_count: coerceFiniteNumber(d.point_count) ?? points.length,
     current_burn_tao: coerceFiniteNumber(d.current_burn_tao) ?? null,
     change_tao: coerceFiniteNumber(d.change_tao) ?? null,
@@ -9185,14 +9199,15 @@ export function normalizeSubnetBurnHistory(netuid: number, raw: unknown): Subnet
 /** Registration-cost (SubtensorModule.Burn) series for one subnet. */
 export const subnetBurnHistoryQuery = (
   netuid: number,
-  window: "24h" | "7d" | "30d" | "90d" = "7d",
+  window: "24h" | "7d" | "30d" | "90d" | "all" = "7d",
+  page: { series?: "timed" | "metagraph"; before?: string; limit?: number } = {},
 ) =>
   queryOptions({
-    queryKey: k("subnet-burn-history", netuid, window),
+    queryKey: k("subnet-burn-history", netuid, window, page),
     queryFn: async ({ signal }) => {
       const res = await apiFetch<Partial<SubnetBurnHistory>>(
         `/api/v1/subnets/${netuid}/burn/history`,
-        { params: { window }, signal },
+        { params: { window, ...page }, signal },
       );
       return {
         data: normalizeSubnetBurnHistory(netuid, res.data),

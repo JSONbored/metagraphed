@@ -1141,9 +1141,9 @@ type Query {
   chain_burn(network: Network): ChainBurn
 
   """
-  One subnet's registration-cost series: how the burn has moved, captured every 15 minutes. The live cards answer what it costs; this answers whether it is getting more expensive. window is 24h|7d|30d|90d. A subnet with no captured points resolves to an empty series, never null. Mirrors GET /api/v1/subnets/{netuid}/burn/history.
+  Registration cost in TAO, newest first. Choose series=metagraph for finalized epoch, daily and latest passes or series=timed for independently sampled prices without a block pin. The default prefers metagraph while available. Use window=all and pass next_before as before with the same series to read older pages. A null series signals unavailable storage. Changes compare returned prices only and are suppressed across distinct or unknown metagraph registrations. Mirrors GET /api/v1/subnets/{netuid}/burn/history.
   """
-  subnet_burn_history(netuid: Int!, window: String): SubnetBurnHistory!
+  subnet_burn_history(netuid: Int!, window: String, series: String, before: String, limit: Int): SubnetBurnHistory!
 
   """
   One subnet's validator/neuron-set turnover (entered/exited/retention/0-100 stability) between the boundary snapshots of a 7d/30d/90d/1y/all window (default 30d), from neuron_daily. comparable is false and the churn metrics zeroed on a single-snapshot or cold store, never null. Mirrors GET /api/v1/subnets/{netuid}/turnover.
@@ -12476,6 +12476,16 @@ type SubnetBurnHistory {
   point_count: Int!
 
   """
+  Timed registration samples or finalized metagraph observations. Null on a failed or unavailable read.
+  """
+  series: String
+
+  """
+  Exclusive UTC cursor for older observations. Use window=all and the same series to traverse retained history.
+  """
+  next_before: String
+
+  """
   Timestamp of the oldest price returned, which can be newer than the start of the requested window.
   """
   captured_from: String
@@ -12484,7 +12494,7 @@ type SubnetBurnHistory {
   captured_to: String
 
   """
-  True when the 2,000-row cap omits older records in the requested window. Null when this read cannot determine whether the whole window was observed.
+  True when the page limit omits older records in the requested window. Null when this read cannot determine whether the whole window was observed.
   """
   window_truncated: Boolean
   current_burn_tao: Float
@@ -12499,6 +12509,19 @@ type SubnetBurnHistory {
 
 type SubnetBurnHistoryPoint {
   observed_at: String!
+
+  """Finalized observation block. Timed price samples have no block pin."""
+  block_number: Int
+
+  """
+  Last epoch at observation. Daily and current passes can share an epoch.
+  """
+  epoch_block: Int
+
+  """
+  Registration active at the observation block, when independently known.
+  """
+  registered_at_block: Int
   burn_tao: Float!
 }
 

@@ -2160,6 +2160,7 @@ import {
 import { loadSubnetBurn } from "./subnet-burn.ts";
 import { loadChainBurn } from "./chain-burn.ts";
 import {
+  BURN_HISTORY_MAX_POINTS,
   BURN_HISTORY_WINDOWS,
   DEFAULT_BURN_HISTORY_WINDOW,
   buildSubnetBurnHistory,
@@ -12496,14 +12497,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     name: "get_subnet_burn_history",
     title: "Get a subnet's registration-cost series",
     description:
-      "Fetch how one subnet's registration/burn cost has MOVED (#9402) -- the " +
-      "live routes answer what it costs now, this answers whether it is getting " +
-      "more or less expensive, which is what decides where and WHEN to register. " +
-      "Captured every 15 minutes. Choose the window (24h, 7d, 30d, 90d; default " +
-      "7d). change_tao/change_pct describe the movement across the RETURNED " +
-      "window and are null when there is nothing to compare against. A subnet " +
-      "with no recorded prices returns an empty series, not an error. Mirrors " +
-      "GET /api/v1/subnets/{netuid}/burn/history.",
+      "Registration cost in TAO, newest first. Choose series=metagraph for finalized epoch, daily and latest passes or series=timed for independently sampled prices without a block pin. The default prefers metagraph while available. Use window=all and pass next_before as before with the same series to read older pages. A null series signals unavailable storage. Changes compare returned prices only and are suppressed across distinct or unknown metagraph registrations. Mirrors GET /api/v1/subnets/{netuid}/burn/history.",
     inputSchema: inputJsonSchema(GetSubnetBurnHistoryInputSchema),
     async handler(
       args: z.infer<typeof GetSubnetBurnHistoryInputSchema>,
@@ -12516,16 +12510,35 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
           "Argument `netuid` must be an integer in the u16 range 0..65535.",
         );
       }
-      const label =
-        optionalEnum(args, "window", Object.keys(BURN_HISTORY_WINDOWS)) ??
-        DEFAULT_BURN_HISTORY_WINDOW;
-      const rows = await loadSubnetBurnHistory(
+      const label = requireWindowArgument(
+        args,
+        BURN_HISTORY_WINDOWS,
+        DEFAULT_BURN_HISTORY_WINDOW,
+      );
+      const parsed = GetSubnetBurnHistoryInputSchema.safeParse({
+        ...args,
+        window: label,
+      });
+      if (!parsed.success)
+        throw toolError("invalid_params", "Invalid registration cost page.");
+      const { before, series, limit } = parsed.data;
+      const take = limit ?? BURN_HISTORY_MAX_POINTS;
+      const page = await loadSubnetBurnHistory(
         readStore(ctx.env, SUBNET_BURN_HISTORY_TABLES),
         netuid,
-        { windowDays: BURN_HISTORY_WINDOWS[label] },
+        {
+          windowDays: BURN_HISTORY_WINDOWS[label],
+          before,
+          series,
+          limit: take,
+        },
         ctx.env,
       );
-      return buildSubnetBurnHistory(rows, netuid, { window: label });
+      return buildSubnetBurnHistory(page?.rows, netuid, {
+        window: label,
+        limit: take,
+        series: page?.series,
+      });
     },
   },
   {

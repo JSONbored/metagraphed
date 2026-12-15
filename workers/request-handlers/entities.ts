@@ -7689,10 +7689,7 @@ export async function handleSubnetBurn(
   );
 }
 
-// GET /api/v1/subnets/{netuid}/burn/history (#9402): how this subnet's registration
-// cost has moved. The live routes answer "what does it cost"; this answers "is it
-// getting more expensive", which is the question an operator deciding where and WHEN
-// to register actually has. Served from the D1 series the capture cron writes.
+// GET /api/v1/subnets/{netuid}/burn/history
 export async function handleSubnetBurnHistory(
   request: Request,
   env: Env,
@@ -7714,17 +7711,24 @@ export async function handleSubnetBurnHistory(
       message: `window must be one of ${Object.keys(BURN_HISTORY_WINDOWS).join(", ")}.`,
     });
   }
-  const rows = await loadSubnetBurnHistory(
+  const limit = pageLimit(url);
+  const page = await loadSubnetBurnHistory(
     readStore(env, SUBNET_BURN_HISTORY_TABLES),
     netuid,
-    { windowDays },
+    {
+      windowDays,
+      limit,
+      before: routeText(url, "before"),
+      series: routeText(url, "series"),
+    },
     env,
   );
-  // A cold or unwritten table yields an EMPTY series, not a 404: "we have not been
-  // recording this subnet" is a real state, and the same convention every sibling
-  // history route already follows.
-  const data = buildSubnetBurnHistory(rows, netuid, { window: label });
-  return envelopeResponse(
+  const data = buildSubnetBurnHistory(page?.rows, netuid, {
+    window: label,
+    limit,
+    series: page?.series,
+  });
+  const response = await envelopeResponse(
     request,
     {
       data,
@@ -7737,6 +7741,7 @@ export async function handleSubnetBurnHistory(
     },
     "short",
   );
+  return page === null ? markDataApiTierFallbackResponse(response) : response;
 }
 
 // GET /api/v1/subnets/{netuid}/holders (#9557): who owns this subnet's alpha.

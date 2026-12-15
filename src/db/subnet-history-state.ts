@@ -276,23 +276,50 @@ export function createSubnetHistoryReads(
   }
 
   return {
-    async burnHistory(netuid: number, sinceMs: number, limit: number) {
+    async burnHistory(
+      netuid: number,
+      sinceMs: number,
+      limit: number,
+      beforeMs = 253_402_300_800_000,
+    ) {
       if (!(await observed("metagraph"))) return null;
-      // UNION, not UNION ALL: the newest pass is the newest epoch's own row
-      // until a value moves between epochs.
-      const rows = await state.query<{ ms: string; burn: number }>(
-        `SELECT ms, burn FROM (SELECT block_number, ${ms("block_time")} AS ms, ` +
-          "(burn / 1e9)::float8 AS burn FROM metagraph_history WHERE netuid = ? " +
-          "AND block_time >= to_timestamp(?::float8 / 1000) " +
-          `UNION SELECT block_number, ${ms("block_time")}, (burn / 1e9)::float8 ` +
-          "FROM metagraph_current WHERE netuid = ? AND block_time >= to_timestamp(?::float8 / 1000)) p " +
-          "ORDER BY block_number DESC LIMIT ?",
-        [netuid, sinceMs, netuid, sinceMs, limit],
+      // Both histories have (netuid, block_time DESC) indexes. Stop each
+      // at one page including lookahead, even when the lower bound is zero.
+      // The current row can also be the newest historical observation.
+      const bounds = [netuid, sinceMs, beforeMs];
+      return state.query<{
+        observed_at: number;
+        burn_tao: number;
+        block_number: number;
+        epoch_block: number;
+        registered_at_block: number | null;
+      }>(
+        `WITH page AS (
+           (SELECT block_number, block_time, epoch_block, burn FROM metagraph_epochs
+            WHERE netuid = ? AND block_time >= to_timestamp(?::float8 / 1000)
+              AND block_time < to_timestamp(?::float8 / 1000)
+            ORDER BY block_time DESC LIMIT ?)
+           UNION
+           (SELECT block_number, block_time, epoch_block, burn FROM metagraph_day_passes
+            WHERE netuid = ? AND block_time >= to_timestamp(?::float8 / 1000)
+              AND block_time < to_timestamp(?::float8 / 1000)
+            ORDER BY block_time DESC LIMIT ?)
+           UNION
+           (SELECT block_number, block_time, epoch_block, burn FROM metagraph_current
+            WHERE netuid = ? AND block_time >= to_timestamp(?::float8 / 1000)
+              AND block_time < to_timestamp(?::float8 / 1000) LIMIT 1)
+           ORDER BY block_time DESC, block_number DESC LIMIT ?
+         )
+         SELECT ${ms("p.block_time")}::float8 AS observed_at,
+           (p.burn / 1e9)::float8 AS burn_tao,
+           p.block_number::float8 AS block_number, p.epoch_block::float8 AS epoch_block,
+           (SELECT s.registered_at_block::float8 FROM subnets s
+            WHERE s.netuid = ? AND s.valid_from <= p.block_number
+              AND (s.valid_to IS NULL OR s.valid_to > p.block_number)
+            ORDER BY s.valid_from DESC LIMIT 1) AS registered_at_block
+         FROM page p ORDER BY p.block_time DESC, p.block_number DESC`,
+        [...bounds, limit, ...bounds, limit, ...bounds, limit, netuid],
       );
-      return rows.map((row) => ({
-        observed_at: Number(row.ms),
-        burn_tao: row.burn,
-      }));
     },
 
     async latestBurns() {

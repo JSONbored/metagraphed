@@ -15,6 +15,7 @@ import { createPgSubnetStateStore } from "../src/db/subnet-state.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import {
   BURN_HISTORY_MAX_POINTS,
+  buildSubnetBurnHistory,
   loadSubnetBurnHistory,
 } from "../src/subnet-burn-history.ts";
 import { readLatestSubnetBurns } from "../src/subnet-burn-read.ts";
@@ -157,7 +158,75 @@ describe("before the producer has observed a family", () => {
   });
 });
 
+function burnPoint(
+  block: number,
+  epoch: number,
+  cost: number,
+  registered: number | null = null,
+) {
+  return {
+    block_number: block,
+    epoch_block: epoch,
+    registered_at_block: registered,
+    observed_at: at(block),
+    burn_tao: cost,
+  };
+}
+
 describe("the registration cost", () => {
+  test("the timed cursor keeps adjacent milliseconds and the last measured zero", async () => {
+    await db.exec("SET search_path TO app");
+    await db.query(
+      "INSERT INTO subnet_burn_history(netuid,observed_at,burn_tao) " +
+        "VALUES (7,$1,0),(7,$2,1),(7,$3,2),(74,$2,9)",
+      [T0, T0 + 1, T0 + 2],
+    );
+    const read = async (before?: string) => {
+      const page = await loadSubnetBurnHistory({ query: run(db) }, 7, {
+        windowDays: null,
+        series: "timed",
+        now: () => T0 + 200 * 86_400_000,
+        limit: 2,
+        before,
+      });
+      assert.equal(page?.series, "timed");
+      return buildSubnetBurnHistory(page?.rows, 7, {
+        window: "all",
+        series: page?.series,
+        limit: 2,
+      });
+    };
+    const first = await read();
+    assert.equal(first.point_count, 2);
+    assert.equal(first.current_burn_tao, 2);
+    assert.equal(first.next_before, new Date(T0 + 1).toISOString());
+    const last = await read(String(first.next_before));
+    assert.deepEqual(last.points, [
+      {
+        observed_at: new Date(T0).toISOString(),
+        burn_tao: 0,
+        block_number: null,
+        epoch_block: null,
+        registered_at_block: null,
+      },
+    ]);
+    assert.equal(last.next_before, null);
+  });
+
+  test("pages across a reused netuid without borrowing the newer registration", async () => {
+    await subnets(90, [registration(1, 50)]);
+    await metagraph(100, [subnet(1, 90, "0")]);
+    await subnets(180, [registration(1, 170)]);
+    await metagraph(200, [subnet(1, 190, "3000000000")]);
+    assert.deepEqual(await store.burnHistory(1, 0, 1), [
+      burnPoint(200, 190, 3, 170),
+    ]);
+    assert.deepEqual(await store.burnHistory(1, 0, 1, at(200)), [
+      burnPoint(100, 90, 0, 50),
+    ]);
+    assert.deepEqual(await store.burnHistory(1, 0, 1, at(100)), []);
+  });
+
   test("is one point per epoch and the newest pass, newest first", async () => {
     await metagraph(100, [subnet(1, 90, "2000000000"), subnet(2, 90, "0")]);
     await metagraph(200, [subnet(1, 190, "3000000000"), subnet(2, 190, "0")]);
@@ -165,22 +234,22 @@ describe("the registration cost", () => {
     await metagraph(250, [subnet(1, 190, "3500000000"), subnet(2, 190, "0")]);
 
     assert.deepEqual(await store.burnHistory(1, 0, 10), [
-      { observed_at: at(250), burn_tao: 3.5 },
-      { observed_at: at(200), burn_tao: 3 },
-      { observed_at: at(100), burn_tao: 2 },
+      burnPoint(250, 190, 3.5),
+      burnPoint(200, 190, 3),
+      burnPoint(100, 90, 2),
     ]);
     assert.deepEqual(await store.burnHistory(1, 0, 1), [
-      { observed_at: at(250), burn_tao: 3.5 },
+      burnPoint(250, 190, 3.5),
     ]);
     assert.deepEqual(await store.burnHistory(1, at(150), 10), [
-      { observed_at: at(250), burn_tao: 3.5 },
-      { observed_at: at(200), burn_tao: 3 },
+      burnPoint(250, 190, 3.5),
+      burnPoint(200, 190, 3),
     ]);
     // A true zero is a price, and the newest pass that matches the newest
     // epoch is one point, not two.
     assert.deepEqual(await store.burnHistory(2, 0, 10), [
-      { observed_at: at(200), burn_tao: 0 },
-      { observed_at: at(100), burn_tao: 0 },
+      burnPoint(200, 190, 0),
+      burnPoint(100, 90, 0),
     ]);
     assert.deepEqual(await store.burnHistory(9, 0, 10), []);
     assert.deepEqual(await store.latestBurns(), [
@@ -199,9 +268,9 @@ describe("a subnet whose epoch does not run (0122)", () => {
     // Later the same UTC day: the day already holds its pass.
     await metagraph(7500, [subnet(0, 90, "2500000000")]);
     assert.deepEqual(await store.burnHistory(0, 0, 10), [
-      { observed_at: at(7500), burn_tao: 2.5 },
-      { observed_at: at(7400), burn_tao: 2 },
-      { observed_at: at(100), burn_tao: 1 },
+      burnPoint(7500, 90, 2.5),
+      burnPoint(7400, 90, 2),
+      burnPoint(100, 90, 1),
     ]);
   });
 });
@@ -484,7 +553,10 @@ describe("the loaders", () => {
         { windowDays: 1, now: () => 86_400_000 },
         env,
       ),
-      [{ observed_at: 0, burn_tao: 4 + BURN_HISTORY_MAX_POINTS + 1 }],
+      {
+        series: "metagraph",
+        rows: [{ observed_at: 0, burn_tao: 4 + BURN_HISTORY_MAX_POINTS + 1 }],
+      },
     );
     assert.deepEqual(await readLatestSubnetBurns(refusing, env), [
       { netuid: 3, burn_tao: 0.5 },
@@ -514,7 +586,7 @@ describe("the loaders", () => {
     };
     assert.deepEqual(
       await loadSubnetBurnHistory(table, 1, { windowDays: 1 }, env),
-      [{ from: "app" }],
+      { series: "timed", rows: [{ from: "app" }] },
     );
     assert.deepEqual(await readLatestSubnetBurns(table, env), [
       { from: "app" },
@@ -528,7 +600,34 @@ describe("the loaders", () => {
     // An unbound state store is the same as one that declines.
     assert.deepEqual(
       await loadSubnetBurnHistory(table, 1, { windowDays: 1 }, {}),
-      [{ from: "app" }],
+      { series: "timed", rows: [{ from: "app" }] },
+    );
+  });
+
+  test("explicit histories never substitute another series", async () => {
+    const env = {
+      SUBNET_STATE_STORE: subnetStateStub({
+        burnHistory: async () => {
+          throw new Error("the metagraph should not be read");
+        },
+      }),
+    };
+    const db = { query: async <T>() => [{ burn_tao: 0 }] as T[] };
+    assert.deepEqual(
+      await loadSubnetBurnHistory(
+        db,
+        7,
+        { windowDays: null, series: "timed" },
+        env,
+      ),
+      { series: "timed", rows: [{ burn_tao: 0 }] },
+    );
+    assert.equal(
+      await loadSubnetBurnHistory(db, 7, {
+        windowDays: null,
+        series: "metagraph",
+      }),
+      null,
     );
   });
 

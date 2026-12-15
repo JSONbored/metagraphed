@@ -12354,7 +12354,7 @@
     {
       "artifact_path": "/metagraph/subnets/{netuid}/burn-history.json",
       "cache": "short",
-      "description": "Fetch one subnet's registration-cost series. One subnet's registration-cost series (#9402) — how SubtensorModule.Burn has moved, captured every 15 minutes into the store from the same single-call chain read /chain/burn uses. The live routes answer 'what does it cost'; this answers 'is it getting more expensive', which is the question an operator deciding where and WHEN to register actually has. ?window=24h|7d|30d|90d (default 7d), newest first, bounded. change_tao/change_pct describe the movement across the RETURNED window and are null when there is nothing to compare against — a single point has no change, and a change from a zero base has no percentage. A subnet with no recorded prices returns an empty series, never a 404.",
+      "description": "Fetch one subnet's registration-cost series. Registration cost in TAO, newest first. Choose series=metagraph for finalized epoch, daily and latest passes or series=timed for independently sampled prices without a block pin. The default prefers metagraph while available. Use window=all and pass next_before as before with the same series to read older pages. A null series signals unavailable storage. Changes compare returned prices only and are suppressed across distinct or unknown metagraph registrations.",
       "id": "subnet-burn-history",
       "mainnet_only": true,
       "method": "GET",
@@ -12374,9 +12374,40 @@
               "24h",
               "7d",
               "30d",
-              "90d"
+              "90d",
+              "all"
             ],
             "type": "string"
+          }
+        },
+        {
+          "description": "Choose timed samples or finalized metagraph observations. Omit to prefer the metagraph, falling back only before its first capture.",
+          "name": "series",
+          "schema": {
+            "enum": [
+              "timed",
+              "metagraph"
+            ],
+            "type": "string"
+          }
+        },
+        {
+          "description": "Exclusive UTC timestamp with milliseconds. For all older prices pass next_before, window=all and the same series.",
+          "name": "before",
+          "schema": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "limit",
+          "schema": {
+            "default": 2000,
+            "maximum": 2000,
+            "minimum": 1,
+            "type": "integer",
+            "x-serving-bound": true
           }
         }
       ]

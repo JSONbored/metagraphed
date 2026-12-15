@@ -5723,7 +5723,7 @@ export type Query = {
   subnet_axon_removals: SubnetAxonRemovals;
   /** Live current registration/burn cost for one subnet -- the dynamic price between the static min_burn_tao/max_burn_tao bounds, read directly from chain via RPC (not the Postgres tier). burn_tao is null on RPC failure, schema-stable, never a GraphQL error. Mirrors GET /api/v1/subnets/{netuid}/burn. */
   subnet_burn?: Maybe<SubnetBurn>;
-  /** One subnet's registration-cost series: how the burn has moved, captured every 15 minutes. The live cards answer what it costs; this answers whether it is getting more expensive. window is 24h|7d|30d|90d. A subnet with no captured points resolves to an empty series, never null. Mirrors GET /api/v1/subnets/{netuid}/burn/history. */
+  /** Registration cost in TAO, newest first. Choose series=metagraph for finalized epoch, daily and latest passes or series=timed for independently sampled prices without a block pin. The default prefers metagraph while available. Use window=all and pass next_before as before with the same series to read older pages. A null series signals unavailable storage. Changes compare returned prices only and are suppressed across distinct or unknown metagraph registrations. Mirrors GET /api/v1/subnets/{netuid}/burn/history. */
   subnet_burn_history: SubnetBurnHistory;
   /** One subnet's unpromoted candidate-surface queue — the baked per-subnet /metagraph/candidates/{netuid}.json artifact the REST route and get_subnet_candidates MCP tool read. Filter with kind, provider, state, id, and confidence; sort with sort + order; and page with limit (1-100) / cursor, exactly as REST does — an unsupported filter/sort value is a GraphQL error, not a silently substituted default. The envelope carries the same pagination meta REST returns (total, returned, limit, cursor, next_cursor, sort, order) alongside the candidates rows. Null when no candidate artifact has been baked for the netuid (rather than a GraphQL error). Distinct from candidates(...) (the filterable network-wide candidate catalog). Mirrors GET /api/v1/subnets/{netuid}/candidates. */
   subnet_candidates?: Maybe<Scalars['JSON']['output']>;
@@ -7018,7 +7018,10 @@ export type QuerySubnet_BurnArgs = {
 
 
 export type QuerySubnet_Burn_HistoryArgs = {
+  before?: InputMaybe<Scalars['String']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
   netuid: Scalars['Int']['input'];
+  series?: InputMaybe<Scalars['String']['input']>;
   window?: InputMaybe<Scalars['String']['input']>;
 };
 
@@ -8643,18 +8646,28 @@ export type SubnetBurnHistory = {
   change_tao?: Maybe<Scalars['Float']['output']>;
   current_burn_tao?: Maybe<Scalars['Float']['output']>;
   netuid: Scalars['Int']['output'];
+  /** Exclusive UTC cursor for older observations. Use window=all and the same series to traverse retained history. */
+  next_before?: Maybe<Scalars['String']['output']>;
   point_count: Scalars['Int']['output'];
   points: Array<SubnetBurnHistoryPoint>;
   schema_version: Scalars['Int']['output'];
+  /** Timed registration samples or finalized metagraph observations. Null on a failed or unavailable read. */
+  series?: Maybe<Scalars['String']['output']>;
   window?: Maybe<Scalars['String']['output']>;
-  /** True when the 2,000-row cap omits older records in the requested window. Null when this read cannot determine whether the whole window was observed. */
+  /** True when the page limit omits older records in the requested window. Null when this read cannot determine whether the whole window was observed. */
   window_truncated?: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type SubnetBurnHistoryPoint = {
   __typename?: 'SubnetBurnHistoryPoint';
+  /** Finalized observation block. Timed price samples have no block pin. */
+  block_number?: Maybe<Scalars['Int']['output']>;
   burn_tao: Scalars['Float']['output'];
+  /** Last epoch at observation. Daily and current passes can share an epoch. */
+  epoch_block?: Maybe<Scalars['Int']['output']>;
   observed_at: Scalars['String']['output'];
+  /** Registration active at the observation block, when independently known. */
+  registered_at_block?: Maybe<Scalars['Int']['output']>;
 };
 
 /** One hotkey's current commitment and reveals on the subnet. */
@@ -18035,16 +18048,21 @@ export type SubnetBurnHistoryResolvers<ContextType = GqlContext, ParentType exte
   change_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   current_burn_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  next_before?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   point_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   points?: Resolver<Array<ResolversTypes['SubnetBurnHistoryPoint']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  series?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   window?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   window_truncated?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
 }>;
 
 export type SubnetBurnHistoryPointResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetBurnHistoryPoint'] = ResolversParentTypes['SubnetBurnHistoryPoint']> = ResolversObject<{
+  block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   burn_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  epoch_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   observed_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  registered_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
 }>;
 
 export type SubnetCommitmentEntryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetCommitmentEntry'] = ResolversParentTypes['SubnetCommitmentEntry']> = ResolversObject<{

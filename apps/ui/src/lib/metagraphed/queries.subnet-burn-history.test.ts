@@ -19,8 +19,11 @@ function resolveWith(data: unknown): void {
   });
 }
 
-async function runQuery(window?: "24h" | "7d" | "30d" | "90d") {
-  const opts = subnetBurnHistoryQuery(NETUID, window);
+async function runQuery(
+  window?: Parameters<typeof subnetBurnHistoryQuery>[1],
+  page?: Parameters<typeof subnetBurnHistoryQuery>[2],
+) {
+  const opts = subnetBurnHistoryQuery(NETUID, window, page);
   if (!opts.queryFn) throw new Error("expected a queryFn");
   return opts.queryFn({
     signal: new AbortController().signal,
@@ -29,18 +32,23 @@ async function runQuery(window?: "24h" | "7d" | "30d" | "90d") {
   } as unknown as Parameters<NonNullable<typeof opts.queryFn>>[0]);
 }
 
-/** The shape production actually returns, copied from a live response. */
+const UNPINNED = { block_number: null, epoch_block: null, registered_at_block: null };
 const LIVE = {
   schema_version: 1,
   netuid: 1,
   window: "30d",
-  point_count: 352,
+  point_count: 2,
+  series: "timed",
+  next_before: null,
+  captured_from: "2026-08-08T08:16:01.874Z",
+  captured_to: "2026-08-08T08:31:01.855Z",
+  window_truncated: null,
   current_burn_tao: 0.0005,
   change_tao: 0,
   change_pct: 0,
   points: [
-    { observed_at: "2026-08-08T08:31:01.855Z", burn_tao: 0.0005 },
-    { observed_at: "2026-08-08T08:16:01.874Z", burn_tao: 0.0005 },
+    { ...UNPINNED, observed_at: "2026-08-08T08:31:01.855Z", burn_tao: 0.0005 },
+    { ...UNPINNED, observed_at: "2026-08-08T08:16:01.874Z", burn_tao: 0.0005 },
   ],
 };
 
@@ -50,9 +58,7 @@ describe("normalizeSubnetBurnHistory", () => {
   });
 
   it("keeps the ROUTE's movement, never recomputing it from the points", () => {
-    // /burn/history caps at 2,000 newest-first, so a first-vs-last over the
-    // points measures the page, not the window. A card whose points are flat
-    // must still report the window's real movement.
+    // The server can suppress movement across a registration boundary.
     const out = normalizeSubnetBurnHistory(NETUID, {
       ...LIVE,
       change_tao: -0.25,
@@ -76,7 +82,9 @@ describe("normalizeSubnetBurnHistory", () => {
         null,
       ],
     });
-    expect(out.points).toEqual([{ observed_at: "2026-08-08T08:31:01.855Z", burn_tao: 0.5 }]);
+    expect(out.points).toEqual([
+      { ...UNPINNED, observed_at: "2026-08-08T08:31:01.855Z", burn_tao: 0.5 },
+    ]);
   });
 
   it("a genuine zero burn is KEPT", () => {
@@ -84,7 +92,9 @@ describe("normalizeSubnetBurnHistory", () => {
       ...LIVE,
       points: [{ observed_at: "2026-08-08T08:31:01.855Z", burn_tao: 0 }],
     });
-    expect(out.points).toEqual([{ observed_at: "2026-08-08T08:31:01.855Z", burn_tao: 0 }]);
+    expect(out.points).toEqual([
+      { ...UNPINNED, observed_at: "2026-08-08T08:31:01.855Z", burn_tao: 0 },
+    ]);
   });
 
   it("an empty or malformed body yields a defined card, not undefined fields", () => {
@@ -113,6 +123,32 @@ describe("normalizeSubnetBurnHistory", () => {
 describe("subnetBurnHistoryQuery", () => {
   beforeEach(() => {
     mockedApiFetch.mockReset();
+  });
+
+  it("keeps the whole page, the block evidence and separate continuation keys", async () => {
+    const before = "2026-11-30T00:00:00.001Z";
+    const page = { series: "metagraph" as const, before, limit: 2000 };
+    const points = Array.from({ length: 2000 }, (_, i) => ({
+      observed_at: new Date(Date.parse(before) - 12000 * (i + 1)).toISOString(),
+      burn_tao: 0,
+      block_number: 9000 - i,
+      epoch_block: 9000 - i,
+      registered_at_block: 6000,
+    }));
+    const cursor = points[1999]!.observed_at;
+    resolveWith({ points, series: page.series, next_before: cursor, window_truncated: true });
+    const { data } = await runQuery("all", page);
+    expect(data.points).toEqual(points);
+    expect(data.next_before).toBe(cursor);
+    expect(data.window_truncated).toBe(true);
+    expect(data.series).toBe(page.series);
+    expect(mockedApiFetch).toHaveBeenCalledWith(
+      `/api/v1/subnets/${NETUID}/burn/history`,
+      expect.objectContaining({ params: { window: "all", ...page } }),
+    );
+    expect(subnetBurnHistoryQuery(NETUID, "all", page).queryKey).not.toEqual(
+      subnetBurnHistoryQuery(NETUID, "all", { ...page, before: cursor }).queryKey,
+    );
   });
 
   it("requests the route with the window, and defaults to 7d", async () => {
