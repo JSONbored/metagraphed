@@ -410,7 +410,10 @@ describe("the deregistration inputs", () => {
       first,
     );
     assert.deepEqual(await store.deregistrationDays("2026-12-02"), second);
-    assert.equal(await store.priorDeregistrationDay!("2026-12-02"), "2026-12-01");
+    assert.equal(
+      await store.priorDeregistrationDay!("2026-12-02"),
+      "2026-12-01",
+    );
     assert.equal(await store.priorDeregistrationDay!("2026-12-01"), null);
 
     const rows = await loadDeregistrationHistory(
@@ -429,7 +432,10 @@ describe("the deregistration inputs", () => {
     await captured("2026-12-01", 1, 150);
     assert.deepEqual(await store.deregistrationDays("2026-12-01"), []);
     await captured("2026-12-01", 2, 150);
-    assert.equal(await store.priorDeregistrationDay!("2026-12-02"), "2026-12-01");
+    assert.equal(
+      await store.priorDeregistrationDay!("2026-12-02"),
+      "2026-12-01",
+    );
     await captured("2026-12-02", 1, 7300);
     await captured("2026-12-02", 2, 7301);
     // Day two has the same number of rows but two different pins.

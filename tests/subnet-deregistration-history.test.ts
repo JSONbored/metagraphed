@@ -511,7 +511,9 @@ describe("older UTC ranking pages", () => {
       SUBNET_STATE_STORE: subnetStateStub({
         deregistrationDays: async (start, end) =>
           all.filter(
-            (r) => String(r.snapshot_date) >= start && String(r.snapshot_date) < end!,
+            (r) =>
+              String(r.snapshot_date) >= start &&
+              String(r.snapshot_date) < end!,
           ),
         priorDeregistrationDay: async (start) =>
           DAYS.filter((day) => day < start).at(-1) ?? null,
@@ -705,7 +707,9 @@ describe("REST and MCP daily network ranking", () => {
     ];
     const args = { netuid: 74, window: "7d", before: "2026-09-10" };
     const response = await handleRequest(
-      new Request(`https://api.metagraph.sh${PATH}?window=7d&before=2026-09-10`),
+      new Request(
+        `https://api.metagraph.sh${PATH}?window=7d&before=2026-09-10`,
+      ),
       pgMockEnv() as never,
       {} as never,
     );

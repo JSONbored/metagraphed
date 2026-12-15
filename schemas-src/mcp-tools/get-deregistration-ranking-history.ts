@@ -17,9 +17,7 @@ export const GetDeregistrationHistoryInputSchema = z
     window: z
       .enum(DEREGISTRATION_HISTORY_WINDOWS as [string, ...string[]])
       .optional()
-      .describe(
-        "UTC lookback ending today or on the day before the cursor.",
-      )
+      .describe("UTC lookback ending today or on the day before the cursor.")
       // The route publishes which window an omitted one resolves to (#10060).
       .meta({
         default: DEFAULT_DEREGISTRATION_HISTORY_WINDOW,
