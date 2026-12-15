@@ -22,11 +22,7 @@ const button =
   "mg-focus-ring min-h-11 rounded border border-rule-strong px-4 text-13 hover:bg-layer";
 
 function Key({ value }: { value: unknown }) {
-  return typeof value === "string" && isValidSs58(value) ? (
-    <Account ss58={value} />
-  ) : (
-    <>Unknown</>
-  );
+  return typeof value === "string" && isValidSs58(value) ? <Account ss58={value} /> : <>Unknown</>;
 }
 
 // SCALE newtypes may be returned as a single-element tuple.
@@ -153,13 +149,7 @@ function Action({ event, prior }: { event: AccountEvent; prior: boolean }) {
   );
 }
 
-export function LockActions({
-  netuid,
-  registeredAt,
-}: {
-  netuid: number;
-  registeredAt?: number;
-}) {
+export function LockActions({ netuid, registeredAt }: { netuid: number; registeredAt?: number }) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState("LockMoved");
   const [pages, setPages] = useState<string[]>([]);
@@ -210,7 +200,11 @@ export function LockActions({
       {!open ? null : query.isPending ? (
         <p role="status">Reading lock activity…</p>
       ) : query.isError ? (
-        <ErrorState error={query.error} onRetry={() => void query.refetch()} context="lock history" />
+        <ErrorState
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          context="lock history"
+        />
       ) : !valid ? (
         <p>Lock activity unavailable for this page.</p>
       ) : result.events.length === 0 ? (

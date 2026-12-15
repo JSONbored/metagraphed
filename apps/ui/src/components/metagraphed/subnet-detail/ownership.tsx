@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
-import { formatNumber } from "@/lib/metagraphed/format";
+import { formatDecimal, formatNumber } from "@/lib/metagraphed/format";
 import { subnetConvictionQuery } from "@/lib/metagraphed/queries";
 import type { SubnetControl, SubnetConviction } from "@/lib/metagraphed/types";
 import { shortKey } from "@/lib/metagraphed/validator-operators";
@@ -70,9 +70,7 @@ function Standing({ board, control }: { board: SubnetConviction; control: Subnet
         <h3 className="font-medium">{statusLabel[control.status]}</h3>
         <dl className="flex flex-wrap gap-x-6">
           <Wallet label="Registered owner" address={control.owner_coldkey} />
-          {challenger ? (
-            <Wallet label="Challenger" address={control.leader_coldkey!} />
-          ) : null}
+          {challenger ? <Wallet label="Challenger" address={control.leader_coldkey!} /> : null}
         </dl>
       </div>
       {leader ? <FactStrip cells={cells} variant="grid" /> : null}
@@ -133,8 +131,8 @@ function Standing({ board, control }: { board: SubnetConviction; control: Subnet
                 <li key={row.hotkey} className="border-t border-rule py-2">
                   {i === 0 ? "Leading hotkey" : `Hotkey ${i + 1}`} · <Account ss58={row.hotkey} />
                   <p className="tabular-nums">
-                    Locked {(row.locked_mass / 1e9).toFixed(9)} α · Estimated conviction{" "}
-                    {(row.conviction / 1e9).toFixed(9)} α
+                    Locked {formatDecimal(row.locked_mass / 1e9, 9)} α · Estimated conviction{" "}
+                    {formatDecimal(row.conviction / 1e9, 9)} α
                   </p>
                 </li>
               ))}
