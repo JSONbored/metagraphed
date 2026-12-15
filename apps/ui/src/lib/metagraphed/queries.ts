@@ -145,6 +145,7 @@ import type {
   SudoKey,
   NetworkParameters,
   RuntimeTransition,
+  ChainLending,
   EmissionPipeline,
   EmissionPipelineSubnet,
   EmissionPipelineCheck,
@@ -2825,6 +2826,55 @@ function normalizeEmissionPipelineFieldSources(
   return out;
 }
 
+const lendingWord = (v: unknown): v is number =>
+  typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 0xffff_ffff;
+
+function hasLendingTerms(raw: unknown): raw is NonNullable<ChainLending["terms"]> {
+  if (!isRecord(raw)) return false;
+  return (
+    unsignedText(raw.min_notional_rao) !== null &&
+    [
+      raw.short_cover_bps,
+      raw.max_short_share_bps,
+      raw.max_short_duration_blocks,
+      raw.long_dump_cover_bps,
+      raw.max_long_share_bps,
+      raw.max_long_duration_blocks,
+      raw.long_apr_bps,
+      raw.long_rate_cap_bps,
+      raw.short_apr_bps,
+      raw.short_rate_cap_bps,
+      raw.charge_interval_blocks,
+      raw.deprecated_yield_margin_bps,
+    ].every(lendingWord)
+  );
+}
+
+function normalizeChainLending(raw: unknown): ChainLending | null {
+  if (
+    !isRecord(raw) ||
+    typeof raw.shorting_enabled !== "boolean" ||
+    typeof raw.longing_enabled !== "boolean" ||
+    typeof raw.buy_longing_enabled !== "boolean" ||
+    (raw.short_funding !== "lift" && raw.short_funding !== "mint") ||
+    !lendingWord(raw.total_positions) ||
+    !lendingWord(raw.short_yield_multiplier) ||
+    !lendingWord(raw.long_yield_multiplier)
+  ) {
+    return null;
+  }
+  return {
+    shorting_enabled: raw.shorting_enabled,
+    longing_enabled: raw.longing_enabled,
+    buy_longing_enabled: raw.buy_longing_enabled,
+    short_funding: raw.short_funding,
+    total_positions: raw.total_positions,
+    short_yield_multiplier: raw.short_yield_multiplier,
+    long_yield_multiplier: raw.long_yield_multiplier,
+    ...(hasLendingTerms(raw.terms) ? { terms: raw.terms } : {}),
+  };
+}
+
 export function normalizeEmissionPipeline(raw: unknown): EmissionPipeline {
   const d = isRecord(raw) ? raw : {};
   const chainState = isRecord(d.chain_state) ? d.chain_state : {};
@@ -2837,6 +2887,7 @@ export function normalizeEmissionPipeline(raw: unknown): EmissionPipeline {
       block_hash: firstString(chainState.block_hash) ?? null,
       emission_bar_quantile: firstFiniteNumber(chainState.emission_bar_quantile) ?? null,
       emission_bar_rank: firstFiniteNumber(chainState.emission_bar_rank) ?? null,
+      lending: normalizeChainLending(chainState.lending),
       emission_gate_bar: firstFiniteNumber(chainState.emission_gate_bar) ?? null,
       emission_gate_exponent: firstFiniteNumber(chainState.emission_gate_exponent) ?? null,
       total_issuance_tao: firstFiniteNumber(chainState.total_issuance_tao) ?? null,
