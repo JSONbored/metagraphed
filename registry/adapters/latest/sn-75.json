@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-13T20:44:38.270Z",
+      "captured_at": "2026-12-15T18:29:21.597Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:38.270Z",
+          "captured_at": "2026-12-15T18:29:21.597Z",
           "content_type": "application/json; charset=utf-8",
-          "hash": "6c7637f26e40e69109f3c9bab686bb6cc00f96cd6bee82df0120be45988669ef",
-          "latency_ms": 2108,
+          "hash": "3625b8c90c1ff4726177b2326dc15715b52a30378842d97fe93c19e6a7a7b779",
+          "latency_ms": 1994,
           "name": "Hippius API (OpenAPI)",
           "provider": "hippius",
           "schema_url": "https://api.hippius.com/swagger.json",
@@ -21,14 +21,14 @@
             "has_global_security": true,
             "method_counts": {
               "delete": 52,
-              "get": 257,
+              "get": 258,
               "patch": 24,
-              "post": 192,
+              "post": 198,
               "put": 19
             },
             "openapi_version": "2.0",
-            "operation_count": 544,
-            "path_count": 427,
+            "operation_count": 551,
+            "path_count": 434,
             "sample_paths": [
               "/account/deletion/",
               "/account/deletion/preview/",
@@ -64,11 +64,11 @@
         }
       ],
       "status": "captured",
-      "total_operation_count": 544,
-      "total_path_count": 427
+      "total_operation_count": 551,
+      "total_path_count": 434
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-13T20:44:38.270Z",
+      "captured_at": "2026-12-15T18:29:21.597Z",
       "status": "captured",
       "surface_count": 38,
       "surfaces": [
@@ -455,7 +455,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-13T20:34:59.148Z",
+  "generated_at": "2026-12-15T18:19:22.450Z",
   "netuid": 75,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

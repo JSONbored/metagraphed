@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-13T20:44:33.274Z",
+      "captured_at": "2026-12-15T18:29:16.003Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:33.274Z",
+          "captured_at": "2026-12-15T18:29:16.003Z",
           "content_type": "application/json",
           "hash": "dda4fa962cba024685e09789a6415961c02116c1aa15660d30f24895a46deaae",
-          "latency_ms": 1133,
+          "latency_ms": 1144,
           "name": "Numinous OpenAPI schema",
           "provider": "numinous",
           "schema_url": "https://api.numinouslabs.io/api/openapi.json",
@@ -62,7 +62,7 @@
       "total_path_count": 22
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-13T20:44:33.274Z",
+      "captured_at": "2026-12-15T18:29:16.003Z",
       "status": "captured",
       "surface_count": 18,
       "surfaces": [
@@ -249,7 +249,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-13T20:34:59.148Z",
+  "generated_at": "2026-12-15T18:19:22.450Z",
   "netuid": 6,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

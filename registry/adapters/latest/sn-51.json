@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-13T20:44:35.671Z",
+      "captured_at": "2026-12-15T18:29:18.497Z",
       "captured_count": 3,
       "schema_count": 3,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:35.559Z",
+          "captured_at": "2026-12-15T18:29:18.290Z",
           "content_type": "application/json",
-          "hash": "8fc0606e54414ac58332a71b15f480efade3bdd1b2588bc06b52d15bd9fe85bb",
-          "latency_ms": 492,
+          "hash": "6841106641434986b33222a0e7547c2a2b775305470ec52d4dd6a20eae827d9f",
+          "latency_ms": 76,
           "name": "Lium Backend API OpenAPI schema",
           "provider": "lium",
           "schema_url": "https://lium.io/api/openapi.json",
@@ -64,10 +64,10 @@
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:35.671Z",
+          "captured_at": "2026-12-15T18:29:18.336Z",
           "content_type": "application/json",
-          "hash": "8fc0606e54414ac58332a71b15f480efade3bdd1b2588bc06b52d15bd9fe85bb",
-          "latency_ms": 440,
+          "hash": "6841106641434986b33222a0e7547c2a2b775305470ec52d4dd6a20eae827d9f",
+          "latency_ms": 80,
           "name": "lium.io OpenAPI JSON",
           "provider": "lium",
           "schema_url": "https://lium.io/openapi.json",
@@ -119,10 +119,10 @@
         },
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:35.629Z",
+          "captured_at": "2026-12-15T18:29:18.497Z",
           "content_type": "application/json",
-          "hash": "8fc0606e54414ac58332a71b15f480efade3bdd1b2588bc06b52d15bd9fe85bb",
-          "latency_ms": 468,
+          "hash": "6841106641434986b33222a0e7547c2a2b775305470ec52d4dd6a20eae827d9f",
+          "latency_ms": 48,
           "name": "lium.io Swagger JSON",
           "provider": "lium",
           "schema_url": "https://lium.io/swagger.json",
@@ -178,9 +178,9 @@
       "total_path_count": 735
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-13T20:44:35.671Z",
+      "captured_at": "2026-12-15T18:29:18.497Z",
       "status": "captured",
-      "surface_count": 150,
+      "surface_count": 151,
       "surfaces": [
         {
           "auth_required": true,
@@ -1681,11 +1681,21 @@
           "provider": "lium",
           "schema_url": null,
           "url": "https://lium.io/api/watchtower/digest"
+        },
+        {
+          "auth_required": false,
+          "id": "sn-51-website-link-lium-io-data-artifact-4",
+          "kind": "data-artifact",
+          "name": "lium.io data artifact",
+          "probe_enabled": true,
+          "provider": "lium",
+          "schema_url": null,
+          "url": "https://lium.io/models"
         }
       ]
     }
   },
-  "generated_at": "2026-12-13T20:34:59.148Z",
+  "generated_at": "2026-12-15T18:19:22.450Z",
   "netuid": 51,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

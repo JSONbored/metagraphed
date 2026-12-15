@@ -1,0 +1,78 @@
+{
+  "adapter_kind": "generic-openapi",
+  "contract_version": "2026-07-03.2",
+  "dimensions": {
+    "openapi_schemas": {
+      "captured_at": "2026-12-15T18:29:23.322Z",
+      "captured_count": 1,
+      "schema_count": 1,
+      "schemas": [
+        {
+          "auth_required": false,
+          "captured_at": "2026-12-15T18:29:23.322Z",
+          "content_type": "application/json; charset=utf-8",
+          "hash": "75fa9f829433d8c5c1a668e887b10cf7e6e607588115c0c82b5c098e11f35826",
+          "latency_ms": 321,
+          "name": "Livedreams OpenAPI schema",
+          "provider": "opentensor",
+          "schema_url": "https://api.livedreams.ai/v1/openapi.json",
+          "shape": {
+            "component_schema_count": 5,
+            "has_global_security": false,
+            "method_counts": {
+              "get": 9,
+              "post": 5
+            },
+            "openapi_version": "3.1.0",
+            "operation_count": 14,
+            "path_count": 14,
+            "sample_paths": [
+              "/files",
+              "/files/out/{job_id}/{file}",
+              "/images/edits",
+              "/images/generations",
+              "/jobs",
+              "/jobs/{id}",
+              "/jobs/{id}/cancel",
+              "/limits",
+              "/models",
+              "/models/{id}",
+              "/openapi.json",
+              "/status",
+              "/usage",
+              "/videos/generations"
+            ],
+            "security_scheme_count": 1,
+            "server_count": 1,
+            "tag_count": 6,
+            "title": "LiveDreams Partner API",
+            "version": "1.0.0"
+          },
+          "status": "captured",
+          "status_code": 200,
+          "surface_id": "sn-136-openapi-probe-api-livedreams-ai",
+          "url": "https://api.livedreams.ai/v1/openapi.json"
+        }
+      ],
+      "status": "captured",
+      "total_operation_count": 14,
+      "total_path_count": 14
+    },
+    "public_api_surfaces": {
+      "captured_at": "2026-12-15T18:29:23.322Z",
+      "status": "captured",
+      "surface_count": 0,
+      "surfaces": []
+    }
+  },
+  "generated_at": "2026-12-15T18:19:22.450Z",
+  "netuid": 136,
+  "notes": [
+    "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
+    "Raw schemas, protected method calls, credentialed data, and API response payloads are not persisted."
+  ],
+  "schema_version": 1,
+  "slug": "sn-136",
+  "source": "adapter-snapshot",
+  "status": "captured"
+}

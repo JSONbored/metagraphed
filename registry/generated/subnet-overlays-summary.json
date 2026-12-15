@@ -1,9 +1,9 @@
 {
-  "generated_overlay_count": 26,
+  "generated_overlay_count": 27,
   "generated_without_surfaces": [],
   "manual_overlay_count": 113,
   "mode": "write",
-  "native_subnet_count": 139,
+  "native_subnet_count": 140,
   "overlays": [
     {
       "checksum": "7f276f97118f167728cce86476c9e376b2abf93a6ec789373222812d89608f98",
@@ -36,10 +36,10 @@
       "surface_count": 7
     },
     {
-      "checksum": "7bedd55ac9edb4325a8ef0b778d11efd1ff7e5c66006fb8f311e8fa6bb66c5c8",
+      "checksum": "8c8a2ab2eef94fc1203ce6e41983888dfa6d920917d0e5cdc7f68bdcfc336cd0",
       "netuid": 58,
       "slug": "sn-58",
-      "surface_count": 10
+      "surface_count": 9
     },
     {
       "checksum": "682aa0d726134e5edae5a04da519cf4b28ccc151ee806953ac655202c10e16fc",
@@ -48,7 +48,7 @@
       "surface_count": 5
     },
     {
-      "checksum": "4937b9d167564297c70291e22766919801ad3ab5390ae24f4ed82f9387ee34d1",
+      "checksum": "448bc0bab138b3aad8d4d2bc6c6565d33e8a5869c7d3ef4ac3377e971032ad56",
       "netuid": 70,
       "slug": "sn-70",
       "surface_count": 13
@@ -60,10 +60,10 @@
       "surface_count": 9
     },
     {
-      "checksum": "22bb6719244646088afdd919602720b65e72fb3fd00b204455c2a042868d2f7f",
+      "checksum": "ed66f2e9bee886f6be965c12a0760e29970929295243ce9b6c2ab357c7a244cc",
       "netuid": 76,
       "slug": "sn-76",
-      "surface_count": 11
+      "surface_count": 10
     },
     {
       "checksum": "059c1f9c45ce584882037f8f7bcc8e7a4c20ac720bcdceb20cd431a565b1ed72",
@@ -84,10 +84,10 @@
       "surface_count": 8
     },
     {
-      "checksum": "71d48a3a70300d49b3eb122332ac984cfccefb691d01bf15c500d10bc720c41a",
+      "checksum": "6051b2ad2d829353949f361c4958a273dba77381c3e0bdebcda647f126b83dce",
       "netuid": 86,
       "slug": "sn-86",
-      "surface_count": 5
+      "surface_count": 9
     },
     {
       "checksum": "5661acba008e6d80baf3ae748a7119e18f847821673036abd51bdb08e3130f74",
@@ -144,26 +144,32 @@
       "surface_count": 3
     },
     {
-      "checksum": "07850d1f352d4ed5eddce264400658c91474c5fafa7fa05dce40549306040332",
+      "checksum": "1be98649a790a297295152485e27b9e411a6a7990d32b2398598ffec8254b73d",
       "netuid": 136,
       "slug": "sn-136",
-      "surface_count": 3
+      "surface_count": 5
     },
     {
-      "checksum": "423469212e780027d03704d67e70f0cea5b2c741034f7d205c27d30f5c307824",
+      "checksum": "b590f0d3adc186b7bf328b720f3581abacfabfd92873294ceedd419c8c4a527e",
       "netuid": 137,
       "slug": "sn-137",
-      "surface_count": 7
+      "surface_count": 6
     },
     {
       "checksum": "24739ff67a51b0b0fa08311ed8460eda637b2eb26bf2dd68e83e88d86a4942c6",
       "netuid": 138,
       "slug": "sn-138",
       "surface_count": 3
+    },
+    {
+      "checksum": "f04910bb4e4c7252898ca3d29568cf31e1d711117e8e63c8454b798c17d5fe75",
+      "netuid": 139,
+      "slug": "sn-139",
+      "surface_count": 3
     }
   ],
-  "promoted_surface_count": 183,
+  "promoted_surface_count": 189,
   "schema_version": 1,
-  "total_overlay_count": 139,
-  "verification_result_count": 2700
+  "total_overlay_count": 140,
+  "verification_result_count": 2724
 }

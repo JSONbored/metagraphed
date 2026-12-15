@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-13T20:44:35.827Z",
+      "captured_at": "2026-12-15T18:29:19.545Z",
       "captured_count": 1,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:35.827Z",
+          "captured_at": "2026-12-15T18:29:19.545Z",
           "content_type": "application/json",
-          "hash": "a791e562a89581d28d39b17a0b4bcd49ebfba2c0a28a8f7c55cfc307db746dc5",
-          "latency_ms": 142,
+          "hash": "786d732c5708f6b59cd1b0cc0ac8ea72b45ffd5c56437c99c82095fe0e5b6438",
+          "latency_ms": 703,
           "name": "Chutes OpenAPI schema",
           "provider": "chutes",
           "schema_url": "https://api.chutes.ai/openapi.json",
@@ -52,7 +52,7 @@
               "/chutes/miner_means/{chute_id}",
               "/chutes/miner_means/{chute_id}.{ext}"
             ],
-            "security_scheme_count": 1,
+            "security_scheme_count": 2,
             "server_count": 0,
             "tag_count": 0,
             "title": "FastAPI",
@@ -69,7 +69,7 @@
       "total_path_count": 198
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-13T20:44:35.827Z",
+      "captured_at": "2026-12-15T18:29:19.545Z",
       "status": "captured",
       "surface_count": 59,
       "surfaces": [
@@ -666,7 +666,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-13T20:34:59.148Z",
+  "generated_at": "2026-12-15T18:19:22.450Z",
   "netuid": 64,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",

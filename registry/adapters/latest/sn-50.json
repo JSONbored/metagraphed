@@ -3,16 +3,16 @@
   "contract_version": "2026-07-03.2",
   "dimensions": {
     "openapi_schemas": {
-      "captured_at": "2026-12-13T20:44:35.468Z",
+      "captured_at": "2026-12-15T18:29:18.355Z",
       "captured_count": 0,
       "schema_count": 1,
       "schemas": [
         {
           "auth_required": false,
-          "captured_at": "2026-12-13T20:44:35.468Z",
+          "captured_at": "2026-12-15T18:29:18.355Z",
           "content_type": "text/html",
           "error": "HTTP 503",
-          "latency_ms": 426,
+          "latency_ms": 285,
           "name": "Synth API OpenAPI spec",
           "provider": "synth",
           "schema_url": "https://api.synthdata.co/swagger.json",
@@ -27,7 +27,7 @@
       "total_path_count": 0
     },
     "public_api_surfaces": {
-      "captured_at": "2026-12-13T20:44:35.468Z",
+      "captured_at": "2026-12-15T18:29:18.355Z",
       "status": "captured",
       "surface_count": 31,
       "surfaces": [
@@ -344,7 +344,7 @@
       ]
     }
   },
-  "generated_at": "2026-12-13T20:34:59.148Z",
+  "generated_at": "2026-12-15T18:19:22.450Z",
   "netuid": 50,
   "notes": [
     "Generic OpenAPI adapter publishes schema-shape, operation-count, hash, and freshness metadata only.",
