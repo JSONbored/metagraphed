@@ -24,7 +24,7 @@ description: Every Chain endpoint in the metagraphed API, with its method and pa
 - [Chain Baskets](/docs/api-reference/chain/chain-baskets) — `GET /api/v1/chain/baskets`\
   Fetch every validator's Root basket fund at the newest completed capture (#13163): shares, spot/realizable NAV in rao, deposit/redemption watermarks and Q64.64 pricing marks as canonical decimal strings (never rounded through a float), largest spot NAV first, with the capture's finalized block, runtime era and acceptance stamp.
 - [Chain Burn](/docs/api-reference/chain/chain-burn) — `GET /api/v1/chain/burn`\
-  Fetch every subnet's live registration/burn cost in one response, ranked cheapest-first (#9399).
+  Fetch registration prices for active subnets at one finalized block, ranked cheapest first.
 - [Chain Burn By Network](/docs/api-reference/chain/chain-burn-by-network) — `GET /api/v1/{network}/chain/burn`\
   Network-scoped form of /api/v1/chain/burn — prefix the route with a network to choose which chain answers it.
 - [Chain Calls](/docs/api-reference/chain/chain-calls) — `GET /api/v1/chain/calls`\
