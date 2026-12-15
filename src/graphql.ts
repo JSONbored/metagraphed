@@ -129,6 +129,8 @@ import {
   loadSubnetCommitments,
 } from "./subnet-commitments.ts";
 import {
+  BALANCE_HISTORY_WINDOWS,
+  DEFAULT_BALANCE_HISTORY_WINDOW,
   SUBNET_COMMITMENTS_LIMIT_DEFAULT,
   SUBNET_COMMITMENTS_LIMIT_MAX,
 } from "./route-limits.ts";
@@ -579,6 +581,12 @@ import {
 } from "./chain-network.ts";
 import { loadSubnetLease } from "./subnet-lease.ts";
 import { loadAccountBalance, isFinneySs58Address } from "./account-balance.ts";
+import {
+  buildAccountBalanceHistory,
+  declineAccountBalanceHistory,
+  loadAccountBalanceHistory,
+} from "./account-balance-history.ts";
+import { balanceHistoryBeforeSchema } from "../schemas-src/query-params.ts";
 import { loadAccountRootClaim } from "./account-root-claim.ts";
 // #6976: GraphQL parity for the children/parents/weight-setters/entities account
 // relationship routes, reusing the same loaders/builders REST + MCP already call.
@@ -10002,6 +10010,30 @@ const rootValue = {
       ss58,
       chainNetworkFromChainName(network),
     );
+  },
+
+  async account_balance_history(
+    args: { ss58: string; window?: string | null; before?: string | null },
+    context: GqlContext,
+  ) {
+    const { ss58, before } = args;
+    const window = args.window ?? DEFAULT_BALANCE_HISTORY_WINDOW;
+    if (
+      !isFinneySs58Address(ss58) ||
+      !BALANCE_HISTORY_WINDOWS.includes(window) ||
+      (before != null && !balanceHistoryBeforeSchema.safeParse(before).success)
+    ) {
+      throw new GraphQLError("Invalid account, window or UTC date for before.", {
+        extensions: { code: "BAD_USER_INPUT" },
+      });
+    }
+    const read = await loadAccountBalanceHistory(context.env, ss58, {
+      window,
+      before,
+    });
+    return read === null
+      ? declineAccountBalanceHistory(ss58, { window })
+      : buildAccountBalanceHistory(read, ss58, { window });
   },
 
   async account_root_claim(

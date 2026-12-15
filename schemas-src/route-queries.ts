@@ -251,6 +251,7 @@ import {
   orderSchema,
   feedInstantSchema,
   querySchema,
+  balanceHistoryBeforeSchema,
   relationsCursorSchema,
   sectionsSchema,
   SERVING_BOUND,
@@ -1618,10 +1619,13 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
     }),
   "/api/v1/accounts/{ss58}/balance/history": () =>
     z.object({
+      before: balanceHistoryBeforeSchema.optional(),
       window: windowSchema(
         BALANCE_HISTORY_WINDOWS as [string, ...string[]],
         "90d",
-      ).optional(),
+      )
+        .describe("UTC lookback from the page end. Defaults to 90d.")
+        .optional(),
     }),
   "/api/v1/blocks": () =>
     z.object({

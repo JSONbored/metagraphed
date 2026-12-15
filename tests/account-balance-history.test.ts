@@ -33,6 +33,7 @@ import { AccountBalanceHistoryArtifactSchema } from "../schemas-src/routes/accou
 import { handleRequest } from "../workers/api.ts";
 import { handleAccountBalanceHistory } from "../workers/request-handlers/entities.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
+import { handleGraphQLRequest } from "../src/graphql.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import type { Row } from "./row-type.ts";
 
@@ -146,6 +147,10 @@ describe("the state store", () => {
       BALANCE_HISTORY_ROW_CAP,
     ]);
     assert.equal(BALANCE_HISTORY_ROW_CAP, 366);
+    const bounds = asked.find(([sql]) => sql.includes("AS account_first_day"));
+    assert.ok(bounds);
+    assert.match(bounds[0], /max\(day\).*WHERE account = decode/);
+    assert.deepEqual(bounds[1], [ACCOUNT_HEX]);
     assert.ok(
       asked.some(([sql]) =>
         /SELECT min\(day\)::text AS day FROM balance_days/.test(sql),
@@ -174,18 +179,24 @@ describe("the state store", () => {
     );
     // MIN(day) over every account, not this one.
     assert.equal(got.captured_from, "2026-08-01");
+    assert.equal(got.account_first_day, "2026-08-01");
+    assert.equal(got.account_last_day, "2026-11-01");
   });
 
   test("an account with no rows reads none; an empty table has no start", async () => {
     const store = createStateBalanceDaysStore({ query: run(db) });
     assert.deepEqual(await store.read(EMPTY, "2026-09-05", "2026-12-04"), {
       rows: [],
+      account_first_day: null,
+      account_last_day: null,
       captured_from: null,
     });
     await insert(OTHER_HEX, "2026-10-15", 1n);
     // Not cached while empty: the first row shows at once.
     assert.deepEqual(await store.read(EMPTY, "2026-09-05", "2026-12-04"), {
       rows: [],
+      account_first_day: null,
+      account_last_day: null,
       captured_from: "2026-10-15",
     });
   });
@@ -197,7 +208,7 @@ describe("the state store", () => {
     const store = createStateBalanceDaysStore(
       {
         query: async <T>(text: string, values: unknown[] = []) => {
-          if (text.includes("min(day)")) minReads += 1;
+          if (text.includes("AS day FROM balance_days")) minReads += 1;
           return run(db)<T>(text, values);
         },
       },
@@ -225,7 +236,7 @@ describe("the state store", () => {
     });
     const store = createStateBalanceDaysStore({
       query: async <T>(text: string, values: unknown[] = []) => {
-        if (text.includes("min(day)")) {
+        if (text.includes("AS day FROM balance_days")) {
           minReads += 1;
           await gate;
           if (fail) throw new Error("state read failed");
@@ -255,7 +266,7 @@ describe("the state store", () => {
     ];
     const store = createStateBalanceDaysStore({
       query: async <T>(text: string) =>
-        (text.includes("min(day)") ? [{ day: "2026-08-01" }] : rows) as T[],
+        (text.includes("UNION ALL") ? rows : [{ day: "2026-08-01" }]) as T[],
     });
     const got = await store.read(ACCOUNT, "2026-09-05", "2026-12-04");
     assert.deepEqual(
@@ -304,6 +315,11 @@ describe("the window", () => {
       through: "2026-12-04",
     });
     assert.equal(balanceHistoryWindow("7d", NOW), null);
+    assert.equal(balanceHistoryWindow("constructor", NOW), null);
+    assert.deepEqual(balanceHistoryWindow("30d", NOW, "2024-03-01"), {
+      since: "2024-01-30",
+      through: "2024-02-29",
+    });
   });
 });
 
@@ -389,6 +405,10 @@ describe("buildAccountBalanceHistory", () => {
     AccountBalanceHistoryArtifactSchema.parse(data);
     const [p] = data.points;
     assert.equal(p.free_tao, raoBigToTao(9_007_199_254_740_993n));
+    assert.equal(p.free_rao, "9007199254740993");
+    assert.equal(p.total_rao, "9007199254740994");
+    assert.equal(p.reserved_rao, "1");
+    assert.equal(p.frozen_rao, "21000000000000000");
     assert.equal(p.reserved_tao, 1e-9);
     assert.equal(p.frozen_tao, 21_000_000);
     assert.equal(p.total_tao, raoBigToTao(9_007_199_254_740_994n));
@@ -576,6 +596,106 @@ describe("the route and MCP tool", () => {
   const path = (account: string, query = "") =>
     `/api/v1/accounts/${account}/balance/history${query}`;
 
+  test("UTC pages skip quiet years and visit each stored change once", async () => {
+    await insert(ACCOUNT_HEX, "2021-01-10", 2n);
+    await insert(ACCOUNT_HEX, "2024-01-30", 3n);
+    await insert(ACCOUNT_HEX, "2024-02-29", 0n);
+    await insert(ACCOUNT_HEX, "2024-03-01", 4n);
+    const page = async (before: string) => {
+      const res = await get(path(ACCOUNT, `?before=${before}&window=30d`));
+      assert.equal(res.status, 200);
+      return AccountBalanceHistoryArtifactSchema.parse(
+        ((await res.json()) as Row).data,
+      );
+    };
+    const first = await page("2024-04-02");
+    assert.equal(first.since, "2024-03-02");
+    assert.equal(first.through, "2024-04-01");
+    assert.equal(first.account_first_day, "2021-01-10");
+    assert.equal(first.account_last_day, "2024-03-01");
+    assert.equal(first.points[0].carried, true);
+    assert.equal(first.points[0].source_day, "2024-03-01");
+    assert.equal(first.next_before, "2024-03-02");
+    const second = await page(first.next_before);
+    assert.equal(second.next_before, "2024-01-31");
+    const third = await page(second.next_before);
+    assert.equal(third.next_before, "2021-01-11");
+    const final = await page(third.next_before);
+    assert.equal(final.next_before, null);
+    assert.deepEqual(
+      [final, third, second, first]
+        .flatMap((p) => p.points)
+        .filter((p) => !p.carried)
+        .map((p) => [p.source_day, p.total_rao]),
+      [
+        ["2021-01-10", "2"],
+        ["2024-01-30", "3"],
+        ["2024-02-29", "0"],
+        ["2024-03-01", "4"],
+      ],
+    );
+    const boundary = await page("2024-03-01");
+    assert.equal(boundary.points[0].carried, false);
+    assert.equal(boundary.next_before, "2021-01-11");
+    const empty = await page("2021-01-10");
+    assert.equal(empty.point_count, 0);
+    assert.equal(empty.next_before, null);
+    assert.equal(empty.window_truncated, true);
+    for (const before of ["2025-02-29", "9999-12-31", "2024-03-01T00:00:00Z"])
+      assert.equal((await get(path(ACCOUNT, `?before=${before}`))).status, 400);
+  });
+
+  test("GraphQL mirrors recorded days, empty pages and failures", async () => {
+    await insert(ACCOUNT_HEX, "2022-01-01", 5n);
+    await insert(ACCOUNT_HEX, "2024-02-29", 9_007_199_254_740_993n);
+    const query = async (args: string, env: unknown = boundEnv()) => {
+      const res = await handleGraphQLRequest(
+        new Request("https://api.metagraph.sh/api/v1/graphql", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            query: `{ account_balance_history(${args}) {
+              schema_version ss58 window since through next_before
+              account_first_day account_last_day captured_from window_truncated
+              point_count oldest_day newest_day degraded { reason }
+              points {
+                day source_day free_rao reserved_rao frozen_rao total_rao
+                free_tao reserved_tao frozen_tao total_tao block_number carried
+              }
+            } }`,
+          }),
+        }),
+        env as Env,
+      );
+      return (await res.json()) as Row;
+    };
+    const address = `ss58: "${ACCOUNT}"`;
+    for (const before of ["2024-03-01", "2022-01-01"]) {
+      const answer = await query(
+        `${address}, window: "30d", before: "${before}"`,
+      );
+      assert.equal(answer.errors, undefined);
+      const rest = await get(path(ACCOUNT, `?window=30d&before=${before}`));
+      assert.deepEqual((answer.data as Row).account_balance_history, {
+        degraded: null,
+        ...(((await rest.json()) as Row).data as Row),
+      });
+    }
+    const decline = await query(address, {});
+    assert.deepEqual(
+      (decline.data as Row).account_balance_history,
+      declineAccountBalanceHistory(ACCOUNT, { window: "90d" }),
+    );
+    for (const args of [
+      `ss58: "${BAD}"`,
+      `${address}, window: "7d"`,
+      `${address}, before: "2025-02-29"`,
+    ]) {
+      const [error] = (await query(args)).errors as Row[];
+      assert.equal((error.extensions as Row).code, "BAD_USER_INPUT");
+    }
+  });
+
   test("the route serves the days with the carried row first", async () => {
     await insert(ACCOUNT_HEX, daysAgo(200), 3n * RAO, { reserved: RAO });
     await insert(ACCOUNT_HEX, daysAgo(10), 5n * RAO, { block: 2_000 });
@@ -722,6 +842,15 @@ describe("the route and MCP tool", () => {
     const served = (await call({ ss58: ACCOUNT, window: "30d" }, boundEnv()))
       .structuredContent as Row;
     assert.equal(served.window, "30d");
+    await insert(ACCOUNT_HEX, "2024-02-29", 3n);
+    const older = await call(
+      { ss58: ACCOUNT, before: "2024-03-01", window: "30d" },
+      boundEnv(),
+    );
+    const rest = await get(path(ACCOUNT, "?window=30d&before=2024-03-01"));
+    assert.deepEqual(older.structuredContent, ((await rest.json()) as Row).data);
+    const invalid = await call({ ss58: ACCOUNT, before: "bad" }, boundEnv());
+    assert.equal(invalid.isError, true);
     assert.deepEqual(
       (served.points as Row[]).map((p) => [p.day, p.free_tao]),
       [[daysAgo(5), 2]],

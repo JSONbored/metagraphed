@@ -253,6 +253,19 @@ export const orderSchema = (fallback?: "asc" | "desc") =>
 // the published `enum` still carries the values, so nothing is duplicated or
 // able to drift.
 
+// Balance pages use PostgreSQL dates and UTC arithmetic. Reject impossible
+// dates and future windows before a carried value could be mistaken for one.
+export const balanceHistoryBeforeSchema = z.iso
+  .date()
+  .refine(
+    (day) => day >= "1970-01-01" && day <= new Date().toISOString().slice(0, 10),
+    "Use a UTC date from 1970-01-01 through today.",
+  )
+  .describe(
+    "Exclusive UTC date (YYYY-MM-DD). Omit to end today. Pass next_before to reach the next older change.",
+  )
+  .meta({ examples: ["2025-01-01"] });
+
 /**
  * A trailing aggregation window. Says the two things the enum cannot: that it
  * is trailing and ends now, not a calendar period, and that the option set is

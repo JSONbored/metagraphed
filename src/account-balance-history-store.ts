@@ -26,6 +26,9 @@ export interface BalanceHistoryRead {
   /** The earliest day the table holds for any account, or null when it
    * holds none. */
   captured_from: string | null;
+  /** Bounds of stored changes for this account, independent of the page. */
+  account_first_day?: string | null;
+  account_last_day?: string | null;
 }
 
 export interface BalanceHistoryStore {
