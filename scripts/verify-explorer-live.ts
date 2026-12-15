@@ -63,7 +63,7 @@ async function check(path: string, field: string, args: Params, fields: string, 
     assert.ok(!reply.error && !reply.result?.isError, tool);
     const mcp = reply.result.structuredContent;
     assert.ok(mcp && !mcp.degraded && parts.every(p => p && !p.degraded));
-    const pin = (v: any) => v.queried_at_block ?? v.observed_block ?? (phase === "economics" ? v.block : undefined);
+    const pin = (v: any) => v.queried_at_block ?? v.observed_block ?? v.chain_state?.block ?? v.queried_at ?? (phase === "economics" ? v.block : undefined);
     const block = pin(rest);
     const changed = [...parts,mcp].some(d => pin(d) !== block ||
       d.coverage?.relations_through !== rest.coverage?.relations_through ||
@@ -540,6 +540,111 @@ async function ranks() {
   console.log(JSON.stringify({exhausted:true,dates:points.length,first:points[0].day,last:points.at(-1).day}));
 }
 
+async function activeIds() {
+  const emission = await check("chain/emission-pipeline?limit=512","emission_pipeline",{limit:512},`
+    chain_state { block block_hash active_subnets subnet_limit available_slots pruning_required }
+    verification { verified checks { name ok } }
+    subnets { netuid emission_enabled ineligible_reason final_share }`);
+  assert.equal(emission.verification.verified,true);
+  assert.ok(emission.verification.checks.length >= 4 && emission.verification.checks.every((v:any)=>v.ok));
+  const hash = await rpc("chain_getBlockHash",[emission.chain_state.block]);
+  assert.equal(hash,emission.chain_state.block_hash);
+  const prefix = (item:string) => "0x"+Buffer.from(storageMapPrefix("SubtensorModule",item)).toString("hex");
+  const added = prefix("NetworksAdded");
+  const keys:string[] = [];
+  for (;;) {
+    const page = await rpc("state_getKeysPaged",[added,256,keys.at(-1) ?? null,hash]);
+    assert.ok(page.length <= 256 && keys.length < 4096);
+    keys.push(...page);
+    if (page.length < 256) break;
+  }
+  const [values] = await rpc("state_queryStorageAt",[keys,hash]);
+  assert.equal(values.block,hash);
+  const flags = new Map<string,string>(values.changes);
+  assert.equal(flags.size,keys.length);
+  const ids = keys.filter(k=>{
+    assert.ok(k.startsWith(added) && k.length===added.length+4);
+    assert.ok(["0x00","0x01"].includes(flags.get(k)!));
+    return flags.get(k)==="0x01";
+  }).map(k=>Buffer.from(k.slice(-4),"hex").readUInt16LE());
+  assert.ok(ids.includes(0) && ids.includes(139));
+  assert.equal(ids.length,emission.chain_state.active_subnets+1);
+  const same = (rows:any[]) => {
+    assert.equal(rows.length,ids.length);
+    assert.deepEqual(new Set(rows.map(r=>r.netuid)),new Set(ids));
+  };
+  same(emission.subnets);
+  same((await read("subnets")).subnets);
+  const burn = await check("chain/burn","chain_burn",{},`
+    schema_version queried_at subnet_count read_count subnets { netuid burn_tao }`);
+  same(burn.subnets);
+  assert.equal(burn.subnet_count,ids.length);
+  assert.equal(burn.read_count,ids.length);
+  // The network burn surface publishes a UTC sample time. Use a separate
+  // finalized observation and compare the latest registration costs directly.
+  const burnHash = await rpc("chain_getFinalizedHead",[]);
+  const recent = [137,138,139];
+  const costKeys = recent.map(id=>{
+    const suffix=Buffer.alloc(2);
+    suffix.writeUInt16LE(id);
+    return prefix("Burn")+suffix.toString("hex");
+  });
+  const [prices] = await rpc("state_queryStorageAt",[costKeys,burnHash]);
+  assert.equal(prices.block,burnHash);
+  const amounts = new Map<string,string>(prices.changes);
+  for (const [i,id] of recent.entries()) {
+    const value = amounts.get(costKeys[i]!);
+    assert.match(value!,/^0x[0-9a-f]{16}$/);
+    assert.equal(burn.subnets.find((s:any)=>s.netuid===id).burn_tao,
+      Number(Buffer.from(value!.slice(2),"hex").readBigUInt64LE())/1e9);
+  }
+  const health = await read("self-health");
+  const lane = (name:string)=>health.lanes.find((x:any)=>x.lane===name);
+  const coverage = lane("neurons-staleness");
+  const lifecycle = lane("subnet-lifecycle");
+  console.log(JSON.stringify({emission_block:emission.chain_state.block,hash,active:ids.length,
+    emission_checks:emission.verification.checks.length,verified_burn:recent,burnHash,coverage,lifecycle}));
+  assert.equal(coverage.verdict,"ok");
+  assert.equal(coverage.detail,`covered=${ids.length}, total=${ids.length}, floor=${Math.round(ids.length*0.8)}`);
+  assert.equal(lifecycle.verdict,"ok");
+  assert.ok(lifecycle.detail.includes(String(ids.length)+" subnet(s)"));
+}
+
+async function funding() {
+  const height = 9540738;
+  const page = await read("blocks/"+height+"/events?limit=200");
+  assert.equal(page.event_count,page.events.length);
+  const events = page.events.filter((e:any)=>e.event_kind==="Transfer" && e.coldkey && e.hotkey);
+  const candidates = [...new Set<string>(events.map((e:any)=>e.coldkey))];
+  assert.ok(candidates.length>0 && candidates.length<=20);
+  let matches = 0;
+  for (const ss58 of candidates) {
+    const path = "accounts/"+ss58+"/funding";
+    const detail = await read(path);
+    if (!detail.first_funders.some((f:any)=>f.first_block===height)) continue;
+    const found = await check(path,"account_funding",{ss58},`
+      schema_version address first_seen_block coverage_limited
+      coverage { transfers_from transfers_through transfers_folded }
+      first_funders { address first_block last_block transfers amount_rao event_index source_url observed_at }
+      window_blocks window_from_block recipient_count recipients_capped hub cannot_see
+      recipients { address first_block last_block transfers amount_rao }`);
+    assert.ok(found.first_seen_block!=null && found.first_seen_block <= height);
+    assert.equal(found.coverage_limited,found.first_seen_block<=found.coverage.transfers_from);
+    for (const f of found.first_funders) {
+      assert.ok(f.first_block>=found.first_seen_block);
+      if (f.first_block !== height) continue;
+      const event = events.find((e:any)=>e.event_index===f.event_index);
+      assert.ok(event && event.coldkey===ss58 && event.hotkey===f.address);
+      assert.equal(f.observed_at,event.observed_at);
+      assert.equal(f.source_url,"https://metagraph.sh/events/"+height+"/"+f.event_index);
+      console.log(JSON.stringify({height,event:f.event_index,time:f.observed_at,first:found.first_seen_block,limited:found.coverage_limited}));
+      matches++;
+    }
+  }
+  assert.ok(matches>0);
+  console.log(JSON.stringify({checked_recipients:candidates.length,verified_first_transfers:matches}));
+}
+
 async function newSubnet() {
   const netuid = 139;
   const block = 9728335;
@@ -588,7 +693,11 @@ async function newSubnet() {
 }
 
 await prepareMcpProbe(endpoint);
-if (phase === "new-subnet") {
+if (phase === "active-ids") {
+  await activeIds();
+} else if (phase === "funding") {
+  await funding();
+} else if (phase === "new-subnet") {
   await newSubnet();
 } else if (phase === "economics") {
   await economics();
