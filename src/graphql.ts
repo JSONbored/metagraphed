@@ -129,7 +129,6 @@ import {
   loadSubnetCommitments,
 } from "./subnet-commitments.ts";
 import {
-  DEFAULT_BALANCE_HISTORY_WINDOW,
   SUBNET_COMMITMENTS_LIMIT_DEFAULT,
   SUBNET_COMMITMENTS_LIMIT_MAX,
 } from "./route-limits.ts";
@@ -10014,11 +10013,11 @@ const rootValue = {
   },
 
   async account_balance_history(
-    args: { ss58: string; window?: string | null; before?: string | null },
+    args: { ss58: string; window: string; before?: string | null },
     context: GqlContext,
   ) {
-    const { ss58, before } = args;
-    const window = args.window ?? DEFAULT_BALANCE_HISTORY_WINDOW;
+    // parseArgumentsAtDispatch supplies the published window default.
+    const { ss58, before, window } = args;
     assertBalanceAccount(ss58);
     const read = await loadAccountBalanceHistory(context.env, ss58, {
       window,

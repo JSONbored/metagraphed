@@ -682,6 +682,7 @@ describe("the route and MCP tool", () => {
       });
     }
     const decline = await query(address, {});
+    assert.deepEqual(await query(`${address}, window: null`, {}), decline);
     assert.deepEqual(
       (decline.data as Row).account_balance_history,
       declineAccountBalanceHistory(ACCOUNT, { window: "90d" }),
