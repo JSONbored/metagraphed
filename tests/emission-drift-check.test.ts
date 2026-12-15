@@ -170,6 +170,31 @@ describe("checkEmissionDrift", () => {
     },
   );
 
+  test("reads the gate rank from the parent, including mass mode", async () => {
+    for (const [raw, rank] of [
+      ["0x3000", 48],
+      ["0x0000", 0],
+      [null, 32],
+    ] as const) {
+      const { impl } = fixtureFetch((method, params) => {
+        if (method === "chain_getHeader")
+          return { number: "0x94764c", parentHash: FIXTURE_PARENT_HASH };
+        if (
+          method === "state_getStorage" &&
+          String(params[0]).endsWith("d33bd686290d014475513443305882be")
+        ) {
+          assert.equal(params[1], FIXTURE_PARENT_HASH);
+          return raw;
+        }
+      });
+      const { summary } = await checkEmissionDrift({
+        rpcUrl: "https://rpc.test",
+        fetchImpl: impl,
+      });
+      assert.equal(summary.rank, rank);
+    }
+  });
+
   test("a set exponent is decoded, not defaulted", async () => {
     // 1.0 in U64F64: integer part 1 in the high 64 bits -> LE u128 hex.
     const oneU64F64 = "0x" + "00".repeat(8) + "01" + "00".repeat(7);

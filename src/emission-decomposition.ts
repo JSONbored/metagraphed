@@ -1,4 +1,4 @@
-// The published v440 emission decomposition (#8744).
+// The published Finney emission decomposition (#8744).
 //
 // Takes the economics artifact's per-subnet pipeline inputs plus its
 // chain_state, replays stages 0-5 through src/emission-pipeline.ts -- the SAME
@@ -16,9 +16,7 @@
 // nulls exactly these columns) and red while this response is fine, and it can
 // go stale. This cannot -- it validates the bytes being returned.
 //
-// Its blind spot is a structural runtime change that still satisfies all four
-// identities. That is what the live monitor catches, by failing its unit. The
-// two halves cover each other and neither needs new plumbing.
+// Check every subnet too. A changed allocation can leave all totals intact.
 import {
   AGGREGATE_IDENTITY_TOLERANCE_RAO,
   DEFAULT_EMISSION_GATE_EXPONENT,
@@ -79,6 +77,7 @@ export interface DecompositionChainState {
   total_issuance_tao: number;
   emission_gate_bar: number | null;
   emission_bar_quantile: number | null;
+  emission_bar_rank?: number | null;
   emission_gate_exponent: number | null;
 }
 
@@ -224,7 +223,7 @@ export function buildEmissionDecomposition(input: {
 
   const reconstruction = reconstructEmissionPipeline({
     subnets: inputs,
-    parameters: { theta, exponent },
+    parameters: { theta, exponent, block: chainState.block },
   });
   const stagesByNetuid = new Map(
     reconstruction.subnets.map((row) => [row.netuid, row]),
@@ -298,6 +297,8 @@ export function buildEmissionDecomposition(input: {
         // float round-trip when the exact value is right there.
         blockEmissionRao: blockEmission.rao_per_block,
         quantile: chainState.emission_bar_quantile ?? 0,
+        rank: chainState.emission_bar_rank ?? 0,
+        theta,
       })
     : [
         {
@@ -310,6 +311,19 @@ export function buildEmissionDecomposition(input: {
       ];
 
   const sumTotalRao = sumTaoInRao + sumExcessRao;
+  // Each emitted row was built in observed order. Check the entire cohort
+  // before projection, including the zero share of an ineligible subnet.
+  const mismatches = observed.filter((row, i) => {
+    const actual =
+      Number(row.tao_in_emission_rao + row.excess_tao_rao) / Number(sumTotalRao);
+    const expected = subnets[i]!.final_share ?? 0;
+    return !(Math.abs(actual - expected) <= SUBNET_SHARE_TOLERANCE);
+  });
+  checks.push({
+    name: "individual_shares_match_tao_channels",
+    ok: sumTotalRao > 0n && mismatches.length === 0,
+    detail: `${mismatches.length} of ${observed.length} outside tolerance ${SUBNET_SHARE_TOLERANCE}`,
+  });
   return {
     chain_state: chainState,
     block_emission_tao: blockEmission?.tao_per_block ?? null,

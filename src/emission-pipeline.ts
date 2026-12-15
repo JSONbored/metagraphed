@@ -1,7 +1,7 @@
-// #8749: replay the v440 emission pipeline from captured inputs.
+// Replay Finney emission shares from captured inputs.
 //
 // Pure — no I/O, no chain, no database. Read from
-// pallets/subtensor/src/coinbase/subnet_emissions.rs at tag v440 and checked
+// pallets/subtensor/src/coinbase/subnet_emissions.rs at v440 and v506 and checked
 // stage by stage against live finney, so this is a transcription of the
 // runtime's arithmetic rather than a model of it.
 //
@@ -26,8 +26,24 @@
 // compared against, which are cap-limited and reservoir-smoothed per block.
 // The AGGREGATE identity is unaffected and holds to ~1e-7. See #8749.
 
+import { decodeLeU16 } from "./network-parameters.ts";
+
 /** `EmissionGateExponent` unset means the runtime default h = 3, not 0. */
 export const DEFAULT_EMISSION_GATE_EXPONENT = 3;
+
+// The state after 9,729,425 includes the 506 upgrade. Its parent still
+// executed 502, so the first price-only coinbase is the following block.
+export const FINNEY_PRICE_ONLY_FROM = 9_729_426;
+export const EMISSION_BAR_RANK_KEY = "d33bd686290d014475513443305882be";
+
+// Runtime 506 declares a default rank of 32 when storage is explicitly
+// unset. Never replace a measured zero (mass mode) or a malformed word.
+export function emissionBarRank(raw: string | null, block: number) {
+  if (raw === null) return block >= FINNEY_PRICE_ONLY_FROM ? 32 : null;
+  const rank = decodeLeU16(raw);
+  if (rank === null) throw new Error("Invalid EmissionBarRank");
+  return rank;
+}
 
 /** One subnet's captured stage-0..2 inputs. */
 export interface SubnetPipelineInput {
@@ -47,6 +63,8 @@ export interface SubnetPipelineInput {
 }
 
 export interface PipelineParameters {
+  /** Height of the emission output. Unversioned fixtures use the legacy rule. */
+  block?: number;
   /** `EmissionGateBar` AS STORED. Never recomputed here — see the header. */
   theta: number;
   /** `EmissionGateExponent`, or DEFAULT_EMISSION_GATE_EXPONENT when unset. */
@@ -74,7 +92,7 @@ export interface SubnetPipelineStages {
   /** Stage 1: `SubnetMovingPrice_i / Σ SubnetMovingPrice`. */
   price_share: number | null;
   miner_burned: number;
-  /** Stage 2: `price_share · (1 − miner_burned)`, renormalized. */
+  /** Gate input. Starting with Finney 506 this equals price_share. */
   weighted_share: number | null;
   /** Stage 4: post-gate, post-renormalization. */
   gated_share: number | null;
@@ -83,12 +101,7 @@ export interface SubnetPipelineStages {
   final_share: number | null;
   /** `gated_share − weighted_share`: what the gate gave or took. */
   gate_delta: number | null;
-  /**
-   * `weighted_share / theta`. Measured against the WEIGHTED share, not the
-   * price share: theta is computed over the weighted distribution, so
-   * comparing stage 1 to it answers a question the gate does not ask
-   * (ADR 0023 decision 3).
-   */
+  /** Gate input divided by the stored bar. */
   distance_to_bar: number | null;
 }
 
@@ -139,8 +152,8 @@ export function emissionGate(
 /**
  * What `maybe_update_emission_gate_bar` WOULD write for this distribution.
  *
- * Sort descending, accumulate, and take the share at which the running total
- * first reaches q. Provided for drift detection only — the replay reads the
+ * A positive rank picks the Nth largest positive share, capped at the
+ * available population. At rank zero use cumulative mass q. The replay reads the
  * stored bar, because that is what the chain gates with between recomputes.
  *
  * The result is quantized to an observed share, so it moves in steps: near the
@@ -150,11 +163,13 @@ export function emissionGate(
 export function recomputeEmissionGateBar(
   weightedShares: readonly number[],
   quantile: number,
+  rank = 0,
 ): number | null {
   const sorted = [...weightedShares]
     .filter((share) => positive(share))
     .sort((a, b) => b - a);
   if (sorted.length === 0) return null;
+  if (rank > 0) return sorted[Math.min(rank, sorted.length) - 1]!;
   let cumulative = 0;
   // Seeded from the first entry rather than 0 so there is no "no bar found"
   // case to invent a null for: every entry survived the `positive` filter, so
@@ -179,7 +194,8 @@ export function reconstructEmissionPipeline(input: {
   subnets: readonly SubnetPipelineInput[];
   parameters: PipelineParameters;
 }): PipelineReconstruction {
-  const { theta, exponent } = input.parameters;
+  const { theta, exponent, block = 0 } = input.parameters;
+  const priceOnly = block >= FINNEY_PRICE_ONLY_FROM;
   const rows: SubnetPipelineStages[] = [];
   // Eligible rows are carried in a NON-NULLABLE working shape and projected
   // into the public one at the end. Mutating the nullable row stage by stage
@@ -231,12 +247,11 @@ export function reconstructEmissionPipeline(input: {
     e.row.price_share = e.price;
   }
 
-  // Stage 2. The runtime falls back to the UNWEIGHTED price shares when the
-  // weighted total zeroes out, rather than stranding the block's emission.
-  const totalWeight = eligible.reduce(
-    (sum, e) => sum + e.price * (1 - e.burned),
-    0,
-  );
+  // Keep the measured burn visible in both eras. In 506 it affects miner
+  // rewards only. Older runtimes also use prices alone if all weights vanish.
+  const totalWeight = priceOnly
+    ? 0
+    : eligible.reduce((sum, e) => sum + e.price * (1 - e.burned), 0);
   for (const e of eligible) {
     e.weighted =
       totalWeight > 0 ? (e.price * (1 - e.burned)) / totalWeight : e.price;
@@ -316,6 +331,8 @@ export interface IdentityInput {
   reconstruction: PipelineReconstruction;
   blockEmissionRao: bigint;
   quantile: number;
+  rank?: number;
+  theta?: number;
 }
 
 /**
@@ -352,14 +369,20 @@ export function emissionIdentityChecks(input: IdentityInput): IdentityCheck[] {
     detail: `Σ final_share = ${shareSum.toFixed(12)} over ${input.reconstruction.eligible_count} eligible subnets`,
   });
 
-  // 3. q was raised from its 0.61 default to 0.75 after the v440 deploy. A
-  //    move away from 0.75 reshapes the gate for every subnet at once and is
-  //    exactly the governance action nothing else would surface.
-  checks.push({
-    name: "emission_bar_quantile_is_three_quarters",
-    ok: Math.abs(input.quantile - 0.75) <= 1e-12,
-    detail: `EmissionBarQuantile = ${input.quantile}`,
-  });
+  // A positive EmissionBarRank overrides the stored mass quantile.
+  if (input.rank) {
+    checks.push({
+      name: "rank_gate_has_positive_bar",
+      ok: positive(input.theta),
+      detail: `EmissionBarRank = ${input.rank}, EmissionGateBar = ${input.theta}`,
+    });
+  } else {
+    checks.push({
+      name: "emission_bar_quantile_is_three_quarters",
+      ok: Math.abs(input.quantile - 0.75) <= 1e-12,
+      detail: `EmissionBarQuantile = ${input.quantile}`,
+    });
+  }
 
   // 4. Disabled means disabled. A non-zero channel on a disabled subnet means
   //    either our decode inverted (absent storage means ENABLED, so this is a

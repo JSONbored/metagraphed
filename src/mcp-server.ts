@@ -7972,11 +7972,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   },
   {
     name: "get_emission_pipeline",
-    title: "Get the v440 emission pipeline decomposition",
+    title: "Get the Finney emission pipeline decomposition",
     description:
-      "Fetch the v440 emission pipeline decomposed per subnet at the block the " +
+      "Fetch the Finney emission pipeline decomposed per subnet at the block the " +
       "economics capture was pinned to: stage 1's price share (the published " +
-      "`emission_share`), MinerBurned, the post-burn weighted share, the " +
+      "`emission_share`), MinerBurned, the gate input (equal to price share since Finney 506), the " +
       "post-Hill-gate share, SubnetEmissionEnabled, the final share of block " +
       "emission actually received, the gate's give-or-take (`gate_delta`), " +
       "`distance_to_bar`, and the TAO split -- `tao_in_emission` (pool " +
@@ -7990,8 +7990,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "EVERY SHARE HERE IS RECONSTRUCTED, NOT READ: the chain publishes the " +
       "inputs, not the decomposition. `field_sources` gives each field its " +
       "kind (measured|reconstructed) and, for measurements, the storage item " +
-      "behind it; every value is pinned to `chain_state.block`; and the four " +
-      "pipeline identities are evaluated on the rows being served, so " +
+      "behind it; every value is pinned to `chain_state.block`; and the " +
+      "aggregate and individual shares are checked on the rows being served, so " +
       "`verification.verified: false` MEANS THE RESPONSE IS NOT DEFENSIBLE " +
       "and must not be presented as fact. `emission_enabled` is published " +
       "rather than inferred, because a deeply gated ENABLED subnet and a " +

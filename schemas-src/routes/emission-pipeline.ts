@@ -1,4 +1,4 @@
-// GET /api/v1/chain/emission-pipeline (#8744) — the v440 decomposition.
+// GET /api/v1/chain/emission-pipeline (#8744) — the Finney decomposition.
 //
 // Shape mirrors src/emission-decomposition.ts's EmissionDecomposition exactly;
 // the module is the source of truth and this is its contract projection.
@@ -52,8 +52,12 @@ export const SubnetEmissionDecompositionSchema = z
       .number()
       .min(0)
       .max(1)
-      .describe("Stage 2 input. A FRACTION in [0,1], never an amount."),
-    weighted_share: ShareSchema,
+      .describe(
+        "Measured fraction withheld from miner rewards. Finney 506 removed it from subnet emission weighting.",
+      ),
+    weighted_share: ShareSchema.describe(
+      "Share entering the Hill gate. From Finney block 9729426 this equals emission_share. Earlier blocks apply the miner burn multiplier and renormalize.",
+    ),
     gated_share: ShareSchema,
     // PUBLISHED, NOT INFERRED. A subnet far enough below the bar has its gated
     // share underflow to exactly 0, so an enabled-but-deeply-gated subnet and
@@ -214,7 +218,7 @@ export const EmissionPipelineArtifactSchema = z
   .object(EMISSION_PIPELINE_BODY)
   .strict()
   .describe(
-    "The v440 emission pipeline replayed over one pinned block (#8744) -- the per-subnet share decomposition, the network aggregate, and the identity checks evaluated on the rows being served.",
+    "The Finney emission pipeline replayed over one pinned block (#8744) -- the per-subnet share decomposition, the network aggregate, and the identity checks evaluated on the rows being served.",
   );
 export type EmissionPipelineArtifact = z.infer<
   typeof EmissionPipelineArtifactSchema

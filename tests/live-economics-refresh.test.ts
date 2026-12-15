@@ -167,6 +167,7 @@ function defaultChain(): ChainState {
       // theta and q as U64F64 words: 0.75 is exactly representable.
       emission_gate_bar: u128((1n << 64n) / 100n),
       emission_bar_quantile: u128((3n * (1n << 64n)) / 4n),
+      emission_bar_rank: u16(48),
       emission_gate_exponent: null,
       // The real mainnet value (#10285), so the deregistration inputs travel
       // the same decode path in the test that they do in production.
@@ -879,6 +880,7 @@ describe("refreshLiveEconomics", () => {
       total_issuance_tao: 11189382.031409947,
       emission_gate_bar: 0.01,
       emission_bar_quantile: 0.75,
+      emission_bar_rank: 48,
       emission_gate_exponent: null,
       network_immunity_period: 864_000,
       active_subnets: 2,
@@ -894,7 +896,7 @@ describe("refreshLiveEconomics", () => {
     // would publish a mix of states that never coexisted.
     const reads = calls.filter((call) => call.method.startsWith("state_"));
     // The total, one membership page and its flags, 21 maps, one batch of
-    // eight network parameters and one runtime call.
+    // nine network parameters and one runtime call.
     assert.equal(reads.length, 26);
     const singles = reads.filter((c) => c.method === "state_getStorage");
     assert.equal(singles.length, 1);
