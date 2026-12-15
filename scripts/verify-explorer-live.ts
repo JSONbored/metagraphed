@@ -50,7 +50,8 @@ async function check(path: string, field: string, args: Params, fields: string, 
   const values = Object.entries(args).map(([k,v]) => k + ": " + JSON.stringify(v)).join(", ");
   for (let attempt = 0; attempt < 3; attempt++) {
     const rest = await read(path);
-    const gql = (await read("graphql", "{ " + field + "(" + values + ") { " + fields + " } }"))[field];
+    const argumentsText = values ? "(" + values + ")" : "";
+    const gql = (await read("graphql", "{ " + field + argumentsText + " { " + fields + " } }"))[field];
     await delay(1650);
     const reply = await mcpRpc(endpoint, "mcp-conformance", "tools/call", {
       name: "invoke_read_tool", arguments: { name: tool, arguments: args,
@@ -59,8 +60,9 @@ async function check(path: string, field: string, args: Params, fields: string, 
     assert.ok(!reply.error && !reply.result?.isError, tool);
     const mcp = reply.result.structuredContent;
     assert.ok(mcp && gql && !mcp.degraded && !gql.degraded);
-    const block = rest.queried_at_block ?? rest.observed_block;
-    if (block != null && [gql,mcp].some(d => (d.queried_at_block ?? d.observed_block) !== block)) {
+    const pin = (v: any) => v.queried_at_block ?? v.observed_block ?? (phase === "economics" ? v.block : undefined);
+    const block = pin(rest);
+    if (block != null && [gql,mcp].some(d => pin(d) !== block)) {
       console.log(JSON.stringify({ field, changed_block: block, attempt }));
       continue;
     }
@@ -332,8 +334,123 @@ async function balances() {
   assert.ok(!exhausted.points.length && exhausted.window_truncated && !exhausted.next_before);
 }
 
+async function rankInputs(netuid: number, block: number, row: any, immunity: number) {
+  const hash = await rpc("chain_getBlockHash", [block]);
+  assert.match(hash, /^0x[0-9a-f]{64}$/);
+  const suffix = Buffer.alloc(2);
+  suffix.writeUInt16LE(netuid);
+  const key = (name: string, map = true) => "0x" +
+    Buffer.concat([storageMapPrefix("SubtensorModule",name), map ? suffix : Buffer.alloc(0)]).toString("hex");
+  const keys = [key("SubnetMovingPrice"), key("NetworkRegisteredAt"),
+    key("SubnetMechanism"), key("NetworkImmunityPeriod", false)];
+  const [values] = await rpc("state_queryStorageAt", [keys,hash]);
+  assert.equal(values.block,hash);
+  const raw = new Map<string,string>(values.changes);
+  const num = (i: number, width: number) => {
+    const v = raw.get(keys[i]!);
+    assert.ok(v && v.length === width * 2 + 2);
+    return Number(BigInt("0x"+Buffer.from(v.slice(2),"hex").reverse().toString("hex")));
+  };
+  assert.equal(row.moving_price,num(0,16)/2**32);
+  assert.equal(row.registered_at_block,num(1,8));
+  assert.equal(row.subnet_mechanism,num(2,2));
+  assert.equal(immunity,num(3,8));
+  assert.equal(row.comparison_price,row.subnet_mechanism === 0 ? 1 : row.moving_price);
+  assert.equal(row.immune,row.rank === null);
+  console.log(JSON.stringify({netuid,block,hash,price:row.moving_price,registration:row.registered_at_block,
+    day:row.day,rank:row.rank,immunity,archive:true}));
+}
+
+async function economics() {
+  const entry = "netuid rank comparison_price moving_price registered_at_block subnet_mechanism immune immune_until_block blocks_until_prunable";
+  const ranking = await check("chain/deregistration-ranking","deregistration_ranking",{},`
+    schema_version block network_immunity_period ranked_count immune_count
+    chain_state { block total_issuance_tao network_immunity_period }
+    ranked { ${entry} } immune { ${entry} } next_to_deregister field_sources`);
+  assert.equal(ranking.block, ranking.chain_state.block);
+  assert.equal(ranking.ranked.length,ranking.ranked_count);
+  assert.equal(ranking.immune.length,ranking.immune_count);
+  const all = [...ranking.ranked,...ranking.immune];
+  assert.ok(all.length > 100 && !all.some(r => !r.netuid));
+  assert.equal(new Set(all.map(r => r.netuid)).size,all.length);
+  assert.equal(ranking.ranked[0].netuid,ranking.next_to_deregister);
+  ranking.ranked.forEach((v: any,i: number) => {
+    assert.equal(v.rank,i+1);
+    if (i) assert.ok(v.comparison_price >= ranking.ranked[i-1].comparison_price);
+  });
+  for (const n of [7,74]) await rankInputs(n,ranking.block,all.find(r => r.netuid === n),ranking.network_immunity_period);
+  const token = await check("chain/tokenomics","chain_tokenomics",{},`
+    schema_version block captured_at max_supply_tao total_issuance_tao
+    unissued_tao issued_fraction halvings block_emission_tao daily_emission_tao
+    next_halving { halving starts_at_issuance_tao remaining_tao blocks_at_current_rate earliest_at }
+    schedule { halving starts_at_issuance_tao block_emission_tao daily_emission_tao reached }
+    holdings { subnet_reserves_tao root_reserve_tao outside_reserves_tao subnet_count }
+    root_stake_tao usd_per_tao issued_value_usd`);
+  const hash = await rpc("chain_getBlockHash",[token.block]);
+  const raw = await rpc("state_getStorage",["0x"+Buffer.from(storageMapPrefix("SubtensorModule","TotalIssuance")).toString("hex"),hash]);
+  const expected = Number(Buffer.from(raw.slice(2),"hex").readBigUInt64LE())/1e9;
+  assert.ok(Math.abs(token.total_issuance_tao - expected) < 1e-8);
+  assert.ok(Math.abs(token.max_supply_tao-token.unissued_tao-expected) < 1e-8);
+  assert.equal(token.daily_emission_tao,token.block_emission_tao*7200);
+  console.log(JSON.stringify({block:token.block,hash,issuance:expected,ranked:ranking.ranked_count,immune:ranking.immune_count}));
+}
+
+async function ranks() {
+  const netuid = 74;
+  async function page(window: string,before: string) {
+    const p = await check("subnets/74/deregistration-ranking/history?window="+window+"&before="+before,
+      "subnet_deregistration_ranking_history",{netuid,window,before},`
+      schema_version netuid window point_count distinct_observations since through next_before network_day_count
+      oldest_day newest_day first_captured_day captured_from window_truncated
+      points { day pinned_block repeats_previous_observation captured_at rank immune
+        immune_until_block blocks_until_prunable comparison_price moving_price
+        registered_at_block subnet_mechanism network_immunity_period ranked_count
+        immune_count next_to_deregister next_to_deregister_comparison_price }`,"get_deregistration_ranking_history");
+    assert.equal(p.point_count,p.points.length);
+    assert.ok(p.network_day_count >= p.point_count);
+    assert.equal(Date.parse(p.through)+86400000,Date.parse(before));
+    assert.ok(p.next_before == null || p.next_before <= p.since);
+    let last = "",pin = -1;
+    for (const v of p.points) {
+      assert.ok(v.day > last && v.day >= p.since && v.day <= p.through);
+      assert.equal(v.repeats_previous_observation,pin === v.pinned_block);
+      last = v.day;
+      pin = v.pinned_block;
+    }
+    console.log(JSON.stringify({window,before,first:p.oldest_day,last:p.newest_day,count:p.point_count,days:p.network_day_count,next:p.next_before}));
+    return p;
+  }
+  const boundary = new Date().toISOString().slice(0,10);
+  const wide = await page("180d",boundary);
+  assert.ok(wide.point_count > 0);
+  const points = [];
+  let before = boundary;
+  for (let i=0;i<32 && before;i++) {
+    const p = await page("30d",before);
+    points.unshift(...p.points);
+    before = p.next_before;
+  }
+  assert.equal(before,null);
+  assert.equal(points.length,new Set(points.map(v=>v.day)).size);
+  const shape = ({repeats_previous_observation,...rest}: any) => rest;
+  assert.deepEqual(points.filter(v => v.day >= wide.since).map(shape),wide.points.map(shape));
+  const witnesses = [points[0],points[Math.floor(points.length/2)],points.find(v=>v.day==="2026-12-14")];
+  for (const v of witnesses) {
+    assert.ok(v,"missing daily observation");
+    await rankInputs(netuid,v.pinned_block,v,v.network_immunity_period);
+  }
+  const empty = await page("7d","2022-01-01");
+  assert.equal(empty.point_count,0);
+  assert.equal(empty.next_before,null);
+  console.log(JSON.stringify({exhausted:true,dates:points.length,first:points[0].day,last:points.at(-1).day}));
+}
+
 await prepareMcpProbe(endpoint);
-if (phase === "balance-pages") {
+if (phase === "economics") {
+  await economics();
+} else if (phase === "ranks") {
+  await ranks();
+} else if (phase === "balance-pages") {
   await balances();
 } else if (phase === "cursor") {
   await cursors();
