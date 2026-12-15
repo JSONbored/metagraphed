@@ -5860,8 +5860,21 @@ export interface AlphaPoolHolderRow {
 export interface AlphaPoolDetail {
   holder_count: number | null;
   holders: AlphaPoolHolderRow[];
-  /** The pool's alpha per share at each of its newest epochs, newest first. */
-  history: { epoch_block: number; alpha_per_share: number | null }[];
+}
+
+export interface AlphaPoolHistory {
+  epoch_count: number | null;
+  oldest_block: number | null;
+  newest_block: number | null;
+  next_before: number | null;
+  history: {
+    epoch_block: number;
+    block_number: number;
+    captured_at: string | null;
+    alpha: string | null;
+    shares: string | null;
+    alpha_per_share: number | null;
+  }[];
 }
 
 /** One on-chain event linking an account to a subnet owner's coldkey, with
