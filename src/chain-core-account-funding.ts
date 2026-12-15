@@ -1,7 +1,7 @@
 // One account's funding (GET /api/v1/accounts/{ss58}/funding): who first
 // sent it TAO, and how many accounts it has itself sent TAO to over the last
-// 30 days, from the chain core's transfer spans. Shared by the REST handler
-// and the MCP tool, so the two surfaces cannot drift.
+// 30 days, from the chain core's transfer spans. REST, GraphQL and MCP
+// share the same reader and coverage rules.
 //
 // chain.transfer_pair_spans (migration 0105) folds every Transfer into one row
 // per (1,000-block span, sender, recipient); migration 0111 keys it by sender
@@ -32,6 +32,7 @@
 // THE DECLINE IS NULL. No chain store bound, a failed read, or no coverage
 // row is `first_funders: []` with every count null, never 0.
 import { chainViewsStore, type ChainViewsStore } from "./chain-core-read.ts";
+import { CHAIN_CORE_ACCOUNT_SPAN } from "./chain-core-account-spans.ts";
 import { SITE_ORIGIN } from "./contracts.ts";
 import { finneyKeyHex, ss58FromKeyHex } from "./state-account-keys.ts";
 
@@ -93,15 +94,36 @@ export interface AccountFundingRead {
 const whole = (value: unknown): number | null =>
   value == null ? null : Number(value);
 
-/** (network, network, key hex): the window, the fill still pending, and the
- * account. No row before the account-event coverage exists. */
+/** (network, key hex, network). The key table records the first insert on
+ * either network. A descending backfill can hold earlier evidence. Look up
+ * each ordered index at its oldest Finney entry without opening the whole
+ * compressed event history. PostgreSQL LEAST ignores null candidates. */
 const WINDOW_SQL =
   "SELECT c.complete_from::text AS floor, c.complete_through::text AS head, " +
   "(SELECT f.pending_through FROM chain.transfer_pair_fill f WHERE f.network_id = ? " +
   "AND f.pending_through >= f.first_block)::text AS pending, " +
-  "a.account::text AS account, a.first_block::text AS first_seen " +
+  "a.account::text AS account, least(" +
+  "CASE WHEN a.first_network_id = c.network_id THEN a.first_block END, " +
+  "(SELECT b.block_number FROM chain.blocks b WHERE b.network_id = c.network_id " +
+  "AND b.author = a.account AND b.block_number > 0 ORDER BY b.block_number LIMIT 1), " +
+  "(SELECT x.block_number FROM chain.extrinsic_signers x WHERE x.network_id = c.network_id " +
+  "AND x.signer = a.account ORDER BY x.block_number LIMIT 1), " +
+  "(SELECT p.first_block FROM chain.transfer_pair_spans p WHERE p.network_id = c.network_id " +
+  "AND p.sender = a.account ORDER BY p.span, p.first_block LIMIT 1), " +
+  "(SELECT p.first_block FROM chain.transfer_pair_spans p WHERE p.network_id = c.network_id " +
+  "AND p.recipient = a.account ORDER BY p.span, p.first_block LIMIT 1))::text AS first_seen, " +
+  "least((SELECT s.span FROM chain.account_event_spans s WHERE s.network_id = c.network_id " +
+  "AND s.account = a.account AND s.side = 1 ORDER BY s.span LIMIT 1), " +
+  "(SELECT s.span FROM chain.account_event_spans s WHERE s.network_id = c.network_id " +
+  "AND s.account = a.account AND s.side = 2 ORDER BY s.span LIMIT 1))::text AS first_span " +
   "FROM chain.coverage c LEFT JOIN chain.accounts a ON a.public_key = decode(?, 'hex') " +
   "WHERE c.network_id = ? AND c.family = 'account_events'";
+
+// Use concrete block bounds so the event read can exclude other chunks.
+const EARLIEST_EVENT_SQL =
+  "SELECT min(e.block_number)::text AS first_event FROM chain.account_events e " +
+  "WHERE e.network_id = ? AND e.block_number BETWEEN ?::bigint AND ?::bigint " +
+  "AND (e.coldkey = ?::bigint OR e.hotkey = ?::bigint)";
 
 /** (network, account id): its oldest inbound spans. */
 const FIRST_SPANS_SQL =
@@ -171,6 +193,7 @@ type WindowRow = {
   pending: string | null;
   account: string | null;
   first_seen: string | null;
+  first_span: string | null;
 };
 type FirstSpanRow = {
   sender_id: string;
@@ -278,14 +301,35 @@ export async function readAccountFunding(
   // The core has never seen the account: nothing sent it TAO or took any.
   if (window.account === null) return read;
 
-  const [firstSpans, recipients] = await Promise.all([
+  const span = whole(window.first_span);
+  const low = span === null ? null : span * CHAIN_CORE_ACCOUNT_SPAN;
+  const [firstSpans, recipients, events] = await Promise.all([
     store.query<FirstSpanRow>(FIRST_SPANS_SQL, [NETWORK, window.account]),
     store.query<RecipientRow>(RECIPIENTS_SQL, [
       NETWORK,
       window.account,
       lowestSpan,
     ]),
+    low !== null &&
+    (read.first_seen_block === null || low < read.first_seen_block)
+      ? store.query<{ first_event: string | null }>(EARLIEST_EVENT_SQL, [
+          NETWORK,
+          low,
+          low + CHAIN_CORE_ACCOUNT_SPAN - 1,
+          window.account,
+          window.account,
+        ])
+      : [],
   ]);
+
+  // The transfer fold can advance between the window and list reads.
+  const observed = [
+    read.first_seen_block,
+    whole(events[0]?.first_event),
+    ...firstSpans.map((row) => Number(row.first_block)),
+    ...recipients.map((row) => Number(row.first_block)),
+  ].filter((block) => block !== null);
+  read.first_seen_block = observed.length ? Math.min(...observed) : null;
 
   // The first FUNDING_FIRST_FUNDER_CAP distinct senders, oldest first, each
   // with its first span read.

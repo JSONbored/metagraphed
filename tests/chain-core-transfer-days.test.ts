@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, describe, test, vi } from "vitest";
 import { createPgChainCore } from "../src/chain-core-pg.ts";
+import { loadAccountFunding } from "../src/chain-core-account-funding.ts";
 import type { ChainCoreRows } from "../src/chain-core-pg.ts";
 import {
   KEEP_BELOW_HEAD,
@@ -62,6 +63,7 @@ const BEFORE = [
   "0059_chain_core_block_time.sql",
   "0064_chain_core_extrinsic_keys.sql",
   "0067_chain_core_block_headers.sql",
+  "0068_chain_core_account_keys.sql",
 ];
 const PAIRS = "0105_chain_core_transfer_pairs.sql";
 
@@ -299,6 +301,33 @@ afterEach(() => resetModuleState());
 const loadAt = (days: number) => loadChainTransferDays(env, days, NOW);
 
 describe("transfers per UTC day over the transfer spans", () => {
+  test("funding looks behind the first inserted key on both sides of an indexed event", async () => {
+    for (const address of [RECIPIENTS[0]!, SENDERS[0]!]) {
+      // Both keys participate in a StakeAdded at BASE. A later first
+      // insert or an earlier testnet block must not obscure that event.
+      try {
+        for (const [network, height] of [
+          ["finney", LAST],
+          ["testnet", 1],
+        ] as const) {
+          await db.query(
+            "UPDATE chain.accounts SET first_network_id = $1, first_block = $2 WHERE ss58 = $3",
+            [network, height, address],
+          );
+          const value = await loadAccountFunding(env, address);
+          assert.ok(value);
+          assert.equal(value.first_seen_block, BASE);
+          assert.ok(value.first_funders.every((row) => row.first_block >= BASE));
+        }
+      } finally {
+        await db.query(
+          "UPDATE chain.accounts SET first_network_id = 'finney', first_block = $1 WHERE ss58 = $2",
+          [BASE, address],
+        );
+      }
+    }
+  });
+
   test("a multi-day fixture gives each day's exact totals, a covered day without transfers a zero row", async () => {
     statements.length = 0;
     const read: ChainTransferDaysRead | null = await loadAt(4);

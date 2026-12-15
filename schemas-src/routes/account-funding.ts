@@ -79,7 +79,7 @@ export const AccountFundingArtifactSchema = z
     first_seen_block: block
       .nullable()
       .describe(
-        "The account's first block in the chain core; null when the core has never seen it or on the decline.",
+        "Earliest Finney block observed for this account in indexed events, transfers, signatures, block authorship or its original Finney record. Null when no evidence is available. This does not establish when the account was created.",
       ),
     coverage: AccountFundingCoverageSchema.nullable(),
     coverage_limited: z

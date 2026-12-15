@@ -131,7 +131,8 @@ describe("checkQueryArguments", () => {
     // Both subnet_timeline and subnet_owner_links take the netuid path argument.
     // account_balance_history takes ss58, window and before.
     // Pruning order, daily rank and issuance mirror their three routes.
-    assert.equal(report.exact, 252);
+    // account_funding takes the Finney address.
+    assert.equal(report.exact, 253);
     assert.equal(report.skipped, 0);
   });
 
