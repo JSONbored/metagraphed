@@ -24,6 +24,7 @@ import { CopyLinkButton } from "@/components/metagraphed/copy-link-button";
 import { ErrorState } from "@/components/metagraphed/states";
 import { StakeUnstakeLauncher } from "@/components/metagraphed/stake-unstake-launcher";
 import { BasketSection } from "@/components/metagraphed/validator-detail/basket";
+import { ValidatorPerformance } from "@/components/metagraphed/pool-performance";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import {
@@ -300,19 +301,26 @@ export function ValidatorDetailPage() {
           name="Per-subnet"
           question="Every membership in subnet order."
           visual={
-            <DataTable
-              rows={memberships}
-              columns={membershipColumns}
-              rowKey={(row) => `${row.netuid}-${row.uid}`}
-              caption={`${formatNumber(memberships.length)} memberships`}
-              rowHref={(row) => `/subnets/${row.netuid}`}
-              link={RouterLink}
-              source="validator-subnet"
-              pageSize={25}
-              mobile="cards"
-              dense
-              storageKey="validator-memberships-columns"
-            />
+            <div className="grid min-w-0 gap-4">
+              <ValidatorPerformance
+                key={hotkey}
+                hotkey={hotkey}
+                netuids={memberships.map((row) => row.netuid)}
+              />
+              <DataTable
+                rows={memberships}
+                columns={membershipColumns}
+                rowKey={(row) => `${row.netuid}-${row.uid}`}
+                caption={`${formatNumber(memberships.length)} memberships`}
+                rowHref={(row) => `/subnets/${row.netuid}`}
+                link={RouterLink}
+                source="validator-subnet"
+                pageSize={25}
+                mobile="cards"
+                dense
+                storageKey="validator-memberships-columns"
+              />
+            </div>
           }
           footnote={`Voting weight is not principal and is not ranked across subnets · ${formatNumber(permits)} of ${formatNumber(
             memberships.length,

@@ -10,6 +10,7 @@ import {
   formatNumber,
 } from "@/lib/metagraphed/format";
 import { ErrorState } from "@/components/metagraphed/states";
+import { PoolPerformance } from "@/components/metagraphed/pool-performance";
 
 const button =
   "mg-focus-ring min-h-11 rounded border border-rule-strong px-4 text-13 hover:bg-layer";
@@ -123,6 +124,14 @@ export function PoolHistory({ netuid, hotkey }: { netuid: number; hotkey: string
               : null}
             Gaps may exist. Each row shows the epoch and the block when the pool was observed.
           </p>
+          {netuid > 0 && page.history[0] ? (
+            <PoolPerformance
+              key={page.history[0].block_number}
+              netuid={netuid}
+              hotkey={hotkey}
+              block={page.history[0].block_number}
+            />
+          ) : null}
           <ol className="grid max-h-96 min-w-0 overflow-y-auto" aria-label="Recorded epochs">
             {page.history.map((point) => (
               <li key={point.block_number} className="min-w-0 border-t border-rule py-2">

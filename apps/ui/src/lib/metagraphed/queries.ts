@@ -366,6 +366,7 @@ import type {
   HotkeyCommitmentHistory,
   AlphaPoolDetail,
   AlphaPoolHistory,
+  ApiSchema,
   AlphaPoolHolderRow,
   AlphaPoolRow,
   SubnetAlphaPools,
@@ -10320,6 +10321,46 @@ export const alphaPoolDetailQuery = (netuid: number, hotkey: string) =>
       } as ApiResult<AlphaPoolDetail>;
     },
     staleTime: STALE_MED,
+  });
+
+// Performance is optional. Pin it to the observation the reader opened and
+// keep ordinary history navigation independent of the market queries.
+export const poolPerformanceQuery = (netuid: number, hotkey: string, block: number | null) =>
+  queryOptions({
+    queryKey: k("pool-performance", netuid, hotkey, block),
+    queryFn: async ({ signal }) => {
+      const key = ss58PathSegment(hotkey);
+      const res = await apiFetch<ApiSchema<"AlphaPoolHistoryArtifact">>(
+        `/api/v1/subnets/${netuid}/alpha-pools/${key}/history`,
+        {
+          signal,
+          params: {
+            limit: 1,
+            include_performance: "true",
+            ...(block === null ? {} : { before: block + 1 }),
+          },
+        },
+      );
+      const data = res.data;
+      const perf = data?.performance;
+      const end = perf?.samples?.[0]?.block_number;
+      if (
+        data?.netuid !== netuid ||
+        data.hotkey !== hotkey ||
+        !perf ||
+        !Array.isArray(perf.samples) ||
+        !Array.isArray(perf.windows) ||
+        !perf.windows.length ||
+        end == null ||
+        end !== data.history?.[0]?.block_number ||
+        (block !== null && block !== end) ||
+        !perf.windows.every((row) => row.end_block === end && Array.isArray(row.reasons))
+      )
+        return null;
+      return perf;
+    },
+    staleTime: STALE_MED,
+    retry: 0,
   });
 
 export const alphaPoolHistoryQuery = (netuid: number, hotkey: string, before: number | null) =>
