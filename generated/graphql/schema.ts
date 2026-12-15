@@ -71,6 +71,16 @@ type Query {
   subnet_lifecycle(netuid: Int!, limit: Int, offset: Int): SubnetLifecycle!
 
   """
+  Registrations, retirements, owner transfers, token and identity changes for one netuid, oldest first. exact_from and complete_from describe coverage. A null entry_count means unavailable. Mirrors GET /api/v1/subnets/{netuid}/timeline.
+  """
+  subnet_timeline(netuid: Int!): SubnetTimeline!
+
+  """
+  Current owner keys, child keys and one-hop accounts with on-chain evidence, coverage and limitations. A transfer alone does not establish common ownership. Mirrors GET /api/v1/subnets/{netuid}/owner-links.
+  """
+  subnet_owner_links(netuid: Int!): SubnetOwnerLinks!
+
+  """
   Finney subnet activity, newest first. Filter by subnet, change kind, inclusive block range or timestamps. Mirrors GET /api/v1/chain/subnet-changes.
   """
   chain_subnet_changes(netuid: Int, kind: String, from_block: Int, to_block: Int, since: String, until: String, cursor: String, limit: Int): ChainSubnetChanges!
@@ -1594,6 +1604,277 @@ type SubnetLifecycleEntry {
 }
 
 """
+One netuid's registrations, deregistrations, owner, token and identity changes since genesis, oldest first. Mirrors GET /api/v1/subnets/{netuid}/timeline.
+"""
+type SubnetTimeline {
+  schema_version: Int!
+  netuid: Int!
+
+  """The newest block the subnets family was observed at."""
+  observed_block: Int
+  captured_at: String
+
+  """
+  The first block the record is whole from: the history walk's first block once a walk has landed, else the first block the state lanes hold for the netuid.
+  """
+  complete_from: Int
+
+  """
+  The first block from which the walk read its change blocks from the chain's events, so a change undone within the walk's sampling interval is still listed; null when none are.
+  """
+  exact_from: Int
+
+  """
+  Whether the subnet-history walk has landed for the netuid; null on the decline.
+  """
+  walked: Boolean
+
+  """
+  Every entry, past the returned cap of 2,000. Null until the producer has observed the subnets family.
+  """
+  entry_count: Int
+
+  """Oldest first; at one block a deregistration comes first."""
+  entries: [SubnetTimelineEntry!]!
+}
+
+"""One registration, deregistration, owner, token or identity change."""
+type SubnetTimelineEntry {
+  """
+  \`registered\`: the netuid was registered (NetworkRegisteredAt). \`deregistered\`: that registration ended. \`owner_changed\`: the owner coldkey or hotkey changed. \`token_changed\`: the token symbol changed. \`identity_changed\`: the identity's fields changed, listed in \`changes\`.
+  """
+  kind: String!
+
+  """The state pass that first observed a confirmed change."""
+  first_observed_block: Int
+  event_method: String
+  event_index: Int
+
+  """
+  The entry's block: a registration's NetworkRegisteredAt, a matching finalized event, or where the state row began or ended.
+  """
+  block_number: Int!
+
+  """The block's time; null when no time for it is held."""
+  observed_at: String
+
+  """
+  True when the block is the change's own: a registration, a registration pruned by the next, a change the history walk recorded, or a uniquely matched finalized event. False when it is the state lane pass that first saw the change, which the change precedes.
+  """
+  block_exact: Boolean!
+
+  """
+  True when the entry lies before complete_from, so the record before it is not held.
+  """
+  predates_capture: Boolean!
+
+  """
+  The registration the entry belongs to; null for an identity change while the netuid was not registered.
+  """
+  registered_at_block: Int
+
+  """
+  For an owner or token change: \`registration\` when a new registration of the netuid made it, \`transfer\` within one registration; else null.
+  """
+  cause: String
+
+  """The owner coldkey (SubnetOwner) the entry leaves in place."""
+  owner_coldkey: String
+
+  """
+  The owner hotkey (SubnetOwnerHotkey); null before that storage item existed.
+  """
+  owner_hotkey: String
+  previous_owner_coldkey: String
+  previous_owner_hotkey: String
+  token_symbol: String
+  previous_token_symbol: String
+
+  """
+  An identity change's fields, each from and to; empty for every other kind.
+  """
+  changes: [SubnetTimelineChange!]!
+}
+
+"""One identity field's value before and after the change."""
+type SubnetTimelineChange {
+  field: String!
+  from: String
+  to: String
+}
+
+"""
+A subnet owner's keys and the accounts one on-chain step from the owner account, each cited to its event.
+"""
+type SubnetOwnerLinks {
+  schema_version: Int!
+  netuid: Int!
+
+  """The block of the subnets observation the owner was read at."""
+  observed_block: Int
+  captured_at: String
+
+  """SubtensorModule.SubnetOwner; null on the decline."""
+  owner_coldkey: String
+
+  """SubtensorModule.SubnetOwnerHotkey; null on the decline."""
+  owner_hotkey: String
+
+  """
+  SubnetOwnerHotkey and every hotkey registered on the subnet under the owner account.
+  """
+  owner_hotkeys: [OwnerLinkHotkey!]!
+
+  """
+  Every linked account, past the returned cap of 500. Null until the producer has observed the families the read rests on.
+  """
+  account_count: Int
+
+  """
+  The accounts one step from the owner account, the newest link first, each \`affiliated\` with an evidence entry per link. An account not listed is unresolved, which is not a finding.
+  """
+  accounts: [OwnerLinkedAccount!]!
+
+  """
+  The owner hotkeys' current child keys on the subnet; null before the child-key family is observed.
+  """
+  owner_child_keys: [OwnerChildKey!]
+  coverage: OwnerLinksCoverage
+
+  """
+  True when the owner account's newest 5,000 transfer spans were all read, so older funding paths were not.
+  """
+  transfers_capped: Boolean
+
+  """
+  True when the owner account's newest 5,000 stake transfers were all read, so older stake paths were not.
+  """
+  stake_transfers_capped: Boolean
+
+  """What the reads behind this route do not reach."""
+  cannot_see: [String!]!
+}
+
+"""One hotkey on the subnet and the UIDs it holds there now."""
+type OwnerLinkHotkey {
+  hotkey: String!
+
+  """The UIDs this hotkey holds on the subnet now; may be empty."""
+  uids: [Int!]!
+}
+
+type OwnerLinkedAccount {
+  coldkey: String!
+  verdict: String!
+  evidence: [AttributionEvidence!]!
+  hotkeys: [OwnerLinkHotkey!]!
+  holds_uid: Boolean!
+
+  """Whether the account holds stake on the subnet now."""
+  holds_stake: Boolean!
+
+  """Its links, newest first."""
+  links: [OwnerLink!]!
+}
+
+type AttributionEvidence {
+  kind: String!
+
+  """
+  A public page a reader can open — the subnet's own docs, repo or site. Pin a repo citation to a commit SHA; a branch moves under the claim.
+  """
+  source_url: String
+
+  """
+  The extrinsic that carried the funding path or key rotation, so the link can be re-derived from chain rather than trusted.
+  """
+  extrinsic_hash: String
+
+  """
+  When this was established. Evidence goes stale: a wallet relationship true last quarter may not be true today, and a citation without a date cannot be aged out.
+  """
+  observed_at: String!
+}
+
+"""One on-chain event linking an account to the owner account."""
+type OwnerLink {
+  """
+  \`successor\`: the owner account swapped to this account. \`predecessor\`: this account swapped to the owner account. \`funded-by-owner\`: the owner account sent this account TAO. \`stake-from-owner\`: the owner account transferred stake to this account, on any subnet.
+  """
+  relation: String!
+
+  """
+  The chain event: ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey, Transfer or StakeTransferred.
+  """
+  method: String!
+
+  """
+  The event's block; for a funding or stake path, its first transfer read.
+  """
+  block_number: Int!
+
+  """
+  The event's index in its block; null when a funding path's first transfer could not be found in its block.
+  """
+  event_index: Int
+
+  """A funding or stake path's newest transfer read; null for a key swap."""
+  last_block: Int
+
+  """
+  How many transfers the funding or stake path holds; null for a key swap.
+  """
+  transfers: Int
+
+  """
+  The funding path's TAO over every transfer read, in rao as decimal text; null for a key swap, for a stake path (whose transfers may be on different subnets), or when a transfer read carried no amount.
+  """
+  amount_rao: String
+}
+
+"""
+A child key of an owner hotkey on the subnet: stake the owner delegated, which says nothing about who operates the child.
+"""
+type OwnerChildKey {
+  """The owner hotkey."""
+  parent: String!
+  child: String!
+
+  """
+  The share of the parent's stake delegated to the child, a u64 proportion (of 2^64 - 1) as decimal text.
+  """
+  proportion: String!
+
+  """The block the current proportion was first observed at."""
+  since_block: Int!
+}
+
+"""The block ranges the link reads are complete over."""
+type OwnerLinksCoverage {
+  relations_from: Int
+  relations_through: Int
+
+  """
+  False while the relation derivation is still filling or retrying, so a key swap may be missing.
+  """
+  relations_derived: Boolean!
+
+  """
+  False while relations_derived is, or while stake transfers older than the stake relations (migration 0120) are still being derived, so a stake path may be missing.
+  """
+  stake_transfers_derived: Boolean!
+
+  """
+  The lowest block whose transfers were read: the account-event floor, or above it while older blocks are still being folded.
+  """
+  transfers_from: Int
+  transfers_through: Int
+
+  """False while older blocks' transfers are still being folded."""
+  transfers_folded: Boolean!
+}
+
+"""
 Finney subnet activity, newest first. For a shared block, subnets ascend and each timeline runs in reverse. Observed changes without proof have block_exact=false.
 """
 type ChainSubnetChanges {
@@ -1672,13 +1953,6 @@ type ChainSubnetChange {
   """
   changes: [SubnetTimelineChange!]!
   netuid: Int!
-}
-
-"""One identity field's value before and after the change."""
-type SubnetTimelineChange {
-  field: String!
-  from: String
-  to: String
 }
 
 type ChainSubnetLifecycle {
@@ -5725,25 +5999,6 @@ type SubnetOwnerCaptureStakeholder {
   This address's summed share of the stake behind the owner's validator UIDs on this subnet. Per-subnet: alpha is a different token per subnet and these fractions are never summed across netuids.
   """
   stake_share: Float!
-}
-
-type AttributionEvidence {
-  kind: String!
-
-  """
-  A public page a reader can open — the subnet's own docs, repo or site. Pin a repo citation to a commit SHA; a branch moves under the claim.
-  """
-  source_url: String
-
-  """
-  The extrinsic that carried the funding path or key rotation, so the link can be re-derived from chain rather than trusted.
-  """
-  extrinsic_hash: String
-
-  """
-  When this was established. Evidence goes stale: a wallet relationship true last quarter may not be true today, and a citation without a date cannot be aged out.
-  """
-  observed_at: String!
 }
 
 type SubnetOwnerCaptureBlindSpot {
