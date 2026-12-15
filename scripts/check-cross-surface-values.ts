@@ -1092,17 +1092,38 @@ async function checkFinneyCatalog() {
       sleep,
     );
     await sleep(CALL_SPACING_MS);
+    const query = `{ subnet_timeline(netuid: ${netuid}) {
+      netuid walked complete_from exact_from entry_count
+      entries {
+        kind first_observed_block event_method event_index block_number
+        observed_at block_exact predates_capture registered_at_block cause
+        owner_coldkey owner_hotkey previous_owner_coldkey previous_owner_hotkey
+        token_symbol previous_token_symbol changes { field from to }
+      }
+    } }`;
+    const plan = {
+      field: "subnet_timeline",
+      query,
+      narrowQuery: query,
+      mirrors: `/api/v1/subnets/${netuid}/timeline`,
+    };
+    const graphql = await catalogRead(
+      `SN${netuid} GraphQL timeline`,
+      () => graphqlField(plan),
+      sleep,
+    );
+    await sleep(CALL_SPACING_MS);
     const mcp = await catalogRead(
       `SN${netuid} MCP timeline`,
       () => mcpTool("get_subnet_timeline", { netuid }),
       sleep,
     );
-    const count = compareTimeline(netuid, rest, mcp);
+    const count = compareTimeline(netuid, rest, graphql, mcp);
     entries += count;
     process.stderr.write(`SN${netuid} matched ${count} timeline entries\n`);
   }
   console.log(
-    `Matched ${index.size} exact REST and MCP timelines from genesis with ${entries} ordered entries.`,
+    `Matched ${index.size} exact REST, GraphQL and MCP timelines from genesis with ${entries} ordered entries.`,
   );
 
   // #14025: former registrations and a handover within one registration.

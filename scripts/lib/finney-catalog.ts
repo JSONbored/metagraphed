@@ -220,10 +220,13 @@ export async function compareDirectory(
 export function compareTimeline(
   id: number,
   rest: Row | null,
+  graphql: Row | null,
   mcp: Row | null,
 ): number {
-  assert(rest && mcp, `SN${id} timeline declined on ${rest ? "MCP" : "REST"}`);
-  for (const row of [rest, mcp]) {
+  assert(rest, `SN${id} timeline declined on REST`);
+  assert(graphql, `SN${id} timeline declined on GraphQL`);
+  assert(mcp, `SN${id} timeline declined on MCP`);
+  for (const row of [rest, graphql, mcp]) {
     assert.equal(row.netuid, id, `SN${id} timeline netuid`);
     assert.equal(row.walked, true, `SN${id} walked`);
     assert.equal(row.complete_from, 0, `SN${id} complete_from`);
@@ -239,5 +242,18 @@ export function compareTimeline(
   }
   assert.equal(rest.entry_count, mcp.entry_count, `SN${id} event count`);
   assert(isDeepStrictEqual(rest.entries, mcp.entries), `SN${id} event payload`);
+  assert.equal(rest.entry_count, graphql.entry_count, `SN${id} GraphQL count`);
+  // GraphQL materializes the three optional event fields as null when an
+  // observation has no matching event. All other fields compare verbatim.
+  const selected = (rest.entries as Row[]).map((entry) => ({
+    first_observed_block: null,
+    event_method: null,
+    event_index: null,
+    ...entry,
+  }));
+  assert(
+    isDeepStrictEqual(selected, graphql.entries),
+    `SN${id} GraphQL event payload`,
+  );
   return (rest.entries as unknown[]).length;
 }

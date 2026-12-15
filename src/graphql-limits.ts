@@ -197,6 +197,8 @@ export const FIELD_COMPLEXITY = {
   // One bounded read each of state.hotkey_alpha_epochs and state.stake_shares
   // (store-capped).
   subnet_alpha_pools: RELATIONSHIP_FIELD_COMPLEXITY,
+  subnet_timeline: RELATIONSHIP_FIELD_COMPLEXITY,
+  subnet_owner_links: RELATIONSHIP_FIELD_COMPLEXITY,
   alpha_pool_holders: RELATIONSHIP_FIELD_COMPLEXITY,
   alpha_pool_history: RELATIONSHIP_FIELD_COMPLEXITY,
   // One account's state.storage_values entries (one per subnet and map) and

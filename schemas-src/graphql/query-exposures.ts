@@ -155,6 +155,20 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "When one subnet was registered or deregistered, newest first. Entries with predates_capture=true are older than detection and carry a null block_number -- a real answer, not a missing one. A subnet with no recorded transition resolves to an empty entry list, never null. Mirrors GET /api/v1/subnets/{netuid}/lifecycle.",
   },
   {
+    field: "subnet_timeline",
+    operation: "subnet-timeline",
+    returns: "SubnetTimeline!",
+    description:
+      "Registrations, retirements, owner transfers, token and identity changes for one netuid, oldest first. exact_from and complete_from describe coverage. A null entry_count means unavailable. Mirrors GET /api/v1/subnets/{netuid}/timeline.",
+  },
+  {
+    field: "subnet_owner_links",
+    operation: "subnet-owner-links",
+    returns: "SubnetOwnerLinks!",
+    description:
+      "Current owner keys, child keys and one-hop accounts with on-chain evidence, coverage and limitations. A transfer alone does not establish common ownership. Mirrors GET /api/v1/subnets/{netuid}/owner-links.",
+  },
+  {
     field: "chain_subnet_changes",
     operation: "chain-subnet-changes",
     returns: "ChainSubnetChanges!",

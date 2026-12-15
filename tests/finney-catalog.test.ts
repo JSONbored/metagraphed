@@ -199,18 +199,41 @@ describe("an exact timeline", () => {
     entries: [{ block_number: 2627691 }, { block_number: 9568319 }],
   };
 
+  const graphql = {
+    ...timeline,
+    entries: timeline.entries.map((entry) => ({
+      ...entry,
+      first_observed_block: null,
+      event_index: null,
+      event_method: null,
+    })),
+  };
+
   test("capture time can advance independently of the changes", () => {
     const later = { ...timeline, observed_block: 9717915 };
-    assert.equal(compareTimeline(7, timeline, later), 2);
+    assert.equal(compareTimeline(7, timeline, graphql, later), 2);
   });
 
   test("a sampled, incomplete or reordered answer fails with its netuid", () => {
     const sampled = { ...timeline, exact_from: null };
     const short = { ...timeline, entries: [] };
     const reversed = { ...timeline, entries: [...timeline.entries].reverse() };
-    assert.throws(() => compareTimeline(7, sampled, sampled), /SN7 exact/);
-    assert.throws(() => compareTimeline(7, timeline, null), /SN7.*MCP/);
-    assert.throws(() => compareTimeline(7, timeline, short), /SN7.*length/);
-    assert.throws(() => compareTimeline(7, timeline, reversed), /SN7.*payload/);
+    const compare = (other: typeof timeline | null) =>
+      compareTimeline(7, timeline, graphql, other);
+    assert.throws(
+      () => compareTimeline(7, sampled, graphql, sampled),
+      /SN7 exact/,
+    );
+    assert.throws(
+      () => compareTimeline(7, timeline, null, timeline),
+      /GraphQL/,
+    );
+    assert.throws(
+      () => compareTimeline(7, timeline, reversed, timeline),
+      /GraphQL event/,
+    );
+    assert.throws(() => compare(null), /SN7.*MCP/);
+    assert.throws(() => compare(short), /SN7.*length/);
+    assert.throws(() => compare(reversed), /SN7.*payload/);
   });
 });
