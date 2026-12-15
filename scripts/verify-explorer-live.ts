@@ -666,6 +666,21 @@ async function balances() {
     assert.ok(augustSeed && !augustSeed.carried && augustSeed.source_day==="2026-08-26");
     assert.equal(augustSeed.block_number,8932668);
     checks.push({p:augustSeed, ss58:augustSigner});
+    // July 25 close, successful extrinsic 7. Check the same lower bound
+    // through earlier and later account pages after a committed recovery.
+    const julySigner = "5FLoWCDovMPeH3Gv4syQSZ8TuKcMv6N27g8diDU8zJSeRv8m";
+    const july = await days({window:"30d",before:"2026-07-26"},julySigner);
+    const julySeed = july.points.at(-1);
+    assert.ok(julySeed && !julySeed.carried && julySeed.source_day==="2026-07-25");
+    assert.equal(julySeed.block_number,8702316);
+    checks.push({p:julySeed,ss58:julySigner});
+    const julyRange = await days({window:"90d",before:"2026-09-28"},julySigner);
+    assert.deepEqual(julyRange.points.filter((v:any)=>v.day==="2026-07-25"),[julySeed]);
+    for (const page of [absent,current,older,seedPage,september,august,july,julyRange]) {
+      assert.equal(page.captured_from,current.captured_from);
+      assert.ok(page.captured_from <= "2026-07-25");
+      if (page.account_first_day) assert.ok(page.account_first_day >= page.captured_from);
+    }
     const augustRange = await days({window:"90d",before:"2026-10-30"},augustSigner);
     assert.deepEqual(augustRange.points.filter((v:any)=>v.day === "2026-08-26"),[augustSeed]);
     const range = await days({window:"90d",before:"2026-10-30"},seedAccount);
@@ -690,6 +705,10 @@ async function balances() {
     };
     assert.equal(await readDay(close.block_number),"2026-11-30");
     assert.equal(await readDay(close.block_number+1),"2026-12-01");
+    assert.equal(await readDay(8702316),"2026-07-25");
+    assert.equal(await readDay(8702317),"2026-07-26");
+    assert.equal(await readDay(8925468),"2026-08-25");
+    assert.equal(await readDay(8925469),"2026-08-26");
     assert.equal(await readDay(8932668),"2026-08-26");
     assert.equal(await readDay(8932669),"2026-08-27");
     assert.equal(await readDay(9155387),"2026-09-26");
