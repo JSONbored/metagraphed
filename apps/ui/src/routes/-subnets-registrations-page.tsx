@@ -20,8 +20,11 @@ import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
 import { WINDOW_OPTIONS } from "@/components/metagraphed/subnet-detail/subnet-detail-logic";
 import {
+  costCursor,
+  costThrough,
   medianTenure,
   newestObservedAt,
+  priceTrend,
   shortTenureCount,
   tenureDays,
 } from "@/components/metagraphed/subnet-metagraph/registration-logic";
@@ -33,9 +36,13 @@ import {
   subnetHyperparametersQuery,
   subnetRegistrationsQuery,
 } from "@/lib/metagraphed/queries";
-import { formatNumber, formatTao } from "@/lib/metagraphed/format";
+import { formatDecimal, formatNumber, formatTao } from "@/lib/metagraphed/format";
 import { API_BASE } from "@/lib/metagraphed/config";
-import type { AccountEvent, SubnetDeregistrationEvent } from "@/lib/metagraphed/types";
+import type {
+  AccountEvent,
+  SubnetBurnHistoryPoint,
+  SubnetDeregistrationEvent,
+} from "@/lib/metagraphed/types";
 import type { TrailingWindow } from "@/lib/metagraphed/url-state";
 import { Route } from "./subnets.$netuid_.registrations";
 
@@ -139,9 +146,137 @@ const EVICTION_COLUMNS: DataTableColumn<SubnetDeregistrationEvent>[] = [
   },
 ];
 
+const PRICE_VIEWS = [
+  { value: "chart", label: "Trend" },
+  { value: "metagraph", label: "Finalized" },
+  { value: "timed", label: "Timed" },
+] as const;
+const PRICE_BUTTON =
+  "mg-focus-ring min-h-11 rounded border border-rule-strong px-4 text-13 hover:bg-layer";
+
+const PRICE_COLUMNS: DataTableColumn<SubnetBurnHistoryPoint>[] = [
+  {
+    key: "observed_at",
+    label: "Observed (UTC)",
+    kind: "text",
+    lead: true,
+    value: (row) => row.observed_at,
+    format: (_, row) => row.observed_at.replace("T", " ").replace("Z", ""),
+  },
+  {
+    key: "burn_tao",
+    label: "Cost (TAO)",
+    kind: "number",
+    value: (row) => row.burn_tao,
+    format: (_, row) => formatDecimal(row.burn_tao, 9),
+  },
+  ...(["block_number", "epoch_block", "registered_at_block"] as const).map(
+    (field, index): DataTableColumn<SubnetBurnHistoryPoint> => ({
+      key: field,
+      label: ["Observed block", "Last epoch", "Registered at"][index]!,
+      kind: "link",
+      value: (row) => row[field],
+      format: (_, row) => (row[field] == null ? "—" : `#${formatNumber(row[field])}`),
+      href: (row) => (row[field] == null ? undefined : `/blocks/${row[field]}`),
+    }),
+  ),
+];
+
+export function PriceRecords({ series }: { series: "metagraph" | "timed" }) {
+  const { netuid } = Route.useParams();
+  const before = costCursor.parse(Route.useSearch().before);
+  const navigate = Route.useNavigate();
+  const page = useQuery({
+    ...subnetBurnHistoryQuery(netuid, "all", { series, before: before || undefined, limit: 25 }),
+    retry: 0,
+  });
+  const result = page.data?.data;
+  const next = !page.isError && result?.series === series ? result.next_before : null;
+  const jump = (cursor: string) =>
+    void navigate({ search: (prev) => ({ ...prev, before: cursor }), resetScroll: false });
+
+  return (
+    <div className="grid min-w-0 gap-3 text-13">
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const cursor = costThrough(String(new FormData(event.currentTarget).get("day")));
+          if (cursor) jump(cursor);
+        }}
+      >
+        <label className="grid min-w-0 gap-1">
+          Through date (UTC)
+          <input
+            key={before}
+            type="date"
+            name="day"
+            required
+            min="1970-01-01"
+            max="9999-12-30"
+            className="mg-focus-ring min-h-11 min-w-0 rounded border border-rule-strong px-2"
+          />
+        </label>
+        <button type="submit" className={PRICE_BUTTON}>
+          Go to date
+        </button>
+        {before ? (
+          <button type="button" className={PRICE_BUTTON} onClick={() => jump("")}>
+            Latest
+          </button>
+        ) : null}
+        {next ? (
+          <button type="button" className={PRICE_BUTTON} onClick={() => jump(next)}>
+            Older prices
+          </button>
+        ) : null}
+      </form>
+      {before ? <p className="break-all text-11 text-ink-muted">Before {before}</p> : null}
+      {page.isPending ? (
+        <p role="status">Loading recorded prices…</p>
+      ) : page.isError ? (
+        <ErrorState
+          error={page.error}
+          onRetry={() => void page.refetch()}
+          context="registration prices"
+        />
+      ) : result?.series !== series ? (
+        <div role="alert">
+          Price history is unavailable.{" "}
+          <button type="button" className={PRICE_BUTTON} onClick={() => void page.refetch()}>
+            Retry
+          </button>
+        </div>
+      ) : (
+        <>
+          <p role="status" className="text-11 text-ink-muted">
+            {series === "metagraph"
+              ? "Finalized epoch, daily and latest observations. Registration blocks separate reused subnet IDs."
+              : "Timed samples have no verified block or registration. Gaps may exist."}{" "}
+            {result.points.length > 0 && !next ? "Start of recorded prices." : null}
+          </p>
+          <DataTable
+            rows={result.points}
+            columns={series === "timed" ? PRICE_COLUMNS.slice(0, 2) : PRICE_COLUMNS}
+            rowKey={(row) => row.observed_at}
+            caption={`SN${netuid} registration prices`}
+            captionCount={null}
+            link={RouterLink}
+            empty="No recorded prices in this range."
+            mobile="cards"
+            pageSize={25}
+            source={`sn-${netuid}-prices-${series}`}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
 export function SubnetRegistrationsPage() {
   const { netuid } = Route.useParams();
-  const { window } = Route.useSearch();
+  const { window, prices, before: cursor } = Route.useSearch();
+  const before = costCursor.parse(cursor);
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
 
@@ -156,19 +291,25 @@ export function SubnetRegistrationsPage() {
 
   const paths = useMemo(
     () => [
-      `/api/v1/subnets/${netuid}/burn/history`,
+      `/api/v1/subnets/${netuid}/burn/history?window=${window}`,
+      ...(prices === "chart"
+        ? []
+        : [
+            `/api/v1/subnets/${netuid}/burn/history?window=all&series=${prices}&limit=25` +
+              (before ? `&before=${encodeURIComponent(before)}` : ""),
+          ]),
       `/api/v1/subnets/${netuid}/registrations`,
       `/api/v1/subnets/${netuid}/deregistrations`,
       `/api/v1/subnets/${netuid}/events?kind=NeuronRegistered`,
       `/api/v1/subnets/${netuid}/hyperparameters`,
     ],
-    [netuid],
+    [netuid, window, prices, before],
   );
 
   const points = useMemo(
     () =>
       // Served newest first; the chart's window runs oldest to newest.
-      (burn.data?.data.points ?? [])
+      priceTrend(burn.data?.data)
         .map((point) => ({ t: Date.parse(point.observed_at), v: point.burn_tao }))
         .filter((point) => Number.isFinite(point.t) && Number.isFinite(point.v))
         .sort((a, b) => a.t - b.t),
@@ -308,19 +449,34 @@ export function SubnetRegistrationsPage() {
         <AnalyticsSection
           id="cost"
           name="Cost"
-          question="What a registration costs over the window."
+          question="Registration prices in TAO over time"
           controls={
-            <RangeControl
-              label="Window"
-              options={WINDOW_OPTIONS}
-              value={window}
-              onChange={(next: TrailingWindow) =>
-                void navigate({ search: { window: next }, replace: true })
-              }
-            />
+            <div className="flex flex-wrap gap-2">
+              <RangeControl
+                label="Recent registrations window"
+                options={WINDOW_OPTIONS}
+                value={window}
+                onChange={(next: TrailingWindow) =>
+                  void navigate({ search: (prev) => ({ ...prev, window: next }), replace: true })
+                }
+              />
+              <RangeControl
+                label="Registration price history"
+                options={PRICE_VIEWS}
+                value={prices}
+                onChange={(view) =>
+                  void navigate({
+                    search: (prev) => ({ ...prev, prices: view, before: "" }),
+                    resetScroll: false,
+                  })
+                }
+              />
+            </div>
           }
           visual={
-            burn.isPending ? (
+            prices !== "chart" ? (
+              <PriceRecords series={prices} />
+            ) : burn.isPending ? (
               <LineWithWindow
                 id={`sn-${netuid}-burn`}
                 points={[]}
@@ -336,6 +492,15 @@ export function SubnetRegistrationsPage() {
                 onRetry={() => void burn.refetch()}
                 context="registration cost series"
               />
+            ) : !burn.data?.data.series ? (
+              points.length ? (
+                <p className="mg-section-empty">
+                  Latest recorded price {formatDecimal(points[0]!.v, 9)}τ at{" "}
+                  {new Date(points[0]!.t).toISOString()}. The source and block are unknown.
+                </p>
+              ) : (
+                <p role="alert">Registration prices are unavailable.</p>
+              )
             ) : points.length > 1 ? (
               <LineWithWindow
                 id={`sn-${netuid}-burn`}
@@ -348,10 +513,22 @@ export function SubnetRegistrationsPage() {
                 zeroBaseline
               />
             ) : (
-              <p className="mg-section-empty">Not enough cost samples in this window.</p>
+              <p className="mg-section-empty">
+                {points.length
+                  ? "Only one comparable price. Select a source to see individual readings."
+                  : "No recorded prices in this window."}
+              </p>
             )
           }
-          footnote={`SubtensorModule.Burn, sampled · ${formatNumber(points.length)} points`}
+          footnote={
+            prices !== "chart"
+              ? "All recorded prices, newest first. The window above applies to recent counts."
+              : !burn.data?.data.series || burn.isError
+                ? "Choose Finalized or Timed to browse individual readings."
+                : burn.data.data.series === "timed"
+                  ? `${formatNumber(points.length)} timed samples · no block or registration evidence`
+                  : `${formatNumber(points.length)} comparable prices · open Finalized for all records`
+          }
         />
         <AnalyticsSection
           id="arrivals"

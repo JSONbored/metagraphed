@@ -3,6 +3,7 @@ import {
   TRAILING_WINDOWS,
   defineSearchSchema,
   enumSearch,
+  stringSearch,
   stripDefaultSearchParams,
   type SearchOutput,
 } from "@/lib/metagraphed/url-state";
@@ -11,9 +12,11 @@ import { EmptyState, PageHeading } from "@/components/metagraphed/states";
 import { entityNotFoundMeta, isNotFoundMatch } from "@/lib/metagraphed/entity-not-found-meta";
 import { SubnetRegistrationsPage } from "./-subnets-registrations-page";
 
-/** One control, the window, shared by the cost series and both counts. */
+/** Historical prices have their own source and cursor, independent of the recent totals. */
 export const subnetRegistrationsSearchSchema = defineSearchSchema({
   window: enumSearch(TRAILING_WINDOWS, "30d"),
+  prices: enumSearch(["chart", "metagraph", "timed"], "chart"),
+  before: stringSearch(),
 });
 
 export type SubnetRegistrationsSearch = SearchOutput<typeof subnetRegistrationsSearchSchema>;

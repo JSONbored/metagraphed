@@ -1,5 +1,34 @@
 import { formatDecimal } from "@/lib/metagraphed/format";
-import type { SubnetDeregistrationEvent } from "@/lib/metagraphed/types";
+import type { SubnetBurnHistory, SubnetDeregistrationEvent } from "@/lib/metagraphed/types";
+
+/** Do not draw a line through a reused ID or an unknown registration. */
+export function priceTrend(history: SubnetBurnHistory | undefined) {
+  const points = history?.points ?? [];
+  // Older responses contain real observations without identifying a source.
+  // Show the newest price without connecting observations of unknown origin.
+  if (!history?.series) return points.slice(0, 1);
+  if (history.series === "timed") return points;
+  const registration = points[0]?.registered_at_block;
+  if (registration == null) return points.slice(0, 1);
+  const end = points.findIndex((p) => p.registered_at_block !== registration);
+  return end < 0 ? points : points.slice(0, end);
+}
+
+export const costCursor = {
+  defaultValue: "",
+  parse(value: unknown): string {
+    if (typeof value !== "string" || value.length !== 24) return "";
+    const ms = Date.parse(value);
+    return ms >= 0 && new Date(ms).toISOString() === value ? value : "";
+  },
+};
+
+/** The first instant of the following UTC day is an exclusive upper bound. */
+export function costThrough(day: string): string {
+  const start = costCursor.parse(`${day}T00:00:00.000Z`);
+  if (!start) return "";
+  return costCursor.parse(new Date(Date.parse(start) + 86_400_000).toISOString());
+}
 
 /** Subtensor's block time. A tenure in blocks reads as days at this rate. */
 export const BLOCK_SECONDS = 12;
