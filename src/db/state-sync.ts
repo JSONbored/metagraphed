@@ -563,17 +563,45 @@ async function writeHotkeyAlpha(
       total_shares: order.map((entry) => subnet.total_shares[entry.index]),
     };
   });
+  const rows =
+    "SELECT r.netuid, ?::bigint AS block_number, " +
+    "to_timestamp(?::double precision / 1000) AS block_time, r.epoch_block, " +
+    "ARRAY(SELECT decode(e.v, 'hex') FROM jsonb_array_elements_text(r.hotkeys) " +
+    "WITH ORDINALITY AS e(v, o) ORDER BY e.o) AS hotkeys, " +
+    `${typedArray("total_alpha", "bigint")} AS total_alpha, ` +
+    `${typedArray("total_shares", "numeric")} AS total_shares ` +
+    "FROM jsonb_to_recordset(?::jsonb) AS r(netuid integer, epoch_block bigint, " +
+    "hotkeys jsonb, total_alpha jsonb, total_shares jsonb)";
+  const values = [body.block_number, body.block_time, JSON.stringify(subnets)];
+  if (body.historical) {
+    // A snapshot may fill a hole, never change a subnet's newest reading.
+    // Another block in an already observed epoch may legitimately differ.
+    // Two accounts of the same block must agree on every aligned element.
+    const [conflict] = await tx.query<{ netuid: number }>(
+      `WITH incoming AS (${rows}) SELECT i.netuid FROM incoming i ` +
+        "LEFT JOIN hotkey_alpha_epochs h ON h.netuid = i.netuid " +
+        "AND h.block_number = i.block_number " +
+        "WHERE NOT EXISTS (SELECT 1 FROM hotkey_alpha_epochs later " +
+        "WHERE later.netuid = i.netuid AND later.block_number > i.block_number " +
+        "AND later.epoch_block >= i.epoch_block AND later.block_number <= " +
+        "(SELECT block_number FROM observations WHERE family = 'hotkey_alpha')) " +
+        "OR (h.netuid IS NOT NULL AND " +
+        "ROW(h.epoch_block,h.block_time,h.hotkeys,h.total_alpha,h.total_shares) " +
+        "IS DISTINCT FROM " +
+        "ROW(i.epoch_block,i.block_time,i.hotkeys,i.total_alpha,i.total_shares)) LIMIT 1",
+      values,
+    );
+    if (conflict)
+      fail(
+        STATE_SYNC_CONFLICT,
+        `inconsistent or unbounded historical epoch for subnet ${conflict.netuid}`,
+      );
+  }
   const written = await tx.query<Counted>(
     "WITH written AS (INSERT INTO hotkey_alpha_epochs (netuid, block_number, block_time, " +
-      "epoch_block, hotkeys, total_alpha, total_shares) " +
-      "SELECT r.netuid, ?, to_timestamp(?::double precision / 1000), r.epoch_block, " +
-      "ARRAY(SELECT decode(e.v, 'hex') FROM jsonb_array_elements_text(r.hotkeys) " +
-      "WITH ORDINALITY AS e(v, o) ORDER BY e.o), " +
-      `${typedArray("total_alpha", "bigint")}, ${typedArray("total_shares", "numeric")} ` +
-      "FROM jsonb_to_recordset(?::jsonb) AS r(netuid integer, epoch_block bigint, " +
-      "hotkeys jsonb, total_alpha jsonb, total_shares jsonb) " +
+      `epoch_block, hotkeys, total_alpha, total_shares) ${rows} ` +
       "ON CONFLICT DO NOTHING RETURNING 1) SELECT count(*)::integer AS n FROM written",
-    [body.block_number, body.block_time, JSON.stringify(subnets)],
+    values,
   );
   return add(NONE, { written: countOf(written) });
 }
@@ -821,6 +849,18 @@ async function writeChunk(
     ...applied,
   });
   await tx.query("SELECT pg_advisory_xact_lock(?::bigint)", [family.lock]);
+  // A replay contains whole per-subnet arrays. Serialize with the live
+  // writer but never create, complete or rewind its walk or watermark.
+  if (body.family === "hotkey-alpha" && body.historical) {
+    if (
+      body.chunk.count !== 1 ||
+      !body.subnets.length ||
+      body.subnets.some((s) => !s.hotkeys.length)
+    )
+      fail(STATE_SYNC_INVALID, "expected one nonempty historical snapshot");
+    const applied = await writeHotkeyAlpha(tx, body);
+    return receipt(applied, true, applied.written > 0);
+  }
   const [walk] = await tx.query<WalkRow>(
     "SELECT block_number::text AS block_number, encode(block_hash, 'hex') AS block_hash, " +
       "chunks, received FROM walks WHERE family = ?",
@@ -883,17 +923,28 @@ async function writeChunk(
   return receipt(add(applied, finished), complete, true);
 }
 
-/** The chain core's hash for a finalized block, when it holds the block. */
-async function chainHash(
-  chain: StateSyncQuery,
-  block: number,
-): Promise<string | null> {
-  const [row] = await chain.query<{ block_hash: string }>(
-    "SELECT encode(block_hash, 'hex') AS block_hash FROM blocks " +
+/** A historical write must have both its hash and time in the chain core. */
+async function checkBlock(chain: StateSyncQuery, body: StateSync) {
+  const [row] = await chain.query<{
+    block_hash: string;
+    produced_ms: string | null;
+  }>(
+    "SELECT encode(block_hash, 'hex') AS block_hash, " +
+      "(extract(epoch FROM produced_at) * 1000)::bigint::text AS produced_ms FROM blocks " +
       "WHERE network_id = 'finney' AND block_number = ?",
-    [block],
+    [body.block_number],
   );
-  return row?.block_hash ?? null;
+  if (row && row.block_hash !== body.block_hash.slice(2))
+    fail(
+      STATE_SYNC_CONFLICT,
+      `block ${body.block_number} is ${row.block_hash} in the chain core`,
+    );
+  if (
+    body.family === "hotkey-alpha" &&
+    body.historical &&
+    Number(row?.produced_ms) !== body.block_time
+  )
+    fail(STATE_SYNC_CONFLICT, "historical block time is unverified");
 }
 
 // Forward-only checkpoints. A partially posted pair can leave one family
@@ -952,12 +1003,7 @@ export function createPgStateSyncStore(
     async write(body: StateSync) {
       // Only finalized blocks enter the state tables, so a block the chain
       // core holds under another hash is a producer reading something else.
-      const held = await chainHash(chain, body.block_number);
-      if (held !== null && held !== body.block_hash.slice(2))
-        fail(
-          STATE_SYNC_CONFLICT,
-          `block ${body.block_number} is ${held} in the chain core`,
-        );
+      await checkBlock(chain, body);
       return database.transaction((tx) => writeChunk(tx, body));
     },
   });
