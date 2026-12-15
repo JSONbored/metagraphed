@@ -33,6 +33,7 @@ import {
 } from "@/components/metagraphed/chain-hub/gamma";
 import { ChainEconomicsEvidence } from "@/components/metagraphed/chain-hub/economics";
 import { ChainSupplyEvidence } from "@/components/metagraphed/chain-hub/supply";
+import { ChainLendingEvidence } from "@/components/metagraphed/chain-hub/lending";
 import {
   ChainHoldersEvidence,
   ChainYieldEvidence,
@@ -127,6 +128,7 @@ export function ExplorerPage() {
   const { ref: concentrationRef, nearViewport: concentrationNearViewport } =
     useNearViewport("0px 0px");
   const { ref: emissionRef, nearViewport: emissionNearViewport } = useNearViewport("0px 0px");
+  const { ref: lendingRef, nearViewport: lendingNearViewport } = useNearViewport("0px 0px");
   const { ref: governanceRef, nearViewport: governanceNearViewport } = useNearViewport("0px 0px");
   const { ref: splitsRef, nearViewport: splitsNearViewport } = useNearViewport("0px 0px");
   const [splitScope, setSplitScope] = useState<"custom" | "all">("custom");
@@ -177,7 +179,7 @@ export function ExplorerPage() {
   });
   const pipeline = useQuery({
     ...emissionPipelineQuery(),
-    enabled: emissionNearViewport,
+    enabled: emissionNearViewport || lendingNearViewport,
     retry: 0,
   });
   const economics = useQuery({
@@ -811,6 +813,11 @@ export function ExplorerPage() {
             <>
               <ChainSupplyEvidence />
               <ChainYieldEvidence />
+              <ChainLendingEvidence
+                sectionRef={lendingRef}
+                pending={pipeline.isPending}
+                state={sample?.chain_state}
+              />
             </>
           }
         />

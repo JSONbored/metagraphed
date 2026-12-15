@@ -4606,6 +4606,8 @@ export interface ChainRegistrations {
   subnets: ChainRegistrationsSubnet[];
 }
 
+export type ChainLending = NonNullable<ApiSchema<"ChainState">["lending"]>;
+
 /**
  * The Finney emission pipeline from GET /api/v1/chain/emission-pipeline (#8744).
  *
@@ -4616,6 +4618,7 @@ export interface ChainRegistrations {
  * not reproduce the chain and the numbers must not be presented as fact.
  */
 export interface EmissionPipelineChainState {
+  lending?: ChainLending | null;
   block: number | null;
   block_hash: string | null;
   emission_bar_quantile: number | null;
