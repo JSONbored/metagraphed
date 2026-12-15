@@ -81,7 +81,7 @@ test.describe("account balance pages", () => {
         return request.fulfill({ json: { ok: true, data } });
       });
       await gotoThroughRestart(page, route);
-      const chart = page.getByRole("region", { name: "Balance by day" });
+      const chart = page.getByRole("region", { name: "Balance by day", exact: true });
       await expect(chart).toContainText("Opening balance carried from 2026-08-15");
       await expect(chart).toContainText("0 TAO · Free plus reserved at 2026-11-30");
       await chart.locator("summary").press("Enter");
@@ -94,6 +94,7 @@ test.describe("account balance pages", () => {
         const overflow = await chart.evaluate((node) => node.scrollWidth - node.clientWidth);
         expect(overflow).toBeLessThanOrEqual(1);
         await chart.screenshot({
+          style: ".mg-header, .mg-section-nav { position: static !important; }",
           path: info.outputPath(`balance-history-${theme}-${width}.png`),
           animations: "disabled",
         });
@@ -128,7 +129,7 @@ test.describe("account balance pages", () => {
       };
       await page.route(history, (request) => request.fulfill({ json: { ok: true, data } }));
       await gotoThroughRestart(page, route);
-      const chart = page.getByRole("region", { name: "Balance by day" });
+      const chart = page.getByRole("region", { name: "Balance by day", exact: true });
       const notice = invalid ? "Balance history unavailable" : "no balance recorded";
       await expect(chart).toContainText(notice);
       await expect(chart).not.toContainText("0 TAO");
