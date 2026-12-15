@@ -402,6 +402,54 @@ async function lending() {
   }
 }
 
+async function lendingTerms() {
+  const fields = ["short_cover_bps","max_short_share_bps","max_short_duration_blocks",
+    "long_dump_cover_bps","max_long_share_bps","max_long_duration_blocks","long_apr_bps","long_rate_cap_bps",
+    "min_notional_rao","short_apr_bps","deprecated_yield_margin_bps","short_rate_cap_bps","charge_interval_blocks"];
+  const data = await check("economics?netuid=77","economics",{netuid:77},
+    "chain_state { block block_hash lending { terms { "+fields.join(" ")+" } } }");
+  const {block, block_hash:hash, lending} = data.chain_state;
+  assert.ok(lending?.terms);
+  assert.equal(await rpc("chain_getBlockHash",[block]),hash);
+  const names=["ShortParamsStore","LongParamsStore","LendingParamsStore"];
+  const keys=names.map(name=>"0x"+Buffer.from(storageMapPrefix("Lending",name)).toString("hex"));
+  const [values]=await rpc("state_queryStorageAt",[keys,hash]);
+  assert.equal(values.block,hash);
+  const words=new Map<string,string>(values.changes);
+  assert.equal(words.size,3);
+  assert.equal(values.changes.length,3);
+  const [shorts,longs,shared]=keys.map((k,i)=>{
+    const word=words.get(k);
+    assert.ok(word && /^0x([0-9a-f]{2})+$/.test(word),names[i]);
+    const raw=Buffer.from(word.slice(2),"hex");
+    assert.equal(raw.length,[12,20,24][i]);
+    return raw;
+  });
+  const sequence=[...Array.from({length:3},(_,i)=>shorts.readUInt32LE(4*i)),
+    ...Array.from({length:5},(_,i)=>longs.readUInt32LE(4*i)),String(shared.readBigUInt64LE(0)),
+    ...Array.from({length:4},(_,i)=>shared.readUInt32LE(8+4*i))];
+  assert.deepEqual(fields.map(k=>lending.terms[k]),sequence);
+  console.log(JSON.stringify({block,hash,checked_terms:fields.length}));
+}
+
+async function runtimeHealth() {
+  const health=await read("self-health");
+  const record=health.lanes.find((x:any)=>x.lane==="finney-runtime");
+  assert.equal(record?.verdict,"ok");
+  const m=record.detail.match(/^Finalized Finney (\d+) \((0x[0-9a-f]{64})\) spec (\d+), transaction (\d+)$/);
+  assert.ok(m);
+  const height=Number(m[1]);
+  assert.equal(await rpc("chain_getBlockHash",[height]),m[2]);
+  const head=await rpc("chain_getHeader",[await rpc("chain_getFinalizedHead",[])]);
+  const age=Number(head.number)-height;
+  assert.ok(age>=0 && age<180);
+  const version=await rpc("state_getRuntimeVersion",[m[2]]);
+  assert.equal(version.specName,"node-subtensor");
+  assert.equal(version.specVersion,Number(m[3]));
+  assert.equal(version.transactionVersion,Number(m[4]));
+  console.log(JSON.stringify({record,age}));
+}
+
 async function pricePages() {
   const netuid = 74;
   const path = "subnets/"+netuid+"/burn/history?";
@@ -920,8 +968,14 @@ async function surface(path: string, prefix: string, markers: string[]) {
 }
 
 await prepareMcpProbe(endpoint);
-if (phase === "price-pages") {
+if (phase === "lending-terms") {
+  await lendingTerms();
+} else if (phase === "runtime-health") {
+  await runtimeHealth();
+} else if (phase === "price-pages") {
   await pricePages();
+  await surface("/subnets/74/registrations","subnets._netuid_.registrations-",[
+    "Registration price history","Older prices","Timed samples have no verified block"]);
 } else if (phase === "lending") {
   await lending();
 } else if (phase === "active-ids") {
