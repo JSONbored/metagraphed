@@ -7324,7 +7324,7 @@ export interface components {
             coverage_limited: boolean | null;
             /** @description The first five distinct senders, oldest first. */
             first_funders: components["schemas"]["AccountFirstFunder"][];
-            /** @description The account's first block in the chain core; null when the core has never seen it or on the decline. */
+            /** @description Earliest Finney block observed for this account in indexed events, transfers, signatures, block authorship or its original Finney record. Null when no evidence is available. This does not establish when the account was created. */
             first_seen_block: number | null;
             /** @description True when recipient_count is 25 or more: the attribution method does not follow a funding path through such an account. Describes fan-out only. */
             hub: boolean | null;
