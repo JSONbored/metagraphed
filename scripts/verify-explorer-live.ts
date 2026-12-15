@@ -334,18 +334,25 @@ async function balances() {
   assert.equal(absent.account_first_day,null);
   const current = await days({});
   assert.ok(current.point_count && current.captured_from);
-  const id = accountIdFromSs58(owner)!;
-  const storage = "0x"+Buffer.concat([storageMapPrefix("System","Account"),blake2b(id,{dkLen:16}),id]).toString("hex");
-  const checks = [current.points[0],current.points.at(-1)];
+  const checks = [current.points[0],current.points.at(-1)].map(p => ({ p, ss58:owner }));
   if (phase === "balance-recovery") {
     const older = await days({window:"30d",before:"2026-12-01"});
     const close = older.points.at(-1);
     assert.ok(close && !close.carried && close.source_day === "2026-11-30");
     assert.equal(close.block_number,9623260);
-    assert.ok(current.captured_from <= close.day);
-    const retained = current.points.find((p: any) => p.block_number === 9636321);
-    assert.ok(retained && retained.source_day === "2026-12-02");
-    checks.push(close,retained);
+    assert.ok(current.captured_from <= "2026-10-29");
+    const seedAccount = "5HEUrASyVnoFY9C5sb4uTqjhtFLRwvL4YhgFgtaUFtMEocqS";
+    const seedPage = await days({window:"30d",before:"2026-10-30"},seedAccount);
+    const seed = seedPage.points.at(-1);
+    assert.ok(seed && !seed.carried && seed.source_day === "2026-10-29");
+    assert.equal(seed.block_number,9392900);
+    checks.push({ p:seed, ss58:seedAccount });
+    for (const [day,n] of [["2026-11-29",9616060],["2026-11-30",9623260],
+        ["2026-12-02",9636321],["2026-12-14",9723730]] as const) {
+      const row = current.points.find((p: any) => p.block_number === n);
+      assert.ok(row && !row.carried && row.source_day === day,day);
+      checks.push({p:row,ss58:owner});
+    }
     const prefix = "0x"+Buffer.from(storageMapPrefix("Timestamp","Now")).toString("hex");
     const readDay = async (block: number) => {
       const hash = await rpc("chain_getBlockHash",[block]);
@@ -359,7 +366,9 @@ async function balances() {
     assert.equal(await readDay(close.block_number),"2026-11-30");
     assert.equal(await readDay(close.block_number+1),"2026-12-01");
   }
-  for (const p of new Map(checks.map(p => [p.block_number,p])).values()) {
+  for (const {p,ss58} of new Map(checks.map(entry => [entry.ss58 + "/" + entry.p.block_number,entry])).values()) {
+    const id = accountIdFromSs58(ss58)!;
+    const storage = "0x"+Buffer.concat([storageMapPrefix("System","Account"),blake2b(id,{dkLen:16}),id]).toString("hex");
     const hash = await rpc("chain_getBlockHash",[p.block_number]);
     const v = await rpc("state_getStorage",[storage,hash]);
     assert.ok(v && v.length === 114);

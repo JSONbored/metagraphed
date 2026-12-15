@@ -91,8 +91,9 @@ async function snapshot(block: number, spec: number) {
   return { hash, shape };
 }
 
-if (process.argv[2] === "runtime-506" || process.argv[2] === "runtime-507") {
-  const next = process.argv[2] === "runtime-507";
+if (/^runtime-(506|507|508)$/.test(process.argv[2])) {
+  const expected = Number(process.argv[2].slice(8));
+  const next = expected > 506;
   const head = await rpc("chain_getFinalizedHead", []);
   const newest = Number((await rpc("chain_getHeader", [head])).number);
   const current = (await rpc("state_getRuntimeVersion", [head])).specVersion;
@@ -132,7 +133,7 @@ if (process.argv[2] === "runtime-506" || process.argv[2] === "runtime-507") {
     previous = target;
   }
   assert.equal(spec,current);
-  assert.equal(current,next ? 507 : 506);
+  assert.equal(current,expected);
 } else {
 const before = await snapshot(9695240, 501);
 const after = await snapshot(9695242, 502);
