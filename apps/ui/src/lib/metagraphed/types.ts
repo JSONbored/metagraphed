@@ -4609,7 +4609,7 @@ export interface ChainRegistrations {
 }
 
 /**
- * The v440 emission pipeline from GET /api/v1/chain/emission-pipeline (#8744).
+ * The Finney emission pipeline from GET /api/v1/chain/emission-pipeline (#8744).
  *
  * Every share here is a POINT SAMPLE at `chain_state.block`, not a window
  * average — the chain publishes the pipeline's inputs, not its output, so most
@@ -4621,6 +4621,7 @@ export interface EmissionPipelineChainState {
   block: number | null;
   block_hash: string | null;
   emission_bar_quantile: number | null;
+  emission_bar_rank: number | null;
   emission_gate_bar: number | null;
   emission_gate_exponent: number | null;
   total_issuance_tao: number | null;
@@ -4649,7 +4650,7 @@ export interface EmissionPipelineSubnet {
   emission_enabled: boolean;
   /** The share of block emission actually received. Null when ineligible. */
   final_share: number | null;
-  /** final_share − emission_share: what the pipeline gave or took. */
+  /** gated_share − weighted_share, before disabled subnets are removed. */
   gate_delta: number | null;
   distance_to_bar: number | null;
   /** TAO arriving as pool liquidity injection. */

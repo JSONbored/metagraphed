@@ -53,6 +53,8 @@ import {
   lastCompleteDay,
   pipelineRails,
   pipelineTally,
+  gateLabel,
+  verifiedPipeline,
   type ChainWindowValue,
   type GovernanceRow,
   summarizeTransferWindow,
@@ -223,12 +225,13 @@ export function ExplorerPage() {
     [runtime.data, sudo.data, config.data],
   );
   const shownGov = govKind ? gov.filter((row) => row.kind === govKind) : gov;
+  const sample = pipeline.isError ? null : verifiedPipeline(pipeline.data?.data);
   const emissionRail = useMemo(
-    () => pipelineRails(pipeline.data?.data.subnets ?? [], nameOf),
-    [pipeline.data, nameOf],
+    () => pipelineRails(sample?.subnets ?? [], nameOf),
+    [sample, nameOf],
   );
-  const aggregate = pipeline.data?.data.aggregate;
-  const tally = useMemo(() => pipelineTally(pipeline.data?.data.subnets ?? []), [pipeline.data]);
+  const aggregate = sample?.aggregate;
+  const tally = useMemo(() => pipelineTally(sample?.subnets ?? []), [sample]);
   const governanceLoading =
     governanceNearViewport && (runtime.isPending || sudo.isPending || config.isPending);
   const governanceUnavailable =
@@ -732,7 +735,7 @@ export function ExplorerPage() {
         <AnalyticsSection
           id="emission"
           name="Emission"
-          question="How a subnet's published share becomes the share it is paid."
+          question="How much of this block’s emission did each subnet receive?"
           visualRef={emissionRef}
           visual={
             !emissionNearViewport || pipeline.isPending ? (
@@ -757,17 +760,18 @@ export function ExplorerPage() {
               />
             ) : null
           }
+          empty="No verified emission shares to display."
           legend={
             <FactStrip
               cells={[
                 {
                   label: "Paid",
-                  value: `${formatNumber(tally.paid)} / ${formatNumber(tally.total)}`,
+                  value: sample ? `${formatNumber(tally.paid)} / ${formatNumber(tally.total)}` : "—",
                   loading: !emissionNearViewport || pipeline.isPending,
                 },
                 {
                   label: "Block emission",
-                  value: fmtTao(pipeline.data?.data.block_emission_tao, 4),
+                  value: fmtTao(sample?.block_emission_tao, 4),
                   loading: !emissionNearViewport || pipeline.isPending,
                 },
                 {
@@ -793,11 +797,13 @@ export function ExplorerPage() {
                 ? "Loading live emission state · chain-direct"
                 : pipeline.isError
                   ? "Live emission state is temporarily unavailable · chain-direct"
-                  : `live chain state · ${formatNumber(tally.unpaid)} receive nothing: ${formatNumber(
-                      tally.ineligible,
-                    )} never eligible, ${formatNumber(tally.disabled)} with emission off, ${formatNumber(
-                      tally.zeroWeighted,
-                    )} zeroed by the weighting · chain-direct`
+                  : !sample
+                    ? "The emission reconstruction could not be verified. Rankings are withheld."
+                    : `Block ${formatNumber(sample.chain_state.block)} · ${gateLabel(sample)} · ${formatNumber(
+                        tally.ineligible,
+                      )} ineligible · ${formatNumber(tally.disabled)} switched off · ${formatNumber(
+                        tally.zeroWeighted,
+                      )} enabled with zero share`
           }
           after={
             <>

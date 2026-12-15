@@ -2836,6 +2836,7 @@ export function normalizeEmissionPipeline(raw: unknown): EmissionPipeline {
       block: firstFiniteNumber(chainState.block) ?? null,
       block_hash: firstString(chainState.block_hash) ?? null,
       emission_bar_quantile: firstFiniteNumber(chainState.emission_bar_quantile) ?? null,
+      emission_bar_rank: firstFiniteNumber(chainState.emission_bar_rank) ?? null,
       emission_gate_bar: firstFiniteNumber(chainState.emission_gate_bar) ?? null,
       emission_gate_exponent: firstFiniteNumber(chainState.emission_gate_exponent) ?? null,
       total_issuance_tao: firstFiniteNumber(chainState.total_issuance_tao) ?? null,
