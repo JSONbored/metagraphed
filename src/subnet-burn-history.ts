@@ -12,8 +12,6 @@
 // here. There is no second decoder to keep in step.
 
 import { loadChainBurn } from "./chain-burn.ts";
-import { BURN_HISTORY_RETENTION_MS } from "./subnet-burn-history-retention.ts";
-export { BURN_HISTORY_RETENTION_MS } from "./subnet-burn-history-retention.ts";
 import type { ChainNetworkId } from "./chain-network.ts";
 import { round9 } from "./lib/rao.ts";
 import { selectedSubnetStateStore } from "./subnet-state-store.ts";
@@ -31,9 +29,6 @@ export interface BurnHistoryDb {
 }
 
 export const SUBNET_BURN_HISTORY_TABLE = "subnet_burn_history";
-// Qualified against 396-row captures, with room to catch up on expiry.
-// This bounds direct work, not a guarantee of capacity at any subnet count.
-export const BURN_HISTORY_PRUNE_MAX_ROWS = 2000;
 
 /** Windows the serving route accepts, and the default. */
 export const BURN_HISTORY_WINDOWS: Record<string, number> = {
@@ -55,7 +50,7 @@ export const DEFAULT_BURN_HISTORY_WINDOW = "7d";
 export const BURN_HISTORY_MAX_POINTS = 2000;
 
 /**
- * Persist one tick's prices, and drop what has aged out.
+ * Persist one tick's prices. Read windows never expire observations.
  *
  * Never throws: a capture lane that could take down the cron it runs on would be worse
  * than a gap in the series. Returns what happened so the caller can log it.
@@ -80,11 +75,11 @@ export async function captureSubnetBurnHistory(
 ): Promise<{
   ok: boolean;
   captured: number;
-  /** One bounded sweep completed; expired backlog may remain. */
-  pruned: boolean;
+  /** Kept for callers of the earlier capture result. Observations never expire. */
+  pruned: false;
   reason?: string;
 }> {
-  if (!db?.transaction || !db?.run) {
+  if (!db?.transaction) {
     return {
       ok: false,
       captured: 0,
@@ -125,10 +120,6 @@ export async function captureSubnetBurnHistory(
     return { ok: false, captured: 0, pruned: false, reason: "empty_read" };
   }
 
-  // Rows the batch reports as actually written; see the note at the assignment.
-  let written = 0;
-  let writeError: unknown;
-  let writeFailed = false;
   try {
     // ON CONFLICT DO UPDATE, not INSERT OR REPLACE (#10172).
     //
@@ -162,37 +153,16 @@ export async function captureSubnetBurnHistory(
     // on ticks that wrote exactly one row (#10304). The store reports
     // `changes` per statement; a store that cannot count its own writes does
     // not get this lane.
-    written = batched.reduce((sum, r) => sum + r.changes, 0);
+    const written = batched.reduce((sum, r) => sum + r.changes, 0);
+    return { ok: true, captured: written, pruned: false };
   } catch (error) {
-    writeFailed = true;
-    writeError = error;
-  }
-
-  // Independent of capture success: a full store must still attempt expiry.
-  // One limited key selection bounds direct deletions, matching receipt cleanup.
-  // Missing/empty upstream reads above still do no housekeeping or replay.
-  let pruned = false;
-  try {
-    await db.run(
-      `DELETE FROM ${SUBNET_BURN_HISTORY_TABLE} WHERE (netuid, observed_at) IN (
-        SELECT netuid, observed_at FROM ${SUBNET_BURN_HISTORY_TABLE}
-        WHERE observed_at < ? ORDER BY observed_at LIMIT ?)`,
-      [observedAt - BURN_HISTORY_RETENTION_MS, BURN_HISTORY_PRUNE_MAX_ROWS],
-    );
-    pruned = true;
-  } catch {
-    // Retention is housekeeping; the series is what matters.
-  }
-
-  if (writeFailed) {
     return {
       ok: false,
       captured: 0,
-      pruned,
-      reason: `write_failed: ${String((writeError as Error)?.message ?? writeError)}`,
+      pruned: false,
+      reason: `write_failed: ${String((error as Error)?.message ?? error)}`,
     };
   }
-  return { ok: true, captured: written, pruned };
 }
 
 /**

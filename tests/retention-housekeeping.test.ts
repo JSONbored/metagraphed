@@ -4,19 +4,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, test } from "vitest";
-import {
-  recordLaneVerdict,
-  LANE_HEALTH_RETENTION_MS,
-  type LaneHealthDb,
-} from "../src/lane-health.ts";
-import {
-  captureSubnetBurnHistory,
-  BURN_HISTORY_PRUNE_MAX_ROWS,
-} from "../src/subnet-burn-history.ts";
+import { recordLaneVerdict, type LaneHealthDb } from "../src/lane-health.ts";
+import { captureSubnetBurnHistory } from "../src/subnet-burn-history.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 
 const NOW = 1790000000000;
-const cutoff = NOW - LANE_HEALTH_RETENTION_MS;
+const cutoff = NOW - 91 * 86_400_000;
 const pg = new PGlite();
 const verdict = (lane: string) => ({
   lane,
@@ -63,10 +56,10 @@ test("a lost verdict acknowledgement is reported once and never replayed", async
   assert.deepEqual(failures, ["insert_error"]);
 });
 
-test("failed burn transaction is atomic, expires only the bounded old slice and never replays", async () => {
+test("failed burn capture keeps old prices and never replays", async () => {
   await pg.query(
     "INSERT INTO subnet_burn_history(netuid,observed_at,burn_tao) SELECT 1,$1::bigint-i,1 FROM generate_series(0,$2::int) i",
-    [cutoff - 1, BURN_HISTORY_PRUNE_MAX_ROWS],
+    [cutoff - 1, 2000],
   );
   await pg.query(
     "INSERT INTO subnet_burn_history(netuid,observed_at,burn_tao) VALUES (1,$1,0),(1,$2,2)",
@@ -112,10 +105,8 @@ test("failed burn transaction is atomic, expires only the bounded old slice and 
     assert.equal(attempts, 1);
     assert.equal(result.ok, false);
     assert.equal(result.captured, 0);
-    assert.equal(result.pruned, true);
+    assert.equal(result.pruned, false);
     assert.match(result.reason!, /^write_failed:/);
-    // One bounded slice expired: of the cap plus one rows before the cutoff,
-    // exactly one is left, and nothing at or after the cutoff moved.
     assert.equal(
       (
         await pg.query<{ n: number }>(
@@ -123,7 +114,7 @@ test("failed burn transaction is atomic, expires only the bounded old slice and 
           [cutoff],
         )
       ).rows[0]!.n,
-      1,
+      2001,
     );
     assert.deepEqual(
       (
@@ -144,7 +135,7 @@ test("failed burn transaction is atomic, expires only the bounded old slice and 
   }
 });
 
-test("PostgreSQL burn cleanup survives a lost commit reply and keeps capture unconfirmed", async () => {
+test("a lost commit reply keeps prices intact and capture unconfirmed", async () => {
   await pg.query(
     "INSERT INTO subnet_burn_history(netuid,observed_at,burn_tao) SELECT 1,$1::bigint-i,1 FROM generate_series(1,2100) i",
     [cutoff],
@@ -175,7 +166,7 @@ test("PostgreSQL burn cleanup survives a lost commit reply and keeps capture unc
   assert.equal(attempts, 1);
   assert.equal(result.ok, false);
   assert.equal(result.captured, 0);
-  assert.equal(result.pruned, true);
+  assert.equal(result.pruned, false);
   assert.equal(
     (
       await pg.query<{ n: number }>(
@@ -183,7 +174,7 @@ test("PostgreSQL burn cleanup survives a lost commit reply and keeps capture unc
         [cutoff],
       )
     ).rows[0].n,
-    100,
+    2100,
   );
   assert.equal(
     (
@@ -193,6 +184,39 @@ test("PostgreSQL burn cleanup survives a lost commit reply and keeps capture unc
       )
     ).rows[0].n,
     1,
+  );
+});
+
+test("a successful PostgreSQL capture preserves earlier prices and zeros", async () => {
+  await pg.query(
+    "INSERT INTO subnet_burn_history(netuid,observed_at,burn_tao) VALUES (7,1,0),(7,2,3)",
+  );
+  const result = await captureSubnetBurnHistory({} as never, {
+    db: {
+      transaction: (statements) =>
+        pg.transaction(async (tx) => {
+          const out = [];
+          for (const statement of statements) {
+            const reply = await tx.query(
+              toPositionalPlaceholders(statement.text),
+              statement.values,
+            );
+            out.push({ changes: reply.affectedRows ?? 0 });
+          }
+          return out;
+        }),
+    },
+    now: () => NOW,
+    load: burn([7]) as never,
+  });
+  assert.deepEqual(result, { ok: true, captured: 1, pruned: false });
+  assert.deepEqual(
+    (
+      await pg.query(
+        "SELECT burn_tao::float8 AS cost FROM subnet_burn_history WHERE netuid=7 ORDER BY observed_at",
+      )
+    ).rows,
+    [{ cost: 0 }, { cost: 3 }, { cost: 1 }],
   );
 });
 
