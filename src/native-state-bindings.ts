@@ -229,7 +229,7 @@ export function createNativeStateBindings(
     // predecessor for a slot the stream starts on (src/db/state-slot-holders.ts).
     SLOT_HOLDER_STORE: createStateSlotHoldersStore(state.read),
     SUBNET_WEIGHT_VECTORS_STORE: createStateWeightVectorsStore(state.read),
-    ALPHA_POOLS_STORE: createStateAlphaPoolsStore(state.read),
+    ALPHA_POOLS_STORE: createStateAlphaPoolsStore(state.read, market.read),
     // A subnet owner's keys and the accounts one on-chain step from the
     // owner coldkey (src/db/state-owner-links.ts).
     OWNER_LINKS_STORE: createStateOwnerLinksStore(

@@ -10881,6 +10881,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     description:
       "Read one hotkey's alpha, shares and alpha per share for all recorded " +
       "subnet epochs, newest first. Pass next_before as before to continue. " +
+      "Set include_performance for constant-share returns through this page's first row. " +
       "The storage bounds cover all pages. Until the producer has observed " +
       "the hotkey-alpha family epoch_count is NULL, never 0. Mirrors GET " +
       "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.",

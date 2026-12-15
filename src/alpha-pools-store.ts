@@ -12,6 +12,8 @@
 // shares of it. Amounts are decimal strings so a u64 or an exact share count
 // is never rounded through a float.
 
+import type { PerformanceRead } from "./alpha-pool-performance.ts";
+
 /** One hotkey's pool on a subnet at the newest epoch row. */
 export interface AlphaPoolRow {
   /** The pool's hotkey as SS58. */
@@ -74,12 +76,14 @@ export interface AlphaPoolHistoryPoint {
 }
 
 export interface AlphaPoolHistoryQuery {
+  include_performance?: boolean | null;
   /** Exclusive observation block, independent of the subnet's epoch clock. */
   before?: number | null;
   limit?: number | null;
 }
 
 export interface AlphaPoolHistoryRead {
+  performance?: PerformanceRead | null;
   limit: number;
   observed_block: number;
   /** Stored subnet bounds, including epochs at which the pool was absent. */

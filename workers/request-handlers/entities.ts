@@ -4306,7 +4306,10 @@ export async function handleAlphaPoolHistory(
   hotkey: string,
 ) {
   const url = new URL(request.url);
+  const performance = parseBooleanParam(url, "include_performance", false);
+  if ("error" in performance) return analyticsQueryError(performance.error);
   const read = await loadAlphaPoolHistory(env, netuid, hotkey, {
+    include_performance: performance.value,
     before: routeInt(url, "before"),
     limit: pageLimit(url),
   });

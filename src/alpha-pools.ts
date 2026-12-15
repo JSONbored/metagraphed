@@ -19,6 +19,8 @@ import {
   type AlphaPoolsRead,
 } from "./alpha-pools-store.ts";
 
+import { poolPerformance } from "./alpha-pool-performance.ts";
+
 type Row = Record<string, unknown>;
 
 function toIso(ms: number): string | null {
@@ -118,6 +120,7 @@ export function buildAlphaPoolHistory(
         ? last.block_number
         : null,
     epoch_count: read === null ? null : history.length,
+    performance: read?.performance ? poolPerformance(read.performance) : null,
     captured_at: history[0]?.captured_at ?? null,
     history,
   };

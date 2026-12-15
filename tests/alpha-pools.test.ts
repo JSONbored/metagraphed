@@ -75,6 +75,28 @@ function store(overrides: Partial<AlphaPoolsStore> = {}): AlphaPoolsStore {
     history: async (_, __, query) => {
       const limit = query?.limit ?? ALPHA_POOL_HISTORY_CAP;
       return {
+        performance: query?.include_performance
+          ? {
+              registered_at_block: 1,
+              samples: [0, 1].map((days_ago) => ({
+                days_ago,
+                block_number: 7_200_100 - 7200 * days_ago,
+                epoch_block: 7_200_000 - 7200 * days_ago,
+                captured_at: new Date(
+                  CAPTURED_MS - 86_400_000 * days_ago,
+                ).toISOString(),
+                alpha: days_ago === 0 ? "1100" : "1000",
+                shares: "100",
+                generation: "0",
+                spot_block: null,
+                spot_at: null,
+                rao_per_alpha: null,
+                eth_block: null,
+                usd_at: null,
+                usd_per_tao: null,
+              })),
+            }
+          : null,
         limit,
         observed_block: 7_200_120,
         oldest_block: 7_199_740,
@@ -530,6 +552,21 @@ describe("the REST handlers and router", () => {
     );
     assert.equal((history.body.data as Row).epoch_count, 2);
     const path = `/api/v1/subnets/7/alpha-pools/${HOTKEY}/history`;
+    const perf = (await get(`${path}?include_performance=true`)).body
+      .data as Row;
+    const windows = (perf.performance as Row).windows as Row[];
+    assert.equal(windows[0]!.alpha_return, 0.1);
+    assert.equal(
+      (
+        await handleAlphaPoolHistory(
+          new Request(`https://api.metagraph.sh${path}?include_performance=x`),
+          {} as unknown as Env,
+          7,
+          HOTKEY,
+        )
+      ).status,
+      400,
+    );
     const first = (await get(`${path}?limit=1`)).body.data as Row;
     assert.equal(first.epoch_count, 1);
     assert.equal(first.next_before, 7_200_100);
@@ -638,6 +675,13 @@ describe("the GraphQL and MCP mirrors", () => {
         { epoch_block: 7_199_640, alpha_per_share: null },
       ],
     });
+    const metrics = await run(
+      `{ alpha_pool_history(netuid: 7, hotkey: "${HOTKEY}", include_performance: true) { performance { windows { alpha_return } } } }`,
+    );
+    assert.equal(metrics.errors, undefined);
+    const result = (metrics.data as Row).alpha_pool_history as Row;
+    const windows = (result.performance as Row).windows as Row[];
+    assert.equal(windows[0]!.alpha_return, 0.1);
     const paged = await run(
       `{ alpha_pool_history(netuid: 7, hotkey: "${HOTKEY}", limit: 1, before: 7200100) { oldest_block newest_block observed_block next_before history { block_number } } }`,
     );
@@ -668,7 +712,13 @@ describe("the GraphQL and MCP mirrors", () => {
           method: "tools/call",
           params: {
             name: "get_alpha_pool_history",
-            arguments: { netuid: 7, hotkey: HOTKEY, limit: 1, before: 7200120 },
+            arguments: {
+              netuid: 7,
+              hotkey: HOTKEY,
+              limit: 1,
+              before: 7200120,
+              include_performance: true,
+            },
           },
         }),
       }),
@@ -678,6 +728,8 @@ describe("the GraphQL and MCP mirrors", () => {
     const body = (await res.json()) as Row;
     const data = (body.result as Row).structuredContent as Row;
     assert.equal(data.epoch_count, 1);
+    const windows = (data.performance as Row).windows as Row[];
+    assert.equal(windows[0]!.alpha_return, 0.1);
     assert.equal(data.next_before, 7_200_100);
     assert.equal((data.history as Row[])[0].alpha_per_share, 2);
   });
