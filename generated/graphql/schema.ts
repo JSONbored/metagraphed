@@ -1161,6 +1161,11 @@ type Query {
   account_balance(ss58: String!, network: Network): AccountBalance
 
   """
+  Recorded UTC balance changes in TAO and exact rao. Pass next_before as before for earlier observations. A carried value retains its original source_day and block. The table start does not certify continuous coverage. Mirrors GET /api/v1/accounts/{ss58}/balance/history.
+  """
+  account_balance_history(ss58: String!, before: String, window: String): AccountBalanceHistory!
+
+  """
   One account's Root-claim currency across both eras. The legacy block: deprecated per-subnet state with explicit runtime compatibility -- only audited node-subtensor v440 is supported; v441+ reports unsupported, other runtimes or failed reads unavailable, with claim_type/hotkeys null; runtime and legacy storage are pinned to a finalized block, checked before the 120s KV cache. The current era (#13163): basket_claims carries the newest BasketClaimed / BasketClaimDustSkipped events from the ingested event stream with the store's coverage floor -- claims flow through Basket* events since Root Reborn (v441), and basket state lives on validator_baskets. Read-only; never submits a claim. Mirrors GET /api/v1/accounts/{ss58}/root-claim.
   """
   account_root_claim(ss58: String!, network: Network): AccountRootClaim
@@ -12308,6 +12313,85 @@ type AccountBalance {
   Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.
   """
   field_sources: JSON!
+}
+
+"""
+An account's free, reserved and frozen TAO by UTC day, one point per day the balance changed, with the balance carried in from before the window.
+"""
+type AccountBalanceHistory {
+  schema_version: Int!
+  ss58: String!
+  window: String
+
+  """Inclusive UTC page start."""
+  since: String
+
+  """Inclusive UTC page end."""
+  through: String
+
+  """
+  Pass as before for earlier records. Skips days with no changes. Null at the oldest page or on a declined read.
+  """
+  next_before: String
+
+  """Earliest stored change for this account, across all pages."""
+  account_first_day: String
+
+  """Latest stored change for this account, across all pages."""
+  account_last_day: String
+
+  """
+  The earliest UTC day stored for any account. Earlier days are unmeasured. This does not certify continuous coverage. Null if empty or unavailable.
+  """
+  captured_from: String
+
+  """
+  True when the balance table's earliest day is later than the requested window start. Null when this read cannot determine whether the whole window was observed.
+  """
+  window_truncated: Boolean
+
+  """Points returned, the carried point included; null on a decline."""
+  point_count: Int
+  oldest_day: String
+  newest_day: String
+  points: [AccountBalanceHistoryPoint!]!
+  degraded: UnavailableDegraded
+}
+
+type AccountBalanceHistoryPoint {
+  """The UTC day, YYYY-MM-DD."""
+  day: String!
+
+  """UTC day the balance was recorded, including for a carry."""
+  source_day: String!
+  free_rao: String!
+  reserved_rao: String!
+  frozen_rao: String!
+
+  """Exact free plus reserved balance in rao."""
+  total_rao: String!
+
+  """Free balance in TAO. Use the rao string for exact amounts."""
+  free_tao: Float!
+
+  """Reserved balance in TAO. Use the rao string for exact amounts."""
+  reserved_tao: Float!
+
+  """Frozen balance in TAO. Use the rao string for exact amounts."""
+  frozen_tao: Float!
+
+  """
+  free_tao plus reserved_tao, summed in rao: the figure GET /api/v1/accounts/{ss58}/balance reports as balance_tao.
+  """
+  total_tao: Float!
+
+  """The block the day's balance was observed at."""
+  block_number: Int!
+
+  """
+  True only on the first point when it is the newest row from before the window, placed at the window's first day; every other point is false.
+  """
+  carried: Boolean!
 }
 
 """

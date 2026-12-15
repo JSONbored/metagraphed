@@ -873,7 +873,7 @@ export interface paths {
         };
         /**
          * Fetch one account's balance by day
-         * @description Fetch one account's balance by day. One account's free, reserved and frozen TAO by UTC day, from the balance table the producer's balance pass writes (System.Account). The table holds a row only on a day the balance changed, so the series is sparse: the balance on a day without a point is the newest point before it. The newest row from before the window rides first, placed at the window's first day with carried true, so a chart starts at the right level; every other point is carried false. Amounts are rao / 1e9; total_tao is free_tao plus reserved_tao, the figure /accounts/{ss58}/balance reports live. captured_from is the earliest day the table holds for any account: the series begins there, so a day before it is unmeasured rather than a zero balance. ?window= is 30d, 90d (default), 180d or 365d, ending today UTC; oldest_day and newest_day are the depth found. An account with no rows is an empty series, a measurement; a read that cannot be made returns degraded. Returns 400 on invalid ss58. Mainnet only: the table carries no network dimension.
+         * @description Fetch one account's balance by day. Pages contain changes in free, reserved and frozen TAO with exact rao strings. Total is free plus reserved. Choose a window of 30d, 90d (default), 180d or 365d. It ends today UTC unless before specifies an exclusive UTC date. Pass next_before to fetch the next older page. A carried point opens the page with a previous balance and retains its source_day and block. The account bounds span all stored pages. captured_from is the first day stored for any account and does not guarantee continuous coverage. Earlier balances are unknown. An empty page has no points and degraded marks an unavailable read. Mainnet only.
          */
         get: operations["accountBalanceHistory"];
         put?: never;
@@ -7048,16 +7048,26 @@ export interface components {
         };
         /** @description An account's free, reserved and frozen TAO by UTC day, one point per day the balance changed, with the balance carried in from before the window. */
         AccountBalanceHistoryArtifact: {
-            /** @description The earliest UTC day the balance table holds for any account: when the series begins. A day before it is unmeasured, not a zero balance; null when the table holds no rows or the read declined. */
+            /** @description Earliest stored change for this account, across all pages. */
+            account_first_day: string | null;
+            /** @description Latest stored change for this account, across all pages. */
+            account_last_day: string | null;
+            /** @description The earliest UTC day stored for any account. Earlier days are unmeasured. This does not certify continuous coverage. Null if empty or unavailable. */
             captured_from: string | null;
             degraded?: components["schemas"]["UnavailableDegraded"];
             newest_day: string | null;
+            /** @description Pass as before for earlier records. Skips days with no changes. Null at the oldest page or on a declined read. */
+            next_before: string | null;
             oldest_day: string | null;
             /** @description Points returned, the carried point included; null on a decline. */
             point_count: number | null;
             points: components["schemas"]["AccountBalanceHistoryPoint"][];
             schema_version: number;
+            /** @description Inclusive UTC page start. */
+            since: string | null;
             ss58: string;
+            /** @description Inclusive UTC page end. */
+            through: string | null;
             window: string | null;
             /** @description True when the balance table's earliest day is later than the requested window start. Null when this read cannot determine whether the whole window was observed. */
             window_truncated?: boolean | null;
@@ -7069,12 +7079,19 @@ export interface components {
             carried: boolean;
             /** @description The UTC day, YYYY-MM-DD. */
             day: string;
-            /** @description Free balance in TAO (rao / 1e9), at rao precision. */
+            free_rao: string;
+            /** @description Free balance in TAO. Use the rao string for exact amounts. */
             free_tao: number;
-            /** @description Frozen balance in TAO (rao / 1e9), at rao precision. */
+            frozen_rao: string;
+            /** @description Frozen balance in TAO. Use the rao string for exact amounts. */
             frozen_tao: number;
-            /** @description Reserved balance in TAO (rao / 1e9), at rao precision. */
+            reserved_rao: string;
+            /** @description Reserved balance in TAO. Use the rao string for exact amounts. */
             reserved_tao: number;
+            /** @description UTC day the balance was recorded, including for a carry. */
+            source_day: string;
+            /** @description Exact free plus reserved balance in rao. */
+            total_rao: string;
             /** @description free_tao plus reserved_tao, summed in rao: the figure GET /api/v1/accounts/{ss58}/balance reports as balance_tao. */
             total_tao: number;
         };
@@ -25861,6 +25878,8 @@ export interface operations {
     accountBalanceHistory: {
         parameters: {
             query?: {
+                /** @description Exclusive UTC date (YYYY-MM-DD). Omit to end today. Pass next_before to reach the next older change. */
+                before?: string;
                 /** @description Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `30d`, `90d`, `180d`, `365d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed. */
                 window?: "30d" | "90d" | "180d" | "365d";
             };
@@ -25888,8 +25907,11 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "account_first_day": "example",
+                     *         "account_last_day": "example",
                      *         "captured_from": "2026-06-01",
                      *         "newest_day": "2026-06-01",
+                     *         "next_before": "example",
                      *         "oldest_day": "2026-06-01",
                      *         "point_count": 1,
                      *         "points": [
@@ -25897,14 +25919,21 @@ export interface operations {
                      *             "block_number": 5000000,
                      *             "carried": false,
                      *             "day": "2026-06-01",
+                     *             "free_rao": "1000",
                      *             "free_tao": 0.5,
+                     *             "frozen_rao": "1000",
                      *             "frozen_tao": 0.5,
+                     *             "reserved_rao": "1000",
                      *             "reserved_tao": 0.5,
+                     *             "source_day": "example",
+                     *             "total_rao": "1000",
                      *             "total_tao": 0.5
                      *           }
                      *         ],
                      *         "schema_version": 1,
+                     *         "since": "example",
                      *         "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+                     *         "through": "example",
                      *         "window": "30d",
                      *         "window_truncated": null
                      *       },
