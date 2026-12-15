@@ -272,6 +272,41 @@ describe("the lane", () => {
     );
   });
 
+  test("the pinned active count protects both the ranking and its daily inputs", async () => {
+    const source = blob(140);
+    const chain_state = { ...source.chain_state, active_subnets: 139 };
+    const rows = source.subnets;
+    rows[0]!.netuid = 0;
+    rows[139]!.netuid = 301;
+    const run = (subnets: unknown[]) =>
+      runSubnetDeregistrationDailyLane(env, {
+        readEconomics: async () => ({ chain_state, subnets }),
+        sql,
+        laneHealthDb,
+        now: () => T,
+      });
+    const tail = rows.slice(0, -1);
+    const last = rows.at(-1)!;
+    for (const partial of [
+      tail,
+      [...tail, tail[1]],
+      [...rows.slice(1), { ...last, netuid: 1 }],
+      ...[-1, 65536, 1.5].map((netuid) => [...tail, { ...last, netuid }]),
+      [...tail, { ...last, registered_at_block: null }],
+      [...tail, { ...last, subnet_mechanism: null }],
+      [...rows, {}],
+    ]) {
+      assert.equal((await run(partial)).reason, "economics_unavailable");
+    }
+    assert.deepEqual(await rowsFor(0), []);
+    assert.deepEqual(await rowsFor(301), []);
+    assert.equal((await run(rows)).captured, 140);
+    assert.equal((await rowsFor(301)).length, 1);
+    // A bad retry cannot partially replace the accepted day's inputs.
+    assert.equal((await run(tail)).ok, false);
+    assert.equal((await rowsFor(301)).length, 1);
+  });
+
   test("a SHORT pass writes NOTHING and says so", async () => {
     // A third of the network is not a small day, it is a broken read. Writing
     // it would look like a successful tick forever after.

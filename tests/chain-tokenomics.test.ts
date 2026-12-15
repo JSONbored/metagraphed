@@ -267,6 +267,7 @@ describe("one GraphQL economics capture", () => {
         pruning_required: false,
       },
       subnets: [
+        { netuid: 0, registered_at_block: 0, subnet_mechanism: 0 },
         {
           netuid: 1,
           registered_at_block: 1_000_000,
