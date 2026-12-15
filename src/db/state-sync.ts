@@ -1067,6 +1067,7 @@ async function subnetBoundaries(
 export function createPgStateSyncStore(
   database: StateSyncDatabase,
   chain: StateSyncQuery,
+  noteBalanceClose?: (time: number) => void,
 ): StateSyncStore {
   return Object.freeze({
     subnetBoundaries: () => subnetBoundaries(database.read, chain),
@@ -1074,7 +1075,12 @@ export function createPgStateSyncStore(
       // Only finalized blocks enter the state tables, so a block the chain
       // core holds under another hash is a producer reading something else.
       await checkBlock(chain, body);
-      return database.transaction((tx) => writeChunk(tx, body));
+      const receipt = await database.transaction((tx) => writeChunk(tx, body));
+      // Exact retries also prove the day exists. A refused batch or failed
+      // commit must never advance the coverage visible to readers.
+      if (body.family === "balances" && body.historical)
+        noteBalanceClose?.(body.block_time);
+      return receipt;
     },
   });
 }
