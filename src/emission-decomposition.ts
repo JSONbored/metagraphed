@@ -314,8 +314,8 @@ export function buildEmissionDecomposition(input: {
   // Each emitted row was built in observed order. Check the entire cohort
   // before projection, including the zero share of an ineligible subnet.
   const mismatches = observed.filter((row, i) => {
-    const actual =
-      Number(row.tao_in_emission_rao + row.excess_tao_rao) / Number(sumTotalRao);
+    const amount = row.tao_in_emission_rao + row.excess_tao_rao;
+    const actual = Number(amount) / Number(sumTotalRao);
     const expected = subnets[i]!.final_share ?? 0;
     return !(Math.abs(actual - expected) <= SUBNET_SHARE_TOLERANCE);
   });

@@ -26,7 +26,7 @@
 // compared against, which are cap-limited and reservoir-smoothed per block.
 // The AGGREGATE identity is unaffected and holds to ~1e-7. See #8749.
 
-import { decodeLeU16 } from "./network-parameters.ts";
+import { decodeLeU16 } from "./lib/decode-le-u16.ts";
 
 /** `EmissionGateExponent` unset means the runtime default h = 3, not 0. */
 export const DEFAULT_EMISSION_GATE_EXPONENT = 3;
