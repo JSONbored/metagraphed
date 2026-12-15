@@ -4127,7 +4127,10 @@ const rootValue = {
       });
     }
     return buildAlphaPoolHistory(
-      await loadAlphaPoolHistory(context.env, netuid, hotkey, { before, limit }),
+      await loadAlphaPoolHistory(context.env, netuid, hotkey, {
+        before,
+        limit,
+      }),
       netuid,
       hotkey,
     );

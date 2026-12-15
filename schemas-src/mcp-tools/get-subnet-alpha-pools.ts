@@ -34,7 +34,9 @@ export const GetAlphaPoolHistoryInputSchema = z
   .object({
     netuid: netuidSchema(),
     hotkey: accountKeySchema("hotkey"),
-    ...ROUTE_QUERY_SCHEMAS["/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history"].shape,
+    ...ROUTE_QUERY_SCHEMAS[
+      "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history"
+    ].shape,
   })
   .strict();
 

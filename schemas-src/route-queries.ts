@@ -607,7 +607,10 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
           "Exclusive observation block. Pass next_before for the next older page.",
         )
         .optional(),
-      limit: limitSchema(ALPHA_POOL_HISTORY_CAP, ALPHA_POOL_HISTORY_CAP).optional(),
+      limit: limitSchema(
+        ALPHA_POOL_HISTORY_CAP,
+        ALPHA_POOL_HISTORY_CAP,
+      ).optional(),
     }),
   "/api/v1/subnets/{netuid}/pool": marketHistoryQuery,
   "/api/v1/chain/economics": marketHistoryQuery,

@@ -533,7 +533,8 @@ describe("the REST handlers and router", () => {
     const first = (await get(`${path}?limit=1`)).body.data as Row;
     assert.equal(first.epoch_count, 1);
     assert.equal(first.next_before, 7_200_100);
-    const last = (await get(`${path}?before=${first.next_before}`)).body.data as Row;
+    const last = (await get(`${path}?before=${first.next_before}`)).body
+      .data as Row;
     assert.equal(last.epoch_count, 1);
     assert.equal(last.next_before, null);
     for (const param of ["limit=241", "limit=0", "before=-1", "before=x"])

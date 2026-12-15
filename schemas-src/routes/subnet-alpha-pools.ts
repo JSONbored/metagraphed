@@ -182,7 +182,9 @@ export const AlphaPoolHistoryArtifactSchema = z
       .int()
       .min(0)
       .nullable()
-      .describe("Latest stored observation block for this subnet across all pages."),
+      .describe(
+        "Latest stored observation block for this subnet across all pages.",
+      ),
     next_before: z
       .int()
       .min(0)
