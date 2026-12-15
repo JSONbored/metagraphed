@@ -29,7 +29,7 @@ on:
       history_phase:
         description: Production acceptance probe
         type: choice
-        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-performance, control, links, balance-pages, lock-recovery, cursor, economics, ranks, new-subnet, balance-recovery, short-epochs, runtime-506, registration-watch, active-ids, funding, balance-closes, emission-inputs, market-inputs, runtime-507, runtime-508, lending, price-pages, release-507, decode-507, lending-terms, runtime-health]
+        options: [sampled, exact, runtime-502, treasury, native-source, account-latency, transfer-baseline, transfer-pages, pool-pages, pool-recovery, pool-inventory, pool-performance, control, links, balance-pages, lock-recovery, cursor, economics, ranks, new-subnet, balance-recovery, short-epochs, runtime-506, registration-watch, active-ids, funding, rank-samples, balance-closes, emission-inputs, market-inputs, runtime-507, runtime-508, lending, price-pages, release-507, decode-507, lending-terms, runtime-health]
         required: true
       source_revision:
         description: Merged public revision for native source qualification
@@ -88,7 +88,7 @@ jobs:
           HISTORY_PHASE: ${{ inputs.history_phase }}
           SOURCE_REVISION: ${{ inputs.source_revision }}
         run: |
-          if [[ "$HISTORY_PHASE" == "balance-closes" ]]; then
+          if [[ "$HISTORY_PHASE" =~ ^(balance-closes|rank-samples)$ ]]; then
             unset MCP_PROBE_TOKEN MCP_PROBE_CLIENT_ID MCP_PROBE_CLIENT_SECRET
             node scripts/verify-archive-reads.ts "$HISTORY_PHASE" | tee mcp-conformance.log
           elif [[ "$HISTORY_PHASE" == "market-inputs" ]]; then

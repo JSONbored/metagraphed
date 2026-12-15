@@ -28,6 +28,49 @@ async function get(method: string, params: unknown[]) {
   throw Error("No archive answer for " + method);
 }
 
+async function rankSamples() {
+  const sub = (name:string) => prefix("SubtensorModule",name);
+  const added=sub("NetworksAdded");
+  for(const block of [4922000,5300000,6800000,7800000,8466102,8702316,8932668,9155387,9385700,9623200,9724027]) {
+    const hash=await get("chain_getBlockHash",[block]);
+    const v=await get("state_getRuntimeVersion",[hash]);
+    const fields=["SubnetMovingPrice","NetworkRegisteredAt","SubnetMechanism"];
+    const read=async(keys:string[])=>{
+      const [r]=await get("state_queryStorageAt",[keys,hash]);
+      assert.equal(r.block,hash);
+      const m=new Map<string,string|null>(r.changes);
+      assert.equal(m.size,keys.length);
+      assert.ok(keys.every(k=>m.has(k)));
+      return m;
+    };
+    const number=(hex:string|null|undefined)=>{
+      if(!hex) return null;
+      return Number(BigInt("0x"+Buffer.from(hex.slice(2),"hex").reverse().toString("hex")));
+    };
+    const time=prefix("Timestamp","Now");
+    const keys=await get("state_getKeysPaged",[added,256,null,hash]);
+    assert.ok(keys.length<256);
+    const flags=await read([...keys,sub("TotalNetworks"),sub("NetworkImmunityPeriod"),time]);
+    const ids=keys.filter((k:string)=>flags.get(k)==="0x01").map((k:string)=>k.slice(added.length));
+    const total=number(flags.get(sub("TotalNetworks")));
+    const immunity=number(flags.get(sub("NetworkImmunityPeriod")));
+    const date=new Date(number(flags.get(time))!).toISOString();
+    const rows:any={};
+    for(const field of fields){
+      const indices=ids.filter((id:string)=>id!=="0000").map((id:string)=>sub(field)+id);
+      if(!indices.length) continue;
+      const records=await read(indices);
+      const values=Array.from(records.values());
+      rows[field]={absent:values.filter(x=>x===null).length,widths:[...new Set(values.filter(Boolean).map(x=>(x!.length-2)/2))],
+        sn74:records.get(sub(field)+"4a00")};
+    }
+    const res=await fetch("https://api.metagraph.sh/api/v1/blocks/"+block,{signal:AbortSignal.timeout(20000)});
+    const b=res.ok?(await res.json()).data.block:null;
+    console.log(JSON.stringify({block,hash,spec:v.specVersion,date,ids:ids.length,root:ids.includes("0000"),total,immunity,rows,
+      core_status:res.status,core_matches:b?.block_hash===hash && b?.observed_at===date}));
+  }
+}
+
 async function closes() {
   const head = await get("chain_getFinalizedHead", []);
   const finalized = Number((await get("chain_getHeader", [head])).number);
@@ -202,6 +245,7 @@ async function markets() {
   }
 }
 if (process.argv[2] === "market-inputs") await markets();
+else if (process.argv[2] === "rank-samples") await rankSamples();
 else if (process.argv[2] === "balance-closes") await closes();
 else if (process.argv[2] === "emission-inputs") {
   for (const block of [9729425,9729426,9729612,9729720,9730746,9730747,9730748,undefined]) await emission(block);
