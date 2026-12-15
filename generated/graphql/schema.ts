@@ -1425,6 +1425,52 @@ type SubnetEconomics {
   miner_count: Int!
   miner_readiness: Int
   miner_burned_fraction: Float
+
+  """
+  Cumulative TAO inflation in rao from counter initialization. Excludes the original pool balance and earlier emissions.
+  """
+  cumulative_tao_emission_rao: String
+
+  """Live basket holdings across funds on this subnet in alpha rao."""
+  basket_live_alpha_rao: String
+
+  """
+  Cumulative sell allowance per live alpha. Divide by 2^64 for TAO per alpha. A fund's remaining allowance is separate.
+  """
+  basket_sell_rate_u64f64: String
+
+  """
+  Historical miner weight moved to burn in parts of 2^64 minus one. Retained for cleanup, not a current payout.
+  """
+  historical_auto_burn_parts: String
+
+  """
+  Historical miner weight moved to recycling in parts of 2^64 minus one. Retained for cleanup, not a current payout.
+  """
+  historical_auto_recycle_parts: String
+
+  """Alpha owed by all open shorts, both lifted and minted, in alpha rao."""
+  short_outstanding_alpha_rao: String
+
+  """
+  Unrecovered minted alpha remaining in issuance after defaults, in alpha rao.
+  """
+  residual_alpha_rao: String
+
+  """Proceeds held by open shorts, in TAO rao."""
+  short_proceeds_rao: String
+
+  """Short principal counted toward the open interest cap, in TAO rao."""
+  short_cap_principal_rao: String
+
+  """TAO lifted for open shorts, in rao."""
+  short_lift_rao: String
+
+  """TAO lifted for open longs, in rao."""
+  long_lift_rao: String
+
+  """Alpha locked as collateral for open longs, in alpha rao."""
+  long_collateral_alpha_rao: String
   name: String
   netuid: Int
   open_slots: Int
@@ -8387,6 +8433,52 @@ type OpportunityEntry {
   max_uids: Int
   max_validators: Int
   miner_count: Int
+
+  """
+  Cumulative TAO inflation in rao from counter initialization. Excludes the original pool balance and earlier emissions.
+  """
+  cumulative_tao_emission_rao: String
+
+  """Live basket holdings across funds on this subnet in alpha rao."""
+  basket_live_alpha_rao: String
+
+  """
+  Cumulative sell allowance per live alpha. Divide by 2^64 for TAO per alpha. A fund's remaining allowance is separate.
+  """
+  basket_sell_rate_u64f64: String
+
+  """
+  Historical miner weight moved to burn in parts of 2^64 minus one. Retained for cleanup, not a current payout.
+  """
+  historical_auto_burn_parts: String
+
+  """
+  Historical miner weight moved to recycling in parts of 2^64 minus one. Retained for cleanup, not a current payout.
+  """
+  historical_auto_recycle_parts: String
+
+  """Alpha owed by all open shorts, both lifted and minted, in alpha rao."""
+  short_outstanding_alpha_rao: String
+
+  """
+  Unrecovered minted alpha remaining in issuance after defaults, in alpha rao.
+  """
+  residual_alpha_rao: String
+
+  """Proceeds held by open shorts, in TAO rao."""
+  short_proceeds_rao: String
+
+  """Short principal counted toward the open interest cap, in TAO rao."""
+  short_cap_principal_rao: String
+
+  """TAO lifted for open shorts, in rao."""
+  short_lift_rao: String
+
+  """TAO lifted for open longs, in rao."""
+  long_lift_rao: String
+
+  """Alpha locked as collateral for open longs, in alpha rao."""
+  long_collateral_alpha_rao: String
   name: String
   netuid: Int
   open_slots: Int
@@ -10476,6 +10568,11 @@ type EmissionPipelineChainState {
   emission_bar_rank: Int
 
   """
+  Finalized Lending settings and total open positions across subnets. Yield multipliers apply to the root proportion, not annualized returns. Missing on older captures.
+  """
+  lending: ChainStateLending
+
+  """
   h. Null means the runtime default 3, NOT zero -- h = 0 makes the Hill gate a constant 0.5 for every subnet.
   """
   emission_gate_exponent: Int
@@ -10506,6 +10603,19 @@ type EmissionPipelineChainState {
   SubtensorModule.NetworkImmunityPeriod -- how many blocks after registration a subnet cannot be deregistered. Null on a blob captured before this read existed.
   """
   network_immunity_period: Int
+}
+
+"""
+Finalized Lending settings and total open positions across subnets. Yield multipliers apply to the root proportion, not annualized returns. Missing on older captures.
+"""
+type ChainStateLending {
+  shorting_enabled: Boolean!
+  longing_enabled: Boolean!
+  buy_longing_enabled: Boolean!
+  short_funding: String!
+  total_positions: Int!
+  short_yield_multiplier: Int!
+  long_yield_multiplier: Int!
 }
 
 """

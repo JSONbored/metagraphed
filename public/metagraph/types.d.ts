@@ -10263,6 +10263,17 @@ export interface components {
             emission_gate_bar: number | null;
             /** @description h. Null means the runtime default 3, NOT zero -- h = 0 makes the Hill gate a constant 0.5 for every subnet. */
             emission_gate_exponent: number | null;
+            /** @description Finalized Lending settings and total open positions across subnets. Yield multipliers apply to the root proportion, not annualized returns. Missing on older captures. */
+            lending?: {
+                buy_longing_enabled: boolean;
+                long_yield_multiplier: number;
+                longing_enabled: boolean;
+                /** @enum {string} */
+                short_funding: "lift" | "mint";
+                short_yield_multiplier: number;
+                shorting_enabled: boolean;
+                total_positions: number;
+            };
             /** @description SubtensorModule.NetworkImmunityPeriod -- how many blocks after registration a subnet cannot be deregistered. Null on a blob captured before this read existed. */
             network_immunity_period?: number | null;
             /** @description Whether a new eligible registration would require a pruning candidate at this block. This does not predict a registration or guarantee a removal. */
@@ -15678,12 +15689,26 @@ export interface components {
             alpha_price_tao: number | null;
             /** @description alpha_price_tao converted at the blob's tao_usd reading. */
             alpha_price_usd?: number;
+            /** @description Live basket holdings across funds on this subnet in alpha rao. */
+            basket_live_alpha_rao?: string;
+            /** @description Cumulative sell allowance per live alpha. Divide by 2^64 for TAO per alpha. A fund's remaining allowance is separate. */
+            basket_sell_rate_u64f64?: string;
             block?: number | null;
+            /** @description Cumulative TAO inflation in rao from counter initialization. Excludes the original pool balance and earlier emissions. */
+            cumulative_tao_emission_rao?: string;
             emission_enabled?: boolean | null;
             /** @description Artifact-normalized moving-price share: moving_price_pinned (SubnetMovingPrice) divided by the sum of reported moving prices, including Root when Root reports one (rows before 2026-12-03 took it from alpha_price_tao, which then carried the moving price). Legacy snapshot rows do not retain the historical runtime eligibility inputs needed to certify v440 Stage 1. This is neither a verified runtime Stage-1 share nor final TAO emission. For the separately reconstructed, pinned live pipeline, use /api/v1/chain/emission-pipeline and inspect verification.verified. */
             emission_share?: number | null;
             excess_tao?: number | null;
             first_emission_block?: number | null;
+            /** @description Historical miner weight moved to burn in parts of 2^64 minus one. Retained for cleanup, not a current payout. */
+            historical_auto_burn_parts?: string;
+            /** @description Historical miner weight moved to recycling in parts of 2^64 minus one. Retained for cleanup, not a current payout. */
+            historical_auto_recycle_parts?: string;
+            /** @description Alpha locked as collateral for open longs, in alpha rao. */
+            long_collateral_alpha_rao?: string;
+            /** @description TAO lifted for open longs, in rao. */
+            long_lift_rao?: string;
             max_stake_alpha: number | null;
             max_uids: number;
             max_validators: number;
@@ -15702,6 +15727,16 @@ export interface components {
             registration_allowed: boolean;
             registration_allowed_pinned?: boolean | null;
             registration_cost_tao: number | null;
+            /** @description Unrecovered minted alpha remaining in issuance after defaults, in alpha rao. */
+            residual_alpha_rao?: string;
+            /** @description Short principal counted toward the open interest cap, in TAO rao. */
+            short_cap_principal_rao?: string;
+            /** @description TAO lifted for open shorts, in rao. */
+            short_lift_rao?: string;
+            /** @description Alpha owed by all open shorts, both lifted and minted, in alpha rao. */
+            short_outstanding_alpha_rao?: string;
+            /** @description Proceeds held by open shorts, in TAO rao. */
+            short_proceeds_rao?: string;
             slug?: string;
             /** @description The pool's reserve ratio in TAO per alpha, derived from tao_in_pool_tao / alpha_in_pool on this row. Root (netuid 0) has no AMM and is 1 by definition. Null when the reserves cannot support a price; an empty pool has no spot, and 0 would read as free. It equals alpha_price_tao, the runtime's own price, while the pool's balancer weights are even; alpha_price_tao is the authoritative mark. */
             spot_price_tao?: number | null;
@@ -23343,6 +23378,15 @@ export interface operations {
                      *           "emission_bar_rank": 1,
                      *           "emission_gate_bar": 0.5,
                      *           "emission_gate_exponent": 1,
+                     *           "lending": {
+                     *             "buy_longing_enabled": false,
+                     *             "long_yield_multiplier": 1,
+                     *             "longing_enabled": false,
+                     *             "short_funding": "lift",
+                     *             "short_yield_multiplier": 1,
+                     *             "shorting_enabled": false,
+                     *             "total_positions": 1
+                     *           },
                      *           "network_immunity_period": 1,
                      *           "pruning_required": true,
                      *           "queued_registrations": 1,
@@ -24398,11 +24442,18 @@ export interface operations {
                      *           "alpha_price_change_7d": 0.5,
                      *           "alpha_price_tao": 0.5,
                      *           "alpha_price_usd": 0.5,
+                     *           "basket_live_alpha_rao": "example",
+                     *           "basket_sell_rate_u64f64": "example",
                      *           "block": 5000000,
+                     *           "cumulative_tao_emission_rao": "example",
                      *           "emission_enabled": false,
                      *           "emission_share": 0.5,
                      *           "excess_tao": 0.5,
                      *           "first_emission_block": 5000000,
+                     *           "historical_auto_burn_parts": "example",
+                     *           "historical_auto_recycle_parts": "example",
+                     *           "long_collateral_alpha_rao": "example",
+                     *           "long_lift_rao": "example",
                      *           "max_stake_alpha": 0.5,
                      *           "max_uids": 1,
                      *           "max_validators": 1,
@@ -24419,6 +24470,11 @@ export interface operations {
                      *           "registration_allowed": false,
                      *           "registration_allowed_pinned": false,
                      *           "registration_cost_tao": 0.5,
+                     *           "residual_alpha_rao": "example",
+                     *           "short_cap_principal_rao": "example",
+                     *           "short_lift_rao": "example",
+                     *           "short_outstanding_alpha_rao": "example",
+                     *           "short_proceeds_rao": "example",
                      *           "slug": "example-subnet",
                      *           "spot_price_tao": 0.5,
                      *           "subnet_mechanism": 1,
@@ -35274,6 +35330,15 @@ export interface operations {
                      *           "emission_bar_rank": 1,
                      *           "emission_gate_bar": 0.5,
                      *           "emission_gate_exponent": 1,
+                     *           "lending": {
+                     *             "buy_longing_enabled": false,
+                     *             "long_yield_multiplier": 1,
+                     *             "longing_enabled": false,
+                     *             "short_funding": "lift",
+                     *             "short_yield_multiplier": 1,
+                     *             "shorting_enabled": false,
+                     *             "total_positions": 1
+                     *           },
                      *           "network_immunity_period": 1,
                      *           "pruning_required": true,
                      *           "queued_registrations": 1,
@@ -35782,6 +35847,15 @@ export interface operations {
                      *           "emission_bar_rank": 1,
                      *           "emission_gate_bar": 0.5,
                      *           "emission_gate_exponent": 1,
+                     *           "lending": {
+                     *             "buy_longing_enabled": false,
+                     *             "long_yield_multiplier": 1,
+                     *             "longing_enabled": false,
+                     *             "short_funding": "lift",
+                     *             "short_yield_multiplier": 1,
+                     *             "shorting_enabled": false,
+                     *             "total_positions": 1
+                     *           },
                      *           "network_immunity_period": 1,
                      *           "pruning_required": true,
                      *           "queued_registrations": 1,
@@ -41850,6 +41924,15 @@ export interface operations {
                      *           "emission_bar_rank": 1,
                      *           "emission_gate_bar": 0.5,
                      *           "emission_gate_exponent": 1,
+                     *           "lending": {
+                     *             "buy_longing_enabled": false,
+                     *             "long_yield_multiplier": 1,
+                     *             "longing_enabled": false,
+                     *             "short_funding": "lift",
+                     *             "short_yield_multiplier": 1,
+                     *             "shorting_enabled": false,
+                     *             "total_positions": 1
+                     *           },
                      *           "network_immunity_period": 1,
                      *           "pruning_required": true,
                      *           "queued_registrations": 1,
@@ -52098,11 +52181,18 @@ export interface operations {
                      *           "alpha_price_change_7d": 0.5,
                      *           "alpha_price_tao": 0.5,
                      *           "alpha_price_usd": 0.5,
+                     *           "basket_live_alpha_rao": "example",
+                     *           "basket_sell_rate_u64f64": "example",
                      *           "block": 5000000,
+                     *           "cumulative_tao_emission_rao": "example",
                      *           "emission_enabled": false,
                      *           "emission_share": 0.5,
                      *           "excess_tao": 0.5,
                      *           "first_emission_block": 5000000,
+                     *           "historical_auto_burn_parts": "example",
+                     *           "historical_auto_recycle_parts": "example",
+                     *           "long_collateral_alpha_rao": "example",
+                     *           "long_lift_rao": "example",
                      *           "max_stake_alpha": 0.5,
                      *           "max_uids": 1,
                      *           "max_validators": 1,
@@ -52119,6 +52209,11 @@ export interface operations {
                      *           "registration_allowed": false,
                      *           "registration_allowed_pinned": false,
                      *           "registration_cost_tao": 0.5,
+                     *           "residual_alpha_rao": "example",
+                     *           "short_cap_principal_rao": "example",
+                     *           "short_lift_rao": "example",
+                     *           "short_outstanding_alpha_rao": "example",
+                     *           "short_proceeds_rao": "example",
                      *           "slug": "example-subnet",
                      *           "spot_price_tao": 0.5,
                      *           "subnet_mechanism": 1,
