@@ -1,9 +1,27 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import { decodeChainEventArgs } from "../src/chain-event-args.ts";
+import { encodeAccountId32 } from "../src/ss58.ts";
 import type { Row } from "./row-type.ts";
 
 describe("decodeChainEventArgs", () => {
+  test("renders both hotkeys in LockMoved as distinct accounts", () => {
+    const origin = Array(32).fill(1);
+    const destination = Array(32).fill(2);
+    assert.deepEqual(
+      decodeChainEventArgs({
+        origin_hotkey: [origin],
+        destination_hotkey: [destination],
+        netuid: [19],
+      }),
+      {
+        origin_hotkey: encodeAccountId32(origin),
+        destination_hotkey: encodeAccountId32(destination),
+        netuid: [19],
+      },
+    );
+  });
+
   test("lease contributors decode as accounts while owed alpha stays exact", () => {
     const contributor = [
       [
