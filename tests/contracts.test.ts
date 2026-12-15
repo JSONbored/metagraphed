@@ -544,6 +544,20 @@ describe("public contract registry", () => {
     }
   });
 
+  test("bounds growing network snapshots without raising unrelated limits", () => {
+    const status = (path: string, size_bytes: number) =>
+      evaluateArtifactBudgets([{ path, size_bytes }])[0]!.status;
+    assert.equal(status("testnet/economics.json", 1_004_770), "ok");
+    assert.equal(status("testnet/economics.json", 1_250_000), "warn");
+    assert.equal(status("testnet/economics.json", 2_000_000), "fail");
+    assert.equal(status("economics.json", 1_000_000), "fail");
+    assert.equal(status("testnet/sn/economics.json", 1_000_000), "fail");
+    assert.equal(status("testnet/other.json", 1_000_000), "fail");
+    assert.equal(status("openapi.json", 4_545_203), "ok");
+    assert.equal(status("openapi.json", 4_550_000), "warn");
+    assert.equal(status("openapi.json", 5_500_000), "fail");
+  });
+
   test("applies wildcard artifact budgets to dated health history", () => {
     const [result] = evaluateArtifactBudgets([
       {
