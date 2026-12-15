@@ -3307,6 +3307,15 @@ function placePoints(points, box = LINE_VIEWBOX, { zeroBaseline = false } = {}) 
     y: box.height - PAD_BOTTOM - (p.v - min) / range * (box.height - PAD_TOP - PAD_BOTTOM)
   }));
 }
+function stepPath(points, maxGapMs) {
+  return points.map((point, index) => {
+    const previous = points[index - 1];
+    if (!previous || point.t - previous.t > (maxGapMs ?? Infinity)) {
+      return `M${point.x} ${point.y} h0`;
+    }
+    return `H${point.x} V${point.y}`;
+  }).join(" ");
+}
 function smoothPath(points, maxGapMs) {
   if (points.length === 0) return "";
   if (maxGapMs === void 0) return spanPath(points, 0, points.length, false);
@@ -3418,6 +3427,7 @@ function LineWithWindow({
   loading = false,
   zeroBaseline = false,
   daily = false,
+  step = false,
   animate = false,
   menu = true
 }) {
@@ -3445,6 +3455,7 @@ function LineWithWindow({
   }
   const markerPoint = typeof marker === "number" ? placed.find((p) => p.t === marker) : void 0;
   const maxGapMs = daily ? DAY_MS : void 0;
+  const path = step ? stepPath : smoothPath;
   const first = placed[0];
   const wStart = inside[0];
   const wEnd = inside[inside.length - 1];
@@ -3507,7 +3518,7 @@ function LineWithWindow({
                         "path",
                         {
                           className: "mg-line-muted",
-                          d: smoothPath(placed, maxGapMs),
+                          d: path(placed, maxGapMs),
                           pathLength: "1"
                         }
                       ),
@@ -3515,7 +3526,7 @@ function LineWithWindow({
                         "path",
                         {
                           className: "mg-line-active",
-                          d: smoothPath(inside, maxGapMs),
+                          d: path(inside, maxGapMs),
                           pathLength: "1"
                         }
                       ),
