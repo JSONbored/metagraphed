@@ -234,6 +234,8 @@ function chainFetch(chain: ChainState): {
       result = [
         {
           changes: keys.map((key) => {
+            if (key.length === 2 + PREFIX.length + 32)
+              return [key, valueByHash.get(key.slice(-32)) ?? null];
             const itemHash = key.slice(2 + PREFIX.length, -4);
             const suffix = key.slice(-4);
             const netuid =
@@ -891,8 +893,11 @@ describe("refreshLiveEconomics", () => {
     // block and theta recomputes on a 360-block boundary, so an unpinned sweep
     // would publish a mix of states that never coexisted.
     const reads = calls.filter((call) => call.method.startsWith("state_"));
-    // The total, one membership page and its values, capacity and two queues.
-    assert.equal(reads.length, 33);
+    // The total, one membership page and its flags, 21 maps, one batch of
+    // eight network parameters and one runtime call.
+    assert.equal(reads.length, 26);
+    const singles = reads.filter((c) => c.method === "state_getStorage");
+    assert.equal(singles.length, 1);
     assert.equal(calls[0]!.method, "chain_getFinalizedHead");
     for (const call of reads) assert.equal(call.params.at(-1), BLOCK_HASH);
     assert.deepEqual(
